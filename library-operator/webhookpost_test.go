@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -125,6 +126,34 @@ func TestAWalkPostsEveryTitleItChangedWithTheToken(t *testing.T) {
 		}
 		if receiver.tokens[0] != "Bearer s3cret" {
 			t.Errorf("Authorization = %q, want the bearer token", receiver.tokens[0])
+		}
+	})
+}
+
+// The close container writes the document to the phases volume as it builds
+// it and posts the file, so a walk that changed many titles never holds them
+// in memory at once. Each address gets the whole file, and a retry sends it
+// again from its start.
+func TestTheBodyIsPostedFromThePhasesVolume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		run, receiver := postingJob(t, catalog, "", http.StatusServiceUnavailable, http.StatusNoContent)
+		noteVideosNow(t, run, catalog)
+		for number := range 30 {
+			seedMovie(t, catalog, fmt.Sprintf("movie:tmdb:%d", 2000+number), fmt.Sprintf("Survey %d (1999)", number), 100)
+		}
+
+		runClosing(t, run, catalog, workerWebhooks)
+
+		written, err := run.board.readNote(webhookBodyNote)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if receiver.requests() != 2 || !bytes.Equal(receiver.bodies[0], written) || !bytes.Equal(receiver.bodies[1], written) {
+			t.Errorf("requests = %d, want the note on the volume sent whole, twice", receiver.requests())
+		}
+		if titles := len(receiver.lastBody(t).Titles); titles != 30 {
+			t.Errorf("titles = %d, want every movie the walk added", titles)
 		}
 	})
 }
@@ -412,7 +441,7 @@ func TestARequestThatReachesNoReceiverNamesWhy(t *testing.T) {
 				server.SetDown(true)
 				poster := webhookPoster{targets: []webhookTarget{{url: c.address}}, client: server.Client()}
 
-				failures := poster.postAll(t.Context(), []byte(`{}`))
+				failures := poster.postAll(t.Context(), strings.NewReader(`{}`), 2)
 
 				if len(failures) != 1 || !strings.HasPrefix(failures[0], c.want) {
 					t.Errorf("failures = %q, want one that starts %q", failures, c.want)

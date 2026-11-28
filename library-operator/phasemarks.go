@@ -172,6 +172,11 @@ func (b *phaseBoard) writeNoteWith(name string, write func(io.Writer) error) err
 	return nil
 }
 
+// The path of a note, for a reader that streams it.
+func (b *phaseBoard) notePath(name string) string {
+	return filepath.Join(b.dir, name)
+}
+
 // readNote reads a note another phase wrote. A note no phase wrote answers
 // fs.ErrNotExist.
 func (b *phaseBoard) readNote(name string) ([]byte, error) {

@@ -9,7 +9,6 @@ package main
 // status.runs shows the last delivery and the address that refused it.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -115,31 +114,48 @@ func (r *closeRun) postWebhooks(ctx context.Context, walk libraryRun) {
 		r.logf("posts no webhook: the walk added or replaced no video")
 		return
 	}
-	body, err := r.walkBody(ctx, walk, changes)
+	// The body goes to the phases volume as it is built and is posted from
+	// there, so the container holds one title of it at a time.
+	titles := 0
+	if err := r.board.writeNoteWith(webhookBodyNote, func(w io.Writer) error {
+		var err error
+		titles, err = r.writeWalkBody(ctx, w, walk, changes)
+		return err
+	}); err != nil {
+		r.logf("posts no webhook: %v", err)
+		return
+	}
+	body, err := os.Open(r.board.notePath(webhookBodyNote))
 	if err != nil {
 		r.logf("posts no webhook: %v", err)
 		return
 	}
-	payload, _ := json.Marshal(body)
+	defer body.Close()
+	info, err := body.Stat()
+	if err != nil {
+		r.logf("posts no webhook: %v", err)
+		return
+	}
 
 	delivery := libraryRun{Worker: workerWebhooks, Job: r.job, Started: time.Now().UTC()}
-	failures := r.webhooks.postAll(ctx, payload)
+	failures := r.webhooks.postAll(ctx, body, info.Size())
 	delivery.Finished = time.Now().UTC()
 	delivery.Failure = strings.Join(failures, "; ")
 	r.logf("posted %s to %s, and %d refused it",
-		counted(len(body.Titles), "title"), counted(len(r.webhooks.targets), "webhook"), len(failures))
+		counted(titles, "title"), counted(len(r.webhooks.targets), "webhook"), len(failures))
 	if err := handOff(ctx, r.catalog, r.library, delivery, r.log, r.handoffTimeout); err != nil {
 		r.logf("could not hand off the delivery of the webhooks: %v", err)
 	}
 }
 
-// The document of one walk.
-func (r *closeRun) walkBody(ctx context.Context, walk libraryRun, changes walkChange) (walkBody, error) {
+// The note the close container writes the body of its post to.
+const webhookBodyNote = "webhook-body.json"
+
+// Writes the document of one walk and returns how many titles it holds. The
+// titles are the document's last key, so each one is written as it is built.
+func (r *closeRun) writeWalkBody(ctx context.Context, w io.Writer, walk libraryRun,
+	changes walkChange) (int, error) {
 	namespace, name, _ := strings.Cut(r.library, "/")
-	titles, err := walkTitles(ctx, r.catalog, r.library, r.kind, changes)
-	if err != nil {
-		return walkBody{}, err
-	}
 	// The scan notes the scope of the walk it ran. A Job whose scan wrote no
 	// note of it names the walk by the folders it was given.
 	scope := changes.scope
@@ -149,22 +165,36 @@ func (r *closeRun) walkBody(ctx context.Context, walk libraryRun, changes walkCh
 			scope = walkFolders
 		}
 	}
-	return walkBody{
+	head, err := json.Marshal(walkBody{
 		Namespace: namespace, Library: name, Kind: r.kind, Job: r.job, Walk: scope,
-		Started: walk.Started, Finished: walk.Finished, Titles: titles,
-	}, nil
+		Started: walk.Started, Finished: walk.Finished, Titles: []walkTitle{},
+	})
+	if err != nil {
+		return 0, err
+	}
+	// The head ends in "titles":[]}, and the titles go between its brackets.
+	open := len(head) - len("]}")
+	if _, err := w.Write(head[:open]); err != nil {
+		return 0, err
+	}
+	titles, err := writeWalkTitles(ctx, w, r.catalog, r.library, r.kind, changes)
+	if err != nil {
+		return titles, err
+	}
+	_, err = w.Write(head[open:])
+	return titles, err
 }
 
 // Posts one document to every address at once, so one address that does not
 // answer does not hold the others. Each failure names its address by its
 // position in spec.webhooks and its host, and never by its path or query,
 // which can carry a key.
-func (p webhookPoster) postAll(ctx context.Context, payload []byte) []string {
+func (p webhookPoster) postAll(ctx context.Context, payload io.ReaderAt, size int64) []string {
 	failures := make([]string, len(p.targets))
 	var wait sync.WaitGroup
 	for at, target := range p.targets {
 		wait.Go(func() {
-			if err := p.post(ctx, target, payload); err != nil {
+			if err := p.post(ctx, target, payload, size); err != nil {
 				failures[at] = fmt.Sprintf("webhook %d (%s): %v", target.position+1, hostOf(target.url), err)
 			}
 		})
@@ -181,12 +211,12 @@ func (p webhookPoster) postAll(ctx context.Context, payload []byte) []string {
 
 // Posts to one address until it answers with a 2xx status, it refuses the
 // request in a way a retry cannot change, or the deadline passes.
-func (p webhookPoster) post(ctx context.Context, target webhookTarget, payload []byte) error {
+func (p webhookPoster) post(ctx context.Context, target webhookTarget, payload io.ReaderAt, size int64) error {
 	ctx, cancel := context.WithTimeout(ctx, webhookDeadline)
 	defer cancel()
 	backoff := webhookFirstBackoff
 	for {
-		final, err := p.postOnce(ctx, target, payload)
+		final, err := p.postOnce(ctx, target, io.NewSectionReader(payload, 0, size))
 		if err == nil || final {
 			return err
 		}
@@ -201,10 +231,16 @@ func (p webhookPoster) post(ctx context.Context, target webhookTarget, payload [
 
 // One request. final is true for an answer that a retry cannot change: a
 // 4xx status other than 408 and 429, which say to try again later.
-func (p webhookPoster) postOnce(ctx context.Context, target webhookTarget, payload []byte) (bool, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.url, bytes.NewReader(payload))
+func (p webhookPoster) postOnce(ctx context.Context, target webhookTarget, payload *io.SectionReader) (bool, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.url, payload)
 	if err != nil {
 		return true, fmt.Errorf("the address is not a URL")
+	}
+	// http.NewRequest sets the length, and the copy a redirect sends again,
+	// only for a body in memory, so a body read from a file sets both here.
+	request.ContentLength = payload.Size()
+	request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(io.NewSectionReader(payload, 0, payload.Size())), nil
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", "library-operator")

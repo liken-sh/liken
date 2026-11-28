@@ -6,6 +6,7 @@ package main
 // document, and a folders walk that read the whole root.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -171,6 +172,20 @@ func TestTheDocumentCarriesPreviousOnEachItem(t *testing.T) {
 // A folders walk that named a path the scan cannot map walks the whole root.
 // The scan phase notes the videos before that walk, so the note lacks the
 // video the walk finds, and notes the scope after it, so the document names
+// The document the close container writes for a walk's changes, decoded.
+func walkBodyOf(t *testing.T, run *closeRun, changes walkChange) walkBody {
+	t.Helper()
+	var written bytes.Buffer
+	if _, err := run.writeWalkBody(t.Context(), &written, libraryRun{}, changes); err != nil {
+		t.Fatal(err)
+	}
+	var body walkBody
+	if err := json.Unmarshal(written.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
 // a full walk. The phase then writes its mark.
 func TestAScanPhaseNotesBeforeItWalksAndTheScopeAfter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -200,11 +215,7 @@ func TestAScanPhaseNotesBeforeItWalksAndTheScopeAfter(t *testing.T) {
 		if changes.files[found] != videoAdded {
 			t.Errorf("changes = %v, want the video the walk found, which the note made before it lacks", changes.files)
 		}
-		body, err := w.closing.walkBody(t.Context(), libraryRun{}, changes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if body.Walk != walkFull {
+		if body := walkBodyOf(t, w.closing, changes); body.Walk != walkFull {
 			t.Errorf("walk = %q, want %q", body.Walk, walkFull)
 		}
 	})

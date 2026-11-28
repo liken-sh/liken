@@ -86,6 +86,11 @@ A walk of a `Library` whose sources serve every phase runs eleven
 containers beside the agent, so the pod requests about `416Mi`. A `Job`
 that fills gaps runs only the phases with work, and requests less.
 
+The `close` container writes a walk's webhook document to the phases
+volume one title at a time, and one episode at a time within a series,
+and posts the file. So a walk that adds hundreds of titles fits in its
+limit.
+
 The trickplay worker, when enabled, is a pod of its own with one
 container and no agent. It requests `32Mi` of memory and `500m` of CPU,
 and its limit is `768Mi`, because `ffmpeg` starts one decoder thread for

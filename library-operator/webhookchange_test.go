@@ -376,7 +376,8 @@ func TestAFoldersWalkCarriesTheWholeRowsOfAPreviousVideo(t *testing.T) {
 }
 
 // A full walk keeps only the path, the size, and the modified time of each
-// video, so a previous video carries those three columns and no streams.
+// video, so a previous video carries those three columns and no streams. A
+// receiver decodes each number as JSON does.
 func TestAFullWalkCarriesThreeColumnsOfAPreviousVideo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newChangeWorld(t, libraryKindMovies)
@@ -388,7 +389,7 @@ func TestAFullWalkCarriesThreeColumnsOfAPreviousVideo(t *testing.T) {
 
 		previous := (*w.titles()[0].Previous)[0]
 
-		want := map[string]any{"path": "The Long Survey (1999)/bluray.mkv", "size_bytes": int64(700), "modified": int64(700)}
+		want := map[string]any{"path": "The Long Survey (1999)/bluray.mkv", "size_bytes": float64(700), "modified": float64(700)}
 		if len(previous.Row) != len(want) {
 			t.Errorf("row = %v, want %v", previous.Row, want)
 		}

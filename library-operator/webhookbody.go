@@ -16,8 +16,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -57,8 +59,11 @@ const seriesChanged = "changed"
 
 // One movie or one series of a body. Previous is a movie's own, and a series
 // carries it on each episode, so a series has none. It is a pointer so a
-// movie's empty list is in the document, and a series' is not.
+// movie's empty list is in the document, and a series' is not. The close
+// container writes a series' episodes after the title's other keys
+// (writeWalkTitle), so it builds the title with none.
 type walkTitle struct {
+	id         string
 	Change     string           `json:"change"`
 	Table      string           `json:"table"`
 	Row        map[string]any   `json:"row"`
@@ -141,16 +146,16 @@ func (c *Catalog) bodyRow(ctx context.Context, sql string, params ...any) (map[s
 	return rows[0], nil
 }
 
-// The titles of the changed videos of one library, in the order of their ids.
-func walkTitles(ctx context.Context, catalog *Catalog, library, kind string,
-	change walkChange) ([]walkTitle, error) {
-	// Each title, and for a series the episodes whose videos changed.
+// The ids of the titles whose videos changed, in order, and for a series the
+// episodes whose videos changed.
+func changedTitles(ctx context.Context, catalog *Catalog, library, kind string,
+	change walkChange) ([]string, map[string][]string, error) {
 	episodesOf := map[string][]string{}
 	for _, path := range changedPaths(change.files) {
 		for _, item := range change.after[path].Items {
 			title, episode, err := titleOfItem(ctx, catalog, library, kind, item)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if title == "" {
 				continue
@@ -164,18 +169,97 @@ func walkTitles(ctx context.Context, catalog *Catalog, library, kind string,
 			}
 		}
 	}
+	return slices.Sorted(maps.Keys(episodesOf)), episodesOf, nil
+}
 
-	titles := []walkTitle{}
-	for _, id := range slices.Sorted(maps.Keys(episodesOf)) {
-		title, err := buildWalkTitle(ctx, catalog, library, kind, id, episodesOf[id], change)
-		if err != nil {
-			return nil, err
-		}
-		if title.Row != nil {
-			titles = append(titles, title)
-		}
+// Writes the titles of the changed videos of one library as the elements of a
+// JSON list, in the order of their ids, and returns how many it wrote. Each
+// title is written before the next is read, and each episode of a series
+// before the next episode, because a walk can change hundreds of titles or a
+// series of thousands of episodes, and their decoded rows held at once
+// outgrow the close container's memory.
+func writeWalkTitles(ctx context.Context, w io.Writer, catalog *Catalog, library, kind string,
+	change walkChange) (int, error) {
+	ids, episodesOf, err := changedTitles(ctx, catalog, library, kind, change)
+	if err != nil {
+		return 0, err
 	}
-	return titles, nil
+	written := 0
+	for _, id := range ids {
+		title, err := buildWalkTitle(ctx, catalog, library, kind, id, change)
+		if err != nil {
+			return written, err
+		}
+		if title.Row == nil {
+			continue
+		}
+		if written > 0 {
+			if _, err := io.WriteString(w, ","); err != nil {
+				return written, err
+			}
+		}
+		if err := writeWalkTitle(ctx, w, catalog, library, kind, title, episodesOf[id], change); err != nil {
+			return written, err
+		}
+		written++
+	}
+	return written, nil
+}
+
+// Writes one title, and for a series each of its changed episodes after the
+// title's other keys, so the title's episodes are never in memory at once.
+func writeWalkTitle(ctx context.Context, w io.Writer, catalog *Catalog, library, kind string,
+	title walkTitle, episodes []string, change walkChange) error {
+	encoded, err := json.Marshal(title)
+	if err != nil {
+		return err
+	}
+	if kind != libraryKindSeries {
+		_, err := w.Write(encoded)
+		return err
+	}
+	if _, err := w.Write(encoded[:len(encoded)-1]); err != nil {
+		return err
+	}
+	aliases, err := aliasesOf(ctx, catalog, library, title.id)
+	if err != nil {
+		return err
+	}
+	ordered, err := episodesInOrder(ctx, catalog, library, episodes)
+	if err != nil {
+		return err
+	}
+	written := 0
+	for _, id := range ordered {
+		episode, err := buildWalkEpisode(ctx, catalog, library, id, aliases, change)
+		if err != nil {
+			return err
+		}
+		if episode.Row == nil {
+			continue
+		}
+		separator := ","
+		if written == 0 {
+			separator = `,"episodes":[`
+		}
+		encoded, err := json.Marshal(episode)
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, separator); err != nil {
+			return err
+		}
+		if _, err := w.Write(encoded); err != nil {
+			return err
+		}
+		written++
+	}
+	closing := "}"
+	if written > 0 {
+		closing = "]}"
+	}
+	_, err = io.WriteString(w, closing)
+	return err
 }
 
 // The title an item belongs to: the movie itself, or an episode's series with
@@ -206,9 +290,9 @@ func titleTable(kind string) string {
 
 // One title of a body, read from the catalog.
 func buildWalkTitle(ctx context.Context, catalog *Catalog, library, kind, id string,
-	episodes []string, change walkChange) (walkTitle, error) {
+	change walkChange) (walkTitle, error) {
 	table := titleTable(kind)
-	title := walkTitle{Table: table}
+	title := walkTitle{Table: table, id: id}
 	var err error
 	if title.Row, err = catalog.bodyRow(ctx, `SELECT * FROM `+table+` WHERE library = ? AND id = ?`, library, id); err != nil {
 		return title, fmt.Errorf("reading a changed title: %w", err)
@@ -223,9 +307,6 @@ func buildWalkTitle(ctx context.Context, catalog *Catalog, library, kind, id str
 			return title, err
 		}
 		if title.Change, err = seriesChange(ctx, catalog, library, id, aliases, change); err != nil {
-			return title, err
-		}
-		if title.Episodes, err = walkEpisodes(ctx, catalog, library, episodes, aliases, change); err != nil {
 			return title, err
 		}
 	} else {
@@ -402,38 +483,47 @@ func titleVideos(ctx context.Context, catalog *Catalog, library, kind, id string
 	return paths, nil
 }
 
-// The episodes whose videos changed, in the order a series draws them, each
-// with its change and the videos the walk took away from it.
-func walkEpisodes(ctx context.Context, catalog *Catalog, library string, ids []string,
-	seriesAliases []string, change walkChange) ([]walkEpisode, error) {
-	episodes := []walkEpisode{}
-	for _, id := range ids {
-		row, err := catalog.bodyRow(ctx, `SELECT * FROM episodes WHERE library = ? AND id = ?`, library, id)
-		if err != nil {
-			return nil, fmt.Errorf("reading a changed episode: %w", err)
-		}
-		if row == nil {
-			continue
-		}
-		episode := walkEpisode{Row: row}
-		names := episodeNames(id, seriesAliases, int(int64Cell(row["season"])), int(int64Cell(row["episode"])))
-		changed, previous := change.itemChange(id, names)
-		episode.Change = changed
-		if episode.Previous, err = change.previousFiles(previous); err != nil {
-			return nil, err
-		}
-		if episode.Files, err = itemFiles(ctx, catalog, library, id, change.files); err != nil {
-			return nil, err
-		}
-		episodes = append(episodes, episode)
+// The episodes whose videos changed, in the order a series draws them. An id
+// the catalog holds no episode of is left out.
+func episodesInOrder(ctx context.Context, catalog *Catalog, library string, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
 	}
-	slices.SortStableFunc(episodes, func(a, b walkEpisode) int {
-		if order := int64Cell(a.Row["season"]) - int64Cell(b.Row["season"]); order != 0 {
-			return int(order)
-		}
-		return int(int64Cell(a.Row["episode"]) - int64Cell(b.Row["episode"]))
-	})
-	return episodes, nil
+	in := `(` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)`
+	params := []any{library}
+	for _, id := range ids {
+		params = append(params, id)
+	}
+	ordered, err := catalog.queryStrings(ctx, `SELECT id FROM episodes WHERE library = ? AND id IN `+in+
+		` ORDER BY season, episode, id`, params)
+	if err != nil {
+		return nil, fmt.Errorf("reading the changed episodes: %w", err)
+	}
+	return ordered, nil
+}
+
+// One episode whose videos changed, with its change and the videos the walk
+// took away from it, and an empty row where the catalog holds no episode.
+func buildWalkEpisode(ctx context.Context, catalog *Catalog, library, id string,
+	seriesAliases []string, change walkChange) (walkEpisode, error) {
+	row, err := catalog.bodyRow(ctx, `SELECT * FROM episodes WHERE library = ? AND id = ?`, library, id)
+	if err != nil {
+		return walkEpisode{}, fmt.Errorf("reading a changed episode: %w", err)
+	}
+	if row == nil {
+		return walkEpisode{}, nil
+	}
+	episode := walkEpisode{Row: row}
+	names := episodeNames(id, seriesAliases, int(int64Cell(row["season"])), int(int64Cell(row["episode"])))
+	changed, previous := change.itemChange(id, names)
+	episode.Change = changed
+	if episode.Previous, err = change.previousFiles(previous); err != nil {
+		return walkEpisode{}, err
+	}
+	if episode.Files, err = itemFiles(ctx, catalog, library, id, change.files); err != nil {
+		return walkEpisode{}, err
+	}
+	return episode, nil
 }
 
 // Every file linked to one item, with its streams and its marks.

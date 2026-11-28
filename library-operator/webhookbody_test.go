@@ -5,11 +5,29 @@ package main
 // whose videos changed.
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"slices"
 	"testing"
 	"testing/synctest"
 )
+
+// The titles a walk's document carries, as writeWalkTitles writes them and a
+// receiver decodes them.
+func walkTitles(ctx context.Context, catalog *Catalog, library, kind string, change walkChange) ([]walkTitle, error) {
+	var list bytes.Buffer
+	list.WriteString("[")
+	if _, err := writeWalkTitles(ctx, &list, catalog, library, kind, change); err != nil {
+		return nil, err
+	}
+	list.WriteString("]")
+	var titles []walkTitle
+	if err := json.Unmarshal(list.Bytes(), &titles); err != nil {
+		return nil, err
+	}
+	return titles, nil
+}
 
 // What a walk changed, from the change of each video named and the catalog as
 // it is now: a video named added was not in the catalog before the walk, and
