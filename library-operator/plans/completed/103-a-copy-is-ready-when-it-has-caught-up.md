@@ -333,7 +333,8 @@ The replacement of a pod the kubelet ended (`replaceEnded`,
 node (`storeheal.go:123`) keep their deletes. Screen pods and `Job`
 pods are outside the rule.
 
-`kubernetes/apiservertest` gains the `pods/eviction` subresource, which
+The fake API server of `library-operator`'s tests (`fakeevictions_test.go`)
+serves the `pods/eviction` subresource, which
 answers as the API server does from the budget's status as the test
 seeds it, in the order of upstream's
 `pkg/registry/core/pod/storage/eviction.go`: a pod that is Pending,
@@ -445,7 +446,7 @@ Unit tests, on the Go toolchain alone, over the fake clock of a
   per-node; lowered by a copy unschedulable for 5 minutes and not by one
   just created; deleted under the annotation; written on divergence
   only;
-- the replacement, against `apiservertest` with eviction: the budget is
+- the replacement, against the fake API server with eviction: the budget is
   written before the first eviction; three stale ready copies lose copy
   2 alone; nothing is evicted while a copy is not ready, except a stale
   copy that is the only one not ready; copy 0 goes last; a 429 leaves

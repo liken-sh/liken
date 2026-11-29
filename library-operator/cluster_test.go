@@ -92,7 +92,7 @@ type fakeCluster struct {
 	// A test seeds each budget's status, because no disruption controller
 	// runs here, and evictions decides each eviction from that status.
 	budgets   map[string]*PodDisruptionBudget
-	evictions *apiservertest.Evictions
+	evictions *fakeEvictions
 	// The pods deleted with no grace period, by path. A heal of a copy
 	// on a dead node is the one delete that must be forced.
 	forcedDeletes []string
@@ -139,7 +139,7 @@ func newFakeCluster() *fakeCluster {
 		recorded:       &eventstest.Events{},
 		budgets:        map[string]*PodDisruptionBudget{},
 	}
-	cluster.evictions = &apiservertest.Evictions{
+	cluster.evictions = &fakeEvictions{
 		Pod:     cluster.evictedPod,
 		Budgets: cluster.evictionBudgets,
 		Evicted: func(_, name string) { delete(cluster.pods, name) },
@@ -1009,12 +1009,12 @@ func (f *fakeCluster) serveBudget(w http.ResponseWriter, r *http.Request, key st
 }
 
 // The pod an eviction names, as the eviction reads it.
-func (f *fakeCluster) evictedPod(_, name string) (apiservertest.EvictedPod, bool) {
+func (f *fakeCluster) evictedPod(_, name string) (evictionPod, bool) {
 	pod, held := f.pods[name]
 	if !held {
-		return apiservertest.EvictedPod{}, false
+		return evictionPod{}, false
 	}
-	return apiservertest.EvictedPod{
+	return evictionPod{
 		Labels:   pod.Metadata.Labels,
 		Phase:    pod.Status.Phase,
 		Ready:    podIsReady(pod),
@@ -1031,14 +1031,14 @@ func podIsReady(pod *Pod) bool {
 }
 
 // The budgets of one namespace, as the eviction reads them.
-func (f *fakeCluster) evictionBudgets(namespace string) []*apiservertest.Budget {
-	var budgets []*apiservertest.Budget
+func (f *fakeCluster) evictionBudgets(namespace string) []*evictionBudget {
+	var budgets []*evictionBudget
 	for _, key := range sortedNames(f.budgets) {
 		held := f.budgets[key]
 		if held.Metadata.Namespace != namespace || held.Spec.Selector == nil {
 			continue
 		}
-		budgets = append(budgets, &apiservertest.Budget{
+		budgets = append(budgets, &evictionBudget{
 			Namespace: namespace, Name: held.Metadata.Name,
 			MatchLabels:                held.Spec.Selector.MatchLabels,
 			UnhealthyPodEvictionPolicy: held.Spec.UnhealthyPodEvictionPolicy,
