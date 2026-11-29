@@ -11,7 +11,7 @@ import (
 )
 
 func testProgressPod(catalog *NamespaceCatalog, index int) *Pod {
-	return buildProgressPod(catalog, index, testScannerImage, testCorrosionImage,
+	return buildProgressPod(catalog, index, 1, testScannerImage, testCorrosionImage,
 		testBusAddress, defaultTopicBase, defaultMediaTopicBase)
 }
 
@@ -265,10 +265,10 @@ func TestTheProgressMemberSelectorSelectsTheProgressLabelAlone(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := seedCatalog(cluster, "house", "house")
 	operator := testOperator(t, cluster)
-	if _, err := operator.standProgressPod(t.Context(), catalog, 0, testNow); err != nil {
+	if _, err := operator.standProgressPod(t.Context(), catalog, 0, 1, testNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := operator.standCatalogPod(t.Context(), catalog, 0, testNow); err != nil {
+	if _, err := operator.standCatalogPod(t.Context(), catalog, 0, 1, testNow); err != nil {
 		t.Fatal(err)
 	}
 

@@ -42,6 +42,12 @@
 // The same server works outside a bubble, so a test can move to it
 // before it moves to synctest.
 //
+// Evictions serves a pod's eviction subresource from the pods and the
+// PodDisruptionBudgets that a test's own handler stores. No disruption
+// controller runs in a test, so the test seeds each budget's status, and
+// Evict admits or refuses each eviction from that status as the API
+// server does.
+//
 // Importing the package also removes apimachinery's global rate limit on
 // unhandled errors, because in a bubble that rate limit stops the
 // reflector (see errors.go).

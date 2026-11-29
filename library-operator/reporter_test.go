@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -314,6 +315,14 @@ func noRetainedReport(context.Context, string) ([]byte, bool, error) { return ni
 func servingReporterAfter(t *testing.T, catalog *Catalog,
 	retained func(context.Context, string) ([]byte, bool, error), log io.Writer) (*reporter, <-chan *fakeBroker, context.CancelFunc) {
 	t.Helper()
+	return servingReporterWith(t, catalog, retained, log, func(*reporter) {})
+}
+
+// servingReporterWith is servingReporterAfter with a change to the reporter
+// before it serves.
+func servingReporterWith(t *testing.T, catalog *Catalog, retained func(context.Context, string) ([]byte, bool, error),
+	log io.Writer, change func(*reporter)) (*reporter, <-chan *fakeBroker, context.CancelFunc) {
+	t.Helper()
 	dial, accepted := testBroker(t)
 
 	report := &reporter{
@@ -329,6 +338,7 @@ func servingReporterAfter(t *testing.T, catalog *Catalog,
 		&busWill{Topic: report.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		report.onConnect, report.handleBusMessage)
 	report.bus.dial = dial
+	change(report)
 
 	stopped, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -730,4 +740,93 @@ func TestEachReadTheCatalogRefusesFailsTheReport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fakeVerdict answers GET /ready as a catchup container does, with the
+// status a test sets.
+type fakeVerdict struct {
+	mu     sync.Mutex
+	status int
+}
+
+func (f *fakeVerdict) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	w.WriteHeader(f.status)
+}
+
+func (f *fakeVerdict) set(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status = status
+}
+
+// A copy can hold the write the broker's report names and lack the writes
+// of every other agent, so the first report of a library also waits for
+// the pod's catchup container to read the copy as caught up.
+func TestAReporterWaitsForTheVerdictOfItsCopy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		seedTwoLibrariesInEveryTable(t, catalog)
+		verdict := &fakeVerdict{status: http.StatusServiceUnavailable}
+		server := apiservertest.Start(t, verdict)
+		_, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, io.Discard, func(r *reporter) {
+			r.verdict, r.verdictClient = apiservertest.Host+catchupReadyPath, server.Client()
+		})
+		broker := waitForBroker(t, accepted)
+		movies := libraryStatusTopic(defaultTopicBase, "house", "movies")
+
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if publishedTopics(broker)[movies] {
+			t.Fatal("the reporter published house/movies from a copy its catchup container reads as behind")
+		}
+
+		verdict.set(http.StatusOK)
+
+		waitForTopic(t, broker, movies)
+	})
+}
+
+// The bound of the wait covers the verdict as well, and the log says
+// which of the two the copy did not reach.
+func TestAReporterReportsAfterTheBoundOfTheVerdict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		seedTwoLibrariesInEveryTable(t, catalog)
+		var logged syncLog
+		_, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, &logged, func(r *reporter) {
+			r.verdict, r.verdictClient = unreachableAddress+catchupReadyPath, refusedClient()
+		})
+		broker := waitForBroker(t, accepted)
+
+		time.Sleep(reportSyncBound)
+		waitForTopic(t, broker, libraryStatusTopic(defaultTopicBase, "house", "movies"))
+
+		if !strings.Contains(logged.String(), "did not catch up with its peers") {
+			t.Errorf("log = %q, want the copy that did not catch up", logged.String())
+		}
+	})
+}
+
+// A catchup container that takes the request and never answers reads as
+// not caught up within the verdict's read timeout, so one stuck read
+// cannot hold the reporter's loop.
+func TestAVerdictThatNeverAnswersReadsNotCaughtUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
+		r := &reporter{verdict: apiservertest.Host + catchupReadyPath, verdictClient: server.Client()}
+		started := time.Now()
+
+		caughtUp := r.caughtUp(t.Context())
+
+		if caughtUp {
+			t.Error("a verdict that never answered reads caught up")
+		}
+		if waited := time.Since(started); waited != verdictReadTimeout {
+			t.Errorf("the read took %s, want the timeout %s", waited, verdictReadTimeout)
+		}
+	})
 }

@@ -64,6 +64,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	}
 
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
+	var heldUntil time.Time
 	o.publishMark(libraryRefreshTopic(o.topicBase, namespace, name), factReopenTimes(library))
 	report := o.reports.latestFor(namespace, name)
 	o.metrics.observeLibraryReport(library, report)
@@ -92,23 +93,22 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		if err := o.runTitlesFit(ctx, library, report, jobs, now); err != nil {
 			return err
 		}
-		// The placing of the end titles runs an agent on the catalog claim, as
-		// a library Job does, so the Job it creates joins the list the library
-		// step reads, and that step starts no Job beside it.
-		placing, err := o.runTitlesPlace(ctx, library, report, jobs, now)
-		if err != nil {
-			return err
-		}
-		if placing != nil {
-			jobs = append(jobs, *placing)
-		}
-		// No Job of this Library is built while any source it names has no
-		// verdict yet. A Job built while a check is outstanding would receive
-		// a partial source list, and a phase would close a refresh entry
-		// with that list.
-		if providers.everySourceChecked(namespace, library.Spec.Sources) {
-			if err := o.runLibrary(ctx, library, report, jobs, providers, now); err != nil {
+		// A Job that reads the catalog waits while a durable catalog copy
+		// is behind, because the Job's agent syncs from those copies. The
+		// hold has a bound, and a Job created past it posts an Event. A
+		// worker reads no catalog, and a cleanup Job's deletes reach a copy
+		// that is behind as it fills, so neither waits.
+		until, behind := catalogCopiesHold(choice.catalog)
+		if behind && now.Before(until) {
+			heldUntil = until
+		} else {
+			created := o.jobsCreated
+			var err error
+			if jobs, err = o.runCatalogJobs(ctx, library, report, jobs, providers, now); err != nil {
 				return err
+			}
+			if behind && o.jobsCreated > created {
+				postStartedBehindCopies(o.recorder, library, until)
 			}
 		}
 	}
@@ -128,6 +128,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		titlesPlacing:     o.titlesPlacings.latestFor(namespace, name),
 		operatorNamespace: o.namespace,
 		fault:             o.observeJobFault(ctx, jobs, pods, report, namespace, name, now),
+		copiesHeldUntil:   heldUntil,
 	}
 	return writeLibraryStatus(ctx, o.recorder, o.client, o.versions.libraries, library,
 		func(held *Library) LibraryStatus { return deriveLibraryStatus(held, observation, now) })
@@ -254,12 +255,40 @@ func libraryVolume(volume *PersistentVolume) *LibraryVolume {
 	return reported
 }
 
+// runCatalogJobs starts the Jobs of a Library that read the catalog: the
+// placing of the end titles and the library Job. It returns the Jobs with
+// any placing it created.
+func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report *libraryReport,
+	jobs []Job, providers providerSet, now time.Time) ([]Job, error) {
+	// The placing of the end titles runs an agent on the catalog claim, as
+	// a library Job does, so the Job it creates joins the list the library
+	// step reads, and that step starts no Job beside it.
+	placing, err := o.runTitlesPlace(ctx, library, report, jobs, now)
+	if err != nil {
+		return jobs, err
+	}
+	if placing != nil {
+		jobs = append(jobs, *placing)
+	}
+	// No Job of this Library is built while any source it names has no
+	// verdict yet. A Job built while a check is outstanding would receive
+	// a partial source list, and a phase would close a refresh entry
+	// with that list.
+	if providers.everySourceChecked(library.Metadata.Namespace, library.Spec.Sources) {
+		if err := o.runLibrary(ctx, library, report, jobs, providers, now); err != nil {
+			return jobs, err
+		}
+	}
+	return jobs, nil
+}
+
 // StandPod brings the cluster into line with the pod a pass built, and
 // returns the pod that stands after it: the live pod when it matches the
 // template, the created pod when there was none, and nil when this pass
 // deleted a stale one or another writer created it first. Every pod this
 // operator stands and rebuilds goes through here: a Catalog's catalog pod
-// and a Player's screen pod both.
+// and a Player's screen pod both. A stale copy of a store of two or more
+// copies is the exception, and copyevictions.go evicts it.
 //
 // A Deployment finds a stale pod by stamping a hash of the
 // template it built and comparing that hash, never by comparing live

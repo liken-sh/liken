@@ -67,6 +67,12 @@ type reporter struct {
 	catalog           *Catalog
 	bus               *Bus
 	log               io.Writer
+	// The verdict of this pod's catchup container, which a library's first
+	// report also waits for, and the client that reads it. An empty address
+	// waits for no verdict, because a store of one copy runs no catchup
+	// container.
+	verdict       string
+	verdictClient *http.Client
 
 	// Reads the message the broker retains on one topic, and whether it
 	// retains one.
@@ -130,9 +136,11 @@ func newReporter(log io.Writer) *reporter {
 		availabilityTopic: catalogAvailabilityTopic(base, namespace),
 		// No client timeout, because the run stream stays open for the
 		// life of the pod. Every read bounds itself with a context instead.
-		catalog:   NewCatalog(api, &http.Client{}),
-		log:       log,
-		published: map[string]libraryReport{},
+		catalog:       NewCatalog(api, &http.Client{}),
+		log:           log,
+		published:     map[string]libraryReport{},
+		verdict:       os.Getenv(catchupReadyVariable),
+		verdictClient: &http.Client{Timeout: verdictReadTimeout},
 	}
 	endpoint := busEndpointOf(os.Getenv(busAddressVariable), base)
 	report.retained = func(ctx context.Context, topic string) ([]byte, bool, error) {
@@ -377,18 +385,24 @@ func (r *reporter) copyReached(ctx context.Context, library, topic string, again
 			}
 		}
 	}
+	synced := false
 	if wait.read {
-		synced, err := catalogSynced(ctx, r.catalog, wait.target)
+		var err error
+		synced, err = catalogSynced(ctx, r.catalog, wait.target)
 		if err != nil {
 			r.logf("could not read how far the copy of %s is: %v", library, err)
 		}
-		if synced {
+		if synced && r.caughtUp(ctx) {
 			return true
 		}
 	}
 	if now.Sub(wait.since) >= reportSyncBound {
-		r.logf("reporting %s from a copy that did not reach version %d of %s within %s",
-			library, wait.target.version, wait.target.actor, reportSyncBound)
+		if synced {
+			r.logf("reporting %s from a copy that did not catch up with its peers within %s", library, reportSyncBound)
+		} else {
+			r.logf("reporting %s from a copy that did not reach version %d of %s within %s",
+				library, wait.target.version, wait.target.actor, reportSyncBound)
+		}
 		return true
 	}
 	if !now.Before(wait.recheck) {
@@ -402,6 +416,33 @@ func (r *reporter) copyReached(ctx context.Context, library, topic string, again
 	r.waiting[library] = wait
 	r.mutex.Unlock()
 	return false
+}
+
+// How long the reporter waits for its catchup container's answer. The
+// container answers from a verdict it already holds, so a read that takes
+// longer is a container that is stuck, and the copy reads not caught up.
+const verdictReadTimeout = 2 * time.Second
+
+// Whether this pod's catchup container reads its copy as caught up. A copy
+// can hold the write the broker's report names and lack every other
+// writer's, and a report from it would read too low. A verdict that does
+// not answer is not caught up.
+func (r *reporter) caughtUp(ctx context.Context) bool {
+	if r.verdict == "" {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, verdictReadTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, r.verdict, nil)
+	if err != nil {
+		return false
+	}
+	response, err := r.verdictClient.Do(request)
+	if err != nil {
+		return false
+	}
+	drain(response.Body)
+	return response.StatusCode == http.StatusOK
 }
 
 // buildReport reads one library's counts, runs, and gaps. The scan run is

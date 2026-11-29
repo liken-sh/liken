@@ -65,11 +65,11 @@ func endedPods() []endedPod {
 		{
 			name: "the catalog pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildCatalogPod(housekeepingCatalog(), 0, o.scannerImage, o.corrosionImage,
+				return buildCatalogPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
 					o.busAddress, o.topicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
-				if _, err := o.standCatalogPod(t.Context(), housekeepingCatalog(), 0, now); err != nil {
+				if _, err := o.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -77,11 +77,11 @@ func endedPods() []endedPod {
 		{
 			name: "the progress pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildProgressPod(housekeepingCatalog(), 0, o.scannerImage, o.corrosionImage,
+				return buildProgressPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
 					o.busAddress, o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
-				if _, err := o.standProgressPod(t.Context(), housekeepingCatalog(), 0, now); err != nil {
+				if _, err := o.standProgressPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -170,7 +170,7 @@ func TestAnEndedPodWaitsItsTurn(t *testing.T) {
 			pod := ended(testCatalogPod(housekeepingCatalog(), 0), podFailed, testNow.Add(-one.age), one.tries)
 			cluster := endedCluster(pod)
 
-			if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow); err != nil {
+			if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
 				t.Fatal(err)
 			}
 
@@ -295,7 +295,7 @@ func TestOnlyAFirstEndOrALongRunPostsAnEvent(t *testing.T) {
 					testNow.Add(-one.age), one.tries), one.ran, one.by)
 				cluster := endedCluster(pod)
 
-				if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow); err != nil {
+				if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
 					t.Fatal(err)
 				}
 
@@ -316,10 +316,10 @@ func TestAChangedTemplateReplacesAnEndedPodAtOnce(t *testing.T) {
 	cluster := endedCluster(pod)
 	operator := testOperator(t, cluster)
 
-	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow); err != nil {
+	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow); err != nil {
+	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
 		t.Fatal(err)
 	}
 

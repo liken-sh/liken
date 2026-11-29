@@ -34,3 +34,29 @@ file on a claim served over NFS can corrupt when its node is lost, so
 prefer a `StorageClass` that binds node-local storage. A
 `spec.screens.storageClassName` classes the screens' claims apart from
 the durable one, and omitted, the cluster's default binds them too.
+
+## Copies that have caught up
+
+When a store has two or more copies, each copy runs a `catchup`
+container whose readiness says whether the copy has caught up with its
+peers. The [catalog guide](/docs/guides/catalog/#when-a-copy-has-caught-up)
+explains the verdict.
+
+| State | Ready |
+|---|---|
+| `NoHandshake` | no |
+| `NoMembers` | no |
+| `Receiving` | no |
+| `Behind` | no |
+| `AgentUnreachable` | no |
+| `CaughtUp` | yes |
+| `GapsNoPeerHolds` | yes |
+| `NotQuiet` | yes |
+
+The condition `CopiesCaughtUp` is `False` while a copy that runs
+`catchup` has not caught up, a copy that has not started included, with the reason `CatalogCopiesBehind`
+or `ProgressCopiesBehind`, and `True` with `CaughtUp` otherwise.
+
+| Annotation | Value | Effect |
+|---|---|---|
+| `library.liken.sh/suspend-disruption-budgets` | the reason | The operator deletes the `PodDisruptionBudget` of each store and writes neither back while the annotation stays. |

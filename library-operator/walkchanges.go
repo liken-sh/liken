@@ -254,7 +254,7 @@ func (s *scanner) noteVideosBefore(ctx context.Context) {
 	if s.board == nil || !s.webhooks || s.sync.actor == "" {
 		return
 	}
-	if err := awaitCatalogSync(ctx, s.catalog, s.sync, s.syncTimeout); err != nil {
+	if err := s.awaitSyncedCopy(ctx); err != nil {
 		s.logf("could not note the videos before the walk, so this Job posts no webhook: %v", err)
 		return
 	}

@@ -1,6 +1,6 @@
 ---
 name: catalog
-description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, or when reading the catalog by hand."
+description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, when a copy is not caught up or a Library's Jobs wait with CatalogCopiesBehind, when a drain waits on a catalog PodDisruptionBudget, or when reading the catalog by hand."
 ---
 
 This skill is the guide at https://liken.sh/library/docs/guides/catalog/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -99,7 +99,9 @@ Every replica runs a `catalog` container with the Corrosion agent and
 a `confirmer` container. The agent is a native sidecar in
 `spec.initContainers`. The confirmer checks that worker writes reached
 this replica, as described below. Replica zero also runs a `reporter`
-container, so it has three running containers; other replicas have two.
+container. When the store has two or more replicas, every replica also
+runs a `catchup` container, which says whether the replica has caught
+up with its peers ([when a copy has caught up](#when-a-copy-has-caught-up)).
 
 The reporter reads its local agent and publishes one retained report
 per `Library` on the bus. It rebuilds the report whenever the catalog
@@ -178,6 +180,156 @@ The agent's API binds to loopback, so nothing on the pod network can
 reach it. The pod's probes run `SELECT 1` through the agent's own
 binary inside the container. The startup probe allows ninety seconds
 for the agent to open its database.
+
+## When a copy has caught up
+
+Each durable copy keeps its database on a `per-node` claim, so a copy
+that starts on another node, or on a node that was reinstalled, starts
+empty and fills from its peers by sync. That takes minutes for a large
+catalog. While it lasts, the copy holds part of the catalog, and a
+`Job` that syncs from it can read a library with fewer titles than it
+has.
+
+So when a store has two or more copies, each copy runs a `catchup`
+container beside its agent. It reads its agent every 5 seconds and
+serves a verdict on `GET /ready`, port 8790, which is the container's
+`readinessProbe`. A copy is caught up the first time it has completed
+a handshake with a peer, it received fewer than 100 changes by sync in
+the last full minute, it lacks at most 5 versions, and its apply queue
+holds at most 100 changesets. The missing versions are counted for the
+writers that are `Alive` members of the cluster. A writer that left,
+such as the agent of a `Job` that ended, took its unsent versions with
+it, and those never arrive. The states:
+
+| State | Ready | Meaning |
+|---|---|---|
+| `NoHandshake` | no | The agent has not completed a sync with a peer yet. |
+| `NoMembers` | no | The agent's members table has no `Alive` row yet. The agent starts with an empty table and writes it about once a minute, and until then its count of missing versions reads no writer. |
+| `Receiving` | no | The agent receives changes from its peers faster than a steady copy does. |
+| `Behind` | no | The agent is quiet and lacks more than 5 versions, or its apply queue is long. |
+| `CaughtUp` | yes | The copy has caught up. |
+| `GapsNoPeerHolds` | yes | The copy has been quiet for 10 minutes and still lacks more than 5 versions, so no peer holds them. |
+| `NotQuiet` | yes | The copy has been not ready for 45 minutes, so the verdict stops holding it. |
+| `AgentUnreachable` | no | The agent's API or metrics port does not answer. The agent's liveness probe restarts it. |
+
+The 45 minutes count from the start of each spell of not-ready
+readings, or from the first handshake in the agent's first spell. So a
+copy that has run for hours still turns not ready when it falls
+behind, and no copy, an unreachable one included, holds its pod
+unhealthy, and so a drain, for longer than 45 minutes.
+
+A copy that has been ready once stays ready while a walk writes, and
+turns not ready only when it lacks more than 5 versions on 3 readings
+in a row. A copy that is not ready shows in the kubelet's `Unhealthy`
+`Event` on the pod, whose message names the state and the count of
+missing versions. The `catchup` container also logs each change of
+state, and exports the state as a metric
+([metrics](https://liken.sh/library/docs/reference/metrics/)), so you can find a copy in
+`GapsNoPeerHolds` or `NotQuiet`, which read ready and post no `Event`.
+
+The catch-up verdict does not change the agent's own readiness. A copy
+that is behind stays a ready peer in the gossip `EndpointSlice`, counts
+in `status.replicas`, and keeps the `Catalog`'s `Ready` condition. The
+`Catalog`'s `CopiesCaughtUp` condition is `False` while any copy's
+`catchup` container is not ready, and names those copies, with the
+reason `CatalogCopiesBehind` or `ProgressCopiesBehind`. A copy that has
+not started counts as behind, because it starts empty, and a copy that
+the scheduler has refused for 5 minutes does not.
+
+### Jobs wait while a catalog copy is behind
+
+A `Job`'s own agent syncs from the durable copies, so the operator
+creates no `Job` of a `Library` that reads the catalog while
+`CopiesCaughtUp` is `False` with `CatalogCopiesBehind`. The walk, the
+phases, and the placing of the end titles wait. The worker `Job`s read
+no catalog, and the cleanup `Job`'s deletes reach a copy that is behind
+as it fills, so they do not wait. A `Job` that already runs is not
+stopped. While a `Job` waits, the `Library`'s `Ready` condition is
+`False` with the reason `CatalogCopiesBehind` and the time the `Job`
+starts anyway: 60 minutes after `status.catalogBehind.since` on the
+`Catalog`, the time a catalog copy fell behind. A copy that catches up
+and falls behind again within 10 minutes keeps that time, so a copy that
+flaps does not restart the hold. A `Job` created at that time posts a
+`StartedBehindCopies` `Warning` `Event` on the `Library`.
+
+Each `Job` that reads the catalog also checks its own agent before it
+reads, within the `Job`'s `SYNC_TIMEOUT`, and fails at that timeout so
+that the `Job` retries. A `Job` created while `CopiesCaughtUp` was
+`True` carries `LIBRARY_COPIES_CAUGHT_UP=true`. It waits only until its
+agent has an `Alive` member, lacks at most 5 versions, and has completed
+two handshakes after its first with fewer than 100 changes by sync
+between them. Any other `Job` runs the whole verdict, with the wait for
+gaps no peer holds cut to half the time left. Neither wait passes a
+copy that is still receiving from its peers: the `Job` fails at the
+timeout instead, and so does a `Job` whose agent does not answer. The reporter on copy 0 waits
+for its own pod's verdict before its first report of each `Library`.
+
+### The disruption budgets
+
+For each store of two or more copies on a per-node class, the operator
+stands a `PodDisruptionBudget` named after the store, such as
+`media-catalog`, owned by the `Catalog`. Its `minAvailable` is one less
+than the copies the scheduler can place, counting a copy that a scale
+down has not taken away yet, with
+`unhealthyPodEvictionPolicy: IfHealthyBudget`. So a `kubectl drain`
+that would take a copy while another copy is behind waits, and a drain
+can always take the copy that is behind. A copy that the scheduler has
+refused as `Unschedulable` for 5 minutes is left out of the minimum,
+and the message of `CopiesCaughtUp` names it. With fewer than two copies
+that it can place, the operator stands no budget.
+
+To let a drain take copies that are behind, set the annotation
+`library.liken.sh/suspend-disruption-budgets` on the `Catalog`, with
+the reason as its value. The operator deletes both budgets and writes
+neither back, and `CopiesCaughtUp` says so. Remove the annotation to
+stand them again. Deleting a budget by hand does not work, because the
+next pass writes it again:
+
+    kubectl annotate catalog media library.liken.sh/suspend-disruption-budgets="replacing a node"
+
+`liken`'s own drain evicts through the same API, but it reboots the
+machine 5 minutes after the drain starts, whatever the budgets say. So
+in a `liken` rollout the budgets delay each machine by at most 5
+minutes.
+
+### Rolling back to an older operator
+
+An operator release from before this one does not know the budgets. It
+neither updates them as copies move nor deletes them, so they can hold a
+drain on copies that no longer match. After a rollback, delete them in
+each namespace that holds a `Catalog`:
+
+    kubectl delete poddisruptionbudgets --all-namespaces -l app.kubernetes.io/name=library-budget
+
+### The cost of a release
+
+The operator replaces a stale copy of a store of two or more copies
+through the Eviction API, one copy at a time: the highest number first
+and copy 0 last, and only while every other copy of the store is
+ready. A stale copy that is itself the only copy not ready is replaced
+at once, because the new template can fix it. A copy that the
+scheduler has refused for 5 minutes does not hold the replacement.
+Under `library.liken.sh/suspend-disruption-budgets` the operator does
+not wait for the other copies to catch up, but it still waits for the
+copy it replaced last to run again before it replaces the next. The operator's image is
+in every copy's pod, so each release of the operator replaces every
+copy of both stores. A copy that comes back on its node with its data
+is ready in about 2 minutes. A copy that lands on another node refills
+for about 30 minutes, and at most 45. So a release takes minutes for
+copies that stay on their nodes, and can take up to about 2 hours when
+each copy moves. A copy not ready for 15 minutes fires an alert such as
+`KubePodNotReady` from `kube-prometheus`, so tune that alert for these
+pods on a cluster that runs it.
+
+### A copy in `GapsNoPeerHolds`
+
+A copy in `GapsNoPeerHolds` lacks versions that no peer holds, such as
+the versions of an agent that ended before it sent them. Those versions
+never arrive. The copy reads ready, and its state stays while its count
+of missing versions does not rise. Compare its row counts with a peer's,
+as [reading the catalog by hand](#reading-the-catalog-by-hand) shows.
+When they match, the copy holds the catalog and you need to do nothing.
+When they do not, a walk of each `Library` writes its rows again.
 
 ## How the members find each other
 

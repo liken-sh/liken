@@ -88,6 +88,11 @@ type fakeCluster struct {
 	// serves, and the server answers 404 for a class no test seeded.
 	storageClasses map[string]*StorageClass
 	requests       []string
+	// The PodDisruptionBudgets the operator stands, by namespace and name.
+	// A test seeds each budget's status, because no disruption controller
+	// runs here, and evictions decides each eviction from that status.
+	budgets   map[string]*PodDisruptionBudget
+	evictions *apiservertest.Evictions
 	// The pods deleted with no grace period, by path. A heal of a copy
 	// on a dead node is the one delete that must be forced.
 	forcedDeletes []string
@@ -111,7 +116,7 @@ type fakeCluster struct {
 }
 
 func newFakeCluster() *fakeCluster {
-	return &fakeCluster{
+	cluster := &fakeCluster{
 		libraries: map[string]*Library{},
 		catalogs:  map[string]*NamespaceCatalog{},
 		players:   map[string]*Player{},
@@ -132,7 +137,14 @@ func newFakeCluster() *fakeCluster {
 		nodes:          map[string]*Node{},
 		broken:         map[string]int{},
 		recorded:       &eventstest.Events{},
+		budgets:        map[string]*PodDisruptionBudget{},
 	}
+	cluster.evictions = &apiservertest.Evictions{
+		Pod:     cluster.evictedPod,
+		Budgets: cluster.evictionBudgets,
+		Evicted: func(_, name string) { delete(cluster.pods, name) },
+	}
+	return cluster
 }
 
 // The handler records each request and answers it. A watch request is
@@ -291,6 +303,12 @@ func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&created)
 		f.claims[created.Metadata.Name] = &created
 		_ = json.NewEncoder(w).Encode(created)
+	case strings.HasSuffix(r.URL.Path, "/eviction"):
+		f.evictions.ServeHTTP(w, r)
+	case r.URL.Path == budgetsAllPath:
+		answerSelected(w, r, f.budgets, func(held *PodDisruptionBudget) map[string]string { return held.Metadata.Labels })
+	case strings.Contains(r.URL.Path, "/poddisruptionbudgets"):
+		f.serveBudget(w, r, namespaceOf(r.URL.Path)+"/"+name)
 	case r.URL.Path == jobsAllPath:
 		list := JobList{Metadata: ListMeta{ResourceVersion: "1"}}
 		for _, key := range sortedNames(f.jobs) {
@@ -951,6 +969,89 @@ func (f *fakeCluster) serveConfigMap(w http.ResponseWriter, r *http.Request, key
 	}
 }
 
+// A budget is created, replaced, read, and deleted by name. A write
+// keeps the status a test seeded, because the API server takes a budget's
+// status only through its subresource, and raises the generation on a
+// change of spec.
+func (f *fakeCluster) serveBudget(w http.ResponseWriter, r *http.Request, key string) {
+	held := f.budgets[key]
+	switch r.Method {
+	case http.MethodPost, http.MethodPut:
+		if r.Method == http.MethodPost && f.refuseCreate {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		var written PodDisruptionBudget
+		_ = json.NewDecoder(r.Body).Decode(&written)
+		key = written.Metadata.Namespace + "/" + written.Metadata.Name
+		held = f.budgets[key]
+		if r.Method == http.MethodPost && held != nil {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		written.Metadata.Generation = 1
+		if held != nil {
+			written.Status = held.Status
+			written.Metadata.Generation = held.Metadata.Generation + 1
+		}
+		written.Metadata.ResourceVersion = strconv.FormatInt(written.Metadata.Generation, 10)
+		f.budgets[key] = &written
+		_ = json.NewEncoder(w).Encode(written)
+	case http.MethodDelete:
+		if held == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(f.budgets, key)
+	default:
+		answer(w, held)
+	}
+}
+
+// The pod an eviction names, as the eviction reads it.
+func (f *fakeCluster) evictedPod(_, name string) (apiservertest.EvictedPod, bool) {
+	pod, held := f.pods[name]
+	if !held {
+		return apiservertest.EvictedPod{}, false
+	}
+	return apiservertest.EvictedPod{
+		Labels:   pod.Metadata.Labels,
+		Phase:    pod.Status.Phase,
+		Ready:    podIsReady(pod),
+		Deleting: pod.Metadata.DeletionTimestamp != "",
+	}, true
+}
+
+// A pod is Ready when the kubelet's Ready condition on it is True, which
+// is what the API server's eviction reads.
+func podIsReady(pod *Pod) bool {
+	return slices.ContainsFunc(pod.Status.Conditions, func(condition PodCondition) bool {
+		return condition.Type == podReady && condition.Status == conditionIsTrue
+	})
+}
+
+// The budgets of one namespace, as the eviction reads them.
+func (f *fakeCluster) evictionBudgets(namespace string) []*apiservertest.Budget {
+	var budgets []*apiservertest.Budget
+	for _, key := range sortedNames(f.budgets) {
+		held := f.budgets[key]
+		if held.Metadata.Namespace != namespace || held.Spec.Selector == nil {
+			continue
+		}
+		budgets = append(budgets, &apiservertest.Budget{
+			Namespace: namespace, Name: held.Metadata.Name,
+			MatchLabels:                held.Spec.Selector.MatchLabels,
+			UnhealthyPodEvictionPolicy: held.Spec.UnhealthyPodEvictionPolicy,
+			Generation:                 held.Metadata.Generation,
+			ObservedGeneration:         held.Status.ObservedGeneration,
+			CurrentHealthy:             held.Status.CurrentHealthy,
+			DesiredHealthy:             held.Status.DesiredHealthy,
+			DisruptionsAllowed:         held.Status.DisruptionsAllowed,
+		})
+	}
+	return budgets
+}
+
 func (f *fakeCluster) writeConfigMap(w http.ResponseWriter, r *http.Request, resourceVersion string) {
 	var written ConfigMap
 	_ = json.NewDecoder(r.Body).Decode(&written)
@@ -1312,7 +1413,7 @@ func withCatalog() catalogChoice {
 func readyCatalogPod(catalog, namespace string) *Pod {
 	pod := buildCatalogPod(
 		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
-		0, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
+		0, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
 	// The stamp is what a pass compares against, so a pod without one
 	// would read as stale and be replaced on the pass that read it.
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
@@ -1332,7 +1433,7 @@ func readyCatalogPod(catalog, namespace string) *Pod {
 func readyCatalogCopy(catalog, namespace string, index int) *Pod {
 	pod := buildCatalogPod(
 		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
-		index, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
+		index, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

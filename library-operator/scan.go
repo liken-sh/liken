@@ -188,6 +188,11 @@ type scanner struct {
 	webhooks    bool
 	sync        syncTarget
 	syncTimeout time.Duration
+	// The agent whose verdict the scan waits for after the sync target,
+	// and the outcome of the one wait the scan makes.
+	verdictAgent agentReader
+	copyWaited   bool
+	copyWait     error
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -263,13 +268,14 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 	fmt.Fprintf(log, "library.liken.sh: %s/%s is a %s library at %s\n",
 		namespace, name, kind, mountRoot)
 
+	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
 	return &scanner{
 		root:           mountRoot,
 		library:        libraryKey(namespace, name),
 		kind:           kind,
 		ignore:         ignore,
 		art:            os.Getenv(libraryArtVariable),
-		catalog:        NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout}),
+		catalog:        catalog,
 		log:            log,
 		report:         libraryReport{LastWalk: started, LastChange: started},
 		job:            os.Getenv(jobNameVariable),
@@ -279,6 +285,7 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 		webhooks:       os.Getenv(libraryNoteVideosVariable) != "",
 		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
+		verdictAgent:   jobAgentReader(catalog),
 	}
 }
 

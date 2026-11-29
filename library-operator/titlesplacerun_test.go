@@ -244,9 +244,11 @@ func TestAPlacingThatCannotPublishFails(t *testing.T) {
 // A catalog that refuses the reads fails the run before it places anything.
 func TestAPlacingTheCatalogRefusesFails(t *testing.T) {
 	cases := []struct {
-		name    string
-		queries int
+		name         string
+		queries      int
+		transactions int
 	}{
+		{name: "the run", transactions: 1},
 		{name: "the readings", queries: 1},
 		{name: "the placements", queries: 2},
 	}
@@ -256,7 +258,7 @@ func TestAPlacingTheCatalogRefusesFails(t *testing.T) {
 			root := seedPlacingLibrary(t, catalog)
 			installStandInPlace(t, placingAnswers(root))
 			run, broker, _ := testTitlesPlace(t, catalog, root)
-			agent.queriesLeft = test.queries
+			agent.queriesLeft, agent.transactionsLeft = test.queries, test.transactions
 
 			if err := run.place(t.Context()); err == nil {
 				t.Error("place = nil error, want the refusal")
@@ -266,4 +268,24 @@ func TestAPlacingTheCatalogRefusesFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A placing whose copy never holds the Library's last confirmed run fails
+// at the sync timeout, before it writes a run, so the Job retries.
+func TestAPlacingOnACopyThatNeverSyncsFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		root := seedPlacingLibrary(t, catalog)
+		run, broker, _ := testTitlesPlace(t, catalog, root)
+		run.sync = syncTarget{actor: "an-agent-no-copy-holds", version: 9}
+
+		err := run.place(t.Context())
+
+		if err == nil || !strings.Contains(err.Error(), "did not reach version 9") {
+			t.Errorf("place = %v, want the sync timeout", err)
+		}
+		if _, held := broker.retainedOn(titlesPlaceTopic(defaultTopicBase, "studio", "movies")); held {
+			t.Error("the broker holds a placing, want none")
+		}
+	})
 }

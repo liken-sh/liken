@@ -987,9 +987,12 @@ const (
 	reasonNoReport     = "NoReport"
 	// The namespace's catalog pod is not up, spec.scan.schedule does
 	// not parse, and the namespace's reporter has left the bus.
-	reasonCatalogPending  = "CatalogPending"
-	reasonScheduleInvalid = "ScheduleInvalid"
-	reasonOffline         = "Offline"
+	reasonCatalogPending = "CatalogPending"
+	// A durable copy of the namespace's catalog has not caught up with its
+	// peers, so the Library's Jobs that read the catalog wait.
+	reasonCatalogCopiesBehind = "CatalogCopiesBehind"
+	reasonScheduleInvalid     = "ScheduleInvalid"
+	reasonOffline             = "Offline"
 	// A Job of the library has a pod that has not started, and a Job of the
 	// library failed and no later Job succeeded.
 	reasonJobNotStarted = "JobNotStarted"

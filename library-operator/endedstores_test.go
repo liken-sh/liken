@@ -109,7 +109,7 @@ func TestAnEndedCopyOnANodeWithNoVerdictTimeIsReplacedAfterTheGrace(t *testing.T
 				Conditions: []NodeCondition{{Type: nodeConditionReady, Status: "Unknown"}},
 			}}
 
-			if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow); err != nil {
+			if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
 				t.Fatal(err)
 			}
 

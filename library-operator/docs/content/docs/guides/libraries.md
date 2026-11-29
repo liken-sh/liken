@@ -170,6 +170,12 @@ last hour:
   `True` posts `Ready`.
 * `JobCreated` (`Normal`) names each `Job` the operator creates for the
   library, what it runs, and why.
+* `StartedBehindCopies` (`Warning`) says that the operator created a `Job`
+  that reads the catalog while a durable catalog copy had still not
+  caught up, because the hour that a copy that is behind holds the
+  `Job`s had ended. The
+  [catalog guide](/docs/guides/catalog/#jobs-wait-while-a-catalog-copy-is-behind)
+  describes the hold.
 * `ScanCompleted` (`Normal`) gives the titles and files of a walk that
   finished, and `ScanFailed` (`Warning`) gives the failure of a walk that
   did not. The operator posts each one when the reporter publishes the

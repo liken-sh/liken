@@ -376,7 +376,7 @@ func (s *scanner) awaitSweepSync(ctx context.Context) bool {
 	if s.board == nil || s.sync.actor == "" || len(s.scanPaths) > 0 {
 		return false
 	}
-	if err := awaitCatalogSync(ctx, s.catalog, s.sync, s.syncTimeout); err != nil {
+	if err := s.awaitSyncedCopy(ctx); err != nil {
 		s.logf("removes no output of a gone video: %v", err)
 		return false
 	}

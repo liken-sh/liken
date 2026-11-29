@@ -196,8 +196,10 @@ func standingCatalogStatus(catalog *NamespaceCatalog, catalogPods, progressPods 
 			Catalog:  storeReplicaCount(catalogPods, catalogContainer, catalogReplicaCount(catalog)),
 			Progress: storeReplicaCount(progressPods, progressContainer, progressReplicaCount(catalog)),
 		},
-		Screens:    catalogScreens(catalog.Metadata.Namespace, pods),
-		Conditions: SetCondition(slices.Clone(catalog.Status.Conditions), condition, now),
+		Screens:       catalogScreens(catalog.Metadata.Namespace, pods),
+		CatalogBehind: nextCatalogBehind(catalog.Status.CatalogBehind, len(behindCopies(catalogPods, now)) > 0, now),
+		Conditions: SetCondition(SetCondition(slices.Clone(catalog.Status.Conditions), condition, now),
+			copiesCaughtUpCondition(catalog, catalogPods, progressPods, now), now),
 	}
 }
 

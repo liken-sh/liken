@@ -3,6 +3,10 @@
 # corrosion/config.toml opens for it. This repository owns no name on
 # that port; Corrosion keeps its own.
 #
+# The catchup container of each copy of a store of two or more copies
+# serves the copy's catch-up state on its own port, so a copy that reads
+# ready while it is not caught up can still be found and alerted on.
+#
 # A namespace's catalog pod lives wherever its Library does, not in
 # liken-system beside the operator, so this selects the catalog store's
 # labels across every namespace rather than the one the base applies to.
@@ -20,6 +24,10 @@ spec:
       library.liken.sh/store: catalog
   podMetricsEndpoints:
     - port: corro-metrics
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+    - port: catchup
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node

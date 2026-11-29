@@ -108,6 +108,10 @@ func (r listReads) readClaimTemplate(ctx context.Context, namespace, name string
 	return GetResourceClaimTemplate(ctx, r.client, namespace, name)
 }
 
+func (r listReads) readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error) {
+	return GetPodDisruptionBudget(ctx, r.client, namespace, name)
+}
+
 func (r listReads) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {
 	return GetConfigMap(ctx, r.client, namespace, name)
 }

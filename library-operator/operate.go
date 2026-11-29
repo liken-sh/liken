@@ -200,6 +200,10 @@ type operator struct {
 	// Library, so the curve survives the new name each Job takes.
 	failedStands map[string]cleanupStand
 
+	// How many Jobs this process has created. A step compares the count
+	// before and after it runs to tell whether it created one.
+	jobsCreated int
+
 	// The Libraries whose objects from an earlier release this process has
 	// deleted, keyed the way the report desk keys a Library.
 	legacyRetired map[string]bool
@@ -681,6 +685,7 @@ type collections interface {
 	readEndpointSlice(ctx context.Context, namespace, name string) (*EndpointSlice, error)
 	readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error)
 	readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error)
+	readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error)
 }
 
 // Poke never blocks, and the wake channel buffers exactly one. A wake

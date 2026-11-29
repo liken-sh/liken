@@ -191,10 +191,17 @@ func CreateJob(ctx context.Context, c *apiclient.Client, job *Job) (*Job, error)
 
 // createJob creates one worker Job and notes the version the API server
 // answered, so the next pass lists the Job before the watch delivers it.
+//
+// It counts each Job it creates, so a caller tells whether a step created
+// one.
 func (o *operator) createJob(ctx context.Context, job *Job) (*Job, error) {
-	return memo.Written(o.versions.jobs, memo.Key(&job.Metadata), func() (*Job, error) {
+	created, err := memo.Written(o.versions.jobs, memo.Key(&job.Metadata), func() (*Job, error) {
 		return CreateJob(ctx, o.client, job)
 	})
+	if err == nil {
+		o.jobsCreated++
+	}
+	return created, err
 }
 
 // PatchJobParallelism sets how many pods of a Job run at once, with a merge

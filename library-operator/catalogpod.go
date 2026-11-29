@@ -44,14 +44,15 @@ func catalogPodLabels() map[string]string {
 // template hash mean anything.
 //
 // buildCatalogPod builds one copy of the catalog. The index names which
-// copy this is.
-func buildCatalogPod(catalog *NamespaceCatalog, index int, scannerImage, corrosionImage, busAddress, topicBase string) *Pod {
+// copy this is, and copies is how many copies of the store the pass
+// stands, because a store of two or more runs catchup on every copy.
+func buildCatalogPod(catalog *NamespaceCatalog, index, copies int, scannerImage, corrosionImage, busAddress, topicBase string) *Pod {
 	store := catalogStoreOf(catalog)
 	grace := int64(scannerGracePeriod)
 	// The reporter holds no Kubernetes credential; it publishes over
 	// the bus, and the operator alone writes a status.
 	noToken := false
-	sidecars, containers := catalogPodContainers(catalog, index, scannerImage, corrosionImage, busAddress, topicBase)
+	sidecars, containers := catalogPodContainers(catalog, index, copies, scannerImage, corrosionImage, busAddress, topicBase)
 	return &Pod{
 		APIVersion: podAPIVersion,
 		Kind:       "Pod",
@@ -84,14 +85,22 @@ func buildCatalogPod(catalog *NamespaceCatalog, index int, scannerImage, corrosi
 // sidecars and the containers beside them. Every copy carries the confirmer
 // over its agent, because every copy is a copy a Job can hand off to. The
 // first copy carries the reporter as well, because one namespace publishes
-// one report.
-func catalogPodContainers(catalog *NamespaceCatalog, index int, scannerImage, corrosionImage, busAddress, topicBase string) ([]Container, []Container) {
+// one report. Every copy of a store of two or more carries catchup, which
+// judges whether the copy has caught up with its peers.
+func catalogPodContainers(catalog *NamespaceCatalog, index, copies int, scannerImage, corrosionImage, busAddress, topicBase string) ([]Container, []Container) {
 	agent := catalogSidecar(corrosionImage)
-	confirm := confirmerSidecar(scannerImage)
-	if index > 0 {
-		return []Container{agent}, []Container{confirm}
+	containers := []Container{confirmerSidecar(scannerImage)}
+	if index == 0 {
+		reporter := reporterSidecar(catalog, scannerImage, busAddress, topicBase)
+		if copies > 1 {
+			reporter.Env = append(reporter.Env, EnvVar{Name: catchupReadyVariable, Value: catchupReadyURL})
+		}
+		containers = append([]Container{reporter}, containers...)
 	}
-	return []Container{agent}, []Container{reporterSidecar(catalog, scannerImage, busAddress, topicBase), confirm}
+	if copies > 1 {
+		containers = append(containers, catchupSidecar(scannerImage, defaultCatalogAPI, agentMetricsURL(catalogMetricsPort)))
+	}
+	return []Container{agent}, containers
 }
 
 // The container that confirms a Job's run against this copy. It runs
@@ -156,13 +165,13 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 	if err := o.standCatalogPodClaim(ctx, catalog); err != nil {
 		return nil, err
 	}
-	pods := make([]*Pod, wanted)
+	desired := make([]*Pod, wanted)
 	for index := range wanted {
-		pod, err := o.standCatalogPod(ctx, catalog, index, now)
-		if err != nil {
-			return pods, err
-		}
-		pods[index] = pod
+		desired[index] = buildCatalogPod(catalog, index, wanted, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
+	}
+	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
+	if err != nil {
+		return pods, err
 	}
 	return pods, o.sweepStoreReplicas(ctx, catalog, store, wanted)
 }
@@ -170,8 +179,8 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 // Return the existing pod if it matches the template, or create and
 // return a pod if none exists. If this pass deletes an outdated pod,
 // return nil, as the operator does for its other pods.
-func (o *operator) standCatalogPod(ctx context.Context, catalog *NamespaceCatalog, index int, now time.Time) (*Pod, error) {
-	desired := buildCatalogPod(catalog, index, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
+func (o *operator) standCatalogPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
+	desired := buildCatalogPod(catalog, index, copies, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
 	return o.standPod(ctx, desired, now)
 }
 

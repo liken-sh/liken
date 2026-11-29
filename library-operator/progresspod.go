@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"time"
 )
 
@@ -73,14 +74,15 @@ func progressPodLabels() map[string]string {
 // template hash mean anything.
 //
 // buildProgressPod builds one copy of the progress store. The index names
-// which copy this is.
-func buildProgressPod(catalog *NamespaceCatalog, index int, operatorImage, corrosionImage, busAddress, topicBase, mediaBase string) *Pod {
+// which copy this is, and copies is how many copies of the store the pass
+// stands.
+func buildProgressPod(catalog *NamespaceCatalog, index, copies int, operatorImage, corrosionImage, busAddress, topicBase, mediaBase string) *Pod {
 	store := progressStoreOf(catalog)
 	grace := int64(scannerGracePeriod)
 	// The progress role holds no Kubernetes credential; it reads the
 	// bus and writes its own agent, and the operator alone reads the API.
 	noToken := false
-	sidecars, containers := progressPodContainers(catalog, index, operatorImage, corrosionImage, busAddress, topicBase, mediaBase)
+	sidecars, containers := progressPodContainers(catalog, index, copies, operatorImage, corrosionImage, busAddress, topicBase, mediaBase)
 	return &Pod{
 		APIVersion: podAPIVersion,
 		Kind:       "Pod",
@@ -112,13 +114,24 @@ func buildProgressPod(catalog *NamespaceCatalog, index int, operatorImage, corro
 // The containers one copy of the progress store runs, as the native
 // sidecars and the containers beside them. The first copy carries the
 // recorder over its agent. Every copy after it is the agent alone, because
-// one namespace records each Play once.
-func progressPodContainers(catalog *NamespaceCatalog, index int, operatorImage, corrosionImage, busAddress, topicBase, mediaBase string) ([]Container, []Container) {
+// one namespace records each Play once. Every copy of a store of two or
+// more carries catchup beside them.
+//
+// Every durable agent opens its metrics port, which the progress
+// configuration leaves closed, because catchup reads the agent's sync
+// counters there. A screen pod's agent keeps it closed.
+func progressPodContainers(catalog *NamespaceCatalog, index, copies int, operatorImage, corrosionImage, busAddress, topicBase, mediaBase string) ([]Container, []Container) {
 	agent := progressSidecar(corrosionImage)
-	if index > 0 {
-		return nil, []Container{replicaAgent(agent)}
+	agent.Env = append(agent.Env, EnvVar{Name: progressMetricsVariable, Value: "0.0.0.0:" + strconv.Itoa(progressMetricsPort)})
+	agent.Ports = []ContainerPort{{Name: progressMetricsPortName, ContainerPort: progressMetricsPort}}
+	var catchup []Container
+	if copies > 1 {
+		catchup = []Container{catchupSidecar(operatorImage, defaultProgressAPI, agentMetricsURL(progressMetricsPort))}
 	}
-	return []Container{agent}, []Container{progressRole(catalog, operatorImage, busAddress, topicBase, mediaBase)}
+	if index > 0 {
+		return nil, append([]Container{replicaAgent(agent)}, catchup...)
+	}
+	return []Container{agent}, append([]Container{progressRole(catalog, operatorImage, busAddress, topicBase, mediaBase)}, catchup...)
 }
 
 // The Corrosion agent of the progress cluster. The image carries the
@@ -249,21 +262,22 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 	if err := o.standProgressClaim(ctx, catalog); err != nil {
 		return nil, err
 	}
-	pods := make([]*Pod, wanted)
+	desired := make([]*Pod, wanted)
 	for index := range wanted {
-		pod, err := o.standProgressPod(ctx, catalog, index, now)
-		if err != nil {
-			return pods, err
-		}
-		pods[index] = pod
+		desired[index] = buildProgressPod(catalog, index, wanted, o.scannerImage, o.corrosionImage,
+			o.busAddress, o.topicBase, o.mediaTopicBase)
+	}
+	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
+	if err != nil {
+		return pods, err
 	}
 	return pods, o.sweepStoreReplicas(ctx, catalog, store, wanted)
 }
 
 // The pod that stands for one Catalog's progress store after this pass,
 // on the same terms as every other pod this operator stands.
-func (o *operator) standProgressPod(ctx context.Context, catalog *NamespaceCatalog, index int, now time.Time) (*Pod, error) {
-	desired := buildProgressPod(catalog, index, o.scannerImage, o.corrosionImage,
+func (o *operator) standProgressPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
+	desired := buildProgressPod(catalog, index, copies, o.scannerImage, o.corrosionImage,
 		o.busAddress, o.topicBase, o.mediaTopicBase)
 	return o.standPod(ctx, desired, now)
 }

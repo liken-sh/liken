@@ -206,6 +206,8 @@ func TestScannerContainerCarriesTheLibrarysEnvironment(t *testing.T) {
 		syncActorVariable:   "",
 		syncVersionVariable: "0",
 		syncTimeoutVariable: defaultSyncTimeout.String(),
+		// No Catalog in the plan read every copy caught up.
+		copiesCaughtUpVariable: "false",
 		// The Go runtime collects garbage before the heap reaches this
 		// soft limit, which sits under the container's limit, so the
 		// kernel does not kill a walk for garbage the collector frees.

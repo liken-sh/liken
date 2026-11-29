@@ -53,14 +53,15 @@ const (
 	kindPlay             = "Play"
 	kindPerson           = "Person"
 
-	kindClaim         = "PersistentVolumeClaim"
-	kindVolume        = "PersistentVolume"
-	kindJob           = "Job"
-	kindNode          = "Node"
-	kindService       = "Service"
-	kindEndpointSlice = "EndpointSlice"
-	kindConfigMap     = "ConfigMap"
-	kindClaimTemplate = "ResourceClaimTemplate"
+	kindClaim               = "PersistentVolumeClaim"
+	kindVolume              = "PersistentVolume"
+	kindJob                 = "Job"
+	kindNode                = "Node"
+	kindService             = "Service"
+	kindEndpointSlice       = "EndpointSlice"
+	kindConfigMap           = "ConfigMap"
+	kindPodDisruptionBudget = "PodDisruptionBudget"
+	kindClaimTemplate       = "ResourceClaimTemplate"
 )
 
 // metrics holds every series this operator publishes. A nil *metrics is

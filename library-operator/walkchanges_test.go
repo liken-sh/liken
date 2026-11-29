@@ -173,12 +173,12 @@ func TestAScanWhoseCatalogRefusesTheReadNotesNothing(t *testing.T) {
 		catalog, agent := newSQLiteCatalog(t)
 		agent.holdVersion(t, sqliteAgentActor, 5)
 		scan, log := notingScanner(t, catalog, syncTarget{actor: sqliteAgentActor, version: 5})
-		// The first reads prove the sync, and the read of the videos follows.
-		agent.queriesLeft = 1000
+		// The first call proves the sync. The scan waits for its copy once,
+		// so the second call reads the videos alone, and the catalog refuses
+		// that read.
 		scan.noteVideosBefore(t.Context())
-		reads := 1000 - agent.queriesLeft
 		scan.board = newPhaseBoard(t.TempDir())
-		agent.queriesLeft = reads
+		agent.queriesLeft = 1
 
 		scan.noteVideosBefore(t.Context())
 

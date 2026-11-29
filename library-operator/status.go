@@ -55,6 +55,9 @@ type libraryObservation struct {
 	// The last placing of the Library's end titles that the broker holds, or
 	// nil.
 	titlesPlacing *titlesPlacing
+	// The time until which a durable catalog copy that is behind holds the
+	// Library's Jobs, and zero while nothing holds them.
+	copiesHeldUntil time.Time
 }
 
 // deriveLibraryStatus builds the whole status of one Library from one
@@ -261,6 +264,10 @@ func readyCondition(seen libraryObservation, schedule string, generation int64) 
 	case blocker != "":
 		condition.Reason = reasonCatalogPending
 		condition.Message = blocker
+	case !seen.copiesHeldUntil.IsZero():
+		condition.Reason = reasonCatalogCopiesBehind
+		condition.Message = fmt.Sprintf("a copy of the catalog has not caught up with its peers, so the Library's Jobs wait; "+
+			"they start anyway at %s", seen.copiesHeldUntil.UTC().Format(time.RFC3339))
 	case unparsed != nil:
 		// The operator starts every walk from this schedule, so a schedule
 		// it cannot read is a Library that never walks.
@@ -305,6 +312,13 @@ func everyContainerReady(pod *Pod) bool {
 // A durable copy of a store past the first runs the agent as its own
 // container and carries no sidecar, so the agent is looked for in both
 // lists.
+//
+// The catchup container does not count. Its verdict says whether the copy
+// has caught up with its peers, which only the PodDisruptionBudget and the
+// Catalog's CopiesCaughtUp read. A copy that is behind stays a ready peer
+// in the gossip slice, because DNS answers a headless name from ready
+// endpoints alone and a copy that refills must still be found, and it
+// stays an up copy to every reader here.
 func everyContainerReadyBeside(pod *Pod, agent string) bool {
 	if !containerReady(pod.Status.InitContainerStatuses, agent) &&
 		!containerReady(pod.Status.ContainerStatuses, agent) {
@@ -314,7 +328,7 @@ func everyContainerReadyBeside(pod *Pod, agent string) bool {
 		return false
 	}
 	for _, container := range pod.Status.ContainerStatuses {
-		if !container.Ready {
+		if !container.Ready && container.Name != catchupContainer {
 			return false
 		}
 	}

@@ -185,7 +185,9 @@ func jellyfinBackfillJobOf(jobs []Job, namespace, catalog string) *Job {
 // whether the progress store is up to record the backfill. Every durable copy
 // counts, on the same terms storeReplicaCount counts one: the pod runs and
 // the kubelet marks every container of it ready, its Corrosion agent
-// included. A namespace that stands no copy is not listening.
+// included and catchup excepted, because the backfill writes its rows to
+// a copy that is behind as well as to one that has caught up. A namespace
+// that stands no copy is not listening.
 func progressStoreListening(pods []*Pod) bool {
 	if len(pods) == 0 {
 		return false

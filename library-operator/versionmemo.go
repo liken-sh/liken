@@ -63,7 +63,8 @@ func (t *ResourceClaimTemplate) GetObjectMeta() memo.Meta { return &t.Metadata }
 // objectVersions is the memo of each kind this process writes and then
 // reads back from a store to decide whether to write again: the status of
 // the Libraries, the Catalogs, and the MetadataProviders, the whole of the
-// Services, the EndpointSlices, and the people ConfigMaps it stands, and
+// Services, the EndpointSlices, the people ConfigMaps, and the
+// PodDisruptionBudgets it stands, and
 // the worker Jobs it creates and deletes, and the ResourceClaimTemplates
 // an earlier release created, which it deletes. A library Job's name holds the
 // time it was created, so a second create of one never meets a 409, and
@@ -81,10 +82,11 @@ type objectVersions struct {
 	libraries, catalogs, providers       *memo.Versions
 	services, endpointSlices, configMaps *memo.Versions
 	jobs, claimTemplates                 *memo.Versions
+	budgets                              *memo.Versions
 }
 
 func newObjectVersions() objectVersions {
 	return objectVersions{libraries: memo.New(), catalogs: memo.New(), providers: memo.New(),
 		services: memo.New(), endpointSlices: memo.New(), configMaps: memo.New(),
-		jobs: memo.New(), claimTemplates: memo.New()}
+		jobs: memo.New(), claimTemplates: memo.New(), budgets: memo.New()}
 }

@@ -63,6 +63,9 @@ func main() {
 		case jellyfinBackfillMode:
 			runJellyfinBackfill()
 			return
+		case catchupMode:
+			runCatchup()
+			return
 		}
 	}
 

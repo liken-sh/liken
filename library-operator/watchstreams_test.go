@@ -40,6 +40,7 @@ var watchedKinds = map[string]struct{ apiVersion, kind string }{
 	endpointSlicesAllPath: {endpointSliceAPIVersion, "EndpointSlice"},
 	configMapsAllPath:     {"v1", "ConfigMap"},
 	claimTemplatesAllPath: {deviceAPIVersion, "ResourceClaimTemplate"},
+	budgetsAllPath:        {pdbAPIVersion, "PodDisruptionBudget"},
 }
 
 // The cluster-wide lists of the three kinds the operator stands one of by
@@ -49,6 +50,7 @@ const (
 	endpointSlicesAllPath = "/apis/" + endpointSliceAPIVersion + "/endpointslices"
 	configMapsAllPath     = "/api/v1/configmaps"
 	claimTemplatesAllPath = "/apis/" + deviceAPIVersion + "/resourceclaimtemplates"
+	budgetsAllPath        = "/apis/" + pdbAPIVersion + "/poddisruptionbudgets"
 )
 
 // One open watch: the collection and the selector it asked for, and the

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // The Catalog shares the Library's group and version.
@@ -153,8 +154,19 @@ type CatalogStatus struct {
 	Screens     []CatalogScreen `json:"screens,omitempty"`
 	// the Jellyfin half of the status, which a Catalog that names no
 	// server does not carry.
-	Jellyfin   *CatalogJellyfinStatus `json:"jellyfin,omitempty"`
-	Conditions []Condition            `json:"conditions,omitempty"`
+	Jellyfin *CatalogJellyfinStatus `json:"jellyfin,omitempty"`
+	// The spell in which a durable copy of the catalog is behind, which
+	// holds the Jobs of the namespace's Libraries that read the catalog
+	// (catalogcopies.go). It is absent while no such spell runs.
+	CatalogBehind *CatalogBehindStatus `json:"catalogBehind,omitempty"`
+	Conditions    []Condition          `json:"conditions,omitempty"`
+}
+
+// When the spell began, and when the catalog copies last caught up within
+// it, which is zero while a copy is still behind.
+type CatalogBehindStatus struct {
+	Since    time.Time `json:"since"`
+	CaughtUp time.Time `json:"caughtUp,omitzero"`
 }
 
 // what the namespace's Jellyfin server has given the progress store. Server

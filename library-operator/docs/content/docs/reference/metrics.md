@@ -33,6 +33,16 @@ beside the base, which holds a `PodMonitor` for each of the three.
 | media-browser | `library_browser_frame_seconds` | histogram | the covered-spin problem as a graph |
 | media-browser | `library_browser_art_cache_bytes` | gauge | the RSS problem as a graph |
 | catalog | upstream `corro_*` | upstream | sync and change health |
+| catchup | `library_store_copy_state{state}` | gauge | which catch-up state a durable copy is in: 1 for its state and 0 for the others, so a copy in `GapsNoPeerHolds` or `NotQuiet`, which reads ready, can still be found |
+
+Each durable copy of a store of two or more copies runs a `catchup`
+container that serves `library_store_copy_state` on port 8790, the port
+named `catchup`, which the catalog `PodMonitor` scrapes. The catalog
+guide lists the [states](/docs/guides/catalog/#when-a-copy-has-caught-up).
+The progress agent of each durable copy opens Corrosion's metrics on
+port 9091, named `progress-metrics`, because its `catchup` container
+reads the agent's sync counters there. A screen pod's progress agent
+opens none.
 
 The `worker` label names the runs row a run wrote. `scan` is a full
 walk and `rescan` a walk of the folders webhooks named, each timed from

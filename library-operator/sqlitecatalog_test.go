@@ -75,7 +75,22 @@ const (
 const crsqlBookkeeping = `
 CREATE TABLE crsql_db_versions (site_id BLOB NOT NULL PRIMARY KEY, db_version INTEGER NOT NULL);
 CREATE TABLE __corro_bookkeeping_gaps (actor_id BLOB NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL);
+CREATE TABLE __corro_members (actor_id BLOB PRIMARY KEY NOT NULL, address TEXT NOT NULL, foca_state JSON);
 `
+
+// Records a writer as a member of the cluster in the SWIM state given,
+// as the agent's membership table does.
+func (a *sqliteAgent) recordMember(t *testing.T, actor, state string) {
+	t.Helper()
+	id, err := hex.DecodeString(actorHex(actor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(`INSERT INTO __corro_members (actor_id, address, foca_state) VALUES (?, '10.42.0.1:8787', ?)`,
+		id, `{"state":"`+state+`"}`); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Records a range of one writer's versions as missing, so a test
 // drives a copy that holds a later version with a hole behind it.

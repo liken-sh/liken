@@ -17,7 +17,7 @@ func housekeepingCatalog() *NamespaceCatalog {
 }
 
 func testCatalogPod(catalog *NamespaceCatalog, index int) *Pod {
-	return buildCatalogPod(catalog, index, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
+	return buildCatalogPod(catalog, index, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
 }
 
 // the pod is named for the Catalog, owned by it, and carries the member
@@ -290,7 +290,7 @@ func TestStandCatalogPodReplacesAStalePod(t *testing.T) {
 			cluster := newFakeCluster()
 			cluster.pods["house-catalog-0"] = one.live
 
-			pod, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, testNow)
+			pod, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow)
 			if err != nil {
 				t.Fatal(err)
 			}

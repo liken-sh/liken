@@ -161,6 +161,9 @@ namespace. Its grants, by object:
   `ConfigMap` of each screen namespace holds the `Person` list that
   every screen reads.
 * `Events`: list, create, and patch.
+* `pods/eviction`: create, to replace a stale copy of a store of two or
+  more copies one at a time. `PodDisruptionBudgets`: read, create,
+  update, and delete, for the budget over the copies of each such store.
 * `CronJobs`: delete only, to remove the `CronJob` that an earlier
   release created for each `Library`.
 

@@ -430,9 +430,10 @@ type Container struct {
 	// The two probes on the catalog agent. The startupProbe gates
 	// the start of the container beside it, and the livenessProbe covers
 	// the agent's running life. Neither Corrosion agent carries a
-	// readinessProbe: a pod's readiness gates its place in the catalog
-	// gossip EndpointSlice, and a momentary API hiccup must not drop the
-	// agent from the bootstrap list.
+	// readinessProbe. The gossip EndpointSlice reads the agent's own
+	// readiness, and a momentary API hiccup must not drop the agent from
+	// the bootstrap list. The verdict on whether a durable copy has
+	// caught up is the readinessProbe of its catchup container.
 	StartupProbe  *Probe `json:"startupProbe,omitempty"`
 	LivenessProbe *Probe `json:"livenessProbe,omitempty"`
 	// The readinessProbe gates a container's place in the endpoints of a
@@ -640,9 +641,14 @@ type PodCondition struct {
 	LastTransitionTime time.Time `json:"lastTransitionTime,omitzero"`
 }
 
-// The one pod condition this operator reads, and the verdict that
+// The pod conditions this operator reads, and the two verdicts it
+// compares them with. PodScheduled False is the scheduler's refusal, and
+// Ready is the kubelet's verdict on the whole pod, which the API server's
+// eviction and a PodDisruptionBudget read too.
 const (
 	podScheduled     = "PodScheduled"
+	podReady         = "Ready"
+	conditionIsTrue  = "True"
 	conditionIsFalse = "False"
 )
 

@@ -3,7 +3,9 @@
 # reads the storage behind each library, provisions the catalog claims,
 # stands the durable copies of each namespace's two stores with the
 # Services and EndpointSlices beside them, and creates the Jobs each
-# library runs and the Job a departure asks for. It
+# library runs and the Job a departure asks for. It stands a
+# PodDisruptionBudget over the copies of each store of two or more copies,
+# and evicts a stale copy of such a store in place of a delete. It
 # deletes an object to replace a stale one, to end a run, to recover a
 # screen the scheduler cannot place, to take down a copy the Catalog no
 # longer asks for, or to free a copy stranded on a node that stays
@@ -211,6 +213,12 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch, create, delete]
+  # The eviction of a stale durable copy of a store of two or more copies.
+  # The operator evicts such a copy in place of a delete, so the store's
+  # PodDisruptionBudget refuses the eviction while another copy is behind.
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
   # The events, which the operator reads and writes. It lists the
   # Warning events about a library Job's pod that has not started: a pod
   # whose volume the kubelet cannot mount has no reason in its status,
@@ -275,6 +283,14 @@ rules:
   - apiGroups: [discovery.k8s.io]
     resources: [endpointslices]
     verbs: [get, list, watch, create, update]
+  # One PodDisruptionBudget over the durable copies of each store of two
+  # or more copies, owned by the Catalog. The watch selects the operator's
+  # own budgets by their name label. The operator writes a budget again
+  # when the copies it can place change, and deletes it when fewer than
+  # two copies can be placed or the Catalog suspends its budgets.
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

@@ -171,7 +171,8 @@ func blockedCopiesMessage(store durableStore, wanted int) string {
 
 // How many copies of one store are up, out of how many the Catalog asks
 // for. A copy counts when it runs and the kubelet marks every container
-// of it ready, the agent included.
+// of it ready, the agent included and catchup excepted, because a copy
+// that refills from its peers is still a copy that is up.
 func storeReplicaCount(pods []*Pod, agent string, wanted int) StoreReplicas {
 	ready := 0
 	for _, pod := range pods {

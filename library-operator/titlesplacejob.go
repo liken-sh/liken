@@ -77,7 +77,9 @@ func (o *operator) runTitlesPlace(ctx context.Context, library *Library, report 
 	if cause == "" {
 		return nil, nil
 	}
-	job := buildTitlesPlaceJob(library, o.jobImages(), o.jobBus(), o.subtitleLanguages, syncTargetFor(report.Runs),
+	sync := syncTargetFor(report.Runs)
+	sync.caughtUp = o.copiesCaughtUpIn(ctx, namespace)
+	job := buildTitlesPlaceJob(library, o.jobImages(), o.jobBus(), o.subtitleLanguages, sync,
 		model.Fitted, report.TitlesReadings, now)
 	created, err := o.startTitlesJob(ctx, library, job, "to place the end titles",
 		"which places the end titles", cause)
@@ -106,6 +108,7 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 		{Name: catalogAPIVariable, Value: defaultCatalogAPI},
 		{Name: syncActorVariable, Value: sync.actor},
 		{Name: syncVersionVariable, Value: strconv.FormatInt(sync.version, 10)},
+		{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(sync.caughtUp)},
 		{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 		{Name: handoffTimeoutVariable, Value: defaultHandoffTimeout.String()},
 		{Name: titlesModelFittedVariable, Value: model.UTC().Format(time.RFC3339Nano)},

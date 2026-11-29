@@ -87,7 +87,9 @@ type Endpoint struct {
 }
 
 // Ready is the only condition this operator states, and it carries the
-// kubelet's own verdict on the pod. The Service publishes not-ready
+// kubelet's verdict on the agent and the containers beside it, not on
+// catchup, because a copy that is behind must stay a peer that DNS
+// answers with (everyContainerReadyBeside). The Service publishes not-ready
 // addresses too, so an agent that is starting is still a peer to gossip
 // with, and the slice still says which peers are up.
 type EndpointConditions struct {

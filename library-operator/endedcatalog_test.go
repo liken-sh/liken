@@ -48,8 +48,12 @@ func TestACatalogPodThatTheKubeletEndsAgainAndAgainPostsOneConditionEvent(t *tes
 
 		rejectTheCatalogPod(t, cluster, testOperator(t, cluster), 3*time.Minute)
 
-		want := []posted{{"Warning", catalogReasonPodFailed,
-			"the kubelet ended the catalog pod: The node was low on resource: memory"}}
+		// CopiesCaughtUp is new on the Catalog, so its first write posts it
+		// once beside Ready.
+		want := []posted{
+			{"Warning", catalogReasonPodFailed, "the kubelet ended the catalog pod: The node was low on resource: memory"},
+			{"Normal", catalogReasonCaughtUp, "every copy has caught up with its peers"},
+		}
 		assertPosted(t, conditionEvents(postedAbout(cluster, "Catalog", "house")), want)
 	})
 }

@@ -14,7 +14,7 @@ package main
 // Warning. Each action that changes no condition posts an Event of its
 // own, with the reasons declared here: a Job created, a walk that ended,
 // a placing of the end titles that ended, a delivery to the webhooks that
-// ended, a stranded copy deleted, and a
+// ended, a Job started while a catalog copy was behind, a stranded copy deleted, and a
 // pod that the kubelet ended created again. Nothing else
 // posts one: a pass, a
 // provider call, and a webhook go to the log and the metrics.
@@ -37,6 +37,10 @@ const eventComponent = "library-operator"
 
 // The reasons of the actions that change no condition.
 const (
+	// The pass created a Job of a Library that reads the catalog while a
+	// durable catalog copy was still behind, because the hold ended.
+	// Warning, because the Job can read part of the catalog.
+	reasonStartedBehindCopies = "StartedBehindCopies"
 	// The pass created a Job of a Library: a walk, a walk of the folders a
 	// webhook named, or the phases after a walk. Normal.
 	reasonJobCreated = "JobCreated"
@@ -209,6 +213,13 @@ func statusRunOf(runs []libraryStatusRun, worker string) (libraryStatusRun, bool
 
 // postJobCreated posts the Job the pass created for a Library, with what
 // it does and why, the words of the log line.
+// postStartedBehindCopies posts the Job a pass created past the hold.
+func postStartedBehindCopies(recorder *events.Recorder, library *Library, until time.Time) {
+	recorder.Warning(libraryReference(library), reasonStartedBehindCopies,
+		fmt.Sprintf("a copy of the catalog has not caught up with its peers, and the hold ended at %s, so the Job started anyway",
+			until.UTC().Format(time.RFC3339)))
+}
+
 func postJobCreated(recorder *events.Recorder, library *Library, job string, plan libraryJob) {
 	recorder.Normal(libraryReference(library), reasonJobCreated,
 		fmt.Sprintf("created the Job %s, %s, because %s", job, plan.described(), plan.cause))

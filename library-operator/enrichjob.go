@@ -251,6 +251,7 @@ func walkContainer(library *Library, plan libraryJob, image string) Container {
 		EnvVar{Name: libraryPhasesVariable, Value: phasesMountPath},
 		EnvVar{Name: syncActorVariable, Value: plan.sync.actor},
 		EnvVar{Name: syncVersionVariable, Value: strconv.FormatInt(plan.sync.version, 10)},
+		EnvVar{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(plan.sync.caughtUp)},
 		EnvVar{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 	)
 	scan.VolumeMounts = append(scan.VolumeMounts, VolumeMount{Name: phasesVolumeName, MountPath: phasesMountPath})
@@ -298,6 +299,7 @@ func withPhaseEnv(container *Container, plan libraryJob, waits []string) {
 		EnvVar{Name: libraryPhasesVariable, Value: phasesMountPath},
 		EnvVar{Name: syncActorVariable, Value: plan.sync.actor},
 		EnvVar{Name: syncVersionVariable, Value: strconv.FormatInt(plan.sync.version, 10)},
+		EnvVar{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(plan.sync.caughtUp)},
 	)
 	if waits != nil {
 		container.Env = append(container.Env, EnvVar{Name: libraryPhaseNeedsVariable, Value: strings.Join(waits, ",")})

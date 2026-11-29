@@ -42,8 +42,10 @@ type titlesPlaceRun struct {
 	job       string
 	catalog   *Catalog
 	// The Library's last confirmed write, which the copy must hold before
-	// the run reads it, and the bounds of that wait and of the hand-off.
+	// the run reads it, the agent whose verdict the run waits for after it,
+	// and the bounds of that wait and of the hand-off.
 	sync           syncTarget
+	verdictAgent   agentReader
 	syncTimeout    time.Duration
 	handoffTimeout time.Duration
 	// When the model was fitted, as the operator gave it.
@@ -68,13 +70,15 @@ func runTitlesPlace() {
 		api = defaultCatalogAPI
 	}
 	model, _ := time.Parse(time.RFC3339Nano, os.Getenv(titlesModelFittedVariable))
+	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
 	run := &titlesPlaceRun{
 		namespace:      os.Getenv(libraryNamespaceVariable),
 		name:           os.Getenv(libraryNameVariable),
 		root:           path.Join(libraryMountPath, os.Getenv(libraryRootVariable)),
 		job:            os.Getenv(jobNameVariable),
-		catalog:        NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout}),
+		catalog:        catalog,
 		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
+		verdictAgent:   jobAgentReader(catalog),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
 		handoffTimeout: handoffTimeout(os.Getenv(handoffTimeoutVariable)),
 		model:          model,
@@ -97,7 +101,7 @@ func runTitlesPlace() {
 // model. The result records the model and the readings, so the operator
 // starts no run on them again.
 func (r *titlesPlaceRun) place(ctx context.Context) error {
-	if err := awaitCatalogSync(ctx, r.catalog, r.sync, r.syncTimeout); err != nil {
+	if err := awaitSyncedCopy(ctx, r.catalog, r.sync, r.verdictAgent, r.syncTimeout); err != nil {
 		return err
 	}
 	library := libraryKey(r.namespace, r.name)

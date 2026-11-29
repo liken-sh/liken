@@ -58,6 +58,7 @@ var (
 	endpointSliceResource    = mustGroupVersion(endpointSliceAPIVersion).WithResource("endpointslices")
 	configMapResource        = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	claimTemplateResource    = mustGroupVersion(deviceAPIVersion).WithResource("resourceclaimtemplates")
+	budgetResource           = mustGroupVersion(pdbAPIVersion).WithResource("poddisruptionbudgets")
 )
 
 // The selectors of the watches of the objects the operator stands. A
@@ -69,6 +70,7 @@ const (
 		catalogLabelValue + "," + progressLabelValue + "," + jellyfinLabelValue + ")"
 	ownedSlicesSelector     = managedByLabel + "=" + endpointSliceManager
 	ownedConfigMapsSelector = scannerLabelKey + "=" + screenLabelValue
+	ownedBudgetsSelector    = scannerLabelKey + "=" + budgetLabelValue
 )
 
 func mustGroupVersion(apiVersion string) schema.GroupVersion {
@@ -108,6 +110,7 @@ type watches struct {
 	endpointSlices  *collection[EndpointSlice]
 	configMaps      *collection[ConfigMap]
 	claimTemplates  *collection[ResourceClaimTemplate]
+	budgets         *collection[PodDisruptionBudget]
 
 	// The pods of the Indexed worker Jobs, which the pass deletes once their
 	// Job has counted them (workerpods.go). A change to one of these pods
@@ -202,6 +205,11 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 		// it.
 		claimTemplates: newCollection(ctx, client, wake, m, "claim templates", kindClaimTemplate,
 			claimTemplateResource, "", addedOrRemoved[ResourceClaimTemplate]),
+		// The pass reads the spec it wrote, so a budget written or
+		// removed by another writer wakes it. The status changes as copies
+		// turn ready, and the pods' own watch wakes the pass for that.
+		budgets: newCollection(ctx, client, wake, m, "disruption budgets", kindPodDisruptionBudget, budgetResource,
+			ownedBudgetsSelector, addedOrRemoved[PodDisruptionBudget]),
 		workerPods: newCollection[Pod](ctx, client, nil, m, "worker pods", kindPod, podResource,
 			indexedWorkerPodsSelector, nil),
 	}
@@ -216,7 +224,7 @@ func (w *watches) all() []oneWatch {
 	return []oneWatch{w.libraries, w.catalogs, w.memberPods,
 		w.claims, w.volumes, w.stoodPods, w.workerJobs,
 		w.players, w.mediaPreferences, w.metadataProviders, w.plays, w.people,
-		w.progressMembers, w.nodes, w.services, w.endpointSlices, w.configMaps, w.claimTemplates, w.workerPods}
+		w.progressMembers, w.nodes, w.services, w.endpointSlices, w.configMaps, w.claimTemplates, w.budgets, w.workerPods}
 }
 
 // required is how many of all() the operator must read before its first
@@ -393,6 +401,12 @@ func (w *watches) readClaimTemplate(ctx context.Context, namespace, name string)
 	return informer.ReadSelected[ResourceClaimTemplate](w.client.WithContext(ctx),
 		informer.Held{View: w.claimTemplates.view(), Versions: w.versions.claimTemplates},
 		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), claimTemplatesPath(namespace)+"/"+name)
+}
+
+func (w *watches) readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error) {
+	return informer.ReadSelected[PodDisruptionBudget](w.client.WithContext(ctx),
+		informer.Held{View: w.budgets.view(), Versions: w.versions.budgets},
+		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), budgetsPath(namespace)+"/"+name)
 }
 
 func (w *watches) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {
