@@ -40,7 +40,7 @@ container that serves `library_store_copy_state` on port 8790, the port
 named `catchup`, which the catalog `PodMonitor` scrapes. The catalog
 guide lists the [states](/docs/guides/catalog/#when-a-copy-has-caught-up).
 The progress agent of each durable copy opens Corrosion's metrics on
-port 9091, named `progress-metrics`, because its `catchup` container
+port 9091, named `progress-corro`, because its `catchup` container
 reads the agent's sync counters there. A screen pod's progress agent
 opens none.
 

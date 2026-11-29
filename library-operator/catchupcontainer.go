@@ -62,7 +62,7 @@ const (
 // so a pod that runs both agents could serve both.
 const (
 	progressMetricsPort     = 9091
-	progressMetricsPortName = "progress-metrics"
+	progressMetricsPortName = "progress-corro"
 	progressMetricsVariable = "TELEMETRY__PROMETHEUS__ADDR"
 )
 
