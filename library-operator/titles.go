@@ -50,6 +50,7 @@ var titlesWorker = factWorker{
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Titles.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Titles.Parallelism) },
+	videosPerJob:     func(library *Library) int { return library.Spec.Titles.VideosPerJob },
 	work:             func(ctx context.Context, run *factWorkerRun, item workItem) { run.titlesOne(ctx, item) },
 }
 
@@ -66,7 +67,7 @@ var titlesWorker = factWorker{
 // The query selects the columns of a workItem, so the rows are the worker's
 // gap as they are.
 func titlesGapSQL() string {
-	return `SELECT path, size_bytes, duration_ms FROM files ` +
+	return `SELECT path, size_bytes, duration_ms, arrived FROM files ` +
 		`WHERE library = ?1 AND type = '` + fileTypeVideo + `' AND present = 1 ` +
 		`AND role = '` + fileRolePrimary + `' ` +
 		`AND duration_ms > 0 AND video_codec != '' ` +
@@ -91,8 +92,9 @@ func titlesWindow(kind string) time.Duration {
 // video, and the tool's error is then the kill and not a fact about the
 // video. An attempt would answer the video and hold it out of the gap, so a
 // stopped run records nothing, and the video goes to the next worker. The
-// killed tool leaves its partial reading, and the run removes the ones this
-// pod wrote.
+// last try of an index is the one exception: its error attempt was written
+// before the work started, and it stands (factworkerrun.go). The killed tool
+// leaves its partial reading, and the run removes the ones this pod wrote.
 func (w *factWorkerRun) titlesOne(ctx context.Context, item workItem) {
 	absolute := filepath.Join(w.root, item.Path)
 	folder, entry := likenFolderFor(w.kind, absolute)

@@ -34,6 +34,9 @@ type factWorker struct {
 	// How many videos of the list the worker Job runs at once, one pod per
 	// video. It is never below 1.
 	parallelism func(library *Library) int
+	// The most videos of the gap that one worker Job takes, and 0 where the
+	// Library sets no limit (worklistlength.go).
+	videosPerJob func(library *Library) int
 	// Where the container gets a directory of its own that is not the volume,
 	// as an emptyDir the pod takes with it, and empty where it needs none.
 	scratch string

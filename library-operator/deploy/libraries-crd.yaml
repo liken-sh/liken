@@ -322,6 +322,10 @@ spec:
                       maximum: 16
                       default: 1
                       description: "How many features the trickplay worker Job works at once, one pod each. A change reaches a trickplay worker that runs, and the Job controller starts or stops pods to match it. The worker is an Indexed Job with one index per feature of the list, and the Job controller starts the next index when a pod ends. Each pod claims its own render node from the template that gpuResourceClaimTemplate names. The pods prefer different nodes and share a node when no other node can take them. A failed pod is retried on its own feature, up to twice, and the other pods keep their work. The cap of 16 keeps one typing error from starting hundreds of pods at once."
+                    videosPerJob:
+                      type: integer
+                      minimum: 1
+                      description: "The most features of the gap that one trickplay worker Job works, one index each. The close container of each library Job lists that many of the newest. Every list takes the gap newest arrival first, by the time the arrival fact recorded for the path, and in path order within one second. The list of a later library Job starts the next worker on the rest. A shorter list ends before the Job's 24-hour deadline, and a feature imported during a long backlog waits for one short worker and not for the whole backlog. A change reaches the list of the next library Job, and a worker that runs keeps its list. status.gaps still counts the whole gap. Unset, the list is the whole gap. A list holds at most 10,000 features either way."
                 trailers:
                   type: object
                   default: {}
@@ -350,6 +354,10 @@ spec:
                       maximum: 16
                       default: 1
                       description: "How many features the appearances worker Job works at once, one pod each. A change reaches a appearances worker that runs, and the Job controller starts or stops pods to match it. The worker is an Indexed Job with one index per feature of the list, and the Job controller starts the next index when a pod ends. Each pod claims its own GPU from the template that gpuResourceClaimTemplate names. The pods prefer different nodes and share a node when no other node can take them. A failed pod is retried on its own feature, up to twice, and the other pods keep their work. The cap of 16 keeps one typing error from starting hundreds of pods at once."
+                    videosPerJob:
+                      type: integer
+                      minimum: 1
+                      description: "The most features of the gap that one appearances worker Job works, one index each. The close container of each library Job lists that many of the newest. Every list takes the gap newest arrival first, by the time the arrival fact recorded for the path, and in path order within one second. The list of a later library Job starts the next worker on the rest. A shorter list ends before the Job's 24-hour deadline, and a feature imported during a long backlog waits for one short worker and not for the whole backlog. A change reaches the list of the next library Job, and a worker that runs keeps its list. status.gaps still counts the whole gap. Unset, the list is the whole gap. A list holds at most 10,000 features either way."
                 titles:
                   type: object
                   default: {}
@@ -369,6 +377,10 @@ spec:
                       maximum: 16
                       default: 1
                       description: "How many videos the titles worker Job works at once, one pod each. A change reaches a titles worker that runs, and the Job controller starts or stops pods to match it. The worker is an Indexed Job with one index per video of the list, and the Job controller starts the next index when a pod ends. Each pod claims its own render node from the template that gpuResourceClaimTemplate names. The pods prefer different nodes and share a node when no other node can take them. A failed pod is retried on its own video, up to twice, and the other pods keep their work. The cap of 16 keeps one typing error from starting hundreds of pods at once."
+                    videosPerJob:
+                      type: integer
+                      minimum: 1
+                      description: "The most videos of the gap that one titles worker Job works, one index each. The close container of each library Job lists that many of the newest. Every list takes the gap newest arrival first, by the time the arrival fact recorded for the path, and in path order within one second. The list of a later library Job starts the next worker on the rest. A shorter list ends before the Job's 24-hour deadline, and a video imported during a long backlog waits for one short worker and not for the whole backlog. A change reaches the list of the next library Job, and a worker that runs keeps its list. status.gaps still counts the whole gap. Unset, the list is the whole gap. A list holds at most 10,000 videos either way."
                 languages:
                   type: array
                   x-kubernetes-list-type: atomic

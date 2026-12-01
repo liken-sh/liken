@@ -41,6 +41,9 @@ type closeRun struct {
 	*enricher
 	handoffTimeout time.Duration
 	workLists      []string
+	// The most videos each heavy fact's list takes, for the facts whose
+	// block sets videosPerJob (worklistlength.go).
+	listLengths map[string]int
 	// Whether the Library runs the titles fact. The container deletes the
 	// placements of a Library that does not.
 	placesTitles bool
@@ -85,6 +88,7 @@ func newCloseRun(log io.Writer) (*closeRun, error) {
 		enricher:          work,
 		handoffTimeout:    handoffTimeout(os.Getenv(handoffTimeoutVariable)),
 		workLists:         commaNames(os.Getenv(libraryWorkListsVariable)),
+		listLengths:       parseWorkListLengths(os.Getenv(libraryWorkListLengthsVariable)),
 		placesTitles:      slices.Contains(commaNames(os.Getenv(libraryWorkListsVariable)), factTitles),
 		subtitleLanguages: commaNames(os.Getenv(librarySubtitleLanguagesVariable)),
 		base:              bus.base,
@@ -183,11 +187,12 @@ func (r *closeRun) publishWorkList(ctx context.Context, fact string) error {
 		r.logf("the %s gap is empty, so there is no list to publish", fact)
 		return nil
 	}
-	if len(items) > maxWorkListLength {
-		r.logf("the %s gap holds %s, so the list takes the first %d", fact, counted(len(items), "video"),
-			maxWorkListLength)
-		items = items[:maxWorkListLength]
+	listed := listedItems(items, r.listLengths[fact])
+	if len(listed) < len(items) {
+		r.logf("the %s gap holds %s, so the list takes %d of them", fact, counted(len(items), "video"),
+			len(listed))
 	}
+	items = listed
 	ctx, cancel := context.WithTimeout(ctx, r.handoffTimeout)
 	defer cancel()
 	session, err := openBusSession(ctx, r.dial, r.job+"-"+fact)

@@ -259,6 +259,10 @@ type LibraryTrickplay struct {
 	// How many pods the trickplay worker runs at once, each on its own share
 	// of the list. The CRD defaults it to 1.
 	Parallelism int `json:"parallelism,omitempty"`
+
+	// The most videos of the gap that one trickplay worker Job takes. Unset,
+	// it is 0, and the list takes the whole gap up to maxWorkListLength.
+	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
 // The appearances block of the spec, off unless the owner turns it on.
@@ -274,6 +278,11 @@ type LibraryAppearances struct {
 	// How many pods the appearances worker runs at once, each on its own
 	// share of the list. The CRD defaults it to 1.
 	Parallelism int `json:"parallelism,omitempty"`
+
+	// The most videos of the gap that one appearances worker Job takes.
+	// Unset, it is 0, and the list takes the whole gap up to
+	// maxWorkListLength.
+	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
 // The titles block of the spec, off unless the owner turns it on.
@@ -289,6 +298,10 @@ type LibraryTitles struct {
 	// How many pods the titles worker runs at once, each on its own share
 	// of the list. The CRD defaults it to 1.
 	Parallelism int `json:"parallelism,omitempty"`
+
+	// The most videos of the gap that one titles worker Job takes. Unset, it
+	// is 0, and the list takes the whole gap up to maxWorkListLength.
+	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
 // The schedule the Library's full walk runs on, as a cron expression

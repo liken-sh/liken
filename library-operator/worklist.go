@@ -23,7 +23,7 @@ import (
 // Indexed Job, and the Job controller gives each pod the hostname
 // <job>-<index>, which must fit the 63 characters of a DNS label. The longest
 // worker Job name the CRD admits is 58 characters, which leaves four digits
-// for the index. A longer gap lists its first 10,000 videos, and the library
+// for the index. A longer gap lists its 10,000 newest videos, and the library
 // Job after the worker lists the rest.
 const maxWorkListLength = 10000
 

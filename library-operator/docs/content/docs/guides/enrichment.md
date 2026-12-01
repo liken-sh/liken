@@ -264,9 +264,16 @@ of them:
 Each message holds the video's path, its size, and its length. The
 close container waits until the broker holds the count before it
 writes the `Job`'s enrich run, and a list the broker did not take is a
-failure in that run. One list holds at most 10,000 videos, and the
-next `Job` lists the rest. You can read the videos that wait with
-`mosquitto_sub`:
+failure in that run. The list takes the gap newest arrival first, so
+a video imported during a long backlog is near the front of the next
+list. The arrival is the time the arrival fact recorded for the path in
+`.liken/arrival.yaml`. A file that replaces another at the same path
+keeps that time, so an upgraded file does not move to the front.
+Videos that arrived in the same second keep path order, so the
+episodes of one import sit at neighboring indexes. The list is the
+whole gap, up to 10,000 videos, and the next `Job` lists the rest.
+[Fewer videos per worker](#fewer-videos-per-worker) describes a
+shorter list. You can read the videos that wait with `mosquitto_sub`:
 
     kubectl -n liken-system exec deploy/bus -- mosquitto_sub -v -W 2 \
       -t 'liken/library/libraries/media/movies/missing/#'
@@ -280,9 +287,20 @@ Each pod reads the message at its own index, and checks the video
 again before it decodes it. It passes over a video that is gone, a
 video whose size changed, and a video with an attempt in
 `.liken/trickplay.yaml` from after that enrich run finished. When the
-video is done, the pod asks the operator to rescan the video's title
-folder through the `Library`'s webhook address, so the catalog shows
-the tiles within seconds. A pod whose message is gone, because the
+video is done, or passed over, the pod asks the operator to rescan the
+video's title folder through the `Library`'s webhook address, so the
+catalog shows the tiles, or the change, within seconds. The rescan's
+`Job` publishes a list, so a list of only passed-over videos still
+starts the next worker.
+
+A pod that dies before it answers, such as a decode the kernel kills
+for memory, writes no attempt. Kubernetes runs its index again, up to
+twice. The last pod of the index records an error attempt for the
+video before it starts the work, and asks for a rescan that reads it.
+If that pod dies too, the error stands, and the video stays out of the
+gap for a day, as any error does, so it does not lead every later list
+and hold the rest of the backlog back. If the pod finishes, its own
+attempt replaces the error. A pod whose message is gone, because the
 broker restarted, has nothing to do and ends. Its video stays in the
 gap, and the next `Job` lists it again.
 
@@ -294,6 +312,8 @@ The worker has no time limit of its own. A backlog runs to the end of
 the list in one `Job`, and a `Job` that runs for 24 hours reaches its
 deadline. The videos whose indexes did not run stay in the gap, and the
 end of the next `Job` of the `Library` lists them for another worker.
+To keep each worker within its deadline, set `videosPerJob`, as
+[fewer videos per worker](#fewer-videos-per-worker) describes.
 `kubectl get job` shows the worker's completed indexes out of its
 count, and `status.failedIndexes` names the indexes that failed. Each
 pod has its own log:
@@ -467,6 +487,37 @@ deletes the running worker `Job` and its pods. The videos the worker
 did not reach stay in the gap, and the list after you turn the fact on
 again holds them.
 
+#### Fewer videos per worker
+
+A backlog of thousands of videos at one pod at a time runs past the
+worker's 24-hour deadline, so every worker `Job` of it ends `Failed`,
+and a video imported during the backlog waits until that worker
+ends.
+`spec.trickplay.videosPerJob`, `spec.appearances.videosPerJob`, and
+`spec.titles.videosPerJob` set the most videos that one worker `Job`
+of the fact takes from the gap:
+
+```yaml
+spec:
+  appearances:
+    enabled: true
+    videosPerJob: 40
+```
+
+The close container of each `Job` of the `Library` then lists that
+many of the newest videos of the gap, and the worker `Job` has one
+completion for each of them. When the worker ends, the list of a later
+`Job` of the `Library` starts the next worker on the rest of the gap:
+the rescans that the worker's pods ask for publish lists, and so does
+the scheduled walk. Choose a number that one worker finishes well
+within 24 hours at its `parallelism`.
+
+`status.gaps` still counts the whole gap, and the published count on
+the bus is the length of the list. A change of `videosPerJob` reaches
+the list of the next `Job`, and a worker that runs keeps its list.
+Unset, the list is the whole gap. A list holds at most 10,000 videos
+either way.
+
 Two pods can work two episodes of one season at once, and each writes
 the season folder's ledger. Each write reads the ledger again just
 before it replaces the file, and applies the pod's own entry to what
@@ -504,6 +555,8 @@ checks it again before it opens it, and asks the operator to rescan
 its title folder when it is done.
 `spec.appearances.parallelism` runs the worker on several nodes at
 once, as [a worker on several nodes](#a-worker-on-several-nodes)
+describes, and `spec.appearances.videosPerJob` limits the videos of
+each worker, as [fewer videos per worker](#fewer-videos-per-worker)
 describes.
 
 A feature is in the gap when the probe gave it a length and its title
@@ -695,7 +748,9 @@ the `Library` publishes the titles gap on the bus under
 it again before it opens it, and asks the operator to rescan its title
 folder when it is done. `spec.titles.parallelism` runs the worker on
 several nodes at once, as
-[a worker on several nodes](#a-worker-on-several-nodes) describes.
+[a worker on several nodes](#a-worker-on-several-nodes) describes, and
+`spec.titles.videosPerJob` limits the videos of each worker, as
+[fewer videos per worker](#fewer-videos-per-worker) describes.
 
 A video is in the gap when it is the main video of a title and the
 probe gave it a length. A database's mark for the video is not needed.
@@ -1687,10 +1742,10 @@ runs starts another one after it. The fact
 rewrites its own files and rows in place, and nothing is deleted.
 The `appearances` and `titles` keys work the same way: the reopened
 videos are in the gap the worker reads after the `Job` that fills gaps.
-The appearances worker matches them again, and it takes the videos
-whose detections record is on the volume first, because each of them
-needs only the match. The titles worker reads the end of each video
-again. The `trailerfile` key reopens only the titles that hold no
+The appearances worker takes them in the order of its list, newest
+arrival first. For a video whose detections record is on the volume, it runs
+only the match and skips the detect pass. The titles worker reads the
+end of each video again. The `trailerfile` key reopens only the titles that hold no
 trailer file.
 
 To ask a fact again only for the titles it missed, set its time in

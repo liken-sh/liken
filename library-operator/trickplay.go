@@ -44,6 +44,7 @@ var trickplayWorker = factWorker{
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Trickplay.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Trickplay.Parallelism) },
+	videosPerJob:     func(library *Library) int { return library.Spec.Trickplay.VideosPerJob },
 	work:             func(ctx context.Context, run *factWorkerRun, item workItem) { run.trickplayOne(ctx, item) },
 }
 
@@ -59,7 +60,7 @@ var trickplayWorker = factWorker{
 // The query selects the columns of a workItem, so the rows are the worker's
 // gap as they are.
 func trickplayGapSQL() string {
-	return `SELECT path, size_bytes, duration_ms FROM files ` +
+	return `SELECT path, size_bytes, duration_ms, arrived FROM files ` +
 		`WHERE library = ?1 AND type = '` + fileTypeVideo + `' AND present = 1 ` +
 		`AND role = '` + fileRolePrimary + `' ` +
 		`AND duration_ms > 0 AND video_codec != '' ` +

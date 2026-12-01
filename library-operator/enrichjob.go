@@ -165,6 +165,9 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 		closing.Env = append(closing.Env, EnvVar{Name: libraryWorkListsVariable, Value: strings.Join(facts, ",")})
 		closing.Env = append(closing.Env, bus.env()...)
 	}
+	if lengths := workListLengths(library); lengths != "" {
+		closing.Env = append(closing.Env, EnvVar{Name: libraryWorkListLengthsVariable, Value: lengths})
+	}
 	containers = append(containers, closing)
 	withWebhookEnv(library, plan, containers)
 

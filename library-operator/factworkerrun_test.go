@@ -214,20 +214,45 @@ func TestAWorkerThatCannotReachTheBrokerFails(t *testing.T) {
 	}
 }
 
-// A video the worker passed over has nothing new for the catalog, so the
-// worker asks for no rescan of it.
-func TestAWorkerAsksForNoRescanOfAVideoItPassedOver(t *testing.T) {
-	items := []workItem{{Path: filepath.Join(trickplayFolder, trickplayFile), Size: 5, DurationMs: 100000}}
-	var worked []string
-	work, _ := listWorker(t, recordingWorker(&worked), libraryKindMovies, t.TempDir(), items, 0)
-	webhooks := recordWebhooks(t, work, http.StatusNoContent)
-
-	if err := work.work(t.Context()); err != nil {
-		t.Fatal(err)
+// A video the worker passes over is a change the catalog has not read, so
+// the worker asks for the rescan of its title folder, and the list of that
+// Job starts the next worker.
+func TestAWorkerAsksForTheRescanOfAVideoItPassedOver(t *testing.T) {
+	listed := ledgerTime
+	cases := []struct {
+		name  string
+		setUp func(t *testing.T, root string)
+	}{
+		{name: "a video that is gone", setUp: func(t *testing.T, root string) {}},
+		{name: "a video of another size", setUp: func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, trickplayFolder, trickplayFile), "a longer encode of the same title")
+		}},
+		{name: "an attempt after the enrich run", setUp: func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, trickplayFolder, trickplayFile), "video")
+			writeFactLedger(t, filepath.Join(root, trickplayFolder), factTrickplay, likenLedger{
+				Attempts: []likenAttempt{{Path: trickplayFile, At: listed.Add(time.Minute), Result: attemptError}}})
+		}},
 	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			test.setUp(t, root)
+			items := []workItem{{Path: filepath.Join(trickplayFolder, trickplayFile), Size: 5, DurationMs: 100000}}
+			var worked []string
+			work, _ := listWorker(t, recordingWorker(&worked), libraryKindMovies, root, items, 0)
+			work.since = listed
+			webhooks := recordWebhooks(t, work, http.StatusNoContent)
 
-	if got := webhooks.named(); len(worked) != 0 || len(got) != 0 {
-		t.Errorf("worked on %v and rescans named %v, want neither", worked, got)
+			if err := work.work(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := webhooks.named(); len(worked) != 0 || !slices.Equal(got, []string{trickplayFolder}) {
+				t.Errorf("worked on %v and rescans named %v, want no work and the title folder", worked, got)
+			}
+		})
 	}
 }
 

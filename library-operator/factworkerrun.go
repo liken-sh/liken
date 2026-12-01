@@ -33,13 +33,15 @@ const workerMode = "worker"
 // fact it runs, the address of the Library's webhook on the operator, the
 // library Job whose list it works, and the time that Job's enrich run
 // finished, in RFC 3339, which is the time the gap counts from. The Job
-// controller sets the index in each pod of an Indexed Job.
+// controller sets the index in each pod of an Indexed Job, and the downward
+// API gives the pod how many pods of its index failed before it.
 const (
 	libraryFactVariable     = "LIBRARY_FACT"
 	libraryWebhookVariable  = "LIBRARY_WEBHOOK"
 	workListVariable        = "LIBRARY_WORK_LIST"
 	gapSinceVariable        = "LIBRARY_GAP_SINCE"
 	completionIndexVariable = "JOB_COMPLETION_INDEX"
+	indexFailuresVariable   = "JOB_INDEX_FAILURES"
 )
 
 // How long one rescan request may take. The operator answers at once and
@@ -74,6 +76,9 @@ type factWorkerRun struct {
 	// The time the gap counts from: when the enrich run finished. An attempt
 	// at or after it may not be in the catalog yet.
 	since time.Time
+	// Whether this pod is the last the Job runs for its index, because every
+	// retry the index allows has failed.
+	lastTry bool
 }
 
 // The role's whole program. A failure is a non-zero exit, so the Job retries
@@ -120,6 +125,9 @@ func newFactWorkerRun(log io.Writer) (*factWorkerRun, error) {
 	// the ledger counts as later than the gap, and the worker passes over
 	// each video the ledger has answered at all.
 	since, _ := time.Parse(time.RFC3339Nano, os.Getenv(gapSinceVariable))
+	// A count this image cannot read, or none from a cluster that sets no
+	// annotation, is no failure, so the pod works as a first try does.
+	failures, _ := strconv.Atoi(os.Getenv(indexFailuresVariable))
 	return &factWorkerRun{
 		worker:  worker,
 		library: libraryKey(namespace, name),
@@ -136,12 +144,21 @@ func newFactWorkerRun(log io.Writer) (*factWorkerRun, error) {
 		base:    bus.base,
 		dial:    bus.dial,
 		since:   since,
+		lastTry: failures >= scanBackoffLimit,
 	}, nil
 }
 
 // The pod's one video. A list the broker no longer holds, after a broker
 // restart or a clear, leaves the pod nothing to do, and the video stays in
 // the gap for the next list.
+//
+// A video the pod passes over still gets its rescan. A file that left, or one
+// that another file of another size replaced, is a change the catalog has not
+// read, and an attempt after the enrich run is one it may not have read. The
+// rescan reads it, and the list of that Job starts the next worker, so a list
+// of only such videos does not leave the backlog waiting for the scheduled
+// walk. A rescan of a folder removes the rows of a file that left it, so the
+// next list does not hold the video again.
 func (w *factWorkerRun) work(ctx context.Context) error {
 	item, found, err := w.readItem(ctx)
 	if err != nil {
@@ -153,13 +170,34 @@ func (w *factWorkerRun) work(ctx context.Context) error {
 		return nil
 	}
 	item.Listed = w.since
+	folder := w.titleFolder(item.Path)
 	if reason := w.passOver(item); reason != "" {
 		w.logf("passed over %s, because %s", w.named(item.Path), reason)
+		w.rescan(ctx, folder)
 		return nil
 	}
+	if w.lastTry {
+		w.holdOnLastTry(ctx, item, folder)
+	}
 	w.worker.work(ctx, w, item)
-	w.rescan(ctx, w.titleFolder(item.Path))
+	w.rescan(ctx, folder)
 	return nil
+}
+
+// The last try of an index records an error attempt before the work starts,
+// and asks for the rescan that reads it. Each pod before it ended with no
+// answer, such as a decode the kernel killed for memory, and a pod that dies
+// writes no attempt. Without one the video stays in the gap with no attempt,
+// and the newest videos lead every list, so a few that always die would lead
+// every later list and hold the rest of the backlog back. The error attempt
+// holds the video out of the gap for the window an error has, as any other
+// error does. A try that finishes replaces it with its own attempt.
+func (w *factWorkerRun) holdOnLastTry(ctx context.Context, item workItem, folder string) {
+	ledgerFolder, entry := likenFolderFor(w.kind, filepath.Join(w.root, item.Path))
+	w.logf("the earlier pods of index %d ended with no answer for %s, so an error stands until this one answers",
+		w.index, w.named(item.Path))
+	w.record(ledgerFolder, entry, "", attemptError)
+	w.rescan(ctx, folder)
 }
 
 // The video at the pod's index, read in a session of its own.

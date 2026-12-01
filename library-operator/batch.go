@@ -34,6 +34,13 @@ const jobNameLabel = "batch.kubernetes.io/job-name"
 // The field path the downward API reads that label from.
 const jobNameFieldPath = "metadata.labels['" + jobNameLabel + "']"
 
+// The annotation the Job controller sets on each pod of a Job with a backoff
+// per index: how many pods of the same index failed before this one.
+const jobIndexFailureCountAnnotation = "batch.kubernetes.io/job-index-failure-count"
+
+// The field path the downward API reads that annotation from.
+const jobIndexFailureCountFieldPath = "metadata.annotations['" + jobIndexFailureCountAnnotation + "']"
+
 // The pod's own name, through the downward API. A confirmer keys
 // its row by it, because the row says which copy holds the versions.
 const podNameFieldPath = "metadata.name"

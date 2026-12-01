@@ -58,6 +58,7 @@ var appearancesWorker = factWorker{
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Appearances.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Appearances.Parallelism) },
+	videosPerJob:     func(library *Library) int { return library.Spec.Appearances.VideosPerJob },
 	scratch:          appearancesScratch,
 	work:             func(ctx context.Context, run *factWorkerRun, item workItem) { run.appearancesOne(ctx, item) },
 }
@@ -76,7 +77,7 @@ var appearancesWorker = factWorker{
 // The query selects the columns of a workItem, so the rows are the worker's
 // gap as they are.
 func appearancesGapSQL() string {
-	return `SELECT path, size_bytes, duration_ms FROM files ` +
+	return `SELECT path, size_bytes, duration_ms, arrived FROM files ` +
 		`WHERE library = ?1 AND type = '` + fileTypeVideo + `' AND present = 1 ` +
 		`AND role = '` + fileRolePrimary + `' ` +
 		`AND duration_ms > 0 AND video_codec != '' ` +
@@ -175,7 +176,9 @@ func (w *factWorkerRun) castFile(absolute string) string {
 // or replaced stops its run in the middle of a video, and the tool's error is
 // then the kill and not a fact about the video. An attempt would answer the
 // video and hold it out of the gap until the next refresh, so a stopped run
-// records nothing, and the video goes to the next worker. The killed tool
+// records nothing, and the video goes to the next worker. The last try of an
+// index is the one exception: its error attempt was written before the work
+// started, and it stands (factworkerrun.go). The killed tool
 // leaves its partial files, and the run removes the ones this pod wrote: the
 // tool names each one for the host, and a pod's host name is its own. A
 // partial file of another host may belong to a run that is still writing.

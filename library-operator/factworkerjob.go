@@ -260,6 +260,9 @@ func factWorkerPod(library *Library, worker factWorker, images jobImages, bus bu
 		{Name: jobNameVariable, ValueFrom: &EnvVarSource{
 			FieldRef: &ObjectFieldSelector{FieldPath: jobNameFieldPath},
 		}},
+		{Name: indexFailuresVariable, ValueFrom: &EnvVarSource{
+			FieldRef: &ObjectFieldSelector{FieldPath: jobIndexFailureCountFieldPath},
+		}},
 	}
 	container := Container{
 		Name:            worker.fact,
