@@ -18,7 +18,9 @@
 # The bump fetches the tarball and its signature from the release's
 # assets and checks the signature against signing-keys.asc beside this
 # script, which holds the keys of weston's release managers as
-# Debian's package of weston lists them in debian/upstream. It checks
+# Debian's package of weston lists them in debian/upstream, without a
+# key that has expired. gpgv can accept a signature from an expired key,
+# so an expired key stays out of the file. It checks
 # the tarball against the release's sha256sum file too, and only then
 # writes the URL and the checksum into the Dockerfile, and the same
 # facts with the purl and the CPE into pin.toml, which the image's SBOM
