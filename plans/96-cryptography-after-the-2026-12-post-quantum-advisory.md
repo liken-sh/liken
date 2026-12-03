@@ -165,6 +165,14 @@ This part comes first, for the reason in "The problem".
   the fork checks a fixed name instead. A catalog cluster switches all
   of its agents at once, because a plaintext agent and a TLS agent
   cannot talk to each other.
+- `corrosion`: the plaintext mode can stop an agent's gossip. The
+  `read_handshake` function of `quinn-plaintext` 0.3.0 calls `expect`
+  on transport parameters that it cannot parse (`src/lib.rs:180`), so
+  a malformed Initial packet from any pod can panic the task that
+  drives the agent's QUIC endpoint. Nobody has reproduced this. The
+  work on gossip TLS writes the reproduction first, and then decides
+  whether the fork keeps the plaintext mode for an owner who turns TLS
+  off, and fixes it, or removes it.
 - `library-operator`: the inbound webhooks require a shared secret by
   default, as `git-csi-driver/verify.go` does.
 
