@@ -37,7 +37,10 @@ its line.
   that publishes no checksum.
 - **`verify_signature [--signer <fingerprint>] <key.asc> <signature>
   [<file>]`** checks a detached signature. Given a clearsigned file,
-  it checks the file and prints its signed text.
+  it checks the file and prints its signed text. It refuses a
+  signature from a key that has expired or been revoked, so a bump
+  stops when an upstream's key in the repository has expired, until
+  you replace the key.
 - **`archive_deb <key.asc> <suite URL> <index> <package> [<version>]`**
   prints the version and the sha256 of one package of a Debian or
   Ubuntu archive. It gets them through the suite's signed `InRelease`

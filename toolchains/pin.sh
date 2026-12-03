@@ -432,14 +432,19 @@ image_of() {
 # only from the key with that fingerprint, when the key file holds
 # more than one key or a bump must name the one signer it trusts.
 #
+# gpgv exits 0 on a good signature from a key that has expired or
+# been revoked, so the function also reads gpgv's status lines, and it
+# refuses a file when any signature is bad, or was made by an expired
+# or revoked key, or has expired itself.
+#
 # A file can carry signatures from more than one key. Launchpad signs a
 # PPA's InRelease with the PPA's current key and with the key it used
 # before, and the repository holds only the current one. gpgv fails
 # when it lacks the key of any signature, so with --signer the function
-# reads gpgv's status lines in place of its exit code: it accepts the
-# file when the named key made a valid signature and no signature is
-# bad, expired, or revoked. apt accepts such a file the same way, on
-# one valid signature from a key in Signed-By.
+# ignores gpgv's exit code: it accepts the file when the named key made
+# a valid signature and the status lines show none of the faults
+# above. apt accepts such a file the same way, on one valid signature
+# from a key in Signed-By.
 #
 # gpgv reads a binary keyring, and the repository keeps each key in
 # its armored form, which a person can read and compare against the
@@ -466,14 +471,18 @@ verify_signature() {
         status=0
         awk -v f="$signer" '
             $2 == "VALIDSIG" && $NF == f { found = 1 }
-            $2 ~ /^(BADSIG|EXPSIG|EXPKEYSIG|REVKEYSIG)$/ { bad = 1 }
-            END { exit !(found && !bad) }' "$work/status" || status=2
+            END { exit !found }' "$work/status" || status=2
+    fi
+    if [[ "$status" == 0 ]] &&
+        grep -qE '^\[GNUPG:\] (BADSIG|EXPSIG|EXPKEYSIG|REVKEYSIG) ' "$work/status"; then
+        status=3
     fi
     [[ -n "$file" || "$status" != 0 ]] || cat "$work/signed"
     rm -rf "$work"
     case "$status" in
     1) fail "$signature does not verify against ${key#"$pin_root"/}" ;;
     2) fail "$signature is not signed by $signer" ;;
+    3) fail "$signature has a bad or expired signature, or one from an expired or revoked key in ${key#"$pin_root"/}" ;;
     esac
 }
 
