@@ -153,26 +153,11 @@ This part comes first, for the reason in "The problem".
   clients and `rumqttc` gain TLS on the rustls provider of part 2, so
   that change lands first or with this one. The broker's OpenSSL must
   be 3.5 or newer for the hybrid.
-- `library-operator` and `corrosion`: gossip uses the fork's mTLS
-  mode by default. `corrosion` loads a CA and a certificate for each
-  agent from files, and checks that each peer's certificate chains to
-  the CA. Each agent, including the agents of short-lived scan Jobs,
-  gets its certificate through a `podCertificate` projected volume,
-  which Kubernetes issues for each pod, and trusts the CA through a
-  `ClusterTrustBundle`. Whether k3s turns on the feature gates of
-  these APIs is checked first. The client in the fork checks the
-  server's IP, which a pod does not know when its volumes mount, so
-  the fork checks a fixed name instead. A catalog cluster switches all
-  of its agents at once, because a plaintext agent and a TLS agent
-  cannot talk to each other.
-- `corrosion`: the plaintext mode can stop an agent's gossip. The
-  `read_handshake` function of `quinn-plaintext` 0.3.0 calls `expect`
-  on transport parameters that it cannot parse (`src/lib.rs:180`), so
-  a malformed Initial packet from any pod can panic the task that
-  drives the agent's QUIC endpoint. Nobody has reproduced this. The
-  work on gossip TLS writes the reproduction first, and then decides
-  whether the fork keeps the plaintext mode for an owner who turns TLS
-  off, and fixes it, or removes it.
+- `library-operator` and `corrosion`: gossip uses mutual TLS by
+  default, with a certificate that Kubernetes issues to each pod and
+  `library-operator` signs, and a post-quantum hybrid key exchange.
+  [`library-operator` plan 104](../library-operator/plans/104-gossip-over-mutual-tls-with-certificates-from-kubernetes.md)
+  has the design, and the fix of the plaintext mode's panic.
 - `library-operator`: the inbound webhooks require a shared secret by
   default, as `git-csi-driver/verify.go` does.
 
@@ -185,8 +170,10 @@ This part comes first, for the reason in "The problem".
   `main` installs the provider, because rustls cannot choose between
   two providers on its own. `aws-lc-rs` builds C and assembly, as
   `ring` already does, so the build and the SBOM of each image change.
-  The `corrosion` change is a commit to the fork that can also go
-  upstream, where nobody has proposed it.
+  The `corrosion` change stays a commit on the fork's stack, because
+  the provider is upstream's choice, and gossip names its groups in
+  place of `prefer-post-quantum`, as `library-operator` plan 104
+  designs.
 - The capture servers of `display-operator`, `audio-operator`, and
   `media-operator` accept TLS 1.3 and the hybrid groups only, by
   default, and report the negotiated group in a metric. An owner whose
