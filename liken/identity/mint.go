@@ -73,9 +73,11 @@ var Bundle = []string{
 //	                   proxied-authentication headers only from a
 //	                   front proxy that presents a certificate from
 //	                   this CA.
-//	etcd/server-ca     are etcd's two PKIs. liken's k3s keeps its
-//	etcd/peer-ca       state in sqlite through kine, not etcd, but k3s
-//	                   still manages the full CA family as a set.
+//	etcd/server-ca     are etcd's two PKIs. A cluster with one leader
+//	etcd/peer-ca       keeps its state in sqlite through kine, and a
+//	                   cluster with more than one runs embedded etcd.
+//	                   k3s manages the full CA family as a set either
+//	                   way, so a cluster can add a leader later.
 //	service.key        is not a CA. It is the key that signs every
 //	                   ServiceAccount token. Whoever holds this key
 //	                   can mint valid identities for any pod.
