@@ -1,0 +1,49 @@
+# The admission rule for the certificate requests that library-operator
+# signs. A PodCertificateRequest does not record who created it, and its
+# spec names the pod and the node that the request is for. The kubelet
+# creates the request for each pod on its node, and the operator checks
+# that the pod runs on the node that the request names. So without this
+# policy, a principal with create on podcertificaterequests could name
+# another node's pod and get a certificate for that pod's identity.
+#
+# The policy allows a request for the signer name library.liken.sh/gossip
+# only from the kubelet of the node that the request names. A kubelet
+# authenticates as system:node:<nodeName>, so the username shows which
+# node sent the request. A request for any other signer name does not
+# match, and this policy does not check it.
+#
+# failurePolicy Fail refuses a request when the API server cannot
+# evaluate the policy. A refused request makes the kubelet try the mount
+# again after a backoff, and an allowed request that should have been
+# refused gives a pod an identity that it does not have.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: library-gossip-certificate-requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [podcertificaterequests]
+  matchConditions:
+    - name: gossip-signer
+      expression: object.spec.signerName == 'library.liken.sh/gossip'
+  validations:
+    - expression: request.userInfo.username == 'system:node:' + object.spec.nodeName
+      messageExpression: >-
+        'a PodCertificateRequest for the signer library.liken.sh/gossip
+        is allowed only from the kubelet of the node it names, system:node:'
+        + object.spec.nodeName + ', and ' + request.userInfo.username
+        + ' sent it'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: library-gossip-certificate-requests
+spec:
+  policyName: library-gossip-certificate-requests
+  validationActions: [Deny]

@@ -24,5 +24,10 @@ The guides follow the order in which you set things up:
 9. Check what to expect on a
    [small machine](/docs/guides/small-machines/).
 
+When something goes wrong with the gossip between the agents,
+[troubleshoot gossip certificates and switches](/docs/guides/troubleshoot/).
+To rotate the CA that signs the agents' certificates, or to recover
+from a compromised CA, [rotate the gossip CA](/docs/guides/gossip-ca/).
+
 [Libraries, the catalog, and the screens](/docs/concepts/how-the-pieces-fit/) explains
 the model behind these steps.

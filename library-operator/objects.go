@@ -578,6 +578,40 @@ type Volume struct {
 	PersistentVolumeClaim *PersistentVolumeClaimVolumeSource `json:"persistentVolumeClaim,omitempty"`
 	EmptyDir              *EmptyDirVolumeSource              `json:"emptyDir,omitempty"`
 	ConfigMap             *ConfigMapVolumeSource             `json:"configMap,omitempty"`
+	Projected             *ProjectedVolumeSource             `json:"projected,omitempty"`
+}
+
+// A projected volume. The operator projects the gossip certificate that
+// the kubelet asks the operator's signer for, and the CAs of the
+// signer's ClusterTrustBundles (gossippod.go).
+type ProjectedVolumeSource struct {
+	Sources []VolumeProjection `json:"sources"`
+}
+
+// One source of a projected volume.
+type VolumeProjection struct {
+	PodCertificate     *PodCertificateProjection     `json:"podCertificate,omitempty"`
+	ClusterTrustBundle *ClusterTrustBundleProjection `json:"clusterTrustBundle,omitempty"`
+}
+
+// The kubelet makes a key of KeyType, sends a PodCertificateRequest to
+// the signer, and writes the key and the issued certificate to one file
+// at CredentialBundlePath. The kubelet copies UserAnnotations into the
+// request, which is how the request names its store.
+type PodCertificateProjection struct {
+	SignerName           string            `json:"signerName"`
+	KeyType              string            `json:"keyType"`
+	MaxExpirationSeconds *int32            `json:"maxExpirationSeconds,omitempty"`
+	CredentialBundlePath string            `json:"credentialBundlePath,omitempty"`
+	UserAnnotations      map[string]string `json:"userAnnotations,omitempty"`
+}
+
+// The kubelet writes the certificates of every ClusterTrustBundle of the
+// signer that the selector matches into one file at Path.
+type ClusterTrustBundleProjection struct {
+	SignerName    *string        `json:"signerName,omitempty"`
+	LabelSelector *LabelSelector `json:"labelSelector,omitempty"`
+	Path          string         `json:"path"`
 }
 
 // A ConfigMap projected as files, one per key. Optional lets the pod

@@ -35,9 +35,14 @@ addr = "127.0.0.1:8081"
 # own address and announces that address to its peers.
 addr = "0.0.0.0:8788"
 
-# Gossip carries no TLS. The traffic stays inside the cluster network,
-# and TLS needs a certificate per pod that nothing in this project
-# mints.
+# The image's default is plaintext, as in `config.toml`, because the
+# agent cannot start TLS without the pod's certificate. In a namespace
+# whose gossip mode is MutualTLS or Permissive, library-operator mounts
+# the pod's certificate for the progress store and sets
+# `GOSSIP__PLAINTEXT=false` and the `GOSSIP__TLS__*` variables in the
+# agent's environment, which win over this line. The certificate names
+# the progress store, so an agent of the catalog cannot join this
+# cluster.
 plaintext = true
 
 # How long, in seconds, an agent remembers a member that is down. Foca

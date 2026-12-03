@@ -42,7 +42,22 @@ func newSQLiteProgress(t *testing.T) *sql.DB {
 	if _, err := db.Exec(string(schema)); err != nil {
 		t.Fatalf("loading the progress schema: %v", err)
 	}
+	// The agent's membership table, with one Alive peer, because the role
+	// clears a mark only while its agent has a peer alive. A test of that
+	// rule changes the peer's state.
+	if _, err := db.Exec(`CREATE TABLE __corro_members (actor_id BLOB PRIMARY KEY NOT NULL, address TEXT NOT NULL, foca_state JSON);
+INSERT INTO __corro_members VALUES (x'01', '10.42.0.2:8788', '{"state":"Alive"}')`); err != nil {
+		t.Fatalf("creating the members table: %v", err)
+	}
 	return db
+}
+
+// setPeerState sets the SWIM state of the fake agent's one peer.
+func setPeerState(t *testing.T, db *sql.DB, state string) {
+	t.Helper()
+	if _, err := db.Exec(`UPDATE __corro_members SET foca_state = ?`, `{"state":"`+state+`"}`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The three tables the store is made of, with the columns the progress

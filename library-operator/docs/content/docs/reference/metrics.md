@@ -7,12 +7,14 @@ toc: true
 # Metrics
 
 The operator and the media browser each serve Prometheus metrics on
-port 9200, and the catalog pod's Corrosion agent serves its own on its
-own telemetry port, under [liken milestone
+port 9200, and the Corrosion agent of each durable copy of the catalog
+and of the progress store serves its own on its own telemetry port,
+under [liken milestone
 65](https://github.com/liken-sh/liken/blob/main/plans/completed/65-prometheus-metrics.md)'s
 contract. The base applies with no Prometheus in the cluster. An owner
 who runs the prometheus-operator adds the `deploy/monitoring` component
-beside the base, which holds a `PodMonitor` for each of the three.
+beside the base, which has a `PodMonitor` for the operator, the media
+browser, the catalog copies, and the progress copies.
 
 | Component | Metric | Type | Why |
 | --- | --- | --- | --- |
@@ -30,19 +32,24 @@ beside the base, which holds a `PodMonitor` for each of the three.
 | library-operator | `library_provider_request_seconds_total{library, provider}` | counter | the time one provider costs a run |
 | library-operator | `library_trailer_fetches_total{library, site, result}` | counter | a site whose downloads started failing |
 | library-operator | `library_trailer_fetch_bytes_total{library, site}` | counter | what a library's trailers cost the volume |
+| library-operator | `library_gossip_certificate_requests_total{outcome, reason}` | counter | the agents' certificate requests that the signer issued, denied, or failed. `outcome` is `issued`, `denied`, or `failed`, and `reason` is the reason of a denied or failed request and empty for an issued one |
+| library-operator | `library_gossip_ca_not_after_timestamp_seconds` | gauge | when the gossip CA that signs now expires, as a Unix time |
+| library-operator | `library_gossip_ca_rotation_step{step}` | gauge | the step of a [CA rotation](/docs/guides/gossip-ca/#a-rotation): 1 for the current step of `Steady`, `Publishing`, and `Retiring`, and 0 for the others |
 | media-browser | `library_browser_frame_seconds` | histogram | the covered-spin problem as a graph |
 | media-browser | `library_browser_art_cache_bytes` | gauge | the RSS problem as a graph |
 | catalog | upstream `corro_*` | upstream | sync and change health |
+| progress | upstream `corro_*` | upstream | sync and change health of each durable copy of the progress store |
 | catchup | `library_store_copy_state{state}` | gauge | which catch-up state a durable copy is in: 1 for its state and 0 for the others, so a copy in `GapsNoPeerHolds` or `NotQuiet`, which reads ready, can still be found |
 
 Each durable copy of a store of two or more copies runs a `catchup`
 container that serves `library_store_copy_state` on port 8790, the port
-named `catchup`, which the catalog `PodMonitor` scrapes. The catalog
-guide lists the [states](/docs/guides/catalog/#when-a-copy-has-caught-up).
-The progress agent of each durable copy opens Corrosion's metrics on
-port 9091, named `progress-corro`, because its `catchup` container
-reads the agent's sync counters there. A screen pod's progress agent
-opens none.
+named `catchup`, which the catalog and progress `PodMonitor`s scrape.
+The catalog guide lists the
+[states](/docs/guides/catalog/#when-a-copy-has-caught-up). The progress
+agent of each durable copy opens Corrosion's metrics on port 9091,
+named `progress-corro`, because its `catchup` container reads the
+agent's sync counters there, and the progress `PodMonitor` scrapes it.
+A screen pod's progress agent opens none.
 
 The `worker` label names the runs row a run wrote. `scan` is a full
 walk and `rescan` a walk of the folders webhooks named, each timed from

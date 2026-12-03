@@ -37,6 +37,7 @@ type processSettings struct {
 	mediaTopicBase string
 	port           string
 	metricsAddress string
+	gossip         gossipSettings
 }
 
 // Operate reads the operator's environment and returns its failure
@@ -78,6 +79,7 @@ func operate() error {
 // readSettings reads the settings from the environment, and names the
 // first one that is missing.
 func readSettings() (processSettings, error) {
+	var err error
 	s := processSettings{busAddress: os.Getenv(busAddressVariable)}
 	if s.busAddress == "" {
 		return s, fmt.Errorf("%s is unset; the Deployment must name the broker", busAddressVariable)
@@ -112,7 +114,11 @@ func readSettings() (processSettings, error) {
 	// says an empty address serves no metrics, so a cluster that wants
 	// none only has to leave the variable unset.
 	s.metricsAddress = os.Getenv(metricsAddressVariable)
-	return s, nil
+	// A gossip setting the operator cannot use stops it here, because
+	// its fault shows only later: a leaf the API server refuses, or a CA
+	// that expires before its leaves.
+	s.gossip, err = readGossipSettings(os.Getenv)
+	return s, err
 }
 
 // startProcess builds the operator from its settings and its two
@@ -155,6 +161,7 @@ func startProcess(s processSettings, client *apiclient.Client, config *rest.Conf
 	// pod.
 	library.recorder = events.New(context.Background(), client, eventComponent, events.Options{})
 	library.metricsAddress = s.metricsAddress
+	library.gossip = s.gossip
 	if library.metricsAddress != "" {
 		library.metrics = newMetrics(stamped.version)
 	}
@@ -233,6 +240,9 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 	// nothing, and a copy that no longer leads reads nothing from them.
 	watchContext, stopWatches := context.WithCancel(context.Background())
 	watched := startWatches(watchContext, watching, o.wake, o.metrics, o.client, o.versions)
+	// The signer and the CA act in the leader alone, on the same watch
+	// context, so they stop before the Lease is released.
+	o.authority = o.startGossipAuthority(watchContext, watching, watched)
 	defer held.stepDown(func() bool {
 		stopWatches()
 		watched.wait()
@@ -263,8 +273,19 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 
 	ticker := time.NewTicker(backstopInterval)
 	defer ticker.Stop()
+	// The alarm is a clock: the time a pass named for a status that
+	// changes with no event, such as the end of a pod's wait for its
+	// certificate.
+	alarm := time.NewTimer(0)
+	defer alarm.Stop()
 	for {
 		o.pass()
+		var due <-chan time.Time
+		alarm.Stop()
+		if !o.wakeAt.IsZero() {
+			alarm.Reset(max(time.Until(o.wakeAt), 0))
+			due = alarm.C
+		}
 		select {
 		case <-stopped.Done():
 			return nil
@@ -275,6 +296,7 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 			return nil
 		case <-o.wake:
 		case <-ticker.C:
+		case <-due:
 		}
 	}
 }

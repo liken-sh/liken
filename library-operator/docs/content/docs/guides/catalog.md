@@ -1,7 +1,7 @@
 ---
 title: The catalog
 weight: 40
-description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, when a copy is not caught up or a Library's Jobs wait with CatalogCopiesBehind, when a drain waits on a catalog PodDisruptionBudget, or when reading the catalog by hand."
+description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, when a copy is not caught up or a Library's Jobs wait with CatalogCopiesBehind, when a drain waits on a catalog PodDisruptionBudget, when choosing how the agents gossip, when GossipSecured is False or the GOSSIP column shows Permissive, before rolling back to an older operator, or when reading the catalog by hand."
 ---
 
 # The catalog
@@ -77,14 +77,16 @@ The listing shows the storage size, requested replica count, and
 readiness:
 
     $ kubectl -n media get catalogs
-    NAME    SIZE   COPIES   READY   AGE
-    media   2Gi    1        True    3d
+    NAME    SIZE   COPIES   READY   GOSSIP      AGE
+    media   2Gi    1        True    MutualTLS   3d
 
 `Ready` follows the catalog replica pods and the storage configuration.
 A replica that cannot run keeps the catalog from becoming ready;
 a screen that is down does not. `status.replicas.catalog` and
 `status.replicas.progress` report the ready and requested counts for
-each store. `status.members` lists the catalog cluster's member pods,
+each store. `GOSSIP` shows `status.gossip.mode`, the mode that the
+members of both stores gossip in now
+([how gossip is secured](#how-gossip-is-secured)). `status.members` lists the catalog cluster's member pods,
 and `status.screens` lists each screen with its claims, node, and phase.
 
 ## The catalog pod
@@ -316,7 +318,12 @@ copy of both stores. A copy that comes back on its node with its data
 is ready in about 2 minutes. A copy that lands on another node refills
 for about 30 minutes, and at most 45. So a release takes minutes for
 copies that stay on their nodes, and can take up to about 2 hours when
-each copy moves. A copy not ready for 15 minutes fires an alert such as
+each copy moves. A release that switches a namespace's
+[gossip mode](#how-gossip-is-secured) replaces each copy twice and each
+screen once. Each screen's replacement interrupts what it plays. The
+release that brings gossip over mutual TLS also replaces copy 0 of
+each progress store once, in a `Plaintext` namespace too, because the
+progress role in it now learns how many copies the store has. A copy not ready for 15 minutes fires an alert such as
 `KubePodNotReady` from `kube-prometheus`, so tune that alert for these
 pods on a cluster that runs it.
 
@@ -340,6 +347,113 @@ a running cleanup `Job`, and every screen. A starting agent is published before 
 because it is a gossip peer as soon as it starts. Every agent
 bootstraps to `catalog:8787` and keeps re-resolving it for as long as
 it runs.
+
+## How gossip is secured
+
+By default, the agents gossip over mutual TLS. Each agent encrypts
+what it sends, proves its identity to each peer with a certificate,
+and accepts a peer only with the identity of its own store in its own
+namespace. So a pod in another namespace, or an agent of the other
+store, cannot read the store's rows, write rows, or join the store's
+membership. An agent of a store still accepts every other agent of the
+same store, so a member can write any row of its store.
+
+Kubernetes issues the certificates. The kubelet makes a key for each
+pod with an agent and sends a `PodCertificateRequest` for the signer
+name `library.liken.sh/gossip`. `library-operator` signs the request
+when the pod is a member of the store that the request names, and the
+kubelet writes the key and the certificate into the pod's
+`gossip-certificate-catalog` or `gossip-certificate-progress` volume.
+Each pod reads the CA from its `gossip-trust` volume, which the kubelet
+fills from the `ClusterTrustBundle`s that the operator publishes. The
+key never leaves the node. Each certificate is valid for 7 days by
+default, and the kubelet asks for a new one after two thirds of that
+time. The certificate's identity is a URI, such as
+`spiffe://library.liken.sh/ns/media/store/catalog` for the catalog of
+the namespace `media`.
+
+The agents use a post-quantum key exchange, `X25519MLKEM768` by
+default, so traffic recorded now stays secret from a quantum computer
+later. The CA signs with ML-DSA-87. [Install the
+operator](/docs/guides/install/#gossip-settings) lists the settings,
+and [Rotate the gossip CA](/docs/guides/gossip-ca/) explains the CA.
+
+`spec.gossip.mode` chooses the mode of the namespace, and
+`status.gossip.mode` shows the mode that the members run now:
+
+| Mode | Meaning |
+|---|---|
+| `MutualTLS` | Every member gossips over mutual TLS only. This is the default. |
+| `Permissive` | A switch between the two modes is in progress. The durable copies accept both TLS and plaintext. |
+| `Plaintext` | Every member gossips with no encryption and no check of the peer. Any pod that can reach a member's pod IP on UDP 8787 or 8788 can read and write the store. |
+
+The condition `GossipSecured` is `True` with the reason `MutualTLS`
+when every member runs `MutualTLS`. While it is `False`, its reason
+says why: `CertificatesUnavailable`, `CertificateDenied`,
+`CertificatePending`, `Switching`, or `Plaintext`. The
+[troubleshooting guide](/docs/guides/troubleshoot/) explains each one.
+`GossipSecured` covers the gossip between the agents only. The
+progress store also takes writes from the MQTT bus, which the condition
+does not cover. [Root plan
+96](https://github.com/liken-sh/liken/blob/main/plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md)
+secures the bus separately.
+
+### Choosing Plaintext
+
+Set `Plaintext` on a cluster that does not serve
+`podcertificaterequests`, such as a cluster on a Kubernetes release
+older than 1.37, and before you roll back to an older operator:
+
+    kubectl -n media patch catalog media --type merge -p '{"spec":{"gossip":{"mode":"Plaintext"}}}'
+
+A namespace with no `Catalog`, such as a namespace that has only
+screens, takes the operator's `GOSSIP_DEFAULT_MODE`.
+
+### What a switch replaces
+
+A change of `spec.gossip.mode` switches the namespace in three steps,
+in either direction. The operator derives each step from the label
+`library.liken.sh/gossip-mode` on the running members, so a restart of
+the operator continues a switch.
+
+1. The operator moves each durable copy to `Permissive`, one copy at a
+   time, the way [a release](#the-cost-of-a-release) replaces copies:
+   copy 0 last, and the next copy only when the last one is ready and
+   caught up, with the `PodDisruptionBudget`s in force.
+2. The operator replaces each screen in the new mode, and each new
+   `Job` starts in it. A `Job` that already runs finishes in its own
+   mode.
+3. When no member runs the old mode, the operator moves each durable
+   copy to the new mode, one copy at a time.
+
+So a switch replaces each durable copy twice and each screen once.
+While the switch runs, `status.gossip.mode` is `Permissive`, and
+`GossipSecured` is `False` with the reason `Switching` and a message
+that names the step, the direction, and the members left. A member
+from an operator that has no `spec.gossip` has no label and counts as
+`Plaintext`.
+
+A switch is open to the attacks of plaintext until it ends. A
+permissive copy accepts plaintext from any pod, and a pod that answers
+a TLS dial as if it had no TLS gets a plaintext connection. A `Job`
+runs for 2 hours at most, so a switch ends within a few hours.
+
+An upgrade to an operator with `spec.gossip` switches each namespace
+whose `Catalog` does not set `Plaintext`, because the default is
+`MutualTLS`. To upgrade with no switch, set `Plaintext` on each
+`Catalog` first.
+
+### Rolling back to an operator without gossip modes
+
+An operator from before `spec.gossip` starts plaintext copies, and a
+copy in `MutualTLS` refuses them. So before you roll back, set
+`Plaintext` on each `Catalog`, and wait until each one shows it:
+
+    kubectl -n media patch catalog media --type merge -p '{"spec":{"gossip":{"mode":"Plaintext"}}}'
+    kubectl -n media wait catalog media --for=jsonpath='{.status.gossip.mode}'=Plaintext --timeout=3h
+
+Then roll back. The older operator does not read the field, and its
+copies gossip with the plaintext copies.
 
 ## A Library's claim
 

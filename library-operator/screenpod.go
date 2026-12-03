@@ -554,6 +554,7 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 			}
 		}
 		desired := buildScreenPod(player, inNamespace, catalog, o.browserImage, o.corrosionImage, o.topicBase, o.household)
+		o.applyGossipFor(namespace, &desired.Metadata, &desired.Spec, false)
 		if _, err := o.standPod(ctx, desired, now); err != nil {
 			fmt.Fprintf(os.Stderr, "standing the screen of %s/%s: %v\n", namespace, name, err)
 		}

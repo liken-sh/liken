@@ -6,6 +6,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -385,5 +386,23 @@ func TestStandProgressPodsReportsAFailedCopy(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("err = nil, want the failure the stand could not read past")
+	}
+}
+
+// The progress role learns how many copies the store has, because it
+// waits for a live peer before it clears a mark only in a store of two
+// or more.
+func TestTheProgressRoleLearnsHowManyCopiesTheStoreHas(t *testing.T) {
+	for _, copies := range []int{1, 3} {
+		pod := buildProgressPod(housekeepingCatalog(), 0, copies, testScannerImage, testCorrosionImage,
+			testBusAddress, defaultTopicBase, defaultMediaTopicBase)
+		for _, container := range pod.Spec.Containers {
+			if container.Name != recorderContainer {
+				continue
+			}
+			if got := envOf(container)[progressCopiesVariable]; got != strconv.Itoa(copies) {
+				t.Errorf("%s = %q, want %d", progressCopiesVariable, got, copies)
+			}
+		}
 	}
 }

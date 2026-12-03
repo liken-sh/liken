@@ -35,6 +35,16 @@ prefer a `StorageClass` that binds node-local storage. A
 `spec.screens.storageClassName` classes the screens' claims apart from
 the durable one, and omitted, the cluster's default binds them too.
 
+## Gossip
+
+The agents of both stores gossip over mutual TLS by default, with a
+certificate that `library-operator` signs for each pod. `spec.gossip.mode`
+chooses `MutualTLS` or `Plaintext`, `status.gossip.mode` shows the mode
+that the members run now, and the condition `GossipSecured` says
+whether every member runs `MutualTLS`. The
+[catalog guide](/docs/guides/catalog/#how-gossip-is-secured) explains
+the modes and the switch between them.
+
 ## Copies that have caught up
 
 When a store has two or more copies, each copy runs a `catchup`

@@ -131,7 +131,7 @@ func progressPodContainers(catalog *NamespaceCatalog, index, copies int, operato
 	if index > 0 {
 		return nil, append([]Container{replicaAgent(agent)}, catchup...)
 	}
-	return []Container{agent}, append([]Container{progressRole(catalog, operatorImage, busAddress, topicBase, mediaBase)}, catchup...)
+	return []Container{agent}, append([]Container{progressRole(catalog, copies, operatorImage, busAddress, topicBase, mediaBase)}, catchup...)
 }
 
 // The Corrosion agent of the progress cluster. The image carries the
@@ -189,13 +189,14 @@ func progressProbe(period, failureThreshold int) *Probe {
 // runs this operator's own image in its progress role, and it learns
 // the namespace, both topic trees, and its agent's address from its
 // environment alone.
-func progressRole(catalog *NamespaceCatalog, image, busAddress, topicBase, mediaBase string) Container {
+func progressRole(catalog *NamespaceCatalog, copies int, image, busAddress, topicBase, mediaBase string) Container {
 	return Container{
 		Name:    recorderContainer,
 		Image:   image,
 		Command: []string{podBinary, progressMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
+			{Name: progressCopiesVariable, Value: strconv.Itoa(copies)},
 			{Name: busAddressVariable, Value: busAddress},
 			{Name: topicBaseVariable, Value: topicBase},
 			{Name: mediaTopicBaseVariable, Value: mediaBase},
@@ -266,6 +267,7 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 	for index := range wanted {
 		desired[index] = buildProgressPod(catalog, index, wanted, o.scannerImage, o.corrosionImage,
 			o.busAddress, o.topicBase, o.mediaTopicBase)
+		o.applyGossipFor(catalog.Metadata.Namespace, &desired[index].Metadata, &desired[index].Spec, true)
 	}
 	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
 	if err != nil {
@@ -279,6 +281,7 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 func (o *operator) standProgressPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
 	desired := buildProgressPod(catalog, index, copies, o.scannerImage, o.corrosionImage,
 		o.busAddress, o.topicBase, o.mediaTopicBase)
+	o.applyGossipFor(catalog.Metadata.Namespace, &desired.Metadata, &desired.Spec, true)
 	return o.standPod(ctx, desired, now)
 }
 

@@ -36,6 +36,15 @@
 # template and a departure: the Player it stands for named another idle
 # controller, or none.
 #
+# The operator also signs the certificate of each pod that runs a
+# Corrosion agent, for the signer name library.liken.sh/gossip, so the
+# agents of a namespace's stores gossip over mutual TLS. It keeps the
+# CA in one Secret in its own namespace, which the Role at the end of
+# this file grants, and publishes the CA's certificate as a
+# ClusterTrustBundle. The kubelet makes each pod's key and sends the
+# request, so the key never leaves the node, and the operator never
+# holds it.
+#
 # No pod this operator creates holds a credential of its own.
 # The catalog pod reports over the bus, and the operator writes what it
 # reports. A screen asks over the bus, and the operator creates the Play
@@ -210,9 +219,15 @@ rules:
   # started. It deletes one kind of them: a pod of a heavy-fact worker
   # that succeeded and that its Job has counted, so the pod's GPU claim
   # goes with it (workerpods.go says why).
+  #
+  # The patch sets the annotations of the signer on a member pod that
+  # this operator built: when the certificate of each store expires,
+  # and that the signer refused one. The API server deletes a request
+  # 15 minutes after its creation, so the pod records both facts for
+  # GossipSecured.
   - apiGroups: [""]
     resources: [pods]
-    verbs: [get, list, watch, create, delete]
+    verbs: [get, list, watch, create, patch, delete]
   # The eviction of a stale durable copy of a store of two or more copies.
   # The operator evicts such a copy in place of a delete, so the store's
   # PodDisruptionBudget refuses the eviction while another copy is behind.
@@ -291,6 +306,39 @@ rules:
   - apiGroups: [policy]
     resources: [poddisruptionbudgets]
     verbs: [get, list, watch, create, update, delete]
+  # The certificate requests that the kubelet sends for each pod with a
+  # Corrosion agent. The operator watches every request, because a pod
+  # is in any namespace, and it signs only the requests with its own
+  # signer name. A request's spec is immutable, so the operator writes
+  # only the status half: the issued certificate, or a Denied or Failed
+  # condition.
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests]
+    verbs: [get, list, watch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests/status]
+    verbs: [update]
+  # The API server accepts a status write to a request only from a
+  # principal that may sign for the request's signer name, and a
+  # ClusterTrustBundle with a signer name only from a principal that may
+  # attest for that name. The resourceNames limit both verbs to this
+  # operator's own signer, so the operator cannot sign for a signer of
+  # Kubernetes or of another component.
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [library.liken.sh/gossip]
+    verbs: [sign, attest]
+  # The ClusterTrustBundles that publish the gossip CA's certificate,
+  # one for each CA that a member still trusts. Each pod reads them
+  # through a clusterTrustBundle projected volume that selects them by
+  # signer name. The operator creates a bundle when it mints a CA, and
+  # deletes the bundle of a CA whose last leaf has expired, or of a CA
+  # that a person marked compromised. A bundle is named by its CA's
+  # serial and never changes, so the operator updates none. A bundle is cluster-scoped, so this rule is in the
+  # ClusterRole.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list, watch, create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -334,6 +382,45 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: library-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: library-operator
+    namespace: liken-system
+---
+# The gossip CA, in the Secret library-gossip-ca in the operator's own
+# namespace. The Secret contains the CA's private key, so the grant is a
+# namespaced Role for that one name, and the cluster-wide get on Secrets
+# above, which a MetadataProvider's check needs, is the only other grant
+# on Secrets. The operator watches the Secret with the field selector
+# metadata.name=library-gossip-ca. RBAC allows a list or a watch against
+# resourceNames only when the request selects that one name, so the rule
+# grants list as well as watch. The update writes a rotation's keys and
+# the annotations that record its step, and removes the annotation
+# library.liken.sh/compromised when the operator has handled it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: library-operator-gossip-ca
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [library-gossip-ca]
+    verbs: [get, list, watch, update]
+  # create carries no resourceNames, because RBAC cannot read a name off
+  # a create. The operator creates the Secret when it mints the first
+  # CA, and again after a person deletes it to start a rotation.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: library-operator-gossip-ca
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: library-operator-gossip-ca
 subjects:
   - kind: ServiceAccount
     name: library-operator

@@ -432,6 +432,10 @@ type collection[T any] struct {
 	mu         sync.Mutex
 	failure    error
 	read       atomic.Bool
+	// readDone closes when the informer has first read the whole
+	// collection, for a reader that waits on that event.
+	readDone chan struct{}
+	readOnce sync.Once
 }
 
 // newCollection starts one informer, which runs until ctx ends. A label
@@ -446,7 +450,7 @@ type collection[T any] struct {
 func newCollection[T any](ctx context.Context, client dynamic.Interface, wake chan<- struct{}, m *metrics,
 	what, kind string, resource schema.GroupVersionResource, selector string,
 	changed func(before, after T) bool) *collection[T] {
-	c := &collection[T]{what: what, changed: changed, settled: make(chan struct{})}
+	c := &collection[T]{what: what, changed: changed, settled: make(chan struct{}), readDone: make(chan struct{})}
 	signal := func() { poke(wake) }
 	if wake == nil {
 		signal = func() {}
@@ -486,6 +490,7 @@ func (c *collection[T]) succeeded() {
 	c.mu.Unlock()
 	c.read.Store(true)
 	c.settleOnce.Do(func() { close(c.settled) })
+	c.readOnce.Do(func() { close(c.readDone) })
 }
 
 // settledOrEnded waits for the first read. It answers the read's error,

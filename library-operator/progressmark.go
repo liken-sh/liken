@@ -30,6 +30,14 @@ import (
 // How long the broker keeps a mark after the press.
 const markRetention = 24 * time.Hour
 
+// How long the role waits to clear a mark again when its agent has no
+// peer alive. The timer reads the members table again, which is a read
+// on a timer, because no event source exists: the role holds no
+// subscription to its agent, and the agent's members table is its own
+// bookkeeping, not a replicated table that a subscription or an update
+// stream of the agent's API can follow.
+const markPeerWait = time.Minute
+
 // recordMark writes one mark as its rows and schedules its clear. An empty
 // payload is the clear itself, which records nothing.
 //
@@ -92,13 +100,55 @@ func (p *progress) recordMark(ctx context.Context, name string, payload []byte) 
 
 	wait := markClearIn(mark.At, time.Now())
 	if wait == 0 {
-		p.answer(topic, nil)
+		p.clearMark(name, topic)
 		return
 	}
 	// The timer is a clock: the retention of one mark. A role that restarts
 	// before it fires reads the mark back on its next subscription and
 	// schedules the clear again from the same press.
-	time.AfterFunc(wait, func() { p.answer(topic, nil) })
+	time.AfterFunc(wait, func() { p.clearMark(name, topic) })
+}
+
+// clearMark clears a recorded mark only while the agent has a peer
+// alive, in a store of two or more copies. A mark recorded while gossip
+// is down is on this copy's disk alone, and the retained message on the
+// broker is then its only other copy, so the role keeps it until a peer
+// can receive the rows. A store of one copy has no such peer, so the
+// role clears the mark at once.
+func (p *progress) clearMark(name, topic string) {
+	if p.copies > 1 {
+		ctx, done := context.WithTimeout(context.Background(), progressAnswerWait)
+		alive, err := p.store.peersAlive(ctx)
+		done()
+		if err != nil || !alive {
+			p.holdMark(name, err)
+			time.AfterFunc(markPeerWait, func() { p.clearMark(name, topic) })
+			return
+		}
+	}
+	p.heldMutex.Lock()
+	delete(p.heldMarks, name)
+	p.heldMutex.Unlock()
+	p.answer(topic, nil)
+}
+
+// holdMark logs that the role keeps the mark, once per mark.
+func (p *progress) holdMark(name string, err error) {
+	p.heldMutex.Lock()
+	if p.heldMarks == nil {
+		p.heldMarks = map[string]bool{}
+	}
+	logged := p.heldMarks[name]
+	p.heldMarks[name] = true
+	p.heldMutex.Unlock()
+	if logged {
+		return
+	}
+	if err != nil {
+		p.logf("kept the mark %s, because the members of the progress store could not be read: %v", name, err)
+		return
+	}
+	p.logf("kept the mark %s until a peer of the progress store is alive", name)
 }
 
 // markClearIn is how long a mark pressed at this Unix time stays on the

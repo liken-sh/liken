@@ -21,11 +21,18 @@ transformers:
       namespace: liken-system
     unsetOnly: true
 
+# kustomize also sets a namespace on the ValidatingAdmissionPolicy and
+# its binding, because its compiled-in schema does not list them as
+# cluster-scoped, and it treats an unknown kind as namespaced. This
+# does no harm. The API server ignores a namespace on a cluster-scoped
+# object, and kubectl chooses the request path from API discovery, not
+# from the object.
 resources:
   - libraries-crd.yaml
   - catalogs-crd.yaml
   - metadataproviders-crd.yaml
   - rbac.yaml
+  - gossip-admission-policy.yaml
   - operator.yaml
 
 labels:

@@ -51,9 +51,18 @@ addr = "127.0.0.1:8080"
 # resolves to.
 addr = "0.0.0.0:8787"
 
-# Gossip carries no TLS. The traffic stays inside the cluster network,
-# it holds the titles and paths the scanner read from the volume, and
-# TLS needs a certificate per pod that nothing in this project mints.
+# The image's default is plaintext, with no encryption and no check of
+# the peer, because the agent cannot start TLS without a certificate,
+# and only the pod has one. In a namespace whose gossip mode is
+# MutualTLS or Permissive, library-operator mounts the pod's certificate
+# from the kubelet and sets `GOSSIP__PLAINTEXT=false` and the
+# `GOSSIP__TLS__*` variables in the agent's environment. The variable
+# wins over this line. While this line is true, the agent ignores a
+# `[gossip.tls]` table, and the TLS settings name the pod's namespace
+# and store, so they come from the environment and not from this file.
+# A namespace in Plaintext keeps this default, and its gossip carries
+# the titles and paths that the scanner read from the volume in clear
+# text.
 plaintext = true
 
 # How long, in seconds, an agent remembers a member that is down. Foca

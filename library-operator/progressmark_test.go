@@ -284,3 +284,65 @@ func TestAMarkLeavesOneLine(t *testing.T) {
 		t.Errorf("log = %q, want one line", line)
 	}
 }
+
+// A mark recorded while no peer of the store is alive stays on the
+// broker, because the copy's disk would hold it alone, and the role
+// clears it once a peer is alive again.
+func TestAMarkIsKeptWhileNoPeerIsAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		role, broker, db := servingProgress(t)
+		waitForTopic(t, broker, role.availabilityTopic)
+		topic := playMarkTopic(defaultTopicBase, "house", "mark-den-1")
+		role.copies = 2
+		var logged lockedBuffer
+		role.log = &logged
+		setPeerState(t, db, "Down")
+
+		role.onMessage(topic, markPayload(t, markCleared, 0, markRetention+time.Hour))
+		time.Sleep(3 * markPeerWait)
+		synctest.Wait()
+		select {
+		case published := <-broker.pubs:
+			if published.topic == topic {
+				t.Fatal("the role cleared a mark while no peer was alive")
+			}
+		default:
+		}
+
+		if held := strings.Count(logged.String(), "kept the mark mark-den-1"); held != 1 {
+			t.Errorf("the held mark was logged %d times, want once", held)
+		}
+
+		setPeerState(t, db, "Alive")
+		cleared := time.Now()
+		var published brokerPublish
+		for published.topic != topic {
+			select {
+			case published = <-broker.pubs:
+			case <-time.After(2 * markPeerWait):
+				t.Fatal("the role never cleared the mark once a peer was alive")
+			}
+		}
+		if len(published.payload) != 0 || time.Since(cleared) > markPeerWait {
+			t.Errorf("message = %q after %s, want the clear within %s of a peer", published.payload, time.Since(cleared), markPeerWait)
+		}
+	})
+}
+
+// A store of one copy has no peer that keeps the row, so the role clears
+// the mark as before, with no peer alive.
+func TestASingleCopyClearsAMarkWithNoPeer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		role, broker, db := servingProgress(t)
+		waitForTopic(t, broker, role.availabilityTopic)
+		topic := playMarkTopic(defaultTopicBase, "house", "mark-den-1")
+		role.copies = 1
+		setPeerState(t, db, "Down")
+
+		role.onMessage(topic, markPayload(t, markCleared, 0, markRetention+time.Hour))
+
+		if published := waitForTopic(t, broker, topic); len(published.payload) != 0 {
+			t.Errorf("message = %q, want the clear", published.payload)
+		}
+	})
+}

@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,6 +250,18 @@ type operator struct {
 	metrics        *metrics
 	metricsAddress string
 
+	// The gossip settings the process read at start, the plan of each
+	// namespace the pass in flight derived from its members, and the facts
+	// of the signer, which is nil where no signer runs (gossipcatalog.go).
+	gossip      gossipSettings
+	gossipPlans map[string]gossipPlan
+	authority   gossipAuthorityFacts
+
+	// wakeAt is the earliest time the pass in flight found that a status
+	// changes with no event, or zero. The run loop wakes the next pass
+	// then.
+	wakeAt time.Time
+
 	// Where the lines of logline.go go: standard output in the process, and
 	// a buffer in a test that reads them. The mutex is logf's.
 	log      io.Writer
@@ -298,6 +311,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		providerBases:  defaultProviderBases(),
 		providerClient: &http.Client{Timeout: providerCheckTimeout},
 		providerCalls:  map[string]providerCall{},
+		gossip:         defaultGossipSettings(),
 		log:            os.Stdout,
 	}
 	// The operator names no will, because no message of its own says
@@ -338,6 +352,7 @@ func (o *operator) pass() {
 	ctx, done := context.WithTimeout(context.Background(), passTimeout)
 	defer done()
 
+	o.wakeAt = time.Time{}
 	o.republishMarks()
 
 	// The class answers are this pass's own, so a class a person edits
@@ -392,6 +407,24 @@ func (o *operator) pass() {
 	members, err := o.watched.readMemberPods()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the catalog member pods: %v\n", err)
+		return
+	}
+	// The gossip mode of each namespace is planned once, before any pod
+	// is built, from the labels of the members that run now and of the
+	// unfinished Jobs. A screen pod holds an agent of each store, so it is
+	// in both lists, and the plan counts it once. A failed read of the
+	// progress members leaves the plans of the last pass, because a plan
+	// from the catalog members alone would miss each progress copy and
+	// could start a step that breaks gossip with it.
+	progressMembers, err := o.watched.readProgressMembers()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading the progress member pods, so the gossip modes are not planned again: %v\n", err)
+	} else {
+		planned := append(slices.Clone(members.Items), progressMembers.Items...)
+		o.planGossipModes(catalogsByNamespace(catalogs.Items), append(planned, jobMembers(jobs.Items)...))
+	}
+	if !o.gossipPlanned() {
+		fmt.Fprintf(os.Stderr, "waiting for the members and the signer's first list before the gossip modes are planned\n")
 		return
 	}
 	reads, err := readPass(o.watched)
@@ -695,5 +728,13 @@ func poke(wake chan<- struct{}) {
 	select {
 	case wake <- struct{}{}:
 	default:
+	}
+}
+
+// wakeBy asks for a pass at the time, when it is earlier than the one the
+// pass in flight has asked for. A zero time asks for nothing.
+func (o *operator) wakeBy(at time.Time) {
+	if !at.IsZero() && (o.wakeAt.IsZero() || at.Before(o.wakeAt)) {
+		o.wakeAt = at
 	}
 }

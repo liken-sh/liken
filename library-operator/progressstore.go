@@ -310,6 +310,16 @@ func (s *progressStore) applyRows(ctx context.Context, statements []statement) (
 	return changed, nil
 }
 
+// peersAlive reports whether the agent has a peer that is Alive. The
+// agent's members table lists its peers and not the agent itself.
+func (s *progressStore) peersAlive(ctx context.Context) (bool, error) {
+	cells, err := s.row(ctx, aliveMembersSQL, nil)
+	if err != nil {
+		return false, err
+	}
+	return len(cells) > 0 && cellInt(cells[0]) > 0, nil
+}
+
 // row runs one read and answers the first row's cells, or nil where the
 // query answered none. Every read this store makes names a LIMIT of
 // one, so nothing here holds a result set.

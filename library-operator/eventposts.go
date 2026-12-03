@@ -97,7 +97,11 @@ var warningReasons = map[string]bool{
 	reasonBlocked: true,
 	// Catalog: Ready.
 	catalogReasonClassNotPerNode: true,
-	catalogReasonPodFailed:       true,
+	// Catalog: GossipSecured.
+	gossipReasonCertificatesUnavailable: true,
+	gossipReasonCertificateDenied:       true,
+	gossipReasonCertificatePending:      true,
+	catalogReasonPodFailed:              true,
 	// MetadataProvider: Ready and Cached.
 	reasonNoSecret:     true,
 	reasonRefused:      true,

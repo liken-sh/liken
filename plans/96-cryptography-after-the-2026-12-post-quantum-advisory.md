@@ -156,7 +156,7 @@ This part comes first, for the reason in "The problem".
 - `library-operator` and `corrosion`: gossip uses mutual TLS by
   default, with a certificate that Kubernetes issues to each pod and
   `library-operator` signs, and a post-quantum hybrid key exchange.
-  [`library-operator` plan 104](../library-operator/plans/104-gossip-over-mutual-tls-with-certificates-from-kubernetes.md)
+  [`library-operator` plan 104](../library-operator/plans/completed/104-gossip-over-mutual-tls-with-certificates-from-kubernetes.md)
   has the design, and the fix of the plaintext mode's panic.
 - `library-operator`: the inbound webhooks require a shared secret by
   default, as `git-csi-driver/verify.go` does.

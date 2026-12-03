@@ -1,8 +1,9 @@
 # 104, Gossip over mutual TLS with certificates from Kubernetes
 
-Proposed on 2026-12-03. Nothing is built. This plan builds the
-`corrosion` part of part 1 of
-[root plan 96](../../plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md),
+Proposed on 2026-12-03. Built on 2026-12-03, with `corrosion`
+2026.12.03-001. The drill on the `lab` fleet has not run. This plan
+builds the `corrosion` part of part 1 of
+[root plan 96](../../../plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md),
 and the part of part 2 that moves `corrosion` to a post-quantum key
 exchange.
 
@@ -89,11 +90,13 @@ a store from each other.
   and retry a failed read after a backoff. It retries a conflict and a
   `notBefore` refused for clock skew. It writes `Failed` only after it
   reads the request again and finds it still pending.
-- The operator will replace a member pod whose request it denied or
-  failed, because that pod's gossip would stop when its certificate
-  expires. It records the replacement in an annotation on the pod
-  before it deletes the pod, because the API server deletes each
-  request 15 minutes after its creation.
+- The operator will not replace a member pod whose request it denied
+  or failed, because a correct denial would repeat for each new pod,
+  and a `Failed` from the signer's own fault, such as clock skew,
+  would delete every member past the `PodDisruptionBudget`s. It will
+  record the refusal in an annotation on the pod for `GossipSecured`
+  and post an `Event`, and a person fixes the cause and deletes the
+  pod.
 - The leaf's lifetime will be the lesser of the setting and the
   request's `maxExpirationSeconds`, which the operator writes into each
   projection. The operator refuses to start with a lifetime under an
@@ -153,9 +156,11 @@ returns, the longest backoff of the kubelet's mount.
   operator then removes the annotation and posts
   `GossipCACompromiseHandled`.
 
-Any principal that can read every `Secret` can read the CA's key. The
-install page will say so, and `git-csi-driver`'s cluster-wide rule on
-`Secret`s will be narrowed in the same release.
+Any principal that can read every `Secret` can read the CA's key, and
+so can `bluetooth-operator`, whose `Role` reads every `Secret` in
+`liken-system`. The install page will say so. Narrowing those rules,
+such as `git-csi-driver`'s cluster-wide rule on `Secret`s, is left to
+a later change.
 
 ### The operator's settings
 
@@ -311,9 +316,9 @@ it is `False`, the reason is the first of these that applies:
 5. `Plaintext`: the owner chose `Plaintext`.
 
 The operator will post an `Event` for each transition through
-`Recorder.SetCondition`, and an `Event` on the pod, with the request as
-the related object, for each request that it denies or fails, because
-the request is deleted after 15 minutes. The condition's description
+`Recorder.SetCondition`, and an `Event` on the pod, whose message names
+the request, for each request that it denies or fails, because the
+request is deleted after 15 minutes. The condition's description
 will say that `GossipSecured` covers gossip only, and that the progress
 store also takes writes from the MQTT bus, which root plan 96 secures
 separately.
@@ -387,7 +392,7 @@ on copy 0's disk.
   - a request for a member is issued with the identity, the lifetime,
     and the leaf alone;
   - a request for a pod of another store, on another node, or not a
-    member, is denied with its reason, and the pod is replaced once;
+    member, is denied with its reason;
   - a request that arrives before its pod is in the cache is issued,
     and never denied;
   - a conflict or a refused `notBefore` is retried;

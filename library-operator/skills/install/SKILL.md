@@ -26,7 +26,16 @@ You need:
   claims itself: one for the catalog pods, one per `Library`, and two
   per screen. See [The catalog claims](#the-catalog-claims).
 * `kubectl` with cluster-admin access. The base creates a
-  `ClusterRole` and three `CustomResourceDefinitions`.
+  `ClusterRole`, three `CustomResourceDefinitions`, and a
+  `ValidatingAdmissionPolicy`.
+* Kubernetes 1.37 or later, which serves `PodCertificateRequest` and
+  `ClusterTrustBundle` in `certificates.k8s.io/v1`. The agents of the
+  catalog and the progress store gossip over mutual TLS with
+  certificates from these APIs. On an older cluster, each namespace
+  gossips in plaintext, and its `Catalog` reports `GossipSecured` as
+  `False` with the reason `CertificatesUnavailable`. Set
+  [`Plaintext`](https://liken.sh/library/docs/guides/catalog/#choosing-plaintext) on such a
+  cluster.
 
 This operator publishes no devices and needs no `DeviceClass`. The
 screen it draws uses the `Player`'s existing display claim, which
@@ -117,8 +126,9 @@ The operator's version is the release tag that last published it. The
 tag lists every component and its version.
 
 The base creates the three `CustomResourceDefinitions`, a
-`ServiceAccount`, a `ClusterRole` with its binding, a `Role` with its
-binding, one `Deployment`, and one `Service`. The `Deployment` runs one
+`ServiceAccount`, a `ClusterRole` with its binding, two `Role`s with
+their bindings, a `ValidatingAdmissionPolicy` with its binding, one
+`Deployment`, and one `Service`. The `Deployment` runs one
 unprivileged replica with every capability dropped. The `Service` is
 the address every `Library`'s [webhook](https://liken.sh/library/docs/guides/webhooks/) is
 reached at.
@@ -126,7 +136,7 @@ reached at.
 Only one copy of the operator acts at a time. Each copy competes for
 the `Lease` named `library-operator` in the operator's namespace, and
 only the copy that holds it watches, reconciles, and opens a bus
-session. The `Role` grants that one `Lease`. A rollout starts the new
+session. The `Role` `library-operator-lease` grants that one `Lease`. A rollout starts the new
 pod beside the old one. The old pod finishes its pass and releases the
 `Lease` when it stops, and the new pod takes it within about 11
 seconds. A copy that waits for the `Lease` still takes webhooks, and
@@ -156,7 +166,13 @@ namespace. Its grants, by object:
   release created.
 * The claims, volumes, pods, and `Jobs` it owns: read, create, and
   delete. The grant on `PersistentVolumes` is the one for volumes the
-  operator writes for a claim on a per-node class.
+  operator writes for a claim on a per-node class. The grant on pods
+  also patches, to record on each member pod when its certificates
+  expire and whether the signer refused one.
+* `PodCertificateRequests`: read, and update of their status, to sign
+  each agent's certificate. `signers`: `sign` and `attest`, for the
+  signer name `library.liken.sh/gossip` only. `ClusterTrustBundles`:
+  read, create, and delete, to publish the gossip CA.
 * `Services` and `EndpointSlices`: read, create, and update, and
   `Services` also delete. `ConfigMaps`: read, create, and update. The
   `ConfigMap` of each screen namespace holds the `Person` list that
@@ -168,11 +184,97 @@ namespace. Its grants, by object:
 * `CronJobs`: delete only, to remove the `CronJob` that an earlier
   release created for each `Library`.
 
+The second `Role`, `library-operator-gossip-ca`, grants the `Secret`
+`library-gossip-ca` in the operator's namespace, which contains the
+gossip CA. The operator reads, watches, creates, and updates that
+`Secret`, and no other `Secret` in the namespace.
+
+### The gossip CA's key
+
+Any principal that can read every `Secret` in the operator's namespace
+can read the CA's private key, and with it sign a certificate that
+joins any namespace's stores. That includes each principal with `get`
+or `list` on `secrets` in every namespace, and each operator whose
+`Role` in `liken-system` grants every `Secret` there. Before you give a
+workload such a grant, count it as a holder of the CA's key. Check one
+service account:
+
+    kubectl auth can-i get secret/library-gossip-ca -n liken-system --as=system:serviceaccount:<namespace>:<name>
+
+When a principal that should not have the key could read it, follow
+[Rotate the gossip CA](https://liken.sh/library/docs/guides/gossip-ca/#a-compromised-ca).
+
+### Who can obtain a store identity
+
+The signer issues a certificate for a pod that has the member label of
+a store and a `podCertificate` volume for that store. It does not check
+who created the pod. So anyone who can create pods in a namespace can
+create such a pod and obtain that namespace's store identities, which
+let it read and write the namespace's catalog and progress. Count each
+principal with `create` on `pods` in a namespace as a member of that
+namespace's stores. The identity does not reach any other namespace.
+
+### The admission policy
+
+A `PodCertificateRequest` does not record who created it. The
+`ValidatingAdmissionPolicy` `library-gossip-certificate-requests` in
+`gossip-admission-policy.yaml` allows a request for the signer name
+`library.liken.sh/gossip` only from the kubelet of the node that the
+request names, whose username is `system:node:<nodeName>`. So no
+principal other than that kubelet can ask for a certificate for a pod
+on that node. The policy does not check a request for any other
+signer. Its `failurePolicy` is `Fail`, so the API server refuses such a
+request when it cannot evaluate the policy, and the kubelet tries
+again.
+
+### Gossip settings
+
+The operator reads its gossip settings from environment variables in
+[`operator.yaml`](https://liken.sh/library/deploy/operator.yaml). It refuses to start when a
+value does not parse or is out of range, and its log line names the
+variable.
+
+| Variable | Default | Values |
+|---|---|---|
+| `GOSSIP_DEFAULT_MODE` | `MutualTLS` | `MutualTLS` or `Plaintext`. The mode of a namespace with no `Catalog`. |
+| `GOSSIP_CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87` or `ECDSAP384`. A change starts a rotation to a CA of the new type. |
+| `GOSSIP_CA_LIFETIME` | `2160h` | A Go duration, at least 3 times `GOSSIP_LEAF_LIFETIME`. The operator starts a rotation at two thirds of it. |
+| `GOSSIP_LEAF_KEY_TYPE` | `ECDSAP384` | `ECDSAP256`, `ECDSAP384`, `ECDSAP521`, `ED25519`, `RSA3072`, or `RSA4096`. The kubelet makes each pod's key of this type. |
+| `GOSSIP_LEAF_LIFETIME` | `168h` | A Go duration from `1h` to `2184h`. The kubelet asks for a new certificate at two thirds of it. |
+| `GOSSIP_KEY_EXCHANGE_GROUPS` | `X25519MLKEM768,SECP256R1MLKEM768` | Comma-separated rustls group names that every agent offers and accepts. |
+| `GOSSIP_BUNDLE_PROPAGATION` | `10m` | A Go duration, more than 0. How long a rotation waits after it publishes a new CA before it signs with that CA. |
+
+The kubelet asks for a new certificate at two thirds of its lifetime,
+so the stores keep their gossip through an operator outage of up to a
+third of `GOSSIP_LEAF_LIFETIME`: about 2 days at the default. A pod
+created while the operator is down starts none of its containers until
+the operator signs its certificate
+([a pod that waits for its certificate](https://liken.sh/library/docs/guides/troubleshoot/#a-pod-that-waits-for-its-certificate)).
+
+Change a setting with a patch of your own in your kustomization. A
+strategic merge patch replaces the variable of the same name:
+
+    patches:
+      - patch: |-
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: library-operator
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: operator
+                    env:
+                      - name: GOSSIP_LEAF_LIFETIME
+                        value: 72h
+
 This site serves the same files as raw YAML, so a clone is never
 needed: [`libraries-crd.yaml`](https://liken.sh/library/deploy/libraries-crd.yaml),
 [`catalogs-crd.yaml`](https://liken.sh/library/deploy/catalogs-crd.yaml),
 [`metadataproviders-crd.yaml`](https://liken.sh/library/deploy/metadataproviders-crd.yaml),
-[`rbac.yaml`](https://liken.sh/library/deploy/rbac.yaml), and
+[`rbac.yaml`](https://liken.sh/library/deploy/rbac.yaml),
+`gossip-admission-policy.yaml`, and
 [`operator.yaml`](https://liken.sh/library/deploy/operator.yaml).
 
 ## 3. Declare a Catalog
@@ -262,3 +364,10 @@ Deleting the `Catalog` deletes the catalog pod and the claim the
 operator provisioned for it. Deleting the base deletes the
 `CustomResourceDefinitions`, and with them every `MetadataProvider`.
 The media claim and what is on it stay.
+
+The operator creates the gossip CA's `Secret` and its
+`ClusterTrustBundle`s, and the base does not contain them, so they
+stay too. Delete them:
+
+    kubectl -n liken-system delete secret library-gossip-ca
+    kubectl delete clustertrustbundles -l app.kubernetes.io/name=library-gossip-ca

@@ -71,8 +71,10 @@ play, and people topics, and each work list once its worker has
 finished. The progress role clears its own `forgotten`
 answer when it reads an empty `forget`. The media browser clears its
 own audience topic when the answer on it lapses. The progress role
-clears each mark once it has recorded it and the retention has run,
-and the jellyfin role clears its record of a sent mark with the mark.
+clears each mark once it has recorded it and the retention has run.
+It keeps the mark while its Corrosion agent has no peer alive, and
+tries again each minute, because until a peer receives the row the
+retained message is the mark's only other copy. The jellyfin role clears its record of a sent mark with the mark.
 
 A broker that runs with persistence off and restarts holds no retained
 message, and a publish that a client makes while it is disconnected is

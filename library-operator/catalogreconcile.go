@@ -139,6 +139,11 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 			// because it is the verdict of the step above and not a
 			// reading of the pods this status reports.
 			status.Jellyfin = backfill
+			// GossipSecured reads the members of both stores.
+			gossip, mode, due := o.gossipCondition(held, append(slices.Clone(members), progressMembers.Items...), now)
+			o.wakeBy(due)
+			status.Gossip = mode
+			status.Conditions = SetCondition(status.Conditions, gossip, now)
 			return status
 		}
 		if err := o.writeCatalogStatus(ctx, catalog, compose); err != nil {

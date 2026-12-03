@@ -17,6 +17,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -43,7 +45,20 @@ type progress struct {
 	store             *progressStore
 	bus               *Bus
 	log               io.Writer
+	// copies is how many durable copies the progress store has. A store of
+	// one copy has no peer that keeps a row, so the role clears a mark
+	// without waiting for one.
+	copies int
+
+	// heldMarks names each mark the role keeps while no peer is alive, so
+	// it logs each one once.
+	heldMutex sync.Mutex
+	heldMarks map[string]bool
 }
+
+// progressCopiesVariable names how many durable copies the progress store
+// has, which the operator sets on the progress role.
+const progressCopiesVariable = "LIBRARY_PROGRESS_COPIES"
 
 // runProgress is the role's whole program: read the environment,
 // record until the kubelet stops the container, and mark the role
@@ -75,6 +90,9 @@ func newProgress(log io.Writer) *progress {
 		// No client timeout, because every request bounds itself with a
 		// context instead.
 		newProgressStore(api, defaultProgressClient()), log)
+	// A missing or unreadable count is a store of one copy, which clears
+	// each mark when its retention runs out.
+	role.copies, _ = strconv.Atoi(os.Getenv(progressCopiesVariable))
 	fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
 
 	role.bus = newBus(os.Getenv(busAddressVariable), "progress-"+namespace,
@@ -93,6 +111,7 @@ func newProgressOn(namespace, base, mediaBase string, store *progressStore, log 
 		availabilityTopic: progressAvailabilityTopic(base, namespace),
 		store:             store,
 		log:               log,
+		heldMarks:         map[string]bool{},
 	}
 }
 

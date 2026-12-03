@@ -48,11 +48,14 @@ func TestACatalogPodThatTheKubeletEndsAgainAndAgainPostsOneConditionEvent(t *tes
 
 		rejectTheCatalogPod(t, cluster, testOperator(t, cluster), 3*time.Minute)
 
-		// CopiesCaughtUp is new on the Catalog, so its first write posts it
-		// once beside Ready.
+		// CopiesCaughtUp and GossipSecured are new on the Catalog, so its
+		// first write posts each once beside Ready. The test runs no
+		// signer, so GossipSecured says that no certificates are served.
 		want := []posted{
 			{"Warning", catalogReasonPodFailed, "the kubelet ended the catalog pod: The node was low on resource: memory"},
 			{"Normal", catalogReasonCaughtUp, "every copy has caught up with its peers"},
+			{"Warning", gossipReasonCertificatesUnavailable,
+				"the cluster does not serve podcertificaterequests, so the namespace gossips in plaintext"},
 		}
 		assertPosted(t, conditionEvents(postedAbout(cluster, "Catalog", "house")), want)
 	})

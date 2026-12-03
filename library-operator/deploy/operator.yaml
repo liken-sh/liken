@@ -9,7 +9,12 @@
 # holds an API credential and the operator alone writes a status.
 #
 # There is no volume for state. The operator re-derives everything
-# from the API server on every pass.
+# from the API server on every pass. The gossip CA is in a Secret, and
+# the annotations on that Secret record the step of a rotation, so a
+# restarted operator continues a rotation from the API server too.
+#
+# The operator refuses to start when a GOSSIP_ variable does not parse
+# or is out of range, and its log line names the variable.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -89,6 +94,53 @@ spec:
             # gets them by taking the manifest as it ships.
             - name: METRICS_LISTEN_ADDRESS
               value: ":9200"
+            # The gossip mode of a namespace that has no Catalog, such
+            # as a namespace with only screens. A Catalog sets the mode
+            # of its own namespace in spec.gossip.mode. MutualTLS or
+            # Plaintext.
+            - name: GOSSIP_DEFAULT_MODE
+              value: MutualTLS
+            # The key type of the CA that signs each agent's
+            # certificate: ML-DSA-87 or ECDSAP384. ML-DSA-87 is a
+            # post-quantum signature, so a quantum computer cannot forge
+            # the CA's signature on a certificate for a false member. A
+            # change starts a rotation to a new CA of the new type.
+            - name: GOSSIP_CA_KEY_TYPE
+              value: ML-DSA-87
+            # How long a CA is valid. The operator starts a rotation at
+            # two thirds of it. It must be at least 3 times
+            # GOSSIP_LEAF_LIFETIME, so that every leaf that the old CA
+            # signed expires before the old CA does.
+            - name: GOSSIP_CA_LIFETIME
+              value: 2160h
+            # The key type that the kubelet makes for each pod's
+            # certificate: ECDSAP256, ECDSAP384, ECDSAP521, ED25519,
+            # RSA3072, or RSA4096. The leaf is checked only during a
+            # handshake, and the post-quantum key exchange protects the
+            # traffic, so a classical key is enough here.
+            - name: GOSSIP_LEAF_KEY_TYPE
+              value: ECDSAP384
+            # How long each pod's certificate is valid, from 1h to
+            # 2184h, the longest that the API server allows. The
+            # kubelet asks for a new certificate at two thirds of it,
+            # so the stores keep their gossip through an operator
+            # outage of up to a third of it: about 2 days at 168h.
+            - name: GOSSIP_LEAF_LIFETIME
+              value: 168h
+            # The TLS key exchange groups that every agent offers and
+            # accepts, as comma-separated rustls group names. Each
+            # default group joins ML-KEM-768 with a classical curve, so
+            # the traffic stays secret if one of the two is broken.
+            - name: GOSSIP_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SECP256R1MLKEM768
+            # How long the operator waits after it publishes a new CA in
+            # the ClusterTrustBundle before it signs with that CA. The
+            # kubelet gives no signal when it has written the bundle
+            # into a pod, so the wait is a deadline. A pod whose kubelet
+            # has not written the new bundle by then refuses the
+            # certificates of the new CA until it does.
+            - name: GOSSIP_BUNDLE_PROPAGATION
+              value: 10m
           ports:
             - name: webhook
               containerPort: 8080
