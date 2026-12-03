@@ -327,8 +327,9 @@ Put the credential in a `Secret` in the pod's namespace and name it in
 
 - `ssh-privatekey`, for an SSH URL, with an optional `known_hosts`. With
   `known_hosts`, the host key must match one of its entries. Without it,
-  the driver accepts the first host key that it sees and refuses a later
-  change of that key.
+  the driver accepts any host key on each fetch, because it does not
+  record the key between fetches. Give `known_hosts`, so that a host
+  between the node and the forge cannot pose as the forge.
 - `token`, for an HTTPS URL, with an optional `username`. The default
   username is `git`.
 

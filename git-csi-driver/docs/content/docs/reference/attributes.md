@@ -144,7 +144,7 @@ driver gets the credential back. The driver refuses a publish whose
 | Key | Use |
 |---|---|
 | `ssh-privatekey` | The private key for an SSH URL. |
-| `known_hosts` | The host keys that ssh trusts, in the `known_hosts` format. With it, the host key must match. Without it, ssh accepts the first host key that it sees and refuses a later change. |
+| `known_hosts` | The host keys that ssh trusts, in the `known_hosts` format. With it, the host key must match. Without it, ssh accepts any host key on each fetch, because the driver does not record the key between fetches. |
 | `token` | The password for an HTTPS URL. |
 | `username` | The user name to send with the token. Default `git`. |
 
