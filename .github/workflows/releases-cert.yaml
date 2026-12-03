@@ -40,13 +40,19 @@ jobs:
     steps:
       # lego is a single static binary, and the runner needs nothing
       # else. So this workflow has no checkout step. This step pins
-      # lego by version, like every vendored input in this
-      # repository.
+      # lego by version and by the sha256 of the archive, like every
+      # vendored input in this repository, because this job holds the
+      # token of the release channel's storage and the private key of
+      # its certificate. The digest is the one in lego's
+      # lego_5.2.2_checksums.txt, and `gh attestation verify` shows
+      # that lego's release workflow built the archive at v5.2.2.
       - name: fetch lego
         run: |
           curl --fail --silent --show-error --location \
             -o lego.tar.gz \
             https://github.com/go-acme/lego/releases/download/v5.2.2/lego_v5.2.2_linux_amd64.tar.gz
+          echo "018de6d3f2da09630caa2fbbe8c6aa459323ad0ac0a053d0e808268914b38a8b  lego.tar.gz" |
+            sha256sum --check --strict
           tar -xzf lego.tar.gz lego
 
       # This is the DNS-01 challenge: lego adds a TXT record to the
