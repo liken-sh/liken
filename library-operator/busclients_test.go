@@ -424,3 +424,24 @@ func TestNoJobThatConnectsStartsWhileTheBrokerHasNoAddress(t *testing.T) {
 		t.Errorf("the operator posted %d Jobs, want none", got)
 	}
 }
+
+// While the Broker has no address, the operator still stops what a
+// Library turned off: a worker of a fact that is off, and a titles Job
+// of a Library whose titles are off. Only the creates wait.
+func TestTurningAFactOffStopsItsWorkerWhileTheBrokerHasNoAddress(t *testing.T) {
+	cluster := newFakeCluster()
+	boundHouse(cluster)
+	worker := heldTrickplayWorker(cluster, 1, JobStatus{Active: 1})
+	fit := titlesFitJobOn("120", JobStatus{Active: 1})
+	cluster.jobs["house/"+fit.Metadata.Name] = &fit
+	operator := testOperator(t, cluster)
+	useBroker(operator, brokerState{})
+
+	operator.pass()
+
+	for _, name := range []string{worker.Metadata.Name, fit.Metadata.Name} {
+		if cluster.heldJob("house", name) != nil {
+			t.Errorf("the Job %s still runs, want it deleted", name)
+		}
+	}
+}

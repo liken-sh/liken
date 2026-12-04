@@ -75,14 +75,14 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	// cluster to join, and the Ready condition says which.
 	// Every Job of a Library connects to the broker, so none starts while
 	// no pod that connects can start, and the Ready condition says why.
+	// The deletes and the edits of Jobs that run still happen then, so a
+	// Library that turns a fact off stops its worker.
 	var clients blocker
 	if libraryStands(bound, choice) {
 		var err error
 		if clients, err = o.clientsBlocked(ctx, namespace); err != nil {
 			return err
 		}
-	}
-	if libraryStands(bound, choice) && clients.reason == "" {
 		if err := o.retireLegacyWorkers(ctx, library); err != nil {
 			return err
 		}
@@ -92,6 +92,13 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		if err := o.retireOwnedClaimTemplates(ctx, library); err != nil {
 			return err
 		}
+	}
+	if libraryStands(bound, choice) && clients.reason != "" {
+		if err := o.stopTurnedOffJobs(ctx, library, jobs); err != nil {
+			return err
+		}
+	}
+	if libraryStands(bound, choice) && clients.reason == "" {
 		// A worker runs no catalog agent and waits for no source, so it
 		// starts whatever the gate of the library Job says.
 		if err := o.runFactWorkers(ctx, library, report, jobs, templates, now); err != nil {
@@ -290,6 +297,25 @@ func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report 
 		}
 	}
 	return jobs, nil
+}
+
+// stopTurnedOffJobs is the part of a pass that stops the Jobs a Library
+// turned off, for a pass that creates no Job: each worker takes the
+// Library's block, and each titles Job of a Library whose titles are off
+// stops.
+func (o *operator) stopTurnedOffJobs(ctx context.Context, library *Library, jobs []Job) error {
+	for _, worker := range factWorkers {
+		if err := o.editRunningWorkers(ctx, library, worker, jobs); err != nil {
+			return err
+		}
+	}
+	if library.Spec.Titles.Enabled {
+		return nil
+	}
+	if err := o.stopTitlesJobs(ctx, library, jobs, titlesFitMode, "the titles fit"); err != nil {
+		return err
+	}
+	return o.stopTitlesJobs(ctx, library, jobs, titlesPlaceMode, "the placing of the end titles")
 }
 
 // StandPod brings the cluster into line with the pod a pass built, and
