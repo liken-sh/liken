@@ -1,0 +1,49 @@
+# The Broker resource, which runs an MQTT broker in a namespace or
+# describes one outside the cluster, and the operator that runs each
+# broker and signs the certificates that client pods present to it.
+[package]
+name = "mqtt-operator"
+license = "MIT"
+
+[depends]
+components = ["kubernetes", "notices", "toolchains", "trust"]
+
+[docs]
+prefix = "mqtt"
+
+# gofmt, go vet, go mod tidy, the tests with the race detector, and the
+# coverage threshold in .testcoverage.yml.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go"
+timeout = 15
+coverage = ["coverage.out"]
+
+# The links, the generated reference page and skills, and the site
+# build.
+[[jobs]]
+name = "docs"
+toolchain = "hugo"
+module = "docs"
+run = "make test-docs"
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The go job already runs these three checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy"]
+
+[outputs]
+deploy = "deploy"
+
+# go.mod replaces the kubernetes module with ../kubernetes, so the
+# image build needs that directory as a build context. The notices
+# context holds the script that copies the license files.
+[[outputs.images]]
+name = "mqtt-operator"
+description = "mqtt-operator, which runs the MQTT brokers of a cluster and signs the certificates of their clients."
+file = "Dockerfile"
+contexts = { kubernetes = "kubernetes", notices = "notices" }
+smoke = "mqtt-operator/smoke/mqtt-operator.sh"

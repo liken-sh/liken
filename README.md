@@ -58,6 +58,12 @@ it is for and links to its manual on [liken.sh](https://liken.sh/).
   drivers, and one image for each vendor's SDK.
 - [`astrometry/`](astrometry/) builds the plate solver image.
 
+## Messaging
+
+- [`mqtt-operator/`](mqtt-operator/) runs an MQTT broker for each
+  `Broker` that you declare, and signs the certificates that client
+  pods connect to it with.
+
 ## Storage and maps
 
 - [`git-csi-driver/`](git-csi-driver/) mounts a git repository as a

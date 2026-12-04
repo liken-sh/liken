@@ -1,0 +1,93 @@
+---
+title: The Broker
+weight: 10
+---
+
+# The `Broker`
+
+A `Broker` is one MQTT broker that clients in the cluster connect to.
+Each domain of a cluster, such as media or an observatory, can declare
+its own `Broker`, so each domain keeps its own topics and its own
+clients. A `Broker` is namespaced, and a client names it by its
+namespace and its name.
+
+A `Broker` is either managed or external. A client reads the address
+of either kind from `status.address`, so a client does not need to
+know which kind it connects to.
+
+## A managed `Broker`
+
+A `Broker` with no `spec.external` is managed. `mqtt-operator` runs
+Mosquitto for it in the `Broker`'s namespace. The operator creates
+these objects, each with the `Broker`'s name and an owner reference to
+the `Broker`, so Kubernetes deletes them when you delete the `Broker`:
+
+* a `ServiceAccount` for the broker's pod;
+* a `RoleBinding` of that `ServiceAccount` to the `ClusterRole`
+  `mqtt-client`, so the broker's pod can get its own certificate from
+  the signer;
+* a `ConfigMap` with `mosquitto.conf` and `openssl.cnf`;
+* a `Service`;
+* a `Deployment` with one replica.
+
+The broker listens with mutual TLS. It presents a certificate that the
+operator signed, and it accepts only a client that presents a
+certificate from the same signer.
+[Client certificates](/docs/concepts/client-certificates/) explains
+the signer. Mosquitto uses the common name of the client's
+certificate as the client's username, so its log names each client by
+its namespace and `ServiceAccount`. The operator writes no access
+rules, so each client with a certificate can read and send every
+topic on the broker.
+
+The owner can add a second listener with no TLS, in
+`spec.plaintextPort`, for a device that cannot present a certificate.
+That listener accepts any client with no name or password.
+
+The default TLS settings are TLS 1.3 and the key exchange groups
+`X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024`. Each
+of these groups pairs ML-KEM, a post-quantum key exchange, with a
+classical one. Mosquitto has no setting for the groups, so the
+operator writes them into `openssl.cnf`, and OpenSSL reads that file
+when the broker starts.
+
+The broker keeps retained messages in memory only. When the broker's
+pod is replaced, the retained messages are lost, and each client
+publishes its retained state again when it connects again. The
+`Deployment` uses the `Recreate` strategy, so the old pod stops before
+the new pod starts, and two brokers never serve the `Service` at the
+same time.
+
+The address of a managed `Broker` is
+`mqtts://<name>.<namespace>.svc:<port>`. The port is 8883 unless
+`spec.port` sets another one. When `spec.plaintextPort` is set,
+`status.plaintextAddress` is the address of the plaintext listener,
+as `mqtt://<name>.<namespace>.svc:<port>`.
+
+The `Available` condition is `True` when the broker's pod is
+available.
+
+## An external `Broker`
+
+A `Broker` with `spec.external` describes a broker that the operator
+does not run, such as one that Home Assistant already uses. You give
+its address, a `Secret` with the credentials to connect, and a
+`ConfigMap` with the CA that signed the broker's certificate. The
+operator connects to the broker as an MQTT 3.1.1 client and keeps the
+connection open. The `Reachable` condition is `True` while that
+connection is open, and `status.tls` shows the TLS version and the key
+exchange group that the connection negotiated.
+
+The address of an external `Broker` is `spec.external.address`.
+
+A broker can start as an external `Broker` and move under the operator
+later. You edit the same `Broker`: remove `spec.external`, and the
+operator starts to run Mosquitto for it. `status.address` changes to
+the address of the managed broker, so a client that reads its address
+from `status.address` connects to the new broker, and nothing that
+names the `Broker` changes. The resource definition refuses a `Broker`
+that has `spec.external` together with a field of a managed broker:
+`port`, `plaintextPort`, `tls`, or `resources`.
+
+[Declare a broker](/docs/guides/declare-a-broker/) shows both kinds,
+and the [reference](/docs/reference/brokers/) lists every field.

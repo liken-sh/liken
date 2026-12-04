@@ -1,0 +1,182 @@
+---
+title: Declare a broker
+weight: 20
+description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, or memory, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
+---
+
+# Declare a broker
+
+This guide declares a `Broker`, either one that `mqtt-operator` runs
+or one that you already run. At the end, `kubectl get broker` shows
+its address, which clients connect to. You need the operator
+installed, as [Install the operator](/docs/guides/install/) shows.
+[The `Broker`](/docs/concepts/the-broker/) explains the two kinds.
+
+## A managed broker
+
+A `Broker` with an empty spec runs Mosquitto with the defaults: one
+mutual TLS listener on port 8883, TLS 1.3, and the post-quantum hybrid
+key exchange groups.
+
+```yaml
+apiVersion: mqtt.liken.sh/v1alpha1
+kind: Broker
+metadata:
+  name: bus
+  namespace: media
+spec: {}
+```
+
+Apply it, and watch it become available:
+
+    kubectl -n media get broker bus
+
+    NAME   ADDRESS                       AVAILABLE   REACHABLE   AGE
+    bus    mqtts://bus.media.svc:8883    True                    40s
+
+The operator creates these objects in the `Broker`'s namespace, each
+named after the `Broker` and owned by it:
+
+* a `ServiceAccount`, which the broker's pod runs as;
+* a `RoleBinding` of that `ServiceAccount` to the `ClusterRole`
+  `mqtt-client`, so the broker's pod gets its own certificate;
+* a `ConfigMap` with Mosquitto's configuration;
+* a `Service`;
+* a `Deployment` with one replica.
+
+When an object of one of these kinds and with the `Broker`'s name is
+already in the namespace, and the operator did not create it, the
+operator does not change it. `Available` is then `False` with the
+reason `NameInUse`, and its message names the object. Rename the
+`Broker`, or delete the object.
+
+### The settings of a managed broker
+
+Each field is optional:
+
+```yaml
+spec:
+  port: 8883
+  plaintextPort: 1883
+  tls:
+    minimumVersion: "1.3"
+    keyExchangeGroups: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+```
+
+* **`port`** is the port of the mutual TLS listener, on the pod and on
+  the `Service`. The default is 8883.
+* **`plaintextPort`** adds a second listener with no TLS, for a device
+  that cannot present a certificate. That listener accepts any client
+  with no name or password. Any pod that can reach the `Service` can
+  then read and send every topic on the broker, including the topics
+  of the clients that connect with a certificate. Set it only when a
+  device needs it, and limit who can reach the port with a
+  `NetworkPolicy`. `status.plaintextAddress` shows its address. It
+  must differ from `port`.
+* **`tls.minimumVersion`** is `1.3` by default. Set `1.2` only for a
+  client that cannot connect with TLS 1.3.
+* **`tls.keyExchangeGroups`** are the key exchange groups that the
+  broker accepts, in OpenSSL's names, in the order that the broker
+  prefers them. The default is `X25519MLKEM768`, `SecP256r1MLKEM768`,
+  and `SecP384r1MLKEM1024`. A client with no ML-KEM cannot connect with
+  only these groups. For such a client, add a classical group, such as
+  `X25519`, after the hybrid groups.
+* **`resources`** are the CPU and memory of the Mosquitto container.
+  The default requests 10m of CPU and 16Mi of memory, and limits memory
+  to 64Mi. There is no CPU limit by default, because a throttled
+  broker delays every message.
+
+A change to a setting replaces the broker's pod. The clients
+disconnect and connect again, and the broker's retained messages are
+lost.
+
+## An external broker
+
+An external `Broker` describes a broker that the operator does not
+run, such as the one that Home Assistant already uses:
+
+```yaml
+apiVersion: mqtt.liken.sh/v1alpha1
+kind: Broker
+metadata:
+  name: house
+  namespace: home
+spec:
+  external:
+    address: mqtts://mqtt.example.org:8883
+    credentialsSecretName: house-mqtt
+    certificateAuthority:
+      configMapName: house-mqtt-ca
+      key: ca.crt
+```
+
+* **`address`** is `mqtt://host:port` for a connection with no TLS, or
+  `mqtts://host:port` for TLS. With no port, the port is 1883 for
+  `mqtt` and 8883 for `mqtts`.
+* **`credentialsSecretName`** names a `Secret` in the `Broker`'s
+  namespace. Each key is optional: `username` and `password`, and
+  `tls.crt` and `tls.key` for a client certificate. Leave the field
+  out for a broker that accepts a client with no credentials.
+* **`certificateAuthority`** names a `ConfigMap` in the `Broker`'s
+  namespace with the CA that signed the broker's certificate, in PEM.
+  The key is `ca.crt` unless `key` names another. With no
+  `certificateAuthority`, the operator checks the broker's certificate
+  against the CAs of its image.
+
+Create the `Secret` and the `ConfigMap` in the same namespace:
+
+    kubectl -n home create secret generic house-mqtt \
+      --from-literal=username=liken --from-literal=password=<password>
+    kubectl -n home create configmap house-mqtt-ca --from-file=ca.crt=./ca.crt
+
+The operator connects to the broker as an MQTT 3.1.1 client and keeps
+the connection open, with an MQTT keep alive of 60 seconds. It offers
+TLS 1.2 or newer and Go's default key exchange groups, which put the
+post-quantum hybrid first. When the connection fails, the operator
+connects again after a wait that starts at 1 second and doubles up to
+5 minutes. It reads the `Secret` and the `ConfigMap` each time it
+connects, so a changed `Secret` applies at the next connection.
+
+`Reachable` is `True` while the connection is open. With `-o wide`,
+the `TLS` column shows the key exchange group that the connection
+negotiated:
+
+    kubectl -n home get broker house -o wide
+
+    NAME    ADDRESS                         AVAILABLE   REACHABLE   TLS              AGE
+    house   mqtts://mqtt.example.org:8883               True        X25519MLKEM768   2m
+
+`status.tls.version` has the TLS version. When `Reachable` is not
+`True`, its reason and message say why.
+[Troubleshoot](/docs/guides/troubleshoot/#an-external-broker-is-not-reachable)
+lists each reason.
+
+## Move an external broker under the operator
+
+To let the operator run a broker that you described as external, edit
+the same `Broker`: remove `spec.external`, and add the settings of a
+managed broker if you need any. The resource definition refuses a
+`Broker` that has `spec.external` together with `port`,
+`plaintextPort`, `tls`, or `resources`, so remove `spec.external` in
+the same edit.
+
+    kubectl -n home patch broker house --type json \
+      -p '[{"op": "remove", "path": "/spec/external"}]'
+
+The operator closes its connection to the external broker, creates the
+objects of a managed broker, and changes `status.address` to the
+managed broker's address. It removes the `Reachable` condition and
+`status.tls`, and the `Available` condition then shows whether the
+broker's pod is available. A client must then connect with a
+certificate from the signer, as
+[Connect a client](/docs/guides/connect-a-client/) shows, unless you
+set `plaintextPort`.
+
+A managed `Broker` that you make external again loses its objects: the
+operator deletes each object that it created for the `Broker`.

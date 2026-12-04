@@ -347,6 +347,32 @@ updates:
       - dependency-name: k8s.io/*
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: gomod
+    directory: /mqtt-operator
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: k8s.io/*
+      - dependency-name: sigs.k8s.io/*
+  - package-ecosystem: gomod
+    directory: /mqtt-operator/docs
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: k8s.io/*
+      - dependency-name: sigs.k8s.io/*
+  - package-ecosystem: gomod
     directory: /observatory-operator
     schedule:
       interval: monthly

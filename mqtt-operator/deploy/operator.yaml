@@ -1,0 +1,92 @@
+# One unprivileged Deployment serves the whole cluster. Its state is in
+# the Brokers, the objects it creates for them, the CA's Secret, and the
+# ClusterTrustBundles, so a new operator pod reads them and continues
+# where the old one stopped.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt-operator
+spec:
+  # One replica is enough, because the kubelet restarts a crashed
+  # operator. With more replicas, only the copy that holds the Lease
+  # named mqtt-operator acts, and the others wait to take it over.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mqtt-operator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: mqtt-operator
+    spec:
+      serviceAccountName: mqtt-operator
+      # On SIGTERM the operator finishes its pass, closes its connections
+      # to external Brokers, waits up to 5 s for its last Events to send,
+      # and then releases the Lease.
+      terminationGracePeriodSeconds: 60
+      containers:
+        # The operator reads this image from its own pod and runs the
+        # reloader of each broker's pod with it, so this tag sets the
+        # image of both.
+        - name: operator
+          image: ghcr.io/liken-sh/mqtt-operator:latest
+          env:
+            # The operator reads its own pod for the image, uses the
+            # pod name as its identity in the Lease, and keeps the CA's
+            # Secret and the Lease in its own namespace. It exits when
+            # either variable is unset.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # The image that each managed Broker runs. The
+            # `eclipse-mosquitto` entry of toolchains/images.toml.
+            # Mosquitto 2.1 publishes only the Alpine variant.
+            - name: MOSQUITTO_IMAGE
+              value: eclipse-mosquitto:2.1.4-alpine
+            # The key type of the CA: ECDSAP384, the default, or
+            # ML-DSA-87. Go's TLS does not offer ML-DSA signatures, so a
+            # Go client cannot connect to a broker under an ML-DSA-87
+            # CA. Choose ML-DSA-87 only when every client is OpenSSL 3.5
+            # or newer. A change starts a rotation to the new type.
+            - name: CA_KEY_TYPE
+              value: ECDSAP384
+            # The lifetime of the CA. The operator starts a rotation at
+            # two thirds of it.
+            - name: CA_LIFETIME
+              value: 2160h
+            # The longest lifetime of a pod's certificate. The kubelet
+            # renews it at two thirds, so the brokers and the clients
+            # keep working through an operator outage of a third of it.
+            # The API server accepts from 1h to 2184h.
+            - name: CERTIFICATE_LIFETIME
+              value: 168h
+            # How long a rotation waits after it publishes a new CA
+            # before it signs from it, so the kubelets have written the
+            # new bundle into each pod.
+            - name: BUNDLE_PROPAGATION
+              value: 10m
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

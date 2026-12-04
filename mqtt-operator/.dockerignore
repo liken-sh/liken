@@ -1,0 +1,12 @@
+# The build needs the module files and the Go sources. Everything else
+# is documentation, manifests, the site, the skills, or the smoke check.
+deploy
+docs
+plans
+skills
+smoke
+README.md
+AGENTS.md
+LICENSE
+/mqtt-operator
+/coverage.out

@@ -279,6 +279,7 @@ jobs:
             --skip liken/
             --skip mpv/
             --skip media-operator/
+            --skip mqtt-operator/
             --skip people-operator/
             --skip per-node-csi-driver/
             --skip transect/
@@ -1411,6 +1412,42 @@ jobs:
       security-events: write
       id-token: write
 
+  mqtt-operator:
+    needs: [plan, trust]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['mqtt-operator'].check }}
+    uses: ./.github/workflows/component-mqtt-operator.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['mqtt-operator'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['mqtt-operator'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  mqtt-operator-publish:
+    needs: [plan, mqtt-operator, kubernetes, notices, toolchains, trust, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['mqtt-operator'].publish != 'none' }}
+    uses: ./.github/workflows/component-mqtt-operator.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   people-operator:
     needs: [plan, trust]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['people-operator'].check }}
@@ -1539,7 +1576,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, transect]
+    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, library-operator, liken, mpv, media-operator, mqtt-operator, people-operator, per-node-csi-driver, transect]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -1698,6 +1735,12 @@ jobs:
           path: media-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].check && contains(fromJSON(needs.plan.outputs.components)['mqtt-operator'].jobs, 'go') }}
+        with:
+          name: coverage-mqtt-operator-go
+          path: mqtt-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['people-operator'].check && contains(fromJSON(needs.plan.outputs.components)['people-operator'].jobs, 'go') }}
         with:
           name: coverage-people-operator-go
@@ -1826,6 +1869,9 @@ jobs:
           echo "checking the media-operator manual"
           fetch https://liken.sh/media/ > page.html
           grep -q "<title>" page.html
+          echo "checking the mqtt-operator manual"
+          fetch https://liken.sh/mqtt/ > page.html
+          grep -q "<title>" page.html
           echo "checking the people-operator manual"
           fetch https://liken.sh/people/ > page.html
           grep -q "<title>" page.html
@@ -1837,7 +1883,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, transect, transect-publish]
+    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, mqtt-operator, mqtt-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, transect, transect-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

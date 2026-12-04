@@ -1,0 +1,221 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+)
+
+func TestAManagedBrokerGetsItsObjectsAndItsAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+
+		var account corev1.ServiceAccount
+		var binding rbacv1.RoleBinding
+		var config corev1.ConfigMap
+		var service corev1.Service
+		var deployment appsv1.Deployment
+		for resource, out := range map[string]any{serviceAccountsStore: &account, roleBindingsStore: &binding,
+			configMapsStore: &config, servicesStore: &service, deploymentsStore: &deployment} {
+			if !w.api.stored(t, resource, "media", "bus", out) {
+				t.Fatalf("the operator wrote no %s named bus", resource)
+			}
+		}
+		if binding.RoleRef.Name != clientRoleName || binding.Subjects[0].Name != "bus" {
+			t.Errorf("the RoleBinding binds %+v to %s, want the ServiceAccount bus to %s", binding.Subjects, binding.RoleRef.Name, clientRoleName)
+		}
+		if got := service.Spec.Ports[0].Port; got != 8883 || len(service.Spec.Ports) != 1 {
+			t.Errorf("the Service has the ports %+v, want 8883 alone", service.Spec.Ports)
+		}
+		if owner := deployment.OwnerReferences; len(owner) != 1 || owner[0].Kind != brokerKind || owner[0].Name != "bus" {
+			t.Errorf("the Deployment's owners are %+v, want the Broker bus", owner)
+		}
+		b := w.broker(t, "media", "bus")
+		if b.Status.Address != "mqtts://bus.media.svc:8883" || b.Status.PlaintextAddress != "" {
+			t.Errorf("the status has the addresses %q and %q, want mqtts://bus.media.svc:8883 and none",
+				b.Status.Address, b.Status.PlaintextAddress)
+		}
+		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.False || c.Reason != reasonDeploymentUnavailable {
+			t.Errorf("Available is %s %s, want False %s before the pod is available", c.Status, c.Reason, reasonDeploymentUnavailable)
+		}
+	})
+}
+
+func TestABrokerIsAvailableWhenItsDeploymentIs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		var deployment map[string]any
+		w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
+		deployment["status"] = map[string]any{"availableReplicas": 1}
+		w.api.put(deploymentsStore, deployment)
+		w.waitForIdle()
+
+		b := w.broker(t, "media", "bus")
+		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.True || c.Reason != reasonDeploymentAvailable {
+			t.Errorf("Available is %s %s, want True %s", c.Status, c.Reason, reasonDeploymentAvailable)
+		}
+		if got := w.api.recorded.About(brokerKind, "bus"); len(got) == 0 || got[len(got)-1].Reason != reasonDeploymentAvailable {
+			t.Errorf("the Broker's Events are %+v, want one for %s last", got, reasonDeploymentAvailable)
+		}
+	})
+}
+
+func TestAPassWithNothingToChangeWritesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		before := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore)
+		// A change to another kind wakes a pass over every Broker.
+		w.api.put(configMapsStore, corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Namespace: "media",
+			Labels: map[string]string{managedByLabel: managedByValue}}})
+		w.waitForIdle()
+		if after := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore); after != before {
+			t.Errorf("the pass wrote the Deployment %d more times, want none", after-before)
+		}
+	})
+}
+
+func TestAPlaintextListenerIsOnTheServiceAndInTheConfiguration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		b := managedBroker("bus")
+		b.Spec.PlaintextPort = new(int32(1883))
+		w.putBroker(b)
+		w.waitForIdle()
+
+		var service corev1.Service
+		w.api.stored(t, servicesStore, "media", "bus", &service)
+		if len(service.Spec.Ports) != 2 || service.Spec.Ports[1].Port != 1883 {
+			t.Errorf("the Service has the ports %+v, want 8883 and 1883", service.Spec.Ports)
+		}
+		var config corev1.ConfigMap
+		w.api.stored(t, configMapsStore, "media", "bus", &config)
+		if !strings.Contains(config.Data[mosquittoConfigFile], "listener 1883\nallow_anonymous true\n") {
+			t.Errorf("mosquitto.conf is\n%s\nwant a listener on 1883 that allows anonymous clients", config.Data[mosquittoConfigFile])
+		}
+		if got := w.broker(t, "media", "bus").Status.PlaintextAddress; got != "mqtt://bus.media.svc:1883" {
+			t.Errorf("status.plaintextAddress is %q, want mqtt://bus.media.svc:1883", got)
+		}
+	})
+}
+
+func TestABrokerDoesNotTakeAnObjectItDidNotCreate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(servicesStore, corev1.Service{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Service"}, ObjectMeta: metav1.ObjectMeta{Name: "bus", Namespace: "media"},
+			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 1883}}}})
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+
+		var service corev1.Service
+		w.api.stored(t, servicesStore, "media", "bus", &service)
+		if service.Spec.Ports[0].Port != 1883 || len(service.OwnerReferences) != 0 {
+			t.Errorf("the person's Service changed to %+v", service)
+		}
+		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonNameInUse || !strings.Contains(c.Message, "Service bus") {
+			t.Errorf("Available is %s %s %q, want False %s naming the Service bus", c.Status, c.Reason, c.Message, reasonNameInUse)
+		}
+	})
+}
+
+func TestABrokerThatBecomesExternalLosesItsObjects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		w.putBroker(externalBrokerAt("bus", "mqtt://broker.example:1883"))
+		w.waitForIdle()
+
+		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, configMapsStore, servicesStore, deploymentsStore} {
+			var object map[string]any
+			if w.api.stored(t, resource, "media", "bus", &object) {
+				t.Errorf("the %s bus remains after the Broker became external", resource)
+			}
+		}
+		b := w.broker(t, "media", "bus")
+		if b.Status.Address != "mqtt://broker.example:1883" {
+			t.Errorf("status.address is %q, want the external address", b.Status.Address)
+		}
+		for _, c := range b.Status.Conditions {
+			if c.Type == conditionAvailable {
+				t.Errorf("the external Broker still has the condition %+v", c)
+			}
+		}
+	})
+}
+
+func TestABrokerRefusesAKeyExchangeGroupThatIsNotAName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		b := managedBroker("bus")
+		b.Spec.TLS = &brokerTLS{KeyExchangeGroups: []string{"X25519\nlistener 9999"}}
+		w.putBroker(b)
+		w.waitForIdle()
+
+		var deployment map[string]any
+		if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
+			t.Errorf("the operator wrote a Deployment for a Broker whose setting it refused")
+		}
+		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonSettingRefused {
+			t.Errorf("Available is %s %s, want False %s", c.Status, c.Reason, reasonSettingRefused)
+		}
+	})
+}
+
+func TestTheTLSListenerRequiresACertificateAndTheHybridGroups(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+
+		var config corev1.ConfigMap
+		w.api.stored(t, configMapsStore, "media", "bus", &config)
+		listener := "listener 8883\n" +
+			"certfile /mosquitto/certificate/tls.crt\n" +
+			"keyfile /mosquitto/certificate/tls.key\n" +
+			"cafile /mosquitto/trust/ca.crt\n" +
+			"require_certificate true\n" +
+			"use_identity_as_username true\n" +
+			"tls_version tlsv1.3\n" +
+			"allow_anonymous false\n"
+		if got := config.Data[mosquittoConfigFile]; !strings.HasSuffix(got, listener) {
+			t.Errorf("mosquitto.conf is\n%s\nwant it to end with the listener\n%s", got, listener)
+		}
+		if got := config.Data[opensslConfigFile]; !strings.Contains(got, "Groups = X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024\nMinProtocol = TLSv1.3\n") {
+			t.Errorf("openssl.cnf is\n%s\nwant the hybrid groups and TLS 1.3", got)
+		}
+	})
+}
+
+func TestABrokerThatBecomesManagedLosesItsReachableCondition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(externalBrokerAt("bus", "mqtt://broker.example:1883"))
+		w.waitForIdle()
+		conditionOf(t, w.broker(t, "media", "bus"), conditionReachable)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+
+		b := w.broker(t, "media", "bus")
+		for _, c := range b.Status.Conditions {
+			if c.Type == conditionReachable {
+				t.Errorf("the managed Broker still has the condition %+v", c)
+			}
+		}
+		if b.Status.TLS != nil {
+			t.Errorf("the managed Broker still reports the TLS %+v of the external broker", b.Status.TLS)
+		}
+	})
+}

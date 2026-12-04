@@ -1,12 +1,55 @@
 # mqtt-operator
 
-`mqtt-operator` runs MQTT brokers in a Kubernetes cluster, gives each
-client pod a certificate to connect with, and connects brokers with
-bridges. Each domain of a cluster, such as media, gets its own private
-broker, and a bridge sends only the topics that you name to another
-broker, such as the one that Home Assistant reads.
+`mqtt-operator` lets you run MQTT brokers in a Kubernetes cluster
+and connect pods to them with a certificate in place of a password.
+You declare a `Broker` in a namespace, and the operator runs
+Mosquitto for it. A pod that needs the broker mounts a certificate
+that the kubelet requests and the operator signs, and connects over
+mutual TLS with TLS 1.3 and a post-quantum hybrid key exchange.
 
-Nothing is built yet. [`plans/00-design.md`](plans/00-design.md) is
-the design.
+The certificate comes from Kubernetes' own pod certificates. The
+kubelet sends a `PodCertificateRequest` for each pod that projects a
+`podCertificate` volume with the signer `mqtt.liken.sh/client`. The
+operator signs the request when a `SubjectAccessReview` shows that the
+pod's `ServiceAccount` may use that signer, and the certificate names
+the `ServiceAccount`. The CA's certificate is published in a
+`ClusterTrustBundle`, which a pod mounts with a `clusterTrustBundle`
+projection. So no `Secret` with a password or a key is copied into a
+client's namespace. A `Broker` can also describe a broker that the
+operator does not run, such as one that Home Assistant already uses.
+The operator then keeps a connection open to it and reports whether
+it is reachable.
+
+The operator depends on no other component, and on nothing that only
+`liken` provides. It needs Kubernetes 1.37 or newer, where pod
+certificates and `ClusterTrustBundle`s are generally available.
+Bridges between brokers are planned in
+[`plans/02-bridges-and-liken-s-clients.md`](plans/02-bridges-and-liken-s-clients.md),
+and are not built.
+
+## The kind
+
+- A `Broker` is one MQTT broker in a namespace. With no
+  `spec.external`, the operator runs it as a Mosquitto `Deployment`
+  and `Service` named after the `Broker`, and the condition
+  `Available` says whether its pod is available. With
+  `spec.external`, it names a broker outside the operator's control,
+  and the condition `Reachable` says whether the operator's
+  connection to it is open. Clients read the address of either kind
+  from `status.address`.
+
+## A broker
+
+```yaml
+apiVersion: mqtt.liken.sh/v1alpha1
+kind: Broker
+metadata:
+  name: bus
+  namespace: media
+spec: {}
+```
+
+The manual is at [liken.sh/mqtt](https://liken.sh/mqtt/), and
+[`plans/00-design.md`](plans/00-design.md) is the design.
 
 MIT. See [LICENSE](LICENSE).

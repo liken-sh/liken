@@ -27,6 +27,9 @@ directory of the [`liken` repository](https://github.com/liken-sh/liken).
   `equipment-operator` turn a machine connected to a TV into a media
   player, with a catalog of your films and series, the people who
   watch them, and control of the receiver and the TV.
+* [MQTT brokers](https://liken.sh/mqtt/): `mqtt-operator` runs an
+  MQTT broker in a namespace, and signs a certificate for each pod
+  that connects to it, so no client needs a password.
 * [Running an observatory](/docs/concepts/running-an-observatory/):
   `observatory-operator` runs a telescope's mount, cameras, and other
   equipment through INDI. `astrophotography-operator` takes the

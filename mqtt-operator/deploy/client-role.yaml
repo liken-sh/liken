@@ -1,0 +1,23 @@
+# The ClusterRole that lets a ServiceAccount's pods get a certificate
+# from the signer mqtt.liken.sh/client. The signer issues a certificate
+# for a pod only when a SubjectAccessReview shows that the pod's
+# ServiceAccount may use the signer in the pod's namespace.
+#
+# Bind it to a ServiceAccount with a RoleBinding in that ServiceAccount's
+# namespace:
+#
+#   kubectl create rolebinding home-assistant-mqtt \
+#     --namespace home --clusterrole mqtt-client \
+#     --serviceaccount home:home-assistant
+#
+# The operator binds the ServiceAccount of each managed broker to this
+# ClusterRole itself, so a broker can get its own certificate.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mqtt-client
+rules:
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [mqtt.liken.sh/client]
+    verbs: [use]

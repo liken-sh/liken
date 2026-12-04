@@ -165,6 +165,7 @@ group "default" {
     "media-operator-api",
     "media-operator-capabilities",
     "media-operator-cli",
+    "mqtt-operator",
     "people-operator",
     "per-node-csi-driver",
     "transect",
@@ -1343,6 +1344,25 @@ target "media-operator-cli" {
   tags       = ["ghcr.io/liken-sh/media-operator-cli:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-cli:buildcache"]
   cache-to   = CACHE_WRITE == "media-operator-cli" ? ["type=registry,ref=ghcr.io/liken-sh/media-operator-cli:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "mqtt-operator" {
+  description = "mqtt-operator, which runs the MQTT brokers of a cluster and signs the certificates of their clients."
+  context    = "mqtt-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/mqtt-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "mqtt-operator" ? ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "people-operator" {

@@ -1,0 +1,175 @@
+package main
+
+// The environment that tests run the operator in: the fake API server,
+// the fake MQTT brokers that external Brokers name, and the operator's
+// loop with its authority. Every connection is in memory, so a test runs
+// in a synctest bubble and a wait takes no real time.
+
+import (
+	"context"
+	"io"
+	"net"
+	"sync"
+	"syscall"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
+	"github.com/liken-sh/liken/kubernetes/events"
+)
+
+// The resources as the fake API server names them.
+const (
+	brokersStore         = "mqtt.liken.sh/v1alpha1/brokers"
+	serviceAccountsStore = "v1/serviceaccounts"
+	roleBindingsStore    = "rbac.authorization.k8s.io/v1/rolebindings"
+	configMapsStore      = "v1/configmaps"
+	servicesStore        = "v1/services"
+	deploymentsStore     = "apps/v1/deployments"
+	requestsStore        = "certificates.k8s.io/v1/podcertificaterequests"
+	bundlesStore         = "certificates.k8s.io/v1/clustertrustbundles"
+	secretsStore         = "v1/secrets"
+	podsStore            = "v1/pods"
+)
+
+const (
+	operatorNamespace = "liken-system"
+	operatorImage     = "ghcr.io/liken-sh/mqtt-operator:test"
+	mosquittoImage    = "registry.example/mosquitto:test"
+)
+
+// pipeNetwork gives each dial one end of a net.Pipe, with the fake
+// broker of the address on the other end. An address with no broker
+// refuses the connection, the way a closed port does.
+type pipeNetwork struct {
+	mu      sync.Mutex
+	brokers map[string]func(net.Conn)
+	dials   map[string]int
+}
+
+func (n *pipeNetwork) listen(address string, serve func(net.Conn)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.brokers[address] = serve
+}
+
+func (n *pipeNetwork) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	n.mu.Lock()
+	serve, found := n.brokers[address]
+	n.dials[address]++
+	n.mu.Unlock()
+	if !found {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: syscall.ECONNREFUSED}
+	}
+	client, server := net.Pipe()
+	go serve(server)
+	return client, nil
+}
+
+func (n *pipeNetwork) dialCount(address string) int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.dials[address]
+}
+
+// world is one running operator and the fakes it talks to.
+type world struct {
+	api     *fakeAPI
+	network *pipeNetwork
+	cancel  context.CancelFunc
+	done    chan struct{}
+}
+
+func testSettings() settings {
+	s := defaultSettings()
+	s.mosquittoImage, s.operatorImage = mosquittoImage, operatorImage
+	return s
+}
+
+// startWorld runs the operator until the test ends. The caller must be
+// in a synctest bubble.
+func startWorld(t *testing.T) *world {
+	w := &world{api: startFakeAPI(t), network: &pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}}}
+	w.start(t)
+	return w
+}
+
+// start runs a new copy of the operator against the world's fakes.
+func (w *world) start(t *testing.T) {
+	client := apiclient.New(apiservertest.Host, w.api.server.Client(), "").WithContext(t.Context())
+	watcher, err := dynamic.NewForConfig(w.api.server.Config())
+	if err != nil {
+		t.Fatalf("building the dynamic client: %v", err)
+	}
+	recorder := events.New(t.Context(), client, component, events.Options{Log: io.Discard})
+	a := newAuthority(client, recorder, testSettings(), operatorNamespace)
+	o := &operator{client: client, recorder: recorder, settings: testSettings(), log: io.Discard,
+		connector: newConnector(client, w.network.dial, nil)}
+	ctx, cancel := context.WithCancel(t.Context())
+	w.cancel, w.done = cancel, make(chan struct{})
+	done := w.done
+	go func() {
+		defer close(done)
+		o.run(ctx, watcher, a)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	w.waitForIdle()
+}
+
+// stop ends the running copy of the operator and waits for it.
+func (w *world) stop() {
+	w.cancel()
+	<-w.done
+}
+
+// waitForIdle advances the fake clock by one second, then waits until
+// the operator is idle.
+func (w *world) waitForIdle() {
+	time.Sleep(time.Second)
+	synctest.Wait()
+}
+
+func (w *world) putBroker(b broker) {
+	b.APIVersion, b.Kind = brokerAPIVersion, brokerKind
+	if b.Namespace == "" {
+		b.Namespace = "media"
+	}
+	w.api.put(brokersStore, b)
+}
+
+func (w *world) broker(t *testing.T, namespace, name string) broker {
+	t.Helper()
+	var out broker
+	if !w.api.stored(t, brokersStore, namespace, name, &out) {
+		t.Fatalf("the Broker %s/%s is not stored", namespace, name)
+	}
+	return out
+}
+
+func managedBroker(name string) broker {
+	return broker{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "media"}}
+}
+
+func externalBrokerAt(name, address string) broker {
+	b := managedBroker(name)
+	b.Spec.External = &externalBroker{Address: address}
+	return b
+}
+
+// conditionOf answers a condition of the Broker, and fails the test when
+// it has none.
+func conditionOf(t *testing.T, b broker, conditionType string) condition {
+	t.Helper()
+	for _, c := range b.Status.Conditions {
+		if c.Type == conditionType {
+			return c
+		}
+	}
+	t.Fatalf("the Broker %s has no %s condition; its conditions are %+v", b.Name, conditionType, b.Status.Conditions)
+	return condition{}
+}

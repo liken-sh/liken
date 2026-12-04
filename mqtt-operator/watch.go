@@ -1,0 +1,179 @@
+package main
+
+// The watches of the operator, and the loop that runs a pass for each
+// wake. A watch on every Broker, and on each kind of object that the
+// operator creates for one, wakes the pass. A watch on the signer's
+// requests, on its ClusterTrustBundles, and on the CA's Secret wakes
+// the authority. The handlers only wake, and the pass reads what it
+// needs from the stores.
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	certificatesv1 "k8s.io/api/certificates/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/tools/cache"
+
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/memo"
+)
+
+var (
+	requestsResource = schema.GroupVersionResource{Group: "certificates.k8s.io", Version: "v1", Resource: "podcertificaterequests"}
+	bundlesResource  = schema.GroupVersionResource{Group: "certificates.k8s.io", Version: "v1", Resource: "clustertrustbundles"}
+	secretsResource  = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+)
+
+// signerSelector selects the requests and the bundles of this signer.
+const signerSelector = "spec.signerName=" + signerName
+
+// retryDelay is the wait before the pass that follows a failed pass,
+// for example one whose write failed while the API server restarted.
+const retryDelay = 30 * time.Second
+
+// run starts the watches, the authority, and a pass for each wake, until
+// ctx ends. It returns after the running pass finishes, every
+// connection to an external Broker has closed, and every watch has
+// stopped, so the caller can release the Lease on return.
+func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *authority) {
+	o.ctx = ctx
+	wake := make(chan struct{}, 1)
+	passWake := func() { poke(wake) }
+	authorityWake := func() { poke(a.wake) }
+	o.connector.changed = passWake
+	options := func(handler cache.ResourceEventHandler, synced func()) informer.Options {
+		return informer.Options{Handler: handler, Synced: synced, UnreadyOnWatchError: true}
+	}
+
+	brokers := informer.Start(ctx, watcher, informer.Source{Resource: brokersResource},
+		options(specHandler(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
+	view := brokers.View()
+	view.Whole = true
+	o.brokers = informer.Held{View: view, Versions: memo.New()}
+	collections := []*informer.Collection{brokers}
+
+	o.owned = map[string]informer.View{}
+	for _, kind := range ownedKinds {
+		owned := informer.Start(ctx, watcher, informer.Source{Resource: kind.resource, LabelSelector: managedByLabel + "=" + managedByValue},
+			options(anyChange(passWake), passWake))
+		o.owned[kind.resource.Resource] = owned.View()
+		collections = append(collections, owned)
+	}
+	bundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, FieldSelector: signerSelector},
+		options(anyChange(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
+	o.bundles = bundles.View()
+	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
+		options(anyChange(authorityWake), authorityWake))
+	secret := informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: a.namespace, Name: caSecretName, What: "the CA's Secret"},
+		func(*corev1.Secret) { authorityWake() }, authorityWake)
+	collections = append(collections, bundles, requests, secret)
+
+	a.requests = func() []certificatesv1.PodCertificateRequest {
+		return informer.CachedList[certificatesv1.PodCertificateRequest](requests.View())
+	}
+	a.bundles = func() []certificatesv1.ClusterTrustBundle {
+		return informer.CachedList[certificatesv1.ClusterTrustBundle](bundles.View())
+	}
+	a.brokers = func(namespace, name string) (*broker, bool) {
+		return informer.Cached[broker](o.brokers.View, namespace+"/"+name)
+	}
+	a.ready = func() bool { return brokers.Synced() && bundles.Synced() && requests.Synced() && secret.Synced() }
+	authorityDone := make(chan struct{})
+	go func() {
+		defer close(authorityDone)
+		a.run(ctx)
+	}()
+
+	var retry <-chan time.Time
+	for {
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-retry:
+		}
+		// select chooses randomly among ready cases, so a wake that
+		// arrives together with ctx.Done may be chosen. Check ctx here so
+		// that no pass starts after the stop.
+		if ctx.Err() != nil {
+			o.connector.stop()
+			<-authorityDone
+			for _, collection := range collections {
+				<-collection.Done()
+			}
+			return
+		}
+		retry = nil
+		if !o.ready(collections) {
+			continue
+		}
+		if err := o.pass(); err != nil {
+			fmt.Fprintf(o.log, "mqtt-operator: %v\n", err)
+			retry = time.After(retryDelay)
+		}
+	}
+}
+
+// ready reports whether every watch has read its collection once. A
+// pass before that would take an object that is not in the store yet
+// for one that does not exist.
+func (o *operator) ready(collections []*informer.Collection) bool {
+	for _, collection := range collections {
+		if !collection.Synced() {
+			return false
+		}
+	}
+	return true
+}
+
+// poke does not block. The channel buffers one signal, so a burst of
+// events leads to one pass.
+func poke(wake chan<- struct{}) {
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// anyChange wakes on every add, update, and delete.
+func anyChange(signal func()) cache.ResourceEventHandler {
+	return cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(any) { signal() },
+		UpdateFunc: func(any, any) { signal() },
+		DeleteFunc: func(any) { signal() },
+	}
+}
+
+// specHandler wakes when a Broker is added or deleted, and when an
+// update changes its generation, its UID, or its deletionTimestamp. A
+// write to the status subresource changes none of them, so the
+// operator's own status writes wake nothing. The UID is in the
+// comparison because a Broker deleted and created again under the same
+// name during a gap in the watch arrives as an update.
+func specHandler(signal func()) cache.ResourceEventHandler {
+	return cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(any) { signal() },
+		DeleteFunc: func(any) { signal() },
+		UpdateFunc: func(previous, current any) {
+			before, err := informer.Convert[broker](previous)
+			if err != nil {
+				informer.Report("an earlier copy", err)
+				signal()
+				return
+			}
+			after, err := informer.Convert[broker](current)
+			if err != nil {
+				informer.Report("a new copy", err)
+				signal()
+				return
+			}
+			if before.Generation != after.Generation || before.UID != after.UID ||
+				(before.DeletionTimestamp == nil) != (after.DeletionTimestamp == nil) {
+				signal()
+			}
+		},
+	}
+}

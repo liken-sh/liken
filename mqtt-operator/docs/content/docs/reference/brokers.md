@@ -1,0 +1,92 @@
+---
+title: Broker
+weight: 10
+toc: true
+---
+
+<!-- Generated from deploy/brokers-crd.yaml by crdref. Do not edit. -->
+
+# `Broker`
+
+A `Broker` is one MQTT broker. A `Broker` with no `spec.external` is managed: `mqtt-operator` runs Mosquitto for it in the `Broker`'s namespace, with a listener that requires a client certificate from the signer `mqtt.liken.sh/client`. A `Broker` with `spec.external` names a broker that `mqtt-operator` does not run.
+
+## spec
+
+Either the settings of a managed broker, or `external` alone.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--port"></span>`port` | integer | no | The port of the mutual TLS listener, on the pod and on the `Service`. When it is not set, the port is 8883, the port that IANA registered for MQTT over TLS. |
+| <span id="spec--plaintextport"></span>`plaintextPort` | integer | no | The port of a second listener, with no TLS, that accepts any client with no name or password. Set it only for a device that cannot present a certificate, because any pod that can reach the `Service` can then read and send every topic. When it is not set, the broker has no such listener. |
+| <span id="spec--tls"></span>`tls` | [object](#spectls) | no | The TLS settings of the mutual TLS listener. The defaults are TLS 1.3 and the post-quantum hybrid key exchange groups, which root plan 96 of the `liken` repository chooses. Lower them only for a client that cannot connect with them. |
+| <span id="spec--resources"></span>`resources` | [object](#specresources) | no | The CPU and memory of the Mosquitto container. When it is not set, the container requests 10m of CPU and 16Mi of memory, and is limited to 64Mi of memory. |
+| <span id="spec--external"></span>`external` | [object](#specexternal) | no | A broker that `mqtt-operator` does not run, such as one that Home Assistant already uses. The operator keeps a connection to it open, and reports the `Reachable` condition. When you later move the broker under the operator, remove `external`, and each client that reads this `Broker` follows it. |
+
+### spec.tls
+
+The TLS settings of the mutual TLS listener. The defaults are TLS 1.3 and the post-quantum hybrid key exchange groups, which root plan 96 of the `liken` repository chooses. Lower them only for a client that cannot connect with them.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spectls--minimumversion"></span>`minimumVersion` | string | no | The lowest TLS version that the listener accepts. When it is not set, the version is `1.3`. One of: `1.2`, `1.3`. |
+| <span id="spectls--keyexchangegroups"></span>`keyExchangeGroups` | []string | no | The key exchange groups that the broker accepts, in OpenSSL's names, in the order the broker prefers them. When it is not set, the groups are `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024`. Each pairs ML-KEM with a classical exchange. Add a classical group, such as `X25519`, for a client with no ML-KEM. |
+
+### spec.resources
+
+The CPU and memory of the Mosquitto container. When it is not set, the container requests 10m of CPU and 16Mi of memory, and is limited to 64Mi of memory.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specresources--requests"></span>`requests` | map[string]object | no |  |
+| <span id="specresources--limits"></span>`limits` | map[string]object | no |  |
+
+### spec.external
+
+A broker that `mqtt-operator` does not run, such as one that Home Assistant already uses. The operator keeps a connection to it open, and reports the `Reachable` condition. When you later move the broker under the operator, remove `external`, and each client that reads this `Broker` follows it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specexternal--address"></span>`address` | string | yes | The broker's address, as `mqtt://host:port` for a connection with no TLS, or `mqtts://host:port` for TLS. When the port is not given, it is 1883 for `mqtt` and 8883 for `mqtts`. Pattern: `^mqtts?://[^/?#\s]+$`. |
+| <span id="specexternal--credentialssecretname"></span>`credentialsSecretName` | string | no | The `Secret` in the `Broker`'s namespace with the credentials the operator connects with. Each key is optional: `username` and `password`, and `tls.crt` and `tls.key` for a client certificate. The operator reads the `Secret` each time it connects. |
+| <span id="specexternal--certificateauthority"></span>`certificateAuthority` | [object](#specexternalcertificateauthority) | no | The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. When it is not set, the operator checks the certificate against the CAs of its image. |
+
+#### spec.external.certificateAuthority
+
+The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. When it is not set, the operator checks the certificate against the CAs of its image.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specexternalcertificateauthority--configmapname"></span>`configMapName` | string | yes | The name of the `ConfigMap`. |
+| <span id="specexternalcertificateauthority--key"></span>`key` | string | no | The key of the `ConfigMap` with the CA's certificates in PEM. When it is not set, the key is `ca.crt`. |
+
+## status
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` that the operator last acted on. |
+| <span id="status--address"></span>`address` | string | no | The address that clients connect to. For a managed `Broker` it is `mqtts://<name>.<namespace>.svc:<port>`, and for an external `Broker` it is `spec.external.address`. |
+| <span id="status--plaintextaddress"></span>`plaintextAddress` | string | no | The address of a managed `Broker`'s plaintext listener, as `mqtt://<name>.<namespace>.svc:<port>`, when `spec.plaintextPort` is set. |
+| <span id="status--tls"></span>`tls` | [object](#statustls) | no | What the operator's last TLS connection to an external `Broker` negotiated. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open. |
+
+### status.tls
+
+What the operator's last TLS connection to an external `Broker` negotiated.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statustls--version"></span>`version` | string | no | The TLS version, such as `1.3`. |
+| <span id="statustls--keyexchangegroup"></span>`keyExchangeGroup` | string | no | The key exchange group, such as `X25519MLKEM768`. |
+
+### status.conditions[]
+
+`Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes |  |
+| <span id="statusconditions--status"></span>`status` | string | yes | One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no |  |
+| <span id="statusconditions--reason"></span>`reason` | string | yes |  |
+| <span id="statusconditions--message"></span>`message` | string | yes |  |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | yes |  |
