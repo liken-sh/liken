@@ -132,10 +132,11 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "reading the storage classes in %s: %v\n", namespace, err)
 		}
-		// Copy 0 of the catalog runs the reporter, which connects to the
-		// broker. While it cannot start, Ready gives the reason in place
-		// of the missing pod.
-		if reason == "" && len(catalogPods) > 0 && catalogPods[0] == nil {
+		// Copy 0 of the catalog runs the reporter, and copy 0 of the
+		// progress store runs the recorder, which connect to the broker.
+		// While no pod that connects can start, those copies run without
+		// them or keep running as they were, and Ready gives the reason.
+		if reason == "" {
 			clients, err := o.clientsBlocked(ctx, namespace)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "standing the MQTT clients in %s: %v\n", namespace, err)

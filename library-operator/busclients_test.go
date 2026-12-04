@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"reflect"
@@ -315,19 +316,35 @@ func TestARunningClientKeepsRunningWhileTheBrokerHasNoAddress(t *testing.T) {
 func TestANewAddressReplacesTheLongLivedPodsAndNotTheJobs(t *testing.T) {
 	cluster := newFakeCluster()
 	operator := houseOfClients(t, cluster, managedBroker(testSecureAddress))
+	cluster.heldCatalog("house").Spec.Jellyfin = jellyfinCatalog().Spec.Jellyfin
 	operator.pass()
 	jobs := slices.Sorted(maps.Keys(cluster.jobs))
-	if cluster.heldPod("den-media-browser") == nil || len(jobs) == 0 {
-		t.Fatalf("the first pass stood no screen or no Job: %v", slices.Sorted(maps.Keys(clientSpecs(cluster))))
+	longLived := []string{"den-media-browser", "house-catalog-0", "house-progress-0", "house-jellyfin"}
+	for _, name := range longLived {
+		if pod := cluster.heldPod(name); pod == nil || !podConnectsToBus(&pod.Spec) {
+			t.Fatalf("the first pass stood no %s that connects: %v", name, slices.Sorted(maps.Keys(clientSpecs(cluster))))
+		}
+	}
+	if len(jobs) == 0 {
+		t.Fatal("the first pass created no Job")
 	}
 
 	useBroker(operator, managedBroker("mqtts://bus.media.svc:8883"))
 	operator.pass()
 	operator.pass()
 
-	screen := cluster.heldPod("den-media-browser")
-	if screen == nil || envValue(screen.Spec.Containers[0].Env, mediaBusAddressVariable) != "mqtts://bus.media.svc:8883" {
-		t.Errorf("the screen is %v, want a replacement that dials the new address", screen)
+	for _, name := range longLived {
+		pod := cluster.heldPod(name)
+		if pod == nil {
+			t.Errorf("no %s stands after the address changed, want its replacement", name)
+			continue
+		}
+		for _, container := range append(slices.Clone(pod.Spec.InitContainers), pod.Spec.Containers...) {
+			address := envValue(container.Env, busAddressVariable) + envValue(container.Env, mediaBusAddressVariable)
+			if connectsToBus(&container) && address != "mqtts://bus.media.svc:8883" {
+				t.Errorf("the container %s of %s dials %q, want the new address", container.Name, name, address)
+			}
+		}
 	}
 	if after := slices.Sorted(maps.Keys(cluster.jobs)); !slices.Equal(after, jobs) {
 		t.Errorf("the Jobs are %v, want %v as they were", after, jobs)
@@ -443,5 +460,163 @@ func TestTurningAFactOffStopsItsWorkerWhileTheBrokerHasNoAddress(t *testing.T) {
 		if cluster.heldJob("house", name) != nil {
 			t.Errorf("the Job %s still runs, want it deleted", name)
 		}
+	}
+}
+
+// podContainerNames are the names of a pod's containers, its native
+// sidecars first.
+func podContainerNames(pod *Pod) []string {
+	return strings.Fields(containerNames(append(slices.Clone(pod.Spec.InitContainers), pod.Spec.Containers...)))
+}
+
+// While no client pod can start, the first copy of each store starts
+// without the container that connects to the broker, so the namespace
+// keeps a durable copy of its catalog and of its progress. When the
+// Broker has an address again, the pass replaces the copy with the whole
+// pod, as for any change of the pod it builds.
+func TestTheFirstCopyOfAStoreStartsWithoutItsBrokerClientWhileTheBrokerHasNoAddress(t *testing.T) {
+	cases := []struct {
+		name   string
+		pod    string
+		client string
+	}{
+		{"the catalog", "house-catalog-0", reporterContainer},
+		{"the progress store", "house-progress-0", recorderContainer},
+	}
+	for _, one := range cases {
+		for _, ended := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, a copy that ended %v", one.name, ended), func(t *testing.T) {
+				firstCopyWithoutItsClient(t, one.pod, one.client, ended)
+			})
+		}
+	}
+}
+
+// firstCopyWithoutItsClient runs the case of the test above: passes with
+// no Broker, with no copy or with a copy that the kubelet ended, and then
+// the passes after the Broker has an address.
+func firstCopyWithoutItsClient(t *testing.T, name, client string, ended bool) {
+	t.Helper()
+	cluster := newFakeCluster()
+	boundHouse(cluster)
+	operator := testOperator(t, cluster)
+	if ended {
+		useBroker(operator, managedBroker(testSecureAddress))
+		operator.pass()
+		cluster.heldPod(name).Status.Phase = podFailed
+	}
+	useBroker(operator, brokerState{})
+
+	// A copy that ended is deleted at once, because the copy without its
+	// client is another pod, and the next pass creates that copy.
+	operator.pass()
+	operator.pass()
+
+	copied := cluster.heldPod(name)
+	if copied == nil {
+		t.Fatalf("the passes left no %s, want the copy without its broker client", name)
+	}
+	if names := podContainerNames(copied); slices.Contains(names, client) || podConnectsToBus(&copied.Spec) {
+		t.Errorf("the copy runs %v, want no %s and no container that connects", names, client)
+	}
+	// The API server refuses a pod with no container that is not a native
+	// sidecar.
+	if len(copied.Spec.Containers) == 0 {
+		t.Errorf("the copy has the native sidecars %v and no container", podContainerNames(copied))
+	}
+	catalog := catalogConditionOf(t, cluster.heldCatalog("house"), catalogConditionReady)
+	if catalog.Reason != reasonBrokerUnavailable {
+		t.Errorf("the Catalog's Ready is %s, want BrokerUnavailable while the copy runs without its %s",
+			catalog.Reason, client)
+	}
+
+	useBroker(operator, managedBroker(testSecureAddress))
+	operator.pass()
+	operator.pass()
+
+	whole := cluster.heldPod(name)
+	if whole == nil || !slices.Contains(podContainerNames(whole), client) {
+		t.Errorf("after the Broker has an address, the copy is %v, want it with its %s", whole, client)
+	}
+}
+
+// A copy that runs with its broker client keeps running while the Broker
+// has no address, because a replacement without the client would stop
+// the copy for nothing.
+func TestARunningFirstCopyKeepsItsBrokerClientWhileTheBrokerHasNoAddress(t *testing.T) {
+	cluster := newFakeCluster()
+	operator := houseOfClients(t, cluster, managedBroker(testSecureAddress))
+	operator.pass()
+	for _, pod := range cluster.pods {
+		pod.Status.Phase = podRunning
+	}
+
+	useBroker(operator, brokerState{})
+	operator.pass()
+
+	for _, name := range []string{"house-catalog-0", "house-progress-0"} {
+		if pod := cluster.heldPod(name); pod == nil || !podConnectsToBus(&pod.Spec) {
+			t.Errorf("the copy %s is %v, want the running copy with its broker client", name, pod)
+		}
+	}
+	if got := cluster.countRequests(http.MethodDelete, "pods"); got != 0 {
+		t.Errorf("the pass deleted %d pods, want none", got)
+	}
+}
+
+// A refused create of the ServiceAccount or the RoleBinding holds the
+// namespace's client pods with the reason ServiceAccountNotCreated, and
+// the next pass tries again.
+func TestARefusedCreateOfTheClientAccountIsTriedAgain(t *testing.T) {
+	cluster := newFakeCluster()
+	cluster.broken[serviceAccountsPath("house")] = http.StatusForbidden
+	operator := houseOfClients(t, cluster, managedBroker(testSecureAddress))
+
+	operator.pass()
+
+	ready := conditionOf(t, cluster.heldLibrary("movies").Status, conditionReady)
+	if ready.Reason != reasonServiceAccountNotCreated {
+		t.Errorf("Ready is %s: %q, want ServiceAccountNotCreated", ready.Reason, ready.Message)
+	}
+	if pod := cluster.heldPod("den-media-browser"); pod != nil {
+		t.Error("the pass created the screen, which connects to the broker")
+	}
+
+	delete(cluster.broken, serviceAccountsPath("house"))
+	operator.pass()
+
+	if cluster.busClients.accounts["house/library-client"] == nil {
+		t.Error("the next pass created no ServiceAccount")
+	}
+}
+
+// While the Broker has no address, the Jellyfin backfill waits with no
+// line in the log and no step of its retry wait, so it starts at the
+// first pass after the Broker has an address.
+func TestTheJellyfinBackfillWaitsForTheBrokerWithoutABackoff(t *testing.T) {
+	catalog := jellyfinCatalog()
+	cluster := newFakeCluster()
+	operator, logged := loggingOperator(t, cluster)
+	useBroker(operator, brokerState{})
+
+	for range 3 {
+		operator.standJellyfinBackfill(t.Context(), catalog, nil, []*Pod{readyProgressPod(catalog)}, testNow)
+	}
+
+	if logged.Len() != 0 {
+		t.Errorf("logged %q, want nothing while the Broker has no address", logged)
+	}
+	useBroker(operator, brokerState{found: true, address: testBusAddress})
+	status := operator.standJellyfinBackfill(t.Context(), catalog, nil, []*Pod{readyProgressPod(catalog)}, testNow)
+	if status == nil || status.Backfill != backfillRunning {
+		t.Errorf("the backfill is %+v after the Broker has an address, want it running", status)
+	}
+}
+
+// The scheme of a broker URL is read in any case, as the URL standard
+// says, so MQTTS:// is a secure address.
+func TestASecureAddressInAnyCase(t *testing.T) {
+	if !secureAddress("MQTTS://bus.liken-system.svc") || secureAddress("mqtt://bus.liken-system.svc") {
+		t.Error("secureAddress reads the scheme by its case")
 	}
 }

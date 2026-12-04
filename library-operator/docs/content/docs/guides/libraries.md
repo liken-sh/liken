@@ -117,12 +117,13 @@ Four conditions report why the phase is what it is:
   `spec.scan.schedule` parses, the library's `Jobs` start and succeed,
   and the reporter has reported this library. The reasons for `False`,
   in the order they are checked, are `NotBound`, `NoCatalog`,
-  `ManyCatalogs`, `BrokerUnavailable`, `NameInUse`, `CatalogPending`,
+  `ManyCatalogs`, `BrokerUnavailable`, `NameInUse`,
+  `ServiceAccountNotCreated`, `CatalogPending`,
   `ScheduleInvalid`, `JobNotStarted`, `JobFailed`, `Offline`, and
   `NoReport`. The message of `JobNotStarted` and of `JobFailed` names
-  the `Job` and the reason Kubernetes gives. `BrokerUnavailable` and
-  `NameInUse` mean that the operator creates no pod or `Job` that
-  connects to the broker in the namespace:
+  the `Job` and the reason Kubernetes gives. `BrokerUnavailable`,
+  `NameInUse`, and `ServiceAccountNotCreated` mean that the operator
+  creates no pod or `Job` that connects to the broker in the namespace:
   [Install the operator](/docs/guides/install/#4-confirm-it-runs) says
   why.
 * `Sources` reports `spec.sources`. It is absent on a library that

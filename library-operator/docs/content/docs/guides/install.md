@@ -322,7 +322,8 @@ and a `RoleBinding` of the same name to `mqtt-operator`'s
 `ClusterRole` `mqtt-client`, so that the pod can get a certificate.
 When a person's object already has that name, the operator leaves it
 alone, creates no such pod in the namespace, and reports the reason
-`NameInUse`.
+`NameInUse`. When the API server refuses the create, the reason is
+`ServiceAccountNotCreated`, and the next pass tries again.
 
 Now [declare a library](/docs/guides/libraries/). Once it is `Ready`,
 the listing shows its counts and its phase:

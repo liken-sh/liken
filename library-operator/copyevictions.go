@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/endedpods"
 )
 
 // EvictPod asks the API server to evict one pod. It answers true when
@@ -59,8 +60,19 @@ func EvictPod(ctx context.Context, c *apiclient.Client, namespace, name string) 
 // server refuses every eviction under a budget the disruption controller
 // has not observed yet, so the first eviction after a budget is created
 // waits a pass or more.
+//
+// While no pod that connects to the broker can start in the namespace, a
+// copy that is missing or that the kubelet ended starts without the
+// containers that connect: the reporter of the catalog's first copy, and
+// the recorder of the progress store's first copy. So the namespace keeps
+// a durable copy of each store. A copy that runs is kept as it is. When
+// the Broker has an address again, the copy without its client is stale,
+// and the pass replaces it as it replaces any stale copy.
 func (o *operator) standStoreCopies(ctx context.Context, catalog *NamespaceCatalog, store durableStore,
 	desired []*Pod, now time.Time) ([]*Pod, error) {
+	if err := o.withoutBrokerClientsWhileBlocked(ctx, catalog.Metadata.Namespace, desired); err != nil {
+		return nil, err
+	}
 	pods := make([]*Pod, len(desired))
 	if len(desired) < 2 {
 		for index, pod := range desired {
@@ -101,6 +113,48 @@ func (o *operator) standStoreCopies(ctx context.Context, catalog *NamespaceCatal
 		pods[index] = markedDeleted(pod, now)
 	}
 	return pods, nil
+}
+
+// withoutBrokerClientsWhileBlocked replaces each missing or ended copy
+// with the copy without its broker client, while no pod that connects to
+// the broker can start in the namespace.
+func (o *operator) withoutBrokerClientsWhileBlocked(ctx context.Context, namespace string, desired []*Pod) error {
+	blocked, err := o.clientsBlocked(ctx, namespace)
+	if err != nil || blocked.reason == "" {
+		return err
+	}
+	for index, pod := range desired {
+		if !podConnectsToBus(&pod.Spec) {
+			continue
+		}
+		live, err := o.keptPod(ctx, namespace, pod.Metadata.Name)
+		if err != nil {
+			return err
+		}
+		if live == nil || endedpods.Ended(live.Status.Phase) {
+			desired[index] = withoutBrokerClient(pod)
+		}
+	}
+	return nil
+}
+
+// withoutBrokerClient is a copy of a store without the containers that
+// connect to the broker. A pod needs one container that is not a native
+// sidecar, so when none is left, the store's agent runs as the container,
+// as it does in a copy after the first.
+func withoutBrokerClient(pod *Pod) *Pod {
+	copied := *pod
+	copied.Spec.Containers = slices.DeleteFunc(slices.Clone(pod.Spec.Containers), func(container Container) bool {
+		return connectsToBus(&container)
+	})
+	copied.Spec.InitContainers = slices.Clone(pod.Spec.InitContainers)
+	if len(copied.Spec.Containers) == 0 {
+		for _, sidecar := range copied.Spec.InitContainers {
+			copied.Spec.Containers = append(copied.Spec.Containers, replicaAgent(sidecar))
+		}
+		copied.Spec.InitContainers = nil
+	}
+	return &copied
 }
 
 // standCopy is standPod for one copy of a store of two or more, with the

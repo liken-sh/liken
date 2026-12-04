@@ -67,7 +67,11 @@ type brokerState struct {
 	trust   *ClusterTrustBundleProjection
 }
 
-func secureAddress(address string) bool { return strings.HasPrefix(address, "mqtts://") }
+// secureAddress reports an mqtts:// address. A URL's scheme is read in any
+// case, as parseBrokerURL reads it.
+func secureAddress(address string) bool {
+	return len(address) >= len("mqtts://") && strings.EqualFold(address[:len("mqtts://")], "mqtts://")
+}
 
 // brokerTarget is the operator's Broker, which the watch sets and the
 // operator's own client and each pass read.

@@ -341,10 +341,10 @@ rules:
     verbs: [get, list, watch, create, delete]
   # The Broker that LIBRARY_BROKER names, for its address and the trust
   # bundle of its CA. The operator watches it with the field selector
-  # metadata.name.
+  # metadata.name, so it lists and watches, and reads no Broker by name.
   - apiGroups: [mqtt.liken.sh]
     resources: [brokers]
-    verbs: [get, list, watch]
+    verbs: [list, watch]
   # The ServiceAccount library-client and its RoleBinding in each
   # namespace that has a client of an mqtts:// broker. The signer
   # mqtt.liken.sh/client issues a certificate only to a pod whose account

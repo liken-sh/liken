@@ -364,17 +364,42 @@ func TestTheEventOfAnEndedPodGivesTheKubeletsWords(t *testing.T) {
 	}
 }
 
+// The pods that connect to the broker and run no durable store: the
+// Jellyfin pod, and a screen whose Player's idle screen is on the bus.
+// A durable copy of a store starts without its broker client in place
+// of waiting (busclients_test.go).
+func endedBrokerClients() []endedPod {
+	var clients []endedPod
+	for _, one := range endedPods() {
+		switch one.name {
+		case "the Jellyfin pod":
+			clients = append(clients, one)
+		case "the screen pod":
+			one.build = func(o *operator) *Pod {
+				return buildScreenPod(denScreenOnTheBus(), nil, nil, o.browserImage, o.corrosionImage,
+					busEndpoint{address: o.broker.address, base: o.topicBase}, o.household)
+			}
+			one.stand = func(t *testing.T, o *operator, now time.Time) {
+				o.reconcileScreens(t.Context(), testLibraryNamespace, nil, []Player{*denScreenOnTheBus()},
+					nil, nil, nil, now)
+			}
+			clients = append(clients, one)
+		}
+	}
+	return clients
+}
+
 // While the Broker has no address, an ended pod that connects to the
 // broker is not created again, because its replacement could not
 // connect. The ended pod stays, so a person reads its status, and the
 // pass replaces it when the Broker has an address again.
 func TestAnEndedClientOfTheBrokerWaitsForTheBroker(t *testing.T) {
-	for _, one := range endedPods() {
+	for _, one := range endedBrokerClients() {
 		t.Run(one.name, func(t *testing.T) {
 			operator := testOperator(t, newFakeCluster())
 			pod := ended(one.build(operator), podFailed, testNow.Add(-time.Hour), 0)
 			if !podConnectsToBus(&pod.Spec) {
-				t.Skip("the pod does not connect to the broker")
+				t.Fatalf("the pod %s does not connect to the broker", pod.Metadata.Name)
 			}
 			cluster := endedCluster(pod)
 			operator = testOperator(t, cluster)

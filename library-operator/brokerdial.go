@@ -69,6 +69,13 @@ func parseBrokerURL(value string) (brokerURL, error) {
 	default:
 		return brokerURL{}, fmt.Errorf("the broker address %q is not an mqtt:// or mqtts:// URL", value)
 	}
+	// A broker URL names a host and a port alone. A client would ignore a
+	// user, a path, a query, or a fragment, so a value with one is refused
+	// rather than read as something it does not say.
+	if (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.ForceQuery ||
+		parsed.Fragment != "" || parsed.User != nil {
+		return brokerURL{}, fmt.Errorf("the broker address %q has a user, path, query, or fragment, and a broker URL has a host and a port alone", value)
+	}
 	host := parsed.Hostname()
 	if host == "" {
 		return brokerURL{}, fmt.Errorf("the broker address %q has no host", value)

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
@@ -105,7 +106,13 @@ func (o *operator) standClientAccount(ctx context.Context, namespace string) (bl
 	}
 	verdict, err := o.standClientObjects(ctx, namespace)
 	if err != nil {
-		return blocker{}, err
+		// A refused create, or a read that failed, holds the namespace's
+		// client pods for this pass, and the next pass tries again.
+		fmt.Fprintf(os.Stderr, "standing the ServiceAccount and the RoleBinding %s in %s: %v\n",
+			clientAccountName, namespace, err)
+		verdict = blocker{reason: reasonServiceAccountNotCreated, message: fmt.Sprintf(
+			"creating the ServiceAccount and the RoleBinding %s in %s: %v, so the operator creates no pod that connects to the broker there",
+			clientAccountName, namespace, err)}
 	}
 	if o.clientAccounts == nil {
 		o.clientAccounts = map[string]blocker{}
@@ -160,6 +167,10 @@ func createOrRead[T any](ctx context.Context, c *apiclient.Client, collection st
 func ownedClientObject(metadata ObjectMeta) bool {
 	return metadata.Labels[scannerLabelKey] == clientAccountLabelValue
 }
+
+// The reason of a pod that waits because the API server refused the create
+// of the ServiceAccount or the RoleBinding, or a read of them failed.
+const reasonServiceAccountNotCreated = "ServiceAccountNotCreated"
 
 // The reason of a pod that waits because a person's object has the name
 // of the operator's ServiceAccount or RoleBinding.

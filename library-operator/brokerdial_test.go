@@ -297,6 +297,10 @@ func TestAClientRefusesAnAddressThatIsNotABrokerURL(t *testing.T) {
 		{"another scheme", "https://bus.liken-system.svc", "mqtt:// or mqtts://"},
 		{"no host", "mqtts://:8883", "no host"},
 		{"no URL", "mqtt://bus\x7f", "not a URL"},
+		{"a path", "mqtts://bus.liken-system.svc/topics", "path, query, or fragment"},
+		{"a query", "mqtts://bus.liken-system.svc?insecure=true", "path, query, or fragment"},
+		{"a fragment", "mqtts://bus.liken-system.svc#bus", "path, query, or fragment"},
+		{"a user", "mqtts://library@bus.liken-system.svc", "user, path, query, or fragment"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {

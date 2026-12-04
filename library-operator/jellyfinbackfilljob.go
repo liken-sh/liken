@@ -109,6 +109,12 @@ func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *Namespace
 	if held != nil {
 		return o.readJellyfinBackfillJob(ctx, catalog, held, server, now)
 	}
+	// The backfill's pod connects to the broker. While no such pod can
+	// start, it waits with no step of its retry wait, so it starts at the
+	// first pass after the Broker has an address.
+	if blocked, _ := o.clientsBlocked(ctx, namespace); blocked.reason != "" {
+		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
+	}
 	if !progressStoreListening(progressPods) || !o.mayStandBackfill(key, now) {
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
 	}

@@ -41,10 +41,19 @@ the signer through a `RoleBinding` to `mqtt-operator`'s `ClusterRole`
 operator's own client presents the same certificate from its own
 `Deployment`, and reads the broker's CA through the API server.
 
-When the address changes, the operator replaces the pods that run for
-a long time, such as the catalog copies, the screens, and the Jellyfin
-pod, so they connect to the new address. A `Job` keeps the address it
-started with until it ends.
+Of the copies of the stores, only the first connects: the first copy of
+the catalog runs the reporter, and the first copy of the progress store
+runs the recorder. When the address changes, the operator replaces the
+pods that connect and run for a long time, which are those two copies,
+the screens, and the Jellyfin pod, so they connect to the new address.
+A `Job` keeps the address it started with until it ends.
+
+While the `Broker` does not exist or has no address, the operator
+creates no pod that connects. The pods that run keep running. When the
+first copy of a store is missing, or the kubelet ended it, the operator
+starts it without its reporter or its recorder, so the namespace keeps
+a copy of each store. When the `Broker` has an address again, the
+operator replaces that copy with the whole copy.
 
 ## The topic base
 
