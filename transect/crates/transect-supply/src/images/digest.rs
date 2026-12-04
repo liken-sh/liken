@@ -9,7 +9,7 @@
 //! Otherwise a mirror that returns other content would attach that
 //! content's labels to the image.
 
-use ring::digest::{SHA256, SHA512, digest};
+use aws_lc_rs::digest::{SHA256, SHA512, digest};
 
 /// Whether `digest` is a sha256 or sha512 digest, with nothing else in
 /// it.

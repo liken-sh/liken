@@ -143,7 +143,7 @@ fn fixture_sources(changes: &watch::Sender<()>) -> anyhow::Result<Sources> {
     // a process-wide rustls crypto provider. A live start installs one
     // when it connects to the API server, and the fixture connects to
     // none.
-    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
     Ok(Sources {
         models: Latest::new(changes, |_: Option<&Model>| fixture::model()),
         usage: watch::channel(fixture::usage()).1,
