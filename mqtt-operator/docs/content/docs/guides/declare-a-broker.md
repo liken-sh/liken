@@ -47,8 +47,9 @@ named after the `Broker` and owned by it:
 When an object of one of these kinds and with the `Broker`'s name is
 already in the namespace, and the operator did not create it, the
 operator does not change it. `Available` is then `False` with the
-reason `NameInUse`, and its message names the object. Rename the
-`Broker`, or delete the object.
+reason `NameInUse`, and its message names the object. The `Broker`
+has no `status.address` then, so no client dials the other object.
+Rename the `Broker`, or delete the object.
 
 ### The settings of a managed broker
 

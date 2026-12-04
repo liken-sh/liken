@@ -215,7 +215,10 @@ spec:
                     The address that clients connect to. For a managed
                     `Broker` it is
                     `mqtts://<name>.<namespace>.svc:<port>`, and for an
-                    external `Broker` it is `spec.external.address`. An
+                    external `Broker` it is `spec.external.address`. A
+                    managed `Broker` gets its address when the operator
+                    has written every object of the broker, and loses it
+                    while `Available` has reason `NameInUse`. An
                     external `Broker` that names a CA has no address
                     until `CertificateAuthorityPublished` is `True`, so
                     its clients wait.

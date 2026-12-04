@@ -83,7 +83,8 @@ posts an `Event` on the `Broker` each time the condition changes.
   [A pod waits for its certificate](#a-pod-waits-for-its-certificate).
 * **`NameInUse`**: an object with the `Broker`'s name is in the
   namespace, and the operator did not create it. The message names the
-  kind. Rename the `Broker`, or delete the object.
+  kind, and the `Broker` has no `status.address` until the object is
+  gone. Rename the `Broker`, or delete the object.
 * **`SettingRefused`**: a value in `spec.tls` cannot go into
   Mosquitto's configuration. The message names the field and the rule.
 * **`WriteRefused`**: the API server refused a write of one of the

@@ -146,17 +146,21 @@ func (o *operator) stored(kind ownedKind, namespace, name string) *ownedObject {
 // runManaged writes the objects of a managed Broker that are not current
 // and answers its status. bridges is the files of its Bridges, which it
 // writes only when writeBridges is true.
+//
+// The status gets the Broker's addresses only after every write
+// succeeded, because a client dials them, and before that the Service at
+// the address can be another writer's or not exist. A pass that ends
+// early keeps the addresses of the last pass, whose objects still serve,
+// and a pass that finds another writer's object clears them.
 func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]byte, writeBridges bool) (brokerStatus, error) {
 	next := brokerStatus{
 		ObservedGeneration: b.Generation,
-		Address:            brokerAddress(b, "mqtts", b.port()),
+		Address:            b.Status.Address,
+		PlaintextAddress:   b.Status.PlaintextAddress,
 		TrustBundle:        managedTrustBundle(),
 		// A Broker that was external keeps no Reachable condition,
 		// because the operator no longer connects to it.
 		Conditions: slices.DeleteFunc(slices.Clone(b.Status.Conditions), func(c condition) bool { return c.Type == conditionReachable }),
-	}
-	if b.Spec.PlaintextPort != nil {
-		next.PlaintextAddress = brokerAddress(b, "mqtt", *b.Spec.PlaintextPort)
 	}
 	available := condition{Type: conditionAvailable, ObservedGeneration: b.Generation}
 	objects, err := renderBroker(b, o.settings, trusted, bridges)
@@ -191,6 +195,7 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 			available.Message = fmt.Sprintf("The %s %s is in the namespace, and mqtt-operator did not create it; rename the Broker, or delete the %s",
 				write.kind.kind, write.meta.Name, write.kind.kind)
 			conditions.Set(&next.Conditions, available)
+			next.Address, next.PlaintextAddress = "", ""
 			// The watches select only the operator's own objects, so the
 			// deletion of the other object posts no event. The error makes
 			// the loop try the pass again after retryDelay, which is the
@@ -204,6 +209,10 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 		default:
 			return next, err
 		}
+	}
+	next.Address, next.PlaintextAddress = brokerAddress(b, "mqtts", b.port()), ""
+	if b.Spec.PlaintextPort != nil {
+		next.PlaintextAddress = brokerAddress(b, "mqtt", *b.Spec.PlaintextPort)
 	}
 	deployment := o.stored(deployments, b.Namespace, b.Name)
 	if deployment != nil && deployment.Status.AvailableReplicas > 0 {

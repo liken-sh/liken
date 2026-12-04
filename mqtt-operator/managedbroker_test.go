@@ -98,6 +98,9 @@ func TestAPlaintextListenerIsOnTheServiceAndInTheConfiguration(t *testing.T) {
 		w := startWorld(t)
 		b := managedBroker("bus")
 		b.Spec.PlaintextPort = new(int32(1883))
+		// The addresses of an earlier pass, from before the other
+		// writer's Service appeared.
+		b.Status.Address, b.Status.PlaintextAddress = "mqtts://bus.media.svc:8883", "mqtt://bus.media.svc:1883"
 		w.putBroker(b)
 		w.waitForIdle()
 
@@ -117,12 +120,42 @@ func TestAPlaintextListenerIsOnTheServiceAndInTheConfiguration(t *testing.T) {
 	})
 }
 
-func TestABrokerDoesNotTakeAnObjectItDidNotCreate(t *testing.T) {
+// A Broker whose plaintext listener is removed loses its plaintext
+// address, so no client dials a port that the Service no longer has.
+func TestARemovedPlaintextListenerLosesItsAddress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
+		b := managedBroker("bus")
+		b.Spec.PlaintextPort = new(int32(1883))
+		w.putBroker(b)
+		w.waitForIdle()
+
+		b = w.broker(t, "media", "bus")
+		b.Spec.PlaintextPort = nil
+		b.Generation++
+		w.putBroker(b)
+		w.waitForIdle()
+
+		if got := w.broker(t, "media", "bus").Status.PlaintextAddress; got != "" {
+			t.Errorf("status.plaintextAddress is %q, want empty", got)
+		}
+	})
+}
+
+func TestABrokerDoesNotTakeAnObjectItDidNotCreate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
 		w.api.put(servicesStore, corev1.Service{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Service"}, ObjectMeta: metav1.ObjectMeta{Name: "bus", Namespace: "media"},
 			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 1883}}}})
-		w.putBroker(managedBroker("bus"))
+		b := managedBroker("bus")
+		b.Spec.PlaintextPort = new(int32(1883))
+		w.putBroker(b)
+		// The addresses of an earlier pass, from before the other
+		// writer's Service appeared. A create drops the status, as the
+		// API server does, so the status goes in a second write.
+		b.Status.Address, b.Status.PlaintextAddress = "mqtts://bus.media.svc:8883", "mqtt://bus.media.svc:1883"
+		w.putBroker(b)
+		w.start(t)
 		w.waitForIdle()
 
 		var service corev1.Service
@@ -132,6 +165,11 @@ func TestABrokerDoesNotTakeAnObjectItDidNotCreate(t *testing.T) {
 		}
 		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonNameInUse || !strings.Contains(c.Message, "Service bus") {
 			t.Errorf("Available is %s %s %q, want False %s naming the Service bus", c.Status, c.Reason, c.Message, reasonNameInUse)
+		}
+		// The Service that answers at the address is not the Broker's, so
+		// the Broker advertises no address that a client would dial.
+		if got := w.broker(t, "media", "bus").Status; got.Address != "" || got.PlaintextAddress != "" {
+			t.Errorf("status.address is %q and status.plaintextAddress is %q, want both empty", got.Address, got.PlaintextAddress)
 		}
 	})
 }
@@ -179,6 +217,7 @@ func TestABrokerRefusesATLSSettingItCannotWrite(t *testing.T) {
 				w := startWorld(t)
 				b := managedBroker("bus")
 				b.Spec.TLS = &c.tls
+				b.Spec.PlaintextPort = new(int32(1883))
 				w.putBroker(b)
 				w.waitForIdle()
 
@@ -188,6 +227,9 @@ func TestABrokerRefusesATLSSettingItCannotWrite(t *testing.T) {
 				}
 				if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Status != conditions.False || c.Reason != reasonSettingRefused {
 					t.Errorf("Available is %s %s, want False %s", c.Status, c.Reason, reasonSettingRefused)
+				}
+				if got := w.broker(t, "media", "bus").Status; got.Address != "" || got.PlaintextAddress != "" {
+					t.Errorf("status.address is %q and status.plaintextAddress is %q for a Broker with no broker pod, want both empty", got.Address, got.PlaintextAddress)
 				}
 			})
 		})
