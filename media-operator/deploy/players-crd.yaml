@@ -514,7 +514,8 @@ spec:
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   description: >-
-                    The Player's conditions, `Screen` and `PowerApplied`.
+                    The Player's conditions, `Screen`, `PowerApplied`, and
+                    `BusReady`.
                     `Screen` follows the `Connected` condition of the
                     screen's `Display`, and is absent until the idle claim
                     has been allocated once. `True` with reason `Present`
@@ -535,13 +536,27 @@ spec:
                     and `False` with reason `ReceiverAskFailed` or
                     `DisplayWriteFailed` when a write failed. The operator
                     then retries the change on its next pass.
+                    `BusReady` says whether the operator can create the
+                    pods of this Player that connect to the bus: the idle
+                    pod and the playback pods. It is `True` with reason
+                    `BrokerAvailable` while the `Broker` that the
+                    operator's `MEDIA_BROKER` names has an address. It is
+                    `False` with reason `BrokerUnavailable` while that
+                    `Broker` does not exist or has no address, with
+                    reason `NameInUse` while a `ServiceAccount` or a
+                    `RoleBinding` named `media-client` in the namespace
+                    was not created by media-operator, and with reason
+                    `ServiceAccountNotCreated` while the API server
+                    refuses to create them. While it is `False`, the
+                    operator creates no such pod, and a pod that runs
+                    keeps running.
                   items:
                     type: object
                     required: [type, status]
                     properties:
                       type:
                         type: string
-                        description: The condition type, `Screen` or `PowerApplied`.
+                        description: The condition type, `Screen`, `PowerApplied`, or `BusReady`.
                       status:
                         type: string
                         enum: ["True", "False", "Unknown"]
@@ -552,14 +567,18 @@ spec:
                           `Present`, `PanelAway`, `NoDisplay`, `NotReported`,
                           or a reason of the Display. For `PowerApplied`, it
                           is `Applied`, `ReceiverAskFailed`, or
-                          `DisplayWriteFailed`.
+                          `DisplayWriteFailed`. For `BusReady`, it is
+                          `BrokerAvailable`, `BrokerUnavailable`,
+                          `NameInUse`, or `ServiceAccountNotCreated`.
                       message:
                         type: string
                         description: >-
                           For `Screen`, the message of the Display, which
                           names the connector. For `PowerApplied`, the
                           change that the operator applied and the hardware
-                          that it applied it to.
+                          that it applied it to. For `BusReady`, the
+                          address that the pods connect to, or why the
+                          operator creates no pod.
                       lastTransitionTime:
                         type: string
                         format: date-time
@@ -640,8 +659,28 @@ spec:
                         address:
                           type: string
                           description: |-
-                            The address of the broker that the operator
-                            uses, as `host:port`.
+                            The URL of the broker, from the `status.address`
+                            of the `Broker` in `broker`: `mqtts://host:port`
+                            for a broker with TLS, or `mqtt://host:port` in
+                            plaintext. Empty while that `Broker` has no
+                            address.
+                        broker:
+                          type: object
+                          description: |-
+                            The `Broker` of mqtt-operator that the operator's
+                            `MEDIA_BROKER` setting names. For an `mqtts://`
+                            address, a client presents a certificate from the
+                            signer `mqtt.liken.sh/client`, and checks the
+                            broker's certificate against the CA that the
+                            `Broker`'s `status.trustBundle` selects.
+                          required: [namespace, name]
+                          properties:
+                            namespace:
+                              type: string
+                              description: The namespace of the `Broker`.
+                            name:
+                              type: string
+                              description: The name of the `Broker`.
                         statusTopic:
                           type: string
                           description: >-

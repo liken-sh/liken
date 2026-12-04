@@ -187,7 +187,7 @@ func (o *operator) publishPlayerStatuses(players []Player, plays []Play) {
 // media.liken.sh/none nothing draws, so the block holds the controller
 // alone.
 func deriveIdleStatus(
-	player *Player, controller, busAddress, topicBase string,
+	player *Player, controller string, bus busState, topicBase string,
 	claim *ResourceClaim, idle resolvedIdle, remotes []idleRemoteTopics,
 ) *PlayerIdleStatus {
 	if claim == nil {
@@ -197,8 +197,9 @@ func deriveIdleStatus(
 		return &PlayerIdleStatus{Controller: controller}
 	}
 	namespace, name := player.Metadata.Namespace, player.Metadata.Name
-	bus := &PlayerIdleBus{
-		Address:       busAddress,
+	block := &PlayerIdleBus{
+		Address:       bus.address,
+		Broker:        &PlayerIdleBroker{Namespace: bus.broker.namespace, Name: bus.broker.name},
 		StatusTopic:   playerStatusTopic(topicBase, namespace, name),
 		VolumeTopic:   idleVolumeTopic(player, topicBase),
 		CommandsTopic: playerCommandsTopic(topicBase, namespace, name),
@@ -214,7 +215,7 @@ func deriveIdleStatus(
 		Requests:         claimRequests(claim),
 		FadeAfterSeconds: idle.FadeAfterSeconds,
 		OffAfterSeconds:  idle.OffAfterSeconds,
-		Bus:              bus,
+		Bus:              block,
 	}
 }
 

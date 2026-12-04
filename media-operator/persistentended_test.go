@@ -28,7 +28,7 @@ var persistentKinds = []persistentKind{
 			player := playerWithDisplay()
 			claim := buildIdleClaim(player, media.idleDisplayClass)
 			seedPersistent(t, cluster, claim, media.resources.apply(
-				plainIdlePod(player, claim, media.busAddress, media.topicBase, "America/New_York")))
+				plainIdlePod(player, claim, testBus, media.topicBase, "America/New_York")))
 			return func() error { return media.reconcileIdle(player, "America/New_York", nil) }
 		},
 	},
@@ -39,7 +39,7 @@ var persistentKinds = []persistentKind{
 			remote := remoteWithController()
 			claim := buildRemoteClaim(remote)
 			seedPersistent(t, cluster, claim, media.resources.apply(
-				buildRemotePod(remote, claim, media.sidecarImage, media.busAddress, media.topicBase)))
+				buildRemotePod(remote, claim, media.sidecarImage, testBus, media.topicBase)))
 			return func() error { return media.reconcileRemote(remote, claimRead{}) }
 		},
 	},

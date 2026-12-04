@@ -1,0 +1,22 @@
+# The message bus is a Broker of mqtt-operator, which runs Mosquitto and
+# requires a certificate of each client on its mutual TLS listener. The
+# operator and each pod that it creates connect to it over MQTT. A
+# Remote's pod publishes button presses, and the playback pod acts on
+# them itself, so a press still reaches mpv while the operator restarts.
+# The playback pods publish reports, and the operator writes them to the
+# Play's status.
+#
+# The bus uses MQTT instead of NATS because home automation systems such
+# as Home Assistant use MQTT, so they can read and send the same messages
+# with no gateway.
+#
+# mqtt-operator must be installed first, because its CRD defines the
+# Broker. The spec is empty, so the Broker has mqtt-operator's defaults:
+# one mutual TLS listener on port 8883 that accepts TLS 1.3 alone, and no
+# plaintext listener. operator.yaml names this Broker in MEDIA_BROKER.
+---
+apiVersion: mqtt.liken.sh/v1alpha1
+kind: Broker
+metadata:
+  name: bus
+spec: {}

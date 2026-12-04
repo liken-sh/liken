@@ -40,6 +40,9 @@ const (
 	kindReceiver         = "Receiver"
 	kindSink             = "Sink"
 	kindTelevision       = "Television"
+	kindBroker           = "Broker"
+	kindServiceAccount   = "ServiceAccount"
+	kindRoleBinding      = "RoleBinding"
 )
 
 // The values of the reason label of media_playback_failures_total. A

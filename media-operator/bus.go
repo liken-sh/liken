@@ -1,7 +1,9 @@
 package main
 
-// Bus is an MQTT 3.1.1 client for one broker. It keeps one TCP
-// connection open and reconnects with backoff when the connection fails.
+// Bus is an MQTT 3.1.1 client for one broker. It keeps one connection
+// open, over TCP or TLS (busaddress.go), and reconnects with backoff
+// when the connection fails. Retarget names another broker, and the
+// client closes its connection and dials the new one at once.
 //
 // Only the writer goroutine writes the connection, because two
 // goroutines writing one connection would interleave their bytes and
@@ -11,6 +13,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"os"
@@ -56,7 +59,12 @@ type Bus struct {
 	will      *busWill
 	onConnect func(*Bus)
 	handler   busHandler
-	dial      func(context.Context) (net.Conn, error)
+
+	// dial opens a connection to the target, with TLS for mqtts://.
+	// network opens the TCP connection under it. A test replaces either
+	// one.
+	dial    func(context.Context, *busTarget) (net.Conn, error)
+	network func(ctx context.Context, address string) (net.Conn, error)
 
 	// retainedHandler, when set, receives the messages that have the
 	// retain flag, and handler receives the rest. The broker sets the
@@ -66,28 +74,84 @@ type Bus struct {
 	// Run.
 	retainedHandler busHandler
 
-	mutex    sync.Mutex
-	filters  map[string]struct{}
-	out      chan []byte
-	packetID uint16
+	// mutex guards filters, out, packetID, target, and retargeted.
+	// target is nil while the client has no broker, and Run then dials
+	// nothing. retargeted is closed when Retarget replaces the target,
+	// and Retarget puts a new channel in its place.
+	mutex      sync.Mutex
+	filters    map[string]struct{}
+	out        chan []byte
+	packetID   uint16
+	target     *busTarget
+	retargeted chan struct{}
 }
 
-// newBus returns a client that dials address over TCP. Run starts it.
-// onConnect, when set, runs after each CONNACK and after the stored
-// subscriptions are sent.
-func newBus(address, clientID string, will *busWill, onConnect func(*Bus), handler busHandler) *Bus {
+// newBus returns a client of target. A nil target dials nothing until
+// Retarget names a broker. Run starts it. onConnect, when set, runs
+// after each CONNACK and after the stored subscriptions are sent.
+func newBus(target *busTarget, clientID string, will *busWill, onConnect func(*Bus), handler busHandler) *Bus {
 	bus := &Bus{
-		clientID:  clientID,
-		will:      will,
-		onConnect: onConnect,
-		handler:   handler,
-		filters:   map[string]struct{}{},
+		clientID:   clientID,
+		will:       will,
+		onConnect:  onConnect,
+		handler:    handler,
+		filters:    map[string]struct{}{},
+		target:     target,
+		retargeted: make(chan struct{}),
 	}
-	bus.dial = func(ctx context.Context) (net.Conn, error) {
+	bus.network = func(ctx context.Context, address string) (net.Conn, error) {
 		dialer := &net.Dialer{}
 		return dialer.DialContext(ctx, "tcp", address)
 	}
+	bus.dial = bus.dialTarget
 	return bus
+}
+
+// busHandshakeTimeout bounds the TLS handshake, so a peer that accepts
+// the connection and sends nothing does not hold the dial.
+const busHandshakeTimeout = 30 * time.Second
+
+// dialTarget opens a TCP connection to the target, and a TLS session
+// over it for mqtts://.
+func (b *Bus) dialTarget(ctx context.Context, target *busTarget) (net.Conn, error) {
+	var config *tls.Config
+	if target.tls != nil {
+		var err error
+		if config, err = target.tls.config(); err != nil {
+			return nil, err
+		}
+	}
+	conn, err := b.network(ctx, target.dial)
+	if err != nil || config == nil {
+		return conn, err
+	}
+	secured := tls.Client(conn, config)
+	handshake, cancel := context.WithTimeout(ctx, busHandshakeTimeout)
+	defer cancel()
+	if err := secured.HandshakeContext(handshake); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("the TLS handshake with %s: %w", target.address, err)
+	}
+	return secured, nil
+}
+
+// Retarget makes the client use target from now on. It closes the open
+// connection, and Run dials the new target at once. A nil target closes
+// the connection and dials nothing.
+func (b *Bus) Retarget(target *busTarget) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.target = target
+	close(b.retargeted)
+	b.retargeted = make(chan struct{})
+}
+
+// currentTarget returns the target and the channel that Retarget closes
+// when it replaces it.
+func (b *Bus) currentTarget() (*busTarget, <-chan struct{}) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	return b.target, b.retargeted
 }
 
 // Run keeps a session open until ctx ends. When a session ends, it
@@ -96,10 +160,23 @@ func newBus(address, clientID string, will *busWill, onConnect func(*Bus), handl
 // quickly. After each attempt that got no CONNACK the wait doubles, up
 // to busMaxBackoff, so a broker that is down does not get a tight
 // reconnect loop.
+//
+// While the client has no target, Run waits for Retarget. A session that
+// ended because of Retarget dials the new target with no wait, and
+// starts the backoff again.
 func (b *Bus) Run(ctx context.Context) {
 	backoff := busMinBackoff
 	for ctx.Err() == nil {
-		connected := b.runSession(ctx)
+		target, retargeted := b.currentTarget()
+		if target == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-retargeted:
+				continue
+			}
+		}
+		connected := b.runSession(ctx, target, retargeted)
 		if ctx.Err() != nil {
 			return
 		}
@@ -109,6 +186,9 @@ func (b *Bus) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-retargeted:
+			backoff = busMinBackoff
+			continue
 		case <-time.After(backoff):
 		}
 		if !connected {
@@ -121,14 +201,29 @@ func (b *Bus) Run(ctx context.Context) {
 }
 
 // runSession dials, sends CONNECT, and serves the connection until the
-// reader or the writer fails or ctx ends. It returns true when the broker
-// sent a CONNACK.
-func (b *Bus) runSession(parent context.Context) (connected bool) {
-	conn, err := b.dial(parent)
+// reader or the writer fails, ctx ends, or retargeted closes. It returns
+// true when the broker sent a CONNACK.
+func (b *Bus) runSession(parent context.Context, target *busTarget, retargeted <-chan struct{}) (connected bool) {
+	parent, stopRetarget := context.WithCancel(parent)
+	defer stopRetarget()
+	go func() {
+		select {
+		case <-retargeted:
+			stopRetarget()
+		case <-parent.Done():
+		}
+	}()
+	conn, err := b.dial(parent, target)
 	if err != nil {
+		if parent.Err() == nil {
+			fmt.Fprintf(os.Stderr, "bus: dialing %s: %v\n", target.address, err)
+		}
 		return false
 	}
 	defer conn.Close()
+	// Closing the connection ends a CONNECT that waits for its CONNACK,
+	// so Retarget does not wait for a broker that sends nothing.
+	defer context.AfterFunc(parent, func() { conn.Close() })()
 
 	connect, err := encodeConnect(b.clientID, busKeepalive, b.will)
 	if err != nil {
@@ -144,6 +239,7 @@ func (b *Bus) runSession(parent context.Context) (connected bool) {
 		return false
 	}
 	if err := parseConnack(body); err != nil {
+		fmt.Fprintf(os.Stderr, "bus: %s refused the connection: %v\n", target.address, err)
 		return false
 	}
 

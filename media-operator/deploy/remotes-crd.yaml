@@ -143,9 +143,60 @@ spec:
               description: >-
                 What the operator reports about this controller: the
                 Player that receives its key presses now, the paired
-                device that its claim allocated, and the codes that the
-                controller declares and its Keymap does not bind.
+                device that its claim allocated, the codes that the
+                controller declares and its Keymap does not bind, and
+                whether the operator can create its reader pod.
               properties:
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  description: >-
+                    The Remote's condition, `BusReady`, which says whether
+                    the operator can create the reader pod, which connects
+                    to the bus. It is `True` with reason `BrokerAvailable`
+                    while the `Broker` that the operator's `MEDIA_BROKER`
+                    names has an address. It is `False` with reason
+                    `BrokerUnavailable` while that `Broker` does not exist
+                    or has no address, with reason `NameInUse` while a
+                    `ServiceAccount` or a `RoleBinding` named
+                    `media-client` in the namespace was not created by
+                    media-operator, and with reason
+                    `ServiceAccountNotCreated` while the API server refuses
+                    to create them. While it is `False`, the operator
+                    creates no reader pod, and a reader pod that runs keeps
+                    running.
+                  items:
+                    type: object
+                    required: [type, status]
+                    properties:
+                      type:
+                        type: string
+                        description: The condition type, `BusReady`.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                      reason:
+                        type: string
+                        description: >-
+                          `BrokerAvailable`, `BrokerUnavailable`,
+                          `NameInUse`, or `ServiceAccountNotCreated`.
+                      message:
+                        type: string
+                        description: >-
+                          The address that the reader pod connects to, or
+                          why the operator creates no reader pod.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the status last changed.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: >-
+                          The `metadata.generation` of the Remote when the
+                          operator set the condition.
                 player:
                   type: string
                   description: >-

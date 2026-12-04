@@ -371,6 +371,7 @@ func TestPlayTitleFallsBackForAPlayWithNoItems(t *testing.T) {
 func testIdleBus() *PlayerIdleBus {
 	return &PlayerIdleBus{
 		Address:       testBusAddress,
+		Broker:        &PlayerIdleBroker{Namespace: testBroker.namespace, Name: testBroker.name},
 		StatusTopic:   playerStatusTopic(testTopicBase, "house", "theater"),
 		CommandsTopic: playerCommandsTopic(testTopicBase, "house", "theater"),
 		PanelTopic:    playerPanelTopic(testTopicBase, "house", "theater"),
@@ -445,7 +446,7 @@ func TestDeriveIdleStatus(t *testing.T) {
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			got := deriveIdleStatus(one.player, one.controller, testBusAddress, testTopicBase,
+			got := deriveIdleStatus(one.player, one.controller, testBusState, testTopicBase,
 				one.claim, resolveIdle(nil, nil, testIdleImage),
 				gatherIdleRemotes(one.player, testTopicBase))
 			if !reflect.DeepEqual(got, one.want) {
@@ -514,7 +515,7 @@ func TestTheIdleBusCarriesTheLevelTopicOnlyWithSinks(t *testing.T) {
 			player := playerWithDisplay()
 			player.Spec.Sinks = each.sinks
 
-			got := deriveIdleStatus(player, idleControllerOwn, testBusAddress, testTopicBase,
+			got := deriveIdleStatus(player, idleControllerOwn, testBusState, testTopicBase,
 				buildIdleClaim(player, "display-draw"), resolveIdle(nil, nil, testIdleImage),
 				gatherIdleRemotes(player, testTopicBase))
 
@@ -528,7 +529,7 @@ func TestDeriveIdleStatusCarriesTheLevelAndTheRemotes(t *testing.T) {
 	player.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
 	player.Spec.Remotes = []PlayerRemote{{Name: "sofa"}, {Name: "armchair"}}
 
-	got := deriveIdleStatus(player, idleControllerOwn, testBusAddress, testTopicBase,
+	got := deriveIdleStatus(player, idleControllerOwn, testBusState, testTopicBase,
 		buildIdleClaim(player, "display-draw"), resolveIdle(nil, nil, testIdleImage),
 		gatherIdleRemotes(player, testTopicBase))
 

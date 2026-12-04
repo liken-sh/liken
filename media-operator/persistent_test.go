@@ -50,7 +50,7 @@ func TestTemplateHashIgnoresTheAnnotationItStamps(t *testing.T) {
 func TestTemplateHashFollowsThePodSpec(t *testing.T) {
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, "display-draw")
-	base, err := templateHash(plainIdlePod(player, claim, testBusAddress, testTopicBase, "America/New_York").Spec)
+	base, err := templateHash(plainIdlePod(player, claim, testBus, testTopicBase, "America/New_York").Spec)
 	mustSucceed(t, err)
 
 	cases := []struct {
@@ -58,12 +58,12 @@ func TestTemplateHashFollowsThePodSpec(t *testing.T) {
 		base string
 		pod  *Pod
 	}{
-		{"the idle image", base, buildIdlePod(player, claim, testBusAddress,
+		{"the idle image", base, buildIdlePod(player, claim, testBus,
 			testTopicBase, "America/New_York", resolveIdle(nil, nil, testIdleImage+"-next"), nil)},
-		{"the timezone", base, plainIdlePod(player, claim, testBusAddress, testTopicBase, "Europe/Berlin")},
-		{"the fade policy", base, buildIdlePod(player, claim, testBusAddress,
+		{"the timezone", base, plainIdlePod(player, claim, testBus, testTopicBase, "Europe/Berlin")},
+		{"the fade policy", base, buildIdlePod(player, claim, testBus,
 			testTopicBase, "America/New_York", resolveIdle(fadeAfter(60), nil, testIdleImage), nil)},
-		{"a remote", base, buildIdlePod(player, claim, testBusAddress,
+		{"a remote", base, buildIdlePod(player, claim, testBus,
 			testTopicBase, "America/New_York", resolveIdle(nil, nil, testIdleImage),
 			[]idleRemoteTopics{{Events: remoteEventsTopic(testTopicBase, "house", "sofa")}})},
 	}
@@ -82,11 +82,11 @@ func TestTemplateHashFollowsTheResourceSettings(t *testing.T) {
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, "display-draw")
 	defaults, err := templateHash(resourceSettings(nil).apply(
-		plainIdlePod(player, claim, testBusAddress, testTopicBase, "")).Spec)
+		plainIdlePod(player, claim, testBus, testTopicBase, "")).Spec)
 	mustSucceed(t, err)
 
 	patched, err := templateHash(customSettings().apply(
-		plainIdlePod(player, claim, testBusAddress, testTopicBase, "")).Spec)
+		plainIdlePod(player, claim, testBus, testTopicBase, "")).Spec)
 	mustSucceed(t, err)
 
 	if patched == defaults {
@@ -114,7 +114,7 @@ func TestReconcilePersistentKeepsAMatchingPair(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
 	seedPersistent(t, cluster, claim, media.resources.apply(
-		buildRemotePod(remote, claim, media.sidecarImage, media.busAddress, media.topicBase)))
+		buildRemotePod(remote, claim, media.sidecarImage, testBus, media.topicBase)))
 
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
 
@@ -132,7 +132,7 @@ func TestReconcilePersistentReplacesThePodAlone(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
 	seedPersistent(t, cluster, claim,
-		buildRemotePod(remote, claim, "registry.example/sidecar:old", media.busAddress, media.topicBase))
+		buildRemotePod(remote, claim, "registry.example/sidecar:old", testBus, media.topicBase))
 	stamped := claim.Metadata.Annotations[templateHashAnnotation]
 
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
@@ -162,7 +162,7 @@ func TestReconcilePersistentReplacesBothWhenTheClaimDiverges(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
 	seedPersistent(t, cluster, claim,
-		buildRemotePod(remote, claim, media.sidecarImage, media.busAddress, media.topicBase))
+		buildRemotePod(remote, claim, media.sidecarImage, testBus, media.topicBase))
 
 	remote.Spec.Device.Selector = `device.attributes["bluetooth.liken.sh"].address == "7C:66"`
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
@@ -201,7 +201,7 @@ func TestReconcilePersistentReplacesAnUnstampedObject(t *testing.T) {
 			media := testOperator(t, cluster, make(chan struct{}, 1))
 			remote := remoteWithController()
 			claim := buildRemoteClaim(remote)
-			pod := buildRemotePod(remote, claim, media.sidecarImage, media.busAddress, media.topicBase)
+			pod := buildRemotePod(remote, claim, media.sidecarImage, testBus, media.topicBase)
 			seedPersistent(t, cluster, claim, pod)
 			one.strip(claim, pod)
 
@@ -230,7 +230,7 @@ func TestReconcilePersistentLeavesATerminatingPairAlone(t *testing.T) {
 			media := testOperator(t, cluster, make(chan struct{}, 1))
 			remote := remoteWithController()
 			claim := buildRemoteClaim(remote)
-			stale := buildRemotePod(remote, claim, "registry.example/sidecar:old", media.busAddress, media.topicBase)
+			stale := buildRemotePod(remote, claim, "registry.example/sidecar:old", testBus, media.topicBase)
 			seedPersistent(t, cluster, claim, stale)
 			one.mark(claim, stale)
 
@@ -252,7 +252,7 @@ func TestReconcileIdleReplacesThePodOnAPlayerEdit(t *testing.T) {
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, media.idleDisplayClass)
 	seedPersistent(t, cluster, claim,
-		plainIdlePod(player, claim, media.busAddress, media.topicBase, "America/New_York"))
+		plainIdlePod(player, claim, testBus, media.topicBase, "America/New_York"))
 
 	player.Spec.DisplayName = "Studio Lab"
 	mustSucceed(t, media.reconcileIdle(player, "America/New_York", nil))
@@ -357,7 +357,7 @@ func TestReconcilePersistentDeletesAPodItNoLongerWants(t *testing.T) {
 	media.idleDisplayClass = "display-draw"
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, media.idleDisplayClass)
-	seedPersistent(t, cluster, claim, plainIdlePod(player, claim, testBusAddress, testTopicBase, "America/New_York"))
+	seedPersistent(t, cluster, claim, plainIdlePod(player, claim, testBus, testTopicBase, "America/New_York"))
 
 	player.Spec.Idle = &IdlePolicy{Controller: "library.liken.sh/media-browser"}
 	mustSucceed(t, media.reconcileIdle(player, "America/New_York", nil))

@@ -37,7 +37,7 @@ resources:
   - operator.yaml
   - api.yaml
   - api-authentication.yaml
-  - bus.yaml
+  - broker.yaml
   - capabilities.yaml
 
 # The cpu and memory settings of the containers that the operator

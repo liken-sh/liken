@@ -59,7 +59,10 @@ the two and writes the result to the status:
         fadeAfterSeconds: 600
         offAfterSeconds: 1800
         bus:
-          address: bus.liken-system.svc:1883
+          address: mqtts://bus.liken-system.svc:8883
+          broker:
+            namespace: liken-system
+            name: bus
           statusTopic: liken/media/players/den/den/status
           volumeTopic: liken/media/players/den/den/volume
           powerTopic: liken/media/players/den/den/power
@@ -80,8 +83,11 @@ the two and writes the result to the status:
   and `offAfterSeconds` is the time with no press before the panel
   turns off. The operator always writes both. A value of 0 turns that
   step off.
-* `bus` is the MQTT broker address and every topic the client reads or
-  writes. [The media bus](/docs/reference/bus/) describes each topic.
+* `bus` is the MQTT broker and every topic the client reads or writes.
+  `address` is the URL from the `status.address` of mqtt-operator's
+  `Broker`, and `broker` names that `Broker`. Read its
+  `status.trustBundle` for the CA of the broker's certificate.
+  [The media bus](/docs/reference/bus/) describes each topic.
 
 ## Build the pod
 
@@ -109,6 +115,49 @@ app-id and no flag to choose a screen.
 
 Your pod and the playback pod of a `Play` both hold the `draw`
 device. While media plays, the playback window draws over yours.
+
+For an `mqtts://` address, your client presents a certificate from
+the signer `mqtt.liken.sh/client`, and checks the broker against the
+CA that the `Broker`'s `status.trustBundle` selects. Mount both as
+`projected` volumes at the paths that the `media-screen` crate reads,
+and run the pod as a `ServiceAccount` that may use the signer.
+`media-operator` creates the `ServiceAccount` `media-client` in the
+`Player`'s namespace, with a `RoleBinding` to the `ClusterRole`
+`mqtt-client`, so your pod can run as it. Copy the fields of
+`status.trustBundle` into the `clusterTrustBundle` source:
+
+    spec:
+      serviceAccountName: media-client
+      automountServiceAccountToken: false
+      containers:
+        - name: screen
+          volumeMounts:
+            - name: mqtt-certificate
+              mountPath: /var/run/mqtt/certificate
+              readOnly: true
+            - name: mqtt-trust
+              mountPath: /var/run/mqtt/trust
+              readOnly: true
+      volumes:
+        - name: mqtt-certificate
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: mqtt.liken.sh/client
+                  keyType: ECDSAP384
+                  certificateChainPath: tls.crt
+                  keyPath: tls.key
+        - name: mqtt-trust
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: mqtt.liken.sh/client
+                  labelSelector:
+                    matchLabels:
+                      mqtt.liken.sh/client-ca: "true"
+                  path: ca.crt
+
+For an `mqtt://` address, the pod needs neither volume.
 
 When the compositor restarts, a running client loses its window and
 cannot reconnect from inside the process. So exit when no window has

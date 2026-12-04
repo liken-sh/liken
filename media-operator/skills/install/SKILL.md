@@ -1,6 +1,6 @@
 ---
 name: install
-description: "Install media-operator and its message bus on a liken cluster, choose the device classes, and watch it start. Use when a cluster has no Player, Play, Remote, Keymap, or MediaPreferences yet, when running a development build, or when removing the operator."
+description: "Install media-operator and its message bus on a liken cluster that runs mqtt-operator, choose the device classes, and watch it start. Use when a cluster has no Player, Play, Remote, Keymap, or MediaPreferences yet, when running a development build, or when removing the operator."
 ---
 
 This skill is the guide at https://liken.sh/media/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -23,6 +23,11 @@ You need:
   [`bluetooth-operator`](https://liken.sh/bluetooth/) for controllers
   and Bluetooth speakers. A `Player` can select only the devices that
   an installed operator publishes.
+* [`mqtt-operator`](https://liken.sh/mqtt/), installed first. The
+  message bus is a `Broker` of mqtt-operator, and every client of the
+  bus connects with a certificate from its signer. Its
+  [install guide](https://liken.sh/mqtt/docs/guides/install/) has the
+  steps.
 * `kubectl` with cluster-admin access, because the install creates
   the CRDs, the `DeviceClass` objects, and the `ClusterRoles`.
 
@@ -58,11 +63,11 @@ the install needs no clone:
       -f https://liken.sh/media/deploy/rbac.yaml \
       -f https://liken.sh/media/deploy/operator.yaml \
       -f https://liken.sh/media/deploy/api.yaml \
-      -f https://liken.sh/media/deploy/bus.yaml \
+      -f https://liken.sh/media/deploy/broker.yaml \
       -f https://liken.sh/media/deploy/capabilities.yaml
 
 The `-n` flag puts the `ServiceAccounts`, `Deployments`, `DaemonSet`,
-and `Services` in `liken-system`, which every `liken` cluster has. The
+`Services`, and the `Broker` in `liken-system`, which every `liken` cluster has. The
 CRDs, `DeviceClasses`, and `ClusterRoles` are cluster-scoped, so the
 flag does not apply to them.
 
@@ -95,7 +100,7 @@ accepts a URL of raw YAML as a resource:
       - https://liken.sh/media/deploy/operator.yaml
       - https://liken.sh/media/deploy/api.yaml
       - https://liken.sh/media/deploy/api-authentication.yaml
-      - https://liken.sh/media/deploy/bus.yaml
+      - https://liken.sh/media/deploy/broker.yaml
       - https://liken.sh/media/deploy/capabilities.yaml
 
 The transformer sets `liken-system` only on objects that have no
@@ -147,6 +152,26 @@ A Flux `Kustomization` that applies the base must not set
 top-level `namespace:` field does, and the `RoleBinding` in
 `api-authentication.yaml` must stay in `kube-system`.
 
+## Upgrade from the Mosquitto bus of an older release
+
+An older release ran the bus from `bus.yaml`: a `Deployment`, a
+`Service`, and a `ConfigMap`, each named `bus` in `liken-system`, with
+no TLS. mqtt-operator does not take over an object that it did not
+create, so while these remain, the `Broker` `bus` reports `NameInUse`
+and has no address. Delete them after you apply the new manifests:
+
+    kubectl -n liken-system delete deployment,service,configmap bus
+
+mqtt-operator then creates the broker's own objects, and
+`media-operator` connects to it when the `Broker` has an address. The
+operator replaces each idle pod and each `Remote`'s pod, so each one
+connects with a certificate. A `Play` that runs keeps its pod, and that pod
+cannot connect to the new broker, which accepts only TLS on port 8883.
+So its remote and its position reports stop until the `Play` ends.
+Upgrade while nothing plays.
+library-operator connects to the same `Broker`, so upgrade it at the
+same time.
+
 ## What the install runs
 
 All of these run in `liken-system`:
@@ -165,11 +190,15 @@ All of these run in `liken-system`:
   `media-operator-api` image, which contains `ffmpeg`, with one
   replica and the `Recreate` strategy, so two pods never run at once.
   The `Service` `media-api` serves it on port 443.
-* The `bus` `Deployment` runs a [Mosquitto](https://mosquitto.org/)
-  broker, with a `Service` at `bus.liken-system.svc:1883`. The broker
-  has its own pod, so the operator can restart without losing
-  messages, and a button press still reaches `mpv` while the operator
-  is down.
+* The `Broker` `bus` is the message bus. mqtt-operator runs a
+  [Mosquitto](https://mosquitto.org/) broker for it, with a `Service`
+  at `bus.liken-system.svc:8883` that accepts only clients with a
+  certificate from the signer `mqtt.liken.sh/client`. The broker has
+  its own pod, so the operator can restart without losing messages,
+  and a button press still reaches `mpv` while the operator is down.
+  The operator's `MEDIA_BROKER` setting names this `Broker`, and
+  [the message bus](https://liken.sh/media/docs/reference/bus/#the-broker) says how the
+  operator and its pods connect to it.
 * The `media-capabilities` `DaemonSet` is the capabilities agent, one
   pod on each node with a GPU. The pod takes a shareable claim on
   every render node of its node, asks each render node's VA-API driver
@@ -242,13 +271,20 @@ the pod, so the operator logs a line and uses the defaults for both.
 
 The pods of `media-operator`, `media-api`, and `bus` are `Running`, and
 so is a `media-capabilities` pod on each node with a GPU. The
+`media-operator` pod stays in `ContainerCreating` until mqtt-operator
+signs its certificate for the bus. The
 operator's log shows that it holds the `Lease`, and then the number of
 plays and remotes it manages. client-go's leader election writes
 lines of its own too:
 
     kubectl -n liken-system logs deploy/media-operator
     media.liken.sh: holding Lease liken-system/media-operator as media-operator-7d9f8b6c5d-x2k4p_1a2b3c4d
-    media.liken.sh: operating 0 plays and 0 remotes over bus.liken-system.svc:1883
+    media.liken.sh: operating 0 plays and 0 remotes over the Broker liken-system/bus
+    media.liken.sh: dialing mqtts://bus.liken-system.svc:8883, the address of the Broker liken-system/bus
+
+When the `Broker` has no address yet, the last line says so in place
+of the address, and the operator creates no pod that connects to the
+bus until it has one.
 
 A copy that logs `waiting for Lease liken-system/media-operator` is a
 second copy. It takes over when the holder releases the `Lease` at
@@ -357,9 +393,14 @@ the operator itself:
       -f https://liken.sh/media/deploy/rbac.yaml \
       -f https://liken.sh/media/deploy/operator.yaml \
       -f https://liken.sh/media/deploy/api.yaml \
-      -f https://liken.sh/media/deploy/bus.yaml \
+      -f https://liken.sh/media/deploy/broker.yaml \
       -f https://liken.sh/media/deploy/capabilities.yaml
     kubectl delete -f https://liken.sh/media/deploy/api-authentication.yaml
+
+Deleting a `Player`, a `Play`, or a `Remote` leaves the
+`ServiceAccount` and the `RoleBinding` named `media-client` that the
+operator created in its namespace. Delete them with
+`kubectl -n <namespace> delete serviceaccount,rolebinding media-client`.
 
 Deleting a CRD deletes every resource of that kind. Delete the
 `*-crd.yaml` files only when every `Player`, `Play`, `Remote`,

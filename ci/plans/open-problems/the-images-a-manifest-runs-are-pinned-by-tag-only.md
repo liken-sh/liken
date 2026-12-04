@@ -6,7 +6,7 @@ not in that plan.
 
 The `[run]` table of `toolchains/images.toml` lists the upstream
 images that a manifest, a guide, a skill, or a test names, such as
-`eclipse-mosquitto:2.1.4-alpine` in `media-operator/deploy/bus.yaml`.
+`eclipse-mosquitto:2.1.4-alpine` in `mqtt-operator/deploy/operator.yaml`.
 Each entry has a tag and no digest. The check in `ci/` makes each file
 use the table's tag, but a tag can move. So a cluster can pull an
 image that no commit reviewed, which breaks the rule in `AGENTS.md`
@@ -18,8 +18,8 @@ tables of `images.toml` pin each image by tag and digest, as the
 
 - Each entry under `[run]` in `toolchains/images.toml` has the form
   `name:tag`, with no `@sha256:`.
-- `media-operator/deploy/bus.yaml` names `eclipse-mosquitto:2.1.4-alpine`
-  by tag only.
+- `mqtt-operator/deploy/operator.yaml` names
+  `eclipse-mosquitto:2.1.4-alpine` by tag only, in `MOSQUITTO_IMAGE`.
 
 ## What a fix has to decide
 

@@ -43,8 +43,18 @@ const (
 	testPlayerImage  = "ghcr.io/liken-sh/media-operator-player:test"
 	testSidecarImage = "ghcr.io/liken-sh/media-operator-sidecar:test"
 	testDisplayImage = "ghcr.io/liken-sh/media-operator-display:test"
-	testBusAddress   = "bus.media.svc:1883"
+	testBusAddress   = "mqtt://bus.media.svc:1883"
 	testTopicBase    = "liken/media"
+)
+
+// The Broker of the tests, with a plaintext address, so a pod gets only
+// the environment variable. clientpods_test.go tests an mqtts://
+// address.
+var (
+	testBroker   = brokerReference{namespace: "liken-system", name: "bus"}
+	testBus      = busClient{address: testBusAddress}
+	testBusState = busState{broker: testBroker, address: testBusAddress,
+		target: &busTarget{address: testBusAddress, dial: "bus.media.svc:1883"}}
 )
 
 // testResolution resolves a playlist with an nfs item, so the pod under
@@ -66,7 +76,7 @@ func testPod(t *testing.T) *Pod {
 	t.Helper()
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())
-	return buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	return buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 }
 
 // testPodWithRemotes is testPod with two controllers bound to the
@@ -75,7 +85,7 @@ func testPodWithRemotes(t *testing.T) *Pod {
 	t.Helper()
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())
-	return buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, testBoundRemotes(), resolvedPreferences{}, nil, "")
+	return buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, testBoundRemotes(), resolvedPreferences{}, nil, "")
 }
 
 // restartPolicy is Never because a film that finished is not a failure
@@ -151,7 +161,7 @@ func TestBuildPodCarriesTheDeclaredStart(t *testing.T) {
 	play := testPlay()
 	play.Spec.Start = "0:10:00"
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	env := pod.Spec.Containers[0].Env
 	want := []EnvVar{
@@ -170,7 +180,7 @@ func TestBuildPodCarriesTheDeclaredStart(t *testing.T) {
 func TestBuildPodPassesTheVerboseSwitchToThePlayer(t *testing.T) {
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "1")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "1")
 
 	if got := envValue(pod.Spec.Containers[0], playerVerboseVariable); got != "1" {
 		t.Errorf("%s = %q, want 1", playerVerboseVariable, got)
@@ -239,7 +249,7 @@ func TestBuildPodToleratesThePlayerNodeTaint(t *testing.T) {
 func TestBuildPodCarriesTheResolvedVolumesAndMounts(t *testing.T) {
 	resolved := testResolution(t)
 	play := testPlay()
-	pod := buildPod(play, buildClaim(play, testPlayer()), resolved, testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, buildClaim(play, testPlayer()), resolved, testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	volumes := append(append([]Volume{}, resolved.Volumes...),
 		Volume{Name: "ipc", EmptyDir: &EmptyDirVolumeSource{}})
@@ -333,7 +343,7 @@ func TestBuildPodBakesThePresentationBlocks(t *testing.T) {
 		},
 	}
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	command := initContainer(t, pod, commandContainer)
 	got := envValue(command, presentationsVariable)
@@ -357,7 +367,7 @@ func TestBuildPodBakesTheImageMeasurementOfASubtitleTrack(t *testing.T) {
 		}},
 	}}
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	got := envValue(initContainer(t, pod, commandContainer), presentationsVariable)
 	want := `[{"subtitles":[{"stream":3,"events":1382,"image":{"canvasHeight":1080,"lineHeight":61,"inkBottom":918}},{"stream":4,"events":1382}]}]`
@@ -377,7 +387,7 @@ func TestBuildPodBakesTheFormatOfEachAudioStream(t *testing.T) {
 		}},
 	}}
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	got := envValue(initContainer(t, pod, commandContainer), presentationsVariable)
 	want := `[{"audio":[{"stream":1,"codec":"eac3","profile":"Dolby Digital Plus + Dolby Atmos","channels":6,"layout":"5.1(side)"},{"stream":2,"codec":"aac","channels":2}]}]`
@@ -397,7 +407,7 @@ func TestBuildPodBakesTheActiveAreaOfEachVideoStream(t *testing.T) {
 		}},
 	}}
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	got := envValue(initContainer(t, pod, commandContainer), presentationsVariable)
 	want := `[{"video":[{"stream":0,"width":1920,"height":1080,"activeArea":{"left":0,"top":131,"width":1920,"height":817}},` +
@@ -422,7 +432,7 @@ func TestBuildPodBakesTheMarksAsWritten(t *testing.T) {
 		}},
 	}}
 	claim := buildClaim(play, testPlayer())
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	got := envValue(initContainer(t, pod, commandContainer), presentationsVariable)
 	want := `[{"marks":[{"kind":"intro","end":107,"source":"theintrodb"},{"kind":"intro","start":7.007,"end":107},{"kind":"credits","start":7.007,"end":3316},{"kind":"cold-open"}]}]`
@@ -564,7 +574,7 @@ func TestBuildPodCarriesTheResolvedOptions(t *testing.T) {
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())
 	prefs := resolvedPreferences{AudioLanguages: []string{"en", "ja"}, Subtitles: subtitlesAuto}
-	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, prefs, nil, "")
+	pod := buildPod(play, claim, testResolution(t), testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, prefs, nil, "")
 
 	got := envValue(pod.Spec.Containers[0], playerOptionsVariable)
 	want := "--alang=en,ja\n--subs-with-matching-audio=forced\n--reset-on-next-file=sid\n--subs-match-os-language=no\n" + houseStyleLines
@@ -622,7 +632,7 @@ func TestTheCommandSidecarCarriesTheSubtitlePreferences(t *testing.T) {
 		t.Run(one.name, func(t *testing.T) {
 			play := testPlay()
 			pod := buildPod(play, buildClaim(play, testPlayer()), testResolution(t),
-				testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, one.prefs, nil, "")
+				testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, one.prefs, nil, "")
 			mustMatch(t, envValue(initContainer(t, pod, commandContainer), subtitlePreferencesVariable), one.want)
 		})
 	}
@@ -644,7 +654,7 @@ func TestTheCommandSidecarCarriesTheVolumeTopicOnlyWithSpeakers(t *testing.T) {
 	}
 	play := testPlay()
 	pod := buildPod(play, buildClaim(play, speakerless), testResolution(t),
-		testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+		testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	mustMatch(t, envValue(initContainer(t, pod, commandContainer), playerVolumeTopicVariable), "")
 	mustMatch(t, envValue(initContainer(t, testPod(t), commandContainer), playerVolumeTopicVariable),
@@ -669,7 +679,7 @@ func TestBuildPodCarriesTheNextBlockToBothContainers(t *testing.T) {
 	resolved, err := resolvePlay("house", play.Spec.Items, play.Spec.Next, frame{})
 	mustSucceed(t, err)
 	pod := buildPod(play, buildClaim(play, testPlayer()), resolved,
-		testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase, nil, resolvedPreferences{}, nil, "")
+		testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase, nil, resolvedPreferences{}, nil, "")
 
 	want := `{"reason":"Next in Harbor Lights","title":"E05","detail":"45 min","art":"/media/1/shows/next.jpg","remainingSeconds":2160,"request":{"library":"living-room/shows"}}`
 	mustMatch(t, envValue(pod.Spec.Containers[0], nextVariable), want)
@@ -697,7 +707,7 @@ func testPodWithPreferences(t *testing.T, prefs resolvedPreferences) *Pod {
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())
 	return buildPod(play, claim, testResolution(t),
-		testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase,
+		testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase,
 		nil, prefs, nil, "")
 }
 
@@ -725,7 +735,7 @@ func TestAPlayerWithNoDisplayGetsNoDisplayContainer(t *testing.T) {
 	player := testPlayer()
 	player.Spec.Display = nil
 	pod := buildPod(play, buildClaim(play, player), testResolution(t),
-		testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase,
+		testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase,
 		nil, resolvedPreferences{}, nil, "")
 
 	mustMatch(t, len(pod.Spec.Containers), 1)
@@ -761,7 +771,7 @@ func TestTheDisplayContainerCarriesTheTrickplayInterval(t *testing.T) {
 	play := testPlay()
 	play.Spec.TrickplayInterval = "5s"
 	pod := buildPod(play, buildClaim(play, testPlayer()), testResolution(t),
-		testPlayerImage, testSidecarImage, testDisplayImage, testBusAddress, testTopicBase,
+		testPlayerImage, testSidecarImage, testDisplayImage, testBus, testTopicBase,
 		nil, resolvedPreferences{}, nil, "")
 	mustMatchAll(t, initContainer(t, pod, displayContainer).Env,
 		[]EnvVar{{Name: trickplayIntervalVariable, Value: "5s"}})

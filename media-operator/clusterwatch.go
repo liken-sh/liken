@@ -34,6 +34,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
@@ -61,7 +62,13 @@ var (
 	receiverResource    = resourceOf(receiverAPIVersion, "receivers")
 	sinkResource        = resourceOf(sinkAPIVersion, "sinks")
 	televisionResource  = resourceOf(televisionAPIVersion, "televisions")
+	accountResource     = resourceOf("v1", "serviceaccounts")
+	bindingResource     = resourceOf("rbac.authorization.k8s.io/v1", "rolebindings")
 )
+
+// clientObjectsSelector selects the objects named media-client, so the
+// watches of ServiceAccounts and RoleBindings have no other object.
+var clientObjectsSelector = "metadata.name=" + clientServiceAccount
 
 // ownPodsSelector matches every pod this operator creates, by the
 // component label that each pod builder sets.
@@ -105,7 +112,7 @@ func keepWhole(field *informer.Held) func(watchedSource) {
 // collections still unlisted. reader lists a collection from the API
 // server while the API server forbids its watch (watchedsource.go).
 func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *apiclient.Client,
-	wake chan<- struct{}, metrics *mediaMetrics) (*clusterView, error) {
+	broker brokerReference, wake chan<- struct{}, metrics *mediaMetrics) (*clusterView, error) {
 	view := &clusterView{}
 	wakes := wakeOnChange(wake)
 	collections := []watchedCollection{
@@ -129,6 +136,14 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 			handler: sinkRule.handler(wake)}, keepIn(&view.sinks)},
 		{kindTelevision, collectionWatch{resource: televisionResource, optional: true,
 			handler: televisionRule.handler(wake)}, keepIn(&view.televisions)},
+		// mqtt-operator defines the Broker. Without it, the watch reads
+		// no Broker, and the operator creates no client pod.
+		{kindBroker, collectionWatch{resource: mqtt.BrokersResource, namespace: broker.namespace,
+			fields: "metadata.name=" + broker.name, optional: true, handler: wakes}, keepIn(&view.brokers)},
+		{kindServiceAccount, collectionWatch{resource: accountResource, fields: clientObjectsSelector,
+			handler: wakes}, keepIn(&view.clientAccounts)},
+		{kindRoleBinding, collectionWatch{resource: bindingResource, fields: clientObjectsSelector,
+			handler: wakes}, keepIn(&view.clientBindings)},
 	}
 	type read struct {
 		kind   string

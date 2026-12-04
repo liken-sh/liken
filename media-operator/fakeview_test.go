@@ -16,6 +16,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/client-go/tools/cache"
@@ -185,7 +186,15 @@ func (f *fakeCluster) view() *clusterView {
 		}, receiversPath, clusterPath(receiversPath)},
 		sinks:       fakeSource[Sink]{f, valuesOf(f.sinks), sinksPath, clusterPath(sinksPath)},
 		televisions: fakeSource[Television]{f, valuesOf(f.televisions), televisionsPath, clusterPath(televisionsPath)},
+		brokers: fakeSource[mqtt.Broker]{f, valuesOf(f.brokers), brokersCollectionPath,
+			func(namespace, name string) string { return brokersCollectionPath + "/" + namespace + "/" + name }},
+		clientAccounts: fakeSource[clientObject]{f, valuesOf(f.accounts), "/api/v1/serviceaccounts",
+			func(namespace, name string) string { return serviceAccountsPath(namespace) + "/" + name }},
+		clientBindings: fakeSource[clientObject]{f, valuesOf(f.bindings), "/apis/rbac.authorization.k8s.io/v1/rolebindings",
+			func(namespace, name string) string { return roleBindingsPath(namespace) + "/" + name }},
 	}
 }
+
+const brokersCollectionPath = "/apis/mqtt.liken.sh/v1alpha1/brokers"
 
 const televisionsPath = "/apis/equipment.liken.sh/v1alpha1/televisions"

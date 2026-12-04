@@ -334,7 +334,7 @@ func TestThePowerAppliedConditionFollowsTheScreenCondition(t *testing.T) {
 		for _, condition := range cluster.players["theater"].Status.Conditions {
 			types = append(types, condition.Type)
 		}
-		mustMatchAll(t, types, []string{screenConditionType, powerAppliedCondition})
+		mustMatchAll(t, types, []string{screenConditionType, powerAppliedCondition, busReadyCondition})
 		encoded, err := json.Marshal(cluster.players["theater"].Status)
 		mustSucceed(t, err)
 		mustMatch(t, strings.Contains(string(encoded), `"power":"Off"`), true)

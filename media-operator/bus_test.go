@@ -18,6 +18,10 @@ import (
 // fake clock, so a client that never responds fails the test at once.
 const busTestTimeout = 2 * time.Second
 
+// pipeTarget is the target of a client whose test replaces its dial
+// with a pipe.
+var pipeTarget = &busTarget{address: "mqtt://pipe", dial: "pipe:1883"}
+
 // brokerPublish is a message that the broker read from the client.
 type brokerPublish struct {
 	topic    string
@@ -126,9 +130,9 @@ func startBusWith(t *testing.T, count int, will *busWill, handler, retained busH
 	}
 
 	connected := make(chan *Bus, count)
-	bus := newBus("pipe", "media-operator", will, func(b *Bus) { connected <- b }, handler)
+	bus := newBus(pipeTarget, "media-operator", will, func(b *Bus) { connected <- b }, handler)
 	bus.retainedHandler = retained
-	bus.dial = func(ctx context.Context) (net.Conn, error) {
+	bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 		select {
 		case conn := <-conns:
 			return conn, nil
@@ -300,7 +304,7 @@ func TestBusResendsSubscriptionsAfterAReconnect(t *testing.T) {
 // returns false, so a caller such as publishDerived sends it again on
 // its next pass.
 func TestBusDropsAPublishWhileDisconnected(t *testing.T) {
-	bus := newBus("pipe", "media-operator", nil, nil, nil)
+	bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
 	// The client never ran, so out is nil.
 	if bus.Publish("liken/media/plays/house/movie/status", []byte("x"), true) {
 		t.Error("Publish on a bus that never connected = true, want false because nothing queued the payload")
@@ -309,9 +313,13 @@ func TestBusDropsAPublishWhileDisconnected(t *testing.T) {
 
 // Nothing listens on port 1, so a TCP dial there fails.
 func TestNewBusDialsTheAddressOverTCP(t *testing.T) {
-	bus := newBus("127.0.0.1:1", "media-operator", nil, nil, nil)
+	target, err := parseBusAddress("mqtt://127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("parsing the address: %v", err)
+	}
+	bus := newBus(target, "media-operator", nil, nil, nil)
 
-	_, err := bus.dial(context.Background())
+	_, err = bus.dial(context.Background(), target)
 
 	if err == nil {
 		t.Fatal("the dial reached something on a port nothing listens on")
@@ -325,8 +333,8 @@ func TestTheBackoffGrowsToItsCeilingWhileTheBrokerIsDown(t *testing.T) {
 		waits := make(chan time.Duration, 16)
 		last := time.Now()
 
-		bus := newBus("pipe", "media-operator", nil, nil, nil)
-		bus.dial = func(ctx context.Context) (net.Conn, error) {
+		bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+		bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 			waits <- time.Since(last)
 			last = time.Now()
 			return nil, errors.New("the broker is down")
@@ -361,8 +369,8 @@ func TestTheBackoffGrowsToItsCeilingWhileTheBrokerIsDown(t *testing.T) {
 func TestRunReturnsDuringABackoffWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dialed := make(chan struct{}, 1)
-		bus := newBus("pipe", "media-operator", nil, nil, nil)
-		bus.dial = func(ctx context.Context) (net.Conn, error) {
+		bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+		bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 			dialed <- struct{}{}
 			return nil, errors.New("the broker is down")
 		}

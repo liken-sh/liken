@@ -81,13 +81,27 @@ Configuration for the driver that prepares the controller. The operator copies i
 
 ## status
 
-What the operator reports about this controller: the Player that receives its key presses now, the paired device that its claim allocated, and the codes that the controller declares and its Keymap does not bind.
+What the operator reports about this controller: the Player that receives its key presses now, the paired device that its claim allocated, the codes that the controller declares and its Keymap does not bind, and whether the operator can create its reader pod.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | The Remote's condition, `BusReady`, which says whether the operator can create the reader pod, which connects to the bus. It is `True` with reason `BrokerAvailable` while the `Broker` that the operator's `MEDIA_BROKER` names has an address. It is `False` with reason `BrokerUnavailable` while that `Broker` does not exist or has no address, with reason `NameInUse` while a `ServiceAccount` or a `RoleBinding` named `media-client` in the namespace was not created by media-operator, and with reason `ServiceAccountNotCreated` while the API server refuses to create them. While it is `False`, the operator creates no reader pod, and a reader pod that runs keeps running. |
 | <span id="status--player"></span>`player` | string | no | The Player that receives this Remote's key presses now, whether the Player is idle or playing. Empty while no Player lists this Remote. |
 | <span id="status--peripheral"></span>`peripheral` | string | no | The name of the `Peripheral` for the device that this Remote's claim allocated. The name is the device's address in lowercase, with dashes. Read that object for the link state and the battery level. Empty while the claim has no allocation, and for a controller that another driver publishes. |
 | <span id="status--unbound"></span>`unbound` | [\[\]object](#statusunbound) | no | The codes that this controller declares and its Keymap does not bind. The list is empty when the Keymap binds every declared code, and absent until the Remote's pod has reported. Each row that you add to the Keymap removes a code from the list, so you can use it to check that a Keymap is complete. |
+
+### status.conditions[]
+
+The Remote's condition, `BusReady`, which says whether the operator can create the reader pod, which connects to the bus. It is `True` with reason `BrokerAvailable` while the `Broker` that the operator's `MEDIA_BROKER` names has an address. It is `False` with reason `BrokerUnavailable` while that `Broker` does not exist or has no address, with reason `NameInUse` while a `ServiceAccount` or a `RoleBinding` named `media-client` in the namespace was not created by media-operator, and with reason `ServiceAccountNotCreated` while the API server refuses to create them. While it is `False`, the operator creates no reader pod, and a reader pod that runs keeps running.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes | The condition type, `BusReady`. |
+| <span id="statusconditions--status"></span>`status` | string | yes | One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--reason"></span>`reason` | string | no | `BrokerAvailable`, `BrokerUnavailable`, `NameInUse`, or `ServiceAccountNotCreated`. |
+| <span id="statusconditions--message"></span>`message` | string | no | The address that the reader pod connects to, or why the operator creates no reader pod. |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | no | When the status last changed. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` of the Remote when the operator set the condition. |
 
 ### status.unbound[]
 

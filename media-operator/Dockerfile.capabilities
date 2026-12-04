@@ -18,6 +18,9 @@ COPY go.mod go.sum ./
 # copies it to /kubernetes, which is ../kubernetes relative to /src.
 # Its module files come first for the same caching reason.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+# go.mod also replaces mqtt-operator with ../mqtt-operator. The agent
+# imports none of it, so only its module files are needed.
+COPY --from=mqtt go.mod go.sum /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY capabilities/ ./capabilities/

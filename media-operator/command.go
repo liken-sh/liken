@@ -158,7 +158,11 @@ type commander struct {
 func runCommand() {
 	namespace := os.Getenv(playNamespaceVariable)
 	name := os.Getenv(playNameVariable)
-	busAddress := os.Getenv(busAddressVariable)
+	target, err := parseBusAddress(os.Getenv(busAddressVariable))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "command: reading %s: %v\n", busAddressVariable, err)
+		os.Exit(1)
+	}
 	base := os.Getenv(topicBaseVariable)
 	if base == "" {
 		base = defaultTopicBase
@@ -206,7 +210,7 @@ func runCommand() {
 	// The bus has its own context and not runCtx, so the connection stays
 	// open for the closing publishes after SIGTERM cancels runCtx.
 	busCtx, stopBus := context.WithCancel(context.Background())
-	cmd.bus = newBus(busAddress, "play-"+namespace+"-"+name, cmd.will(), cmd.onConnect, cmd.handle)
+	cmd.bus = newBus(target, "play-"+namespace+"-"+name, cmd.will(), cmd.onConnect, cmd.handle)
 	cmd.bus.retainedHandler = cmd.handleRetained
 	// The Bus subscribes again after every reconnect.
 	cmd.bus.Subscribe(cmd.commandsTopic)

@@ -4,7 +4,7 @@ name = "media-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "kubernetes", "media-screen", "mpv", "notices", "toolchains", "trust", "vaapi", "vulkan"]
+components = ["brand", "ffmpeg", "kubernetes", "media-screen", "mpv", "mqtt-operator", "notices", "toolchains", "trust", "vaapi", "vulkan"]
 
 [docs]
 prefix = "media"
@@ -58,8 +58,8 @@ deploy = "deploy"
 # does not suggest the controller.
 #
 # Every image built from this module's go.mod takes the kubernetes
-# module as a build context, because go.mod replaces it with
-# ../kubernetes. The screen images build from the Rust workspace alone.
+# module and mqtt-operator as build contexts, because go.mod replaces
+# them with ../kubernetes and ../mqtt-operator. The screen images build from the Rust workspace alone.
 #
 # The player and screen images install a fallback font from the Debian
 # snapshot that the base images use. So they take the vulkan directory,
@@ -72,13 +72,13 @@ name = "media-operator"
 description = "media-operator, and the pod build of the same program that each sidecar runs."
 file = "Dockerfile"
 aliases = ["media-operator-sidecar"]
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 
 [[outputs.images]]
 name = "media-operator-player"
 description = "mpv, the brand's fonts, and media-operator's player shim, for the pod that plays a film on a Player's screen."
 file = "Dockerfile.player"
-contexts = { brand = "brand", builder = "vulkan", kubernetes = "kubernetes", notices = "notices" }
+contexts = { brand = "brand", builder = "vulkan", kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 versions = { SNAPSHOT = "vulkan" }
 smoke = "media-operator/smoke/media-operator-player.sh"
 
@@ -104,7 +104,7 @@ smoke = "media-operator/smoke/media-operator-display.sh"
 name = "media-operator-api"
 description = "media-operator's HTTP API on the ffmpeg image, which captures a Player's screen and sound."
 file = "Dockerfile.api"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 smoke = "media-operator/smoke/media-operator-api.sh"
 
 # The capabilities agent builds on the vaapi base because it loads
@@ -113,7 +113,7 @@ smoke = "media-operator/smoke/media-operator-api.sh"
 name = "media-operator-capabilities"
 description = "The agent that asks each render node's driver through libva what it decodes, encodes, and scales, on the vaapi image."
 file = "Dockerfile.capabilities"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 smoke = "media-operator/smoke/media-operator-capabilities.sh"
 
 # The CLI image has the same version as the operator, so the liken
@@ -123,4 +123,4 @@ smoke = "media-operator/smoke/media-operator-capabilities.sh"
 name = "media-operator-cli"
 description = "kubectl-liken-media, the kubectl plugin that the liken toolkit pulls from this image."
 file = "Dockerfile.cli"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }

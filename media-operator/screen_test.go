@@ -102,10 +102,11 @@ var earlierTransitionTime = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 // It fails the test unless the Player has exactly one condition.
 func screenCondition(t *testing.T, player *Player) PlayerCondition {
 	t.Helper()
-	if len(player.Status.Conditions) != 1 {
-		t.Fatalf("the Player conditions are %+v, want one Screen condition", player.Status.Conditions)
+	held := withoutBusReady(player.Status.Conditions)
+	if len(held) != 1 {
+		t.Fatalf("the Player conditions are %+v, want one Screen condition besides BusReady", player.Status.Conditions)
 	}
-	condition := player.Status.Conditions[0]
+	condition := held[0]
 	mustMatch(t, condition.Type, screenConditionType)
 	return condition
 }
@@ -239,7 +240,7 @@ func TestAPlayerWithNoKnownScreenReadsNoDisplay(t *testing.T) {
 	media.reconcilePlayers([]Player{*housePlayer()}, nil, "", nil)
 
 	mustMatch(t, cluster.players["theater"].Status.Panel, "")
-	mustMatch(t, len(cluster.players["theater"].Status.Conditions), 0)
+	mustMatch(t, len(withoutBusReady(cluster.players["theater"].Status.Conditions)), 0)
 	if cluster.players["theater"].Status.Screen != nil {
 		t.Errorf("the Player status.screen is %+v, want none", cluster.players["theater"].Status.Screen)
 	}

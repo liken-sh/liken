@@ -31,8 +31,13 @@ COPY go.mod go.sum ./
 # `kubernetes` build context is copied to /kubernetes, the same path
 # relative to /src. Its module files come first for the same reason.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+# go.mod also replaces mqtt-operator with ../mqtt-operator. The build
+# context `mqtt` supplies its module files and the package of the Broker
+# type, which the operator reads, at /mqtt-operator.
+COPY --from=mqtt go.mod go.sum /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
 COPY *.go ./
 # The api role embeds the OpenAPI document at compile time.
 COPY openapi.json ./
@@ -48,6 +53,10 @@ RUN CGO_ENABLED=0 sh /go.sh /notices . \
     && CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 
 FROM scratch
+# The trust component's CA bundle. A bus client checks an external
+# Broker that names no CA against it, as Go reads it from
+# /etc/ssl/certs.
+COPY --from=trust / /
 COPY --from=build /media-operator /media-operator
 COPY --from=build /media-operator-pod /media-operator-pod
 COPY --from=build /notices /

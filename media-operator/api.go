@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -178,6 +179,13 @@ type PlayerIdleStatus struct {
 	Bus *PlayerIdleBus `json:"bus,omitempty"`
 }
 
+// PlayerIdleBroker is the namespace and name of mqtt-operator's
+// `Broker` that the operator's `MEDIA_BROKER` setting names.
+type PlayerIdleBroker struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+}
+
 // PlayerIdleBus is the MQTT broker address and the full topic names
 // that the idle client reads and writes. The broker and the topic base
 // are operator configuration, so the client cannot build the topics
@@ -186,10 +194,16 @@ type PlayerIdleStatus struct {
 // has no sinks, and the client then draws no level. `remotes` is in the
 // order of `spec.remotes`, because a focus message has an index into
 // that list.
+//
+// `address` is the URL in the `Broker`'s `status.address`, and `broker`
+// names that `Broker`, so a client from another operator reads its
+// `status.trustBundle` too. `address` is empty while the `Broker` has no
+// address.
 type PlayerIdleBus struct {
-	Address     string `json:"address"`
-	StatusTopic string `json:"statusTopic"`
-	VolumeTopic string `json:"volumeTopic,omitempty"`
+	Address     string            `json:"address"`
+	Broker      *PlayerIdleBroker `json:"broker,omitempty"`
+	StatusTopic string            `json:"statusTopic"`
+	VolumeTopic string            `json:"volumeTopic,omitempty"`
 
 	// PowerTopic is where the operator publishes wake and sleep for the
 	// screen, when `spec.power` changes and when a TV sends a CEC
@@ -744,6 +758,9 @@ type RemoteStatus struct {
 	Player     string        `json:"player,omitempty"`
 	Peripheral string        `json:"peripheral,omitempty"`
 	Unbound    []UnboundCode `json:"unbound,omitempty"`
+	// Conditions has `BusReady`, which says whether the operator can
+	// create the reader pod that connects to the bus.
+	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
 
 // UnboundCode is one code that the controller declares and the `Keymap`
@@ -914,6 +931,11 @@ type Pod struct {
 // without ending the pod.
 type PodSpec struct {
 	RestartPolicy string `json:"restartPolicy,omitempty"`
+	// A pod that connects to an `mqtts://` broker runs as the
+	// `ServiceAccount` `media-client`, which the operator binds to the
+	// `ClusterRole` `mqtt-client`, so the kubelet can get the pod a
+	// certificate. Every other pod leaves it empty.
+	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 	// Every pod that this operator builds sets this to false, which
 	// keeps the namespace's default `ServiceAccount` token out of it.
 	AutomountServiceAccountToken  *bool              `json:"automountServiceAccountToken,omitempty"`
@@ -1007,6 +1029,38 @@ type Volume struct {
 	NFS                   *NFSVolumeSource                   `json:"nfs,omitempty"`
 	PersistentVolumeClaim *PersistentVolumeClaimVolumeSource `json:"persistentVolumeClaim,omitempty"`
 	EmptyDir              *EmptyDirVolumeSource              `json:"emptyDir,omitempty"`
+	Projected             *ProjectedVolumeSource             `json:"projected,omitempty"`
+}
+
+// A bus client's certificate and the broker's CA are `projected`
+// volumes that the kubelet writes and keeps current: a `podCertificate`
+// source, and a `clusterTrustBundle` source.
+type ProjectedVolumeSource struct {
+	Sources []VolumeProjection `json:"sources"`
+}
+
+type VolumeProjection struct {
+	PodCertificate     *PodCertificateProjection     `json:"podCertificate,omitempty"`
+	ClusterTrustBundle *ClusterTrustBundleProjection `json:"clusterTrustBundle,omitempty"`
+}
+
+// The kubelet makes the key, asks the signer for the certificate, and
+// renews it before it expires.
+type PodCertificateProjection struct {
+	SignerName           string `json:"signerName"`
+	KeyType              string `json:"keyType"`
+	CertificateChainPath string `json:"certificateChainPath,omitempty"`
+	KeyPath              string `json:"keyPath,omitempty"`
+}
+
+// The fields that select the bundles are copied from the `Broker`'s
+// `status.trustBundle`: `name` for an external `Broker`, and
+// `signerName` with `labelSelector` for a managed one.
+type ClusterTrustBundleProjection struct {
+	Name          string                `json:"name,omitempty"`
+	SignerName    string                `json:"signerName,omitempty"`
+	LabelSelector *metav1.LabelSelector `json:"labelSelector,omitempty"`
+	Path          string                `json:"path"`
 }
 
 type NFSVolumeSource struct {

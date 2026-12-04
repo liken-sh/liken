@@ -751,13 +751,25 @@ spec:
                     After more than two restarts in one run, the operator sets
                     the phase to `Finished` with the same message. The
                     condition is absent until the display container starts.
+                    `BusReady` says whether the operator can create the
+                    playback pod, which connects to the bus. It is `True`
+                    with reason `BrokerAvailable` while the `Broker` that
+                    the operator's `MEDIA_BROKER` names has an address. It
+                    is `False` with reason `BrokerUnavailable` while that
+                    `Broker` does not exist or has no address, with reason
+                    `NameInUse` while a `ServiceAccount` or a `RoleBinding`
+                    named `media-client` in the namespace was not created
+                    by media-operator, and with reason
+                    `ServiceAccountNotCreated` while the API server refuses
+                    to create them. While it is `False`, a Play with no pod
+                    stays `Pending`, and a pod that runs keeps running.
                   items:
                     type: object
                     required: [type, status]
                     properties:
                       type:
                         type: string
-                        description: The condition's type, `DisplayAlive`.
+                        description: The condition's type, `DisplayAlive` or `BusReady`.
                       status:
                         type: string
                         enum: ["True", "False", "Unknown"]
@@ -765,12 +777,17 @@ spec:
                       reason:
                         type: string
                         description: >-
-                          `Running` or `Restarting`.
+                          `Running` or `Restarting` for `DisplayAlive`.
+                          `BrokerAvailable`, `BrokerUnavailable`,
+                          `NameInUse`, or `ServiceAccountNotCreated` for
+                          `BusReady`.
                       message:
                         type: string
                         description: >-
                           The restart count, with the reason and exit code of
                           the last termination that the kubelet recorded.
+                          For `BusReady`, the address that the pod connects
+                          to, or why the operator creates no pod.
                       lastTransitionTime:
                         type: string
                         format: date-time

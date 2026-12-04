@@ -94,7 +94,7 @@ func TestPassthroughOptionReachesThePlayer(t *testing.T) {
 		t.Run(each.name, func(t *testing.T) {
 			play := testPlay()
 			pod := buildPod(play, buildClaim(play, testPlayer()), testResolution(t), testPlayerImage, testSidecarImage,
-				testDisplayImage, testBusAddress, testTopicBase, nil, each.prefs, each.codecs, "")
+				testDisplayImage, testBus, testTopicBase, nil, each.prefs, each.codecs, "")
 
 			mustMatch(t, envValue(pod.Spec.Containers[0], playerOptionsVariable), each.want)
 		})

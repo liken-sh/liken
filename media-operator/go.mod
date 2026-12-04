@@ -9,6 +9,8 @@ go 1.27.4
 
 replace github.com/liken-sh/liken/kubernetes => ../kubernetes
 
+replace github.com/liken-sh/liken/mqtt-operator => ../mqtt-operator
+
 require (
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	// The capabilities agent calls libva through purego, which opens a
@@ -19,6 +21,9 @@ require (
 	// module is in this repository, and the replace above builds against
 	// the copy in the tree, so no version of it is published.
 	github.com/liken-sh/liken/kubernetes v0.0.0
+	// The Go types of mqtt-operator's Broker, which names the broker of
+	// the bus. The replace above builds against the copy in the tree.
+	github.com/liken-sh/liken/mqtt-operator v0.0.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/pflag v1.1.0
 	golang.org/x/text v0.44.0

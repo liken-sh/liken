@@ -352,7 +352,7 @@ func TestARemotePodReplacedByAnEditLogsEachStep(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
 	seedPersistent(t, cluster, claim,
-		buildRemotePod(remote, claim, "registry.example/sidecar:old", media.busAddress, media.topicBase))
+		buildRemotePod(remote, claim, "registry.example/sidecar:old", testBus, media.topicBase))
 
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
@@ -371,7 +371,7 @@ func TestARemoteClaimReplacedByAnEditLogsBoth(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
 	seedPersistent(t, cluster, claim,
-		buildRemotePod(remote, claim, media.sidecarImage, media.busAddress, media.topicBase))
+		buildRemotePod(remote, claim, media.sidecarImage, testBus, media.topicBase))
 	remote.Spec.Device.Class = "another-class"
 
 	mustSucceed(t, media.reconcileRemote(remote, claimRead{}))
@@ -392,7 +392,7 @@ func TestAnIdleScreenHandedToADelegateLogsTheHandOver(t *testing.T) {
 	media.idleDisplayClass = "display-draw"
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, media.idleDisplayClass)
-	seedPersistent(t, cluster, claim, plainIdlePod(player, claim, testBusAddress, testTopicBase, "America/New_York"))
+	seedPersistent(t, cluster, claim, plainIdlePod(player, claim, testBus, testTopicBase, "America/New_York"))
 
 	player.Spec.Idle = &IdlePolicy{Controller: "library.liken.sh/media-browser"}
 	mustSucceed(t, media.reconcileIdle(player, "America/New_York", nil))

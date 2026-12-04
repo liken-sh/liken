@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 	"net/http"
 	"strings"
 	"sync"
@@ -465,6 +466,14 @@ func servedCluster(t *testing.T, cluster *fakeCluster) *collectionServer {
 	for _, each := range collections {
 		server.serve(t, each.resource, each.kind, each.items...)
 	}
+	server.serve(t, accountResource, "ServiceAccount", listed(view.clientAccounts)...)
+	server.serve(t, bindingResource, "RoleBinding", listed(view.clientBindings)...)
+	// The operator watches the Broker in its own namespace.
+	brokers := server.serve(t, mqtt.BrokersResource, "Broker", listed(view.brokers)...)
+	server.mu.Lock()
+	delete(server.collections, collectionPath(mqtt.BrokersResource))
+	server.collections[groupPath(mqtt.BrokersResource)+"/namespaces/"+testBroker.namespace+"/brokers"] = brokers
+	server.mu.Unlock()
 	return server
 }
 
@@ -479,7 +488,7 @@ func watchedView(t *testing.T, server *collectionServer, wake chan struct{}) *cl
 		stop()
 		synctest.Wait()
 	})
-	view, err := watchCluster(ctx, ctx, watcher, reader, wake, nil)
+	view, err := watchCluster(ctx, ctx, watcher, reader, testBroker, wake, nil)
 	mustSucceed(t, err)
 	return view
 }
@@ -568,7 +577,7 @@ func TestTheFirstReadNamesACollectionItCannotRead(t *testing.T) {
 		wait, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 
-		_, err := watchCluster(ctx, wait, watcher, reader, make(chan struct{}, 1), nil)
+		_, err := watchCluster(ctx, wait, watcher, reader, testBroker, make(chan struct{}, 1), nil)
 
 		mustFail(t, err)
 		mustMatch(t, strings.Contains(err.Error(), "not read: "+kindPeripheral+":"), true)

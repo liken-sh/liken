@@ -35,8 +35,8 @@ func containerEnv(container Container) map[string]string {
 // idle policy sets one.
 const testIdleImage = "ghcr.io/liken-sh/media-operator-idle:2026.09.01-001"
 
-func plainIdlePod(player *Player, claim *ResourceClaim, busAddress, topicBase, timeZone string) *Pod {
-	return buildIdlePod(player, claim, busAddress, topicBase, timeZone,
+func plainIdlePod(player *Player, claim *ResourceClaim, bus busClient, topicBase, timeZone string) *Pod {
+	return buildIdlePod(player, claim, bus, topicBase, timeZone,
 		resolveIdle(nil, nil, testIdleImage), nil)
 }
 
@@ -111,7 +111,7 @@ func TestBuildIdleClaimOmitsTheRenderRequestWithoutARenderNode(t *testing.T) {
 func TestBuildIdlePodRunsTheIdleImage(t *testing.T) {
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, "display-draw")
-	pod := plainIdlePod(player, claim, testBusAddress, testTopicBase, "America/New_York")
+	pod := plainIdlePod(player, claim, testBus, testTopicBase, "America/New_York")
 
 	if pod.Metadata.Name != "theater-idle" {
 		t.Errorf("name = %q, want theater-idle", pod.Metadata.Name)
@@ -177,7 +177,7 @@ func TestBuildIdlePodRunsTheIdleImage(t *testing.T) {
 func TestBuildIdlePodOmitsTheVersionForAnUntaggedImage(t *testing.T) {
 	player := playerWithDisplay()
 	pod := buildIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "",
+		testBus, testTopicBase, "",
 		resolveIdle(nil, nil, "ghcr.io/liken-sh/media-operator-idle@sha256:abc"), nil)
 
 	env := containerEnv(pod.Spec.Containers[0])
@@ -191,7 +191,7 @@ func TestBuildIdlePodOmitsTheVersionForAnUntaggedImage(t *testing.T) {
 func TestBuildIdlePodHasTheIdleComponentLabel(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York")
+		testBus, testTopicBase, "America/New_York")
 
 	want := map[string]string{"media.liken.sh/component": "idle"}
 	if !reflect.DeepEqual(pod.Metadata.Labels, want) {
@@ -205,7 +205,7 @@ func TestBuildIdlePodHasTheIdleComponentLabel(t *testing.T) {
 func TestBuildIdlePodToleratesThePlayerNodeTaint(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York")
+		testBus, testTopicBase, "America/New_York")
 
 	want := []Toleration{{Key: "media.liken.sh/player", Operator: "Exists", Effect: "NoSchedule"}}
 	if !reflect.DeepEqual(pod.Spec.Tolerations, want) {
@@ -216,7 +216,7 @@ func TestBuildIdlePodToleratesThePlayerNodeTaint(t *testing.T) {
 func TestBuildIdlePodMountsNoServiceAccountToken(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York")
+		testBus, testTopicBase, "America/New_York")
 
 	mustMatch(t, pod.Spec.AutomountServiceAccountToken != nil, true)
 	mustMatch(t, *pod.Spec.AutomountServiceAccountToken, false)
@@ -225,7 +225,7 @@ func TestBuildIdlePodMountsNoServiceAccountToken(t *testing.T) {
 func TestBuildIdlePodHasOnlyTheClientContainer(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York")
+		testBus, testTopicBase, "America/New_York")
 
 	if len(pod.Spec.InitContainers) != 0 {
 		t.Errorf("initContainers = %+v, want none", pod.Spec.InitContainers)
@@ -238,7 +238,7 @@ func TestBuildIdlePodHasOnlyTheClientContainer(t *testing.T) {
 func TestBuildIdlePodArmsTheWindowWatchdog(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	mustMatch(t, envValue(pod.Spec.Containers[0], idleWindowGraceVariable),
 		strconv.Itoa(idleWindowGraceSeconds))
@@ -246,7 +246,7 @@ func TestBuildIdlePodArmsTheWindowWatchdog(t *testing.T) {
 
 func TestBuildIdlePodOmitsTheTimeZoneWhenUnset(t *testing.T) {
 	player := playerWithDisplay()
-	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"), testBusAddress, testTopicBase, "")
+	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"), testBus, testTopicBase, "")
 
 	env := containerEnv(pod.Spec.Containers[0])
 	if _, held := env[timeZoneVariable]; held {
@@ -265,7 +265,7 @@ func TestBuildIdlePodCarriesTheIdentity(t *testing.T) {
 			Remotes:     []PlayerRemote{{Name: "pad", DisplayName: "Studio Dualsense Controller"}},
 		},
 	}
-	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"), testBusAddress, testTopicBase, "")
+	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"), testBus, testTopicBase, "")
 
 	env := containerEnv(pod.Spec.Containers[0])
 	if env[idlePlayerNameVariable] != "Studio Lab" {
@@ -322,7 +322,7 @@ func TestBuildIdlePodOmitsTheComponentsWhenThereAreNone(t *testing.T) {
 		t.Fatalf("idleComponents = %+v, want none", got)
 	}
 	pod := plainIdlePod(player, buildIdleClaim(&Player{Spec: PlayerSpec{Display: &PlayerDevice{Class: "display-output"}}}, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	env := map[string]string{}
 	for _, entry := range pod.Spec.Containers[0].Env {
@@ -404,7 +404,7 @@ func TestBuildIdlePodCarriesTheFadePolicyAndTheRemotes(t *testing.T) {
 	player := playerWithDisplay()
 	player.Spec.Remotes = []PlayerRemote{{Name: "sofa"}, {Name: "armchair"}}
 	pod := buildIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "", resolveIdle(fadeAfter(60), nil, testIdleImage),
+		testBus, testTopicBase, "", resolveIdle(fadeAfter(60), nil, testIdleImage),
 		gatherIdleRemotes(player, testTopicBase))
 
 	env := containerEnv(pod.Spec.Containers[0])
@@ -419,7 +419,7 @@ func TestBuildIdlePodHasBothTheObjectNameAndTheDisplayName(t *testing.T) {
 	player := playerWithDisplay()
 	player.Spec.DisplayName = "The Theater"
 	client := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	mustMatch(t, envValue(client.Spec.Containers[0], playerNameVariable), "theater")
 	mustMatch(t, envValue(client.Spec.Containers[0], idlePlayerNameVariable), "The Theater")
@@ -428,7 +428,7 @@ func TestBuildIdlePodHasBothTheObjectNameAndTheDisplayName(t *testing.T) {
 func TestBuildIdlePodCarriesTheCommandsAndPanelTopics(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	container := pod.Spec.Containers[0]
 	mustMatch(t, envValue(container, playerCommandsTopicVariable),
@@ -440,7 +440,7 @@ func TestBuildIdlePodCarriesTheCommandsAndPanelTopics(t *testing.T) {
 func TestBuildIdlePodCarriesThePowerTopic(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	mustMatch(t, envValue(pod.Spec.Containers[0], playerPowerTopicVariable),
 		playerPowerTopic(testTopicBase, "house", "theater"))
@@ -469,7 +469,7 @@ func TestBuildIdlePodIsTheSameWithAndWithoutAReceiver(t *testing.T) {
 func TestBuildIdlePodOmitsTheRemoteListsWithoutRemotes(t *testing.T) {
 	player := playerWithDisplay()
 	pod := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 
 	env := containerEnv(pod.Spec.Containers[0])
 	if _, carried := env[remoteEventsTopicsVariable]; carried {
@@ -526,7 +526,7 @@ func TestBuildIdlePodCarriesTheOffWindow(t *testing.T) {
 	}, nil, testIdleImage)
 
 	pod := buildIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "", idle, nil)
+		testBus, testTopicBase, "", idle, nil)
 
 	mustMatch(t, envValue(pod.Spec.Containers[0], idleOffAfterSecondsVariable), "1800")
 }
@@ -537,7 +537,7 @@ const namedIdleImage = "ghcr.io/liken-sh/media-browser:2026.09.01-001"
 
 func namedIdlePod(player *Player, image string) *Pod {
 	return buildIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York",
+		testBus, testTopicBase, "America/New_York",
 		resolveIdle(&IdlePolicy{Image: image}, nil, testIdleImage), nil)
 }
 
@@ -545,7 +545,7 @@ func TestBuildIdlePodRunsTheNamedImageAndChangesNothingElse(t *testing.T) {
 	player := playerWithDisplay()
 	player.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
 	fallback := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
-		testBusAddress, testTopicBase, "America/New_York")
+		testBus, testTopicBase, "America/New_York")
 	named := namedIdlePod(player, namedIdleImage)
 
 	container := named.Spec.Containers[0]
@@ -567,13 +567,13 @@ func TestBuildIdlePodRunsTheNamedImageAndChangesNothingElse(t *testing.T) {
 func TestBuildIdlePodSetsTheVolumeTopicOnlyWithSinks(t *testing.T) {
 	speakerless := playerWithDisplay()
 	pod := plainIdlePod(speakerless, buildIdleClaim(speakerless, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 	mustMatch(t, envValue(pod.Spec.Containers[0], playerVolumeTopicVariable), "")
 
 	speakered := playerWithDisplay()
 	speakered.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
 	pod = plainIdlePod(speakered, buildIdleClaim(speakered, "display-draw"),
-		testBusAddress, testTopicBase, "")
+		testBus, testTopicBase, "")
 	mustMatch(t, envValue(pod.Spec.Containers[0], playerVolumeTopicVariable),
 		playerVolumeTopic(testTopicBase, "house", "theater"))
 }

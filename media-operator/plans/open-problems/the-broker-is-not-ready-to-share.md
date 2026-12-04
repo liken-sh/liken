@@ -1,15 +1,15 @@
 # The broker is not ready to share
 
-Open problem. Plan 03 creates one MQTT broker, a `Deployment` and a
-`Service` named `bus` in the operator's namespace. The operator reads
-the broker's address from `MEDIA_BUS_ADDRESS` and the topic base from
-`MEDIA_TOPIC_BASE`, which defaults to `liken/media`, and passes both to
-every pod it creates (`media-operator/wire.go`, `operate.go`).
-library-operator's screens read the same `MEDIA_BUS_ADDRESS`, and its
-progress role reads the base from `LIBRARY_MEDIA_TOPIC_BASE`. So a
-cluster can already point every client at another broker and another
-base. What it cannot do yet is use a broker that other systems share,
-because no client presents a credential and the broker checks nothing.
+Open problem. The bus is a `Broker` of mqtt-operator, which
+`MEDIA_BROKER` names, and `deploy/broker.yaml` declares as `bus` in
+`liken-system`. The operator passes the `Broker`'s `status.address` to
+every pod it creates, with the topic base from `MEDIA_TOPIC_BASE`,
+which defaults to `liken/media` (`media-operator/busbroker.go`,
+`wire.go`). Since mqtt-operator plan 03, each client of a managed
+`Broker` presents a certificate from the signer `mqtt.liken.sh/client`,
+and a `Broker` can name an external broker, or reach one through a
+`Bridge`. What a shared broker still needs is a topic base for each
+cluster and access rules for each topic.
 
 ## Who connects
 
@@ -41,17 +41,15 @@ entity](the-player-is-not-a-home-assistant-entity.md).
 
 ## The work, in order
 
-1. **Credentials.** The in-cluster `bus` sets `allow_anonymous true`
-   (`media-operator/deploy/bus.yaml`), and the MQTT clients of
-   `media-operator` and library-operator leave the username and
-   password unset (`mqtt.go` in each). An external broker needs one
-   credential for the whole operator, which the operator passes to each
-   pod the same way it passes the address. It is the first credential
-   on the bus.
-2. **An external broker in place of the in-cluster `bus`.** An
-   operator that has an external broker configured should not run the
-   `bus` `Deployment` beside it. Undecided: whether that choice is one
-   field, or the presence of the external configuration itself.
+1. **Credentials.** Built by mqtt-operator plan 03. A client of a
+   managed `Broker` presents a pod certificate, whose name is
+   `system:serviceaccount:<namespace>:<serviceaccount>`. A client of an
+   external `Broker` presents the same certificate, and a broker that
+   needs a password is reached through a `Bridge`.
+2. **An external broker in place of the in-cluster `bus`.** Built by
+   mqtt-operator plan 03. A `Broker` with `spec.external` names a
+   broker that mqtt-operator does not run, and `MEDIA_BROKER` can name
+   that `Broker`.
 3. **A topic base with the cluster's name.** Two `liken` clusters that
    publish under the same base both write a `Play` named `film` in
    namespace `default` to `liken/media/plays/default/film/status`, and

@@ -169,7 +169,7 @@ func buildIdleClaim(player *Player, displayClass string) *ResourceClaim {
 // that the crate reads. restartPolicy is Always because the pod runs
 // for as long as the Player exists.
 func buildIdlePod(
-	player *Player, claim *ResourceClaim, busAddress, topicBase, timeZone string,
+	player *Player, claim *ResourceClaim, bus busClient, topicBase, timeZone string,
 	idle resolvedIdle, remotes []idleRemoteTopics,
 ) *Pod {
 	namespace, name := player.Metadata.Namespace, player.Metadata.Name
@@ -213,7 +213,7 @@ func buildIdlePod(
 	container.Ports = []ContainerPort{{Name: metricsPortName, ContainerPort: idleMetricsPort}}
 
 	container.Env = append(container.Env,
-		EnvVar{Name: busAddressVariable, Value: busAddress},
+		EnvVar{Name: busAddressVariable, Value: bus.address},
 		EnvVar{Name: playerStatusTopicVariable, Value: playerStatusTopic(topicBase, namespace, name)})
 	if topic := idleVolumeTopic(player, topicBase); topic != "" {
 		container.Env = append(container.Env,
@@ -261,7 +261,7 @@ func buildIdlePod(
 
 	container.Resources.Claims = claimEntries(claim)
 
-	return &Pod{
+	pod := &Pod{
 		APIVersion: podAPIVersion,
 		Kind:       "Pod",
 		Metadata: ObjectMeta{
@@ -283,6 +283,8 @@ func buildIdlePod(
 			Tolerations: playerNodeTolerations(),
 		},
 	}
+	bus.connect(&pod.Spec, &pod.Spec.Containers[0])
+	return pod
 }
 
 // idleVolumeTopic returns the Player's volume topic, or "" when the
@@ -336,8 +338,13 @@ func (o *operator) reconcileIdle(player *Player, timeZone string, defaultIdle *I
 	if idle.Controller != idleControllerNone {
 		screen.claim = claim
 		if idle.Controller == idleControllerOwn {
+			// While the gate is closed, the pass leaves the claim and the
+			// pod as they are, so an idle pod that runs keeps running.
+			if !o.gateFor(namespace).open {
+				return nil
+			}
 			remotes := gatherIdleRemotes(player, o.topicBase)
-			screen.pod = o.resources.apply(buildIdlePod(player, claim, o.busAddress, o.topicBase, timeZone, idle, remotes))
+			screen.pod = o.resources.apply(buildIdlePod(player, claim, o.busState.client(), o.topicBase, timeZone, idle, remotes))
 		}
 	}
 	if err := o.reconcilePersistent(screen, claimRead{}); err != nil {

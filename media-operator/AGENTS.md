@@ -28,7 +28,13 @@ crate. The pod of each `Remote` publishes each press of its
 controller.
 
 Presses, commands, reports, and screen requests go through the
-Mosquitto broker in `deploy/bus.yaml`. A screen client from another
+`Broker` of mqtt-operator that `MEDIA_BROKER` names, which
+`deploy/broker.yaml` declares as `bus` in `liken-system`. The operator
+watches that `Broker` and passes its `status.address` to each pod that
+it creates. For an `mqtts://` address, each such pod runs as the
+`ServiceAccount` `media-client` of its namespace and presents a pod
+certificate from the signer `mqtt.liken.sh/client`
+(`clientgate.go`, `busbroker.go`). A screen client from another
 component, such as `library-operator`'s media browser, reads and
 publishes the same topics. The `media-api` `Deployment` serves the
 capture of a `Player`. It muxes the screen from `display-operator`'s

@@ -18,8 +18,13 @@ COPY go.mod go.sum ./
 # `kubernetes` build context is copied to /kubernetes, which is
 # ../kubernetes from /src.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+# go.mod also replaces mqtt-operator with ../mqtt-operator. The build
+# context `mqtt` supplies its module files and the package of the Broker
+# type, which the operator reads, at /mqtt-operator.
+COPY --from=mqtt go.mod go.sum /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
 COPY *.go ./
 # The api role embeds openapi.json at compile time.
 COPY openapi.json ./

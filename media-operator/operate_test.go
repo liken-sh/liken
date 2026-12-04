@@ -20,6 +20,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
 // fakeCluster holds one map for each kind that the operator reads and
@@ -37,6 +38,13 @@ type fakeCluster struct {
 	claims     map[string]*ResourceClaim
 	pods       map[string]*Pod
 	requests   []string
+
+	// brokers has the Broker of the bus, keyed by namespace/name.
+	// accounts and bindings have the ServiceAccounts and RoleBindings
+	// named media-client, keyed by namespace/name (clientpods_test.go).
+	brokers  map[string]*mqtt.Broker
+	accounts map[string]*clientObject
+	bindings map[string]*clientObject
 
 	// podsLinger names the pods that this server keeps after a delete,
 	// with a deletionTimestamp set, as a real pod stays Terminating
@@ -166,6 +174,9 @@ func newFakeCluster() *fakeCluster {
 		podsLinger:   map[string]bool{},
 		claimsLinger: map[string]bool{},
 		displays:     map[string]*Display{},
+		brokers:      map[string]*mqtt.Broker{testBroker.String(): plaintextBroker()},
+		accounts:     map[string]*clientObject{},
+		bindings:     map[string]*clientObject{},
 
 		receivers:   map[string]*Receiver{},
 		sinks:       map[string]*Sink{},
@@ -238,6 +249,14 @@ func (f *fakeCluster) handler(t *testing.T) http.Handler {
 			written.Metadata.ResourceVersion = strconv.Itoa(version + 1)
 			f.plays[written.Metadata.Name] = &written
 			_ = json.NewEncoder(w).Encode(written)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/serviceaccounts"):
+			f.createClientObject(w, r, f.accounts)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/rolebindings"):
+			f.createClientObject(w, r, f.bindings)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/serviceaccounts/"):
+			writeObject(w, f.accounts[namespaceOf(r.URL.Path)+"/"+name])
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/rolebindings/"):
+			writeObject(w, f.bindings[namespaceOf(r.URL.Path)+"/"+name])
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/plays/"):
 			writeObject(w, f.plays[name])
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/players/"):
@@ -533,12 +552,18 @@ func testOperator(t *testing.T, cluster *fakeCluster, wake chan struct{}) *opera
 		image:        "registry.example/player:test",
 		idleImage:    testIdleImage,
 		sidecarImage: "registry.example/sidecar:test",
-		busAddress:   "bus.media.svc:1883",
+		broker:       testBroker,
+		// The operator starts as if a pass had read the Broker, so a
+		// test that calls one reconcile directly has a bus to give its
+		// pods, and the first pass does not close a test's session.
+		busState:     testBusState,
+		busFollowed:  true,
+		busTargetKey: testBusState.key(),
 		topicBase:    defaultTopicBase,
 		// The bus is never run, so a publish finds a nil write queue
 		// and is dropped. That is what a pass needs when the test has
 		// no broker.
-		bus:              newBus("bus.media.svc:1883", "media-operator-test", nil, nil, nil),
+		bus:              newBus(pipeTarget, "media-operator-test", nil, nil, nil),
 		reports:          newReports(wake),
 		focus:            newFocusCache(wake),
 		playerReceivers:  newPlayerReceivers(),
@@ -596,7 +621,7 @@ func housePlaybackPod() *Pod {
 	pod := buildPod(play, buildClaim(play, housePlayer()),
 		resolution{Items: []string{"https://nas/film.mkv"}},
 		"registry.example/player:test", "registry.example/sidecar:test", "registry.example/display:test",
-		"bus.media.svc:1883", defaultTopicBase, nil, resolvedPreferences{}, nil, "")
+		testBus, defaultTopicBase, nil, resolvedPreferences{}, nil, "")
 	pod.Status.Phase = podRunning
 	return pod
 }
@@ -614,6 +639,7 @@ func TestAPassWritesThePlayerStatusFromItsRunningPlay(t *testing.T) {
 	media.pass()
 
 	got := cluster.players["theater"].Status
+	got.Conditions = withoutBusReady(got.Conditions)
 	want := PlayerStatus{Activity: playerPlaying, Play: "movie", Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
@@ -631,6 +657,7 @@ func TestAPassMarksAPlayerWithNoPlayIdle(t *testing.T) {
 	media.pass()
 
 	got := cluster.players["theater"].Status
+	got.Conditions = withoutBusReady(got.Conditions)
 	want := PlayerStatus{Activity: playerIdle, Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
@@ -952,6 +979,7 @@ func TestARunningPodFoldsTheLatestReportIntoTheStatus(t *testing.T) {
 	media.pass()
 
 	status := cluster.plays["movie"].Status
+	status.Conditions = withoutBusReady(status.Conditions)
 	want := PlayStatus{
 		Phase:    phaseRunning,
 		Activity: activityPlaying,
@@ -1453,7 +1481,7 @@ func runningCluster(player *Player) *fakeCluster {
 	pod := buildPod(play, buildClaim(play, player),
 		resolution{Items: []string{"https://nas/film.mkv"}},
 		"registry.example/player:test", "registry.example/sidecar:test", "registry.example/display:test",
-		"bus.media.svc:1883", defaultTopicBase, nil, resolvedPreferences{}, nil, "")
+		testBus, defaultTopicBase, nil, resolvedPreferences{}, nil, "")
 	pod.Status.Phase = podRunning
 	cluster.pods["movie-playback"] = pod
 	cluster.claims["movie-devices"] = buildClaim(play, player)
@@ -1614,7 +1642,7 @@ func remoteChangeCluster() *fakeCluster {
 	pod := buildPod(play, buildClaim(play, player),
 		resolution{Items: []string{"https://nas/film.mkv"}},
 		"registry.example/player:test", "registry.example/sidecar:test", "registry.example/display:test",
-		"bus.media.svc:1883", defaultTopicBase, sofa, resolvedPreferences{}, nil, "")
+		testBus, defaultTopicBase, sofa, resolvedPreferences{}, nil, "")
 	pod.Status.Phase = podRunning
 	cluster.pods["movie-playback"] = pod
 	cluster.claims["movie-devices"] = buildClaim(play, player)

@@ -108,8 +108,18 @@ type operator struct {
 	idleImage    string
 	sidecarImage string
 	displayImage string
-	busAddress   string
 	topicBase    string
+
+	// broker is the Broker that MEDIA_BROKER names. busState is what the
+	// pass read of it (busbroker.go). busTargetKey is the address and the
+	// trust that the bus client last received, and busFollowed is true
+	// once it received any. gates has the gate of each namespace for
+	// this pass (clientgate.go). Only the pass goroutine uses them.
+	broker       brokerReference
+	busState     busState
+	busTargetKey string
+	busFollowed  bool
+	gates        map[string]clientGate
 	// idleDisplayClass is empty when the idle screen is off.
 	idleDisplayClass string
 	// playerVerbose is MEDIA_PLAYER_VERBOSE, which the operator copies
@@ -291,9 +301,9 @@ func operate() {
 	// A failure in setup ends the process. The kubelet restarts the pod
 	// with a backoff, and the failure shows in kubectl instead of being
 	// retried silently.
-	busAddress := os.Getenv(busAddressVariable)
-	if busAddress == "" {
-		fmt.Fprintf(os.Stderr, "%s is unset, so the operator has no message bus address. Set it in the Deployment\n", busAddressVariable)
+	broker, err := parseBrokerReference(os.Getenv(brokerVariable))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	topicBase := os.Getenv(topicBaseVariable)
@@ -346,7 +356,7 @@ func operate() {
 		idleImage:        images.idle,
 		sidecarImage:     images.sidecar,
 		displayImage:     images.display,
-		busAddress:       busAddress,
+		broker:           broker,
 		topicBase:        topicBase,
 		idleDisplayClass: idleDisplayClass,
 		playerVerbose:    playerVerbose,
@@ -390,7 +400,8 @@ func operate() {
 		media.focus.newSession()
 		signalWake(wake)
 	}
-	media.bus = newBus(busAddress, "media-operator", nil, onConnect, media.handleBusMessage)
+	// The client dials nothing until the first pass reads the Broker.
+	media.bus = newBus(nil, "media-operator", nil, onConnect, media.handleBusMessage)
 	for _, filter := range busFilters(topicBase) {
 		media.bus.Subscribe(filter)
 	}
@@ -437,7 +448,7 @@ func operate() {
 	watching, stopWatching := context.WithCancel(context.Background())
 	defer stopWatching()
 	firstRead, cancelFirstRead := context.WithTimeout(stop, clusterSyncWait)
-	media.view, err = watchCluster(watching, firstRead, watcher, media.client, wake, metrics)
+	media.view, err = watchCluster(watching, firstRead, watcher, media.client, broker, wake, metrics)
 	cancelFirstRead()
 	if err != nil {
 		if stop.Err() != nil {
@@ -451,8 +462,8 @@ func operate() {
 	media.reports.readPodsFrom(media.view)
 	plays, _ := media.view.Plays(media.client)
 	remotes, _ := media.view.Remotes()
-	fmt.Printf("media.liken.sh: operating %d plays and %d remotes over %s\n",
-		len(plays), len(remotes), busAddress)
+	fmt.Printf("media.liken.sh: operating %d plays and %d remotes over the Broker %s\n",
+		len(plays), len(remotes), broker)
 
 	ticker := time.NewTicker(tickInterval)
 	for {
@@ -474,6 +485,8 @@ func operate() {
 func (o *operator) pass() {
 	// Reset the lookups, so a cable that moved between passes is seen.
 	o.screenCache, o.receiverCache = nil, nil
+	o.gates = nil
+	o.followBroker()
 	if o.metrics != nil {
 		o.metrics.busConnected.Set(boolToFloat(o.bus.Connected()))
 	}
@@ -1050,7 +1063,7 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		o.settlePower(player, plays, power, &outcome, &desired)
 		// The idle block tells a delegate operator what it needs to
 		// draw this Player's screen.
-		desired.Idle = deriveIdleStatus(player, idle.Controller, o.busAddress, o.topicBase,
+		desired.Idle = deriveIdleStatus(player, idle.Controller, o.busState, o.topicBase,
 			o.idleClaimFor(player), idle, gatherIdleRemotes(player, o.topicBase))
 		// The volume engine publishes the devices' reports and holds a
 		// pending target until a report reaches it, so it receives them
@@ -1064,6 +1077,12 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		published[topic] = true
 		desired.Activity, desired.Play = derived.Activity, derived.Play
 		playerCounts[[2]string{player.Spec.Zone, playerMetricState(player.Metadata.Namespace, desired, plays)}]++
+		// The Player's conditions have no observedGeneration in the CRD.
+		desired.Conditions = withBusReady(desired.Conditions, player.Status.Conditions,
+			o.gateFor(player.Metadata.Namespace), 0)
+		// The write changes player in place, so the conditions before it
+		// are copied first.
+		before := append([]conditions.Condition(nil), player.Status.Conditions...)
 		moved, err := writePlayerStatusFrom(o.client, o.view.players.Versions, player, desired)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "writing the status of Player %s/%s: %v\n",
@@ -1075,9 +1094,9 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		// CRD documents it as expected, so it posts a Normal Event. A
 		// PowerApplied of False means that a write to the hardware failed,
 		// so it posts a Warning.
-		for _, condition := range moved {
+		for _, condition := range postedTransitions(before, moved) {
 			bad := conditions.Unknown
-			if condition.Type == powerAppliedCondition {
+			if condition.Type == powerAppliedCondition || condition.Type == busReadyCondition {
 				bad = conditions.False
 			}
 			o.recorder.Transition(playerRef(player), condition, bad)
@@ -1179,9 +1198,17 @@ func (o *operator) reconcileRemotes(remotes []Remote, claims map[string]claimRea
 		if declared, held := o.codes.codesFor(key); held && table != nil {
 			desired.Unbound = unboundCodes(declared, table)
 		}
-		if err := writeRemoteStatus(o.client, remote, desired); err != nil {
+		desired.Conditions = withBusReady(nil, remote.Status.Conditions,
+			o.gateFor(remote.Metadata.Namespace), remote.Metadata.Generation)
+		held, wrote, err := writeRemoteStatus(o.client, remote, desired)
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "writing the status of Remote %s/%s: %v\n",
 				remote.Metadata.Namespace, remote.Metadata.Name, err)
+		}
+		if wrote {
+			for _, condition := range postedTransitions(held, transitions(held, desired.Conditions)) {
+				o.recorder.Transition(remoteRef(remote), condition, conditions.False)
+			}
 		}
 	}
 	o.codes.retain(live)
@@ -1202,35 +1229,36 @@ func (o *operator) clearGoneKeys(present map[string]bool) {
 // writeRemoteStatus skips an unchanged status and retries a conflict
 // once, as the Play and Player writers do. The operator watches
 // Remotes, so an unneeded write would wake another pass, which would
-// write again.
-func writeRemoteStatus(c *apiclient.Client, remote *Remote, desired RemoteStatus) error {
+// write again. It returns the conditions of the copy that the write
+// replaced, and whether it wrote, so the caller posts an Event only for
+// a transition that the API server stored.
+func writeRemoteStatus(c *apiclient.Client, remote *Remote, desired RemoteStatus) ([]conditions.Condition, bool, error) {
+	held := remote.Status.Conditions
 	same, err := sameRemoteStatus(remote.Status, desired)
-	if err != nil {
-		return err
-	}
-	if same {
-		return nil
+	if err != nil || same {
+		return held, false, err
 	}
 
 	remote.Status = desired
 	_, err = PutRemoteStatus(c, remote)
 	if !errors.Is(err, apiclient.ErrConflict) {
-		return err
+		return held, err == nil, err
 	}
 
 	// The desired status does not depend on what changed, so it is
 	// written unchanged onto the fresh copy.
 	fresh, err := GetRemote(c, remote.Metadata.Namespace, remote.Metadata.Name)
 	if err != nil {
-		return err
+		return held, false, err
 	}
+	held = fresh.Status.Conditions
 	same, err = sameRemoteStatus(fresh.Status, desired)
 	if err != nil || same {
-		return err
+		return held, false, err
 	}
 	fresh.Status = desired
 	_, err = PutRemoteStatus(c, fresh)
-	return err
+	return held, err == nil, err
 }
 
 // sameRemoteStatus compares the marshaled forms, because the API server
@@ -1356,6 +1384,18 @@ func (o *operator) reconcileFrom(play *Play, defaults *MediaPreferences, reads r
 	}
 
 	claim := buildClaim(play, player)
+	// While the gate is closed, a run with no pod waits for one, and a
+	// run whose pod runs keeps it. The view decides, so a waiting run
+	// costs no request on each pass.
+	gate := o.gateFor(namespace)
+	if !gate.open {
+		if _, err := o.view.Pod(namespace, podName(name)); errors.Is(err, apiclient.ErrNotFound) {
+			status := derivePlayStatus(play, player, nil, nil, o.reports.latestFor(namespace, name), prefs)
+			status.Message = gate.condition.Message
+			status.Conditions = withBusReady(status.Conditions, play.Status.Conditions, gate, play.Metadata.Generation)
+			return o.writePlay(play, status)
+		}
+	}
 	var pod *Pod
 	fresh := false
 	if live {
@@ -1379,6 +1419,7 @@ func (o *operator) reconcileFrom(play *Play, defaults *MediaPreferences, reads r
 	}
 	o.countDisplayRestarts(play, pod)
 	status := derivePlayStatus(play, player, nil, pod, o.reports.latestFor(namespace, name), prefs)
+	status.Conditions = withBusReady(status.Conditions, play.Status.Conditions, gate, play.Metadata.Generation)
 	// After backoffNoteThreshold recreates, the backoff note replaces the
 	// pod's failure message, but only while the Play is Failed, so a run
 	// that recovers has a clean status.
@@ -1423,7 +1464,7 @@ func (o *operator) writePlayAs(play *Play, desired PlayStatus, failReason string
 	if !wrote {
 		return nil
 	}
-	for _, condition := range transitions(held.Conditions, desired.Conditions) {
+	for _, condition := range postedTransitions(held.Conditions, transitions(held.Conditions, desired.Conditions)) {
 		o.recorder.Transition(playRef(play), condition, conditions.False)
 	}
 	if desired.Phase != held.Phase {
@@ -1468,6 +1509,11 @@ func (o *operator) ensurePlayback(play *Play, player *Player, claim *ResourceCla
 	// and not from the view (clusterview.go).
 	running, err := GetPod(o.client, namespace, podName(name))
 	if errors.Is(err, apiclient.ErrNotFound) {
+		// The view had a pod that is gone now, and the gate is closed, so
+		// the run waits with no pod.
+		if !o.gateFor(namespace).open {
+			return nil, false, nil
+		}
 		if reason, owed := o.replacements[key]; owed {
 			pod, err := o.finishReplacement(play, player, claim, resolved, prefs, remotes, reason)
 			return pod, false, err
@@ -1607,7 +1653,7 @@ func (o *operator) createPod(play *Play, player *Player, claim *ResourceClaim, r
 	namespace, name := play.Metadata.Namespace, play.Metadata.Name
 	passthrough := o.passthroughFor(player)
 	created, err := CreatePod(o.client, o.resources.apply(buildPod(play, claim, resolved, o.image, o.sidecarImage,
-		o.displayImage, o.busAddress, o.topicBase, remotes, prefs, passthrough.codecs, o.playerVerbose)))
+		o.displayImage, o.busState.client(), o.topicBase, remotes, prefs, passthrough.codecs, o.playerVerbose)))
 	if err == nil {
 		o.logPassthrough(play, player, passthrough)
 	}

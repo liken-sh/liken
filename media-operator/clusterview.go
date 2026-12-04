@@ -62,6 +62,13 @@ type clusterView struct {
 	// Television's status.
 	sinks       objectSource
 	televisions objectSource
+	// brokers has the one Broker that MEDIA_BROKER names (busbroker.go).
+	// clientAccounts and clientBindings have the ServiceAccounts and the
+	// RoleBindings named media-client, in every namespace
+	// (clientgate.go).
+	brokers        objectSource
+	clientAccounts objectSource
+	clientBindings objectSource
 }
 
 // listOf converts every object in a source and sorts them by namespace,

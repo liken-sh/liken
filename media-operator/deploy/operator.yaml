@@ -59,10 +59,13 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The bus Service from bus.yaml. The operator passes the
-            # address to each pod it creates.
-            - name: MEDIA_BUS_ADDRESS
-              value: bus.liken-system.svc:1883
+            # The Broker of the bus, from broker.yaml, as
+            # <namespace>/<name>. The operator reads its address and its
+            # CA from the Broker's status, and passes the address to each
+            # pod that it creates. Name the same Broker in
+            # library-operator's LIBRARY_BROKER.
+            - name: MEDIA_BROKER
+              value: liken-system/bus
             # Every liken process serves /metrics on port 9200. The
             # PodMonitor in deploy/monitoring scrapes it.
             - name: MEDIA_METRICS_ADDRESS
@@ -76,6 +79,13 @@ spec:
           volumeMounts:
             - name: container-resources
               mountPath: /etc/media-operator
+              readOnly: true
+            # The operator's certificate for the bus. The kubelet writes
+            # it and renews it, and the operator reads it at each TLS
+            # handshake. The operator reads the broker's CA from the API
+            # server, so it follows a change of the Broker's trust.
+            - name: mqtt-certificate
+              mountPath: /var/run/mqtt/certificate
               readOnly: true
           securityContext:
             capabilities:
@@ -97,3 +107,13 @@ spec:
           configMap:
             name: media-operator-resources
             optional: true
+        # The pod waits in ContainerCreating until mqtt-operator signs
+        # the certificate.
+        - name: mqtt-certificate
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: mqtt.liken.sh/client
+                  keyType: ECDSAP384
+                  certificateChainPath: tls.crt
+                  keyPath: tls.key

@@ -100,6 +100,11 @@ func runReader() {
 			remoteNamespaceVariable, remoteNameVariable, busAddressVariable)
 		os.Exit(1)
 	}
+	target, err := parseBusAddress(busAddress)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "remote: reading %s: %v\n", busAddressVariable, err)
+		os.Exit(1)
+	}
 	base := os.Getenv(topicBaseVariable)
 	if base == "" {
 		base = defaultTopicBase
@@ -132,7 +137,7 @@ func runReader() {
 	// retained message. The Bus reconnects with backoff, so a broker
 	// restart loses events while the broker is down but does not stop
 	// the reader.
-	r.bus = newBus(busAddress, "remote-"+namespace+"-"+name,
+	r.bus = newBus(target, "remote-"+namespace+"-"+name,
 		&busWill{Topic: r.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		r.onConnect, r.handle)
 	// The keys topic is retained, so the current table arrives as soon

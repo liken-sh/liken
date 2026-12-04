@@ -159,6 +159,48 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  # The Broker that MEDIA_BROKER names, which the operator watches by its
+  # name for its status.address and status.trustBundle. RBAC cannot limit
+  # the rule to that name, because the name is a setting of the
+  # Deployment.
+  - apiGroups: [mqtt.liken.sh]
+    resources: [brokers]
+    verbs: [list, watch]
+  # The operator reads the CAs that a Broker's status.trustBundle selects
+  # each time it connects to the broker: one bundle by its name, or the
+  # bundles of the signer by a label selector.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list]
+  # Each pod that connects to an mqtts:// broker runs as the
+  # ServiceAccount media-client of its namespace, and a RoleBinding of the
+  # same name binds it to the ClusterRole mqtt-client, so the pod gets a
+  # certificate. The operator watches both kinds by that name alone, and
+  # get reads one whose create got a conflict, to learn whether the
+  # operator created it. RBAC cannot limit create by resourceNames,
+  # because a create request has no name in its URL.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [media-client]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    resourceNames: [media-client]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [create]
+  # The API server lets a principal create a RoleBinding to a role only
+  # when the principal has the role's permissions or may bind it. bind on
+  # mqtt-client alone lets the operator bind media-client to that role
+  # and to no other.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    resourceNames: [mqtt-client]
+    verbs: [bind]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -200,6 +242,22 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: media-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: media-operator
+    namespace: liken-system
+---
+# The operator's own pod gets a certificate from mqtt-operator's signer,
+# like each pod that it creates, so its ServiceAccount may use the
+# signer in liken-system.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: media-operator-mqtt-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mqtt-client
 subjects:
   - kind: ServiceAccount
     name: media-operator

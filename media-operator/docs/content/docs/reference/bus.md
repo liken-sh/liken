@@ -11,18 +11,54 @@ send each other status reports, commands, button presses, and state
 through one MQTT broker. The media operator, its playback pods, each
 `Remote`'s pod, and each idle pod connect to it, and the
 [library operator](https://liken.sh/library/) publishes its own topics
-on the same broker. Your own programs can connect too: a phone app or a
-Home Assistant instance connects with a plain MQTT client and needs no
-Kubernetes credentials, because the broker accepts anonymous clients.
+on the same broker.
 
 This page gives the rules that every topic follows and lists every
 topic of the media operator, with its writers, its readers, and its
 payload. Each resource page gives the payloads of its own topics.
 
-The broker is `deploy/bus.yaml`: one Mosquitto `Deployment` with its
-`Service` and `ConfigMap`, all named `bus`. It is a separate
-`Deployment` from the operator, so a button press still reaches `mpv`
-while the operator restarts.
+## The broker
+
+The broker is a `Broker` of
+[mqtt-operator](https://liken.sh/mqtt/), named in the operator's
+`MEDIA_BROKER` setting as `<namespace>/<name>`. The base declares the
+managed `Broker` `bus` in `liken-system`, in `deploy/broker.yaml`, and
+mqtt-operator runs Mosquitto for it. It is a separate `Deployment` from
+the operator, so a button press still reaches `mpv` while the operator
+restarts.
+
+The operator reads the `Broker`'s `status.address`, such as
+`mqtts://bus.liken-system.svc:8883`, and passes it to each pod that it
+creates in `MEDIA_BUS_ADDRESS`. For an `mqtts://` address, each pod runs
+as the `ServiceAccount` `media-client` of its namespace, which the
+operator creates with a `RoleBinding` to the `ClusterRole`
+`mqtt-client`. The kubelet writes the pod's certificate from the signer
+`mqtt.liken.sh/client` into `/var/run/mqtt/certificate/tls.crt` and
+`tls.key`, and the CA that the `Broker`'s `status.trustBundle` selects
+into `/var/run/mqtt/trust/ca.crt`. The clients accept TLS 1.2 and 1.3,
+and Go's TLS and the screens' rustls both offer the hybrid key exchange
+`X25519MLKEM768` first.
+
+While the `Broker` does not exist or has no address, the operator's own
+client connects to nothing, and the operator creates no pod that
+connects to the bus. The `BusReady` condition of each `Play`, `Player`,
+and `Remote` is then `False` with the reason `BrokerUnavailable`. A pod
+that already runs keeps running. When the address or the trust changes,
+the operator connects to the new address, and replaces each `Remote`'s
+pod and each idle pod. A playback pod keeps the old values until its run
+ends.
+
+The managed broker accepts only a client with a certificate from the
+signer. Your own program connects in one of two ways:
+
+- **With a certificate.** A pod in the cluster mounts a certificate
+  from the signer, as mqtt-operator's guide
+  [Connect a client](https://liken.sh/mqtt/docs/guides/connect-a-client/)
+  shows.
+- **Through a `Bridge`.** A program such as Home Assistant that
+  connects to its own broker reads and sends the media topics through
+  a `Bridge` of mqtt-operator, which copies topics between that broker
+  and the `Broker` of the bus.
 
 The broker has no storage volume, so a broker restart loses the
 retained messages. When each program reconnects, it publishes the

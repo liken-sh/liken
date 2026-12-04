@@ -18,6 +18,9 @@ COPY go.mod go.sum ./
 # `go mod download` reads its go.mod. The CLI imports no package of that
 # module, so its source is not copied.
 COPY --from=kubernetes go.mod /kubernetes/
+# go.mod also replaces mqtt-operator with ../mqtt-operator, and the
+# CLI imports none of it, so only its go.mod is needed.
+COPY --from=mqtt go.mod /mqtt-operator/
 RUN go mod download
 # The CLI imports nothing from the operator's package, so only cli/ is
 # copied.

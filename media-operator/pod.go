@@ -98,7 +98,7 @@ func podName(play string) string {
 // resolved playlist in spec order.
 func buildPod(
 	play *Play, claim *ResourceClaim, resolved resolution,
-	image, sidecarImage, displayImage, busAddress, topicBase string,
+	image, sidecarImage, displayImage string, bus busClient, topicBase string,
 	remotes []boundRemote, prefs resolvedPreferences, passthrough []string, playerVerbose string,
 ) *Pod {
 	grace := int64(playbackGracePeriod)
@@ -161,7 +161,7 @@ func buildPod(
 	volumes = append(volumes, Volume{Name: ipcVolumeName, EmptyDir: &EmptyDirVolumeSource{}})
 
 	initContainers := []Container{
-		commandSidecar(play, claim, blocks, next, sidecarImage, busAddress, topicBase, remotes, prefs),
+		commandSidecar(play, claim, blocks, next, sidecarImage, bus.address, topicBase, remotes, prefs),
 	}
 	// An audio-only Player's pod has no compositor, so a display
 	// container there would fail to open its window and restart for the
@@ -171,7 +171,7 @@ func buildPod(
 			displaySidecar(play, claim, mounts, displayImage, prefs))
 	}
 
-	return &Pod{
+	pod := &Pod{
 		APIVersion: podAPIVersion,
 		Kind:       "Pod",
 		Metadata: ObjectMeta{
@@ -194,6 +194,9 @@ func buildPod(
 			Tolerations:    playerNodeTolerations(),
 		},
 	}
+	// Only the command sidecar connects to the bus.
+	bus.connect(&pod.Spec, &pod.Spec.InitContainers[0])
+	return pod
 }
 
 // houseSubtitleStyle is the style of every subtitle that mpv draws from

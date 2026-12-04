@@ -76,7 +76,7 @@ func TestBuildRemoteClaimToleratesTheDisconnectedTaintWithoutLimit(t *testing.T)
 func TestBuildRemotePodRunsTheReaderInTheRemoteMode(t *testing.T) {
 	remote := remoteWithController()
 	claim := buildRemoteClaim(remote)
-	pod := buildRemotePod(remote, claim, testSidecarImage, testBusAddress, testTopicBase)
+	pod := buildRemotePod(remote, claim, testSidecarImage, testBus, testTopicBase)
 
 	if pod.Metadata.Name != "sofa-remote" {
 		t.Errorf("name = %q, want sofa-remote", pod.Metadata.Name)
@@ -134,7 +134,7 @@ func TestBuildRemotePodRunsTheReaderInTheRemoteMode(t *testing.T) {
 func TestBuildRemotePodMountsNoServiceAccountToken(t *testing.T) {
 	remote := remoteWithController()
 	pod := buildRemotePod(remote, buildRemoteClaim(remote),
-		testSidecarImage, testBusAddress, testTopicBase)
+		testSidecarImage, testBus, testTopicBase)
 
 	mustMatch(t, pod.Spec.AutomountServiceAccountToken != nil, true)
 	mustMatch(t, *pod.Spec.AutomountServiceAccountToken, false)
@@ -144,7 +144,7 @@ func TestBuildRemotePodMountsNoServiceAccountToken(t *testing.T) {
 // NoSchedule effect, so a NoExecute taint still evicts it.
 func TestBuildRemotePodToleratesOnlyThePlayerNodeTaint(t *testing.T) {
 	remote := remoteWithController()
-	pod := buildRemotePod(remote, buildRemoteClaim(remote), testSidecarImage, testBusAddress, testTopicBase)
+	pod := buildRemotePod(remote, buildRemoteClaim(remote), testSidecarImage, testBus, testTopicBase)
 
 	want := []Toleration{{Key: "media.liken.sh/player", Operator: "Exists", Effect: "NoSchedule"}}
 	if !reflect.DeepEqual(pod.Spec.Tolerations, want) {
@@ -171,7 +171,7 @@ func TestTheDiscoveryModeReachesTheReaderAsOneVariable(t *testing.T) {
 			remote := remoteWithController()
 			remote.Spec.Discovery = each.discovery
 			pod := buildRemotePod(remote, buildRemoteClaim(remote),
-				testSidecarImage, testBusAddress, testTopicBase)
+				testSidecarImage, testBus, testTopicBase)
 
 			container := pod.Spec.Containers[0]
 			found := false
@@ -195,9 +195,9 @@ func TestEnablingDiscoveryChangesThePodHashAndNotTheClaimHash(t *testing.T) {
 	discovering.Spec.Discovery = true
 
 	ordinaryPod := buildRemotePod(ordinary, buildRemoteClaim(ordinary),
-		testSidecarImage, testBusAddress, testTopicBase)
+		testSidecarImage, testBus, testTopicBase)
 	discoveringPod := buildRemotePod(discovering, buildRemoteClaim(discovering),
-		testSidecarImage, testBusAddress, testTopicBase)
+		testSidecarImage, testBus, testTopicBase)
 
 	podHash, err := templateHash(ordinaryPod.Spec)
 	mustSucceed(t, err)

@@ -82,7 +82,7 @@ func TestAReaderPodWithoutTheComponentLabelIsLabeledInPlace(t *testing.T) {
 
 func TestTheReaderPodCarriesTheComponentLabel(t *testing.T) {
 	pod := buildRemotePod(houseRemote("gamepad"), buildRemoteClaim(houseRemote("gamepad")),
-		"registry.example/sidecar:test", "bus.media.svc:1883", defaultTopicBase)
+		"registry.example/sidecar:test", testBus, defaultTopicBase)
 
 	mustMatch(t, pod.Metadata.Labels[playbackLabelKey], remoteLabelValue)
 	mustMatch(t, strings.Contains(ownPodsSelector, remoteLabelValue), true)
@@ -158,7 +158,7 @@ func TestAnUnlabeledPodThePassWantsGoneIsDeleted(t *testing.T) {
 	media.idleDisplayClass = "display-draw"
 	player := playerWithDisplay()
 	claim := buildIdleClaim(player, media.idleDisplayClass)
-	pod := plainIdlePod(player, claim, testBusAddress, testTopicBase, "America/New_York")
+	pod := plainIdlePod(player, claim, testBus, testTopicBase, "America/New_York")
 	pod.Metadata.Labels = nil
 	seedPersistent(t, cluster, claim, pod)
 	player.Spec.Idle = &IdlePolicy{Controller: "library.liken.sh/media-browser"}

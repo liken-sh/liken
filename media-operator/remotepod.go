@@ -70,7 +70,7 @@ func buildRemoteClaim(remote *Remote) *ResourceClaim {
 // buildRemotePod builds the Remote's reader pod. restartPolicy is Always
 // because the pod runs until the Remote is deleted. Unlike the playback
 // pod, it has no IPC volume, because the reader uses no mpv socket.
-func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage, busAddress, topicBase string) *Pod {
+func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage string, bus busClient, topicBase string) *Pod {
 	container := Container{
 		Name:    remoteReaderContainer,
 		Image:   sidecarImage,
@@ -78,7 +78,7 @@ func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage, busAddre
 		Env: []EnvVar{
 			{Name: remoteNamespaceVariable, Value: remote.Metadata.Namespace},
 			{Name: remoteNameVariable, Value: remote.Metadata.Name},
-			{Name: busAddressVariable, Value: busAddress},
+			{Name: busAddressVariable, Value: bus.address},
 			{Name: topicBaseVariable, Value: topicBase},
 		},
 	}
@@ -91,7 +91,7 @@ func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage, busAddre
 	}
 	container.Resources.Claims = claimEntries(claim)
 
-	return &Pod{
+	pod := &Pod{
 		APIVersion: podAPIVersion,
 		Kind:       "Pod",
 		Metadata: ObjectMeta{
@@ -111,6 +111,8 @@ func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage, busAddre
 			Tolerations: playerNodeTolerations(),
 		},
 	}
+	bus.connect(&pod.Spec, &pod.Spec.Containers[0])
+	return pod
 }
 
 // reconcileRemote creates the claim and the pod of one Remote. When the
@@ -119,8 +121,14 @@ func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage, busAddre
 // pass creates the replacement. The pass replaces the reader pod at once,
 // even while something plays, because the pod has no state to recover
 // and loses only the controller's input until the new pod starts.
+//
+// While the namespace's gate is closed, the pass leaves the claim and the
+// pod as they are, so a reader pod that runs keeps running.
 func (o *operator) reconcileRemote(remote *Remote, known claimRead) error {
+	if !o.gateFor(remote.Metadata.Namespace).open {
+		return nil
+	}
 	claim := buildRemoteClaim(remote)
-	pod := o.resources.apply(buildRemotePod(remote, claim, o.sidecarImage, o.busAddress, o.topicBase))
+	pod := o.resources.apply(buildRemotePod(remote, claim, o.sidecarImage, o.busState.client(), o.topicBase))
 	return o.reconcilePersistent(newPersistentPair("remote "+remote.Metadata.Namespace+"/"+remote.Metadata.Name, remoteRef(remote), claim, pod), known)
 }
