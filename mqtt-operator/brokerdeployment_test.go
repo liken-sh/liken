@@ -105,6 +105,44 @@ func TestTheBrokersPodRunsMosquittoWithTheSignersCertificate(t *testing.T) {
 	})
 }
 
+// The readiness probe reads the pod's listening sockets from /proc and
+// opens no connection, because each connection that closes before a TLS
+// handshake makes Mosquitto log an error. It checks every listener of
+// the Broker, with each port in the hexadecimal of /proc/net/tcp.
+func TestTheBrokersReadinessProbeChecksEachListenerWithoutConnecting(t *testing.T) {
+	listening := func(port string) string {
+		return "grep -qsE '^ *[0-9]+: [0-9A-F]+:" + port + " [0-9A-F]+:0000 0A ' /proc/net/tcp /proc/net/tcp6"
+	}
+	cases := []struct {
+		name      string
+		plaintext *int32
+		want      string
+	}{
+		{"the TLS listener alone", nil, listening("22B3")},
+		{"the TLS and plaintext listeners", new(int32(1883)), listening("22B3") + " && " + listening("075B")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				b := managedBroker("bus")
+				b.Spec.PlaintextPort = c.plaintext
+				deployment, _, _ := storedBroker(t, w, b)
+				probe := deployment.Spec.Template.Spec.Containers[0].ReadinessProbe
+				if probe.TCPSocket != nil {
+					t.Errorf("the probe connects to port %s", probe.TCPSocket.Port.String())
+				}
+				if probe.Exec == nil {
+					t.Fatalf("the probe runs no command")
+				}
+				if got, want := fmt.Sprint(probe.Exec.Command), fmt.Sprint([]string{"/bin/sh", "-c", c.want}); got != want {
+					t.Errorf("the probe's command is %s, want %s", got, want)
+				}
+			})
+		})
+	}
+}
+
 func TestABrokersResourcesReplaceTheDefaults(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)

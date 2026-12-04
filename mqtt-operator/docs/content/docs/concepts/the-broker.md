@@ -79,7 +79,10 @@ The address of a managed `Broker` is
 as `mqtt://<name>.<namespace>.svc:<port>`.
 
 The `Available` condition is `True` when the broker's pod is
-available.
+available. The pod is ready when Mosquitto listens on each of its
+ports. Its readiness probe finds the listening sockets in
+`/proc/net/tcp` and `/proc/net/tcp6`, and opens no connection to the
+broker, so the probe adds no line to the broker's log.
 
 A `Bridge` copies topics from a managed `Broker` to a second `Broker`,
 in either direction. Mosquitto's own bridge runs in the managed

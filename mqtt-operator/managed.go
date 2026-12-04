@@ -314,7 +314,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							Env:     []corev1.EnvVar{{Name: "OPENSSL_CONF", Value: configDir + "/" + opensslConfigFile}},
 							Ports:   ports,
 							ReadinessProbe: &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
-								TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromString(tlsPortName)},
+								Exec: &corev1.ExecAction{Command: listeningProbe(ports)},
 							}},
 							Resources:       resources,
 							SecurityContext: restricted,
@@ -371,6 +371,25 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 			},
 		},
 	}
+}
+
+// listeningProbe is the command of the readiness probe of Mosquitto's
+// container. It succeeds when the pod's network namespace has a socket
+// in the LISTEN state on each of the ports, and it reads the sockets
+// from the kernel's tables in /proc. A TCP probe would connect to the
+// mutual TLS listener and close before a TLS handshake, and Mosquitto
+// logs an OpenSSL error and a protocol error for each such connection.
+// Mosquitto opens its listeners one after the other, so the command
+// checks each port. The tables write a port in four hexadecimal digits
+// and the LISTEN state as 0A, and a listening socket has no remote
+// port. grep -s ignores /proc/net/tcp6 on a node with IPv6 turned off.
+// The command runs in the Mosquitto image's BusyBox shell.
+func listeningProbe(ports []corev1.ContainerPort) []string {
+	checks := make([]string, 0, len(ports))
+	for _, port := range ports {
+		checks = append(checks, fmt.Sprintf("grep -qsE '^ *[0-9]+: [0-9A-F]+:%04X [0-9A-F]+:0000 0A ' /proc/net/tcp /proc/net/tcp6", port.ContainerPort))
+	}
+	return []string{"/bin/sh", "-c", strings.Join(checks, " && ")}
 }
 
 // hashOf is a short digest of a value's JSON, for an annotation that
