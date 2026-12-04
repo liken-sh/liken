@@ -49,9 +49,15 @@ func (o *operator) replace(play *Play, player *Player, running *Pod, claim *Reso
 // finishReplacement creates the new pod after the old pod is gone, and
 // creates the claim first when it is missing. It returns no pod while the
 // old claim is still being deleted, because a pod must not use a claim
-// that is being deleted.
+// that is being deleted. It returns no pod either while the namespace's
+// gate is closed (clientgate.go), because the new pod would have no
+// address to connect to. The replacement stays owed, and the first pass
+// with an open gate creates the pod.
 func (o *operator) finishReplacement(play *Play, player *Player, claim *ResourceClaim, resolved resolution, prefs resolvedPreferences, remotes []boundRemote, reason recreate) (*Pod, error) {
 	key := runKey(play.Metadata.Namespace, play.Metadata.Name)
+	if !o.gateFor(play.Metadata.Namespace).open {
+		return nil, nil
+	}
 	held, err := GetResourceClaim(o.client, claim.Metadata.Namespace, claim.Metadata.Name)
 	switch {
 	case errors.Is(err, apiclient.ErrNotFound):

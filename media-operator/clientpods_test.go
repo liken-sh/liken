@@ -658,3 +658,28 @@ func TestTheGateOfANamespaceIsDecidedOncePerPass(t *testing.T) {
 
 	mustMatch(t, len(clientCreates(cluster)), 2)
 }
+
+// A playback pod that fails while the gate is closed is deleted, and no
+// new pod is created until the Broker has an address again. The run
+// then resumes in a new pod that has the address.
+func TestAFailedPlaybackPodWaitsForTheGateBeforeItIsRecreated(t *testing.T) {
+	cluster := runningCluster(housePlayer())
+	delete(cluster.brokers, testBroker.String())
+	cluster.pods["movie-playback"].Status.Phase = podFailed
+	media := testOperator(t, cluster, make(chan struct{}, 1))
+
+	media.pass()
+
+	_, created := cluster.pods["movie-playback"]
+	mustMatch(t, created, false)
+	mustMatch(t, busReady(t, cluster.plays["movie"].Status.Conditions).Reason, reasonBrokerUnavailable)
+
+	cluster.brokers[testBroker.String()] = plaintextBroker()
+	media.pass()
+
+	pod, created := cluster.pods["movie-playback"]
+	if !created {
+		t.Fatalf("no playback pod was created after the Broker got its address, requests were %v", cluster.requests)
+	}
+	mustMatch(t, envValue(podContainer(t, pod, commandContainer), busAddressVariable), testBusAddress)
+}
