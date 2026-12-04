@@ -34,6 +34,9 @@ type fakeMQTT struct {
 	// connected receives each connection the broker accepted, so a
 	// test can close it.
 	connected chan net.Conn
+	// silent makes the broker read each PINGREQ and answer none, as a
+	// broker that hangs does.
+	silent bool
 }
 
 func (f *fakeMQTT) serve(conn net.Conn) {
@@ -69,7 +72,7 @@ func (f *fakeMQTT) serve(conn net.Conn) {
 			conn.Close()
 			return
 		}
-		if p.kind == packetPingreq {
+		if p.kind == packetPingreq && !f.silent {
 			_, _ = conn.Write([]byte{packetPingresp << 4, 0})
 		}
 	}
@@ -249,6 +252,7 @@ func TestAnExternalBrokerReportsWhyItCannotConnect(t *testing.T) {
 		reason string
 	}{
 		{"a port that refuses", func(*world, *broker) {}, reasonUnreachable},
+		{"an address with no host", func(_ *world, b *broker) { b.Spec.External.Address = "mqtt://:1883" }, reasonInvalidAddress},
 		{"a Secret that does not exist", func(_ *world, b *broker) {
 			b.Spec.External.CredentialsSecretName = "missing"
 		}, reasonCredentialsUnavailable},

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -78,12 +79,16 @@ func TestAPassWithNothingToChangeWritesNothing(t *testing.T) {
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
 		before := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore)
+		statusBefore := w.api.count("PUT", brokersStore)
 		// A change to another kind wakes a pass over every Broker.
 		w.api.put(configMapsStore, corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Namespace: "media",
 			Labels: map[string]string{managedByLabel: managedByValue}}})
 		w.waitForIdle()
 		if after := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore); after != before {
 			t.Errorf("the pass wrote the Deployment %d more times, want none", after-before)
+		}
+		if after := w.api.count("PUT", brokersStore); after != statusBefore {
+			t.Errorf("the pass wrote the Broker's status %d more times, want none", after-statusBefore)
 		}
 	})
 }
@@ -157,20 +162,46 @@ func TestABrokerThatBecomesExternalLosesItsObjects(t *testing.T) {
 	})
 }
 
-func TestABrokerRefusesAKeyExchangeGroupThatIsNotAName(t *testing.T) {
+// The CRD refuses these values too. The operator checks them again,
+// because each one is written into a configuration file, and a newline
+// in one would add a line of the Broker author's choosing.
+func TestABrokerRefusesATLSSettingItCannotWrite(t *testing.T) {
+	cases := []struct {
+		name string
+		tls  brokerTLS
+	}{
+		{"a group that is not a name", brokerTLS{KeyExchangeGroups: []string{"X25519\nlistener 9999"}}},
+		{"TLS 1.1", brokerTLS{MinimumVersion: "1.1"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				b := managedBroker("bus")
+				b.Spec.TLS = &c.tls
+				w.putBroker(b)
+				w.waitForIdle()
+
+				var deployment map[string]any
+				if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
+					t.Errorf("the operator wrote a Deployment for a Broker whose setting it refused")
+				}
+				if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Status != conditions.False || c.Reason != reasonSettingRefused {
+					t.Errorf("Available is %s %s, want False %s", c.Status, c.Reason, reasonSettingRefused)
+				}
+			})
+		})
+	}
+}
+
+func TestABrokerReportsAWriteThatTheAPIServerRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		b := managedBroker("bus")
-		b.Spec.TLS = &brokerTLS{KeyExchangeGroups: []string{"X25519\nlistener 9999"}}
-		w.putBroker(b)
+		w.api.refuse("POST", deploymentsStore, 422)
+		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
-
-		var deployment map[string]any
-		if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-			t.Errorf("the operator wrote a Deployment for a Broker whose setting it refused")
-		}
-		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonSettingRefused {
-			t.Errorf("Available is %s %s, want False %s", c.Status, c.Reason, reasonSettingRefused)
+		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Status != conditions.False || c.Reason != reasonWriteRefused {
+			t.Errorf("Available is %s %s %q, want False %s", c.Status, c.Reason, c.Message, reasonWriteRefused)
 		}
 	})
 }
@@ -197,17 +228,57 @@ func TestTheTLSListenerRequiresACertificateAndTheHybridGroups(t *testing.T) {
 		if got := config.Data[opensslConfigFile]; !strings.Contains(got, "Groups = X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024\nMinProtocol = TLSv1.3\n") {
 			t.Errorf("openssl.cnf is\n%s\nwant the hybrid groups and TLS 1.3", got)
 		}
+		// Without per_listener_settings, Mosquitto applies one
+		// allow_anonymous to every listener.
+		if got := config.Data[mosquittoConfigFile]; !containsLine(got, "per_listener_settings true") {
+			t.Errorf("mosquitto.conf is\n%s\nwant per_listener_settings true", got)
+		}
 	})
+}
+
+func TestTheTLSSettingsReachMosquittoAndOpenSSL(t *testing.T) {
+	cases := []struct {
+		name                         string
+		tls                          brokerTLS
+		tlsVersion, groups, protocol string
+	}{
+		{"TLS 1.2", brokerTLS{MinimumVersion: "1.2"},
+			"tls_version tlsv1.2", "Groups = X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024", "MinProtocol = TLSv1.2"},
+		{"a classical group", brokerTLS{KeyExchangeGroups: []string{"X25519MLKEM768", "X25519"}},
+			"tls_version tlsv1.3", "Groups = X25519MLKEM768:X25519", "MinProtocol = TLSv1.3"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				b := managedBroker("bus")
+				b.Spec.TLS = &c.tls
+				_, _, config := storedBroker(t, w, b)
+				if got := config.Data[mosquittoConfigFile]; !containsLine(got, c.tlsVersion) {
+					t.Errorf("mosquitto.conf is\n%s\nwant the line %s", got, c.tlsVersion)
+				}
+				if got := config.Data[opensslConfigFile]; !containsLine(got, c.groups) || !containsLine(got, c.protocol) {
+					t.Errorf("openssl.cnf is\n%s\nwant the lines %s and %s", got, c.groups, c.protocol)
+				}
+			})
+		})
+	}
 }
 
 func TestABrokerThatBecomesManagedLosesItsReachableCondition(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
+		connected := make(chan net.Conn, 1)
+		w.network.listen("broker.example:1883", (&fakeMQTT{connected: connected}).serve)
 		w.putBroker(externalBrokerAt("bus", "mqtt://broker.example:1883"))
 		w.waitForIdle()
+		conn := <-connected
 		conditionOf(t, w.broker(t, "media", "bus"), conditionReachable)
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
+		if _, err := conn.Read(make([]byte, 1)); err == nil {
+			t.Errorf("the connection to the external broker is still open after the Broker became managed")
+		}
 
 		b := w.broker(t, "media", "bus")
 		for _, c := range b.Status.Conditions {

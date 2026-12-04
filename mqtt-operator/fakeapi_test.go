@@ -76,6 +76,10 @@ type fakeAPI struct {
 	allowed func(user, namespace string) bool
 	// requests counts the requests by method and resource.
 	requests map[string]int
+	// refusals answers each request of a method and a resource, such as
+	// "POST apps/v1/deployments", with the HTTP status, as an API server
+	// that refuses a write or cannot reach its storage does.
+	refusals map[string]int
 }
 
 func startFakeAPI(t *testing.T) *fakeAPI {
@@ -85,6 +89,7 @@ func startFakeAPI(t *testing.T) *fakeAPI {
 		recorded: &eventstest.Events{},
 		allowed:  func(string, string) bool { return true },
 		requests: map[string]int{},
+		refusals: map[string]int{},
 	}
 	api.server = apiservertest.Start(t, api.recorded.Around(api))
 	// After a rejected list, the reflector sleeps through its backoff
@@ -131,10 +136,6 @@ func clone(object map[string]any) map[string]any {
 
 func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.URL.Path == accessReviewsPath {
-		a.review(w, r)
-		return
-	}
 	rt, ok := parseRoute(r.URL.Path)
 	if !ok {
 		http.NotFound(w, r)
@@ -142,7 +143,17 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	a.requests[r.Method+" "+rt.resource]++
+	refusal := a.refusals[r.Method+" "+rt.resource]
 	a.mu.Unlock()
+	if refusal != 0 {
+		w.WriteHeader(refusal)
+		_, _ = fmt.Fprintf(w, `{"kind":"Status","status":"Failure","code":%d}`, refusal)
+		return
+	}
+	if r.URL.Path == accessReviewsPath {
+		a.review(w, r)
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && rt.name == "" && r.URL.Query().Get("watch") == "true":
 		a.watch(w, r, rt)
@@ -441,6 +452,14 @@ func (a *fakeAPI) all(resource string) []map[string]any {
 		out = append(out, clone(object))
 	}
 	return out
+}
+
+// refuse answers each later request of the method for the resource
+// with the HTTP status.
+func (a *fakeAPI) refuse(method, resource string, status int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.refusals[method+" "+resource] = status
 }
 
 // count answers how many requests of a method the server received for a

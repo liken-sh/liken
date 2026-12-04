@@ -79,10 +79,11 @@ func (n *pipeNetwork) dialCount(address string) int {
 
 // world is one running operator and the fakes it talks to.
 type world struct {
-	api     *fakeAPI
-	network *pipeNetwork
-	cancel  context.CancelFunc
-	done    chan struct{}
+	api      *fakeAPI
+	network  *pipeNetwork
+	settings settings
+	cancel   context.CancelFunc
+	done     chan struct{}
 }
 
 func testSettings() settings {
@@ -94,12 +95,20 @@ func testSettings() settings {
 // startWorld runs the operator until the test ends. The caller must be
 // in a synctest bubble.
 func startWorld(t *testing.T) *world {
-	w := &world{api: startFakeAPI(t), network: &pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}}}
+	w := newWorld(t)
 	w.start(t)
 	return w
 }
 
-// start runs a new copy of the operator against the world's fakes.
+// newWorld builds the fakes and the settings, and starts no operator, so
+// a test can change the settings before it calls start.
+func newWorld(t *testing.T) *world {
+	return &world{api: startFakeAPI(t), network: &pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}},
+		settings: testSettings()}
+}
+
+// start runs a new copy of the operator against the world's fakes, with
+// the world's settings.
 func (w *world) start(t *testing.T) {
 	client := apiclient.New(apiservertest.Host, w.api.server.Client(), "").WithContext(t.Context())
 	watcher, err := dynamic.NewForConfig(w.api.server.Config())
@@ -107,8 +116,8 @@ func (w *world) start(t *testing.T) {
 		t.Fatalf("building the dynamic client: %v", err)
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Log: io.Discard})
-	a := newAuthority(client, recorder, testSettings(), operatorNamespace)
-	o := &operator{client: client, recorder: recorder, settings: testSettings(), log: io.Discard,
+	a := newAuthority(client, recorder, w.settings, operatorNamespace)
+	o := &operator{client: client, recorder: recorder, settings: w.settings, log: io.Discard,
 		connector: newConnector(client, w.network.dial, nil)}
 	ctx, cancel := context.WithCancel(t.Context())
 	w.cancel, w.done = cancel, make(chan struct{})

@@ -139,18 +139,29 @@ func TestTheSignerDeniesAServiceAccountThatMayNotUseIt(t *testing.T) {
 	})
 }
 
+// Each denial posts an Event on the pod that the request names, except
+// WrongNode, which another node's kubelet sent, and a pod that does not
+// exist.
 func TestTheSignerDeniesARequestThatDoesNotMatchThePod(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*corev1.Pod, *certificatesv1.PodCertificateRequest)
 		reason string
+		events int
 	}{
-		{"a pod that is gone", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.UID = "uid-a-later-pod" }, denyPodGone},
-		{"another node", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.NodeName = "node-2" }, denyWrongNode},
+		{"a later pod of the same name", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.UID = "uid-a-later-pod" }, denyPodGone, 1},
+		{"a pod that does not exist", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.PodName = "player-1" }, denyPodGone, 0},
+		{"a pod that is being deleted", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) {
+			p.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+		}, denyPodGone, 1},
+		{"another node", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.NodeName = "node-2" }, denyWrongNode, 0},
 		{"another ServiceAccount", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) {
 			r.Spec.ServiceAccountName = "bus"
-		}, denyWrongServiceAccount},
-		{"a pod with no certificate volume", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.Spec.Volumes = nil }, denyNoProjection},
+		}, denyWrongServiceAccount, 1},
+		{"a pod with no certificate volume", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.Spec.Volumes = nil }, denyNoProjection, 1},
+		{"a pod with the certificate of another signer", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) {
+			p.Spec.Volumes[0].Projected.Sources[0].PodCertificate.SignerName = "example.com/other"
+		}, denyNoProjection, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -163,9 +174,53 @@ func TestTheSignerDeniesARequestThatDoesNotMatchThePod(t *testing.T) {
 				if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeDenied || got.Reason != c.reason {
 					t.Errorf("the request has the condition %+v, want Denied %s", got, c.reason)
 				}
+				if got := w.api.recorded.About("Pod", "player-0"); len(got) != c.events {
+					t.Errorf("the pod's Events are %+v, want %d %s", got, c.events, reasonCertificateDenied)
+				}
 			})
 		})
 	}
+}
+
+// The API server runs a pod with no serviceAccountName as the
+// ServiceAccount default, and the kubelet's request names default.
+func TestAPodWithNoServiceAccountNameGetsTheCertificateOfDefault(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		pod := clientPod("media", "player-0", "")
+		request := requestFor(t, pod)
+		request.Spec.ServiceAccountName = "default"
+		cert := issuedCertificate(t, w, signedRequest(t, w, pod, request))
+		if cert.Subject.CommonName != "system:serviceaccount:media:default" {
+			t.Errorf("the certificate's common name is %q, want system:serviceaccount:media:default", cert.Subject.CommonName)
+		}
+	})
+}
+
+// A request that the signer cannot answer, because the API server
+// refuses each SubjectAccessReview, stays pending through 8 tries, and
+// then fails. The backoff from firstRetry doubles, so the eighth try is
+// about two minutes after the first.
+func TestTheSignerFailsARequestAfterEightTries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.refuse("POST", "authorization.k8s.io/v1/subjectaccessreviews", 500)
+		pod := clientPod("media", "player-0", "player")
+		request := signedRequest(t, w, pod, requestFor(t, pod))
+		if len(request.Status.Conditions) != 0 {
+			t.Fatalf("after the first try the request has the conditions %+v, want none", request.Status.Conditions)
+		}
+
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		w.api.stored(t, requestsStore, request.Namespace, request.Name, &request)
+		if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeFailed || got.Reason != failSigningFailed {
+			t.Errorf("the request has the condition %+v, want Failed %s", got, failSigningFailed)
+		}
+		if got := w.api.recorded.About("Pod", "player-0"); len(got) != 1 || got[0].Reason != reasonCertificateFailed {
+			t.Errorf("the pod's Events are %+v, want one %s", got, reasonCertificateFailed)
+		}
+	})
 }
 
 func TestTheSignerWaitsForAPodThatIsNotOnANode(t *testing.T) {

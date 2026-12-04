@@ -18,7 +18,8 @@ exclude:
     - ^main\.go$
 
 threshold:
-  # The uncovered code is mostly the retries of the signer and of the
-  # CA after the API server refuses a write, and the error paths of
-  # parsers that cannot fail on the values the operator gives them.
-  total: 84
+  # The uncovered code is mostly the CA's retries after the API server
+  # refuses a write, the signer's handling of a refused status write,
+  # and the error paths of parsers that cannot fail on the values the
+  # operator gives them.
+  total: 87

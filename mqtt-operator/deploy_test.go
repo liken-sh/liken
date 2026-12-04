@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/cel-go/cel"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"sigs.k8s.io/yaml"
@@ -78,10 +81,109 @@ func TestTheClientRoleGrantsUseOfTheSigner(t *testing.T) {
 	}
 }
 
-// The admission policy and the operator name the same signer.
-func TestTheAdmissionPolicyMatchesTheSigner(t *testing.T) {
-	policy := string(documents(t, "admission-policy.yaml")[0])
-	if !strings.Contains(policy, "object.spec.signerName == '"+signerName+"'") {
-		t.Errorf("the admission policy does not match the signer %s", signerName)
+// admissionPolicy decodes the policy and its binding.
+func admissionPolicy(t *testing.T) (admissionregistrationv1.ValidatingAdmissionPolicy, admissionregistrationv1.ValidatingAdmissionPolicyBinding) {
+	t.Helper()
+	var policy admissionregistrationv1.ValidatingAdmissionPolicy
+	var binding admissionregistrationv1.ValidatingAdmissionPolicyBinding
+	files := documents(t, "admission-policy.yaml")
+	if err := yaml.Unmarshal(files[0], &policy); err != nil {
+		t.Fatalf("decoding the policy: %v", err)
+	}
+	if err := yaml.Unmarshal(files[1], &binding); err != nil {
+		t.Fatalf("decoding the binding: %v", err)
+	}
+	return policy, binding
+}
+
+// evaluate runs one CEL expression of the policy against a request, with
+// the variables that the API server gives a ValidatingAdmissionPolicy.
+func evaluate(t *testing.T, expression string, object, request map[string]any) bool {
+	t.Helper()
+	env, err := cel.NewEnv(cel.Variable("object", cel.DynType), cel.Variable("request", cel.DynType))
+	if err != nil {
+		t.Fatalf("building the CEL environment: %v", err)
+	}
+	ast, issues := env.Compile(expression)
+	if issues.Err() != nil {
+		t.Fatalf("compiling %q: %v", expression, issues.Err())
+	}
+	program, err := env.Program(ast)
+	if err != nil {
+		t.Fatalf("planning %q: %v", expression, err)
+	}
+	out, _, err := program.Eval(map[string]any{"object": object, "request": request})
+	if err != nil {
+		t.Fatalf("evaluating %q: %v", expression, err)
+	}
+	return out.Value() == true
+}
+
+// admits reports whether the policy lets the user create a request for
+// the signer that names the node.
+func admits(t *testing.T, policy admissionregistrationv1.ValidatingAdmissionPolicy, user, signer, node string) bool {
+	t.Helper()
+	object := map[string]any{"spec": map[string]any{"signerName": signer, "nodeName": node}}
+	request := map[string]any{"userInfo": map[string]any{"username": user}}
+	for _, condition := range policy.Spec.MatchConditions {
+		if !evaluate(t, condition.Expression, object, request) {
+			return true
+		}
+	}
+	for _, rule := range policy.Spec.Validations {
+		if !evaluate(t, rule.Expression, object, request) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestTheAdmissionPolicyAllowsOnlyTheKubeletOfTheNamedNode(t *testing.T) {
+	policy, _ := admissionPolicy(t)
+	cases := []struct {
+		name, user, signer string
+		admitted           bool
+	}{
+		{"the kubelet of the node", "system:node:node-1", signerName, true},
+		{"the kubelet of another node", "system:node:node-2", signerName, false},
+		{"a ServiceAccount", "system:serviceaccount:media:player", signerName, false},
+		{"a person", "admin", signerName, false},
+		{"a person, for another signer", "admin", "example.com/server", true},
+		{"a person, for another signer of the group", "admin", "mqtt.liken.sh/server", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := admits(t, policy, c.user, c.signer, "node-1"); got != c.admitted {
+				t.Errorf("the policy admits a request from %s for %s on node-1: %v, want %v", c.user, c.signer, got, c.admitted)
+			}
+		})
+	}
+}
+
+// The policy refuses a request when the API server cannot evaluate it,
+// checks each new request, and its binding denies what it refuses.
+func TestTheAdmissionPolicyDeniesEveryNewRequestItCannotAllow(t *testing.T) {
+	policy, binding := admissionPolicy(t)
+	rules := policy.Spec.MatchConstraints.ResourceRules
+	if len(rules) != 1 {
+		t.Fatalf("the policy has the rules %+v, want one", rules)
+	}
+	cases := []struct {
+		name      string
+		got, want any
+	}{
+		{"failurePolicy", *policy.Spec.FailurePolicy, admissionregistrationv1.Fail},
+		{"the operations", rules[0].Operations, []admissionregistrationv1.OperationType{admissionregistrationv1.Create}},
+		{"the API groups", rules[0].APIGroups, []string{"certificates.k8s.io"}},
+		{"the resources", rules[0].Resources, []string{"podcertificaterequests"}},
+		{"the binding's policy", binding.Spec.PolicyName, policy.Name},
+		{"the binding's actions", binding.Spec.ValidationActions, []admissionregistrationv1.ValidationAction{admissionregistrationv1.Deny}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if !reflect.DeepEqual(c.got, c.want) {
+				t.Errorf("%s is %v, want %v", c.name, c.got, c.want)
+			}
+		})
 	}
 }
