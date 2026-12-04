@@ -131,6 +131,12 @@ type Options struct {
 	// fails, such as the list of a kind the cluster does not serve.
 	ListFailed func(error)
 
+	// KeepManagedFields, when it is true, keeps metadata.managedFields
+	// in the store. Set it for the objects that an operator writes with
+	// server-side apply, when the operator reads which managers own
+	// their fields.
+	KeepManagedFields bool
+
 	// Transform, when it is not nil, edits each object before the
 	// informer stores it, after metadata.managedFields is removed.
 	// Use it to drop fields that no pass reads, such as a Node's
@@ -272,7 +278,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		ListerWatcher: lister,
 		ObjectType:    &unstructured.Unstructured{},
 		Handler:       handler,
-		Transform:     trim(options.Transform),
+		Transform:     trim(options.Transform, options.KeepManagedFields),
 		Indexers:      options.Indexers,
 	})
 	go func() {
@@ -328,14 +334,16 @@ func (c *Collection) View() View {
 }
 
 // trim returns the transform that removes metadata.managedFields from
-// each object before the informer stores it, and then calls custom if
-// it is not nil. The field records which client set each field. No
-// operator reads it, and without the transform every object in the
-// store would keep it.
-func trim(custom func(*unstructured.Unstructured)) cache.TransformFunc {
+// each object before the informer stores it, unless keep is true, and
+// then calls custom if it is not nil. The field records which client
+// set each field. Most watches do not read it, and without the
+// transform every object in the store would keep it.
+func trim(custom func(*unstructured.Unstructured), keep bool) cache.TransformFunc {
 	return func(object any) (any, error) {
 		if item, ok := object.(*unstructured.Unstructured); ok {
-			item.SetManagedFields(nil)
+			if !keep {
+				item.SetManagedFields(nil)
+			}
 			if custom != nil {
 				custom(item)
 			}

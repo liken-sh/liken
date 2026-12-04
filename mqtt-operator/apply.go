@@ -8,6 +8,18 @@ package main
 // An object of the same name that the operator did not create stays as
 // it is: the create gets 409, a read shows that the object has no owner
 // reference to the Broker, and the Broker reports NameInUse.
+//
+// Every field of an object must belong to the operator's Apply entry
+// in managedFields. A server-side apply removes a field that the
+// applier no longer sends only when no other manager owns the field.
+// A create is an Update in managedFields, so the manager of the create
+// keeps each field that it set. When a version of the operator stops
+// sending a field, such as a probe's tcpSocket that exec replaces, the
+// field then stays, and the API server can refuse the merged object.
+// So moveToApply moves the fields of the Update entries to the Apply
+// entry, after each create and before each apply. It uses csaupgrade,
+// which kubectl apply --server-side also uses to take over the fields
+// of a client-side apply.
 
 import (
 	"encoding/json"
@@ -17,6 +29,8 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/util/csaupgrade"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/informer"
@@ -24,6 +38,33 @@ import (
 
 // fieldManager names the operator in each object's managedFields.
 const fieldManager = "mqtt-operator"
+
+// updateManagers are the managers whose Update entries own fields that
+// the operator applies: its own create, and the create of an operator
+// that named no field manager, which the API server records under the
+// client's User-Agent.
+var updateManagers = sets.New(fieldManager, "Go-http-client")
+
+// moveToApply moves the fields of the Update entries of updateManagers
+// into the operator's Apply entry, and reports whether the object's
+// fields are the Apply entry's now. It sends no request when the object
+// has no such entry. The patch also replaces the resourceVersion, so
+// the API server refuses it with 409 when meta is not the stored
+// version, such as when the store has not yet received the object's
+// last write. moveToApply then reports false with no error, because
+// the watch delivers the newer version and wakes the next pass, which
+// moves the fields from that version.
+func moveToApply(client *apiclient.Client, path string, meta metav1.ObjectMeta) (bool, error) {
+	patch, err := csaupgrade.UpgradeManagedFieldsPatch(&metav1.PartialObjectMetadata{ObjectMeta: meta}, updateManagers, fieldManager)
+	if err != nil || patch == nil {
+		return err == nil, err
+	}
+	err = client.Request(http.MethodPatch, path+"?fieldManager="+fieldManager, "application/json-patch+json", patch, nil)
+	if errors.Is(err, apiclient.ErrConflict) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // ownedKind is one kind of object that the operator creates for a
 // managed Broker.
@@ -120,9 +161,6 @@ func (e *applyError) Unwrap() error { return e.err }
 // object to write, with no applied annotation yet.
 func ensure(client *apiclient.Client, kind ownedKind, stored *ownedObject, b *broker, object any, meta *metav1.ObjectMeta) error {
 	digest := hashOf(object)
-	if stored != nil && stored.Annotations[appliedAnnotation] == digest && stored.ownedBy(b) {
-		return nil
-	}
 	if meta.Annotations == nil {
 		meta.Annotations = map[string]string{}
 	}
@@ -133,25 +171,38 @@ func ensure(client *apiclient.Client, kind ownedKind, stored *ownedObject, b *br
 	}
 	collection := kind.collectionPath(b.Namespace)
 	name := meta.Name
+	path := collection + "/" + name
 	if stored == nil {
-		err = client.RequestJSON(http.MethodPost, collection, body, nil)
+		// The create, unlike an apply, fails on an object that exists,
+		// so the operator never changes an object of the same name that
+		// another writer created between a read and the write.
+		var created ownedObject
+		err = client.RequestJSON(http.MethodPost, collection+"?fieldManager="+fieldManager, body, &created)
+		if err == nil {
+			_, err = moveToApply(client, path, created.ObjectMeta)
+			return wrapApply(kind, name, err)
+		}
 		if !errors.Is(err, apiclient.ErrConflict) {
 			return wrapApply(kind, name, err)
 		}
 		// The store can lag behind the operator's own create, so a 409
 		// is the operator's object as often as another's. A read tells
 		// them apart.
-		current, err := apiclient.Get[ownedObject](client, collection+"/"+name)
+		stored, err = apiclient.Get[ownedObject](client, path)
 		if err != nil {
 			return wrapApply(kind, name, err)
 		}
-		if !current.ownedBy(b) {
-			return wrapApply(kind, name, errNameInUse)
-		}
-	} else if !stored.ownedBy(b) {
+	}
+	if !stored.ownedBy(b) {
 		return wrapApply(kind, name, errNameInUse)
 	}
-	path := collection + "/" + name + "?fieldManager=" + fieldManager + "&force=true"
+	if moved, err := moveToApply(client, path, stored.ObjectMeta); !moved || err != nil {
+		return wrapApply(kind, name, err)
+	}
+	if stored.Annotations[appliedAnnotation] == digest {
+		return nil
+	}
+	path += "?fieldManager=" + fieldManager + "&force=true"
 	return wrapApply(kind, name, client.Request(http.MethodPatch, path, "application/apply-patch+yaml", body, nil))
 }
 

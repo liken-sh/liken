@@ -3,11 +3,12 @@ package main
 // A fake API server that stores objects of any kind and serves the
 // requests the operator sends: lists and watches with a label or a field
 // selector, reads, creates, replacements, status writes, server-side
-// applies, deletes, and SubjectAccessReviews. It serves over the
-// in-memory connections of apiservertest, so each test runs in a
-// synctest bubble on the fake clock. It is not a model of the API
+// applies, JSON patches, deletes, and SubjectAccessReviews. It serves
+// over the in-memory connections of apiservertest, so each test runs in
+// a synctest bubble on the fake clock. It is not a model of the API
 // server: it checks no schema, and a test acts as the kubelet and the
-// controllers.
+// controllers. It does track which manager owns each field of a
+// built-in kind, as fakefields_test.go describes.
 
 import (
 	"encoding/json"
@@ -171,6 +172,8 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.create(w, r, rt)
 	case r.Method == http.MethodPut:
 		a.replace(w, r, rt)
+	case r.Method == http.MethodPatch && r.Header.Get("Content-Type") == "application/json-patch+json":
+		a.jsonPatch(w, r, rt)
 	case r.Method == http.MethodPatch:
 		a.apply(w, r, rt)
 	case r.Method == http.MethodDelete:
@@ -319,6 +322,15 @@ func (a *fakeAPI) create(w http.ResponseWriter, r *http.Request, rt route) {
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
+	created, err := track(nil, created, managerOf(r), false, false)
+	if err == nil {
+		err = validate(created)
+	}
+	if err != nil {
+		refuseWrite(w, err)
+		return
+	}
+	metadata = created["metadata"].(map[string]any)
 	if rt.namespace != "" {
 		metadata["namespace"] = rt.namespace
 	}
@@ -359,20 +371,38 @@ func (a *fakeAPI) replace(w http.ResponseWriter, r *http.Request, rt route) {
 			next["status"] = status
 		}
 	}
+	next, err := track(current, next, managerOf(r), false, false)
+	if err != nil {
+		refuseWrite(w, err)
+		return
+	}
 	_ = json.NewEncoder(w).Encode(a.store(rt.resource, key, next, "MODIFIED"))
 }
 
-// apply serves a server-side apply: it replaces the object's metadata
-// and spec with the body's, and keeps its status and uid.
+// apply serves a server-side apply. For a built-in kind it merges the
+// body into the object as the field manager does. For a custom resource
+// it replaces the object's metadata and spec with the body's. In both
+// cases it keeps the object's status and uid.
 func (a *fakeAPI) apply(w http.ResponseWriter, r *http.Request, rt route) {
 	var applied map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&applied)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	key := objectKey(rt.namespace, rt.name)
-	next := clone(applied)
+	current, exists := a.objects[rt.resource][key]
+	if !exists {
+		current = nil
+	}
+	next, err := track(current, clone(applied), managerOf(r), true, r.URL.Query().Get("force") == "true")
+	if err == nil {
+		err = validate(next)
+	}
+	if err != nil {
+		refuseWrite(w, err)
+		return
+	}
 	metadata := next["metadata"].(map[string]any)
-	if current, exists := a.objects[rt.resource][key]; exists {
+	if exists {
 		metadata["uid"] = current["metadata"].(map[string]any)["uid"]
 		if status, found := current["status"]; found {
 			next["status"] = status

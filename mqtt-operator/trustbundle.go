@@ -179,7 +179,8 @@ func (o *operator) publishExternalCAs(brokers map[string]*broker) (map[string]tr
 // applies it when its applied annotation differs from the digest of
 // what the operator would write now. A bundle of the same name that the
 // operator did not create is left as it is, and the error is
-// errNameInUse.
+// errNameInUse. The bundle's fields belong to the operator's Apply entry,
+// for the reason in apply.go.
 func (o *operator) writeBundle(b *broker, name, ca string, stored *ownedObject) error {
 	bundle := certificatesv1.ClusterTrustBundle{
 		TypeMeta: metav1.TypeMeta{APIVersion: "certificates.k8s.io/v1", Kind: "ClusterTrustBundle"},
@@ -189,8 +190,14 @@ func (o *operator) writeBundle(b *broker, name, ca string, stored *ownedObject) 
 		Spec: certificatesv1.ClusterTrustBundleSpec{TrustBundle: ca},
 	}
 	digest := hashOf(bundle)
-	if stored != nil && stored.Annotations[appliedAnnotation] == digest {
-		return nil
+	path := bundlesPath + "/" + url.PathEscape(name)
+	if stored != nil {
+		if moved, err := moveToApply(o.client, path, stored.ObjectMeta); !moved || err != nil {
+			return err
+		}
+		if stored.Annotations[appliedAnnotation] == digest {
+			return nil
+		}
 	}
 	bundle.Annotations = map[string]string{appliedAnnotation: digest}
 	body, err := json.Marshal(bundle)
@@ -198,7 +205,12 @@ func (o *operator) writeBundle(b *broker, name, ca string, stored *ownedObject) 
 		return err
 	}
 	if stored == nil {
-		err := o.client.RequestJSON(http.MethodPost, bundlesPath, body, nil)
+		var created ownedObject
+		err := o.client.RequestJSON(http.MethodPost, bundlesPath+"?fieldManager="+fieldManager, body, &created)
+		if err == nil {
+			_, err = moveToApply(o.client, path, created.ObjectMeta)
+			return err
+		}
 		if !errors.Is(err, apiclient.ErrConflict) {
 			return err
 		}
@@ -207,7 +219,7 @@ func (o *operator) writeBundle(b *broker, name, ca string, stored *ownedObject) 
 		// operator created and the watch has not delivered yet. The
 		// label of the stored bundle tells them apart.
 		var existing ownedObject
-		if err := o.client.RequestJSON(http.MethodGet, bundlesPath+"/"+url.PathEscape(name), nil, &existing); err != nil {
+		if err := o.client.RequestJSON(http.MethodGet, path, nil, &existing); err != nil {
 			return err
 		}
 		if existing.Labels[managedByLabel] != managedByValue || existing.Labels[brokerLabel] != b.Name {
@@ -217,6 +229,5 @@ func (o *operator) writeBundle(b *broker, name, ca string, stored *ownedObject) 
 		// operator's own bundle.
 		return nil
 	}
-	path := bundlesPath + "/" + url.PathEscape(name) + "?fieldManager=" + fieldManager + "&force=true"
-	return o.client.Request(http.MethodPatch, path, "application/apply-patch+yaml", body, nil)
+	return o.client.Request(http.MethodPatch, path+"?fieldManager="+fieldManager+"&force=true", "application/apply-patch+yaml", body, nil)
 }

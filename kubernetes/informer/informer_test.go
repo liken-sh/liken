@@ -279,6 +279,21 @@ func TestTheStoreKeepsWhatTheTransformLeaves(t *testing.T) {
 	})
 }
 
+func TestTheStoreKeepsManagedFieldsWhenAsked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newThing("a", "7", 1)
+		a.Metadata.ManagedFields = []any{map[string]any{"manager": "kubectl"}}
+		server := newWatchServer(thingsPath, [][]thing{{a}})
+		c := Start(t.Context(), testWatcher(t, server), Source{Resource: thingResource}, Options{KeepManagedFields: true})
+		synctest.Wait()
+
+		cached, ok := Cached[thing](c.View(), "a")
+		if !ok || len(cached.Metadata.ManagedFields) != 1 {
+			t.Errorf("the store contains %+v, want a with its managedFields", cached)
+		}
+	})
+}
+
 func TestAFailedListCallsListFailed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		failures := make(chan error, 16)

@@ -65,10 +65,18 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	o.bridges = informer.Held{View: bridgesView, Versions: memo.New()}
 	collections := []*informer.Collection{brokers, bridges}
 
+	// The stores of the objects that the operator applies keep
+	// managedFields, so ensure finds an object whose fields an Update
+	// entry still owns without a read.
+	appliedOptions := func(handler cache.ResourceEventHandler, synced func()) informer.Options {
+		applied := options(handler, synced)
+		applied.KeepManagedFields = true
+		return applied
+	}
 	o.owned = map[string]informer.View{}
 	for _, kind := range ownedKinds {
 		owned := informer.Start(ctx, watcher, informer.Source{Resource: kind.resource, LabelSelector: kind.labelSelector()},
-			options(anyChange(passWake), passWake))
+			appliedOptions(anyChange(passWake), passWake))
 		o.owned[kind.resource.Resource] = owned.View()
 		collections = append(collections, owned)
 	}
@@ -76,7 +84,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		options(anyChange(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
 	o.bundles = bundles.View()
 	caBundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, LabelSelector: managedByLabel + "=" + managedByValue},
-		options(anyChange(passWake), passWake))
+		appliedOptions(anyChange(passWake), passWake))
 	o.caBundles = caBundles.View()
 	collections = append(collections, caBundles)
 	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
