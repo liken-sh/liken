@@ -74,7 +74,11 @@ certificate with that pod's identity.
 
 One CA signs the certificates of every client and every broker in the
 cluster. So a client with a certificate can connect to each managed
-broker that it can reach on the network, in any namespace.
+broker that it can reach on the network, in any namespace. A managed
+broker has no access rules for topics, so each client that connects
+can read and send every topic on that broker. To keep a broker's
+clients apart from another namespace's pods, limit who can reach its
+`Service` with a `NetworkPolicy`.
 
 ## The CA
 

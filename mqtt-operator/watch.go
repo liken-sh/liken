@@ -78,8 +78,20 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	a.bundles = func() []certificatesv1.ClusterTrustBundle {
 		return informer.CachedList[certificatesv1.ClusterTrustBundle](bundles.View())
 	}
+	// A pod gets a broker's server names only when the Broker is managed
+	// and its ServiceAccount is the one that the operator created for it.
+	// A ServiceAccount of the same name that a person created means that
+	// the Broker is NameInUse, and its pods are not the broker's.
 	a.brokers = func(namespace, name string) (*broker, bool) {
-		return informer.Cached[broker](o.brokers.View, namespace+"/"+name)
+		b, found := informer.Cached[broker](o.brokers.View, namespace+"/"+name)
+		if !found {
+			return nil, false
+		}
+		account := o.stored(serviceAccounts, namespace, name)
+		if account == nil || !account.ownedBy(b) {
+			return nil, false
+		}
+		return b, true
 	}
 	a.ready = func() bool { return brokers.Synced() && bundles.Synced() && requests.Synced() && secret.Synced() }
 	authorityDone := make(chan struct{})

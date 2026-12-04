@@ -252,10 +252,17 @@ func TestAnExternalBrokerReportsWhyItCannotConnect(t *testing.T) {
 		{"a Secret that does not exist", func(_ *world, b *broker) {
 			b.Spec.External.CredentialsSecretName = "missing"
 		}, reasonCredentialsUnavailable},
+		{"a Secret that is not labeled for the Broker", func(w *world, b *broker) {
+			w.network.listen("broker.example:1883", (&fakeMQTT{username: "house", password: "right"}).serve)
+			w.api.put(secretsStore, corev1.Secret{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"},
+				ObjectMeta: metav1.ObjectMeta{Name: "database", Namespace: "media", Labels: map[string]string{brokerLabel: "another"}},
+				Data:       map[string][]byte{usernameKey: []byte("house"), passwordKey: []byte("right")}})
+			b.Spec.External.CredentialsSecretName = "database"
+		}, reasonCredentialsUnavailable},
 		{"wrong credentials", func(w *world, b *broker) {
 			w.network.listen("broker.example:1883", (&fakeMQTT{username: "house", password: "right"}).serve)
 			w.api.put(secretsStore, corev1.Secret{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"},
-				ObjectMeta: metav1.ObjectMeta{Name: "login", Namespace: "media"},
+				ObjectMeta: metav1.ObjectMeta{Name: "login", Namespace: "media", Labels: map[string]string{brokerLabel: "house"}},
 				Data:       map[string][]byte{usernameKey: []byte("house"), passwordKey: []byte("wrong")}})
 			b.Spec.External.CredentialsSecretName = "login"
 		}, reasonConnectionRefused},
@@ -288,7 +295,7 @@ func TestTheRightCredentialsConnect(t *testing.T) {
 		w := startWorld(t)
 		w.network.listen("broker.example:1883", (&fakeMQTT{username: "house", password: "right"}).serve)
 		w.api.put(secretsStore, corev1.Secret{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"},
-			ObjectMeta: metav1.ObjectMeta{Name: "login", Namespace: "media"},
+			ObjectMeta: metav1.ObjectMeta{Name: "login", Namespace: "media", Labels: map[string]string{brokerLabel: "house"}},
 			Data:       map[string][]byte{usernameKey: []byte("house"), passwordKey: []byte("right")}})
 		b := externalBrokerAt("house", "mqtt://broker.example:1883")
 		b.Spec.External.CredentialsSecretName = "login"

@@ -155,7 +155,11 @@ func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error)
 			available.Message = fmt.Sprintf("The %s %s is in the namespace, and mqtt-operator did not create it; rename the Broker, or delete the %s",
 				write.kind.kind, b.Name, write.kind.kind)
 			conditions.Set(&next.Conditions, available)
-			return next, nil
+			// The watches select only the operator's own objects, so the
+			// deletion of the other object posts no event. The error makes
+			// the loop try the pass again after retryDelay, which is the
+			// wait before a retry of the refused create.
+			return next, err
 		case errors.As(err, &refused):
 			available.Status, available.Reason = conditions.False, reasonWriteRefused
 			available.Message = "The API server refused the write: " + err.Error()

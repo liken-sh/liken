@@ -21,4 +21,4 @@ threshold:
   # The uncovered code is mostly the retries of the signer and of the
   # CA after the API server refuses a write, and the error paths of
   # parsers that cannot fail on the values the operator gives them.
-  total: 83
+  total: 84

@@ -159,6 +159,9 @@ changes it with server-side apply only when the digest in the
 annotation `mqtt.liken.sh/applied` differs, so a pass with nothing to
 change writes nothing. An object of the same name that the operator
 did not create is left alone, and the `Broker` reports `NameInUse`.
+The watches select only the operator's own objects, so the deletion
+of that object posts no event, and the pass tries the create again
+after 30 seconds while the name is in use.
 The operator has `bind` on `mqtt-client` alone, so it can bind a
 broker's `ServiceAccount` to that role and to no other.
 
@@ -200,8 +203,10 @@ The certificate's common name is
 SAN is `spiffe://mqtt.liken.sh/ns/<namespace>/sa/<name>`. A pod gets
 the DNS names of a broker's `Service` and the server usage only when
 its label `mqtt.liken.sh/broker`, its `ServiceAccount`, and a managed
-`Broker` in its namespace all have the same name. A pod can set any
-label, but only the operator binds a broker's `ServiceAccount`. The
+`Broker` in its namespace all have the same name, and the operator
+created that `ServiceAccount` for the `Broker`. A pod can set any
+label, and a person can create a `ServiceAccount` of the same name,
+which makes the `Broker` `NameInUse`. The
 `ValidatingAdmissionPolicy` of the base allows a request for the
 signer only from `system:node:<spec.nodeName>`.
 
@@ -247,7 +252,12 @@ connection. So the condition changes when the connection drops, and
 the operator does not connect again on a timer to check. After a
 failure it waits from 1 second to 5 minutes before it connects again.
 It reads the credentials `Secret` and the CA's `ConfigMap` each time
-it connects. Its TLS is Go's, with TLS 1.2 as the minimum and Go's
+it connects. The operator can read every `Secret`, and a person who
+may create a `Broker` may not, so it uses a credentials `Secret` only
+when the `Secret`'s label `mqtt.liken.sh/broker` names the `Broker`.
+Without that label, a `Broker` could send the username and password
+of any basic-auth `Secret` in its namespace to an address that its
+author chose. Its TLS is Go's, with TLS 1.2 as the minimum and Go's
 default groups, which offer `X25519MLKEM768` first.
 
 ### Tests
@@ -263,9 +273,12 @@ label, the CA's mint, publication, rotation, and recovery from a
 deleted `Secret`, each `Reachable` reason with real TLS on the pipe,
 a dropped connection, no reconnection while the connection is open,
 the election, and the reloader against a real inotify watch. The
-coverage on 2026-12-04 was 83.6%. A test fails when the
+coverage on 2026-12-04 was 84.1%. A test fails when the
 `SubjectAccessReview` is removed from the signer, when the
 `ServiceAccount` check is removed from the DNS names, and when the
 listener stops requiring a certificate.
 
+A managed broker has no access rules for topics, so every client with
+a certificate that can reach its `Service` can read and send every
+topic. The identity in each certificate lets a later plan add them.
 The operator has no metrics yet.

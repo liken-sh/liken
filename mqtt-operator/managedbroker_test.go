@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -216,6 +217,24 @@ func TestABrokerThatBecomesManagedLosesItsReachableCondition(t *testing.T) {
 		}
 		if b.Status.TLS != nil {
 			t.Errorf("the managed Broker still reports the TLS %+v of the external broker", b.Status.TLS)
+		}
+	})
+}
+
+func TestABrokerTakesItsNameOnceTheOtherObjectIsDeleted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(servicesStore, corev1.Service{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Service"}, ObjectMeta: metav1.ObjectMeta{Name: "bus", Namespace: "media"},
+			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 1883}}}})
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		w.api.remove(servicesStore, "media", "bus")
+		time.Sleep(retryDelay)
+		w.waitForIdle()
+
+		var service corev1.Service
+		if !w.api.stored(t, servicesStore, "media", "bus", &service) || len(service.OwnerReferences) != 1 {
+			t.Errorf("after the other Service was deleted, the operator wrote no Service bus of its own")
 		}
 	})
 }

@@ -354,6 +354,14 @@ type credentials struct {
 // credentials reads the Broker's Secret. No watch has the Secret, so the
 // operator reads it from the API server each time it connects, and a
 // changed Secret takes effect at the next connection.
+//
+// The operator may read every Secret, and a principal that may create a
+// Broker may not. So the operator uses a Secret only when its label
+// mqtt.liken.sh/broker names the Broker. Without that check, a Broker
+// could name any Secret in its namespace, such as a basic-auth Secret,
+// and an address that the principal controls would receive its username
+// and password. Only a principal that may write the Secret can set the
+// label.
 func (c *connector) credentials(b *broker) (credentials, error) {
 	name := b.Spec.External.CredentialsSecretName
 	if name == "" {
@@ -365,6 +373,10 @@ func (c *connector) credentials(b *broker) (credentials, error) {
 	}
 	if err != nil {
 		return credentials{}, err
+	}
+	if secret.Labels[brokerLabel] != b.Name {
+		return credentials{}, fmt.Errorf("its label %s is %q, and the operator uses a Secret only when the label names the Broker, %s",
+			brokerLabel, secret.Labels[brokerLabel], b.Name)
 	}
 	out := credentials{username: string(secret.Data[usernameKey]), password: string(secret.Data[passwordKey])}
 	certPEM, keyPEM := secret.Data[clientCertificateKey], secret.Data[clientKeyKey]

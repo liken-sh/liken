@@ -122,8 +122,13 @@ spec:
   `mqtt` and 8883 for `mqtts`.
 * **`credentialsSecretName`** names a `Secret` in the `Broker`'s
   namespace. Each key is optional: `username` and `password`, and
-  `tls.crt` and `tls.key` for a client certificate. Leave the field
-  out for a broker that accepts a client with no credentials.
+  `tls.crt` and `tls.key` for a client certificate. The `Secret` must
+  have the label `mqtt.liken.sh/broker` with the `Broker`'s name as
+  its value, or the operator does not use it and reports
+  `CredentialsUnavailable`. The operator can read every `Secret`, so
+  the label shows that a person who may write the `Secret` chose to
+  send it to this broker. Leave the field out for a broker that
+  accepts a client with no credentials.
 * **`certificateAuthority`** names a `ConfigMap` in the `Broker`'s
   namespace with the CA that signed the broker's certificate, in PEM.
   The key is `ca.crt` unless `key` names another. With no
@@ -134,6 +139,7 @@ Create the `Secret` and the `ConfigMap` in the same namespace:
 
     kubectl -n home create secret generic house-mqtt \
       --from-literal=username=liken --from-literal=password=<password>
+    kubectl -n home label secret house-mqtt mqtt.liken.sh/broker=house
     kubectl -n home create configmap house-mqtt-ca --from-file=ca.crt=./ca.crt
 
 The operator connects to the broker as an MQTT 3.1.1 client and keeps

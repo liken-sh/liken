@@ -237,3 +237,20 @@ func TestTheOperatorMintsOneCAAndPublishesIt(t *testing.T) {
 		}
 	})
 }
+
+func TestAPodOfAServiceAccountThatTheOperatorDidNotCreateGetsNoServerNames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(serviceAccountsStore, corev1.ServiceAccount{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ServiceAccount"},
+			ObjectMeta: metav1.ObjectMeta{Name: "bus", Namespace: "media"}})
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		pod := clientPod("media", "bus-0", "bus")
+		pod.Labels = map[string]string{brokerLabel: "bus"}
+		cert := issuedCertificate(t, w, signedRequest(t, w, pod, requestFor(t, pod)))
+
+		if len(cert.DNSNames) != 0 {
+			t.Errorf("a pod of a ServiceAccount bus that the operator did not create has the DNS names %v, want none", cert.DNSNames)
+		}
+	})
+}

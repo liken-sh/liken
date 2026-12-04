@@ -110,7 +110,8 @@ doubles up to 5 minutes.
   `mqtt://host:port` or `mqtts://host:port`.
 * **`CredentialsUnavailable`**: the `Secret` in
   `credentialsSecretName` does not exist in the `Broker`'s namespace,
-  or its `tls.crt` and `tls.key` are not a certificate and its key.
+  its label `mqtt.liken.sh/broker` does not name the `Broker`, or its
+  `tls.crt` and `tls.key` are not a certificate and its key.
 * **`CertificateAuthorityUnavailable`**: the `ConfigMap` in
   `certificateAuthority` does not exist in the `Broker`'s namespace, or
   its key contains no PEM certificate.

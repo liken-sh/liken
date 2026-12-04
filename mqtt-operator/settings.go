@@ -104,5 +104,14 @@ func readSettings(lookup func(string) string) (settings, error) {
 		return s, fmt.Errorf("%s is %s; it must be at least 3 times %s (%s)",
 			caLifetimeVariable, s.caLifetime, leafLifetimeVariable, s.leafLifetime)
 	}
+	// The old CA signs until the propagation ends, and a certificate
+	// ends no later than its CA. The old CA has a third of its lifetime
+	// left when the rotation starts, and the API server refuses a
+	// certificate shorter than an hour, so the propagation has to leave
+	// the old CA at least that hour.
+	if s.caLifetime/3-s.bundlePropagation < minimumLeafLifetime {
+		return s, fmt.Errorf("%s is %s; it must end at least 1h before the old CA does, a third of %s (%s)",
+			bundlePropagationVariable, s.bundlePropagation, caLifetimeVariable, s.caLifetime)
+	}
 	return s, nil
 }

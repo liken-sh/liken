@@ -17,6 +17,7 @@ func TestTheOperatorRefusesASettingItCannotUse(t *testing.T) {
 		{"a lifetime that is not a duration", map[string]string{leafLifetimeVariable: "a week"}, leafLifetimeVariable},
 		{"a certificate shorter than an hour", map[string]string{leafLifetimeVariable: "30m"}, leafLifetimeVariable},
 		{"a CA that does not outlive three certificates", map[string]string{caLifetimeVariable: "200h"}, caLifetimeVariable},
+		{"a propagation that leaves the old CA no hour", map[string]string{bundlePropagationVariable: "720h"}, bundlePropagationVariable},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

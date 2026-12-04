@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,8 +168,17 @@ func (a *fakeAPI) review(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&review)
 	spec := review["spec"].(map[string]any)
 	attributes := spec["resourceAttributes"].(map[string]any)
+	user := spec["user"].(string)
+	namespace, _ := attributes["namespace"].(string)
+	groups, _ := spec["groups"].([]any)
+	// A ServiceAccount's RoleBinding to mqtt-client matches only a
+	// review that names the ServiceAccount with its groups, and the rule
+	// of the ClusterRole: use on signers in certificates.k8s.io.
 	allowed := attributes["verb"] == signerRuleUseVerb && attributes["name"] == signerName &&
-		a.allowed(spec["user"].(string), attributes["namespace"].(string))
+		attributes["group"] == signerRuleGroup && attributes["resource"] == signerRuleResource &&
+		slices.Contains(groups, any("system:serviceaccounts:"+namespace)) &&
+		strings.HasPrefix(user, "system:serviceaccount:"+namespace+":") &&
+		a.allowed(user, namespace)
 	review["status"] = map[string]any{"allowed": allowed}
 	_ = json.NewEncoder(w).Encode(review)
 }

@@ -154,7 +154,17 @@ The operator itself can `get` each `Secret` and `ConfigMap` in the
 cluster, because it reads the credentials and the CA of an external
 `Broker` by the names that the `Broker` gives, and RBAC cannot limit a
 `get` to those names. It cannot `list` or `watch` `Secret`s outside
-its own namespace.
+its own namespace. It uses a credentials `Secret` only when the
+`Secret`'s label `mqtt.liken.sh/broker` names the `Broker`, so a
+person who may create a `Broker` but not read a `Secret` cannot send
+that `Secret` to an address of their choice.
+
+RBAC cannot select objects by label, so the operator's rules on the
+objects of a managed broker cover every object of each kind in the
+cluster. The operator can patch and delete each `ServiceAccount`,
+`ConfigMap`, `Service`, `Deployment`, and `RoleBinding`, and delete
+each `ClusterTrustBundle`. It changes and deletes only the objects
+that a `Broker` owns and the bundles of its own signer.
 
 ## Run a development build
 

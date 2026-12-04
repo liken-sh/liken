@@ -140,14 +140,25 @@ func (a *authority) round(ctx context.Context, now time.Time) time.Time {
 	if !caOK || state.issuing == nil {
 		return next
 	}
+	pending := map[string]bool{}
 	for _, request := range a.requests() {
 		if request.Spec.SignerName != signerName || requestSettled(&request) {
 			continue
 		}
+		pending[request.Namespace+"/"+request.Name] = true
 		if due := a.handle(ctx, &request, state.issuing, now); !due.IsZero() && (next.IsZero() || due.Before(next)) {
 			next = due
 		}
 	}
+	// The API server deletes a request 15 minutes after it was created,
+	// so the wait of a request that is gone is dropped.
+	a.mutex.Lock()
+	for key := range a.retries {
+		if !pending[key] {
+			delete(a.retries, key)
+		}
+	}
+	a.mutex.Unlock()
 	return next
 }
 

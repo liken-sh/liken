@@ -173,8 +173,12 @@ spec:
                         the credentials the operator connects with. Each
                         key is optional: `username` and `password`, and
                         `tls.crt` and `tls.key` for a client certificate.
-                        The operator reads the `Secret` each time it
-                        connects.
+                        The `Secret` must have the label
+                        `mqtt.liken.sh/broker` with this `Broker`'s name
+                        as its value, because the operator can read
+                        every `Secret` and a person who may create a
+                        `Broker` may not. The operator reads the
+                        `Secret` each time it connects.
                     certificateAuthority:
                       type: object
                       description: >-
