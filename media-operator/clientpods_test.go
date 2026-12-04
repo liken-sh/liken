@@ -683,3 +683,50 @@ func TestAFailedPlaybackPodWaitsForTheGateBeforeItIsRecreated(t *testing.T) {
 	}
 	mustMatch(t, envValue(podContainer(t, pod, commandContainer), busAddressVariable), testBusAddress)
 }
+
+// An install that set MEDIA_BUS_ADDRESS for a broker of its own would
+// lose that broker without a word after an upgrade, so the operator
+// refuses to start while the variable is set.
+func TestTheOperatorRefusesTheOldBusAddressSetting(t *testing.T) {
+	cases := []struct {
+		name      string
+		variables map[string]string
+		want      string
+	}{
+		{
+			name:      "MEDIA_BUS_ADDRESS beside MEDIA_BROKER",
+			variables: map[string]string{"MEDIA_BROKER": "liken-system/bus", "MEDIA_BUS_ADDRESS": "mosquitto.home.svc:1883"},
+			want: `MEDIA_BUS_ADDRESS is "mosquitto.home.svc:1883", but media-operator takes the bus address from the Broker that MEDIA_BROKER names, such as liken-system/bus. ` +
+				"Remove MEDIA_BUS_ADDRESS from the media-operator Deployment. For a broker of your own, declare an external Broker and name it in MEDIA_BROKER",
+		},
+		{
+			name:      "an empty MEDIA_BUS_ADDRESS",
+			variables: map[string]string{"MEDIA_BROKER": "liken-system/bus", "MEDIA_BUS_ADDRESS": ""},
+			want: `MEDIA_BUS_ADDRESS is "", but media-operator takes the bus address from the Broker that MEDIA_BROKER names, such as liken-system/bus. ` +
+				"Remove MEDIA_BUS_ADDRESS from the media-operator Deployment. For a broker of your own, declare an external Broker and name it in MEDIA_BROKER",
+		},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {
+			_, err := readBrokerSetting(lookupIn(each.variables))
+
+			mustFail(t, err)
+			mustMatch(t, err.Error(), each.want)
+		})
+	}
+}
+
+func TestTheOperatorReadsMEDIA_BROKER(t *testing.T) {
+	reference, err := readBrokerSetting(lookupIn(map[string]string{"MEDIA_BROKER": "media/bus"}))
+
+	mustSucceed(t, err)
+	mustMatch(t, reference, brokerReference{namespace: "media", name: "bus"})
+}
+
+// lookupIn answers os.LookupEnv from a map.
+func lookupIn(variables map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		value, found := variables[name]
+		return value, found
+	}
+}

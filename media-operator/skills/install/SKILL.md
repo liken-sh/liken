@@ -157,20 +157,30 @@ top-level `namespace:` field does, and the `RoleBinding` in
 An older release ran the bus from `bus.yaml`: a `Deployment`, a
 `Service`, and a `ConfigMap`, each named `bus` in `liken-system`, with
 no TLS. mqtt-operator does not take over an object that it did not
-create, so while these remain, the `Broker` `bus` reports `NameInUse`
-and has no address. Delete them after you apply the new manifests:
+create. So while these remain, the `Broker` `bus` reports `NameInUse`
+and has no `status.address`, and `media-operator` creates no pod that
+connects to the bus. Each `Play`, `Player`, and `Remote` then has the
+condition `BusReady` with reason `BrokerUnavailable`. Delete the old
+objects after you apply the new manifests:
 
     kubectl -n liken-system delete deployment,service,configmap bus
 
-mqtt-operator then creates the broker's own objects, and
-`media-operator` connects to it when the `Broker` has an address. The
-operator replaces each idle pod and each `Remote`'s pod, so each one
-connects with a certificate. A `Play` that runs keeps its pod, and that pod
+mqtt-operator then creates the broker's own objects and writes the
+`Broker`'s address, and `media-operator` connects to it. The operator
+replaces each idle pod and each `Remote`'s pod, so each one connects
+with a certificate. A `Play` that runs keeps its pod, and that pod
 cannot connect to the new broker, which accepts only TLS on port 8883.
 So its remote and its position reports stop until the `Play` ends.
-Upgrade while nothing plays.
-library-operator connects to the same `Broker`, so upgrade it at the
-same time.
+Upgrade while nothing plays. library-operator connects to the same
+`Broker`, so upgrade it at the same time.
+
+The older release read the broker's address from `MEDIA_BUS_ADDRESS`.
+When your install set that variable on the `media-operator`
+`Deployment`, for example with a kustomize patch for a broker of your
+own, the new operator refuses to start and its log names the variable.
+Remove the variable. For a broker of your own, declare an external
+`Broker` of mqtt-operator and name it in `MEDIA_BROKER`, as
+`<namespace>/<name>`.
 
 ## What the install runs
 

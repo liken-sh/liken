@@ -301,7 +301,7 @@ func operate() {
 	// A failure in setup ends the process. The kubelet restarts the pod
 	// with a backoff, and the failure shows in kubectl instead of being
 	// retried silently.
-	broker, err := parseBrokerReference(os.Getenv(brokerVariable))
+	broker, err := readBrokerSetting(os.LookupEnv)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

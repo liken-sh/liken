@@ -35,6 +35,20 @@ import (
 // base sets liken-system/bus.
 const brokerVariable = "MEDIA_BROKER"
 
+// readBrokerSetting reads MEDIA_BROKER through lookup. It refuses to
+// read it while MEDIA_BUS_ADDRESS is set, because that variable named a
+// broker in an older release. An install that set it for a broker of its
+// own would otherwise move to the Broker of the base with no message.
+func readBrokerSetting(lookup func(string) (string, bool)) (brokerReference, error) {
+	if old, set := lookup(busAddressVariable); set {
+		return brokerReference{}, fmt.Errorf("%s is %q, but media-operator takes the bus address from the Broker that %s names, such as liken-system/bus. "+
+			"Remove %s from the media-operator Deployment. For a broker of your own, declare an external Broker and name it in %s",
+			busAddressVariable, old, brokerVariable, busAddressVariable, brokerVariable)
+	}
+	value, _ := lookup(brokerVariable)
+	return parseBrokerReference(value)
+}
+
 // brokerReference is the namespace and name of the Broker.
 type brokerReference struct {
 	namespace string
