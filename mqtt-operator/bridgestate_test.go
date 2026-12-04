@@ -16,6 +16,7 @@ import (
 	"encoding/binary"
 	"math/big"
 	"net"
+	"regexp"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -48,8 +49,10 @@ type fakeLocalBroker struct {
 	mu       sync.Mutex
 	retained map[string]string
 	clients  []string
-	filters  []string
-	conn     net.Conn
+	// ids are the client identifiers of the CONNECT packets.
+	ids     []string
+	filters []string
+	conn    net.Conn
 	// ended counts the connections that the operator closed.
 	ended int
 	// retainedFirst sends the retained messages before the SUBACK,
@@ -116,10 +119,15 @@ func (f *fakeLocalBroker) serve(conn net.Conn) {
 		return
 	}
 	reader := bufio.NewReader(secured)
-	if p, err := readPacket(reader); err != nil || p.kind != packetConnect {
+	connect, err := readPacket(reader)
+	if err != nil || connect.kind != packetConnect {
 		secured.Close()
 		return
 	}
+	// The CONNECT of MQTT 3.1.1 has 10 bytes before the client
+	// identifier: the protocol's name, its level, the flags, and the
+	// keep alive.
+	id := string(connect.body[12 : 12+int(binary.BigEndian.Uint16(connect.body[10:]))])
 	_, _ = secured.Write([]byte{packetConnack << 4, 2, 0, 0})
 	subscription, err := readPacket(reader)
 	if err != nil || subscription.kind != packetSubscribe {
@@ -129,6 +137,7 @@ func (f *fakeLocalBroker) serve(conn net.Conn) {
 	filter := string(subscription.body[4 : 4+int(binary.BigEndian.Uint16(subscription.body[2:]))])
 	f.mu.Lock()
 	f.clients = append(f.clients, secured.ConnectionState().PeerCertificates[0].Subject.CommonName)
+	f.ids = append(f.ids, id)
 	f.filters = append(f.filters, filter)
 	if !f.retainedFirst {
 		_, _ = secured.Write([]byte{packetSuback << 4, 3, 0, 1, 0})
@@ -331,4 +340,23 @@ func TestTheOperatorReadsAStateThatArrivesBeforeTheSubscriptionIsAnswered(t *tes
 			t.Errorf("Connected is %s %s %q, want True %s", c.Status, c.Reason, c.Message, reasonConnected)
 		}
 	})
+}
+
+// Mosquitto disconnects a client when another client connects with its
+// identifier, and no setting of Mosquitto 2.1.4 ties an identifier to a
+// certificate. So the operator's identifier is new in each process, and
+// no other client of the broker can know it.
+func TestTheOperatorConnectsWithAnIdentifierThatNoOtherClientKnows(t *testing.T) {
+	var ids []string
+	for range 2 {
+		synctest.Test(t, func(t *testing.T) {
+			_, local := bridgeWorld(t)
+			local.mu.Lock()
+			defer local.mu.Unlock()
+			ids = append(ids, local.ids...)
+		})
+	}
+	if len(ids) != 2 || ids[0] == ids[1] || !regexp.MustCompile(`^mqtt-operator-[A-Z2-7]{26}$`).MatchString(ids[0]) {
+		t.Errorf("two copies of the operator connected as %q, want two different identifiers of mqtt-operator- and 26 random characters", ids)
+	}
 }

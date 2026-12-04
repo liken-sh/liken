@@ -67,9 +67,14 @@ func bridgesSecret(t *testing.T, w *world, namespace, broker string) corev1.Secr
 // digestPattern matches the digest in a connection name.
 var digestPattern = regexp.MustCompile(`home-assistant-[0-9a-f]{16}`)
 
-// withoutDigest replaces the digest of the connection name, so a test
-// can compare the rest of the file.
+// randomPattern matches the random end of a local client identifier.
+var randomPattern = regexp.MustCompile(`(local_clientid \S+\.)[A-Z2-7]{26}\n`)
+
+// withoutDigest replaces the digest of the connection name and the
+// random end of the local client identifier, so a test can compare the
+// rest of the file.
 func withoutDigest(file string) string {
+	file = randomPattern.ReplaceAllString(file, "${1}<random>\n")
 	return digestPattern.ReplaceAllString(file, "home-assistant-<digest>")
 }
 
@@ -95,6 +100,7 @@ func TestABridgeToAManagedBrokerIsWrittenIntoTheLocalBrokersSecret(t *testing.T)
 			"bridge_cafile /mosquitto/trust/ca.crt",
 			"bridge_certfile /mosquitto/certificate/tls.crt",
 			"bridge_keyfile /mosquitto/certificate/tls.key",
+			"local_clientid local.media.home-assistant.uid-medi.<random>",
 			"topic players/+/+/status out 0 liken/media/ liken/media/",
 			`topic plays/+/+/commands in 1 "" liken/media/`,
 		}, "\n") + "\n"
@@ -300,7 +306,7 @@ func TestABridgesConnectionNameCoversTheCredentialsSecretAndNotThePassword(t *te
 		t.Helper()
 		end := remoteEnd{address: "mqtts://broker.example:8883",
 			credentials: credentials{username: "liken", password: password, version: version}}
-		rendered, err := renderBridge(new(bridgeTo("house", "")), end)
+		rendered, err := renderBridge(new(bridgeTo("house", "")), end, "local.media.home-assistant.uid-medi.random")
 		if err != nil {
 			t.Fatalf("renderBridge: %v", err)
 		}
@@ -335,6 +341,52 @@ func TestAChangedCredentialsSecretRenamesTheBridgesConnection(t *testing.T) {
 		file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"])
 		if got := connectionName(t, w); got == first || !containsLine(file, "remote_password hunter2") {
 			t.Errorf("after the password changed, home-assistant.conf is\n%s\nwant remote_password hunter2 under a connection other than %s", file, first)
+		}
+	})
+}
+
+// localClientID answers the local_clientid line of a Bridge's file.
+func localClientID(t *testing.T, w *world, name string) string {
+	t.Helper()
+	file := string(bridgesSecret(t, w, "media", "bus").Data[name+".conf"])
+	for line := range strings.SplitSeq(file, "\n") {
+		if id, found := strings.CutPrefix(line, "local_clientid "); found {
+			return id
+		}
+	}
+	t.Fatalf("%s.conf is\n%s\nwant a local_clientid line", name, file)
+	return ""
+}
+
+// The bridge's client on the local broker has an identifier too, and a
+// client of the local broker that connects with it disconnects the
+// bridge. Mosquitto's default, local.<remote_clientid>, is in the
+// Bridge's status, so the operator sets a random one and keeps it in
+// the Secret, where it stays for the life of the Bridge.
+func TestABridgesLocalClientHasAnIdentifierThatNoOtherClientKnows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.putBroker(externalBrokerAt("house", "mqtt://broker.example"))
+		b := bridgeTo("house", "")
+		w.putBridge(b)
+		other := bridgeTo("house", "")
+		other.Name = "lights"
+		w.putBridge(other)
+		w.waitForIdle()
+		first := localClientID(t, w, "home-assistant")
+		if !regexp.MustCompile(`^local\.media\.home-assistant\.uid-medi\.[A-Z2-7]{26}$`).MatchString(first) {
+			t.Errorf("the local client identifier is %q, want local.media.home-assistant.uid-medi. and 26 random characters", first)
+		}
+		if lights := localClientID(t, w, "lights"); lights == first {
+			t.Errorf("the Bridges home-assistant and lights both have the local client identifier %s", first)
+		}
+
+		b.Spec.Topics = append(b.Spec.Topics, bridgeTopic{Pattern: "plays/+/+/status", Direction: directionOut})
+		w.putBridge(b)
+		w.waitForIdle()
+		if got := localClientID(t, w, "home-assistant"); got != first {
+			t.Errorf("after a new topic, the local client identifier is %s, want %s", got, first)
 		}
 	})
 }

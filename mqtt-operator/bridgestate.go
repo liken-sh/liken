@@ -13,6 +13,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -27,9 +28,9 @@ import (
 // stateFilter is the topic filter of every bridge's state message.
 const stateFilter = stateTopicPrefix + "+/state"
 
-// stateClientID names the operator's connection in the broker's log.
-// One copy of the operator leads at a time, so one connection has it.
-const stateClientID = "mqtt-operator"
+// stateClientIDPrefix starts the client identifier of the operator's
+// connection, so the broker's log names the operator.
+const stateClientIDPrefix = "mqtt-operator-"
 
 // stateReport is what the operator last learned from a local Broker.
 type stateReport struct {
@@ -45,7 +46,14 @@ type stateReport struct {
 
 // stateConnector keeps one connection to each local Broker.
 type stateConnector struct {
-	dial dialFunc
+	// clientID identifies each connection to a broker. Mosquitto
+	// disconnects a client when another client connects with its
+	// identifier, and no setting of Mosquitto 2.1.4 ties an identifier
+	// to a certificate. So the identifier ends with 128 random bits,
+	// new for each connector, and it is in no status or log line that a
+	// client of the broker can read.
+	clientID string
+	dial     dialFunc
 	// identity answers the operator's certificate and the CAs to check
 	// a broker's certificate against.
 	identity func(now time.Time) (tls.Certificate, *x509.CertPool, error)
@@ -66,7 +74,8 @@ type stateConnection struct {
 }
 
 func newStateConnector(dial dialFunc, identity func(time.Time) (tls.Certificate, *x509.CertPool, error)) *stateConnector {
-	return &stateConnector{dial: dial, identity: identity, running: map[string]*stateConnection{}}
+	return &stateConnector{clientID: stateClientIDPrefix + rand.Text(), dial: dial, identity: identity,
+		running: map[string]*stateConnection{}}
 }
 
 // follow starts a connection to each local Broker that has none at its
@@ -222,7 +231,7 @@ func (c *stateConnector) open(ctx context.Context, address string) (*stateSessio
 		conn.Close()
 		return nil, fmt.Errorf("the TLS handshake with %s: %w", address, err)
 	}
-	s, err := subscribe(secured)
+	s, err := subscribe(secured, c.clientID)
 	if err != nil {
 		secured.Close()
 		return nil, fmt.Errorf("subscribing to %s on %s: %w", stateFilter, address, err)
@@ -241,9 +250,9 @@ type stateSession struct {
 // clears the deadline of the handshake. A broker can send a retained
 // message before the SUBACK, so subscribe keeps each PUBLISH that
 // arrives first.
-func subscribe(conn net.Conn) (*stateSession, error) {
+func subscribe(conn net.Conn, clientID string) (*stateSession, error) {
 	s := &stateSession{session: &session{conn: conn, reader: bufio.NewReader(conn)}}
-	if _, err := conn.Write(connectPacket(stateClientID, "", "", uint16(keepAlive/time.Second))); err != nil {
+	if _, err := conn.Write(connectPacket(clientID, "", "", uint16(keepAlive/time.Second))); err != nil {
 		return nil, err
 	}
 	answer, err := readPacket(s.reader)

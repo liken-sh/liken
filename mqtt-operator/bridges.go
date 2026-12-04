@@ -6,10 +6,12 @@ package main
 // what Mosquitto reports on the local end.
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -26,6 +28,8 @@ type bridgeOutcome struct {
 	message string
 	// connection is the bridge's connection name in its file.
 	connection string
+	// files are the Bridge's files in the Secret of its local Broker.
+	files map[string][]byte
 	// address is the remote end's address.
 	address string
 	// unknown is true when a ConfigMap that the Bridge needs has not
@@ -77,8 +81,7 @@ func (o *operator) planBridges(brokers map[string]*broker, bridges []bridge) bri
 		if plan.files[localKey] == nil {
 			plan.files[localKey] = map[string][]byte{}
 		}
-		rendered, _ := renderBridge(b, o.remoteEnd(b, brokers))
-		for name, content := range rendered.files {
+		for name, content := range outcome.files {
 			plan.files[localKey][name] = content
 		}
 	}
@@ -140,27 +143,34 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 			end.caPEM = ca
 		}
 	}
-	rendered, err := renderBridge(b, end)
+	rendered, err := renderBridge(b, end, o.localClientID(b))
 	if err != nil {
 		return refused(reasonSettingRefused, "%s", upperFirst(err.Error()))
 	}
-	return bridgeOutcome{connection: rendered.connection, address: address}
+	return bridgeOutcome{connection: rendered.connection, files: rendered.files, address: address}
 }
 
-// remoteEnd answers what the file of a Bridge with no refusal needs of
-// its remote end. planBridge has checked each part.
-func (o *operator) remoteEnd(b *bridge, brokers map[string]*broker) remoteEnd {
-	remote := brokers[b.remoteNamespace()+"/"+b.Spec.Remote.BrokerName]
-	end := remoteEnd{address: addressOf(remote), managed: remote.managed()}
-	if !remote.managed() {
-		if remote.Spec.External.CredentialsSecretName != "" {
-			end.credentials, _ = o.cachedCredentials(remote)
-		}
-		if remote.Spec.External.CertificateAuthority != nil {
-			end.caPEM, _, _ = o.externalCA(remote)
+// localClientID answers the identifier of the bridge's client on the
+// local broker. Mosquitto disconnects a client when another client
+// connects with its identifier, and Mosquitto's default,
+// local.<remote_clientid>, is in the Bridge's status, where a client of
+// the broker can read it. So the identifier ends with 128 random bits.
+// The Secret of the local Broker is where it is kept: the operator
+// reads it from the Bridge's file there, and makes a new one only for
+// a Bridge whose file does not have it yet.
+func (o *operator) localClientID(b *bridge) string {
+	prefix := "local." + bridgeClientID(b) + "."
+	secret, found := informer.Cached[corev1.Secret](o.owned[secrets.resource.Resource],
+		b.Namespace+"/"+b.Spec.Local.BrokerName+"-bridges")
+	if found {
+		for line := range strings.SplitSeq(string(secret.Data[b.Name+".conf"]), "\n") {
+			id, isID := strings.CutPrefix(line, localClientIDSetting+" ")
+			if random, ours := strings.CutPrefix(id, prefix); isID && ours && len(random) == len(rand.Text()) && plainValue(id, "+#/") {
+				return id
+			}
 		}
 	}
-	return end
+	return prefix + rand.Text()
 }
 
 // addressOf is the address that the pass writes in a Broker's

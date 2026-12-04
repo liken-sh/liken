@@ -65,6 +65,10 @@ type remoteEnd struct {
 	caPEM []byte
 }
 
+// localClientIDSetting is Mosquitto's setting of the identifier of a
+// bridge's client on the local broker.
+const localClientIDSetting = "local_clientid"
+
 // bridgeFiles are the files of one Bridge in the Secret, and the name
 // of its connection.
 type bridgeFiles struct {
@@ -72,10 +76,11 @@ type bridgeFiles struct {
 	files      map[string][]byte
 }
 
-// renderBridge writes the files of one Bridge. It refuses a value that
+// renderBridge writes the files of one Bridge, whose client on the
+// local broker has the identifier localID. It refuses a value that
 // would break a line of the file, which the CRD refuses too, for an API
 // server that skipped the CRD's validation.
-func renderBridge(b *bridge, remote remoteEnd) (bridgeFiles, error) {
+func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, error) {
 	address, err := url.Parse(remote.address)
 	if err != nil || (address.Scheme != "mqtt" && address.Scheme != "mqtts") || !plainValue(address.Host, "") {
 		return bridgeFiles{}, fmt.Errorf("the remote Broker's address is %q, which is not mqtt://host:port or mqtts://host:port", remote.address)
@@ -118,8 +123,12 @@ func renderBridge(b *bridge, remote remoteEnd) (bridgeFiles, error) {
 			"bridge_keyfile "+certificateDir+"/"+keyFile)
 	}
 	// digested is the body with the password replaced by the version
-	// of its Secret.
-	digested := slices.Clone(body)
+	// of its Secret, and the local identifier by a stand-in, because a
+	// Bridge keeps its local identifier for its life. The topic of the
+	// state contains the digest, so digested has its form.
+	digested := append(slices.Clone(body), "notification_topic "+stateTopic("<connection>"))
+	body = append(body, localClientIDSetting+" "+localID)
+	digested = append(digested, localClientIDSetting+" of the Secret")
 	if remote.credentials.username != "" {
 		body = append(body, "remote_username "+remote.credentials.username)
 		digested = append(digested, "remote_username "+remote.credentials.username)

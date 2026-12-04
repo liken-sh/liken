@@ -43,6 +43,17 @@ its namespace and `ServiceAccount`. The operator writes no access
 rules, so each client with a certificate can read and send every
 topic on the broker.
 
+Mosquitto does not tie a client identifier to a certificate. When a
+client connects with the identifier of a client that is connected,
+Mosquitto disconnects the first client. So a client can disconnect
+another client whose identifier it knows. The operator's own
+connection and the client of each bridge on the local broker have
+identifiers that end with 128 random bits, and no status or `Event`
+shows them. A client can still publish on any topic outside `$SYS`,
+because the broker has no access rules. Mosquitto refuses a client's
+publish under `$SYS`, where each bridge publishes its state, so a
+client cannot change the `Connected` condition of a `Bridge`.
+
 The owner can add a second listener with no TLS, in
 `spec.plaintextPort`, for a device that cannot present a certificate.
 That listener accepts any client with no name or password.

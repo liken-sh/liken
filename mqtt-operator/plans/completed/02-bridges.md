@@ -164,6 +164,8 @@ Each `<bridge>.conf` contains:
 - `address <host>:<port>` from the remote `Broker`'s `status.address`.
 - `remote_clientid <clientID>`, so the remote broker sees an
   identifier that does not depend on the pod's name.
+- `local_clientid local.<clientID>.<random>`, the identifier of the
+  bridge's client on the local broker. "As built" says why.
 - `bridge_protocol_version mqttv50`. In MQTT 5 the bridge subscribes
   with "no local" and "retain as published", so a message does not
   come back on a `Both` topic, and a retained message stays retained
@@ -403,6 +405,34 @@ covers the UID and `resourceVersion` of the credentials `Secret` in
 place of the password. A new password is a write of the `Secret`, so
 it still gives the bridge a new name, and Mosquitto applies it at the
 next reload.
+
+### Client identifiers that no client knows
+
+When a client connects with the identifier of a client that is
+connected, Mosquitto 2.1.4 disconnects the first one
+(`connect__on_authorised` in `src/handle_connect.c` checks no
+username). An adversarial review found that a client of the local
+broker could disconnect a bridge by connecting as
+`local.<status.clientID>`, Mosquitto's default identifier of the
+bridge's local client, and the operator's state connection by
+connecting as `mqtt-operator`. The run of 2026-12-04 showed the first:
+the bridge's state went to `0` and the bridge connected again after
+its backoff.
+
+Mosquitto has no setting that ties an identifier to a certificate. An
+ACL, in an `acl_file` or a pattern with `%c`, decides which topics a
+client may use, not which identifier. `use_username_as_clientid` would
+give every pod of one `ServiceAccount` the same identifier, so the
+pods would disconnect each other. So the identifiers are ones that no
+client can know. The operator's state connection is
+`mqtt-operator-<128 random bits>`, new for each elected copy. Each
+bridge has `local_clientid local.<clientID>.<128 random bits>`. The
+operator makes the random part when the `Bridge`'s file has none, and
+reads it back from the `Secret` `<broker>-bridges` after that, so it
+stays the same for the life of the `Bridge`. The digest of the
+connection name does not cover it. A client can still take the
+identifier of any other client whose identifier it knows, such as a
+`liken` pod's, and the manual says so.
 
 ### TLS to an external remote end with no CA
 

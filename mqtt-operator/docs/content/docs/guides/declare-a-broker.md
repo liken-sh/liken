@@ -77,8 +77,12 @@ spec:
   then read and send every topic on the broker, including the topics
   of the clients that connect with a certificate. Set it only when a
   device needs it, and limit who can reach the port with a
-  `NetworkPolicy`. `status.plaintextAddress` shows its address. It
-  must differ from `port`.
+  `NetworkPolicy`. A client of the plaintext listener can also connect
+  with the client identifier of another client, such as a `liken`
+  pod's, and Mosquitto then disconnects that client. Mosquitto refuses
+  its publish under `$SYS`, so it cannot change what the operator
+  reads of a bridge's state. `status.plaintextAddress` shows its
+  address. It must differ from `port`.
 * **`tls.minimumVersion`** is `1.3` by default. Set `1.2` only for a
   client that cannot connect with TLS 1.3.
 * **`tls.keyExchangeGroups`** are the key exchange groups that the
