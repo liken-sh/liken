@@ -158,8 +158,8 @@ This part comes first, for the reason in "The problem".
   clients and `rumqttc` gain TLS on the rustls provider of part 2, so
   that change lands first or with this one. The broker's OpenSSL must
   be 3.5 or newer for the hybrid.
-- `library-operator` and `corrosion`: gossip uses mutual TLS by
-  default, with a certificate that Kubernetes issues to each pod and
+- `library-operator` and `corrosion`: gossip always uses mutual TLS,
+  with a certificate that Kubernetes issues to each pod and
   `library-operator` signs, and a post-quantum hybrid key exchange.
   [`library-operator` plan 104](../library-operator/plans/completed/104-gossip-over-mutual-tls-with-certificates-from-kubernetes.md)
   has the design, and the fix of the plaintext mode's panic.

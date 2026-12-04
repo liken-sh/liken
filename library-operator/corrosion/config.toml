@@ -51,18 +51,14 @@ addr = "127.0.0.1:8080"
 # resolves to.
 addr = "0.0.0.0:8787"
 
-# The image's default is plaintext, with no encryption and no check of
-# the peer, because the agent cannot start TLS without a certificate,
-# and only the pod has one. In a namespace whose gossip mode is
-# MutualTLS or Permissive, library-operator mounts the pod's certificate
-# from the kubelet and sets `GOSSIP__PLAINTEXT=false` and the
-# `GOSSIP__TLS__*` variables in the agent's environment. The variable
-# wins over this line. While this line is true, the agent ignores a
-# `[gossip.tls]` table, and the TLS settings name the pod's namespace
-# and store, so they come from the environment and not from this file.
-# A namespace in Plaintext keeps this default, and its gossip carries
-# the titles and paths that the scanner read from the volume in clear
-# text.
+# Every agent gossips over mutual TLS. The agent cannot start TLS
+# without a certificate, and only the pod has one, so this file keeps
+# plaintext, and library-operator overrides it in each pod that it
+# builds. It mounts the pod's certificate from the kubelet and sets
+# `GOSSIP__PLAINTEXT=false` and the `GOSSIP__TLS__*` variables in the
+# agent's environment, and each variable wins over its line here. The
+# TLS settings name the pod's namespace and store, so they come from the
+# environment and not from a `[gossip.tls]` table in this file.
 plaintext = true
 
 # How long, in seconds, an agent remembers a member that is down. Foca

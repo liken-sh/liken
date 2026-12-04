@@ -19,7 +19,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -250,12 +249,10 @@ type operator struct {
 	metrics        *metrics
 	metricsAddress string
 
-	// The gossip settings the process read at start, the plan of each
-	// namespace the pass in flight derived from its members, and the facts
-	// of the signer, which is nil where no signer runs (gossipcatalog.go).
-	gossip      gossipSettings
-	gossipPlans map[string]gossipPlan
-	authority   gossipAuthorityFacts
+	// The gossip settings the process read at start, and the facts of the
+	// signer, which is nil where no signer runs (gossipcatalog.go).
+	gossip    gossipSettings
+	authority gossipAuthorityFacts
 
 	// wakeAt is the earliest time the pass in flight found that a status
 	// changes with no event, or zero. The run loop wakes the next pass
@@ -407,24 +404,6 @@ func (o *operator) pass() {
 	members, err := o.watched.readMemberPods()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the catalog member pods: %v\n", err)
-		return
-	}
-	// The gossip mode of each namespace is planned once, before any pod
-	// is built, from the labels of the members that run now and of the
-	// unfinished Jobs. A screen pod holds an agent of each store, so it is
-	// in both lists, and the plan counts it once. A failed read of the
-	// progress members leaves the plans of the last pass, because a plan
-	// from the catalog members alone would miss each progress copy and
-	// could start a step that breaks gossip with it.
-	progressMembers, err := o.watched.readProgressMembers()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the progress member pods, so the gossip modes are not planned again: %v\n", err)
-	} else {
-		planned := append(slices.Clone(members.Items), progressMembers.Items...)
-		o.planGossipModes(catalogsByNamespace(catalogs.Items), append(planned, jobMembers(jobs.Items)...))
-	}
-	if !o.gossipPlanned() {
-		fmt.Fprintf(os.Stderr, "waiting for the members and the signer's first list before the gossip modes are planned\n")
 		return
 	}
 	reads, err := readPass(o.watched)

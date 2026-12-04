@@ -55,7 +55,7 @@ func TestACatalogPodThatTheKubeletEndsAgainAndAgainPostsOneConditionEvent(t *tes
 			{"Warning", catalogReasonPodFailed, "the kubelet ended the catalog pod: The node was low on resource: memory"},
 			{"Normal", catalogReasonCaughtUp, "every copy has caught up with its peers"},
 			{"Warning", gossipReasonCertificatesUnavailable,
-				"the cluster does not serve podcertificaterequests, so the namespace gossips in plaintext"},
+				"the cluster does not serve podcertificaterequests, so no member gets a gossip certificate and each new member waits for one"},
 		}
 		assertPosted(t, conditionEvents(postedAbout(cluster, "Catalog", "house")), want)
 	})

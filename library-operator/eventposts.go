@@ -101,6 +101,7 @@ var warningReasons = map[string]bool{
 	gossipReasonCertificatesUnavailable: true,
 	gossipReasonCertificateDenied:       true,
 	gossipReasonCertificatePending:      true,
+	gossipReasonPlaintextMember:         true,
 	catalogReasonPodFailed:              true,
 	// MetadataProvider: Ready and Cached.
 	reasonNoSecret:     true,

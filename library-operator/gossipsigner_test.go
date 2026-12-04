@@ -25,8 +25,7 @@ import (
 func memberPod(name string, store gossipStore, node string) *Pod {
 	pod := &Pod{
 		Metadata: ObjectMeta{Name: name, Namespace: testLibraryNamespace, UID: name + "-uid",
-			Labels: map[string]string{gossipMemberLabel(store): memberLabelValue, scannerLabelKey: catalogLabelValue,
-				gossipModeLabelKey: string(gossipMutualTLS)}},
+			Labels: map[string]string{gossipMemberLabel(store): memberLabelValue, scannerLabelKey: catalogLabelValue}},
 		Spec: PodSpec{NodeName: node, Volumes: []Volume{
 			gossipCertificateVolumeSource(store, defaultGossipSettings()),
 		}},
@@ -393,7 +392,6 @@ func TestTheSignerWaitsForTheWatchesAndForTheRequestsToBeServed(t *testing.T) {
 func TestAnIssuedCertificateNearItsEndIsAFactAfterARestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake, authority, pod := signingFixture(t, true)
-		pod.Metadata.Labels[gossipModeLabelKey] = string(gossipMutualTLS)
 		pod.Status.Phase = podRunning
 		fake.requests[testLibraryNamespace+"/request-1"] = certificateRequest(t, "request-1", pod, "node-a", catalogAnnotations())
 		now := time.Now()
@@ -412,8 +410,7 @@ func TestAnIssuedCertificateNearItsEndIsAFactAfterARestart(t *testing.T) {
 		for _, test := range tests {
 			restarted := &operator{gossip: defaultGossipSettings(), authority: fakeFacts{isServed: true}}
 			members := []Pod{*fake.heldPod(testLibraryNamespace, pod.Metadata.Name)}
-			restarted.planGossipModes(map[string][]*NamespaceCatalog{testLibraryNamespace: {catalog}}, members)
-			condition, _, _ := restarted.gossipCondition(catalog, members, test.at)
+			condition, _ := restarted.gossipCondition(catalog, members, test.at)
 			if condition.Reason != test.reason {
 				t.Errorf("%s: reason = %s (%s), want %s", test.name, condition.Reason, condition.Message, test.reason)
 			}

@@ -133,12 +133,12 @@ The operator then:
    `library.liken.sh/gossip-ca-compromise-started` on the `Secret`,
    once the bundles no longer hold an old CA. A pod created after that
    trusts the new CA alone.
-4. Deletes every pod with an agent that it built, that runs in
-   `Permissive` or `MutualTLS`, and that was created before the
-   procedure started, the pods of running `Job`s included: each such
-   pod with the label `library.liken.sh/catalog=member` or
-   `library.liken.sh/progress=member`. A `Plaintext` pod has no
-   certificate, so it keeps running. The operator deletes the pods all
+4. Deletes every pod with an agent that it built with a certificate,
+   and that was created before the procedure started, the pods of
+   running `Job`s included: each such pod with the label
+   `library.liken.sh/catalog=member` or
+   `library.liken.sh/progress=member`. A pod from an operator before
+   mutual TLS has no certificate, so it keeps running. The operator deletes the pods all
    at once, with no eviction, so the `PodDisruptionBudget`s do not hold
    them. The members can no longer gossip with each other, and a
    rollout of one copy at a time would wait on each copy forever. A

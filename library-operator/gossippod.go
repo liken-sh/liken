@@ -1,9 +1,9 @@
 package main
 
-// What a pod with a Corrosion agent carries for its gossip mode (plan
-// 104). In Permissive and MutualTLS, the kubelet asks this operator's
-// signer for a certificate for each agent's store, and writes the key and
-// the certificate to one file in a projected volume. A second projected
+// What a pod with a Corrosion agent carries so that its agent gossips
+// over mutual TLS (plan 104). The kubelet asks this operator's signer for
+// a certificate for each agent's store, and writes the key and the
+// certificate to one file in a projected volume. A second projected
 // volume holds the CAs of the signer's ClusterTrustBundles. Only the
 // agent's container mounts them, and never with subPath, because the
 // kubelet does not update a file that a subPath mount names.
@@ -11,8 +11,8 @@ package main
 // The image's configuration sets plaintext, and that setting wins over a
 // tls section, so the agent's environment sets GOSSIP__PLAINTEXT=false
 // and the TLS settings, which Corrosion reads over its configuration
-// file. A pod in Plaintext gets none of this, so it starts without the
-// signer.
+// file. The TLS settings name the pod's namespace and store, so they
+// cannot be in the image's file.
 
 import (
 	"maps"
@@ -22,10 +22,16 @@ import (
 // The signer name the projections name and the signer answers for.
 const gossipSignerName = "library.liken.sh/gossip"
 
-// The label that records each pod's mode. The operator derives a
-// namespace's place in a switch from it, so a restart of the operator
-// continues the switch.
-const gossipModeLabelKey = "library.liken.sh/gossip-mode"
+// The label that tells an operator of the 2026.12.03 releases that a pod
+// gossips over mutual TLS. That operator counts a member without it as
+// plaintext, so after a rollback to it, a pod without the label would
+// start a switch that replaces each copy twice and each screen once.
+// This operator reads the label nowhere. It is not part of the template
+// hash, so stamping it replaces no pod.
+const (
+	gossipModeLabelKey   = "library.liken.sh/gossip-mode"
+	gossipModeLabelValue = "MutualTLS"
+)
 
 // The key of the request's user annotation that names the store. The
 // kubelet copies it from the projection into each request.
@@ -120,13 +126,10 @@ func gossipMemberLabel(store gossipStore) string {
 	return memberLabelKey
 }
 
-// applyGossip labels a pod that runs an agent with its mode, and in a
-// mode with TLS gives each agent container its certificate, the CAs, and
-// its settings. It changes the spec, so a pod built in another mode has
-// another template hash, and the pass replaces it. A pod with no agent is
-// left as it is. The namespace is the pod's, which a Job's pod template
-// does not state.
-func applyGossip(namespace string, meta *ObjectMeta, spec *PodSpec, mode gossipMode, settings gossipSettings) {
+// applyGossip gives each agent container of a pod its certificate, the
+// CAs, and its settings, and labels the pod. A pod with no agent is left as it is. The
+// namespace is the pod's, which a Job's pod template does not state.
+func applyGossip(namespace string, meta *ObjectMeta, spec *PodSpec, settings gossipSettings) {
 	if !runsAgent(spec) {
 		return
 	}
@@ -134,12 +137,9 @@ func applyGossip(namespace string, meta *ObjectMeta, spec *PodSpec, mode gossipM
 	if meta.Labels == nil {
 		meta.Labels = map[string]string{}
 	}
-	meta.Labels[gossipModeLabelKey] = string(mode)
-	if mode == gossipPlaintext {
-		return
-	}
-	stores := applyGossipToContainers(spec.InitContainers, namespace, mode, settings)
-	stores = append(stores, applyGossipToContainers(spec.Containers, namespace, mode, settings)...)
+	meta.Labels[gossipModeLabelKey] = gossipModeLabelValue
+	stores := applyGossipToContainers(spec.InitContainers, namespace, settings)
+	stores = append(stores, applyGossipToContainers(spec.Containers, namespace, settings)...)
 	spec.Volumes = slices.Clone(spec.Volumes)
 	for _, store := range stores {
 		spec.Volumes = append(spec.Volumes, gossipCertificateVolumeSource(store, settings))
@@ -168,7 +168,7 @@ func runsAgent(spec *PodSpec) bool {
 
 // applyGossipToContainers gives each agent in the list its mounts and its
 // settings, and returns the stores of the agents it found.
-func applyGossipToContainers(containers []Container, namespace string, mode gossipMode, settings gossipSettings) []gossipStore {
+func applyGossipToContainers(containers []Container, namespace string, settings gossipSettings) []gossipStore {
 	var stores []gossipStore
 	for index := range containers {
 		container := &containers[index]
@@ -178,13 +178,9 @@ func applyGossipToContainers(containers []Container, namespace string, mode goss
 		}
 		stores = append(stores, store)
 		credentials := gossipCredentialsDir + "/" + gossipCredentialsFile
-		tlsMode := "mutual"
-		if mode == gossipPermissive {
-			tlsMode = "permissive"
-		}
 		container.Env = append(slices.Clone(container.Env),
 			EnvVar{Name: gossipPlaintextVariable, Value: "false"},
-			EnvVar{Name: gossipTLSModeVariable, Value: tlsMode},
+			EnvVar{Name: gossipTLSModeVariable, Value: "mutual"},
 			EnvVar{Name: gossipCertFileVariable, Value: credentials},
 			EnvVar{Name: gossipKeyFileVariable, Value: credentials},
 			EnvVar{Name: gossipCAFileVariable, Value: gossipTrustDir + "/" + gossipTrustFile},
@@ -231,4 +227,12 @@ func projectsStore(pod *Pod, store gossipStore) bool {
 		}
 	}
 	return false
+}
+
+// gossipsInPlaintext reports whether a pod runs an agent with no
+// certificate volume. Only an operator from before plan 104 built such a
+// pod, and its agent cannot gossip with a member that this operator
+// built.
+func gossipsInPlaintext(pod *Pod) bool {
+	return runsAgent(&pod.Spec) && !projectsStore(pod, gossipCatalogStore) && !projectsStore(pod, gossipProgressStore)
 }

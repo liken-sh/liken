@@ -7,6 +7,32 @@ builds the `corrosion` part of part 1 of
 and the part of part 2 that moves `corrosion` to a post-quantum key
 exchange.
 
+On 2026-12-04, the modes `Plaintext` and `Permissive` were removed
+from the operator, and every agent gossips over mutual TLS. The
+`Catalog` lost `spec.gossip.mode` and `status.gossip.mode`, and the
+operator lost `GOSSIP_DEFAULT_MODE`. Each pod still has the label
+`library.liken.sh/gossip-mode: MutualTLS`, which the operator reads
+nowhere, because an operator of the 2026.12.03 releases counts a pod
+without it as plaintext, and a rollback to that operator would start a
+switch. A later change can remove the label when a rollback to those
+releases no longer matters. The switch of "The setting and the
+switch" is gone with them. `liken` ships k3s v1.37.2, where
+`PodCertificateRequest` and `ClusterTrustBundle` are GA, so no cluster
+that `liken` supports needs plaintext. On a cluster that does not
+serve the kind, the pods wait for a certificate, and `GossipSecured`
+is `False` with `CertificatesUnavailable`. The switch was for the move
+that each installation makes once, and the drill on a home cluster
+and on `liken-1` showed its faults: the order of its steps,
+`GossipSecured` turning `True` before the last step, and a `PodFailed`
+`Event` for a permissive copy that the switch replaced. `GossipSecured`
+stays, because a member can still wait for its certificate or have it
+refused, and it has the new reason `PlaintextMember` for a member that
+an operator from before 2026.12.03-001 built. An installation on such
+an operator upgrades to 2026.12.03-002 first and waits for
+`MutualTLS`. The `corrosion` fork keeps upstream's plaintext code, so
+that upstream merges stay simple, and `library-operator` no longer
+configures it.
+
 ## The problem
 
 Each namespace runs a Corrosion cluster for the catalog and another for

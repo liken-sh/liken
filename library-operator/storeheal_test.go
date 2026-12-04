@@ -28,6 +28,7 @@ func nodeAt(name, verdict string, since time.Duration) *Node {
 // store's claim under it, as a pass reads them.
 func copyOnNode(cluster *fakeCluster, catalog *NamespaceCatalog, index int, node string) *Pod {
 	pod := testCatalogPod(catalog, index)
+	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

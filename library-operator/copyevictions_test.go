@@ -31,6 +31,7 @@ func seedCopy(cluster *fakeCluster, catalog *NamespaceCatalog, index int, stale,
 		image = "ghcr.io/example/library-operator:older"
 	}
 	pod := buildCatalogPod(catalog, index, 3, image, testCorrosionImage, testBusAddress, defaultTopicBase)
+	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

@@ -1414,6 +1414,7 @@ func readyCatalogPod(catalog, namespace string) *Pod {
 	pod := buildCatalogPod(
 		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
 		0, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
+	applyGossip(namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
 	// The stamp is what a pass compares against, so a pod without one
 	// would read as stale and be replaced on the pass that read it.
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
@@ -1434,6 +1435,7 @@ func readyCatalogCopy(catalog, namespace string, index int) *Pod {
 	pod := buildCatalogPod(
 		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
 		index, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
+	applyGossip(namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

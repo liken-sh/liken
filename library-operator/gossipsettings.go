@@ -13,20 +13,8 @@ import (
 	"time"
 )
 
-// gossipMode is how one agent gossips. A namespace chooses Plaintext or
-// MutualTLS, and Permissive is the mode of a durable copy during a
-// switch, which accepts both.
-type gossipMode string
-
-const (
-	gossipPlaintext  gossipMode = "Plaintext"
-	gossipPermissive gossipMode = "Permissive"
-	gossipMutualTLS  gossipMode = "MutualTLS"
-)
-
 // The variables the Deployment sets.
 const (
-	gossipDefaultModeVariable       = "GOSSIP_DEFAULT_MODE"
 	gossipCAKeyTypeVariable         = "GOSSIP_CA_KEY_TYPE"
 	gossipCALifetimeVariable        = "GOSSIP_CA_LIFETIME"
 	gossipLeafKeyTypeVariable       = "GOSSIP_LEAF_KEY_TYPE"
@@ -56,7 +44,6 @@ const (
 
 // gossipSettings are the values the operator read at start.
 type gossipSettings struct {
-	defaultMode       gossipMode
 	caKeyType         string
 	caLifetime        time.Duration
 	leafKeyType       string
@@ -68,7 +55,6 @@ type gossipSettings struct {
 // defaultGossipSettings are the values of a Deployment that sets none.
 func defaultGossipSettings() gossipSettings {
 	return gossipSettings{
-		defaultMode:       gossipMutualTLS,
 		caKeyType:         caKeyMLDSA87,
 		caLifetime:        2160 * time.Hour,
 		leafKeyType:       "ECDSAP384",
@@ -82,13 +68,6 @@ func defaultGossipSettings() gossipSettings {
 // first variable whose value the operator cannot use.
 func readGossipSettings(lookup func(string) string) (gossipSettings, error) {
 	s := defaultGossipSettings()
-	if value := lookup(gossipDefaultModeVariable); value != "" {
-		mode := gossipMode(value)
-		if mode != gossipMutualTLS && mode != gossipPlaintext {
-			return s, fmt.Errorf("%s is %q; set it to MutualTLS or Plaintext", gossipDefaultModeVariable, value)
-		}
-		s.defaultMode = mode
-	}
 	if value := lookup(gossipCAKeyTypeVariable); value != "" {
 		if value != caKeyMLDSA87 && value != caKeyECDSAP384 {
 			return s, fmt.Errorf("%s is %q; set it to %s or %s", gossipCAKeyTypeVariable, value, caKeyMLDSA87, caKeyECDSAP384)

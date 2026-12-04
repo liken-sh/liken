@@ -37,13 +37,12 @@ the durable one, and omitted, the cluster's default binds them too.
 
 ## Gossip
 
-The agents of both stores gossip over mutual TLS by default, with a
-certificate that `library-operator` signs for each pod. `spec.gossip.mode`
-chooses `MutualTLS` or `Plaintext`, `status.gossip.mode` shows the mode
-that the members run now, and the condition `GossipSecured` says
-whether every member runs `MutualTLS`. The
+The agents of both stores gossip over mutual TLS, with a certificate
+that `library-operator` signs for each pod. No field turns it off. The
+condition `GossipSecured` says whether every member has its
+certificate, and the `GOSSIP` column shows its reason. The
 [catalog guide](/docs/guides/catalog/#how-gossip-is-secured) explains
-the modes and the switch between them.
+how the certificates are issued.
 
 ## Copies that have caught up
 

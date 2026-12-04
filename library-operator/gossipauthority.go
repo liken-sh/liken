@@ -115,7 +115,7 @@ func (a *gossipAuthority) served() bool { return a.isServed.Load() }
 func (a *gossipAuthority) listed() bool { return a.isListed.Load() }
 
 // markServed records the first successful list of the requests, and
-// wakes the pass, which may now start a switch.
+// wakes the pass, which writes GossipSecured again.
 func (a *gossipAuthority) markServed() {
 	a.isListed.Store(true)
 	if !a.isServed.Swap(true) {
@@ -126,7 +126,7 @@ func (a *gossipAuthority) markServed() {
 
 // markUnserved records that the cluster answered the list of the
 // requests by saying that it does not serve them, and wakes the pass,
-// which plans each namespace in plaintext. Any other failure of the list
+// which reports CertificatesUnavailable. Any other failure of the list
 // says nothing about the cluster, so it changes nothing.
 func (a *gossipAuthority) markUnserved() {
 	if !a.isListed.Swap(true) {
@@ -631,8 +631,9 @@ func (a *gossipAuthority) deleteMembers(ctx context.Context, started time.Time) 
 		}
 		for _, pod := range list.Items {
 			key := pod.Metadata.Namespace + "/" + pod.Metadata.Name
-			// A Plaintext member holds no certificate, so it keeps running.
-			if seen[key] || !isMemberPod(&pod) || podGossipMode(&pod) == gossipPlaintext ||
+			// A member from an older operator holds no certificate, so
+			// it keeps running.
+			if seen[key] || !isMemberPod(&pod) || gossipsInPlaintext(&pod) ||
 				pod.Metadata.CreationTimestamp.After(started) {
 				continue
 			}

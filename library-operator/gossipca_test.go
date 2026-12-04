@@ -192,11 +192,12 @@ func TestACompromiseRemovesTheOldCAAndDeletesEveryMember(t *testing.T) {
 	})
 }
 
-// plaintextMember is a member the operator built in Plaintext, which
-// holds no certificate.
+// plaintextMember is a member that an operator from before plan 104
+// built, whose agent has no certificate volume.
 func plaintextMember(name string) *Pod {
 	pod := memberPod(name, gossipCatalogStore, "node-a")
-	pod.Metadata.Labels[gossipModeLabelKey] = string(gossipPlaintext)
+	pod.Spec.Volumes = nil
+	pod.Spec.Containers = []Container{{Name: catalogContainer}}
 	return pod
 }
 

@@ -1,15 +1,14 @@
 ---
 name: troubleshoot
-description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or Switching, and why a switch of spec.gossip.mode does not finish. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, or when the GOSSIP column of kubectl get catalogs stays Permissive."
+description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, or when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS."
 ---
 
 This skill is the guide at https://liken.sh/library/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
 
-# Troubleshoot gossip certificates and switches
+# Troubleshoot gossip certificates
 
-Each pod that runs a Corrosion agent in a namespace in `MutualTLS` or
-`Permissive` gets a certificate from `library-operator` before its
-containers start
+Each pod that runs a Corrosion agent gets a certificate from
+`library-operator` before its containers start
 ([how gossip is secured](https://liken.sh/library/docs/guides/catalog/#how-gossip-is-secured)).
 Start from the `Catalog` of the namespace. Its condition
 `GossipSecured` gives the first problem that applies:
@@ -116,53 +115,30 @@ terminal.
 ## CertificatesUnavailable
 
 The cluster does not serve `podcertificaterequests` in
-`certificates.k8s.io/v1`. Kubernetes serves it from release 1.37. The
-operator retries its list after a backoff, and each namespace stays in
-`Plaintext` until the list succeeds. A failed list never moves a
-namespace back to `Plaintext`. Check whether the API server serves the
-kind:
+`certificates.k8s.io/v1`, or the operator's role does not grant the
+list. Kubernetes serves the kind from release 1.37. No member gets a
+certificate, so each new member waits in `ContainerCreating`, and a
+release that replaces the copies waits on the first copy that it
+replaces. The members that already run keep their certificates until
+the certificates expire. The operator retries its list after a
+backoff. Check whether the API server serves the kind, and whether the
+operator may list it:
 
     kubectl api-resources --api-group=certificates.k8s.io
+    kubectl auth can-i list podcertificaterequests.certificates.k8s.io --as=system:serviceaccount:liken-system:library-operator
 
 Upgrade the cluster to a release that serves `PodCertificateRequest`
-and `ClusterTrustBundle`. Until then, each namespace gossips in
-plaintext. When the list succeeds, each namespace whose `Catalog` asks
-for `MutualTLS` starts its switch. Set
-[`Plaintext`](https://liken.sh/library/docs/guides/catalog/#choosing-plaintext) on a `Catalog`
-whose namespace should stay in plaintext after the upgrade.
+and `ClusterTrustBundle`, or apply the operator's `rbac.yaml` again.
+When the list succeeds, the signer issues each waiting certificate.
 
-## A switch that does not finish
+## PlaintextMember
 
-During a switch of `spec.gossip.mode`, `status.gossip.mode` is
-`Permissive`, and `GossipSecured` is `False` with the reason
-`Switching`. Its message names the step, the direction, and the
-members that are left. List each member with its mode:
-
-    kubectl -n media get pods -l library.liken.sh/catalog=member -L library.liken.sh/gossip-mode
-    kubectl -n media get pods -l library.liken.sh/progress=member -L library.liken.sh/gossip-mode
-
-A member with no value in the `GOSSIP-MODE` column comes from an
-operator that has no `spec.gossip`, and counts as `Plaintext`.
-
-A switch waits in these cases:
-
-- **A durable copy is not ready or not caught up.** The operator moves
-  one copy at a time, and only when the copy that it moved last is
-  ready and caught up. `CopiesCaughtUp` on the `Catalog` names the
-  copies that are behind, and
-  [the cost of a release](https://liken.sh/library/docs/guides/catalog/#the-cost-of-a-release)
-  explains the wait. A `PodDisruptionBudget` can also refuse the
-  eviction of a copy while another copy is behind.
-- **A `Job` runs in the old mode.** A `Job` that started before the
-  switch finishes in its own mode, and the last step waits for it,
-  also while the `Job` has no pod, such as between two retries. The
-  message names it as `Job <name>`. Each library `Job` has an
-  `activeDeadlineSeconds`, so it ends after 2 hours at most, or after
-  24 hours for a heavy worker. A suspended `Job` does not hold the
-  switch. To end the wait sooner, delete the `Job`, and the operator
-  starts its work again in the new mode on a later pass:
-
-      kubectl -n media get jobs -l app.kubernetes.io/name=library-worker -L library.liken.sh/gossip-mode
-      kubectl -n media delete job <name>
-- **A new member waits for its certificate.** See
-  [a pod that waits for its certificate](#a-pod-that-waits-for-its-certificate).
+A running member has no certificate volume, because an operator from
+before mutual TLS built it. The message names the pod. Its agent
+gossips in plaintext, and no member with a certificate accepts its
+gossip. The operator replaces each copy and each screen from an older
+operator, as [a release](https://liken.sh/library/docs/guides/catalog/#the-cost-of-a-release)
+does, and a `Job`'s pod runs to its end, 2 hours at most for a library
+`Job`. When the condition stays, follow
+[upgrading from an operator without mutual
+TLS](https://liken.sh/library/docs/guides/catalog/#upgrading-from-an-operator-without-mutual-tls).

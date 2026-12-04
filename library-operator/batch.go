@@ -203,9 +203,9 @@ func CreateJob(ctx context.Context, c *apiclient.Client, job *Job) (*Job, error)
 // It counts each Job it creates, so a caller tells whether a step created
 // one.
 func (o *operator) createJob(ctx context.Context, job *Job) (*Job, error) {
-	// A Job's pod with an agent starts in the mode of the namespace's
-	// other members, and keeps that mode to its end.
-	o.applyGossipFor(job.Metadata.Namespace, &job.Spec.Template.Metadata, &job.Spec.Template.Spec, false)
+	// A Job's pod with an agent gets its gossip certificate like every
+	// other member.
+	applyGossip(job.Metadata.Namespace, &job.Spec.Template.Metadata, &job.Spec.Template.Spec, o.gossip)
 	created, err := memo.Written(o.versions.jobs, memo.Key(&job.Metadata), func() (*Job, error) {
 		return CreateJob(ctx, o.client, job)
 	})

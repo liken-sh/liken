@@ -216,6 +216,7 @@ func standingCatalogCopies(cluster *fakeCluster, catalog *NamespaceCatalog, copi
 	cluster.claims[claim.Metadata.Name] = claim
 	for index := range copies {
 		pod := testCatalogPod(catalog, index)
+		applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
 		// The stamp is what a pass compares against, so a copy without
 		// one would read as stale and be replaced on the pass that read
 		// it rather than left where it stands.

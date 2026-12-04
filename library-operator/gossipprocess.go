@@ -54,7 +54,7 @@ func (o *operator) startGossipAuthority(ctx context.Context, client dynamic.Inte
 			// The API server answers a kind that it does not serve with
 			// NotFound, and refuses the list with Forbidden when the
 			// operator's role does not grant it. Each is an answer, and
-			// the namespaces gossip in plaintext.
+			// each Catalog reports CertificatesUnavailable.
 			if apierrors.IsNotFound(err) || apierrors.IsForbidden(err) {
 				authority.markUnserved()
 			}

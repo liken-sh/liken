@@ -15,7 +15,6 @@ func TestTheGossipSettingsTakeTheirDefaults(t *testing.T) {
 
 func TestTheGossipSettingsReadEachVariable(t *testing.T) {
 	values := map[string]string{
-		gossipDefaultModeVariable:       "Plaintext",
 		gossipCAKeyTypeVariable:         "ECDSAP384",
 		gossipCALifetimeVariable:        "720h",
 		gossipLeafKeyTypeVariable:       "ED25519",
@@ -24,7 +23,7 @@ func TestTheGossipSettingsReadEachVariable(t *testing.T) {
 		gossipBundlePropagationVariable: "5m",
 	}
 	got, err := readGossipSettings(func(name string) string { return values[name] })
-	want := gossipSettings{defaultMode: gossipPlaintext, caKeyType: caKeyECDSAP384, caLifetime: 720 * time.Hour,
+	want := gossipSettings{caKeyType: caKeyECDSAP384, caLifetime: 720 * time.Hour,
 		leafKeyType: "ED25519", leafLifetime: 24 * time.Hour, keyExchangeGroups: "X25519MLKEM768",
 		bundlePropagation: 5 * time.Minute}
 	if err != nil || got != want {
@@ -36,7 +35,6 @@ func TestTheOperatorRefusesAGossipSettingItCannotUse(t *testing.T) {
 	tests := []struct {
 		variable, value string
 	}{
-		{gossipDefaultModeVariable, "Permissive"},
 		{gossipCAKeyTypeVariable, "RSA4096"},
 		{gossipLeafKeyTypeVariable, "ML-DSA-87"},
 		{gossipLeafLifetimeVariable, "30m"},

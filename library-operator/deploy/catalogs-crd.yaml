@@ -35,7 +35,7 @@ spec:
           jsonPath: .status.conditions[?(@.type=="Ready")].status
         - name: Gossip
           type: string
-          jsonPath: .status.gossip.mode
+          jsonPath: .status.conditions[?(@.type=="GossipSecured")].reason
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
@@ -173,16 +173,6 @@ spec:
                           type: string
                           default: 2Gi
                           description: "The size of each screen's art claim, in a binary unit such as 2Gi. The browser is told to keep 128 MiB under it. A size change applies to new screens, not existing ones, because a bound claim's spec is immutable. Delete an existing screen's claim, and the next pass creates it at the new size."
-                gossip:
-                  type: object
-                  default: {}
-                  description: "How the agents of the namespace's catalog and progress store send their changes to each other."
-                  properties:
-                    mode:
-                      type: string
-                      enum: [MutualTLS, Plaintext]
-                      default: MutualTLS
-                      description: "MutualTLS encrypts gossip with TLS and makes each agent prove its identity with a certificate that library-operator signs for its pod. An agent accepts a peer only with the identity of its own store in its own namespace, so a pod of another namespace or of the other store cannot read or write the store. Plaintext sends gossip with no encryption and no check of the peer, so any pod that can reach a member's pod IP on UDP 8787 or 8788 can read and write the store. Choose Plaintext on a cluster that does not serve `podcertificaterequests` in `certificates.k8s.io/v1`, or before you roll back to an operator that has no `spec.gossip`. A change of the mode replaces each durable copy twice and each screen once, and `status.gossip.mode` shows where the switch is."
                 jellyfin:
                   type: object
                   required: [url, secretRef]
@@ -283,14 +273,6 @@ spec:
                       type: string
                       format: date-time
                       description: "When the backfill finished, in UTC. Absent until it did."
-                gossip:
-                  type: object
-                  description: "The mode that the members of the namespace's two stores gossip in now."
-                  properties:
-                    mode:
-                      type: string
-                      enum: [Plaintext, Permissive, MutualTLS]
-                      description: "The mode that the operator reads from the label `library.liken.sh/gossip-mode` of the running members. Plaintext is a namespace in which every member sends and accepts plaintext only. MutualTLS is a namespace in which every member uses mutual TLS only. Permissive is a namespace in a switch between the two, in which the durable copies accept both: they dial TLS first, and dial plaintext when the peer does not accept TLS. A member with no label, from an operator that has no `spec.gossip`, counts as Plaintext."
                 catalogBehind:
                   type: object
                   description: "The spell in which a durable copy of the catalog has not caught up with its peers. While CopiesCaughtUp is False with the reason CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog until an hour after `since`. A copy of the progress store starts no spell. Absent while no spell runs."
@@ -305,7 +287,7 @@ spec:
                       description: "When every catalog copy last caught up within the spell, in UTC. The spell ends ten minutes later if no copy falls behind again. Absent while a copy is behind."
                 conditions:
                   type: array
-                  description: "The typed observations the operator keeps on this Catalog, in the standard Kubernetes form. Ready is True when every durable copy of the catalog runs with every container ready, the `catchup` container excepted, because a copy that is behind is still a copy that is up; CopiesCaughtUp reports `catchup`. It is False with the reason ClassNotPerNode when the Catalog asks for copies of a store on a class that cannot hold more than one, and otherwise False with the reason PodPending, PodFailed, or ManyCatalogs, naming the first copy that is not up. PodFailed names a copy that the kubelet ended, while it waits for its replacement, while a finalizer keeps it after the delete, or while its node is not Ready, and it stays while each replacement is Pending, until one runs. CopiesCaughtUp is False while a durable copy that runs `catchup` has not caught up, a copy that has not started included and a copy the scheduler has refused for five minutes excepted, with the reason CatalogCopiesBehind for a copy of the catalog or ProgressCopiesBehind for a copy of the progress store, and its message names those copies. It also names the copies that the PodDisruptionBudgets leave out because the scheduler cannot place them, and says when the annotation `library.liken.sh/suspend-disruption-budgets` suspends the budgets. While it is False with CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog, for up to an hour after `status.catalogBehind.since`. GossipSecured is True with the reason MutualTLS when every member of both stores runs MutualTLS. When it is False, the reason is the first of these that applies. CertificatesUnavailable: the cluster does not serve `podcertificaterequests`, so the namespace stays in Plaintext. CertificateDenied: the signer denied or failed the certificate request of a member, and the message names the pod. CertificatePending: a member has waited more than 2 minutes for its certificate, or its certificate expires in less than a sixth of its lifetime. Switching: a switch of `spec.gossip.mode` is in progress, and the message names the step, the direction, and the members left. Plaintext: `spec.gossip.mode` is Plaintext. GossipSecured covers gossip between the agents only. The progress store also takes writes from the MQTT bus, which GossipSecured does not cover. Root plan 96 of the `liken` repository secures the bus separately."
+                  description: "The typed observations the operator keeps on this Catalog, in the standard Kubernetes form. Ready is True when every durable copy of the catalog runs with every container ready, the `catchup` container excepted, because a copy that is behind is still a copy that is up; CopiesCaughtUp reports `catchup`. It is False with the reason ClassNotPerNode when the Catalog asks for copies of a store on a class that cannot hold more than one, and otherwise False with the reason PodPending, PodFailed, or ManyCatalogs, naming the first copy that is not up. PodFailed names a copy that the kubelet ended, while it waits for its replacement, while a finalizer keeps it after the delete, or while its node is not Ready, and it stays while each replacement is Pending, until one runs. CopiesCaughtUp is False while a durable copy that runs `catchup` has not caught up, a copy that has not started included and a copy the scheduler has refused for five minutes excepted, with the reason CatalogCopiesBehind for a copy of the catalog or ProgressCopiesBehind for a copy of the progress store, and its message names those copies. It also names the copies that the PodDisruptionBudgets leave out because the scheduler cannot place them, and says when the annotation `library.liken.sh/suspend-disruption-budgets` suspends the budgets. While it is False with CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog, for up to an hour after `status.catalogBehind.since`. GossipSecured is True with the reason MutualTLS when every running member of both stores has its certificate. Every member gossips over mutual TLS, so a member without a certificate does not gossip. When it is False, the reason is the first of these that applies. CertificatesUnavailable: the cluster does not serve `podcertificaterequests`, so each new member waits for a certificate that nothing issues. CertificateDenied: the signer denied or failed the certificate request of a member, and the message names the pod. CertificatePending: a member has waited more than 2 minutes for its certificate, or its certificate expires in less than a sixth of its lifetime. PlaintextMember: a running member has no certificate volume, because an operator from before mutual TLS built it, and the message names the pod. GossipSecured covers gossip between the agents only. The progress store also takes writes from the MQTT bus, which GossipSecured does not cover. Root plan 96 of the `liken` repository secures the bus separately."
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

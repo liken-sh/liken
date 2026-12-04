@@ -168,7 +168,7 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 	desired := make([]*Pod, wanted)
 	for index := range wanted {
 		desired[index] = buildCatalogPod(catalog, index, wanted, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
-		o.applyGossipFor(catalog.Metadata.Namespace, &desired[index].Metadata, &desired[index].Spec, true)
+		applyGossip(catalog.Metadata.Namespace, &desired[index].Metadata, &desired[index].Spec, o.gossip)
 	}
 	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
 	if err != nil {
@@ -182,7 +182,7 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 // return nil, as the operator does for its other pods.
 func (o *operator) standCatalogPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
 	desired := buildCatalogPod(catalog, index, copies, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
-	o.applyGossipFor(catalog.Metadata.Namespace, &desired.Metadata, &desired.Spec, true)
+	applyGossip(catalog.Metadata.Namespace, &desired.Metadata, &desired.Spec, o.gossip)
 	return o.standPod(ctx, desired, now)
 }
 

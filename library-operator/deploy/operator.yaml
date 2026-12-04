@@ -94,12 +94,6 @@ spec:
             # gets them by taking the manifest as it ships.
             - name: METRICS_LISTEN_ADDRESS
               value: ":9200"
-            # The gossip mode of a namespace that has no Catalog, such
-            # as a namespace with only screens. A Catalog sets the mode
-            # of its own namespace in spec.gossip.mode. MutualTLS or
-            # Plaintext.
-            - name: GOSSIP_DEFAULT_MODE
-              value: MutualTLS
             # The key type of the CA that signs each agent's
             # certificate: ML-DSA-87 or ECDSAP384. ML-DSA-87 is a
             # post-quantum signature, so a quantum computer cannot forge

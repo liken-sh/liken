@@ -45,8 +45,6 @@ type CatalogSpec struct {
 	Screens CatalogScreens `json:"screens,omitzero"`
 	// The Jellyfin server this namespace keeps progress with.
 	Jellyfin *CatalogJellyfin `json:"jellyfin,omitempty"`
-	// How the namespace's agents gossip (gossipcatalog.go).
-	Gossip CatalogGossip `json:"gossip,omitzero"`
 }
 
 // The Jellyfin server the namespace keeps a person's playback position the
@@ -161,9 +159,7 @@ type CatalogStatus struct {
 	// holds the Jobs of the namespace's Libraries that read the catalog
 	// (catalogcopies.go). It is absent while no such spell runs.
 	CatalogBehind *CatalogBehindStatus `json:"catalogBehind,omitempty"`
-	// The mode the namespace's agents run (gossipcatalog.go).
-	Gossip     *CatalogGossipStatus `json:"gossip,omitempty"`
-	Conditions []Condition          `json:"conditions,omitempty"`
+	Conditions    []Condition          `json:"conditions,omitempty"`
 }
 
 // When the spell began, and when the catalog copies last caught up within

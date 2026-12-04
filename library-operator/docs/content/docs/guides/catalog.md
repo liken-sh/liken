@@ -1,7 +1,7 @@
 ---
 title: The catalog
 weight: 40
-description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, when a copy is not caught up or a Library's Jobs wait with CatalogCopiesBehind, when a drain waits on a catalog PodDisruptionBudget, when choosing how the agents gossip, when GossipSecured is False or the GOSSIP column shows Permissive, before rolling back to an older operator, or when reading the catalog by hand."
+description: "The Catalog resource: the SQLite database Corrosion replicates, one cluster per namespace, and how pods, Jobs, and screens read and write it. Use when declaring a Catalog, when rows do not land, when a copy is not caught up or a Library's Jobs wait with CatalogCopiesBehind, when a drain waits on a catalog PodDisruptionBudget, when GossipSecured is False or the GOSSIP column shows anything other than MutualTLS, when upgrading from an operator without mutual TLS, or when reading the catalog by hand."
 ---
 
 # The catalog
@@ -84,8 +84,9 @@ readiness:
 A replica that cannot run keeps the catalog from becoming ready;
 a screen that is down does not. `status.replicas.catalog` and
 `status.replicas.progress` report the ready and requested counts for
-each store. `GOSSIP` shows `status.gossip.mode`, the mode that the
-members of both stores gossip in now
+each store. `GOSSIP` shows the reason of the condition
+`GossipSecured`, which is `MutualTLS` when every member of both stores
+has its certificate
 ([how gossip is secured](#how-gossip-is-secured)). `status.members` lists the catalog cluster's member pods,
 and `status.screens` lists each screen with its claims, node, and phase.
 
@@ -318,12 +319,7 @@ copy of both stores. A copy that comes back on its node with its data
 is ready in about 2 minutes. A copy that lands on another node refills
 for about 30 minutes, and at most 45. So a release takes minutes for
 copies that stay on their nodes, and can take up to about 2 hours when
-each copy moves. A release that switches a namespace's
-[gossip mode](#how-gossip-is-secured) replaces each copy twice and each
-screen once. Each screen's replacement interrupts what it plays. The
-release that brings gossip over mutual TLS also replaces copy 0 of
-each progress store once, in a `Plaintext` namespace too, because the
-progress role in it now learns how many copies the store has. A copy not ready for 15 minutes fires an alert such as
+each copy moves. A copy not ready for 15 minutes fires an alert such as
 `KubePodNotReady` from `kube-prometheus`, so tune that alert for these
 pods on a cluster that runs it.
 
@@ -378,19 +374,15 @@ later. The CA signs with ML-DSA-87. [Install the
 operator](/docs/guides/install/#gossip-settings) lists the settings,
 and [Rotate the gossip CA](/docs/guides/gossip-ca/) explains the CA.
 
-`spec.gossip.mode` chooses the mode of the namespace, and
-`status.gossip.mode` shows the mode that the members run now:
-
-| Mode | Meaning |
-|---|---|
-| `MutualTLS` | Every member gossips over mutual TLS only. This is the default. |
-| `Permissive` | A switch between the two modes is in progress. The durable copies accept both TLS and plaintext. |
-| `Plaintext` | Every member gossips with no encryption and no check of the peer. Any pod that can reach a member's pod IP on UDP 8787 or 8788 can read and write the store. |
+Every member gossips over mutual TLS, and no setting turns it off. A
+member without a certificate does not gossip, so on a cluster that does
+not serve `podcertificaterequests`, such as a cluster on a Kubernetes
+release older than 1.37, each new member waits in `ContainerCreating`.
 
 The condition `GossipSecured` is `True` with the reason `MutualTLS`
-when every member runs `MutualTLS`. While it is `False`, its reason
-says why: `CertificatesUnavailable`, `CertificateDenied`,
-`CertificatePending`, `Switching`, or `Plaintext`. The
+when every running member of both stores has its certificate. While it
+is `False`, its reason says why: `CertificatesUnavailable`,
+`CertificateDenied`, `CertificatePending`, or `PlaintextMember`. The
 [troubleshooting guide](/docs/guides/troubleshoot/) explains each one.
 `GossipSecured` covers the gossip between the agents only. The
 progress store also takes writes from the MQTT bus, which the condition
@@ -398,62 +390,26 @@ does not cover. [Root plan
 96](https://github.com/liken-sh/liken/blob/main/plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md)
 secures the bus separately.
 
-### Choosing Plaintext
+### Upgrading from an operator without mutual TLS
 
-Set `Plaintext` on a cluster that does not serve
-`podcertificaterequests`, such as a cluster on a Kubernetes release
-older than 1.37, and before you roll back to an older operator:
+An agent with a certificate refuses an agent that gossips in
+plaintext. The releases before `2026.12.03-001` run every agent in
+plaintext, and the `2026.12.03` releases can run a namespace in
+plaintext when its `Catalog` sets `spec.gossip.mode` to `Plaintext`.
+A later release replaces each copy one at a time. The new copy cannot
+gossip with the plaintext copies, so it does not catch up, and the
+release waits on it and replaces no other copy.
 
-    kubectl -n media patch catalog media --type merge -p '{"spec":{"gossip":{"mode":"Plaintext"}}}'
+So upgrade in two steps. First upgrade to `2026.12.03-002`. If a
+`Catalog` sets `spec.gossip`, remove the field, and wait until each
+`Catalog` shows `MutualTLS` in `GOSSIP`:
 
-A namespace with no `Catalog`, such as a namespace that has only
-screens, takes the operator's `GOSSIP_DEFAULT_MODE`.
+    kubectl -n media patch catalog media --type json -p '[{"op":"remove","path":"/spec/gossip"}]'
+    kubectl -n media wait catalog media --for=jsonpath='{.status.gossip.mode}'=MutualTLS --timeout=3h
 
-### What a switch replaces
-
-A change of `spec.gossip.mode` switches the namespace in three steps,
-in either direction. The operator derives each step from the label
-`library.liken.sh/gossip-mode` on the running members, so a restart of
-the operator continues a switch.
-
-1. The operator moves each durable copy to `Permissive`, one copy at a
-   time, the way [a release](#the-cost-of-a-release) replaces copies:
-   copy 0 last, and the next copy only when the last one is ready and
-   caught up, with the `PodDisruptionBudget`s in force.
-2. The operator replaces each screen in the new mode, and each new
-   `Job` starts in it. A `Job` that already runs finishes in its own
-   mode.
-3. When no member runs the old mode, the operator moves each durable
-   copy to the new mode, one copy at a time.
-
-So a switch replaces each durable copy twice and each screen once.
-While the switch runs, `status.gossip.mode` is `Permissive`, and
-`GossipSecured` is `False` with the reason `Switching` and a message
-that names the step, the direction, and the members left. A member
-from an operator that has no `spec.gossip` has no label and counts as
-`Plaintext`.
-
-A switch is open to the attacks of plaintext until it ends. A
-permissive copy accepts plaintext from any pod, and a pod that answers
-a TLS dial as if it had no TLS gets a plaintext connection. A `Job`
-runs for 2 hours at most, so a switch ends within a few hours.
-
-An upgrade to an operator with `spec.gossip` switches each namespace
-whose `Catalog` does not set `Plaintext`, because the default is
-`MutualTLS`. To upgrade with no switch, set `Plaintext` on each
-`Catalog` first.
-
-### Rolling back to an operator without gossip modes
-
-An operator from before `spec.gossip` starts plaintext copies, and a
-copy in `MutualTLS` refuses them. So before you roll back, set
-`Plaintext` on each `Catalog`, and wait until each one shows it:
-
-    kubectl -n media patch catalog media --type merge -p '{"spec":{"gossip":{"mode":"Plaintext"}}}'
-    kubectl -n media wait catalog media --for=jsonpath='{.status.gossip.mode}'=Plaintext --timeout=3h
-
-Then roll back. The older operator does not read the field, and its
-copies gossip with the plaintext copies.
+Then upgrade to the release you want. To roll back to a release before
+`2026.12.03-001`, roll back to `2026.12.03-002` first and follow its
+guide to choose `Plaintext`.
 
 ## A Library's claim
 

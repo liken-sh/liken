@@ -25,7 +25,7 @@ The guides follow the order in which you set things up:
    [small machine](/docs/guides/small-machines/).
 
 When something goes wrong with the gossip between the agents,
-[troubleshoot gossip certificates and switches](/docs/guides/troubleshoot/).
+[troubleshoot gossip certificates](/docs/guides/troubleshoot/).
 To rotate the CA that signs the agents' certificates, or to recover
 from a compromised CA, [rotate the gossip CA](/docs/guides/gossip-ca/).
 

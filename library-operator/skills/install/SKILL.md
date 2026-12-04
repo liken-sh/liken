@@ -31,11 +31,9 @@ You need:
 * Kubernetes 1.37 or later, which serves `PodCertificateRequest` and
   `ClusterTrustBundle` in `certificates.k8s.io/v1`. The agents of the
   catalog and the progress store gossip over mutual TLS with
-  certificates from these APIs. On an older cluster, each namespace
-  gossips in plaintext, and its `Catalog` reports `GossipSecured` as
-  `False` with the reason `CertificatesUnavailable`. Set
-  [`Plaintext`](https://liken.sh/library/docs/guides/catalog/#choosing-plaintext) on such a
-  cluster.
+  certificates from these APIs. On an older cluster, no member gets a
+  certificate, so the stores do not start, and each `Catalog` reports
+  `GossipSecured` as `False` with the reason `CertificatesUnavailable`.
 
 This operator publishes no devices and needs no `DeviceClass`. The
 screen it draws uses the `Player`'s existing display claim, which
@@ -236,7 +234,6 @@ variable.
 
 | Variable | Default | Values |
 |---|---|---|
-| `GOSSIP_DEFAULT_MODE` | `MutualTLS` | `MutualTLS` or `Plaintext`. The mode of a namespace with no `Catalog`. |
 | `GOSSIP_CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87` or `ECDSAP384`. A change starts a rotation to a CA of the new type. |
 | `GOSSIP_CA_LIFETIME` | `2160h` | A Go duration, at least 3 times `GOSSIP_LEAF_LIFETIME`. The operator starts a rotation at two thirds of it. |
 | `GOSSIP_LEAF_KEY_TYPE` | `ECDSAP384` | `ECDSAP256`, `ECDSAP384`, `ECDSAP521`, `ED25519`, `RSA3072`, or `RSA4096`. The kubelet makes each pod's key of this type. |

@@ -301,8 +301,14 @@ func TestDepartStandsTheCleanupJob(t *testing.T) {
 	if container.Command[1] != cleanupMode {
 		t.Errorf("command = %v, want the cleanup role", container.Command)
 	}
-	if len(job.Spec.Template.Spec.Volumes) != 1 {
-		t.Errorf("volumes = %+v, want the catalog claim alone", job.Spec.Template.Spec.Volumes)
+	var claims []string
+	for _, volume := range job.Spec.Template.Spec.Volumes {
+		if volume.PersistentVolumeClaim != nil {
+			claims = append(claims, volume.Name)
+		}
+	}
+	if len(claims) != 1 {
+		t.Errorf("claims = %v, want the catalog claim alone", claims)
 	}
 	if stage := departingCondition(t, cluster); stage.Reason != reasonSweeping {
 		t.Errorf("Departing = %+v, want %s", stage, reasonSweeping)
