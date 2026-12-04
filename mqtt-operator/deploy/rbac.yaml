@@ -65,7 +65,11 @@ rules:
   # cannot limit a rule to a label or to the names that the Brokers
   # state, so this rule lets the operator read and write every Secret
   # in the cluster. The operator can already run a Deployment that
-  # mounts any Secret in a Broker's namespace.
+  # mounts any Secret in a Broker's namespace. A Bridge sends the
+  # credentials of an external Broker in its own namespace, and the
+  # operator does not check that the Bridge's author may read the
+  # Secret, so whoever may create a Bridge in a namespace may use the
+  # credentials there, as the Bridge guide says.
   - apiGroups: [""]
     resources: [secrets]
     verbs: [get, list, watch, create, patch, delete]

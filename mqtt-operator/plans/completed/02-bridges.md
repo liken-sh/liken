@@ -451,7 +451,10 @@ The plan did not cover a cycle. A bridge copies each message that
 matches its topics, also one that another bridge copied, and Mosquitto
 marks no message as copied. An adversarial review declared a `Bridge`
 whose remote end was its own local `Broker`, and one message became
-about 193,000 copies in 2.5 seconds. So `Connected` has two more
+about 193,000 copies in 2.5 seconds. A second run of one
+`eclipse-mosquitto:2.1.4-alpine` container on 2026-12-04, with a
+bridge from one of its listeners to the other, delivered 275,431
+copies of one message to one subscriber in about 2.5 seconds. So `Connected` has two more
 reasons. `RemoteIsLocal` refuses a `Bridge` whose remote end is the
 local `Broker`, or an external `Broker` at the local `Broker`'s
 address. `Loop` refuses the later of two `Bridge`s between the same
