@@ -106,4 +106,6 @@ const (
 	reasonLocalNotManaged   = "LocalNotManaged"
 	reasonRemoteUnavailable = "RemoteUnavailable"
 	reasonRemoteNotAllowed  = "RemoteNotAllowed"
+	reasonRemoteIsLocal     = "RemoteIsLocal"
+	reasonLoop              = "Loop"
 )

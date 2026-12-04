@@ -58,6 +58,10 @@ func TestABridgeThatTheOperatorCannotWriteSaysWhy(t *testing.T) {
 		{name: "a pattern that the CRD refuses", local: new(managedBroker("bus")),
 			remote: new(externalBrokerAt("house", "mqtt://broker.example")),
 			bridge: func(b *bridge) { b.Spec.Topics[0].Pattern = "players\nconnection other" }, want: reasonSettingRefused},
+		{name: "a remote Broker that is the local Broker", local: new(managedBroker("bus")),
+			bridge: func(b *bridge) { b.Spec.Remote.BrokerName = "bus" }, want: reasonRemoteIsLocal},
+		{name: "an external remote Broker at the local Broker's address", local: new(managedBroker("bus")),
+			remote: new(externalBrokerAt("house", "mqtts://bus.media.svc:8883")), want: reasonRemoteIsLocal},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

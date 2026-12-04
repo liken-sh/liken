@@ -161,6 +161,15 @@ these messages.
 * **`RemoteNotAllowed`**: the remote `Broker` is external and is in
   another namespace than the `Bridge`. Declare the external `Broker`
   in the `Bridge`'s namespace.
+* **`RemoteIsLocal`**: the remote `Broker` is the local `Broker`, or an
+  external `Broker` at the local `Broker`'s address. Mosquitto would
+  copy each message back to the broker that it came from, without end.
+* **`Loop`**: another `Bridge` between the same two managed `Broker`s
+  copies the other way, and a topic of each one overlaps, so the two
+  would copy each message back and forth without end. The message
+  names the other `Bridge` and the topics. The operator keeps the
+  `Bridge` that was created first. Change the topics of either one so
+  that no topic is copied both ways.
 * **`CredentialsUnavailable`**: the remote `Broker`'s credentials
   `Secret` does not exist, its label `mqtt.liken.sh/broker` does not
   name the remote `Broker`, or its `username` or `password` has a line
@@ -169,7 +178,8 @@ these messages.
   `ConfigMap` or its key does not exist, or the key contains no PEM
   certificate.
 * **`SettingRefused`**: a value of the `Bridge` cannot go into
-  Mosquitto's configuration. The resource definition refuses such a
+  Mosquitto's configuration, or a topic that copies `In` or `Both` has
+  a local topic under `$SYS`. The resource definition refuses such a
   value, so this reason shows only for an object that was written
   past its validation. The message names the field.
 

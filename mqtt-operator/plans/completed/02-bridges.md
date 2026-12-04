@@ -108,6 +108,8 @@ end, and `Connected`.
 | `False` | `LocalNotManaged` | The local `Broker` is external or does not exist. |
 | `False` | `RemoteUnavailable` | The remote `Broker` does not exist, or its status has no address. |
 | `False` | `RemoteNotAllowed` | The remote `Broker` is external and in another namespace. |
+| `False` | `RemoteIsLocal` | The remote `Broker` is the local `Broker`, or is at its address. |
+| `False` | `Loop` | An older `Bridge` between the same two managed `Broker`s copies an overlapping topic the other way. |
 | `False` | `CredentialsUnavailable` | The external remote's credentials `Secret` is missing, or its label `mqtt.liken.sh/broker` does not name the remote `Broker`. |
 | `False` | `CertificateAuthorityUnavailable` | The external remote's CA `ConfigMap` or key is missing. |
 | `False` | `SettingRefused` | A value of the `Bridge` cannot go into Mosquitto's configuration, for an object that bypassed the CRD's validation. |
@@ -442,6 +444,28 @@ CA. Mosquitto uses TLS on a bridge only when it has `bridge_cafile`,
 `bridge_tls_use_os_certs true`, so the bridge checks the remote
 broker against the CAs of the Mosquitto image, as the operator's own
 connection checks it against the CAs of its image.
+
+### Bridges that loop
+
+The plan did not cover a cycle. A bridge copies each message that
+matches its topics, also one that another bridge copied, and Mosquitto
+marks no message as copied. An adversarial review declared a `Bridge`
+whose remote end was its own local `Broker`, and one message became
+about 193,000 copies in 2.5 seconds. So `Connected` has two more
+reasons. `RemoteIsLocal` refuses a `Bridge` whose remote end is the
+local `Broker`, or an external `Broker` at the local `Broker`'s
+address. `Loop` refuses the later of two `Bridge`s between the same
+two managed `Broker`s when a topic that one copies from A to B
+overlaps, on both brokers, a topic that the other copies from B to A.
+The earlier `Bridge` is the one with the older `creationTimestamp`,
+then the first by namespace and name, so each pass refuses the same
+one. The check compares the topic filters with their prefixes, so it
+can refuse a pair whose prefixes would map a topic somewhere that the
+other does not copy. A single `Bridge` with a `Both` topic does not
+loop, because MQTT 5's no local option keeps the bridge's own copies
+from coming back. The operator does not look for a cycle of three or
+more `Broker`s, or one through an external broker, whose own bridges
+it cannot read, and the Bridge guide tells the owner to avoid them.
 
 ### `SettingRefused`
 

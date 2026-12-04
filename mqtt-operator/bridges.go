@@ -71,6 +71,7 @@ func (o *operator) planBridges(brokers map[string]*broker, bridges []bridge) bri
 			plan.incomplete[localKey] = true
 		}
 	}
+	refuseLoops(bridges, brokers, plan.outcomes)
 	for index := range bridges {
 		b := &bridges[index]
 		outcome, found := plan.outcomes[b.Namespace+"/"+b.Name]
@@ -107,6 +108,10 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 	if remote == nil {
 		return refused(reasonRemoteUnavailable, "The Broker %s that spec.remote names does not exist in the namespace %s",
 			b.Spec.Remote.BrokerName, remoteNamespace)
+	}
+	if isLocal(local, remote) {
+		return refused(reasonRemoteIsLocal, "The Broker %s/%s that spec.remote names is the local Broker, or has its address %s, and Mosquitto would copy each message back to the broker it came from without end",
+			remoteNamespace, remote.Name, addressOf(local))
 	}
 	// The bridge sends an external Broker's credentials to its address,
 	// so a Bridge reads them only from its own namespace. A person who
