@@ -99,7 +99,6 @@ none of them needs a change.
 | Pod network between nodes | `liken/init/k3s.go`, flannel VXLAN | No encryption. `NetworkPolicy` is not enforced unless the `network-policy` feature is on | Every plaintext link below crosses the LAN in the clear |
 | MQTT bus | `media-operator/deploy/bus.yaml` | Plaintext, `allow_anonymous true`. `rumqttc` is built without TLS | Any pod can read and send presses, plays, progress |
 | `corrosion` gossip | `library-operator/corrosion/*.toml`, the `corrosion` fork | `plaintext = true`: no encryption, no peer authentication, and an unkeyed checksum. The only check is a public `u16` cluster ID | Any pod can read the catalog and each person's playback position, pull the whole database with one sync request, and write rows as any actor |
-| `library-operator` inbound webhooks | `library-operator/webhookserver.go` | Plain HTTP, no authentication | Any pod can start a scan |
 | Capture APIs of display, audio, media | each operator's `apitls.go` or `certs.go` | Go 1.27 TLS, minimum 1.2. Each operator mints a P-256 CA for ten years | Screen, sound, and microphone over port-forward |
 | `transect`, the media display's `ureq`, `corrosion` | `Cargo.toml` of each | rustls 0.23.46 with `ring`: X25519, P-256, P-384 only | No hybrid on any Rust client |
 | Flux deploy key | `liken/cluster-operator/flux.go` | Ed25519 | Write access to the fleet's repository |
@@ -158,8 +157,6 @@ This part comes first, for the reason in "The problem".
   `library-operator` signs, and a post-quantum hybrid key exchange.
   [`library-operator` plan 104](../library-operator/plans/completed/104-gossip-over-mutual-tls-with-certificates-from-kubernetes.md)
   has the design, and the fix of the plaintext mode's panic.
-- `library-operator`: the inbound webhooks require a shared secret by
-  default, as `git-csi-driver/verify.go` does.
 
 ### 2. The hybrid key exchange in every server and client of `liken`
 
