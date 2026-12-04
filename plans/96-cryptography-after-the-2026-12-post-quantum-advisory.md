@@ -158,7 +158,7 @@ This part comes first, for the reason in "The problem".
   pod, and the clients of `media-operator`, `library-operator`, and
   `media-screen` connect with TLS on the rustls provider of part 2.
   The broker's OpenSSL must be 3.5 or newer for the hybrid.
-  [`mqtt-operator`'s design](../mqtt-operator/plans/00-design.md) has
+  [`mqtt-operator` plan 01](../mqtt-operator/plans/01-brokers-client-certificates-and-bridges.md) has
   the rest.
 - `library-operator` and `corrosion`: gossip always uses mutual TLS,
   with a certificate that Kubernetes issues to each pod and
