@@ -1,16 +1,15 @@
 # 03, `liken`'s clients on a `Broker`
 
-Proposed on 2026-12-04. The part in `mqtt-operator` is built:
-`status.trustBundle` of a `Broker`, and the `ClusterTrustBundle` of an
-external `Broker`'s CA. The `library-operator` client is built on
-2026-12-04, with the Go types of the `Broker` in `mqtt-operator`'s
-`mqtt` package. The clients of `media-operator` and of the
-`media-screen` crate are not built. The drill on the `lab` fleet has
-not run.
+Proposed and built on 2026-12-04. `mqtt-operator` gives each `Broker`
+`status.trustBundle` and publishes the `ClusterTrustBundle` of an
+external `Broker`'s CA. `media-operator`, `library-operator`, and the
+`media-screen` crate connect to the `Broker` that their settings name,
+with the Go types of the `Broker` in `mqtt-operator`'s `mqtt` package.
+The drill on the `lab` fleet has not run.
 
-[Plan 01](completed/01-brokers-and-client-certificates.md) builds the
+[Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates, and
-[plan 02](completed/02-bridges.md) builds the `Bridge` kind. This plan connects
+[plan 02](02-bridges.md) builds the `Bridge` kind. This plan connects
 the MQTT clients of `media-operator`, `library-operator`, and the
 `media-screen` crate to a `Broker`, with mutual TLS when the `Broker`
 asks for it. It is the bus item of part 1 of root plan 96.

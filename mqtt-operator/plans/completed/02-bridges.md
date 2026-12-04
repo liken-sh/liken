@@ -7,7 +7,7 @@ below records what it showed and where the design changed.
 
 [Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates. This plan builds the
-`Bridge` kind. [Plan 03](../03-liken-s-clients-on-a-broker.md) connects
+`Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects
 `liken`'s own clients to a `Broker`, and it needs this plan first,
 because a cluster that moves media onto a managed `Broker` keeps its
 outside consumers, such as Home Assistant, through a `Bridge`.
