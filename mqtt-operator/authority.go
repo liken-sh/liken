@@ -185,17 +185,23 @@ func (a *authority) handle(ctx context.Context, request *certificatesv1.PodCerti
 		return time.Time{}
 	}
 	if !outcome.check {
-		return a.refuse(ctx, request, pod, certificatesv1.PodCertificateRequestConditionTypeDenied,
-			outcome.reason, outcome.message, now)
+		if err := a.refuse(ctx, request, pod, certificatesv1.PodCertificateRequestConditionTypeDenied,
+			outcome.reason, outcome.message, now); err != nil {
+			return a.afterFailedWrite(ctx, request, now, err)
+		}
+		return time.Time{}
 	}
 	permitted, err := a.mayUse(ctx, request.Namespace, request.Spec.ServiceAccountName)
 	if err != nil {
 		return a.tryAgain(ctx, request, now, fmt.Errorf("asking whether the ServiceAccount may use the signer: %w", err))
 	}
 	if !permitted {
-		return a.refuse(ctx, request, pod, certificatesv1.PodCertificateRequestConditionTypeDenied, denyNotPermitted,
+		if err := a.refuse(ctx, request, pod, certificatesv1.PodCertificateRequestConditionTypeDenied, denyNotPermitted,
 			fmt.Sprintf("the ServiceAccount %s/%s may not use the signer %s; bind it to the ClusterRole %s",
-				request.Namespace, request.Spec.ServiceAccountName, signerName, clientRoleName), now)
+				request.Namespace, request.Spec.ServiceAccountName, signerName, clientRoleName), now); err != nil {
+			return a.afterFailedWrite(ctx, request, now, err)
+		}
+		return time.Time{}
 	}
 	leaf, err := signLeaf(request, serverNames(pod, a.brokers), ca, a.settings, now)
 	if err != nil {
@@ -291,7 +297,15 @@ func (a *authority) tryAgain(ctx context.Context, request *certificatesv1.PodCer
 		return time.Time{}
 	}
 	pod, _ := a.servedPod(ctx, request.Namespace, request.Spec.PodName)
-	return a.refuse(ctx, fresh, pod, certificatesv1.PodCertificateRequestConditionTypeFailed, failSigningFailed, cause.Error(), now)
+	// The write of Failed can be refused too. The request then waits
+	// like any other try. Without the wait, the refusal would call
+	// tryAgain again at once, and each call would write Failed again
+	// with no end while the API server refuses it.
+	if err := a.refuse(ctx, fresh, pod, certificatesv1.PodCertificateRequestConditionTypeFailed, failSigningFailed, cause.Error(), now); err != nil {
+		fmt.Fprintf(a.log, "mqtt-operator: the certificate request %s: writing Failed: %v\n", key, err)
+		return held.at
+	}
+	return time.Time{}
 }
 
 func (a *authority) forget(request *certificatesv1.PodCertificateRequest) {
@@ -304,20 +318,21 @@ func (a *authority) forget(request *certificatesv1.PodCertificateRequest) {
 // pod's certificate cannot be issued again, so a person fixes the cause
 // and deletes the pod. A WrongNode denial posts no Event, because
 // another node sent that request, and the pod's own certificate is not
-// affected.
+// affected. refuse answers the error of a refused write, and the caller
+// decides when to try the write again.
 func (a *authority) refuse(ctx context.Context, request *certificatesv1.PodCertificateRequest, pod *corev1.Pod,
-	conditionType, reason, message string, now time.Time) time.Time {
+	conditionType, reason, message string, now time.Time) error {
 	refused := *request
 	refused.Status = certificatesv1.PodCertificateRequestStatus{Conditions: []metav1.Condition{{
 		Type: conditionType, Status: metav1.ConditionTrue, Reason: reason, Message: message,
 		LastTransitionTime: metav1.NewTime(now),
 	}}}
 	if err := a.writeStatus(ctx, &refused); err != nil {
-		return a.afterFailedWrite(ctx, request, now, err)
+		return err
 	}
 	a.forget(request)
 	if pod == nil || reason == denyWrongNode {
-		return time.Time{}
+		return nil
 	}
 	event := reasonCertificateDenied
 	if conditionType == certificatesv1.PodCertificateRequestConditionTypeFailed {
@@ -326,7 +341,7 @@ func (a *authority) refuse(ctx context.Context, request *certificatesv1.PodCerti
 	a.recorder.Warning(events.ObjectReference{APIVersion: "v1", Kind: "Pod",
 		Namespace: pod.Namespace, Name: pod.Name, UID: string(pod.UID)},
 		event, fmt.Sprintf("The certificate request %s for the signer %s: %s: %s", request.Name, signerName, reason, message))
-	return time.Time{}
+	return nil
 }
 
 // writeStatus sends the request's status.
