@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -143,6 +144,9 @@ func newTLSBroker(t *testing.T, authority *brokerAuthority, name string) *tlsBro
 		Certificates: []tls.Certificate{certificate},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 		ClientCAs:    clientCAs,
+		// A session ticket is a write after the handshake that no client
+		// of the tests reads.
+		SessionTicketsDisabled: true,
 		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 			broker.hellos <- hello
 			return nil, nil
@@ -164,8 +168,11 @@ func (b *tlsBroker) network(_ context.Context, address string) (net.Conn, error)
 			return
 		}
 		b.clients <- server.ConnectionState().PeerCertificates[0].SerialNumber.String()
-		// Each test reads one byte, so the client sees an open connection.
-		_, _ = server.Write([]byte{0})
+		// The broker reads until the client closes. A pipe has no buffer,
+		// so a write that the client never reads, or a close_notify that
+		// the broker never reads, would hold the close until the TLS
+		// close deadline of 5 seconds on the wall clock.
+		_, _ = io.Copy(io.Discard, server)
 	}()
 	return near, nil
 }
