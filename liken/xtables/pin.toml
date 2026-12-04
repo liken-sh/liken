@@ -8,10 +8,10 @@
 # from it, which is iptables, under the GPL version 2 that iptables'
 # COPYING gives, linked with musl, whose license is MIT.
 [k3s-root-xtables]
-version = "v0.15.3"
-url = "https://github.com/k3s-io/k3s-root/releases/download/v0.15.3/k3s-root-xtables-amd64.tar"
-sha256 = "b615039d1196a80b374dff031a3f89c3c1d91f67cb08acc54d8d0276a6e7b933"
-purl = "pkg:github/k3s-io/k3s-root@v0.15.3"
+version = "v0.15.4"
+url = "https://github.com/k3s-io/k3s-root/releases/download/v0.15.4/k3s-root-xtables-amd64.tar"
+sha256 = "430d9716c4977e549356d02c24fa79fb7697e3cdecbafe78735de16ed595b81b"
+purl = "pkg:github/k3s-io/k3s-root@v0.15.4"
 license = "GPL-2.0-only AND MIT"
 type = "application"
 
@@ -23,10 +23,10 @@ type = "application"
 # k3s-root's recipe at the release's tag, under k3s-root's Apache-2.0
 # LICENSE.
 [k3s-root-source]
-version = "v0.15.3"
-url = "https://github.com/k3s-io/k3s-root/archive/refs/tags/v0.15.3.tar.gz"
-sha256 = "e0f04c1b7747a2637babd95fc8683a95ca8bee940b4058dc7b474638b4e9a621"
-purl = "pkg:github/k3s-io/k3s-root@v0.15.3"
+version = "v0.15.4"
+url = "https://github.com/k3s-io/k3s-root/archive/refs/tags/v0.15.4.tar.gz"
+sha256 = "da9127c440a357e785360a7717cb93a1fce5d42427a37ef064a6e0f5f512c318"
+purl = "pkg:github/k3s-io/k3s-root@v0.15.4"
 license = "Apache-2.0"
 scope = "excluded"
 

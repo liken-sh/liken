@@ -16,7 +16,7 @@ You need:
 * Kubernetes 1.37 or newer. The operator signs certificates through
   the `PodCertificateRequest` API and publishes its CA as a
   `ClusterTrustBundle`, and both are generally available from 1.37 on.
-  A [`liken`](https://liken.sh/docs/) cluster runs k3s v1.37.2.
+  A [`liken`](https://liken.sh/docs/) cluster runs Kubernetes 1.37.
 * `kubectl` with cluster-admin access, because the install creates
   cluster-scoped objects: the `Broker` and `Bridge`
   `CustomResourceDefinition`s,
