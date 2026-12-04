@@ -122,6 +122,8 @@ spec:
                         message: a prefix has no space, control character, ", +, or #
                       - rule: "!has(self.remotePrefix) || !self.remotePrefix.matches('[\\\\x00-\\\\x20\\\\x7f\"+#]')"
                         message: a prefix has no space, control character, ", +, or #
+                      - rule: "!has(self.direction) || self.direction == 'Out' || !((has(self.localPrefix) ? self.localPrefix : '') + self.pattern).startsWith('$SYS')"
+                        message: a topic that copies In or Both has no local topic under $SYS, where the operator reads the state of each bridge
                     properties:
                       pattern:
                         type: string
@@ -140,7 +142,10 @@ spec:
                           to the remote end, `In` copies from the remote
                           end to the local end, and `Both` copies each
                           way. When it is not set, the direction is
-                          `Out`.
+                          `Out`. A topic that copies `In` or `Both`
+                          cannot have a local topic under `$SYS`,
+                          because the operator reads the state of each
+                          bridge from there.
                       qos:
                         type: integer
                         format: int32

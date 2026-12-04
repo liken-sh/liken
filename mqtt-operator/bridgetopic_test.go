@@ -25,6 +25,9 @@ func TestTopicLineWritesMosquittosTopicLine(t *testing.T) {
 		{"a negative QoS", bridgeTopic{Pattern: "a", QoS: new(int32(-1))}, "", true},
 		{"a # in a prefix", bridgeTopic{Pattern: "a", RemotePrefix: "#"}, "", true},
 		{"a tab in a prefix", bridgeTopic{Pattern: "a", LocalPrefix: "l\t"}, "", true},
+		{"out of $SYS", bridgeTopic{Pattern: "$SYS/broker/#", RemotePrefix: "house/"}, `topic $SYS/broker/# out 0 "" house/`, false},
+		{"in to $SYS", bridgeTopic{Pattern: "$SYS/broker/bridges/+/state", Direction: directionIn}, "", true},
+		{"both ways under a prefix of $SYS", bridgeTopic{Pattern: "#", Direction: directionBoth, LocalPrefix: "$SYS/"}, "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

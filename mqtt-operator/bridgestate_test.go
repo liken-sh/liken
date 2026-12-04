@@ -285,8 +285,10 @@ func TestTheOperatorReadsTheStateWithACertificateOfItsOwn(t *testing.T) {
 		if len(local.clients) != 1 || local.clients[0] != "system:serviceaccount:liken-system:mqtt-operator" {
 			t.Errorf("the broker saw the clients %q, want system:serviceaccount:liken-system:mqtt-operator once", local.clients)
 		}
-		if len(local.filters) != 1 || local.filters[0] != "$SYS/broker/connection/+/state" {
-			t.Errorf("the operator subscribed to %q, want $SYS/broker/connection/+/state", local.filters)
+		// Mosquitto lets any client publish to $SYS/broker/connection/+/state,
+		// and to no other topic under $SYS.
+		if len(local.filters) != 1 || local.filters[0] != "$SYS/broker/bridges/+/state" {
+			t.Errorf("the operator subscribed to %q, want $SYS/broker/bridges/+/state", local.filters)
 		}
 	})
 }

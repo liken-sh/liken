@@ -233,6 +233,12 @@ func TestTheTLSListenerRequiresACertificateAndTheHybridGroups(t *testing.T) {
 		if got := config.Data[mosquittoConfigFile]; strings.Contains(got, "per_listener_settings") {
 			t.Errorf("mosquitto.conf is\n%s\nwant no per_listener_settings", got)
 		}
+		// With check_retain_source, Mosquitto 2.1.4 delivers no retained
+		// state of a bridge under $SYS/broker/bridges/, and the operator
+		// reads the state when it subscribes.
+		if got := config.Data[mosquittoConfigFile]; !containsLine(got, "check_retain_source false") {
+			t.Errorf("mosquitto.conf is\n%s\nwant check_retain_source false", got)
+		}
 	})
 }
 

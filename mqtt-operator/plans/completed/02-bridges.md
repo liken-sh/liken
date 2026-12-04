@@ -120,11 +120,11 @@ reader to read the log of the local end's `mosquitto` container.
 Mosquitto publishes the state of each bridge as a retained message on
 the bridge's `notification_topic`: `1` when the connection opens and
 `0` when it closes. The operator sets that topic to
-`$SYS/broker/connection/<connection name>/state`, so the topic names
+`$SYS/broker/bridges/<connection name>/state`, so the topic names
 the configuration that the message is about. The topic of the last
 configuration keeps its retained `0`, and the operator ignores it. The operator keeps one MQTT connection
 to each managed `Broker` that has at least one `Bridge`, and
-subscribes to `$SYS/broker/connection/+/state`. The message is
+subscribes to `$SYS/broker/bridges/+/state`. The message is
 retained, so the subscription delivers the current state first, and
 then each change. The operator does not read the state on a timer.
 The connection uses the keep alive and the reconnection backoff of
@@ -160,7 +160,7 @@ Each `<bridge>.conf` contains:
 - `connection <bridge>-<digest>`, where the digest is a short hash of
   the rest of the file, with the password replaced by the UID and
   `resourceVersion` of its `Secret`. The reason is in "Reloads" below.
-- `notification_topic $SYS/broker/connection/<connection name>/state`.
+- `notification_topic $SYS/broker/bridges/<connection name>/state`.
 - `address <host>:<port>` from the remote `Broker`'s `status.address`.
 - `remote_clientid <clientID>`, so the remote broker sees an
   identifier that does not depend on the pod's name.
@@ -355,6 +355,42 @@ retained `1` from the last configuration would say that the new one is
 connected. The operator sets `notification_topic` to the topic of the
 connection name, which contains the digest. After a reload in the
 Docker run, the old topic showed `0` and the new topic showed `1`.
+
+### The state is under `$SYS/broker/bridges/`
+
+The operator first set the state topic to
+`$SYS/broker/connection/<connection name>/state`. An adversarial
+review found that any client of the local broker could publish a
+retained `1` there and make a `Bridge` read `Connected`. Mosquitto
+2.1.4 refuses a client's publish to every topic under `$SYS` except
+`$SYS/broker/connection/+/state`, which it leaves open for the state
+of a bridge from another broker (`acl__check_dollar` in
+`src/plugin_acl_check.c`). The rule applies to an anonymous client of
+a plaintext listener too, and it needs no ACL file. So the state topic
+is now `$SYS/broker/bridges/<connection name>/state`.
+
+Mosquitto also checks the publisher of a retained message again before
+it delivers the message to a new subscriber, while
+`check_retain_source` is `true`, its default. The publisher of a
+bridge's state is the bridge's local client, and the check applies the
+`$SYS` rule to it, so the retained state under `$SYS/broker/bridges/`
+reached no subscriber. `mosquitto.conf` sets `check_retain_source
+false`. The check protects against a publisher whose ACL changed after
+it published, and a managed broker has no ACL.
+
+A run of one `eclipse-mosquitto:2.1.4-alpine` container on 2026-12-04,
+with a bridge from one listener to another, showed each fact. A
+client's retained `1` on `$SYS/broker/connection/fake/state` was
+stored and delivered. A client's publish under
+`$SYS/broker/bridges/` got the reason code 135, "not authorized", and
+nothing was stored. The bridge's state under `$SYS/broker/bridges/`
+reached a subscriber that was connected when it was published, and
+reached a new subscriber only with `check_retain_source false`.
+
+A topic of a `Bridge` that copies `In` or `Both` writes on the local
+end as the bridge, and Mosquitto checks no ACL for a bridge. So the
+CRD and the operator refuse such a topic when its local topic is under
+`$SYS`.
 
 ### The digest covers no password
 

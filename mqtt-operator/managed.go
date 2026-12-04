@@ -168,6 +168,16 @@ func mosquittoConfig(b *broker) string {
 		// publishes its retained state again when it reconnects.
 		"persistence false",
 		"log_dest stdout",
+		// Mosquitto checks the publisher of a retained message again
+		// before it delivers the message to a new subscriber. The
+		// publisher of a bridge's state is the bridge's local client,
+		// and the check refuses it a write under $SYS/broker/bridges/,
+		// so the operator would get no retained state when it
+		// subscribes. Mosquitto refuses each client's publish under
+		// $SYS when it arrives, so no client's message is retained
+		// there to check again. The broker has no ACL that could
+		// change after a message is retained.
+		"check_retain_source false",
 		fmt.Sprintf("allow_anonymous %t", b.Spec.PlaintextPort != nil),
 		"",
 		fmt.Sprintf("listener %d", b.port()),

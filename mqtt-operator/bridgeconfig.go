@@ -38,7 +38,18 @@ const bridgesDir = "/mosquitto/bridges"
 // stateTopicPrefix is the start of the topic of each bridge's state
 // message. Mosquitto publishes 1 on the topic when the bridge's
 // connection opens and 0 when it closes, retained.
-const stateTopicPrefix = "$SYS/broker/connection/"
+//
+// Mosquitto refuses a client's publish to any topic under $SYS except
+// $SYS/broker/connection/+/state, its default topic of a bridge's
+// state, which it leaves open so that a bridge from another broker can
+// publish its state there (acl__check_dollar in
+// src/plugin_acl_check.c). A client of the broker could then publish a
+// retained 1 on the default topic and make a Bridge read Connected. So
+// the state is under $SYS/broker/bridges/, where only the broker
+// itself publishes. A Bridge's own In topic writes as the bridge, and
+// Mosquitto checks no ACL for a bridge, so topicLine refuses an In
+// topic under $SYS.
+const stateTopicPrefix = "$SYS/broker/bridges/"
 
 // stateTopic is the topic of one connection's state. The topic names
 // the connection, and so its digest, and a message on it is about that
@@ -160,6 +171,9 @@ func topicLine(topic bridgeTopic) (string, error) {
 	}
 	if qos < 0 || qos > 2 {
 		return "", fmt.Errorf("the QoS is %d; it is 0, 1, or 2", qos)
+	}
+	if local := topic.LocalPrefix + topic.Pattern; direction != "out" && strings.HasPrefix(local, "$SYS") {
+		return "", fmt.Errorf("the local topic %q is under $SYS, where the operator reads the state of each bridge, and a topic that copies In or Both cannot write there", local)
 	}
 	prefixes := []string{topic.LocalPrefix, topic.RemotePrefix}
 	for i, prefix := range prefixes {

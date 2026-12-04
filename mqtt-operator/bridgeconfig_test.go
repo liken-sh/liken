@@ -87,7 +87,7 @@ func TestABridgeToAManagedBrokerIsWrittenIntoTheLocalBrokersSecret(t *testing.T)
 		want := strings.Join([]string{
 			"# mqtt-operator writes this file for the Bridge media/home-assistant.",
 			"connection home-assistant-<digest>",
-			"notification_topic $SYS/broker/connection/home-assistant-<digest>/state",
+			"notification_topic $SYS/broker/bridges/home-assistant-<digest>/state",
 			"address lights.home.svc:8883",
 			"remote_clientid media.home-assistant.uid-medi",
 			"bridge_protocol_version mqttv50",

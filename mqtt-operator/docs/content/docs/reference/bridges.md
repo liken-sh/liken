@@ -42,7 +42,7 @@ The topics that the bridge copies. Each entry becomes one `topic` line of Mosqui
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="spectopics--pattern"></span>`pattern` | string | yes | An MQTT topic filter, such as `players/+/+/status`. A `+` or a `#` is a whole level, and a `#` is the last level. |
-| <span id="spectopics--direction"></span>`direction` | string | no | `Out` copies each message from the local end to the remote end, `In` copies from the remote end to the local end, and `Both` copies each way. When it is not set, the direction is `Out`. One of: `Out`, `In`, `Both`. Default: `Out`. |
+| <span id="spectopics--direction"></span>`direction` | string | no | `Out` copies each message from the local end to the remote end, `In` copies from the remote end to the local end, and `Both` copies each way. When it is not set, the direction is `Out`. A topic that copies `In` or `Both` cannot have a local topic under `$SYS`, because the operator reads the state of each bridge from there. One of: `Out`, `In`, `Both`. Default: `Out`. |
 | <span id="spectopics--qos"></span>`qos` | integer | no | The highest QoS that the bridge uses for the topic: 0, 1, or 2. When it is not set, the QoS is 0. Default: `0`. |
 | <span id="spectopics--localprefix"></span>`localPrefix` | string | no | Text that Mosquitto adds before the pattern on the local end, such as `liken/media/`. When it is not set, the local topic is the pattern. Default: ``. |
 | <span id="spectopics--remoteprefix"></span>`remotePrefix` | string | no | Text that Mosquitto adds before the pattern on the remote end. When it is not set, the remote topic is the pattern. Default: ``. |

@@ -4,7 +4,7 @@ package main
 // Mosquitto publishes the state of each bridge as a retained message on
 // the topic that the bridge's notification_topic names: 1 when its
 // connection opens, and 0 when it closes. The operator subscribes to
-// $SYS/broker/connection/+/state. The message is retained, so the
+// $SYS/broker/bridges/+/state. The message is retained, so the
 // subscription delivers the current state of each bridge first, and
 // then each change. The operator does not read the state on a timer.
 // Its timers are the clocks of external.go: the keep alive, and the
