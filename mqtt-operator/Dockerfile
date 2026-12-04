@@ -20,6 +20,8 @@ COPY --from=kubernetes go.mod go.sum /kubernetes/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY *.go ./
+# The Go types of the API that other components import.
+COPY mqtt/*.go ./mqtt/
 ARG VERSION=dev
 # CGO_ENABLED=0 builds a static binary, which runs on scratch without a
 # dynamic loader. The binary reports VERSION through --version.

@@ -8,10 +8,10 @@ package main
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
 const (
@@ -19,7 +19,7 @@ const (
 	brokerKind       = "Broker"
 )
 
-var brokersResource = schema.GroupVersionResource{Group: "mqtt.liken.sh", Version: "v1alpha1", Resource: "brokers"}
+var brokersResource = mqtt.BrokersResource
 
 func brokersPath(namespace string) string {
 	return "/apis/mqtt.liken.sh/v1alpha1/namespaces/" + namespace + "/brokers"
@@ -80,15 +80,9 @@ type brokerStatus struct {
 	Conditions         []condition    `json:"conditions,omitempty"`
 }
 
-// trustBundle has the fields of a clusterTrustBundle projection that
-// select the CA of the broker's certificate, so a client operator copies
-// them into its pods' projection: signerName and labelSelector for a
-// managed Broker, and name for an external one.
-type trustBundle struct {
-	Name          string                `json:"name,omitempty"`
-	SignerName    string                `json:"signerName,omitempty"`
-	LabelSelector *metav1.LabelSelector `json:"labelSelector,omitempty"`
-}
+// trustBundle is the type that the clients read, from the package that
+// other components import.
+type trustBundle = mqtt.TrustBundle
 
 // negotiatedTLS is what the operator's last connection to an external
 // Broker negotiated.

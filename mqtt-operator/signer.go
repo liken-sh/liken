@@ -31,11 +31,13 @@ import (
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
 // signerName is the signer that each projection names and the operator
 // signs for.
-const signerName = "mqtt.liken.sh/client"
+const signerName = mqtt.SignerName
 
 // The label that each ClusterTrustBundle of the signer carries, which
 // each trust projection selects on. A projection that names a signer

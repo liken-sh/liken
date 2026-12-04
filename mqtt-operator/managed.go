@@ -28,6 +28,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
 // The labels and annotations of the objects the operator creates.
@@ -43,7 +45,7 @@ const (
 // clientRoleName is the ClusterRole of the deploy base that grants use of
 // the signer. The operator binds each broker's ServiceAccount to it, and
 // a person binds the ServiceAccounts of their clients to it.
-const clientRoleName = "mqtt-client"
+const clientRoleName = mqtt.ClientClusterRole
 
 // The paths inside the broker's pod. The mosquitto user is uid 1883 in
 // the image.
