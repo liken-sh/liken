@@ -153,11 +153,13 @@ This part comes first, for the reason in "The problem".
   encrypted by their own TLS. Turning it on in a running cluster
   interrupts the pod network on each node, so the plan needs a drill
   on the `lab` fleet.
-- `media-operator` and `media-screen`: the bus listens with TLS and
-  requires a client certificate for each client, by default. The Go
-  clients and `rumqttc` gain TLS on the rustls provider of part 2, so
-  that change lands first or with this one. The broker's OpenSSL must
-  be 3.5 or newer for the hybrid.
+- The bus: a new component, `mqtt-operator`, runs each MQTT broker
+  with mutual TLS by default and signs a certificate for each client
+  pod, and the clients of `media-operator`, `library-operator`, and
+  `media-screen` connect with TLS on the rustls provider of part 2.
+  The broker's OpenSSL must be 3.5 or newer for the hybrid.
+  [`mqtt-operator`'s design](../mqtt-operator/plans/00-design.md) has
+  the rest.
 - `library-operator` and `corrosion`: gossip always uses mutual TLS,
   with a certificate that Kubernetes issues to each pod and
   `library-operator` signs, and a post-quantum hybrid key exchange.
