@@ -1,4 +1,4 @@
-<setSwitchVector device="Rotator Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-02T00:30:35">
+<setSwitchVector device="Rotator Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-04T18:54:05">
     <oneSwitch name="CONNECT">
 Off
     </oneSwitch>
@@ -6,10 +6,10 @@ Off
 On
     </oneSwitch>
 </setSwitchVector>
-<delProperty device="Rotator Simulator" name="ABS_ROTATOR_ANGLE" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="ROTATOR_ABORT_MOTION" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="SYNC_ROTATOR_ANGLE" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="ROTATOR_REVERSE" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="ROTATOR_LIMITS" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="Presets" timestamp="2026-12-02T00:30:35"/>
-<delProperty device="Rotator Simulator" name="Goto" timestamp="2026-12-02T00:30:35"/>
+<delProperty device="Rotator Simulator" name="ABS_ROTATOR_ANGLE" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="ROTATOR_ABORT_MOTION" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="SYNC_ROTATOR_ANGLE" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="ROTATOR_REVERSE" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="ROTATOR_LIMITS" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="Presets" timestamp="2026-12-04T18:54:05"/>
+<delProperty device="Rotator Simulator" name="Goto" timestamp="2026-12-04T18:54:05"/>
