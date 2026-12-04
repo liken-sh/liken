@@ -138,17 +138,21 @@ setting named below is a field with the default that the policy gives.
 
 This part comes first, for the reason in "The problem".
 
-- `liken`: a `Cluster` field for encryption between nodes, on by
-  default for a new cluster: WireGuard with a preshared key that
-  `liken mint` makes. WireGuard's own exchange is Curve25519, and the
-  preshared key is the protocol's post-quantum protection, so this is
-  the policy's hybrid in WireGuard's form. The template that k3s
-  renders for `wireguard-native` has no preshared key, so `liken`
-  renders flannel's whole `net-conf.json` through k3s's `flannel-conf`
-  setting, with `Backend.PSK`. The owner can rotate the preshared key,
-  or turn the field off. Turning it on in a running cluster interrupts
-  the pod network on each node, so the plan needs a drill on the `lab`
-  fleet.
+- `liken`: a `Cluster` field for encryption between nodes, off by
+  default: WireGuard with a preshared key that `liken mint` makes.
+  WireGuard's own exchange is Curve25519, and the preshared key is the
+  protocol's post-quantum protection, so this is the policy's hybrid in
+  WireGuard's form. The template that k3s renders for
+  `wireguard-native` has no preshared key, so `liken` renders flannel's
+  whole `net-conf.json` through k3s's `flannel-conf` setting, with
+  `Backend.PSK`. The owner turns it on and can rotate the preshared
+  key. It is off by default because it costs CPU on small machines,
+  lowers the pod MTU, and makes the LAN harder to debug, and a cluster
+  on one trusted LAN may not want that. With the field off, the pod
+  network between nodes is plaintext, and the bus and gossip are
+  encrypted by their own TLS. Turning it on in a running cluster
+  interrupts the pod network on each node, so the plan needs a drill
+  on the `lab` fleet.
 - `media-operator` and `media-screen`: the bus listens with TLS and
   requires a client certificate for each client, by default. The Go
   clients and `rumqttc` gain TLS on the rustls provider of part 2, so
