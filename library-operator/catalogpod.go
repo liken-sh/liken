@@ -210,6 +210,8 @@ func catalogPodBlocker(pod *Pod) (string, string) {
 	switch {
 	case pod == nil:
 		return catalogReasonPodPending, "there is no catalog pod yet"
+	case deletedThroughTheAPI(pod):
+		return catalogReasonPodPending, deletedPodMessage
 	case endedpods.Ended(pod.Status.Phase):
 		// The pod waits for its replacement, or a finalizer keeps it
 		// after the delete (endedpods.go).
@@ -226,6 +228,23 @@ func catalogPodBlocker(pod *Pod) (string, string) {
 		return catalogReasonPodPending, podPendingMessage(pod)
 	}
 	return "", ""
+}
+
+// The message of a catalog pod that was deleted through the API and is
+// still stopping. The operator creates its replacement when the API
+// server has removed it.
+const deletedPodMessage = "the operator is replacing the catalog pod, and the new pod starts after the old one stops"
+
+// deletedThroughTheAPI reports a pod that the operator, a person, or an
+// eviction deleted, and that the kubelet did not end. The kubelet stops
+// the containers of a deleted pod and leaves it Failed or Succeeded,
+// with no reason, until the API server removes it. So a final phase
+// alone does not say that the kubelet ended the pod. When the kubelet
+// ends a pod, it writes a reason such as Evicted, OutOfcpu, or
+// Terminated, and the pod keeps that reason when the pass then deletes
+// it and a finalizer keeps it.
+func deletedThroughTheAPI(pod *Pod) bool {
+	return pod.Metadata.DeletionTimestamp != "" && pod.Status.Reason == ""
 }
 
 // The message of a replacement that is not ready yet, with the kubelet's

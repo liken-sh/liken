@@ -96,6 +96,11 @@ type fakeCluster struct {
 	// The pods deleted with no grace period, by path. A heal of a copy
 	// on a dead node is the one delete that must be forced.
 	forcedDeletes []string
+	// GracefulPodDeletes answers a delete of a pod the way the API server
+	// answers it for a pod whose containers still run: the pod stays, with
+	// a deletionTimestamp, until the kubelet has stopped it. The test then
+	// removes it. Every other test has the pod gone at once.
+	gracefulPodDeletes bool
 
 	// Broken maps a path to the status the server answers it with,
 	// which is how a test drives the failure a pass reports and
@@ -392,6 +397,10 @@ func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&options)
 		if held, ok := f.pods[name]; ok && options.Preconditions.UID != "" && options.Preconditions.UID != held.Metadata.UID {
 			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		if held, ok := f.pods[name]; ok && f.gracefulPodDeletes {
+			held.Metadata.DeletionTimestamp = time.Now().UTC().Format(time.RFC3339)
 			return
 		}
 		delete(f.pods, name)

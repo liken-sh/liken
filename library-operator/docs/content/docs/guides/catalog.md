@@ -170,6 +170,12 @@ each replacement is `Pending`, and the ordinary reasons apply once a
 replacement runs, so a node that rejects each new pod posts one
 `Event` for the condition and not one for each try.
 
+The operator also replaces a replica itself when the pod that it
+builds changes, for example after an upgrade of the operator. A
+replica that stops after a delete, from the operator, a person, or a
+drain, is `PodPending` and not `PodFailed`, because the kubelet did
+not end it.
+
 Each change of the `Ready` condition posts an
 `Event` too, with the condition's reason and message. `ManyCatalogs`,
 `ClassNotPerNode`, and `PodFailed` are `Warning`s.
