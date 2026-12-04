@@ -163,6 +163,14 @@ func (f *apiFixture) servePatch(t *testing.T, w http.ResponseWriter, r *http.Req
 	for key, value := range meta(patch) {
 		meta(stored)[key] = value
 	}
+	if spec, ok := patch["spec"].(map[string]any); ok {
+		if stored["spec"] == nil {
+			stored["spec"] = map[string]any{}
+		}
+		for key, value := range spec {
+			stored["spec"].(map[string]any)[key] = value
+		}
+	}
 	f.version++
 	meta(stored)["resourceVersion"] = strconv.Itoa(f.version)
 	if finalizers(stored) == 0 && meta(stored)["deletionTimestamp"] != nil {

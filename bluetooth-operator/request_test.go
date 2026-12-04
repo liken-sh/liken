@@ -135,6 +135,35 @@ func TestRequestPairsTheDeviceAPersonApproved(t *testing.T) {
 
 // A controller that is not in pairing mode yet is missing from the
 // scan, and the window stays open for it.
+// A Bluetooth Classic controller can pair itself while the window is
+// open, before anyone approves it. The pass that sees the bond first
+// adopts it with the device's own Trusted, which is false. The
+// approval must still leave the controller trusted, or BlueZ refuses
+// its input channel on every reconnect.
+func TestApprovalTrustsAControllerThatPairedItself(t *testing.T) {
+	fixture := newAPIFixture()
+	fixture.put(t, testRequestPath(), openRequest(""))
+	selfPaired := pairedDevice(t, testDevice)
+	selfPaired.Trusted, selfPaired.Connected = false, false
+	radio := testRadio(t, selfPaired)
+	inventory := testInventory(t, fixture, radio)
+	inventory.reconcile()
+	request := read[PairingRequest](t, fixture, testRequestPath())
+	request.Spec.Device = testDevice
+	fixture.put(t, testRequestPath(), request)
+
+	inventory.reconcile()
+	inventory.reconcile()
+
+	peripheral := read[Peripheral](t, fixture, testPeripheralPath())
+	if peripheral.Spec.Trusted == nil || !*peripheral.Spec.Trusted {
+		t.Errorf("spec.trusted = %v, want true", peripheral.Spec.Trusted)
+	}
+	if radio.called("SetDeviceTrusted a0-ab-51-33-b7-12 false") {
+		t.Errorf("the radio calls are %v, want no SetDeviceTrusted false", radio.calls)
+	}
+}
+
 func TestRequestWaitsForAnApprovedDeviceToAppearInTheScan(t *testing.T) {
 	fixture := newAPIFixture()
 	fixture.put(t, testRequestPath(), openRequest(testDevice))

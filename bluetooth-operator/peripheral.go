@@ -9,8 +9,10 @@ package main
 // the device, and only a person should decide that.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"reflect"
 
@@ -137,6 +139,29 @@ func (i *inventory) createPeripheral(adapter *Adapter, device deviceState, reque
 	created.Status.Bond.Request = request
 	fmt.Printf("peripheral: created Peripheral %s for the bond with device %s\n", name, device.Address)
 	return created, nil
+}
+
+// trustPeripheral sets spec.trusted of a Peripheral to true with a
+// merge patch, which keeps the fields a person set, such as
+// spec.alias, and fails with a conflict if the Peripheral changed.
+func (i *inventory) trustPeripheral(peripheral *Peripheral) error {
+	name := peripheral.Metadata.Name
+	patch, err := json.Marshal(map[string]any{
+		"metadata": map[string]any{"resourceVersion": peripheral.Metadata.ResourceVersion},
+		"spec":     map[string]any{"trusted": true},
+	})
+	if err != nil {
+		return err
+	}
+	var patched Peripheral
+	if err := i.client.Request(http.MethodPatch, peripheralPath(name), mergePatchType, patch, &patched); err != nil {
+		return err
+	}
+	i.cache.peripheralVersions.Note(name, patched.Metadata.ResourceVersion)
+	trusted := true
+	peripheral.Spec.Trusted = &trusted
+	peripheral.Metadata.ResourceVersion = patched.Metadata.ResourceVersion
+	return nil
 }
 
 // reconcileDeviceSpec sets the device's Trusted and Alias properties in

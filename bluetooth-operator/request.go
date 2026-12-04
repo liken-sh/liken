@@ -165,6 +165,19 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 		pass.ok = false
 		return false
 	}
+	// A controller can pair itself while the window is open, and the
+	// pass that saw that bond first adopted it with the device's own
+	// Trusted, which was false. reconcileDeviceSpec applies spec.trusted
+	// to the device, so the approval sets it here, or the next pass
+	// would undo the trust above.
+	if peripheral.Spec.Trusted == nil || !*peripheral.Spec.Trusted {
+		if err := i.trustPeripheral(peripheral); err != nil {
+			status.Message = fmt.Sprintf("Paired with %s, and spec.trusted of its Peripheral was not set: %v", address, err)
+			fmt.Fprintf(os.Stderr, "PairingRequest %s: %s\n", name, status.Message)
+			pass.ok = false
+			return false
+		}
+	}
 	i.recorder.Normal(peripheralReference(peripheral), reasonPaired,
 		fmt.Sprintf("Paired with %s through PairingRequest %s", address, name))
 	// The kernel registers the device's battery only after the device
