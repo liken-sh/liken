@@ -262,8 +262,10 @@ func TestCatalogPodOfFindsTheNamespacesOwn(t *testing.T) {
 
 // the catalog pod is replaced like every other pod this operator
 // stands: a pod built from a different template is stale, so the pass
-// deletes it and the pass after that creates the replacement. A pod
-// already on its way out is left alone, whatever its phase.
+// deletes it and the pass after that creates the replacement. The pass
+// that deletes it answers the pod with a deletionTimestamp, as the next
+// pass reads it. A pod already on its way out is left alone, whatever
+// its phase.
 func TestStandCatalogPodReplacesAStalePod(t *testing.T) {
 	stale := readyCatalogPod("house", "house")
 	stale.Metadata.Annotations[templateHashAnnotation] = "an-older-template"
@@ -278,12 +280,12 @@ func TestStandCatalogPodReplacesAStalePod(t *testing.T) {
 		name    string
 		live    *Pod
 		deletes int
-		stands  bool
+		leaving bool
 	}{
-		{name: "a stale pod", live: stale, deletes: 1},
-		{name: "a pod already going", live: leaving, stands: true},
-		{name: "a Failed pod already going", live: endedAndLeaving, stands: true},
-		{name: "a pod that matches", live: readyCatalogPod("house", "house"), stands: true},
+		{name: "a stale pod", live: stale, deletes: 1, leaving: true},
+		{name: "a pod already going", live: leaving, leaving: true},
+		{name: "a Failed pod already going", live: endedAndLeaving, leaving: true},
+		{name: "a pod that matches", live: readyCatalogPod("house", "house")},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
@@ -295,8 +297,11 @@ func TestStandCatalogPodReplacesAStalePod(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if (pod != nil) != one.stands {
-				t.Errorf("pod = %+v, want it standing: %v", pod, one.stands)
+			if pod == nil {
+				t.Fatal("pod = nil, want the pod that stands")
+			}
+			if got := pod.Metadata.DeletionTimestamp != ""; got != one.leaving {
+				t.Errorf("pod has a deletionTimestamp: %v, want %v", got, one.leaving)
 			}
 			if got := cluster.countRequests(http.MethodDelete, "pods"); got != one.deletes {
 				t.Errorf("deletes = %d, want %d", got, one.deletes)

@@ -179,7 +179,8 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 
 // Return the existing pod if it matches the template, or create and
 // return a pod if none exists. If this pass deletes an outdated pod,
-// return nil, as the operator does for its other pods.
+// return it with a deletionTimestamp, as the operator does for its other
+// pods.
 func (o *operator) standCatalogPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
 	desired := buildCatalogPod(catalog, index, copies, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
 	applyGossip(catalog.Metadata.Namespace, &desired.Spec, o.gossip)

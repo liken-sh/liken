@@ -284,8 +284,9 @@ func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report 
 
 // StandPod brings the cluster into line with the pod a pass built, and
 // returns the pod that stands after it: the live pod when it matches the
-// template, the created pod when there was none, and nil when this pass
-// deleted a stale one or another writer created it first. Every pod this
+// template, the created pod when there was none, the stale pod marked as
+// deleted when this pass deleted it, and nil when another writer created
+// it first. Every pod this
 // operator stands and rebuilds goes through here: a Catalog's catalog pod
 // and a Player's screen pod both. A stale copy of a store of two or more
 // copies is the exception, and copyevictions.go evicts it.
@@ -352,9 +353,21 @@ func (o *operator) standPod(ctx context.Context, desired *Pod, now time.Time) (*
 			return nil, err
 		}
 		o.forgetPod(namespace, name)
-		return nil, nil
+		return markedDeleted(live, now), nil
 	}
 	return live, nil
+}
+
+// markedDeleted is a copy of a pod that this pass has just deleted, with a
+// deletionTimestamp. The pod usually stays until the kubelet stops its
+// containers, and each later pass reads it with the deletionTimestamp that
+// the API server wrote. The copy gives the deleting pass the same view, so
+// a status that this pass writes says that the operator is replacing the
+// pod, and not that the pod does not exist yet.
+func markedDeleted(live *Pod, now time.Time) *Pod {
+	deleted := *live
+	deleted.Metadata.DeletionTimestamp = now.UTC().Format(time.RFC3339)
+	return &deleted
 }
 
 // TemplateHash reduces one built spec to the string the annotation

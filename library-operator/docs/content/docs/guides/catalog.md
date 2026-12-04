@@ -174,7 +174,9 @@ The operator also replaces a replica itself when the pod that it
 builds changes, for example after an upgrade of the operator. A
 replica that stops after a delete, from the operator, a person, or a
 drain, is `PodPending` and not `PodFailed`, because the kubelet did
-not end it.
+not end it. From the delete until the API server removes the old pod,
+the message is "the operator is replacing the catalog pod, and the new
+pod starts after the old one stops".
 
 Each change of the `Ready` condition posts an
 `Event` too, with the condition's reason and message. `ManyCatalogs`,

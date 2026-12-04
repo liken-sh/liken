@@ -98,7 +98,7 @@ func (o *operator) standStoreCopies(ctx context.Context, catalog *NamespaceCatal
 	}
 	if evicted {
 		o.forgetPod(pod.Metadata.Namespace, pod.Metadata.Name)
-		pods[index] = nil
+		pods[index] = markedDeleted(pod, now)
 	}
 	return pods, nil
 }

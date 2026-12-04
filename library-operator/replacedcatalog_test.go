@@ -7,6 +7,7 @@ package main
 // is not one the kubelet ended.
 
 import (
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -24,6 +25,16 @@ func readyEvents(events []posted) []posted {
 	return out
 }
 
+// readyMessage is the message of a Catalog's Ready condition.
+func readyMessage(catalog *NamespaceCatalog) string {
+	for _, condition := range catalog.Status.Conditions {
+		if condition.Type == catalogConditionReady {
+			return condition.Message
+		}
+	}
+	return ""
+}
+
 func TestACatalogPodThatTheOperatorReplacesPostsNoPodFailedEvent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cluster := newFakeCluster()
@@ -31,12 +42,14 @@ func TestACatalogPodThatTheOperatorReplacesPostsNoPodFailedEvent(t *testing.T) {
 		seedCatalog(cluster, "house", "house")
 		cluster.pods["house-catalog-0"] = readyCatalogPod("house", "house")
 		operator := testOperator(t, cluster)
+		var messages []string
 		pass := func(change func(pods map[string]*Pod)) {
 			cluster.mutex.Lock()
 			change(cluster.pods)
 			cluster.mutex.Unlock()
 			operator.reconcileCatalogs(t.Context(), oneNamespace("house", cluster.heldCatalog("house")),
 				nil, nil, time.Now())
+			messages = append(messages, readyMessage(cluster.heldCatalog("house")))
 			time.Sleep(backstopInterval)
 		}
 
@@ -60,11 +73,16 @@ func TestACatalogPodThatTheOperatorReplacesPostsNoPodFailedEvent(t *testing.T) {
 		// the Standing after the replacement is the first Event's count.
 		want := []posted{
 			{"Normal", catalogReasonStanding, "the namespace catalog stands with 0 member agents"},
-			{"Normal", catalogReasonPodPending, "there is no catalog pod yet"},
+			{"Normal", catalogReasonPodPending, deletedPodMessage},
 		}
 		assertPosted(t, readyEvents(postedAbout(cluster, "Catalog", "house")), want)
 		if count := cluster.recorded.About("Catalog", "house")[0].Count; count != 2 {
 			t.Errorf("the Standing Event was posted %d times, want 2", count)
+		}
+		// The old pod is present from the pass that deletes it until the
+		// API server removes it, and the condition says so on each pass.
+		if got := messages[1:3]; !slices.Equal(got, []string{deletedPodMessage, deletedPodMessage}) {
+			t.Errorf("Ready messages while the old pod is present = %q, want %q twice", got, deletedPodMessage)
 		}
 	})
 }
@@ -106,5 +124,27 @@ func TestADeletedCatalogPodIsPendingUnlessTheKubeletEndedIt(t *testing.T) {
 				t.Errorf("blocker = %q %q, want %q %q", reason, message, one.reason, one.message)
 			}
 		})
+	}
+}
+
+// A copy of a store of two or more that the pass evicts is also being
+// replaced, so the pass that evicts it reports it the way the next pass
+// reads it, with its deletionTimestamp.
+func TestAnEvictedCatalogCopyIsReportedAsBeingReplaced(t *testing.T) {
+	cluster := newFakeCluster()
+	catalog := threeCopyCatalog(cluster)
+	for index := range 3 {
+		seedCopy(cluster, catalog, index, true, true)
+	}
+	observedBudget(cluster, catalog, 3, 1)
+
+	pods, err := testOperator(t, cluster).standCatalogPods(t.Context(), catalog, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reason, message := catalogPodsBlocker(pods)
+	if reason != catalogReasonPodPending || message != deletedPodMessage {
+		t.Errorf("blocker = %q %q, want %q %q", reason, message, catalogReasonPodPending, deletedPodMessage)
 	}
 }
