@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -170,5 +171,22 @@ func TestTheOperatorTrustsItsImageForABrokerWithNoTrustBundle(t *testing.T) {
 	roots, err := readBrokerTrust(t.Context(), nil, nil)
 	if roots != nil || err != nil {
 		t.Errorf("roots = %v, %v, want none, which is the image's CAs", roots, err)
+	}
+}
+
+// The projection of a Broker's trust keeps the whole label selector, so
+// the kubelet selects the bundles that the Broker's status selects.
+func TestTheTrustOfABrokerKeepsItsWholeLabelSelector(t *testing.T) {
+	state := brokerStateOf(&mqtt.Broker{Status: mqtt.BrokerStatus{Address: testSecureAddress,
+		TrustBundle: &mqtt.TrustBundle{SignerName: mqtt.SignerName, LabelSelector: &metav1.LabelSelector{
+			MatchLabels: map[string]string{"mqtt.liken.sh/client-ca": "true"},
+			MatchExpressions: []metav1.LabelSelectorRequirement{
+				{Key: "rotation", Operator: metav1.LabelSelectorOpIn, Values: []string{"current"}}},
+		}}}})
+
+	want := &LabelSelector{MatchLabels: map[string]string{"mqtt.liken.sh/client-ca": "true"},
+		MatchExpressions: []LabelSelectorRequirement{{Key: "rotation", Operator: "In", Values: []string{"current"}}}}
+	if got := state.trust.LabelSelector; !reflect.DeepEqual(got, want) {
+		t.Errorf("selector = %+v, want %+v", got, want)
 	}
 }

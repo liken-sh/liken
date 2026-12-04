@@ -60,17 +60,17 @@ func readBrokerTrust(ctx context.Context, c *apiclient.Client, trust *ClusterTru
 		}
 		return certificatePool([]byte(bundle.Spec.TrustBundle), "the ClusterTrustBundle "+*trust.Name)
 	}
-	query := url.Values{}
-	if trust.SignerName != nil {
-		query.Set("fieldSelector", "spec.signerName="+*trust.SignerName)
+	// The kubelet selects no bundle for a projection that names a signer
+	// and no label selector, or a label selector and no signer, so the
+	// operator selects none either. An empty label selector selects every
+	// bundle of the signer.
+	if trust.SignerName == nil || trust.LabelSelector == nil {
+		return nil, errors.New("the broker's status.trustBundle selects no ClusterTrustBundle: it needs both a signer and a label selector, or a name")
 	}
-	if trust.LabelSelector != nil {
-		var terms []string
-		for key, value := range trust.LabelSelector.MatchLabels {
-			terms = append(terms, key+"="+value)
-		}
-		slices.Sort(terms)
-		query.Set("labelSelector", strings.Join(terms, ","))
+	query := url.Values{}
+	query.Set("fieldSelector", "spec.signerName="+*trust.SignerName)
+	if labels := selectorString(trust.LabelSelector); labels != "" {
+		query.Set("labelSelector", labels)
 	}
 	var list clusterTrustBundleList
 	if err := c.WithContext(ctx).RequestJSON(http.MethodGet, clusterTrustBundlesPath+"?"+query.Encode(), nil, &list); err != nil {
@@ -82,7 +82,37 @@ func readBrokerTrust(ctx context.Context, c *apiclient.Client, trust *ClusterTru
 		encoded = append(encoded, '\n')
 	}
 	if len(list.Items) == 0 {
-		return nil, errors.New("no ClusterTrustBundle matches the broker's status.trustBundle")
+		return nil, errors.New("the broker's status.trustBundle selects no ClusterTrustBundle")
 	}
 	return certificatePool(encoded, "the ClusterTrustBundles of the broker's CA")
+}
+
+// selectorString writes a label selector in the form of a list's
+// labelSelector parameter, with the terms ordered by key, as
+// apimachinery writes them.
+func selectorString(selector *LabelSelector) string {
+	type term struct{ key, text string }
+	var terms []term
+	for key, value := range selector.MatchLabels {
+		terms = append(terms, term{key, key + "=" + value})
+	}
+	for _, requirement := range selector.MatchExpressions {
+		values := slices.Sorted(slices.Values(requirement.Values))
+		switch requirement.Operator {
+		case "In":
+			terms = append(terms, term{requirement.Key, requirement.Key + " in (" + strings.Join(values, ",") + ")"})
+		case "NotIn":
+			terms = append(terms, term{requirement.Key, requirement.Key + " notin (" + strings.Join(values, ",") + ")"})
+		case "Exists":
+			terms = append(terms, term{requirement.Key, requirement.Key})
+		case "DoesNotExist":
+			terms = append(terms, term{requirement.Key, "!" + requirement.Key})
+		}
+	}
+	slices.SortStableFunc(terms, func(one, other term) int { return strings.Compare(one.key, other.key) })
+	texts := make([]string, len(terms))
+	for index, one := range terms {
+		texts[index] = one.text
+	}
+	return strings.Join(texts, ",")
 }

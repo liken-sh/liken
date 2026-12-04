@@ -401,7 +401,16 @@ type PodAffinityTerm struct {
 // The equality half of a Kubernetes label selector, the only half this
 // operator states.
 type LabelSelector struct {
-	MatchLabels map[string]string `json:"matchLabels,omitempty"`
+	MatchLabels      map[string]string          `json:"matchLabels,omitempty"`
+	MatchExpressions []LabelSelectorRequirement `json:"matchExpressions,omitempty"`
+}
+
+// One set-based term of a label selector: the operator In, NotIn, Exists,
+// or DoesNotExist, with the values of In and NotIn.
+type LabelSelectorRequirement struct {
+	Key      string   `json:"key"`
+	Operator string   `json:"operator"`
+	Values   []string `json:"values,omitempty"`
 }
 
 // One claim the pod holds. Name is the pod-local name a container's

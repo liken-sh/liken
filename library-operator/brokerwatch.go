@@ -95,6 +95,10 @@ func brokerStateOf(broker *mqtt.Broker) brokerState {
 		}
 		if trust.LabelSelector != nil {
 			projection.LabelSelector = &LabelSelector{MatchLabels: trust.LabelSelector.MatchLabels}
+			for _, requirement := range trust.LabelSelector.MatchExpressions {
+				projection.LabelSelector.MatchExpressions = append(projection.LabelSelector.MatchExpressions,
+					LabelSelectorRequirement{Key: requirement.Key, Operator: string(requirement.Operator), Values: requirement.Values})
+			}
 		}
 		state.trust = projection
 	}
