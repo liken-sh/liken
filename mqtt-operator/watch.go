@@ -1,8 +1,9 @@
 package main
 
 // The watches of the operator, and the loop that runs a pass for each
-// wake. A watch on every Broker, and on each kind of object that the
-// operator creates for one, wakes the pass. A watch on the signer's
+// wake. A watch on every Broker and every Bridge, on each kind of object
+// that the operator creates for a Broker, and on each CA ConfigMap that
+// an external Broker names wakes the pass. A watch on the signer's
 // requests, on its ClusterTrustBundles, and on the CA's Secret wakes
 // the authority. The handlers only wake, and the pass reads what it
 // needs from the stores.
@@ -14,6 +15,7 @@ import (
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
@@ -45,6 +47,9 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	passWake := func() { poke(wake) }
 	authorityWake := func() { poke(a.wake) }
 	o.connector.changed = passWake
+	o.states = newStateConnector(o.connector.dial, a.clientIdentity)
+	o.states.changed = passWake
+	o.configMaps = newConfigMapWatches(watcher, passWake)
 	options := func(handler cache.ResourceEventHandler, synced func()) informer.Options {
 		return informer.Options{Handler: handler, Synced: synced, UnreadyOnWatchError: true}
 	}
@@ -54,11 +59,15 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	view := brokers.View()
 	view.Whole = true
 	o.brokers = informer.Held{View: view, Versions: memo.New()}
-	collections := []*informer.Collection{brokers}
+	bridges := informer.Start(ctx, watcher, informer.Source{Resource: bridgesResource}, options(specHandler(passWake), passWake))
+	bridgesView := bridges.View()
+	bridgesView.Whole = true
+	o.bridges = informer.Held{View: bridgesView, Versions: memo.New()}
+	collections := []*informer.Collection{brokers, bridges}
 
 	o.owned = map[string]informer.View{}
 	for _, kind := range ownedKinds {
-		owned := informer.Start(ctx, watcher, informer.Source{Resource: kind.resource, LabelSelector: managedByLabel + "=" + managedByValue},
+		owned := informer.Start(ctx, watcher, informer.Source{Resource: kind.resource, LabelSelector: kind.labelSelector()},
 			options(anyChange(passWake), passWake))
 		o.owned[kind.resource.Resource] = owned.View()
 		collections = append(collections, owned)
@@ -66,6 +75,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	bundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, FieldSelector: signerSelector},
 		options(anyChange(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
 	o.bundles = bundles.View()
+	caBundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, LabelSelector: managedByLabel + "=" + managedByValue},
+		options(anyChange(passWake), passWake))
+	o.caBundles = caBundles.View()
+	collections = append(collections, caBundles)
 	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
 		options(anyChange(authorityWake), authorityWake))
 	secret := informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: a.namespace, Name: caSecretName, What: "the CA's Secret"},
@@ -112,6 +125,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		// that no pass starts after the stop.
 		if ctx.Err() != nil {
 			o.connector.stop()
+			o.states.stop()
+			o.configMaps.stop()
 			<-authorityDone
 			for _, collection := range collections {
 				<-collection.Done()
@@ -159,24 +174,24 @@ func anyChange(signal func()) cache.ResourceEventHandler {
 	}
 }
 
-// specHandler wakes when a Broker is added or deleted, and when an
-// update changes its generation, its UID, or its deletionTimestamp. A
-// write to the status subresource changes none of them, so the
-// operator's own status writes wake nothing. The UID is in the
-// comparison because a Broker deleted and created again under the same
-// name during a gap in the watch arrives as an update.
+// specHandler wakes when a Broker or a Bridge is added or deleted, and
+// when an update changes its generation, its UID, or its
+// deletionTimestamp. A write to the status subresource changes none of
+// them, so the operator's own status writes wake nothing. The UID is in
+// the comparison because an object deleted and created again under the
+// same name during a gap in the watch arrives as an update.
 func specHandler(signal func()) cache.ResourceEventHandler {
 	return cache.ResourceEventHandlerFuncs{
 		AddFunc:    func(any) { signal() },
 		DeleteFunc: func(any) { signal() },
 		UpdateFunc: func(previous, current any) {
-			before, err := informer.Convert[broker](previous)
+			before, err := informer.Convert[objectMeta](previous)
 			if err != nil {
 				informer.Report("an earlier copy", err)
 				signal()
 				return
 			}
-			after, err := informer.Convert[broker](current)
+			after, err := informer.Convert[objectMeta](current)
 			if err != nil {
 				informer.Report("a new copy", err)
 				signal()
@@ -188,4 +203,10 @@ func specHandler(signal func()) cache.ResourceEventHandler {
 			}
 		},
 	}
+}
+
+// objectMeta is the metadata of an object, which is all that
+// specHandler reads.
+type objectMeta struct {
+	metav1.ObjectMeta `json:"metadata"`
 }

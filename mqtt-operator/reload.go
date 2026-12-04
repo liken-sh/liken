@@ -3,12 +3,14 @@ package main
 // The reloader runs beside Mosquitto in each broker's pod. The kubelet
 // renews the broker's certificate before it expires, and writes the new
 // files into the projected volume by renaming the volume's ..data link.
-// Mosquitto reads its certificate and key again on SIGHUP, and not on
-// its own. So the reloader watches the volume's directory with inotify,
-// and sends SIGHUP to the mosquitto process after each rename.
+// It writes a changed Secret of bridges into its volume the same way.
+// Mosquitto reads its certificate, its key, and its bridges again on
+// SIGHUP, and not on its own. So the reloader watches each volume's
+// directory with inotify, and sends SIGHUP to the mosquitto process
+// after each rename.
 //
-// The reloader opens the watch first, and then looks once: when the
-// ..data link changed after Mosquitto started, a renewal happened while
+// The reloader opens the watches first, and then looks once: when a
+// ..data link changed after Mosquitto started, a change happened while
 // no reloader watched, and the reloader sends SIGHUP at once. A queue
 // overflow means that events were lost, so it sends SIGHUP then too. A
 // SIGHUP that changes nothing costs Mosquitto one read of its files.
@@ -38,14 +40,14 @@ const dataLink = "..data"
 const mosquittoProcess = "mosquitto"
 
 func runReload(stderr io.Writer, args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintf(stderr, "usage: mqtt-operator %s <directory of the certificate volume>\n", reloadCommand)
+	if len(args) == 0 {
+		fmt.Fprintf(stderr, "usage: mqtt-operator %s <directory of a volume>...\n", reloadCommand)
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	log := func(line string) { fmt.Fprintf(stderr, "mqtt-operator reload: %s\n", line) }
-	err := reloadOnRenewal(ctx, args[0], "/proc", log, func() {})
+	err := reloadOnRenewal(ctx, args, "/proc", log, func() {})
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(stderr, "mqtt-operator reload: %v\n", err)
 		return 1
@@ -53,10 +55,10 @@ func runReload(stderr io.Writer, args []string) int {
 	return 0
 }
 
-// reloadOnRenewal watches dir until ctx ends, and signals each mosquitto
-// process under proc after each renewal. It calls watching once the
-// watch is open.
-func reloadOnRenewal(ctx context.Context, dir, proc string, log func(string), watching func()) error {
+// reloadOnRenewal watches each directory until ctx ends, and signals
+// each mosquitto process under proc after each change. It calls
+// watching once the watches are open.
+func reloadOnRenewal(ctx context.Context, dirs []string, proc string, log func(string), watching func()) error {
 	fd, err := syscall.InotifyInit1(syscall.IN_CLOEXEC | syscall.IN_NONBLOCK)
 	if err != nil {
 		return fmt.Errorf("opening an inotify instance: %w", err)
@@ -65,8 +67,13 @@ func reloadOnRenewal(ctx context.Context, dir, proc string, log func(string), wa
 	// ends a Read that waits.
 	events := os.NewFile(uintptr(fd), "inotify")
 	defer events.Close()
-	if _, err := syscall.InotifyAddWatch(fd, dir, syscall.IN_MOVED_TO|syscall.IN_CREATE); err != nil {
-		return fmt.Errorf("watching %s: %w", dir, err)
+	watched := map[int32]string{}
+	for _, dir := range dirs {
+		descriptor, err := syscall.InotifyAddWatch(fd, dir, syscall.IN_MOVED_TO|syscall.IN_CREATE)
+		if err != nil {
+			return fmt.Errorf("watching %s: %w", dir, err)
+		}
+		watched[int32(descriptor)] = dir
 	}
 	stopped := make(chan struct{})
 	defer close(stopped)
@@ -79,8 +86,11 @@ func reloadOnRenewal(ctx context.Context, dir, proc string, log func(string), wa
 	}()
 
 	watching()
-	if renewedSinceStart(dir, proc) {
-		signalMosquitto(proc, "the certificate changed after Mosquitto started", log)
+	for _, dir := range dirs {
+		if renewedSinceStart(dir, proc) {
+			signalMosquitto(proc, "the kubelet wrote "+dir+" after Mosquitto started", log)
+			break
+		}
 	}
 	buffer := make([]byte, 64*(syscall.SizeofInotifyEvent+syscall.NAME_MAX+1))
 	for {
@@ -89,17 +99,17 @@ func reloadOnRenewal(ctx context.Context, dir, proc string, log func(string), wa
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return fmt.Errorf("reading the inotify events of %s: %w", dir, err)
+			return fmt.Errorf("reading the inotify events of %s: %w", strings.Join(dirs, " and "), err)
 		}
-		if reason := renewal(buffer[:n]); reason != "" {
+		if reason := renewal(buffer[:n], watched); reason != "" {
 			signalMosquitto(proc, reason, log)
 		}
 	}
 }
 
 // renewal answers why the events call for a reload, or "" when none
-// does.
-func renewal(buffer []byte) string {
+// does. watched names the directory of each watch descriptor.
+func renewal(buffer []byte, watched map[int32]string) string {
 	for offset := 0; offset+syscall.SizeofInotifyEvent <= len(buffer); {
 		event := (*syscall.InotifyEvent)(unsafe.Pointer(&buffer[offset]))
 		nameStart := offset + syscall.SizeofInotifyEvent
@@ -110,7 +120,7 @@ func renewal(buffer []byte) string {
 			return "the inotify queue overflowed, so a renewal may have been lost"
 		}
 		if name == dataLink {
-			return "the kubelet wrote a renewed certificate"
+			return "the kubelet wrote a new version of " + watched[event.Wd]
 		}
 	}
 	return ""

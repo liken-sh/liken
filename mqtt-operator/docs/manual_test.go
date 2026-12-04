@@ -14,6 +14,7 @@ import (
 var exceptions = []string{
 	"/deploy/kustomization.yaml",
 	"/deploy/brokers-crd.yaml",
+	"/deploy/bridges-crd.yaml",
 	"/deploy/client-role.yaml",
 }
 

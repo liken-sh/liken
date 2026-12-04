@@ -1,0 +1,212 @@
+# A Bridge connects a managed Broker, the local end, to a second Broker,
+# the remote end, and names each topic that Mosquitto copies between
+# them. Mosquitto runs the bridge in the local end's pod, so the Bridge
+# is in the local end's namespace.
+#
+# Each value of a topic is written into Mosquitto's configuration, so
+# the CEL rules refuse each character that would end the value or the
+# line, and each wildcard that Mosquitto refuses when it reads the file.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: bridges.mqtt.liken.sh
+spec:
+  group: mqtt.liken.sh
+  names:
+    kind: Bridge
+    listKind: BridgeList
+    plural: bridges
+    singular: bridge
+    categories: [mqtt]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Local
+          type: string
+          jsonPath: .spec.local.brokerName
+        - name: Remote
+          type: string
+          jsonPath: .spec.remote.brokerName
+        - name: Connected
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Connected")].status
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            A `Bridge` connects a managed `Broker`, the local end, to a
+            second `Broker`, the remote end, and copies the topics that
+            it names between them. Mosquitto's own bridge does the
+            copying, in the pod of the local end. The words "local" and
+            "remote" are Mosquitto's.
+          required: [spec]
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required: [local, remote, topics]
+              properties:
+                local:
+                  type: object
+                  description: >-
+                    The `Broker` that runs the bridge.
+                  required: [brokerName]
+                  properties:
+                    brokerName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The name of a managed `Broker` in the
+                        `Bridge`'s namespace.
+                remote:
+                  type: object
+                  description: >-
+                    The `Broker` that the bridge connects to. It can be
+                    managed or external.
+                  required: [brokerName]
+                  properties:
+                    brokerName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: The name of the `Broker`.
+                    namespace:
+                      type: string
+                      maxLength: 63
+                      description: >-
+                        The namespace of the `Broker`. When it is not
+                        set, it is the `Bridge`'s namespace. A managed
+                        `Broker` can be in any namespace, because any pod
+                        with a client certificate can connect to it. An
+                        external `Broker` must be in the `Bridge`'s
+                        namespace, because the bridge sends the
+                        `Broker`'s credentials to its address, and a
+                        person who can create a `Bridge` in one
+                        namespace must not use the credentials of
+                        another.
+                topics:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  description: >-
+                    The topics that the bridge copies. Each entry
+                    becomes one `topic` line of Mosquitto's bridge. The
+                    local topic is `localPrefix` followed by `pattern`,
+                    and the remote topic is `remotePrefix` followed by
+                    `pattern`.
+                  items:
+                    type: object
+                    required: [pattern]
+                    x-kubernetes-validations:
+                      - rule: "!self.pattern.matches('[\\\\x00-\\\\x20\\\\x7f\"]')"
+                        message: a pattern has no space, control character, or "
+                      - rule: "!self.pattern.matches('#.|[^/]#')"
+                        message: a # in a pattern is a whole level, and the last one
+                      - rule: "!self.pattern.matches('[^/]\\\\+|\\\\+[^/]')"
+                        message: a + in a pattern is a whole level
+                      - rule: "!has(self.localPrefix) || !self.localPrefix.matches('[\\\\x00-\\\\x20\\\\x7f\"+#]')"
+                        message: a prefix has no space, control character, ", +, or #
+                      - rule: "!has(self.remotePrefix) || !self.remotePrefix.matches('[\\\\x00-\\\\x20\\\\x7f\"+#]')"
+                        message: a prefix has no space, control character, ", +, or #
+                    properties:
+                      pattern:
+                        type: string
+                        minLength: 1
+                        maxLength: 256
+                        description: >-
+                          An MQTT topic filter, such as
+                          `players/+/+/status`. A `+` or a `#` is a
+                          whole level, and a `#` is the last level.
+                      direction:
+                        type: string
+                        enum: [Out, In, Both]
+                        default: Out
+                        description: >-
+                          `Out` copies each message from the local end
+                          to the remote end, `In` copies from the remote
+                          end to the local end, and `Both` copies each
+                          way. When it is not set, the direction is
+                          `Out`.
+                      qos:
+                        type: integer
+                        format: int32
+                        minimum: 0
+                        maximum: 2
+                        default: 0
+                        description: >-
+                          The highest QoS that the bridge uses for the
+                          topic: 0, 1, or 2. When it is not set, the QoS
+                          is 0.
+                      localPrefix:
+                        type: string
+                        maxLength: 256
+                        default: ""
+                        description: >-
+                          Text that Mosquitto adds before the pattern on
+                          the local end, such as `liken/media/`. When it
+                          is not set, the local topic is the pattern.
+                      remotePrefix:
+                        type: string
+                        maxLength: 256
+                        default: ""
+                        description: >-
+                          Text that Mosquitto adds before the pattern on
+                          the remote end. When it is not set, the remote
+                          topic is the pattern.
+            status:
+              type: object
+              properties:
+                observedGeneration:
+                  type: integer
+                  format: int64
+                  description: >-
+                    The `metadata.generation` that the operator last
+                    acted on.
+                clientID:
+                  type: string
+                  description: >-
+                    The client identifier that the bridge sends to the
+                    remote end, as
+                    `<namespace>.<name>.<first 8 characters of the UID>`.
+                    It does not change for the life of the `Bridge`, so
+                    an external broker's access rules can name it.
+                conditions:
+                  type: array
+                  description: >-
+                    `Connected`: `True` while Mosquitto in the local
+                    end's pod reports the bridge's connection open.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, message, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time

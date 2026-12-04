@@ -21,6 +21,13 @@ rules:
   - apiGroups: [mqtt.liken.sh]
     resources: [brokers/status]
     verbs: [update]
+  # The same verbs on Bridges, for the same reasons.
+  - apiGroups: [mqtt.liken.sh]
+    resources: [bridges]
+    verbs: [get, list, watch]
+  - apiGroups: [mqtt.liken.sh]
+    resources: [bridges/status]
+    verbs: [update]
   # The objects of a managed Broker. The operator watches them by the
   # label app.kubernetes.io/managed-by=mqtt-operator, but RBAC cannot
   # limit a rule by label, so the rules cover every object of each kind.
@@ -50,13 +57,18 @@ rules:
     resources: [pods]
     verbs: [get]
   # The operator reads the credentials Secret of an external Broker, and
-  # the ConfigMap with its CA, each time it connects. RBAC cannot limit
-  # a get to the names that the Brokers state, so this rule lets the
-  # operator read every Secret in the cluster. It has no list or watch
-  # on Secrets outside its own namespace.
+  # the ConfigMap with its CA, each time it connects, and watches the
+  # CA's ConfigMap by its name. It watches the Secrets with the label
+  # mqtt.liken.sh/broker: each credentials Secret, which it uses only
+  # with that label, and the Secret <broker>-bridges that it writes for
+  # each managed Broker, with the configuration of its bridges. RBAC
+  # cannot limit a rule to a label or to the names that the Brokers
+  # state, so this rule lets the operator read and write every Secret
+  # in the cluster. The operator can already run a Deployment that
+  # mounts any Secret in a Broker's namespace.
   - apiGroups: [""]
-    resources: [secrets, configmaps]
-    verbs: [get]
+    resources: [secrets]
+    verbs: [get, list, watch, create, patch, delete]
   # The signer: it reads the requests for its signer name, writes the
   # status of each, and asks the API server whether a request's
   # ServiceAccount may use the signer.
@@ -79,11 +91,12 @@ rules:
     resourceNames: [mqtt.liken.sh/client]
     verbs: [sign, attest]
   # The ClusterTrustBundles that publish the CA's certificate, one for
-  # each CA that a client may still present. A bundle is named by its
-  # CA's serial and never changes, so the operator updates none.
+  # each CA that a client may still present. Such a bundle is named by
+  # its CA's serial and never changes. patch applies a changed CA to
+  # the bundle with no signer that publishes an external Broker's CA.
   - apiGroups: [certificates.k8s.io]
     resources: [clustertrustbundles]
-    verbs: [get, list, watch, create, delete]
+    verbs: [get, list, watch, create, patch, delete]
   # create posts an Event, and patch raises the count of an Event that
   # repeats.
   - apiGroups: [""]

@@ -87,7 +87,7 @@ func TestTheBrokersPodRunsMosquittoWithTheSignersCertificate(t *testing.T) {
 			{"Mosquitto's resources", fmt.Sprint(mosquitto.Resources.Requests.Cpu(), " ", mosquitto.Resources.Requests.Memory(), " ",
 				mosquitto.Resources.Limits.Memory()), "10m 16Mi 64Mi"},
 			{"the reloader's image", reloader.Image, operatorImage},
-			{"the reloader's arguments", fmt.Sprint(reloader.Args), "[reload /mosquitto/certificate]"},
+			{"the reloader's arguments", fmt.Sprint(reloader.Args), "[reload /mosquitto/certificate /mosquitto/bridges]"},
 			{"the reloader's root filesystem", fmt.Sprint(*reloader.SecurityContext.ReadOnlyRootFilesystem), "true"},
 			{"the reloader's capabilities", reloader.SecurityContext.Capabilities.String(), dropAll},
 			{"the certificate's signer", certificate.SignerName, signerName},

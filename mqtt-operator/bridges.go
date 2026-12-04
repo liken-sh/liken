@@ -1,0 +1,315 @@
+package main
+
+// The part of a pass that handles Bridges. It decides the files of each
+// Bridge from the Brokers at both ends, collects them by local Broker
+// for the Secret <broker>-bridges, and writes each Bridge's status from
+// what Mosquitto reports on the local end.
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/informer"
+)
+
+// bridgeOutcome is what a pass decided for one Bridge.
+type bridgeOutcome struct {
+	// reason and message say why the operator wrote no file for the
+	// Bridge. Both are empty when it wrote one.
+	reason  string
+	message string
+	// connection is the bridge's connection name in its file.
+	connection string
+	// address is the remote end's address.
+	address string
+	// unknown is true when a ConfigMap that the Bridge needs has not
+	// been read yet, so the operator does not know what to write.
+	unknown bool
+}
+
+// bridgePlan is what a pass decided for every Bridge.
+type bridgePlan struct {
+	outcomes map[string]bridgeOutcome
+	// files are the files of each local Broker's Secret, by the
+	// Broker's namespace/name.
+	files map[string]map[string][]byte
+	// incomplete names each local Broker whose Secret the pass does
+	// not write, because one of its Bridges is unknown. A write
+	// without that Bridge would stop its running bridge.
+	incomplete map[string]bool
+	// locals are the managed Brokers that have at least one Bridge,
+	// which the operator connects to for the bridges' state.
+	locals map[string]*broker
+}
+
+// planBridges decides the files of every Bridge.
+func (o *operator) planBridges(brokers map[string]*broker, bridges []bridge) bridgePlan {
+	plan := bridgePlan{outcomes: map[string]bridgeOutcome{}, files: map[string]map[string][]byte{},
+		incomplete: map[string]bool{}, locals: map[string]*broker{}}
+	for index := range bridges {
+		b := &bridges[index]
+		if b.DeletionTimestamp != nil {
+			continue
+		}
+		localKey := b.Namespace + "/" + b.Spec.Local.BrokerName
+		outcome := o.planBridge(b, brokers)
+		plan.outcomes[b.Namespace+"/"+b.Name] = outcome
+		if local := brokers[localKey]; local != nil && local.managed() {
+			plan.locals[localKey] = local
+		}
+		if outcome.unknown {
+			plan.incomplete[localKey] = true
+		}
+	}
+	for index := range bridges {
+		b := &bridges[index]
+		outcome, found := plan.outcomes[b.Namespace+"/"+b.Name]
+		if !found || outcome.reason != "" || outcome.unknown {
+			continue
+		}
+		localKey := b.Namespace + "/" + b.Spec.Local.BrokerName
+		if plan.files[localKey] == nil {
+			plan.files[localKey] = map[string][]byte{}
+		}
+		rendered, _ := renderBridge(b, o.remoteEnd(b, brokers))
+		for name, content := range rendered.files {
+			plan.files[localKey][name] = content
+		}
+	}
+	return plan
+}
+
+// planBridge decides one Bridge from the Brokers at its ends.
+func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutcome {
+	refused := func(reason, format string, args ...any) bridgeOutcome {
+		return bridgeOutcome{reason: reason, message: fmt.Sprintf(format, args...)}
+	}
+	local := brokers[b.Namespace+"/"+b.Spec.Local.BrokerName]
+	switch {
+	case local == nil:
+		return refused(reasonLocalNotManaged, "The Broker %s that spec.local.brokerName names does not exist in the namespace %s",
+			b.Spec.Local.BrokerName, b.Namespace)
+	case !local.managed():
+		return refused(reasonLocalNotManaged, "The Broker %s that spec.local.brokerName names is external, and Mosquitto runs a bridge only in a managed Broker",
+			b.Spec.Local.BrokerName)
+	}
+	remoteNamespace := b.remoteNamespace()
+	remote := brokers[remoteNamespace+"/"+b.Spec.Remote.BrokerName]
+	if remote == nil {
+		return refused(reasonRemoteUnavailable, "The Broker %s that spec.remote names does not exist in the namespace %s",
+			b.Spec.Remote.BrokerName, remoteNamespace)
+	}
+	// The bridge sends an external Broker's credentials to its address,
+	// so a Bridge reads them only from its own namespace. A person who
+	// may create a Bridge in one namespace may not read another
+	// namespace's Secrets.
+	if !remote.managed() && remoteNamespace != b.Namespace {
+		return refused(reasonRemoteNotAllowed, "The Broker %s/%s is external, and a Bridge connects to an external Broker only in its own namespace, %s",
+			remoteNamespace, remote.Name, b.Namespace)
+	}
+	address := addressOf(remote)
+	if address == "" {
+		return refused(reasonRemoteUnavailable, "The Broker %s/%s has no address", remoteNamespace, remote.Name)
+	}
+	end := remoteEnd{address: address, managed: remote.managed()}
+	if !remote.managed() {
+		external := remote.Spec.External
+		if external.CredentialsSecretName != "" {
+			credentials, err := o.cachedCredentials(remote)
+			if err != nil {
+				return refused(reasonCredentialsUnavailable, "The Secret %s that the Broker %s names in spec.external.credentialsSecretName: %v",
+					external.CredentialsSecretName, remote.Name, err)
+			}
+			end.credentials = credentials
+		}
+		if external.CertificateAuthority != nil {
+			ca, known, err := o.externalCA(remote)
+			if !known {
+				return bridgeOutcome{unknown: true}
+			}
+			if err != nil {
+				return refused(reasonCertificateAuthorityUnavailable, "The ConfigMap that the Broker %s names in spec.external.certificateAuthority: %v",
+					remote.Name, err)
+			}
+			end.caPEM = ca
+		}
+	}
+	rendered, err := renderBridge(b, end)
+	if err != nil {
+		return refused(reasonSettingRefused, "%s", upperFirst(err.Error()))
+	}
+	return bridgeOutcome{connection: rendered.connection, address: address}
+}
+
+// remoteEnd answers what the file of a Bridge with no refusal needs of
+// its remote end. planBridge has checked each part.
+func (o *operator) remoteEnd(b *bridge, brokers map[string]*broker) remoteEnd {
+	remote := brokers[b.remoteNamespace()+"/"+b.Spec.Remote.BrokerName]
+	end := remoteEnd{address: addressOf(remote), managed: remote.managed()}
+	if !remote.managed() {
+		if remote.Spec.External.CredentialsSecretName != "" {
+			end.credentials, _ = o.cachedCredentials(remote)
+		}
+		if remote.Spec.External.CertificateAuthority != nil {
+			end.caPEM, _, _ = o.externalCA(remote)
+		}
+	}
+	return end
+}
+
+// addressOf is the address that the pass writes in a Broker's
+// status.address.
+func addressOf(b *broker) string {
+	if b.managed() {
+		return brokerAddress(b, "mqtts", b.port())
+	}
+	return b.Spec.External.Address
+}
+
+// cachedCredentials reads the credentials Secret of an external Broker
+// from the watch of Secrets, which selects each Secret with the label
+// mqtt.liken.sh/broker. The label rule is the one that the operator's
+// own connection follows (external.go): a Secret is used only when the
+// label names the Broker. A Secret without the label is not in the
+// watch.
+func (o *operator) cachedCredentials(b *broker) (credentials, error) {
+	name := b.Spec.External.CredentialsSecretName
+	secret, found := informer.Cached[corev1.Secret](o.owned[secrets.resource.Resource], b.Namespace+"/"+name)
+	if !found {
+		return credentials{}, fmt.Errorf("it does not exist in the namespace %s, or it has no label %s; the operator uses a Secret only when that label names the Broker, %s",
+			b.Namespace, brokerLabel, b.Name)
+	}
+	if secret.Labels[brokerLabel] != b.Name {
+		return credentials{}, fmt.Errorf("its label %s is %q, and the operator uses a Secret only when the label names the Broker, %s",
+			brokerLabel, secret.Labels[brokerLabel], b.Name)
+	}
+	out := credentials{username: string(secret.Data[usernameKey]), password: string(secret.Data[passwordKey])}
+	// Mosquitto reads each value to the end of its line and drops the
+	// spaces around it, so a line break would add a line of the
+	// owner's to the configuration.
+	if !lineValue(out.username) || !lineValue(out.password) {
+		return credentials{}, fmt.Errorf("its %s or %s has a control character, or a space at its start or end, which a line of Mosquitto's configuration cannot contain",
+			usernameKey, passwordKey)
+	}
+	return out, nil
+}
+
+// externalCA answers the CA certificates that an external Broker names,
+// in PEM, and whether the watch of its ConfigMap has read it yet.
+func (o *operator) externalCA(b *broker) ([]byte, bool, error) {
+	named := b.Spec.External.CertificateAuthority
+	configMap, known := o.configMaps.read(b.Namespace + "/" + named.ConfigMapName)
+	if !known {
+		return nil, false, nil
+	}
+	if configMap == nil {
+		return nil, true, fmt.Errorf("the ConfigMap %s does not exist in the namespace %s", named.ConfigMapName, b.Namespace)
+	}
+	key := named.Key
+	if key == "" {
+		key = defaultCAKey
+	}
+	certs, err := decodeCerts([]byte(configMap.Data[key]))
+	if err != nil || len(certs) == 0 {
+		return nil, true, fmt.Errorf("the key %s of the ConfigMap %s contains no PEM certificate", key, named.ConfigMapName)
+	}
+	return encodeCerts(certs), true, nil
+}
+
+// namedConfigMaps is the CA ConfigMap of each external Broker, as
+// namespace/name, for the watches of cawatch.go.
+func namedConfigMaps(brokers []broker) map[string]bool {
+	keys := map[string]bool{}
+	for _, b := range brokers {
+		if b.DeletionTimestamp == nil && !b.managed() && b.Spec.External.CertificateAuthority != nil {
+			keys[b.Namespace+"/"+b.Spec.External.CertificateAuthority.ConfigMapName] = true
+		}
+	}
+	return keys
+}
+
+// writeBridgeStatuses writes the status of each Bridge whose outcome is
+// known.
+func (o *operator) writeBridgeStatuses(bridges []bridge, plan bridgePlan) error {
+	var failures []error
+	for index := range bridges {
+		b := &bridges[index]
+		outcome, found := plan.outcomes[b.Namespace+"/"+b.Name]
+		if !found || outcome.unknown {
+			continue
+		}
+		next := bridgeStatus{
+			ObservedGeneration: b.Generation,
+			ClientID:           bridgeClientID(b),
+			Conditions:         slices.Clone(b.Status.Conditions),
+		}
+		conditions.Set(&next.Conditions, o.connectedCondition(b, outcome))
+		if err := o.writeBridgeStatus(b, next); err != nil {
+			failures = append(failures, fmt.Errorf("writing the status of the Bridge %s/%s: %w", b.Namespace, b.Name, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// connectedCondition is the Connected condition of a Bridge: the
+// reason that the operator wrote no file, or what Mosquitto reports.
+func (o *operator) connectedCondition(b *bridge, outcome bridgeOutcome) condition {
+	c := condition{Type: conditionConnected, ObservedGeneration: b.Generation}
+	if outcome.reason != "" {
+		c.Status, c.Reason, c.Message = conditions.False, outcome.reason, outcome.message
+		return c
+	}
+	local := b.Namespace + "/" + b.Spec.Local.BrokerName
+	logs := fmt.Sprintf("kubectl logs --namespace %s deployment/%s --container %s", b.Namespace, b.Spec.Local.BrokerName, mosquittoContainer)
+	report := o.states.report(local)
+	switch {
+	case report.attempted && !report.open:
+		c.Status, c.Reason = conditions.Unknown, reasonStateUnavailable
+		c.Message = fmt.Sprintf("The operator's connection to the Broker %s, which reports the bridge's state, is closed: %s", local, report.message)
+	case report.states[outcome.connection] == "1":
+		c.Status, c.Reason = conditions.True, reasonConnected
+		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s reports the connection %s to %s open", local, outcome.connection, outcome.address)
+	case report.states[outcome.connection] == "0":
+		c.Status, c.Reason = conditions.False, reasonDisconnected
+		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s reports the connection %s to %s closed; its log gives the reason: %s",
+			local, outcome.connection, outcome.address, logs)
+	default:
+		c.Status, c.Reason = conditions.Unknown, reasonConnecting
+		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s has reported nothing yet for the connection %s to %s; its log shows each try: %s",
+			local, outcome.connection, outcome.address, logs)
+	}
+	return c
+}
+
+// writeBridgeStatus writes the status when it differs from the stored
+// one, and posts an Event for each condition that changed its status or
+// reason.
+func (o *operator) writeBridgeStatus(b *bridge, next bridgeStatus) error {
+	before := b.Status.Conditions
+	written, err := informer.SettleStatus(o.client, o.bridges.Versions, bridgePath(b.Namespace, b.Name), b, func(current *bridge) bool {
+		if reflect.DeepEqual(current.Status, next) {
+			return false
+		}
+		before = current.Status.Conditions
+		current.Status = next
+		return true
+	})
+	if err != nil || !written {
+		return err
+	}
+	for _, c := range next.Conditions {
+		previous, found := conditions.Find(before, c.Type)
+		if found && previous.Status == c.Status && previous.Reason == c.Reason {
+			continue
+		}
+		o.recorder.Transition(events.ObjectReference{APIVersion: brokerAPIVersion, Kind: bridgeKind,
+			Namespace: b.Namespace, Name: b.Name, UID: string(b.UID)}, c, conditions.False)
+	}
+	return nil
+}

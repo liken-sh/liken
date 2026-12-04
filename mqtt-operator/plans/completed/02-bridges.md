@@ -1,10 +1,13 @@
 # 02, Bridges
 
-Proposed on 2026-12-04. Nothing is built.
+Proposed on 2026-12-04. Built on 2026-12-04. The drill on the `lab`
+fleet has not run. A run of `eclipse-mosquitto:2.1.4-alpine` in Docker
+checked the configuration that the operator writes, and "As built"
+below records what it showed and where the design changed.
 
-[Plan 01](completed/01-brokers-and-client-certificates.md) builds the
+[Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates. This plan builds the
-`Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects
+`Bridge` kind. [Plan 03](../03-liken-s-clients-on-a-broker.md) connects
 `liken`'s own clients to a `Broker`, and it needs this plan first,
 because a cluster that moves media onto a managed `Broker` keeps its
 outside consumers, such as Home Assistant, through a `Bridge`.
@@ -79,9 +82,11 @@ spec:
   - **`qos`**: 0, 1, or 2, and 0 by default. It is the highest QoS
     that the bridge uses for the topic.
   - **`localPrefix`** and **`remotePrefix`**: empty by default.
-  - CEL rules refuse a space, a `"`, or a `#` that is not the last
-    level in a pattern, and a `+` or `#` in a prefix, because each
-    value is written into a configuration file.
+  - CEL rules refuse a space, a control character, a `"`, a `#` that
+    is not the last level, and a `+` or `#` that is not a whole level
+    in a pattern, and a space, a control character, a `"`, a `+`, or a
+    `#` in a prefix, because each value is written into a
+    configuration file.
 
 The status has `observedGeneration`, `clientID`, and the condition
 `Connected`. `clientID` is the client identifier that the bridge sends
@@ -105,6 +110,7 @@ end, and `Connected`.
 | `False` | `RemoteNotAllowed` | The remote `Broker` is external and in another namespace. |
 | `False` | `CredentialsUnavailable` | The external remote's credentials `Secret` is missing, or its label `mqtt.liken.sh/broker` does not name the remote `Broker`. |
 | `False` | `CertificateAuthorityUnavailable` | The external remote's CA `ConfigMap` or key is missing. |
+| `False` | `SettingRefused` | A value of the `Bridge` cannot go into Mosquitto's configuration, for an object that bypassed the CRD's validation. |
 
 Each transition posts one `Event` through `kubernetes/events`.
 Mosquitto does not publish the reason that a connection attempt
@@ -112,8 +118,11 @@ failed, so the message of `Connecting` and `Disconnected` tells the
 reader to read the log of the local end's `mosquitto` container.
 
 Mosquitto publishes the state of each bridge as a retained message on
-`$SYS/broker/connection/<clientID>/state`: `1` when the connection
-opens and `0` when it closes. The operator keeps one MQTT connection
+the bridge's `notification_topic`: `1` when the connection opens and
+`0` when it closes. The operator sets that topic to
+`$SYS/broker/connection/<connection name>/state`, so the topic names
+the configuration that the message is about. The topic of the last
+configuration keeps its retained `0`, and the operator ignores it. The operator keeps one MQTT connection
 to each managed `Broker` that has at least one `Bridge`, and
 subscribes to `$SYS/broker/connection/+/state`. The message is
 retained, so the subscription delivers the current state first, and
@@ -150,9 +159,10 @@ Each `<bridge>.conf` contains:
 
 - `connection <bridge>-<digest>`, where the digest is a short hash of
   the rest of the file. The reason is in "Reloads" below.
+- `notification_topic $SYS/broker/connection/<connection name>/state`.
 - `address <host>:<port>` from the remote `Broker`'s `status.address`.
-- `remote_clientid <clientID>`, so the topic of the state message does
-  not depend on the pod's name.
+- `remote_clientid <clientID>`, so the remote broker sees an
+  identifier that does not depend on the pod's name.
 - `bridge_protocol_version mqttv50`. In MQTT 5 the bridge subscribes
   with "no local" and "retain as published", so a message does not
   come back on a `Both` topic, and a retained message stays retained
@@ -165,7 +175,10 @@ Each `<bridge>.conf` contains:
   identity is the local `Broker`'s `ServiceAccount`. For a managed
   remote end, the CA file is the signer's bundle that the pod already
   mounts. For an external remote end, it is `<bridge>-ca.crt`, copied
-  from the external `Broker`'s `certificateAuthority`.
+  from the external `Broker`'s `certificateAuthority`. An external
+  remote end that names no CA gets `bridge_tls_use_os_certs true`,
+  because Mosquitto uses TLS on a bridge only when the bridge names
+  its CAs.
 - For an external remote end with `credentialsSecretName`:
   `remote_username` and `remote_password` from that `Secret`, under the
   label rule of plan 01.
@@ -310,3 +323,78 @@ On the `lab` fleet, a drill declares two managed `Broker`s and a
 - Troubleshoot a bridge: `Connected`, the `mosquitto` container's log,
   and the key exchange groups of an external remote end.
 - The reference page of `Bridge`, from the CRD's descriptions.
+
+## As built
+
+The design above is built as written, with the changes below. Each
+one was found while building, and the text above is corrected where
+it stated the old design.
+
+### `per_listener_settings` is gone
+
+Plan 01's `mosquitto.conf` set `per_listener_settings true`, so that
+`allow_anonymous` applied to each listener on its own. With that
+setting, Mosquitto 2.1.4 does not deliver a bridge's state message to
+a local subscriber, on the default topic or on a custom
+`notification_topic`, and `local_username` does not change it. The
+bridge still copies messages. With the setting off, the state message
+arrives, retained. So the operator writes a global `allow_anonymous`,
+which is `true` only when `spec.plaintextPort` is set. The mutual TLS
+listener has `require_certificate true` and
+`use_identity_as_username true`, so a client with no certificate
+fails the TLS handshake on that listener in either case. The Docker
+run showed both: a client with a certificate was named by its common
+name, and a client without one was refused in the handshake.
+
+### The state topic names the connection
+
+Plan 02 put the state on `$SYS/broker/connection/<clientID>/state`.
+The client identifier does not change when the `Bridge` changes, so a
+retained `1` from the last configuration would say that the new one is
+connected. The operator sets `notification_topic` to the topic of the
+connection name, which contains the digest. After a reload in the
+Docker run, the old topic showed `0` and the new topic showed `1`.
+
+### TLS to an external remote end with no CA
+
+The plan did not cover an `mqtts://` external `Broker` that names no
+CA. Mosquitto uses TLS on a bridge only when it has `bridge_cafile`,
+`bridge_capath`, or `bridge_tls_use_os_certs`. The operator writes
+`bridge_tls_use_os_certs true`, so the bridge checks the remote
+broker against the CAs of the Mosquitto image, as the operator's own
+connection checks it against the CAs of its image.
+
+### `SettingRefused`
+
+`Connected` has the reason `SettingRefused` for a value that cannot
+go into the configuration. The CRD refuses each such value, so the
+reason shows only for an object that bypassed its validation.
+
+### The watches
+
+The operator watches each CA `ConfigMap` that an external `Broker`
+names, by its name, with `informer.WatchOne`, and starts and stops
+those watches as the `Broker`s change. A `ConfigMap` has no label to
+select it by, and a watch of every `ConfigMap` in the cluster would
+hold all of them in memory. It watches the `Secret`s with the label
+`mqtt.liken.sh/broker`, which selects each credentials `Secret` that
+the operator may use and each `Secret` `<broker>-bridges`. Until the
+watch of a `ConfigMap` has read it, the operator does not write the
+local `Broker`'s `Secret`, because a write without that bridge would
+stop it.
+
+### The `Secret` of bridges
+
+Each managed `Broker` has the `Secret` `<broker>-bridges`, also when
+no `Bridge` names it, because the pod mounts it, and a pod with a
+missing `Secret` volume does not start.
+
+### Tests
+
+The tests cover each item of "How the work will be proved", in
+`bridgeconfig_test.go`, `bridgereasons_test.go`,
+`bridgestate_test.go`, `bridgecrd_test.go`, `bridgetopic_test.go`,
+and `reload_test.go`. The fake local broker in `bridgestate_test.go`
+serves TLS with a certificate from the operator's CA, requires a
+client certificate, and sends retained state messages before or after
+the `SUBACK`. A mutation of each behavior made a named test fail.

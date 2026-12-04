@@ -108,8 +108,8 @@ func TestAPlaintextListenerIsOnTheServiceAndInTheConfiguration(t *testing.T) {
 		}
 		var config corev1.ConfigMap
 		w.api.stored(t, configMapsStore, "media", "bus", &config)
-		if !strings.Contains(config.Data[mosquittoConfigFile], "listener 1883\nallow_anonymous true\n") {
-			t.Errorf("mosquitto.conf is\n%s\nwant a listener on 1883 that allows anonymous clients", config.Data[mosquittoConfigFile])
+		if got := config.Data[mosquittoConfigFile]; !containsLine(got, "listener 1883") || !containsLine(got, "allow_anonymous true") {
+			t.Errorf("mosquitto.conf is\n%s\nwant a listener on 1883 and anonymous clients allowed", got)
 		}
 		if got := w.broker(t, "media", "bus").Status.PlaintextAddress; got != "mqtt://bus.media.svc:1883" {
 			t.Errorf("status.plaintextAddress is %q, want mqtt://bus.media.svc:1883", got)
@@ -220,18 +220,18 @@ func TestTheTLSListenerRequiresACertificateAndTheHybridGroups(t *testing.T) {
 			"cafile /mosquitto/trust/ca.crt\n" +
 			"require_certificate true\n" +
 			"use_identity_as_username true\n" +
-			"tls_version tlsv1.3\n" +
-			"allow_anonymous false\n"
-		if got := config.Data[mosquittoConfigFile]; !strings.HasSuffix(got, listener) {
-			t.Errorf("mosquitto.conf is\n%s\nwant it to end with the listener\n%s", got, listener)
+			"tls_version tlsv1.3\n"
+		if got := config.Data[mosquittoConfigFile]; !strings.Contains(got, listener) || !containsLine(got, "allow_anonymous false") {
+			t.Errorf("mosquitto.conf is\n%s\nwant no anonymous client and the listener\n%s", got, listener)
 		}
 		if got := config.Data[opensslConfigFile]; !strings.Contains(got, "Groups = X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024\nMinProtocol = TLSv1.3\n") {
 			t.Errorf("openssl.cnf is\n%s\nwant the hybrid groups and TLS 1.3", got)
 		}
-		// Without per_listener_settings, Mosquitto applies one
-		// allow_anonymous to every listener.
-		if got := config.Data[mosquittoConfigFile]; !containsLine(got, "per_listener_settings true") {
-			t.Errorf("mosquitto.conf is\n%s\nwant per_listener_settings true", got)
+		// With per_listener_settings, Mosquitto 2.1.4 publishes no
+		// bridge's state on the local broker, and Connected would never
+		// leave Connecting.
+		if got := config.Data[mosquittoConfigFile]; strings.Contains(got, "per_listener_settings") {
+			t.Errorf("mosquitto.conf is\n%s\nwant no per_listener_settings", got)
 		}
 	})
 }

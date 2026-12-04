@@ -1,7 +1,8 @@
-# The kustomize base for mqtt-operator: the Broker resource definition,
-# the operator that runs each managed Broker and signs the certificates
-# of client pods, the admission policy of the signer's requests, and the
-# ClusterRole that lets a ServiceAccount's pods get a certificate.
+# The kustomize base for mqtt-operator: the Broker and Bridge resource
+# definitions, the operator that runs each managed Broker and signs the
+# certificates of client pods, the admission policy of the signer's
+# requests, and the ClusterRole that lets a ServiceAccount's pods get a
+# certificate.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own
@@ -23,6 +24,7 @@ transformers:
 
 resources:
   - brokers-crd.yaml
+  - bridges-crd.yaml
   - rbac.yaml
   - client-role.yaml
   - admission-policy.yaml

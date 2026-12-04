@@ -67,6 +67,7 @@ The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's
 | <span id="status--address"></span>`address` | string | no | The address that clients connect to. For a managed `Broker` it is `mqtts://<name>.<namespace>.svc:<port>`, and for an external `Broker` it is `spec.external.address`. |
 | <span id="status--plaintextaddress"></span>`plaintextAddress` | string | no | The address of a managed `Broker`'s plaintext listener, as `mqtt://<name>.<namespace>.svc:<port>`, when `spec.plaintextPort` is set. |
 | <span id="status--tls"></span>`tls` | [object](#statustls) | no | What the operator's last TLS connection to an external `Broker` negotiated. |
+| <span id="status--trustbundle"></span>`trustBundle` | [object](#statustrustbundle) | no | The fields of a `clusterTrustBundle` projection that select the CA of the broker's certificate. Copy them into a client pod's projection, so the kubelet writes the CA into the pod and keeps it current. A managed `Broker` has `signerName` and `labelSelector`, which select the bundles of the signer `mqtt.liken.sh/client`. An external `Broker` that names `spec.external.certificateAuthority` has `name`: `mqtt-operator` publishes that CA in the `ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`, because a pod can mount a `ConfigMap` only from its own namespace. An external `Broker` that names no CA has no `trustBundle`, and its clients check its certificate against the CAs of their own image. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open. |
 
 ### status.tls
@@ -77,6 +78,24 @@ What the operator's last TLS connection to an external `Broker` negotiated.
 | --- | --- | --- | --- |
 | <span id="statustls--version"></span>`version` | string | no | The TLS version, such as `1.3`. |
 | <span id="statustls--keyexchangegroup"></span>`keyExchangeGroup` | string | no | The key exchange group, such as `X25519MLKEM768`. |
+
+### status.trustBundle
+
+The fields of a `clusterTrustBundle` projection that select the CA of the broker's certificate. Copy them into a client pod's projection, so the kubelet writes the CA into the pod and keeps it current. A managed `Broker` has `signerName` and `labelSelector`, which select the bundles of the signer `mqtt.liken.sh/client`. An external `Broker` that names `spec.external.certificateAuthority` has `name`: `mqtt-operator` publishes that CA in the `ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`, because a pod can mount a `ConfigMap` only from its own namespace. An external `Broker` that names no CA has no `trustBundle`, and its clients check its certificate against the CAs of their own image.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statustrustbundle--name"></span>`name` | string | no | The name of the `ClusterTrustBundle`. |
+| <span id="statustrustbundle--signername"></span>`signerName` | string | no | The signer whose bundles contain the CA. |
+| <span id="statustrustbundle--labelselector"></span>`labelSelector` | [object](#statustrustbundlelabelselector) | no | The label of the signer's bundles that a projection selects. |
+
+#### status.trustBundle.labelSelector
+
+The label of the signer's bundles that a projection selects.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statustrustbundlelabelselector--matchlabels"></span>`matchLabels` | map[string]string | no |  |
 
 ### status.conditions[]
 

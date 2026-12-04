@@ -21,6 +21,8 @@ Some things you can build with it:
 * A `Broker` for a broker that you already run outside the operator.
   The operator connects to it and reports whether it is reachable, and
   you can move it under the operator later with one edit.
+* A bridge that copies the status of your Players to the broker that
+  Home Assistant reads, and Home Assistant's commands back.
 
 Start here:
 
@@ -28,9 +30,11 @@ Start here:
 * [Declare a broker](/docs/guides/declare-a-broker/), managed or
   external.
 * [Connect a client](/docs/guides/connect-a-client/) to a broker.
-* [Troubleshoot](/docs/guides/troubleshoot/) a broker or a client's
-  certificate.
-* [Reference](/docs/reference/brokers/): every field of a `Broker`.
+* [Bridge two brokers](/docs/guides/bridge-two-brokers/).
+* [Troubleshoot](/docs/guides/troubleshoot/) a broker, a bridge, or a
+  client's certificate.
+* Reference: every field of a [`Broker`](/docs/reference/brokers/) and
+  of a [`Bridge`](/docs/reference/bridges/).
 
 The operator signs certificates through the Kubernetes
 `PodCertificateRequest` API, and publishes its CA as a

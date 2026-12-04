@@ -1,0 +1,184 @@
+package main
+
+// The file that configures one Bridge in Mosquitto. The operator writes
+// each Bridge of a local Broker into the Secret <broker>-bridges, as
+// <bridge>.conf, and the broker's pod reads the directory with
+// include_dir. It is a Secret because the file can contain the remote
+// end's password.
+//
+// Mosquitto applies a bridge's settings on SIGHUP only when the
+// bridge's connection name is new: it stops each bridge whose name is
+// gone, starts each new name, and leaves each other bridge connected
+// with its old settings. So the connection name ends with a digest of
+// the file, and a changed Bridge gets a new name. An unchanged bridge
+// keeps its name and its connection through each reload, such as the
+// one after each renewal of the broker's certificate. Plan 02 records
+// the run of two brokers that showed this.
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// The directory of the broker's pod where the Secret's files are.
+const bridgesDir = "/mosquitto/bridges"
+
+// stateTopicPrefix is the start of the topic of each bridge's state
+// message. Mosquitto publishes 1 on the topic when the bridge's
+// connection opens and 0 when it closes, retained.
+const stateTopicPrefix = "$SYS/broker/connection/"
+
+// stateTopic is the topic of one connection's state. The topic names
+// the connection, and so its digest, and a message on it is about that
+// configuration of the bridge and no other.
+func stateTopic(connection string) string { return stateTopicPrefix + connection + "/state" }
+
+// remoteEnd is what the file needs of the remote Broker.
+type remoteEnd struct {
+	address     string
+	managed     bool
+	credentials credentials
+	// caPEM is the external Broker's CA, or nil when it names none.
+	caPEM []byte
+}
+
+// bridgeFiles are the files of one Bridge in the Secret, and the name
+// of its connection.
+type bridgeFiles struct {
+	connection string
+	files      map[string][]byte
+}
+
+// renderBridge writes the files of one Bridge. It refuses a value that
+// would break a line of the file, which the CRD refuses too, for an API
+// server that skipped the CRD's validation.
+func renderBridge(b *bridge, remote remoteEnd) (bridgeFiles, error) {
+	address, err := url.Parse(remote.address)
+	if err != nil || (address.Scheme != "mqtt" && address.Scheme != "mqtts") || !plainValue(address.Host, "") {
+		return bridgeFiles{}, fmt.Errorf("the remote Broker's address is %q, which is not mqtt://host:port or mqtts://host:port", remote.address)
+	}
+	port := address.Port()
+	if port == "" {
+		port = map[string]string{"mqtt": "1883", "mqtts": "8883"}[address.Scheme]
+	}
+	body := []string{
+		"address " + address.Hostname() + ":" + port,
+		"remote_clientid " + bridgeClientID(b),
+		// MQTT 5 subscribes with no local and retain as published, so a
+		// message does not come back on a Both topic, and a retained
+		// message stays retained on the other end.
+		"bridge_protocol_version mqttv50",
+		// The operator reads the state on the local end, and the remote
+		// end is often a broker that the operator does not run.
+		"notifications_local_only true",
+	}
+	files := map[string][]byte{}
+	if address.Scheme == "mqtts" {
+		switch {
+		case remote.managed:
+			body = append(body, "bridge_cafile "+trustDir+"/"+trustFile)
+		case remote.caPEM != nil:
+			files[b.Name+"-ca.crt"] = remote.caPEM
+			body = append(body, "bridge_cafile "+bridgesDir+"/"+b.Name+"-ca.crt")
+		default:
+			// Mosquitto uses TLS on a bridge only when the bridge names
+			// its CAs. An external Broker that names no CA is checked
+			// against the CAs of Mosquitto's image, as the operator's
+			// own connection checks it against the CAs of its image.
+			body = append(body, "bridge_tls_use_os_certs true")
+		}
+		// The broker's certificate has the client usage, so the bridge
+		// presents it, and the remote end sees the local Broker's
+		// ServiceAccount.
+		body = append(body,
+			"bridge_certfile "+certificateDir+"/"+certificateFile,
+			"bridge_keyfile "+certificateDir+"/"+keyFile)
+	}
+	if remote.credentials.username != "" {
+		body = append(body, "remote_username "+remote.credentials.username)
+		if remote.credentials.password != "" {
+			body = append(body, "remote_password "+remote.credentials.password)
+		}
+	}
+	for index, topic := range b.Spec.Topics {
+		line, err := topicLine(topic)
+		if err != nil {
+			return bridgeFiles{}, fmt.Errorf("spec.topics[%d]: %w", index, err)
+		}
+		body = append(body, line)
+	}
+	text := strings.Join(body, "\n") + "\n"
+	sum := sha256.Sum256([]byte(text))
+	connection := b.Name + "-" + hex.EncodeToString(sum[:8])
+	files[b.Name+".conf"] = []byte(strings.Join([]string{
+		fmt.Sprintf("# mqtt-operator writes this file for the Bridge %s/%s.", b.Namespace, b.Name),
+		"connection " + connection,
+		"notification_topic " + stateTopic(connection),
+	}, "\n") + "\n" + text)
+	return bridgeFiles{connection: connection, files: files}, nil
+}
+
+// topicLine is Mosquitto's topic line for one entry:
+// topic <pattern> <direction> <qos> <local prefix> <remote prefix>,
+// with "" for an empty prefix.
+func topicLine(topic bridgeTopic) (string, error) {
+	if topic.Pattern == "" || !plainValue(topic.Pattern, "") {
+		return "", fmt.Errorf("the pattern %q has a space, a control character, or a quote", topic.Pattern)
+	}
+	for level := range strings.SplitSeq(topic.Pattern, "/") {
+		if level != "#" && level != "+" && strings.ContainsAny(level, "#+") {
+			return "", fmt.Errorf("the pattern %q has a + or a # that is not a whole level", topic.Pattern)
+		}
+	}
+	if hash := strings.Index(topic.Pattern, "#"); hash >= 0 && hash != len(topic.Pattern)-1 {
+		return "", fmt.Errorf("the pattern %q has a # that is not the last level", topic.Pattern)
+	}
+	direction := map[string]string{"": "out", directionOut: "out", directionIn: "in", directionBoth: "both"}[topic.Direction]
+	if direction == "" {
+		return "", fmt.Errorf("the direction is %q; it is Out, In, or Both", topic.Direction)
+	}
+	qos := int32(0)
+	if topic.QoS != nil {
+		qos = *topic.QoS
+	}
+	if qos < 0 || qos > 2 {
+		return "", fmt.Errorf("the QoS is %d; it is 0, 1, or 2", qos)
+	}
+	prefixes := []string{topic.LocalPrefix, topic.RemotePrefix}
+	for i, prefix := range prefixes {
+		if !plainValue(prefix, "+#") {
+			return "", fmt.Errorf("the prefix %q has a space, a control character, a quote, a + or a #", prefix)
+		}
+		if prefix == "" {
+			prefixes[i] = `""`
+		}
+	}
+	return fmt.Sprintf("topic %s %s %d %s %s", topic.Pattern, direction, qos, prefixes[0], prefixes[1]), nil
+}
+
+// plainValue reports whether a value can be one word of a line of
+// Mosquitto's configuration: no space, no control character, no quote,
+// and none of the characters of also.
+func plainValue(value, also string) bool {
+	for _, r := range value {
+		if r <= ' ' || r == 0x7f || r == '"' || strings.ContainsRune(also, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// lineValue reports whether a value can be the rest of a line, such as
+// a password: Mosquitto ends the value at the end of the line and drops
+// the spaces around it.
+func lineValue(value string) bool {
+	for _, r := range value {
+		if r < ' ' || r == 0x7f {
+			return false
+		}
+	}
+	return strings.TrimSpace(value) == value
+}

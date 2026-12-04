@@ -76,7 +76,18 @@ type brokerStatus struct {
 	Address            string         `json:"address,omitempty"`
 	PlaintextAddress   string         `json:"plaintextAddress,omitempty"`
 	TLS                *negotiatedTLS `json:"tls,omitempty"`
+	TrustBundle        *trustBundle   `json:"trustBundle,omitempty"`
 	Conditions         []condition    `json:"conditions,omitempty"`
+}
+
+// trustBundle has the fields of a clusterTrustBundle projection that
+// select the CA of the broker's certificate, so a client operator copies
+// them into its pods' projection: signerName and labelSelector for a
+// managed Broker, and name for an external one.
+type trustBundle struct {
+	Name          string                `json:"name,omitempty"`
+	SignerName    string                `json:"signerName,omitempty"`
+	LabelSelector *metav1.LabelSelector `json:"labelSelector,omitempty"`
 }
 
 // negotiatedTLS is what the operator's last connection to an external

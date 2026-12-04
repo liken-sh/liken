@@ -193,7 +193,7 @@ func (c *connector) keep(ctx context.Context, key string, b *broker) {
 		report.generation = b.Generation
 		c.record(key, b.Generation, report)
 		if session != nil {
-			err := session.hold(ctx)
+			err := session.hold(ctx, nil)
 			if ctx.Err() != nil {
 				return
 			}
@@ -219,8 +219,9 @@ type session struct {
 }
 
 // hold sends PINGREQ at the keep alive and reads what the broker sends,
-// until the connection fails or ctx ends.
-func (s *session) hold(ctx context.Context) error {
+// until the connection fails or ctx ends. It passes each packet it
+// reads to deliver, when deliver is not nil.
+func (s *session) hold(ctx context.Context, deliver func(packet)) error {
 	defer s.conn.Close()
 	failed := make(chan error, 1)
 	go func() {
@@ -229,9 +230,13 @@ func (s *session) hold(ctx context.Context) error {
 				failed <- err
 				return
 			}
-			if _, err := readPacket(s.reader); err != nil {
+			p, err := readPacket(s.reader)
+			if err != nil {
 				failed <- err
 				return
+			}
+			if deliver != nil {
+				deliver(p)
 			}
 		}
 	}()

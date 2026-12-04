@@ -165,6 +165,7 @@ func serverNames(pod *corev1.Pod, brokers func(namespace, name string) (*broker,
 // issuedLeaf is a signed certificate and the times the status records.
 type issuedLeaf struct {
 	chain          string
+	der            []byte
 	notBefore      time.Time
 	beginRefreshAt time.Time
 	notAfter       time.Time
@@ -179,16 +180,21 @@ func leafLifetime(request *certificatesv1.PodCertificateRequest, s settings) tim
 	return lifetime
 }
 
-// signLeaf signs the key of the request's CSR for the pod's identity. A
-// certificate with DNS names is a broker's, and has the server usage as
-// well. The signer returns the certificate alone, because each peer has
-// the CA from its bundle.
+// signLeaf signs the key of the request's CSR for the pod's identity.
 func signLeaf(request *certificatesv1.PodCertificateRequest, dnsNames []string, ca *caPair, s settings, now time.Time) (issuedLeaf, error) {
 	csr, err := x509.ParseCertificateRequest(request.Spec.StubPKCS10Request)
 	if err != nil {
 		return issuedLeaf{}, fmt.Errorf("reading the request's CSR: %w", err)
 	}
-	uri, err := url.Parse(identity(request.Namespace, request.Spec.ServiceAccountName))
+	return signCertificate(csr.PublicKey, request.Namespace, request.Spec.ServiceAccountName, dnsNames, leafLifetime(request, s), ca, now)
+}
+
+// signCertificate signs a key for the identity of a ServiceAccount. A
+// certificate with DNS names is a broker's, and has the server usage as
+// well. The signer returns the certificate alone, because each peer has
+// the CA from its bundle.
+func signCertificate(publicKey any, namespace, serviceAccount string, dnsNames []string, lifetime time.Duration, ca *caPair, now time.Time) (issuedLeaf, error) {
+	uri, err := url.Parse(identity(namespace, serviceAccount))
 	if err != nil {
 		return issuedLeaf{}, err
 	}
@@ -196,7 +202,6 @@ func signLeaf(request *certificatesv1.PodCertificateRequest, dnsNames []string, 
 	if err != nil {
 		return issuedLeaf{}, err
 	}
-	lifetime := leafLifetime(request, s)
 	notBefore := now.Add(-clockSkew).Truncate(time.Second)
 	// A certificate ends no later than the CA that signs it, because a
 	// peer refuses a chain whose CA has expired.
@@ -211,7 +216,7 @@ func signLeaf(request *certificatesv1.PodCertificateRequest, dnsNames []string, 
 	}
 	template := &x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: commonName(request.Namespace, request.Spec.ServiceAccountName)},
+		Subject:      pkix.Name{CommonName: commonName(namespace, serviceAccount)},
 		NotBefore:    notBefore,
 		NotAfter:     notAfter,
 		URIs:         []*url.URL{uri},
@@ -219,12 +224,13 @@ func signLeaf(request *certificatesv1.PodCertificateRequest, dnsNames []string, 
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  usages,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, csr.PublicKey, ca.key)
+	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, publicKey, ca.key)
 	if err != nil {
 		return issuedLeaf{}, fmt.Errorf("signing the certificate: %w", err)
 	}
 	return issuedLeaf{
 		chain:          string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		der:            der,
 		notBefore:      notBefore,
 		beginRefreshAt: notBefore.Add(lifetime * 2 / 3),
 		notAfter:       notAfter,

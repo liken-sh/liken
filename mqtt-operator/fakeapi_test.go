@@ -80,6 +80,8 @@ type fakeAPI struct {
 	// "POST apps/v1/deployments", with the HTTP status, as an API server
 	// that refuses a write or cannot reach its storage does.
 	refusals map[string]int
+	// watching counts the open watches by resource and field selector.
+	watching map[string]int
 }
 
 func startFakeAPI(t *testing.T) *fakeAPI {
@@ -90,6 +92,7 @@ func startFakeAPI(t *testing.T) *fakeAPI {
 		allowed:  func(string, string) bool { return true },
 		requests: map[string]int{},
 		refusals: map[string]int{},
+		watching: map[string]int{},
 	}
 	api.server = apiservertest.Start(t, api.recorded.Around(api))
 	// After a rejected list, the reflector sleeps through its backoff
@@ -144,6 +147,9 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	a.requests[r.Method+" "+rt.resource]++
 	refusal := a.refusals[r.Method+" "+rt.resource]
+	if selected := a.refusals[r.Method+" "+rt.resource+"?"+r.URL.Query().Get("fieldSelector")]; selected != 0 {
+		refusal = selected
+	}
 	a.mu.Unlock()
 	if refusal != 0 {
 		w.WriteHeader(refusal)
@@ -194,13 +200,14 @@ func (a *fakeAPI) review(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(review)
 }
 
-// selects reports whether an object matches a key=value label selector
-// and a key=value field selector. An empty selector matches every
-// object.
+// selects reports whether an object matches a label selector of the
+// form key=value or key, and a key=value field selector. An empty
+// selector matches every object.
 func selects(r *http.Request, object map[string]any) bool {
-	if key, value, found := strings.Cut(r.URL.Query().Get("labelSelector"), "="); found {
-		labels, _ := object["metadata"].(map[string]any)["labels"].(map[string]any)
-		if labels[key] != value {
+	labels, _ := object["metadata"].(map[string]any)["labels"].(map[string]any)
+	if selector := r.URL.Query().Get("labelSelector"); selector != "" {
+		key, value, found := strings.Cut(selector, "=")
+		if _, exists := labels[key]; !exists || (found && labels[key] != value) {
 			return false
 		}
 	}
@@ -241,6 +248,13 @@ func (a *fakeAPI) list(w http.ResponseWriter, r *http.Request, rt route) {
 // the initial events, and then every later change.
 func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, rt route) {
 	a.mu.Lock()
+	watch := rt.resource + "?" + r.URL.Query().Get("fieldSelector")
+	a.watching[watch]++
+	defer func() {
+		a.mu.Lock()
+		a.watching[watch]--
+		a.mu.Unlock()
+	}()
 	from, _ := strconv.Atoi(r.URL.Query().Get("resourceVersion"))
 	if r.URL.Query().Get("sendInitialEvents") == "true" {
 		for _, object := range a.objects[rt.resource] {
@@ -460,6 +474,23 @@ func (a *fakeAPI) refuse(method, resource string, status int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.refusals[method+" "+resource] = status
+}
+
+// openWatches answers how many watches of a resource with a field
+// selector are open.
+func (a *fakeAPI) openWatches(resource, fieldSelector string) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.watching[resource+"?"+fieldSelector]
+}
+
+// refuseSelected answers each later request of the method for the
+// resource with the field selector, such as the watch of one object,
+// with the HTTP status.
+func (a *fakeAPI) refuseSelected(method, resource, fieldSelector string, status int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.refusals[method+" "+resource+"?"+fieldSelector] = status
 }
 
 // count answers how many requests of a method the server received for a

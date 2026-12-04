@@ -2,9 +2,9 @@ package main
 
 // The objects that run a managed Broker, in the Broker's namespace: a
 // ServiceAccount and the RoleBinding that lets it use the signer, a
-// ConfigMap with Mosquitto's configuration, a Service, and a Deployment.
-// Each has the Broker's name and an owner reference to the Broker, so
-// Kubernetes deletes them with it.
+// ConfigMap with Mosquitto's configuration, a Service, a Secret with the
+// configuration of its bridges, and a Deployment. Each has an owner
+// reference to the Broker, so Kubernetes deletes them with it.
 //
 // The broker presents a certificate that this operator signs, through a
 // podCertificate projection, and checks each client's certificate
@@ -70,13 +70,15 @@ type brokerObjects struct {
 	roleBinding    *rbacv1.RoleBinding
 	configMap      *corev1.ConfigMap
 	service        *corev1.Service
+	bridges        *corev1.Secret
 	deployment     *appsv1.Deployment
 }
 
-// renderBroker builds the objects of a managed Broker. images names the
-// Mosquitto image and the operator's own image, which runs the reloader.
-// trusted is the names of the signer's ClusterTrustBundles.
-func renderBroker(b *broker, settings settings, trusted []string) (brokerObjects, error) {
+// renderBroker builds the objects of a managed Broker. settings names
+// the Mosquitto image and the operator's own image, which runs the
+// reloader. trusted is the names of the signer's ClusterTrustBundles,
+// and bridges is the files of the Broker's Bridges.
+func renderBroker(b *broker, settings settings, trusted []string, bridges map[string][]byte) (brokerObjects, error) {
 	if err := checkTLS(b); err != nil {
 		return brokerObjects{}, err
 	}
@@ -109,6 +111,15 @@ func renderBroker(b *broker, settings settings, trusted []string) (brokerObjects
 			},
 		},
 	}
+	bridgesMeta := meta()
+	bridgesMeta.Name = secrets.name(b)
+	if bridges == nil {
+		bridges = map[string][]byte{}
+	}
+	objects.bridges = &corev1.Secret{
+		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}, ObjectMeta: bridgesMeta,
+		Type: corev1.SecretTypeOpaque, Data: bridges,
+	}
 	objects.service = renderService(b, meta())
 	objects.deployment = renderDeployment(b, meta(), settings, objects.configMap, trusted)
 	return objects, nil
@@ -130,12 +141,20 @@ func checkTLS(b *broker) error {
 	return nil
 }
 
-// mosquittoConfig is Mosquitto's configuration for the Broker. Each
-// listener has its own settings. The mutual TLS listener refuses a
-// client with no certificate from the signer, and names each client by
-// the common name of its certificate, system:serviceaccount:<namespace>:<name>,
-// so Mosquitto's log names the client. A plaintext listener accepts any
-// client, because it is for a device that cannot present a certificate.
+// mosquittoConfig is Mosquitto's configuration for the Broker. The
+// mutual TLS listener refuses a client with no certificate from the
+// signer in the TLS handshake, and names each client by the common name
+// of its certificate, system:serviceaccount:<namespace>:<name>, so no
+// client on it is anonymous and Mosquitto's log names the client. A
+// plaintext listener accepts any client, because it is for a device that
+// cannot present a certificate.
+//
+// The file does not set per_listener_settings. With it, Mosquitto
+// 2.1.4 publishes no bridge's state message on the local broker, and
+// the operator reads each Bridge's state from that message (plan 02).
+// So allow_anonymous applies to every listener, and it is true only
+// when the plaintext listener exists. The TLS listener still requires a
+// certificate.
 func mosquittoConfig(b *broker) string {
 	tlsVersion := "tlsv1.3"
 	if b.minimumVersion() == "1.2" {
@@ -143,11 +162,11 @@ func mosquittoConfig(b *broker) string {
 	}
 	lines := []string{
 		fmt.Sprintf("# mqtt-operator writes this file for the Broker %s/%s.", b.Namespace, b.Name),
-		"per_listener_settings true",
 		// A retained message is kept in memory only. Each client
 		// publishes its retained state again when it reconnects.
 		"persistence false",
 		"log_dest stdout",
+		fmt.Sprintf("allow_anonymous %t", b.Spec.PlaintextPort != nil),
 		"",
 		fmt.Sprintf("listener %d", b.port()),
 		"certfile " + certificateDir + "/" + certificateFile,
@@ -156,14 +175,13 @@ func mosquittoConfig(b *broker) string {
 		"require_certificate true",
 		"use_identity_as_username true",
 		"tls_version " + tlsVersion,
-		"allow_anonymous false",
 	}
 	if b.Spec.PlaintextPort != nil {
-		lines = append(lines, "",
-			fmt.Sprintf("listener %d", *b.Spec.PlaintextPort),
-			"allow_anonymous true",
-		)
+		lines = append(lines, "", fmt.Sprintf("listener %d", *b.Spec.PlaintextPort))
 	}
+	// Mosquitto reads each file of the directory that ends in .conf,
+	// one for each Bridge, at start and again on each SIGHUP.
+	lines = append(lines, "", "include_dir "+bridgesDir)
 	return strings.Join(lines, "\n") + "\n"
 }
 
@@ -233,10 +251,8 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 		ReadOnlyRootFilesystem:   new(true),
 		Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 	}
-	mounts := []corev1.VolumeMount{
-		{Name: "certificate", MountPath: certificateDir, ReadOnly: true},
-		{Name: "trust", MountPath: trustDir, ReadOnly: true},
-	}
+	certificateMount := corev1.VolumeMount{Name: "certificate", MountPath: certificateDir, ReadOnly: true}
+	bridgesMount := corev1.VolumeMount{Name: "bridges", MountPath: bridgesDir, ReadOnly: true}
 	expiration := int32(settings.leafLifetime.Seconds())
 	trustedNames := slices.Sorted(slices.Values(trusted))
 	return &appsv1.Deployment{
@@ -290,15 +306,24 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							}},
 							Resources:       resources,
 							SecurityContext: restricted,
-							VolumeMounts:    append([]corev1.VolumeMount{{Name: "config", MountPath: configDir, ReadOnly: true}}, mounts...),
+							VolumeMounts: []corev1.VolumeMount{
+								{Name: "config", MountPath: configDir, ReadOnly: true},
+								certificateMount,
+								{Name: "trust", MountPath: trustDir, ReadOnly: true},
+								bridgesMount,
+							},
 						},
 						{
-							Name:            reloaderContainer,
-							Image:           settings.operatorImage,
-							Args:            []string{reloadCommand, certificateDir},
+							Name:  reloaderContainer,
+							Image: settings.operatorImage,
+							// The kubelet writes a renewed certificate into
+							// one directory and a changed Secret of bridges
+							// into the other, and Mosquitto reads both again
+							// on SIGHUP.
+							Args:            []string{reloadCommand, certificateDir, bridgesDir},
 							Resources:       reloaderResources(),
 							SecurityContext: restricted,
-							VolumeMounts:    mounts[:1],
+							VolumeMounts:    []corev1.VolumeMount{certificateMount, bridgesMount},
 						},
 					},
 					Volumes: []corev1.Volume{
@@ -314,6 +339,13 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 								CertificateChainPath: certificateFile,
 								KeyPath:              keyFile,
 							}}},
+						}}},
+						// The digest of this Secret is not in the pod
+						// template, so a changed Bridge does not replace
+						// the pod. The reloader signals Mosquitto when the
+						// kubelet writes the change.
+						{Name: "bridges", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
+							SecretName: secrets.name(b), DefaultMode: new(int32(0o440)),
 						}}},
 						{Name: "trust", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
 							Sources: []corev1.VolumeProjection{{ClusterTrustBundle: &corev1.ClusterTrustBundleProjection{

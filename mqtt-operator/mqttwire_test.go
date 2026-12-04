@@ -68,3 +68,54 @@ func TestConnackRefusalNamesTheReturnCode(t *testing.T) {
 		})
 	}
 }
+
+func TestPublishOfReadsTheTopicAndThePayload(t *testing.T) {
+	cases := []struct {
+		name    string
+		packet  packet
+		topic   string
+		payload string
+		wantErr bool
+	}{
+		{"QoS 0", packet{kind: packetPublish, flags: 0x01, body: []byte{0, 3, 'a', '/', 'b', '1'}}, "a/b", "1", false},
+		{"QoS 1, with a packet identifier", packet{kind: packetPublish, flags: 0x02, body: []byte{0, 1, 'a', 0, 9, '0'}}, "a", "0", false},
+		{"a body shorter than the topic's length", packet{kind: packetPublish, body: []byte{0}}, "", "", true},
+		{"a topic longer than the body", packet{kind: packetPublish, body: []byte{0, 9, 'a'}}, "", "", true},
+		{"QoS 1 with no packet identifier", packet{kind: packetPublish, flags: 0x02, body: []byte{0, 1, 'a', 0}}, "", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			topic, payload, err := publishOf(c.packet)
+			if (err != nil) != c.wantErr || topic != c.topic || string(payload) != c.payload {
+				t.Errorf("publishOf = %q, %q, %v, want %q, %q, an error: %t", topic, payload, err, c.topic, c.payload, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestSubackRefusalReadsTheReturnCode(t *testing.T) {
+	cases := []struct {
+		name    string
+		packet  packet
+		wantErr bool
+	}{
+		{"granted at QoS 0", packet{kind: packetSuback, body: []byte{0, 1, 0}}, false},
+		{"refused", packet{kind: packetSuback, body: []byte{0, 1, 0x80}}, true},
+		{"another packet", packet{kind: packetConnack, body: []byte{0, 0}}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := subackRefusal(c.packet); (err != nil) != c.wantErr {
+				t.Errorf("subackRefusal = %v, want an error: %t", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestSubscribeAsksForOneFilterAtQoS0(t *testing.T) {
+	got := subscribePacket("a/+")
+	want := []byte{0x82, 8, 0, 1, 0, 3, 'a', '/', '+', 0}
+	if !bytes.Equal(got, want) {
+		t.Errorf("subscribePacket = %x, want %x", got, want)
+	}
+}

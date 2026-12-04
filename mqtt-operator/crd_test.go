@@ -31,49 +31,59 @@ import (
 
 const brokerCRD = "deploy/brokers-crd.yaml"
 
-func loadBrokerCRD(t *testing.T) *apiextensionsv1.CustomResourceDefinition {
+func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
 	t.Helper()
-	raw, err := os.ReadFile(brokerCRD)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("reading %s: %v", brokerCRD, err)
+		t.Fatalf("reading %s: %v", path, err)
 	}
 	crd := &apiextensionsv1.CustomResourceDefinition{}
 	if err := yaml.UnmarshalStrict(raw, crd); err != nil {
-		t.Fatalf("decoding %s: %v", brokerCRD, err)
+		t.Fatalf("decoding %s: %v", path, err)
 	}
 	return crd
 }
 
-func internalBrokerSchema(t *testing.T) *apiextensions.JSONSchemaProps {
+func loadBrokerCRD(t *testing.T) *apiextensionsv1.CustomResourceDefinition {
+	t.Helper()
+	return loadCRD(t, brokerCRD)
+}
+
+func internalSchema(t *testing.T, path string) *apiextensions.JSONSchemaProps {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	install.Install(scheme)
 	internal := &apiextensions.JSONSchemaProps{}
-	if err := scheme.Convert(loadBrokerCRD(t).Spec.Versions[0].Schema.OpenAPIV3Schema, internal, nil); err != nil {
+	if err := scheme.Convert(loadCRD(t, path).Spec.Versions[0].Schema.OpenAPIV3Schema, internal, nil); err != nil {
 		t.Fatalf("converting the schema: %v", err)
 	}
 	return internal
 }
 
-func structuralBrokerSchema(t *testing.T) *structuralschema.Structural {
+func structuralSchema(t *testing.T, path string) *structuralschema.Structural {
 	t.Helper()
-	structural, err := structuralschema.NewStructural(internalBrokerSchema(t))
+	structural, err := structuralschema.NewStructural(internalSchema(t, path))
 	if err != nil {
 		t.Fatalf("building the structural schema: %v", err)
 	}
 	return structural
 }
 
-// admit does to a Broker what the API server does on a create: it
-// prunes the fields that the schema does not define, applies the
-// defaults, and validates the result against the schema and the CEL
-// rules. It returns the stored object and the errors.
-func admit(t *testing.T, object map[string]any) (map[string]any, field.ErrorList) {
+func structuralBrokerSchema(t *testing.T) *structuralschema.Structural {
 	t.Helper()
-	structural := structuralBrokerSchema(t)
+	return structuralSchema(t, brokerCRD)
+}
+
+// admitTo does to an object what the API server does on a create: it
+// prunes the fields that the schema of the CRD at path does not define,
+// applies the defaults, and validates the result against the schema and
+// the CEL rules. It returns the stored object and the errors.
+func admitTo(t *testing.T, path string, object map[string]any) (map[string]any, field.ErrorList) {
+	t.Helper()
+	structural := structuralSchema(t, path)
 	pruning.Prune(object, structural, true)
 	defaulting.Default(object, structural)
-	validator, _, err := validation.NewSchemaValidator(internalBrokerSchema(t))
+	validator, _, err := validation.NewSchemaValidator(internalSchema(t, path))
 	if err != nil {
 		t.Fatalf("building the schema validator: %v", err)
 	}
@@ -83,6 +93,12 @@ func admit(t *testing.T, object map[string]any) (map[string]any, field.ErrorList
 		errs = append(errs, celErrs...)
 	}
 	return object, errs
+}
+
+// admit admits a Broker.
+func admit(t *testing.T, object map[string]any) (map[string]any, field.ErrorList) {
+	t.Helper()
+	return admitTo(t, brokerCRD, object)
 }
 
 // brokerObject is a Broker as kubectl sends it. A nil spec sends no
@@ -160,7 +176,8 @@ func TestTheSchemaKeepsTheStatusTheOperatorWrites(t *testing.T) {
 	b.APIVersion, b.Kind = brokerAPIVersion, brokerKind
 	b.Status = brokerStatus{
 		ObservedGeneration: 2, Address: "mqtts://broker.example:8883", PlaintextAddress: "mqtt://bus.media.svc:1883",
-		TLS: &negotiatedTLS{Version: "1.3", KeyExchangeGroup: "X25519MLKEM768"},
+		TLS:         &negotiatedTLS{Version: "1.3", KeyExchangeGroup: "X25519MLKEM768"},
+		TrustBundle: &trustBundle{Name: "mqtt.liken.sh.media.house"},
 		Conditions: []condition{
 			{Type: conditionReachable, Status: "True", ObservedGeneration: 2, Reason: reasonConnected, Message: "Connected",
 				LastTransitionTime: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)},
@@ -180,6 +197,22 @@ func TestTheSchemaKeepsTheStatusTheOperatorWrites(t *testing.T) {
 	}
 	if _, errs := admit(t, written); len(errs) > 0 {
 		t.Errorf("the API server refuses the status that the operator writes: %v", errs)
+	}
+}
+
+// A managed Broker's trustBundle selects the signer's bundles by label.
+func TestTheSchemaKeepsAManagedBrokersTrustBundle(t *testing.T) {
+	b := managedBroker("bus")
+	b.APIVersion, b.Kind = brokerAPIVersion, brokerKind
+	b.Status = brokerStatus{Address: "mqtts://bus.media.svc:8883", TrustBundle: managedTrustBundle()}
+	body, _ := json.Marshal(b)
+	var written map[string]any
+	if err := json.Unmarshal(body, &written); err != nil {
+		t.Fatalf("decoding the Broker: %v", err)
+	}
+	if pruned := pruning.PruneWithOptions(written, structuralBrokerSchema(t), true,
+		structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true}); len(pruned) > 0 {
+		t.Errorf("the API server prunes %v from the status that the operator writes", pruned)
 	}
 }
 

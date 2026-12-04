@@ -111,6 +111,24 @@ that names a signer and has no selector selects no bundle. The file
 contains every CA that the operator publishes, so it stays correct
 while the CA rotates.
 
+A program that writes the pods of its clients, such as an operator,
+can copy the selection from the `Broker`'s `status.trustBundle` in
+place of writing it by hand. For a managed `Broker`, it has the
+`signerName` and the `labelSelector` above:
+
+    kubectl -n media get broker bus -o jsonpath='{.status.trustBundle}'
+
+    {"labelSelector":{"matchLabels":{"mqtt.liken.sh/client-ca":"true"}},"signerName":"mqtt.liken.sh/client"}
+
+For an external `Broker` that names a CA in
+`spec.external.certificateAuthority`, the operator publishes that CA
+in a `ClusterTrustBundle` named `mqtt.liken.sh.<namespace>.<name>`,
+and `status.trustBundle` has that `name`. A pod in any namespace can
+mount it with a `clusterTrustBundle` source that has the `name`, and
+the kubelet keeps it current when the `ConfigMap` changes. An external
+`Broker` that names no CA has no `trustBundle`, and its clients check
+its certificate against the CAs of their own image.
+
 Mount each volume as a directory. Do not mount a file from it with
 `subPath`, because the kubelet does not update a `subPath` mount when
 it renews the certificate or when the bundles change.

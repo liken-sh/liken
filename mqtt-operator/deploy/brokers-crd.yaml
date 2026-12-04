@@ -236,6 +236,41 @@ spec:
                       description: >-
                         The key exchange group, such as
                         `X25519MLKEM768`.
+                trustBundle:
+                  type: object
+                  description: >-
+                    The fields of a `clusterTrustBundle` projection that
+                    select the CA of the broker's certificate. Copy them
+                    into a client pod's projection, so the kubelet
+                    writes the CA into the pod and keeps it current. A
+                    managed `Broker` has `signerName` and
+                    `labelSelector`, which select the bundles of the
+                    signer `mqtt.liken.sh/client`. An external `Broker`
+                    that names `spec.external.certificateAuthority` has
+                    `name`: `mqtt-operator` publishes that CA in the
+                    `ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`,
+                    because a pod can mount a `ConfigMap` only from its
+                    own namespace. An external `Broker` that names no CA
+                    has no `trustBundle`, and its clients check its
+                    certificate against the CAs of their own image.
+                  properties:
+                    name:
+                      type: string
+                      description: The name of the `ClusterTrustBundle`.
+                    signerName:
+                      type: string
+                      description: >-
+                        The signer whose bundles contain the CA.
+                    labelSelector:
+                      type: object
+                      description: >-
+                        The label of the signer's bundles that a
+                        projection selects.
+                      properties:
+                        matchLabels:
+                          type: object
+                          additionalProperties:
+                            type: string
                 conditions:
                   type: array
                   description: >-

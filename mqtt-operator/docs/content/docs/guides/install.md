@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install mqtt-operator, its Broker resource definition, the mqtt-client ClusterRole, and the admission policy of its signer, choose its CA and certificate settings, and pin a development build. Use when a cluster needs MQTT brokers or MQTT client certificates, when changing the CA key type or a certificate lifetime, when running a development build, or when removing the operator."
+description: "Install mqtt-operator, its Broker and Bridge resource definitions, the mqtt-client ClusterRole, and the admission policy of its signer, choose its CA and certificate settings, and pin a development build. Use when a cluster needs MQTT brokers or MQTT client certificates, when changing the CA key type or a certificate lifetime, when running a development build, or when removing the operator."
 ---
 
 # Install the operator
@@ -17,7 +17,8 @@ You need:
   `ClusterTrustBundle`, and both are generally available from 1.37 on.
   A [`liken`](https://liken.sh/docs/) cluster runs k3s v1.37.2.
 * `kubectl` with cluster-admin access, because the install creates
-  cluster-scoped objects: the `Broker` `CustomResourceDefinition`,
+  cluster-scoped objects: the `Broker` and `Bridge`
+  `CustomResourceDefinition`s,
   `ClusterRole`s, and a `ValidatingAdmissionPolicy`.
 
 ## What runs
@@ -31,7 +32,8 @@ run `kubectl -n liken-system get lease mqtt-operator`.
 The operator runs a Mosquitto `Deployment` for each managed `Broker`,
 in the `Broker`'s namespace. Each broker's pod also runs a container
 from the operator's own image, `ghcr.io/liken-sh/mqtt-operator`, that
-reloads Mosquitto's certificate.
+tells Mosquitto to read its certificate and its bridges again when
+they change.
 
 ## The files
 
@@ -40,6 +42,8 @@ directory as raw YAML, so the install needs no clone. The base
 contains these files:
 
 * [`brokers-crd.yaml`](/deploy/brokers-crd.yaml), the `Broker`
+  `CustomResourceDefinition`.
+* [`bridges-crd.yaml`](/deploy/bridges-crd.yaml), the `Bridge`
   `CustomResourceDefinition`.
 * `rbac.yaml`, the operator's `ServiceAccount`, its `ClusterRole` and
   `ClusterRoleBinding`, and a `Role` and `RoleBinding` in
@@ -65,6 +69,7 @@ Apply every file into `liken-system`:
 
     kubectl apply -n liken-system \
       -f https://liken.sh/mqtt/deploy/brokers-crd.yaml \
+      -f https://liken.sh/mqtt/deploy/bridges-crd.yaml \
       -f https://liken.sh/mqtt/deploy/rbac.yaml \
       -f https://liken.sh/mqtt/deploy/client-role.yaml \
       -f https://liken.sh/mqtt/deploy/admission-policy.yaml \
@@ -91,6 +96,7 @@ accepts a raw YAML URL as a resource:
         unsetOnly: true
     resources:
       - https://liken.sh/mqtt/deploy/brokers-crd.yaml
+      - https://liken.sh/mqtt/deploy/bridges-crd.yaml
       - https://liken.sh/mqtt/deploy/rbac.yaml
       - https://liken.sh/mqtt/deploy/client-role.yaml
       - https://liken.sh/mqtt/deploy/admission-policy.yaml
@@ -150,21 +156,25 @@ key, and can sign a certificate that each managed broker accepts.
 Grant that access only to the people and programs that you trust with
 every broker.
 
-The operator itself can `get` each `Secret` and `ConfigMap` in the
-cluster, because it reads the credentials and the CA of an external
-`Broker` by the names that the `Broker` gives, and RBAC cannot limit a
-`get` to those names. It cannot `list` or `watch` `Secret`s outside
-its own namespace. It uses a credentials `Secret` only when the
-`Secret`'s label `mqtt.liken.sh/broker` names the `Broker`, so a
-person who may create a `Broker` but not read a `Secret` cannot send
-that `Secret` to an address of their choice.
+The operator itself can read and write each `Secret` in the cluster,
+and read each `ConfigMap`. It reads the credentials and the CA of an
+external `Broker` by the names that the `Broker` gives, it watches the
+`Secret`s with the label `mqtt.liken.sh/broker`, and it writes the
+`Secret` `<broker>-bridges` of each managed `Broker`. RBAC cannot limit
+a rule to those names or to a label. The operator uses a credentials
+`Secret` only when the `Secret`'s label `mqtt.liken.sh/broker` names
+the `Broker`, so a person who may create a `Broker` or a `Bridge` but
+not read a `Secret` cannot send that `Secret` to an address of their
+choice.
 
 RBAC cannot select objects by label, so the operator's rules on the
 objects of a managed broker cover every object of each kind in the
 cluster. The operator can patch and delete each `ServiceAccount`,
-`ConfigMap`, `Service`, `Deployment`, and `RoleBinding`, and delete
-each `ClusterTrustBundle`. It changes and deletes only the objects
-that a `Broker` owns and the bundles of its own signer.
+`ConfigMap`, `Service`, `Secret`, `Deployment`, `RoleBinding`, and
+`ClusterTrustBundle`. It changes and deletes only the objects that a
+`Broker` owns, the bundles of its own signer, and the bundles with the
+label `app.kubernetes.io/managed-by=mqtt-operator` that publish the CA
+of an external `Broker`.
 
 ## Run a development build
 
@@ -213,10 +223,12 @@ its own pod, so a new operator image also replaces each broker's pod.
 
 ## Remove the operator
 
-Delete each `Broker` first. Kubernetes then deletes the objects of
-each managed broker, because each one has an owner reference to its
-`Broker`.
+Delete each `Bridge` and each `Broker` first. Kubernetes then deletes
+the objects of each managed broker, because each one has an owner
+reference to its `Broker`. The operator deletes the
+`ClusterTrustBundle` of each external `Broker`.
 
+    kubectl delete bridges --all --all-namespaces
     kubectl delete brokers --all --all-namespaces
 
 Then delete the manifests:
@@ -226,6 +238,7 @@ Then delete the manifests:
       -f https://liken.sh/mqtt/deploy/admission-policy.yaml \
       -f https://liken.sh/mqtt/deploy/client-role.yaml \
       -f https://liken.sh/mqtt/deploy/rbac.yaml \
+      -f https://liken.sh/mqtt/deploy/bridges-crd.yaml \
       -f https://liken.sh/mqtt/deploy/brokers-crd.yaml
 
 The operator creates some objects itself, so they stay after you

@@ -30,20 +30,41 @@ const fieldManager = "mqtt-operator"
 type ownedKind struct {
 	kind     string
 	resource schema.GroupVersionResource
+	// suffix follows the Broker's name in the object's name.
+	suffix string
+	// selector is the label selector of the kind's watch. Empty selects
+	// the objects that the operator created, by managedByLabel.
+	selector string
 }
 
 var (
-	serviceAccounts = ownedKind{"ServiceAccount", schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}}
-	roleBindings    = ownedKind{"RoleBinding", schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}}
-	configMaps      = ownedKind{"ConfigMap", schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}}
-	services        = ownedKind{"Service", schema.GroupVersionResource{Version: "v1", Resource: "services"}}
-	deployments     = ownedKind{"Deployment", schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}}
+	serviceAccounts = ownedKind{kind: "ServiceAccount", resource: schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}}
+	roleBindings    = ownedKind{kind: "RoleBinding", resource: schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}}
+	configMaps      = ownedKind{kind: "ConfigMap", resource: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}}
+	services        = ownedKind{kind: "Service", resource: schema.GroupVersionResource{Version: "v1", Resource: "services"}}
+	deployments     = ownedKind{kind: "Deployment", resource: schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}}
+	// The watch of Secrets selects every Secret with the label
+	// mqtt.liken.sh/broker: the Secret <broker>-bridges that the
+	// operator writes, and each credentials Secret of an external
+	// Broker, which the operator uses only with that label.
+	secrets = ownedKind{kind: "Secret", resource: secretsResource, suffix: "-bridges", selector: brokerLabel}
 )
 
 // ownedKinds is every kind, in the order the operator writes them: the
 // Deployment last, so its pod finds its ServiceAccount, its RoleBinding,
-// and its ConfigMap.
-var ownedKinds = []ownedKind{serviceAccounts, roleBindings, configMaps, services, deployments}
+// its ConfigMap, and its Secret.
+var ownedKinds = []ownedKind{serviceAccounts, roleBindings, configMaps, services, secrets, deployments}
+
+// name is the name of the kind's object for the Broker.
+func (k ownedKind) name(b *broker) string { return b.Name + k.suffix }
+
+// labelSelector is the label selector of the kind's watch.
+func (k ownedKind) labelSelector() string {
+	if k.selector != "" {
+		return k.selector
+	}
+	return managedByLabel + "=" + managedByValue
+}
 
 // collectionPath is the path of the kind's objects in a namespace.
 func (k ownedKind) collectionPath(namespace string) string {
@@ -111,26 +132,27 @@ func ensure(client *apiclient.Client, kind ownedKind, stored *ownedObject, b *br
 		return err
 	}
 	collection := kind.collectionPath(b.Namespace)
+	name := meta.Name
 	if stored == nil {
 		err = client.RequestJSON(http.MethodPost, collection, body, nil)
 		if !errors.Is(err, apiclient.ErrConflict) {
-			return wrapApply(kind, b.Name, err)
+			return wrapApply(kind, name, err)
 		}
 		// The store can lag behind the operator's own create, so a 409
 		// is the operator's object as often as another's. A read tells
 		// them apart.
-		current, err := apiclient.Get[ownedObject](client, collection+"/"+b.Name)
+		current, err := apiclient.Get[ownedObject](client, collection+"/"+name)
 		if err != nil {
-			return wrapApply(kind, b.Name, err)
+			return wrapApply(kind, name, err)
 		}
 		if !current.ownedBy(b) {
-			return wrapApply(kind, b.Name, errNameInUse)
+			return wrapApply(kind, name, errNameInUse)
 		}
 	} else if !stored.ownedBy(b) {
-		return wrapApply(kind, b.Name, errNameInUse)
+		return wrapApply(kind, name, errNameInUse)
 	}
-	path := collection + "/" + b.Name + "?fieldManager=" + fieldManager + "&force=true"
-	return wrapApply(kind, b.Name, client.Request(http.MethodPatch, path, "application/apply-patch+yaml", body, nil))
+	path := collection + "/" + name + "?fieldManager=" + fieldManager + "&force=true"
+	return wrapApply(kind, name, client.Request(http.MethodPatch, path, "application/apply-patch+yaml", body, nil))
 }
 
 func wrapApply(kind ownedKind, name string, err error) error {

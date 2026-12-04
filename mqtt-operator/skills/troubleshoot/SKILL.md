@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False or Reachable False, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
+description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False or Reachable False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
 ---
 
 This skill is the guide at https://liken.sh/mqtt/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -132,6 +132,72 @@ connects. So after you correct one of them, the next connection uses
 it, within about 5 minutes. An edit to the `Broker`'s spec makes the
 operator connect again at once.
 
+## A bridge is not connected
+
+`kubectl get bridge` shows the `Connected` condition, and
+`kubectl describe bridge` shows its reason and message. The operator
+posts an `Event` on the `Bridge` each time the condition changes.
+
+The operator reads the state of each bridge from Mosquitto in the
+local broker's pod. Mosquitto publishes `1` when the bridge's
+connection opens and `0` when it closes, and the operator keeps a
+connection to each managed `Broker` that runs a bridge, to receive
+these messages.
+
+* **`Connected`**: Mosquitto reports the bridge's connection open.
+* **`Connecting`**, with the status `Unknown`: Mosquitto has reported
+  nothing yet for the bridge's current settings. A new or changed
+  bridge waits for Mosquitto's reconnection backoff before it
+  connects, so this lasts some seconds.
+* **`Disconnected`**: Mosquitto reports the connection closed.
+  Mosquitto does not publish the reason, so read its log, as below.
+* **`StateUnavailable`**, with the status `Unknown`: the operator's
+  own connection to the local broker is closed, so it cannot read the
+  state. The message has the error. The bridge can still copy
+  messages. Check that the local `Broker` is `Available`.
+* **`LocalNotManaged`**: `spec.local.brokerName` names a `Broker`
+  that does not exist or that is external.
+* **`RemoteUnavailable`**: the remote `Broker` does not exist, or it has
+  no address.
+* **`RemoteNotAllowed`**: the remote `Broker` is external and is in
+  another namespace than the `Bridge`. Declare the external `Broker`
+  in the `Bridge`'s namespace.
+* **`CredentialsUnavailable`**: the remote `Broker`'s credentials
+  `Secret` does not exist, its label `mqtt.liken.sh/broker` does not
+  name the remote `Broker`, or its `username` or `password` has a line
+  break or a space at either end.
+* **`CertificateAuthorityUnavailable`**: the remote `Broker`'s CA
+  `ConfigMap` or its key does not exist, or the key contains no PEM
+  certificate.
+* **`SettingRefused`**: a value of the `Bridge` cannot go into
+  Mosquitto's configuration. The resource definition refuses such a
+  value, so this reason shows only for an object that was written
+  past its validation. The message names the field.
+
+For each reason from `LocalNotManaged` to `SettingRefused`, the
+operator removes the bridge from Mosquitto's configuration until you
+correct the cause.
+
+Mosquitto's log in the local broker's pod has a line for each
+connection that the bridge tries, and the error of each one that
+fails:
+
+    kubectl -n <namespace> logs deployment/<local broker> -c mosquitto
+
+A bridge to an external `mqtts://` broker uses the TLS settings of
+the local `Broker`, because Mosquitto's OpenSSL reads one
+`openssl.cnf` for every TLS connection in the pod. When the remote
+broker's OpenSSL has no ML-KEM, the handshake fails, and the log shows
+a TLS error. Add a classical group, such as `X25519`, to
+`spec.tls.keyExchangeGroups` of the local `Broker`, as
+[Declare a broker](https://liken.sh/mqtt/docs/guides/declare-a-broker/#the-settings-of-a-managed-broker)
+shows. The local broker's listener then accepts that group too.
+
+When a remote broker refuses the bridge's login, the log shows the
+refusal. Check the credentials `Secret`, and check that the remote
+broker's access rules allow the client identifier in the `Bridge`'s
+`status.clientID`.
+
 ## A client cannot connect to a managed broker
 
 When the pod has its certificate and still cannot connect, read
@@ -153,19 +219,21 @@ its files again, as
 [Connect a client](https://liken.sh/mqtt/docs/guides/connect-a-client/#read-the-files-again)
 says.
 
-## The broker does not use its renewed certificate
+## The broker does not use its renewed certificate or its new bridges
 
 In each broker's pod, the `reloader` container sends `SIGHUP` to
-Mosquitto when the kubelet writes a renewed certificate, and Mosquitto
-then reads the new certificate and key. The reloader writes a line for
-each signal it sends:
+Mosquitto when the kubelet writes a renewed certificate or a changed
+`Secret` of bridges, and Mosquitto then reads the new certificate, the
+new key, and the changed bridges. The reloader writes a line for each
+signal it sends:
 
     kubectl -n <namespace> logs deployment/<broker> -c reloader
 
 A line such as `sent SIGHUP to mosquitto (pid 7) because the kubelet
-wrote a renewed certificate` shows a reload. A line that starts with
-`found no mosquitto process to signal` means that Mosquitto was not
-running when the certificate changed.
+wrote a new version of /mosquitto/certificate` shows a reload. The
+directory `/mosquitto/bridges` contains the bridges. A line that starts
+with `found no mosquitto process to signal` means that Mosquitto was
+not running when the files changed.
 
 ## The CA
 

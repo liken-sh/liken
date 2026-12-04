@@ -1,6 +1,6 @@
 # This Makefile builds the manual served at liken.sh/mqtt. crdref,
-# from brand/, generates the reference page from deploy/brokers-crd.yaml.
-# Do not edit that page by hand.
+# from brand/, generates the reference pages from deploy/brokers-crd.yaml and
+# deploy/bridges-crd.yaml. Do not edit those pages by hand.
 HUGO := go tool hugo
 CRDREF := go tool crdref
 
@@ -18,7 +18,7 @@ CRDREF_SOURCES := go.mod $(BRAND)/go.mod \
 
 REFERENCE := content/docs/reference
 
-GENERATED := $(REFERENCE)/brokers.md
+GENERATED := $(REFERENCE)/brokers.md $(REFERENCE)/bridges.md
 
 SKILLS := go tool skills
 BASE := https://liken.sh/mqtt/
@@ -41,6 +41,9 @@ test: $(GENERATED)
 
 $(REFERENCE)/brokers.md: ../deploy/brokers-crd.yaml $(CRDREF_SOURCES)
 	$(CRDREF) -title Broker -weight 10 $< $@
+
+$(REFERENCE)/bridges.md: ../deploy/bridges-crd.yaml $(CRDREF_SOURCES)
+	$(CRDREF) -title Bridge -weight 20 $< $@
 
 # skills writes each guide as an Agent Skill, one SKILL.md per guide,
 # into ../skills. The generator is in brand/skills, and its main.go

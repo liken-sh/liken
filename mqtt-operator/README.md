@@ -23,11 +23,8 @@ it is reachable.
 The operator depends on no other component, and on nothing that only
 `liken` provides. It needs Kubernetes 1.37 or newer, where pod
 certificates and `ClusterTrustBundle`s are generally available.
-Bridges between brokers are planned in
-[`plans/02-bridges.md`](plans/02-bridges.md),
-and are not built.
 
-## The kind
+## The kinds
 
 - A `Broker` is one MQTT broker in a namespace. With no
   `spec.external`, the operator runs it as a Mosquitto `Deployment`
@@ -37,6 +34,11 @@ and are not built.
   and the condition `Reachable` says whether the operator's
   connection to it is open. Clients read the address of either kind
   from `status.address`.
+- A `Bridge` copies the topics that it names between a managed
+  `Broker` and a second `Broker`, managed or external, through
+  Mosquitto's own bridge in the managed broker's pod. The condition
+  `Connected` says whether Mosquitto reports the bridge's connection
+  open.
 
 ## A broker
 

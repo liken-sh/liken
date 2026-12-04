@@ -84,6 +84,11 @@ type authority struct {
 
 	mutex   sync.Mutex
 	retries map[string]retry
+	// signing is the CA the authority signs from, and trusted is every
+	// CA of the bundles, from its last round. The operator's own
+	// certificate comes from them (identity.go).
+	signing *caPair
+	trusted []*x509.Certificate
 }
 
 // retry is the wait of one request that the signer tries again.
@@ -133,6 +138,9 @@ func (a *authority) round(ctx context.Context, now time.Time) time.Time {
 	next := time.Time{}
 	if caOK {
 		next = nextCAWake(state, a.settings)
+		a.mutex.Lock()
+		a.signing, a.trusted = state.issuing, state.trusted()
+		a.mutex.Unlock()
 	}
 	if retry && (next.IsZero() || now.Add(caRetryWait).Before(next)) {
 		next = now.Add(caRetryWait)

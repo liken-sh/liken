@@ -70,14 +70,14 @@ func renew(t *testing.T, dir, version string) {
 	}
 }
 
-// startReloader runs the reloader until the test ends, and returns once
-// its watch is open.
-func startReloader(t *testing.T, certificates, proc string) {
+// startReloader runs the reloader on the directories until the test
+// ends, and returns once its watch is open.
+func startReloader(t *testing.T, proc string, dirs ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), reloadTimeout)
 	done := make(chan error, 1)
 	watching := make(chan struct{})
-	go func() { done <- reloadOnRenewal(ctx, certificates, proc, func(string) {}, func() { close(watching) }) }()
+	go func() { done <- reloadOnRenewal(ctx, dirs, proc, func(string) {}, func() { close(watching) }) }()
 	select {
 	case <-watching:
 	case <-ctx.Done():
@@ -99,7 +99,7 @@ func TestTheReloaderSignalsMosquittoAfterTheKubeletRenewsTheCertificate(t *testi
 	if err := os.Chtimes(filepath.Join(proc.dir, "42"), future, future); err != nil {
 		t.Fatal(err)
 	}
-	startReloader(t, certificates, proc.dir)
+	startReloader(t, proc.dir, certificates)
 	renew(t, certificates, "2")
 	select {
 	case <-proc.sent:
@@ -112,27 +112,53 @@ func TestTheReloaderSignalsMosquittoAfterTheKubeletRenewsTheCertificate(t *testi
 	}
 }
 
-func TestTheReloaderSignalsAtOnceForARenewalBeforeItStarted(t *testing.T) {
+// Mosquitto started before the files that it has now were written, in
+// either directory.
+func TestTheReloaderSignalsAtOnceForAChangeBeforeItStarted(t *testing.T) {
+	for _, written := range []string{"certificate", "bridges"} {
+		t.Run(written, func(t *testing.T) {
+			proc := newFakeProc(t)
+			dirs := map[string]string{"certificate": t.TempDir(), "bridges": t.TempDir()}
+			past := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(filepath.Join(proc.dir, "42"), past, past); err != nil {
+				t.Fatal(err)
+			}
+			renew(t, dirs[written], "1")
+			startReloader(t, proc.dir, dirs["certificate"], dirs["bridges"])
+			select {
+			case <-proc.sent:
+			case <-time.After(reloadTimeout):
+			}
+			if got := proc.signalled(); !slices.Equal(got, []int{42}) {
+				t.Errorf("the reloader signalled %v, want mosquitto's pid 42", got)
+			}
+		})
+	}
+}
+
+// The kubelet writes a changed Secret of bridges the same way it writes
+// a renewed certificate, and Mosquitto reads its bridges again on the
+// same signal.
+func TestTheReloaderSignalsMosquittoAfterTheKubeletWritesTheBridges(t *testing.T) {
 	proc := newFakeProc(t)
-	certificates := t.TempDir()
-	// Mosquitto started before the certificate it has now was written.
-	past := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(filepath.Join(proc.dir, "42"), past, past); err != nil {
+	certificates, bridges := t.TempDir(), t.TempDir()
+	future := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(proc.dir, "42"), future, future); err != nil {
 		t.Fatal(err)
 	}
-	renew(t, certificates, "1")
-	startReloader(t, certificates, proc.dir)
+	startReloader(t, proc.dir, certificates, bridges)
+	renew(t, bridges, "1")
 	select {
 	case <-proc.sent:
 	case <-time.After(reloadTimeout):
 	}
 	if got := proc.signalled(); !slices.Equal(got, []int{42}) {
-		t.Errorf("the reloader signalled %v, want mosquitto's pid 42", got)
+		t.Errorf("the reloader signalled %v, want mosquitto's pid 42 once, after the bridges changed", got)
 	}
 }
 
 func TestTheReloaderRefusesAMissingDirectory(t *testing.T) {
-	err := reloadOnRenewal(context.Background(), filepath.Join(t.TempDir(), "absent"), t.TempDir(), func(string) {}, func() {})
+	err := reloadOnRenewal(context.Background(), []string{t.TempDir(), filepath.Join(t.TempDir(), "absent")}, t.TempDir(), func(string) {}, func() {})
 	if err == nil {
 		t.Errorf("the reloader started on a directory that does not exist")
 	}
@@ -151,7 +177,7 @@ func TestRenewalReadsTheEventOfTheDataLink(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := renewal(inotifyEvent(c.mask, c.file)) != ""; got != c.want {
+			if got := renewal(inotifyEvent(c.mask, c.file), map[int32]string{0: "/mosquitto/certificate"}) != ""; got != c.want {
 				t.Errorf("renewal of %s = %t, want %t", c.name, got, c.want)
 			}
 		})

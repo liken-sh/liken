@@ -1,6 +1,8 @@
 # The Broker resource, which runs an MQTT broker in a namespace or
-# describes one outside the cluster, and the operator that runs each
-# broker and signs the certificates that client pods present to it.
+# describes one outside the cluster, the Bridge resource, which copies
+# topics between two brokers, and the operator that runs each broker
+# and its bridges and signs the certificates that client pods present
+# to it.
 [package]
 name = "mqtt-operator"
 license = "MIT"

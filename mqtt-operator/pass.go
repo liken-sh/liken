@@ -1,8 +1,10 @@
 package main
 
-// A pass reads every Broker from the watch, writes the objects of each
-// managed Broker that are not current, follows each external Broker with
-// a connection, and writes each Broker's status when it changed.
+// A pass reads every Broker and every Bridge from the watches, writes
+// the objects of each managed Broker that are not current, follows each
+// external Broker with a connection, follows the state of the bridges
+// in each managed Broker that has one, and writes each status that
+// changed.
 
 import (
 	"context"
@@ -48,29 +50,52 @@ type operator struct {
 	recorder  *events.Recorder
 	settings  settings
 	connector *connector
-	log       io.Writer
+	// states keeps the connection to each managed Broker that runs a
+	// bridge, which reports the state of its bridges.
+	states *stateConnector
+	// configMaps watches the CA ConfigMap of each external Broker.
+	configMaps *configMapWatches
+	log        io.Writer
 
 	brokers informer.Held
+	bridges informer.Held
 	owned   map[string]informer.View
 	bundles informer.View
+	// caBundles are the ClusterTrustBundles that the operator publishes
+	// for the CAs of external Brokers (trustbundle.go).
+	caBundles informer.View
 }
 
 // pass brings every Broker to its spec once. It returns an error when a
 // write failed, so the loop runs the pass again after a wait.
 func (o *operator) pass() error {
 	brokers := informer.CachedList[broker](o.brokers.View)
+	o.configMaps.follow(o.ctx, namedConfigMaps(brokers))
+	byKey := map[string]*broker{}
+	for index := range brokers {
+		if brokers[index].DeletionTimestamp == nil {
+			byKey[brokers[index].Namespace+"/"+brokers[index].Name] = &brokers[index]
+		}
+	}
+	bridges := informer.CachedList[bridge](o.bridges.View)
+	plan := o.planBridges(byKey, bridges)
 	trusted := o.trustedBundles()
 	var external []*broker
 	var failures []error
+	published, err := o.publishExternalCAs(byKey)
+	if err != nil {
+		failures = append(failures, err)
+	}
 	for index := range brokers {
 		b := &brokers[index]
 		if b.DeletionTimestamp != nil {
 			continue
 		}
+		key := b.Namespace + "/" + b.Name
 		var next brokerStatus
 		if b.managed() {
 			var err error
-			next, err = o.runManaged(b, trusted)
+			next, err = o.runManaged(b, trusted, plan.files[key], !plan.incomplete[key])
 			if err != nil {
 				failures = append(failures, err)
 			}
@@ -80,12 +105,19 @@ func (o *operator) pass() error {
 				failures = append(failures, err)
 			}
 			next = o.externalStatus(b)
+			if published[key] {
+				next.TrustBundle = &trustBundle{Name: externalBundleName(b)}
+			}
 		}
 		if err := o.writeStatus(b, next); err != nil {
 			failures = append(failures, fmt.Errorf("writing the status of the Broker %s/%s: %w", b.Namespace, b.Name, err))
 		}
 	}
 	o.connector.follow(o.ctx, external)
+	o.states.follow(o.ctx, plan.locals)
+	if err := o.writeBridgeStatuses(bridges, plan); err != nil {
+		failures = append(failures, err)
+	}
 	return errors.Join(failures...)
 }
 
@@ -114,11 +146,13 @@ func (o *operator) stored(kind ownedKind, namespace, name string) *ownedObject {
 }
 
 // runManaged writes the objects of a managed Broker that are not current
-// and answers its status.
-func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error) {
+// and answers its status. bridges is the files of its Bridges, which it
+// writes only when writeBridges is true.
+func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]byte, writeBridges bool) (brokerStatus, error) {
 	next := brokerStatus{
 		ObservedGeneration: b.Generation,
 		Address:            brokerAddress(b, "mqtts", b.port()),
+		TrustBundle:        managedTrustBundle(),
 		// A Broker that was external keeps no Reachable condition,
 		// because the operator no longer connects to it.
 		Conditions: slices.DeleteFunc(slices.Clone(b.Status.Conditions), func(c condition) bool { return c.Type == conditionReachable }),
@@ -127,7 +161,7 @@ func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error)
 		next.PlaintextAddress = brokerAddress(b, "mqtt", *b.Spec.PlaintextPort)
 	}
 	available := condition{Type: conditionAvailable, ObservedGeneration: b.Generation}
-	objects, err := renderBroker(b, o.settings, trusted)
+	objects, err := renderBroker(b, o.settings, trusted, bridges)
 	if err != nil {
 		available.Status, available.Reason, available.Message = conditions.False, reasonSettingRefused, upperFirst(err.Error())
 		conditions.Set(&next.Conditions, available)
@@ -142,10 +176,14 @@ func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error)
 		{roleBindings, objects.roleBinding, &objects.roleBinding.ObjectMeta},
 		{configMaps, objects.configMap, &objects.configMap.ObjectMeta},
 		{services, objects.service, &objects.service.ObjectMeta},
+		{secrets, objects.bridges, &objects.bridges.ObjectMeta},
 		{deployments, objects.deployment, &objects.deployment.ObjectMeta},
 	}
 	for _, write := range writes {
-		err := ensure(o.client, write.kind, o.stored(write.kind, b.Namespace, b.Name), b, write.object, write.meta)
+		if write.kind == secrets && !writeBridges {
+			continue
+		}
+		err := ensure(o.client, write.kind, o.stored(write.kind, b.Namespace, write.meta.Name), b, write.object, write.meta)
 		var refused *applyError
 		switch {
 		case err == nil:
@@ -153,7 +191,7 @@ func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error)
 		case errors.Is(err, errNameInUse):
 			available.Status, available.Reason = conditions.False, reasonNameInUse
 			available.Message = fmt.Sprintf("The %s %s is in the namespace, and mqtt-operator did not create it; rename the Broker, or delete the %s",
-				write.kind.kind, b.Name, write.kind.kind)
+				write.kind.kind, write.meta.Name, write.kind.kind)
 			conditions.Set(&next.Conditions, available)
 			// The watches select only the operator's own objects, so the
 			// deletion of the other object posts no event. The error makes
@@ -186,7 +224,7 @@ func (o *operator) runManaged(b *broker, trusted []string) (brokerStatus, error)
 func (o *operator) removeManaged(b *broker) error {
 	var failures []error
 	for _, kind := range ownedKinds {
-		stored := o.stored(kind, b.Namespace, b.Name)
+		stored := o.stored(kind, b.Namespace, kind.name(b))
 		if stored == nil || !stored.ownedBy(b) {
 			continue
 		}
