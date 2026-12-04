@@ -98,6 +98,19 @@ func brokerObject(spec map[string]any) map[string]any {
 	return object
 }
 
+// A Broker with no spec is a managed Broker with the defaults, and the
+// API server stores it with an empty spec, so a JSON patch can add a
+// field under /spec later.
+func TestABrokerWithNoSpecIsStoredWithAnEmptySpec(t *testing.T) {
+	stored, errs := admit(t, brokerObject(nil))
+	if len(errs) > 0 {
+		t.Fatalf("the API server refuses a Broker with no spec: %v", errs)
+	}
+	if spec, found := stored["spec"].(map[string]any); !found || len(spec) != 0 {
+		t.Errorf("the stored Broker has the spec %v, want an empty spec", stored["spec"])
+	}
+}
+
 func TestTheCRDAcceptsOnlyBrokersTheOperatorCanRun(t *testing.T) {
 	external := map[string]any{"address": "mqtts://broker.example:8883"}
 	cases := []struct {

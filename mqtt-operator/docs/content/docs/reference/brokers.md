@@ -12,7 +12,7 @@ A `Broker` is one MQTT broker. A `Broker` with no `spec.external` is managed: `m
 
 ## spec
 
-Either the settings of a managed broker, or `external` alone.
+Either the settings of a managed broker, or `external` alone. Every field is optional. A `Broker` with no `spec` is a managed broker with the defaults.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

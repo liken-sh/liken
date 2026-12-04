@@ -49,7 +49,6 @@ spec:
             requires a client certificate from the signer
             `mqtt.liken.sh/client`. A `Broker` with `spec.external`
             names a broker that `mqtt-operator` does not run.
-          required: [spec]
           properties:
             apiVersion:
               type: string
@@ -59,9 +58,13 @@ spec:
               type: object
             spec:
               type: object
+              # The API server stores an empty spec for a Broker with
+              # none, so a JSON patch can add a field under /spec.
+              default: {}
               description: >-
                 Either the settings of a managed broker, or
-                `external` alone.
+                `external` alone. Every field is optional. A `Broker`
+                with no `spec` is a managed broker with the defaults.
               x-kubernetes-validations:
                 - rule: >-
                     !has(self.external) || (!has(self.port) &&

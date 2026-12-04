@@ -15,9 +15,9 @@ installed, as [Install the operator](https://liken.sh/mqtt/docs/guides/install/)
 
 ## A managed broker
 
-A `Broker` with an empty spec runs Mosquitto with the defaults: one
-mutual TLS listener on port 8883, TLS 1.3, and the post-quantum hybrid
-key exchange groups.
+A `Broker` with an empty spec, or with no `spec` at all, runs
+Mosquitto with the defaults: one mutual TLS listener on port 8883, TLS
+1.3, and the post-quantum hybrid key exchange groups.
 
 ```yaml
 apiVersion: mqtt.liken.sh/v1alpha1
