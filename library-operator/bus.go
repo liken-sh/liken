@@ -1,6 +1,6 @@
 package main
 
-// The bus client is one live TCP connection to the broker, with a
+// The bus client is one live connection to the broker, with a
 // reader, a single writer, and a keepalive timer, and it reconnects
 // with backoff whenever any of the three fails. Every mode of this
 // operator that speaks to the broker holds one Bus and lets it manage
@@ -72,6 +72,10 @@ type Bus struct {
 	onConnect func(*Bus)
 	handler   busHandler
 	dial      func(context.Context) (net.Conn, error)
+	// target is the operator's Broker, whose address can change while
+	// the client runs. A pod's client has none, because the operator
+	// replaces a long-lived pod when the address changes.
+	target busTarget
 
 	mutex    sync.Mutex
 	filters  map[string]struct{}
@@ -80,23 +84,27 @@ type Bus struct {
 	packetID uint16
 }
 
-// newBus builds a client that dials the address over TCP. The address,
-// the client identifier, the will, the connect callback, and the
-// inbound handler are fixed for the client's life; the connection they
-// drive is not.
+// busTarget is a broker address that can change while a client runs.
+// current answers the address, which is empty while the Broker has none,
+// and a channel that closes at the next change.
+type busTarget interface {
+	current() (address string, changed <-chan struct{})
+}
+
+// newBus builds a client that dials the broker URL, with the certificate
+// and the CA at a pod's fixed paths (brokerdial.go). The address, the
+// client identifier, the will, the connect callback, and the inbound
+// handler are fixed for the client's life; the connection they drive is
+// not.
 func newBus(address, clientID string, will *busWill, onConnect func(*Bus), handler busHandler) *Bus {
-	bus := &Bus{
+	return &Bus{
 		clientID:  clientID,
 		will:      will,
 		onConnect: onConnect,
 		handler:   handler,
 		filters:   map[string]struct{}{},
+		dial:      podBrokerDialer(address).dial,
 	}
-	bus.dial = func(ctx context.Context) (net.Conn, error) {
-		dialer := &net.Dialer{}
-		return dialer.DialContext(ctx, "tcp", address)
-	}
-	return bus
 }
 
 // Run holds the connection open until ctx ends. It dials, connects,
@@ -104,10 +112,28 @@ func newBus(address, clientID string, will *busWill, onConnect func(*Bus), handl
 // session that reached a CONNACK resets the backoff to its floor, so a
 // connection that drops after an hour reconnects at once, while a
 // broker that never answers is retried ever more slowly.
+//
+// A client with a target dials only while the target has an address. A
+// change of the target ends the session and the wait, and the client
+// dials the new address at once.
 func (b *Bus) Run(ctx context.Context) {
 	backoff := busMinBackoff
 	for ctx.Err() == nil {
-		connected := b.runSession(ctx)
+		var changed <-chan struct{}
+		if b.target != nil {
+			var address string
+			address, changed = b.target.current()
+			if address == "" {
+				select {
+				case <-ctx.Done():
+					return
+				case <-changed:
+					backoff = busMinBackoff
+					continue
+				}
+			}
+		}
+		connected := b.runSessionUntil(ctx, changed)
 		if ctx.Err() != nil {
 			return
 		}
@@ -117,6 +143,9 @@ func (b *Bus) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-changed:
+			backoff = busMinBackoff
+			continue
 		case <-time.After(backoff):
 		}
 		if !connected {
@@ -126,6 +155,21 @@ func (b *Bus) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// runSessionUntil serves one session, and ends it when changed closes. A
+// nil channel never closes.
+func (b *Bus) runSessionUntil(parent context.Context, changed <-chan struct{}) bool {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	go func() {
+		select {
+		case <-changed:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return b.runSession(ctx)
 }
 
 // runSession dials, completes the CONNECT handshake, and serves the

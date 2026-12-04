@@ -13,11 +13,17 @@ runs, a namespace has its catalog, and a `Library` can be declared.
 You need:
 
 * A `liken` cluster.
+* The [`mqtt-operator`](https://liken.sh/mqtt/), installed first. It
+  runs the MQTT broker that the operator and its pods connect to, and
+  it issues each of them a client certificate.
 * The [`media-operator`](https://liken.sh/media/), installed first, in
   `liken-system`. It owns the players, the plays, and the remotes, and
-  its bus at `bus.liken-system.svc:1883` is where every catalog
-  reports. A `Library` in a cluster with no bus reports `Offline` and
-  never reaches `Ready`.
+  its base declares the `Broker` `bus` in `liken-system`, which is
+  where every catalog reports. The operator's `Deployment` names that
+  `Broker` in `LIBRARY_BROKER`. While the `Broker` does not exist or
+  has no `status.address`, the operator creates no pod that connects
+  to it, and each `Library` and `Catalog` reports `Ready` as `False`
+  with the reason `BrokerUnavailable`.
 * A volume that holds the media, as a `PersistentVolumeClaim` in the
   namespace where the `Library` will be. The operator never creates
   this claim. See [The media claim](#the-media-claim) below.
@@ -300,13 +306,23 @@ does.
     kubectl -n liken-system get pods
     kubectl -n liken-system logs deploy/library-operator
 
-The operator's log reports its first pass and the bus it reports over:
+The operator's log reports its first pass and the `Broker` it
+connects to:
 
-    library.liken.sh: operating 0 libraries over bus.liken-system.svc:1883
+    library.liken.sh: operating 0 libraries on the Broker liken-system/bus
 
-A missing `LIBRARY_BUS_ADDRESS` or `OPERATOR_NAMESPACE` is an error at
-startup, printed to the log, and the pod exits. The served
+A missing `LIBRARY_BROKER` or `OPERATOR_NAMESPACE` is an error at
+startup, printed to the log, and the pod exits. So is a
+`LIBRARY_BROKER` that is not `<namespace>/<name>`. The served
 [`operator.yaml`](/deploy/operator.yaml) sets both.
+
+For an `mqtts://` broker, the operator creates the `ServiceAccount`
+`library-client` in each namespace where it runs a pod that connects,
+and a `RoleBinding` of the same name to `mqtt-operator`'s
+`ClusterRole` `mqtt-client`, so that the pod can get a certificate.
+When a person's object already has that name, the operator leaves it
+alone, creates no such pod in the namespace, and reports the reason
+`NameInUse`.
 
 Now [declare a library](/docs/guides/libraries/). Once it is `Ready`,
 the listing shows its counts and its phase:
@@ -343,6 +359,23 @@ The same build publishes the manifests as the OCI artifact
 `oci://ghcr.io/liken-sh/library-operator-deploy:<version>`, with each
 image of the operator set to that version. A Flux `OCIRepository`
 can pull that artifact by the version, with no sha.
+
+## Upgrading from an operator that names the bus by address
+
+An operator before mqtt-operator's `Broker` read the broker's address
+from `LIBRARY_BUS_ADDRESS` in its `Deployment`. The operator now reads
+`LIBRARY_BROKER`, and it refuses to start while its `Deployment` still
+sets `LIBRARY_BUS_ADDRESS`. Its log names the variable:
+
+    LIBRARY_BUS_ADDRESS is set, and the operator reads LIBRARY_BROKER: remove LIBRARY_BUS_ADDRESS from the operator's Deployment, and name the Broker in LIBRARY_BROKER
+
+The served `operator.yaml` sets only `LIBRARY_BROKER`. When your
+cluster patches the operator's `Deployment` with an address, remove the
+patch, and set `LIBRARY_BROKER` to the `<namespace>/<name>` of your
+`Broker` in its place. Install `mqtt-operator` before the upgrade.
+While the `Broker` has no address, the pods that already run keep
+running, and the operator creates no new pod that connects to the
+broker.
 
 ## Remove the operator
 

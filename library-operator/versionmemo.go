@@ -57,6 +57,8 @@ func (p *MetadataProvider) GetObjectMeta() memo.Meta      { return &p.Metadata }
 func (s *Service) GetObjectMeta() memo.Meta               { return &s.Metadata }
 func (s *EndpointSlice) GetObjectMeta() memo.Meta         { return &s.Metadata }
 func (m *ConfigMap) GetObjectMeta() memo.Meta             { return &m.Metadata }
+func (m *ServiceAccount) GetObjectMeta() memo.Meta        { return &m.Metadata }
+func (m *RoleBinding) GetObjectMeta() memo.Meta           { return &m.Metadata }
 func (j *Job) GetObjectMeta() memo.Meta                   { return &j.Metadata }
 func (t *ResourceClaimTemplate) GetObjectMeta() memo.Meta { return &t.Metadata }
 
@@ -83,10 +85,12 @@ type objectVersions struct {
 	services, endpointSlices, configMaps *memo.Versions
 	jobs, claimTemplates                 *memo.Versions
 	budgets                              *memo.Versions
+	serviceAccounts, roleBindings        *memo.Versions
 }
 
 func newObjectVersions() objectVersions {
 	return objectVersions{libraries: memo.New(), catalogs: memo.New(), providers: memo.New(),
 		services: memo.New(), endpointSlices: memo.New(), configMaps: memo.New(),
-		jobs: memo.New(), claimTemplates: memo.New(), budgets: memo.New()}
+		jobs: memo.New(), claimTemplates: memo.New(), budgets: memo.New(),
+		serviceAccounts: memo.New(), roleBindings: memo.New()}
 }

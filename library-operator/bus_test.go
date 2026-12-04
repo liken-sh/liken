@@ -397,7 +397,7 @@ func TestPacketIdentifiersSkipZeroWhenTheyWrap(t *testing.T) {
 	})
 }
 
-// A client dials its address over TCP. Every other test hands the client
+// A client dials an mqtt:// address over TCP. Every other test hands the client
 // a pipe, so this one proves the dialer that production runs.
 func TestBusDialsItsAddressOverTCP(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -415,7 +415,7 @@ func TestBusDialsItsAddressOverTCP(t *testing.T) {
 		accepted <- newFakeBroker(conn)
 	}()
 	connected := make(chan *Bus, 1)
-	bus := newBus(listener.Addr().String(), "library-operator", nil, func(b *Bus) { connected <- b }, nil)
+	bus := newBus("mqtt://"+listener.Addr().String(), "library-operator", nil, func(b *Bus) { connected <- b }, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 

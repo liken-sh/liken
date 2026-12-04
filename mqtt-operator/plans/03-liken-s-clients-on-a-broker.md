@@ -2,7 +2,11 @@
 
 Proposed on 2026-12-04. The part in `mqtt-operator` is built:
 `status.trustBundle` of a `Broker`, and the `ClusterTrustBundle` of an
-external `Broker`'s CA. The clients are not built.
+external `Broker`'s CA. The `library-operator` client is built on
+2026-12-04, with the Go types of the `Broker` in `mqtt-operator`'s
+`mqtt` package. The clients of `media-operator` and of the
+`media-screen` crate are not built. The drill on the `lab` fleet has
+not run.
 
 [Plan 01](completed/01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates, and

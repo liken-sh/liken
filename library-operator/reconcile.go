@@ -73,7 +73,16 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	// A Library with no volume, or in a namespace with no single
 	// Catalog, gets no Job. There would be nothing to mount, or no
 	// cluster to join, and the Ready condition says which.
+	// Every Job of a Library connects to the broker, so none starts while
+	// no pod that connects can start, and the Ready condition says why.
+	var clients blocker
 	if libraryStands(bound, choice) {
+		var err error
+		if clients, err = o.clientsBlocked(ctx, namespace); err != nil {
+			return err
+		}
+	}
+	if libraryStands(bound, choice) && clients.reason == "" {
 		if err := o.retireLegacyWorkers(ctx, library); err != nil {
 			return err
 		}
@@ -129,6 +138,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		operatorNamespace: o.namespace,
 		fault:             o.observeJobFault(ctx, jobs, pods, report, namespace, name, now),
 		copiesHeldUntil:   heldUntil,
+		clients:           clients,
 	}
 	return writeLibraryStatus(ctx, o.recorder, o.client, o.versions.libraries, library,
 		func(held *Library) LibraryStatus { return deriveLibraryStatus(held, observation, now) })
@@ -298,6 +308,14 @@ func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report 
 // field-by-field allowlist. This operator does the same with one
 // annotation on the pod it creates.
 func (o *operator) standPod(ctx context.Context, desired *Pod, now time.Time) (*Pod, error) {
+	// A pod that connects to the broker waits while none can start, and a
+	// live one keeps running with what it has.
+	if ready, err := o.prepareBusClient(ctx, &desired.Spec, desired.Metadata.Namespace); err != nil || !ready {
+		if err != nil {
+			return nil, err
+		}
+		return o.keptPod(ctx, desired.Metadata.Namespace, desired.Metadata.Name)
+	}
 	if err := stampTemplateHash(&desired.Metadata, desired.Spec); err != nil {
 		return nil, err
 	}
@@ -356,6 +374,16 @@ func (o *operator) standPod(ctx context.Context, desired *Pod, now time.Time) (*
 		return markedDeleted(live, now), nil
 	}
 	return live, nil
+}
+
+// keptPod is the live pod, which the pass keeps as it is, or nil when
+// there is none.
+func (o *operator) keptPod(ctx context.Context, namespace, name string) (*Pod, error) {
+	live, err := o.readPod(ctx, namespace, name)
+	if errors.Is(err, apiclient.ErrNotFound) {
+		return nil, nil
+	}
+	return live, err
 }
 
 // markedDeleted is a copy of a pod that this pass has just deleted, with a

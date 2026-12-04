@@ -9,12 +9,42 @@ toc: true
 No pod this operator creates holds an API credential. Every fact a
 scanner records about a library, every choice a person makes on a
 screen, and every position the progress store records reaches the
-operator over the bus. The bus is the broker `media-operator` runs,
-and this page is the contract of this operator's tree on it: every
-topic, who writes it, who reads it, and the shape of each payload.
-Your program can connect the same way, with a plain MQTT client and no
-Kubernetes credentials. A media browser of another make that publishes
-a play request gets the same service the project's browser gets.
+operator over the bus. The bus is the `Broker` that `LIBRARY_BROKER`
+names, `liken-system/bus` by default, and this page is the contract of
+this operator's tree on it: every topic, who writes it, who reads it,
+and the shape of each payload. A media browser of another make that
+publishes a play request gets the same service the project's browser
+gets.
+
+## Connecting
+
+Each pod that the operator creates and that connects to the broker
+finds the `Broker`'s `status.address` in `LIBRARY_BUS_ADDRESS`, or in
+`MEDIA_BUS_ADDRESS` for the media browser. The value is an `mqtt://` or
+`mqtts://` URL, and a client refuses any other value. For an
+`mqtts://` address, the pod also has these files, and your program can
+read the same ones in a pod of its own:
+
+* `/var/run/mqtt/certificate/tls.crt` and `tls.key`, the client
+  certificate that the kubelet requests from the signer
+  `mqtt.liken.sh/client` and renews. Read the files again at each
+  connection, because a renewal replaces them.
+* `/var/run/mqtt/trust/ca.crt`, the CA of the broker's certificate,
+  from the `ClusterTrustBundle` that the `Broker`'s
+  `status.trustBundle` selects. A `Broker` with no trust bundle has no
+  such file, and the client checks the broker against the CAs of its
+  image.
+
+The pod runs as the `ServiceAccount` `library-client`, which may use
+the signer through a `RoleBinding` to `mqtt-operator`'s `ClusterRole`
+`mqtt-client`. The operator creates both in the namespace. The
+operator's own client presents the same certificate from its own
+`Deployment`, and reads the broker's CA through the API server.
+
+When the address changes, the operator replaces the pods that run for
+a long time, such as the catalog copies, the screens, and the Jellyfin
+pod, so they connect to the new address. A `Job` keeps the address it
+started with until it ends.
 
 ## The topic base
 

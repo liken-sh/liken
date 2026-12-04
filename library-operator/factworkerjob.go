@@ -187,7 +187,7 @@ func (o *operator) jobImages() jobImages {
 // The broker every Job of this operator that reads or writes a work list
 // reaches.
 func (o *operator) jobBus() busEndpoint {
-	return busEndpoint{address: o.busAddress, base: o.topicBase}
+	return busEndpoint{address: o.broker.address, base: o.topicBase}
 }
 
 // The worker Job of one fact, owned by the Library so the garbage collector

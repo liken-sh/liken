@@ -325,12 +325,12 @@ func TestStandingCatalogStatusReportsTheNamespacesMembers(t *testing.T) {
 func TestStandingCatalogStatusReportsTheScreens(t *testing.T) {
 	catalog := testNamespaceCatalog()
 	onAClaim := buildScreenPod(denScreen(), nil, catalog,
-		testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	onAClaim.Spec.NodeName = "node-2"
 	onAClaim.Status.Phase = podRunning
 	kitchen := &Player{Metadata: ObjectMeta{Name: "kitchen", Namespace: "house", UID: "kitchen-uid"}}
 	onAnEmptyDir := buildScreenPod(kitchen, nil, nil,
-		testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	onAnEmptyDir.Status.Phase = podPending
 
 	status := standingCatalogStatus(catalog, []*Pod{readyCatalogPod("house", "house")}, nil, []Pod{

@@ -107,6 +107,13 @@ func (o *operator) standStoreCopies(ctx context.Context, catalog *NamespaceCatal
 // replacement of a stale copy left to the caller. It answers the pod
 // that stands and whether that pod is of another template.
 func (o *operator) standCopy(ctx context.Context, desired *Pod, now time.Time) (*Pod, bool, error) {
+	if ready, err := o.prepareBusClient(ctx, &desired.Spec, desired.Metadata.Namespace); err != nil || !ready {
+		if err != nil {
+			return nil, false, err
+		}
+		live, err := o.keptPod(ctx, desired.Metadata.Namespace, desired.Metadata.Name)
+		return live, false, err
+	}
 	if err := stampTemplateHash(&desired.Metadata, desired.Spec); err != nil {
 		return nil, false, err
 	}

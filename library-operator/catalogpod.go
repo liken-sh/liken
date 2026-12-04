@@ -167,7 +167,7 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 	}
 	desired := make([]*Pod, wanted)
 	for index := range wanted {
-		desired[index] = buildCatalogPod(catalog, index, wanted, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
+		desired[index] = buildCatalogPod(catalog, index, wanted, o.scannerImage, o.corrosionImage, o.broker.address, o.topicBase)
 		applyGossip(catalog.Metadata.Namespace, &desired[index].Spec, o.gossip)
 	}
 	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
@@ -182,7 +182,7 @@ func (o *operator) standCatalogPods(ctx context.Context, catalog *NamespaceCatal
 // return it with a deletionTimestamp, as the operator does for its other
 // pods.
 func (o *operator) standCatalogPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
-	desired := buildCatalogPod(catalog, index, copies, o.scannerImage, o.corrosionImage, o.busAddress, o.topicBase)
+	desired := buildCatalogPod(catalog, index, copies, o.scannerImage, o.corrosionImage, o.broker.address, o.topicBase)
 	applyGossip(catalog.Metadata.Namespace, &desired.Spec, o.gossip)
 	return o.standPod(ctx, desired, now)
 }

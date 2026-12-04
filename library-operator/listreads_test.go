@@ -115,3 +115,21 @@ func (r listReads) readBudget(ctx context.Context, namespace, name string) (*Pod
 func (r listReads) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {
 	return GetConfigMap(ctx, r.client, namespace, name)
 }
+
+// The watches of ServiceAccounts and RoleBindings select the operator's
+// label, so an object without it reads as not found, as from the cache.
+func (r listReads) readServiceAccount(ctx context.Context, namespace, name string) (*ServiceAccount, error) {
+	account, err := apiclient.Get[ServiceAccount](r.client.WithContext(ctx), serviceAccountsPath(namespace)+"/"+name)
+	if err == nil && !ownedClientObject(account.Metadata) {
+		return nil, apiclient.ErrNotFound
+	}
+	return account, err
+}
+
+func (r listReads) readRoleBinding(ctx context.Context, namespace, name string) (*RoleBinding, error) {
+	binding, err := apiclient.Get[RoleBinding](r.client.WithContext(ctx), roleBindingsPath(namespace)+"/"+name)
+	if err == nil && !ownedClientObject(binding.Metadata) {
+		return nil, apiclient.ErrNotFound
+	}
+	return binding, err
+}

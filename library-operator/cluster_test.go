@@ -118,6 +118,10 @@ type fakeCluster struct {
 	// Leases answers the coordination API, where a test that runs the
 	// whole process sets one. Every other test leaves it nil.
 	leases http.Handler
+
+	// The Brokers, the client ServiceAccounts and RoleBindings, and the
+	// ClusterTrustBundles that fakeclients_test.go serves.
+	busClients fakeBusClients
 }
 
 func newFakeCluster() *fakeCluster {
@@ -143,6 +147,7 @@ func newFakeCluster() *fakeCluster {
 		broken:         map[string]int{},
 		recorded:       &eventstest.Events{},
 		budgets:        map[string]*PodDisruptionBudget{},
+		busClients:     newFakeBusClients(),
 	}
 	cluster.evictions = &fakeEvictions{
 		Pod:     cluster.evictedPod,
@@ -212,6 +217,7 @@ func (f *fakeCluster) brokenStatus(r *http.Request) int {
 func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 	name := path.Base(r.URL.Path)
 	switch {
+	case f.busClients.serve(w, r):
 	case r.URL.Path == versionPath:
 		_ = json.NewEncoder(w).Encode(Version{GitVersion: "v1.34.1+k3s1"})
 	case r.URL.Path == librariesPath:
@@ -1264,7 +1270,10 @@ func testOperator(t *testing.T, cluster *fakeCluster) *operator {
 	operator := newOperator(apiclient.New(apiservertest.Host, server.Client(), ""),
 		images{scanner: testScannerImage, corrosion: testCorrosionImage, browser: testBrowserImage,
 			ffmpeg: testFFmpegImage, appearances: testAppearancesImage},
-		testBusAddress, defaultTopicBase, testOperatorNamespace, testWebhookAddress)
+		testBrokerName, defaultTopicBase, testOperatorNamespace, testWebhookAddress)
+	// The broker is in plaintext, so a pod gets only the URL. The tests of
+	// an mqtts:// broker set another state (busclients_test.go).
+	useBroker(operator, brokerState{found: true, address: testBusAddress})
 	operator.watched = listReads{client: operator.client}
 	// The provider checks reach no network. A test that serves a
 	// provider routes its host to the provider's handler.

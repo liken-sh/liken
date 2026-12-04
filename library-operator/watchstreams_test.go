@@ -24,23 +24,26 @@ import (
 // kind the API server writes on each object of one. The fake holds its
 // objects as the operator's structs, which leave both empty.
 var watchedKinds = map[string]struct{ apiVersion, kind string }{
-	librariesPath:         {libraryAPIVersion, "Library"},
-	catalogsPath:          {libraryAPIVersion, "Catalog"},
-	metadataProvidersPath: {metadataProviderAPIVersion, "MetadataProvider"},
-	playersPath:           {playerAPIVersion, "Player"},
-	mediaPreferencesPath:  {playerAPIVersion, "MediaPreferences"},
-	playsAllPath:          {playerAPIVersion, "Play"},
-	peoplePath:            {personAPIVersion, "Person"},
-	podsAllPath:           {podAPIVersion, "Pod"},
-	claimsAllPath:         {"v1", "PersistentVolumeClaim"},
-	volumesPath:           {"v1", "PersistentVolume"},
-	jobsAllPath:           {batchAPIVersion, "Job"},
-	nodesPath:             {"v1", "Node"},
-	servicesAllPath:       {"v1", "Service"},
-	endpointSlicesAllPath: {endpointSliceAPIVersion, "EndpointSlice"},
-	configMapsAllPath:     {"v1", "ConfigMap"},
-	claimTemplatesAllPath: {deviceAPIVersion, "ResourceClaimTemplate"},
-	budgetsAllPath:        {pdbAPIVersion, "PodDisruptionBudget"},
+	librariesPath:          {libraryAPIVersion, "Library"},
+	catalogsPath:           {libraryAPIVersion, "Catalog"},
+	metadataProvidersPath:  {metadataProviderAPIVersion, "MetadataProvider"},
+	playersPath:            {playerAPIVersion, "Player"},
+	mediaPreferencesPath:   {playerAPIVersion, "MediaPreferences"},
+	playsAllPath:           {playerAPIVersion, "Play"},
+	peoplePath:             {personAPIVersion, "Person"},
+	podsAllPath:            {podAPIVersion, "Pod"},
+	claimsAllPath:          {"v1", "PersistentVolumeClaim"},
+	volumesPath:            {"v1", "PersistentVolume"},
+	jobsAllPath:            {batchAPIVersion, "Job"},
+	nodesPath:              {"v1", "Node"},
+	servicesAllPath:        {"v1", "Service"},
+	endpointSlicesAllPath:  {endpointSliceAPIVersion, "EndpointSlice"},
+	configMapsAllPath:      {"v1", "ConfigMap"},
+	claimTemplatesAllPath:  {deviceAPIVersion, "ResourceClaimTemplate"},
+	budgetsAllPath:         {pdbAPIVersion, "PodDisruptionBudget"},
+	testBrokersPath:        {"mqtt.liken.sh/v1alpha1", "Broker"},
+	serviceAccountsAllPath: {"v1", "ServiceAccount"},
+	roleBindingsAllPath:    {rbacAPIVersion, "RoleBinding"},
 }
 
 // The cluster-wide lists of the three kinds the operator stands one of by
@@ -83,7 +86,7 @@ func (f *fakeCluster) serveWatch(w http.ResponseWriter, r *http.Request) {
 	}
 	stream := &watchStream{
 		collection: r.URL.Path,
-		selector:   query.Get("labelSelector"),
+		selector:   selectorsOf(query),
 		events:     make(chan string, 256),
 		done:       make(chan struct{}),
 		cut:        make(chan struct{}),
@@ -143,10 +146,21 @@ func (f *fakeCluster) dropStream(stream *watchStream) {
 // collectionLocked answers every object one list of the collection
 // holds, by namespace and name, each as the JSON the API server sends.
 // The caller holds the mutex.
+// selectorsOf is the query of a list that selects what a watch selects:
+// its labels and its fields.
+func selectorsOf(query url.Values) string {
+	selected := url.Values{}
+	for _, key := range []string{"labelSelector", "fieldSelector"} {
+		if value := query.Get(key); value != "" {
+			selected.Set(key, value)
+		}
+	}
+	return selected.Encode()
+}
+
 func (f *fakeCluster) collectionLocked(collection, selector string) map[string]string {
 	recorder := httptest.NewRecorder()
-	f.route(recorder, httptest.NewRequest(http.MethodGet,
-		collection+"?labelSelector="+url.QueryEscape(selector), nil))
+	f.route(recorder, httptest.NewRequest(http.MethodGet, collection+"?"+selector, nil))
 	var list struct {
 		Items []map[string]any `json:"items"`
 	}

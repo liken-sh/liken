@@ -33,16 +33,16 @@ func TestOperateRequiresItsEnvironment(t *testing.T) {
 		namespace string
 		pod       string
 	}{
-		{name: "no broker", unset: busAddressVariable,
+		{name: "no broker", unset: brokerVariable,
 			namespace: testOperatorNamespace, pod: testOperatorPod},
 		{name: "no namespace", unset: operatorNamespaceVariable,
-			bus: testBusAddress, pod: testOperatorPod},
+			bus: "liken-system/bus", pod: testOperatorPod},
 		{name: "no pod", unset: podNameVariable,
-			bus: testBusAddress, namespace: testOperatorNamespace},
+			bus: "liken-system/bus", namespace: testOperatorNamespace},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			t.Setenv(busAddressVariable, one.bus)
+			t.Setenv(brokerVariable, one.bus)
 			t.Setenv(operatorNamespaceVariable, one.namespace)
 			t.Setenv(podNameVariable, one.pod)
 
@@ -52,6 +52,22 @@ func TestOperateRequiresItsEnvironment(t *testing.T) {
 				t.Fatalf("err = %v, want it to name %s", err, one.unset)
 			}
 		})
+	}
+}
+
+// A Deployment that still names the broker by address was patched for an
+// operator before the Broker kind, so the operator refuses to start and
+// names the variable to remove.
+func TestOperateRefusesTheOldBusAddress(t *testing.T) {
+	t.Setenv(busAddressVariable, "bus.liken-system.svc:1883")
+	t.Setenv(brokerVariable, "liken-system/bus")
+	t.Setenv(operatorNamespaceVariable, testOperatorNamespace)
+	t.Setenv(podNameVariable, testOperatorPod)
+
+	err := operate()
+
+	if err == nil || !strings.Contains(err.Error(), "remove "+busAddressVariable) {
+		t.Fatalf("err = %v, want it to say to remove %s", err, busAddressVariable)
 	}
 }
 
@@ -88,7 +104,7 @@ func TestStartProcessRefusesWhatItCannotName(t *testing.T) {
 			t.Setenv(podNameVariable, one.pod)
 			synctest.Test(t, func(t *testing.T) {
 				server := newFakeCluster().start(t)
-				settings := processSettings{busAddress: testBusAddress, namespace: testOperatorNamespace,
+				settings := processSettings{broker: testBrokerName, namespace: testOperatorNamespace,
 					pod: one.pod, topicBase: defaultTopicBase, port: "8080"}
 
 				_, _, _, err := startProcess(settings,
@@ -107,7 +123,7 @@ func TestOperateRefusesOutsideACluster(t *testing.T) {
 	t.Setenv(scannerImageVariable, testScannerImage)
 	t.Setenv(corrosionImageVariable, testCorrosionImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
-	t.Setenv(busAddressVariable, testBusAddress)
+	t.Setenv(brokerVariable, "liken-system/bus")
 	t.Setenv(operatorNamespaceVariable, testOperatorNamespace)
 	t.Setenv(podNameVariable, testOperatorPod)
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
@@ -141,7 +157,7 @@ func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 		server := cluster.start(t)
 		config := server.Config()
 		config.ContentType = "application/json"
-		settings := processSettings{busAddress: testBusAddress, namespace: testOperatorNamespace,
+		settings := processSettings{broker: testBrokerName, namespace: testOperatorNamespace,
 			pod: testOperatorPod, topicBase: defaultTopicBase, port: "8080"}
 		stopped, stop := context.WithCancel(t.Context())
 		var log strings.Builder
@@ -202,7 +218,7 @@ func TestRunReconcilesOnceAndStops(t *testing.T) {
 	}
 
 	line := reported.String()
-	if !strings.Contains(line, "1 libraries") || !strings.Contains(line, testBusAddress) {
+	if !strings.Contains(line, "1 libraries") || !strings.Contains(line, testBrokerName.String()) {
 		t.Errorf("report = %q, want the count and the broker", line)
 	}
 	if !cluster.heldWalk("house", "movies") {

@@ -26,6 +26,7 @@ ENV GOPROXY="https://proxy.golang.org|direct"
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+COPY --from=mqtt go.mod /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY *.go ./

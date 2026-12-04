@@ -156,8 +156,8 @@ func busEndpointOf(address, base string) busEndpoint {
 	return busEndpoint{address: address, base: base}
 }
 
-// Dials the broker over TCP.
+// Dials the broker URL, with the certificate and the CA at a pod's fixed
+// paths.
 func (e busEndpoint) dial(ctx context.Context) (net.Conn, error) {
-	dialer := &net.Dialer{}
-	return dialer.DialContext(ctx, "tcp", e.address)
+	return podBrokerDialer(e.address).dial(ctx)
 }

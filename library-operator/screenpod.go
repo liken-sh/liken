@@ -175,7 +175,7 @@ func playerOwner(player *Player) OwnerReference {
 // settings alone, so two passes over an unchanged namespace build the same
 // pod, which is what makes the template hash mean anything. The Libraries are
 // read in name order for the same reason.
-func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatalog, browserImage, corrosionImage, topicBase string, household *MediaPreferencesSpec) *Pod {
+func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatalog, browserImage, corrosionImage string, bus busEndpoint, household *MediaPreferencesSpec) *Pod {
 	grace := int64(screenGracePeriod)
 	// The browser holds no Kubernetes credential. It reads the catalog
 	// from the agent beside it, and nothing in the pod speaks to the API
@@ -238,7 +238,7 @@ func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatal
 				screenProgressSidecar(corrosionImage),
 			},
 			Containers: []Container{
-				browserSidecar(player, shown, catalog, browserImage, topicBase, household),
+				browserSidecar(player, shown, catalog, browserImage, bus, household),
 			},
 			Volumes: volumes,
 			// The display claim media-operator stood for this Player.
@@ -320,7 +320,8 @@ func screenProgressSidecar(image string) Container {
 // alone, because it holds no API credential to look one up with. Each library
 // claim is mounted read-only, so the browser cannot write to a media volume
 // whatever it does.
-func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatalog, image, topicBase string, household *MediaPreferencesSpec) Container {
+func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatalog, image string, bus busEndpoint, household *MediaPreferencesSpec) Container {
+	topicBase := bus.base
 	args := []string{
 		"--catalog", path.Join(catalogStatePath, catalogStateFile),
 		"--updates", defaultCatalogAPI,
@@ -390,21 +391,26 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 	// gets none of it, and its browser opens no connection and takes the
 	// keyboard alone. The template hash rolls the pod when the block
 	// appears.
-	if bus := idle.Bus; bus != nil {
+	//
+	// The browser connects to the broker that LIBRARY_BROKER names, and
+	// not to the address in the Player's status, because the operator
+	// gives the pod the certificate and the CA of that Broker. Both
+	// operators name the same Broker.
+	if wiring := idle.Bus; wiring != nil {
 		environment = append(environment,
-			EnvVar{Name: mediaBusAddressVariable, Value: bus.Address},
+			EnvVar{Name: mediaBusAddressVariable, Value: bus.address},
 			// The Player's own object name, which is what every focus
 			// mark holds. A client that reads no name matches no mark
 			// and answers no press.
 			EnvVar{Name: mediaPlayerNameVariable, Value: player.Metadata.Name},
-			EnvVar{Name: mediaStatusTopicVariable, Value: bus.StatusTopic},
+			EnvVar{Name: mediaStatusTopicVariable, Value: wiring.StatusTopic},
 		)
 		// The level topic is the speaker gate as well as the address,
 		// so a unit with no sinks carries no variable rather than an
 		// empty one.
-		if bus.VolumeTopic != "" {
+		if wiring.VolumeTopic != "" {
 			environment = append(environment,
-				EnvVar{Name: mediaVolumeTopicVariable, Value: bus.VolumeTopic})
+				EnvVar{Name: mediaVolumeTopicVariable, Value: wiring.VolumeTopic})
 		}
 		// The power topic is copied as it stands, with no condition on
 		// it. media-operator states it for every unit, so wiring or
@@ -414,11 +420,11 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 		// the topic only for a unit with a Receiver, and the browser
 		// reads the empty value as no topic.
 		environment = append(environment,
-			EnvVar{Name: mediaPowerTopicVariable, Value: bus.PowerTopic},
-			EnvVar{Name: mediaCommandsTopicVariable, Value: bus.CommandsTopic},
-			EnvVar{Name: mediaPanelTopicVariable, Value: bus.PanelTopic},
+			EnvVar{Name: mediaPowerTopicVariable, Value: wiring.PowerTopic},
+			EnvVar{Name: mediaCommandsTopicVariable, Value: wiring.CommandsTopic},
+			EnvVar{Name: mediaPanelTopicVariable, Value: wiring.PanelTopic},
 		)
-		environment = append(environment, remoteTopics(bus.Remotes)...)
+		environment = append(environment, remoteTopics(wiring.Remotes)...)
 		environment = append(environment,
 			EnvVar{Name: idleFadeAfterSecondsVariable,
 				Value: strconv.FormatInt(idle.FadeAfterSeconds, 10)},
@@ -553,7 +559,7 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 				continue
 			}
 		}
-		desired := buildScreenPod(player, inNamespace, catalog, o.browserImage, o.corrosionImage, o.topicBase, o.household)
+		desired := buildScreenPod(player, inNamespace, catalog, o.browserImage, o.corrosionImage, o.jobBus(), o.household)
 		applyGossip(namespace, &desired.Spec, o.gossip)
 		if _, err := o.standPod(ctx, desired, now); err != nil {
 			fmt.Fprintf(os.Stderr, "standing the screen of %s/%s: %v\n", namespace, name, err)

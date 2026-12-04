@@ -795,9 +795,17 @@ spec:
                     the library's Jobs start and succeed, and the
                     reporter has reported this library, and False with
                     the reason NotBound, NoCatalog, ManyCatalogs,
-                    CatalogPending, CatalogCopiesBehind,
-                    ScheduleInvalid, JobNotStarted, JobFailed, Offline,
-                    or NoReport. CatalogCopiesBehind says that a
+                    BrokerUnavailable, NameInUse, CatalogPending,
+                    CatalogCopiesBehind, ScheduleInvalid, JobNotStarted,
+                    JobFailed, Offline, or NoReport. BrokerUnavailable
+                    says that the Broker that LIBRARY_BROKER names does
+                    not exist or has no status.address, and NameInUse
+                    says that a ServiceAccount or RoleBinding named
+                    library-client in the namespace was not created by
+                    the operator. With either reason, the operator
+                    creates no pod or Job that connects to the broker,
+                    and the pods that run keep running.
+                    CatalogCopiesBehind says that a
                     durable copy of the namespace's catalog has not
                     caught up with its peers, so the Jobs of this
                     library that read the catalog wait, and it gives

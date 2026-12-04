@@ -52,7 +52,7 @@ func TestAnAgentCarriesTheMutualTLSContract(t *testing.T) {
 
 func TestAScreenHasACertificateForEachStore(t *testing.T) {
 	player := &Player{Metadata: ObjectMeta{Name: "den", Namespace: testLibraryNamespace}}
-	pod := buildScreenPod(player, nil, nil, testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+	pod := buildScreenPod(player, nil, nil, testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 
 	for _, store := range []gossipStore{gossipCatalogStore, gossipProgressStore} {

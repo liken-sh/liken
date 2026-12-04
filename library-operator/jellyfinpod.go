@@ -188,7 +188,7 @@ func (o *operator) standJellyfin(ctx context.Context, catalog *NamespaceCatalog,
 // from another template is deleted and stood again on the next pass, the rule
 // every pod this operator stands follows.
 func (o *operator) standJellyfinPod(ctx context.Context, catalog *NamespaceCatalog, now time.Time) (*Pod, error) {
-	desired := buildJellyfinPod(catalog, o.scannerImage, o.busAddress, o.topicBase, o.mediaTopicBase)
+	desired := buildJellyfinPod(catalog, o.scannerImage, o.broker.address, o.topicBase, o.mediaTopicBase)
 	return o.standPod(ctx, desired, now)
 }
 

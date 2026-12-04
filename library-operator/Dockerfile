@@ -25,10 +25,14 @@ COPY go.mod go.sum ./
 # the build takes that directory as a second build context named
 # kubernetes. It lands at /kubernetes, the same place relative to /src
 # that kubernetes/ has relative to this component. Its module file
-# comes first for the same reason as this module's.
+# comes first for the same reason as this module's. go.mod replaces
+# mqtt-operator's module the same way, for the Go types of the Broker in
+# its mqtt package, from the build context named mqtt.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+COPY --from=mqtt go.mod /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=mqtt mqtt/ /mqtt-operator/mqtt/
 COPY *.go ./
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a
 # static binary with no paths from the build machine in it. It runs

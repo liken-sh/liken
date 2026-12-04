@@ -339,6 +339,32 @@ rules:
   - apiGroups: [certificates.k8s.io]
     resources: [clustertrustbundles]
     verbs: [get, list, watch, create, delete]
+  # The Broker that LIBRARY_BROKER names, for its address and the trust
+  # bundle of its CA. The operator watches it with the field selector
+  # metadata.name.
+  - apiGroups: [mqtt.liken.sh]
+    resources: [brokers]
+    verbs: [get, list, watch]
+  # The ServiceAccount library-client and its RoleBinding in each
+  # namespace that has a client of an mqtts:// broker. The signer
+  # mqtt.liken.sh/client issues a certificate only to a pod whose account
+  # may use it. The operator watches the objects that have its label, and
+  # reads an object of the name without the label so that it leaves a
+  # person's object alone.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch, create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [get, list, watch, create]
+  # RBAC refuses a RoleBinding to a role with permissions that its
+  # creator does not have, unless the creator may bind that role. This
+  # grant names mqtt-client alone, so the operator cannot bind any other
+  # role.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    resourceNames: [mqtt-client]
+    verbs: [bind]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -421,6 +447,22 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: library-operator-gossip-ca
+subjects:
+  - kind: ServiceAccount
+    name: library-operator
+    namespace: liken-system
+---
+# The operator's own certificate for the broker. mqtt-operator's
+# ClusterRole mqtt-client lets the operator's account ask the signer
+# mqtt.liken.sh/client for a certificate.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: library-operator-mqtt-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mqtt-client
 subjects:
   - kind: ServiceAccount
     name: library-operator

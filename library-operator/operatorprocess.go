@@ -30,7 +30,7 @@ const busStopTimeout = 5 * time.Second
 // processSettings are what the Deployment tells the operator through
 // its environment.
 type processSettings struct {
-	busAddress     string
+	broker         brokerName
 	namespace      string
 	pod            string
 	topicBase      string
@@ -80,9 +80,18 @@ func operate() error {
 // first one that is missing.
 func readSettings() (processSettings, error) {
 	var err error
-	s := processSettings{busAddress: os.Getenv(busAddressVariable)}
-	if s.busAddress == "" {
-		return s, fmt.Errorf("%s is unset; the Deployment must name the broker", busAddressVariable)
+	var s processSettings
+	// An operator before the Broker kind read the broker's address from
+	// LIBRARY_BUS_ADDRESS. A Deployment that still sets it was patched
+	// for that operator, and the address it names can differ from the
+	// Broker's, so the operator refuses to start until a person removes
+	// it.
+	if _, set := os.LookupEnv(busAddressVariable); set {
+		return s, fmt.Errorf("%s is set, and the operator reads %s: remove %s from the operator's Deployment, and name the Broker in %s",
+			busAddressVariable, brokerVariable, busAddressVariable, brokerVariable)
+	}
+	if s.broker, err = parseBrokerName(os.Getenv(brokerVariable)); err != nil {
+		return s, err
 	}
 	// The namespace the operator's own Service is in, which is
 	// what the address it reports on every Library names, and where its
@@ -153,7 +162,7 @@ func startProcess(s processSettings, client *apiclient.Client, config *rest.Conf
 		return nil, nil, nil, err
 	}
 
-	library := newOperator(client, stamped, s.busAddress, s.topicBase, s.namespace, ":"+s.port)
+	library := newOperator(client, stamped, s.broker, s.topicBase, s.namespace, ":"+s.port)
 	library.mediaTopicBase = s.mediaTopicBase
 	// The recorder outlives the stop signal, so the Events of the last
 	// pass are written, and stepDown shuts it down before the release.
@@ -240,12 +249,16 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 	// nothing, and a copy that no longer leads reads nothing from them.
 	watchContext, stopWatches := context.WithCancel(context.Background())
 	watched := startWatches(watchContext, watching, o.wake, o.metrics, o.client, o.versions)
+	// The Broker's watch starts before the first pass, so the operator's
+	// client and the pods of that pass have its address.
+	brokerWatched := o.watchBroker(watchContext, watching)
 	// The signer and the CA act in the leader alone, on the same watch
 	// context, so they stop before the Lease is released.
 	o.authority = o.startGossipAuthority(watchContext, watching, watched)
 	defer held.stepDown(func() bool {
 		stopWatches()
 		watched.wait()
+		<-brokerWatched.done
 		stopBus()
 		select {
 		case <-busDone:
@@ -263,13 +276,21 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 	if err := watched.settle(startup); err != nil {
 		return err
 	}
+	// The pass waits for the Broker's first read, so it does not count a
+	// Broker that it has not read yet as one with no address. A read that
+	// does not end within the bound leaves the Broker as absent, and the
+	// watch's later read wakes a pass.
+	select {
+	case <-brokerWatched.read:
+	case <-startup.Done():
+	}
 	o.watched = watched
 	libraries, err := watched.readLibraries(startup)
 	if err != nil {
 		return fmt.Errorf("reading the libraries: %w", err)
 	}
-	fmt.Fprintf(report, "library.liken.sh: operating %d libraries over %s\n",
-		len(libraries.Items), o.busAddress)
+	fmt.Fprintf(report, "library.liken.sh: operating %d libraries on the Broker %s\n",
+		len(libraries.Items), o.brokerName)
 
 	ticker := time.NewTicker(backstopInterval)
 	defer ticker.Stop()

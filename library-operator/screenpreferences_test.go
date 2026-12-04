@@ -59,7 +59,7 @@ func TestScreenPodCarriesThePlayersPreferences(t *testing.T) {
 	player := denScreen()
 	player.Spec = PlayerSpec{Subtitles: "on", SubtitleLanguages: []string{"en"}}
 	pod := buildScreenPod(player, houseLibraries(), testNamespaceCatalog(),
-		testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	environment := map[string]string{}
 	for _, variable := range pod.Spec.Containers[0].Env {
 		environment[variable.Name] = variable.Value

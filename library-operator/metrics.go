@@ -62,6 +62,9 @@ const (
 	kindConfigMap           = "ConfigMap"
 	kindPodDisruptionBudget = "PodDisruptionBudget"
 	kindClaimTemplate       = "ResourceClaimTemplate"
+	kindServiceAccount      = "ServiceAccount"
+	kindRoleBinding         = "RoleBinding"
+	kindBroker              = "Broker"
 )
 
 // metrics holds every series this operator publishes. A nil *metrics is

@@ -22,7 +22,7 @@ const (
 	testFFmpegImage      = "ghcr.io/liken-sh/library-operator-ffmpeg:test"
 	testAppearancesImage = "ghcr.io/liken-sh/library-operator-appearances:test"
 	testTitlesImage      = "ghcr.io/liken-sh/library-operator-titles:test"
-	testBusAddress       = "bus.liken-system.svc:1883"
+	testBusAddress       = "mqtt://bus.liken-system.svc:1883"
 )
 
 // StudioMovies is the Library every test in this package starts from: a

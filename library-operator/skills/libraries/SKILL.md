@@ -118,10 +118,14 @@ Four conditions report why the phase is what it is:
   `spec.scan.schedule` parses, the library's `Jobs` start and succeed,
   and the reporter has reported this library. The reasons for `False`,
   in the order they are checked, are `NotBound`, `NoCatalog`,
-  `ManyCatalogs`, `CatalogPending`, `ScheduleInvalid`, `JobNotStarted`,
-  `JobFailed`, `Offline`, and `NoReport`. The message of
-  `JobNotStarted` and of `JobFailed` names the `Job` and the reason
-  Kubernetes gives.
+  `ManyCatalogs`, `BrokerUnavailable`, `NameInUse`, `CatalogPending`,
+  `ScheduleInvalid`, `JobNotStarted`, `JobFailed`, `Offline`, and
+  `NoReport`. The message of `JobNotStarted` and of `JobFailed` names
+  the `Job` and the reason Kubernetes gives. `BrokerUnavailable` and
+  `NameInUse` mean that the operator creates no pod or `Job` that
+  connects to the broker in the namespace:
+  [Install the operator](https://liken.sh/library/docs/guides/install/#4-confirm-it-runs) says
+  why.
 * `Sources` reports `spec.sources`. It is absent on a library that
   names none.
 * `Departing` reports the teardown of a deleted library, for as long

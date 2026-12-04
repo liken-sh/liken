@@ -67,7 +67,7 @@ func endedPods() []endedPod {
 			name: "the catalog pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
 				return buildCatalogPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
-					o.busAddress, o.topicBase)
+					o.broker.address, o.topicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
 				if _, err := o.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
@@ -79,7 +79,7 @@ func endedPods() []endedPod {
 			name: "the progress pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
 				return buildProgressPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
-					o.busAddress, o.topicBase, o.mediaTopicBase)
+					o.broker.address, o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
 				if _, err := o.standProgressPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
@@ -90,7 +90,7 @@ func endedPods() []endedPod {
 		{
 			name: "the Jellyfin pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildJellyfinPod(jellyfinCatalog(), o.scannerImage, o.busAddress,
+				return buildJellyfinPod(jellyfinCatalog(), o.scannerImage, o.broker.address,
 					o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
@@ -103,7 +103,7 @@ func endedPods() []endedPod {
 			name: "the screen pod", ownerKind: "Player", ownerName: "den", reason: reasonScreenPodRecreated,
 			build: func(o *operator) *Pod {
 				return buildScreenPod(denScreen(), nil, nil, o.browserImage, o.corrosionImage,
-					o.topicBase, o.household)
+					busEndpoint{address: testBusAddress, base: o.topicBase}, o.household)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
 				o.reconcileScreens(t.Context(), testLibraryNamespace, nil, []Player{*denScreen()},
@@ -359,6 +359,46 @@ func TestTheEventOfAnEndedPodGivesTheKubeletsWords(t *testing.T) {
 
 			if got := podEndedBy(pod); got != one.want {
 				t.Errorf("podEndedBy = %q, want %q", got, one.want)
+			}
+		})
+	}
+}
+
+// While the Broker has no address, an ended pod that connects to the
+// broker is not created again, because its replacement could not
+// connect. The ended pod stays, so a person reads its status, and the
+// pass replaces it when the Broker has an address again.
+func TestAnEndedClientOfTheBrokerWaitsForTheBroker(t *testing.T) {
+	for _, one := range endedPods() {
+		t.Run(one.name, func(t *testing.T) {
+			operator := testOperator(t, newFakeCluster())
+			pod := ended(one.build(operator), podFailed, testNow.Add(-time.Hour), 0)
+			if !podConnectsToBus(&pod.Spec) {
+				t.Skip("the pod does not connect to the broker")
+			}
+			cluster := endedCluster(pod)
+			operator = testOperator(t, cluster)
+			useBroker(operator, brokerState{})
+
+			one.stand(t, operator, testNow)
+
+			if held := cluster.heldPod(pod.Metadata.Name); held == nil || held.Status.Phase != podFailed {
+				t.Errorf("the pod %s is %v after the pass, want the ended pod kept", pod.Metadata.Name, held)
+			}
+			if deletes, creates := cluster.countRequests(http.MethodDelete, "pods"),
+				cluster.countRequests(http.MethodPost, "pods"); deletes != 0 || creates != 0 {
+				t.Errorf("the pass deleted %d and created %d pods, want none", deletes, creates)
+			}
+
+			// The pass after the address replaces the ended pod: the
+			// first deletes it, because its template changed, and the
+			// next creates the pod of the new template.
+			useBroker(operator, managedBroker(testSecureAddress))
+			one.stand(t, operator, testNow)
+			one.stand(t, operator, testNow)
+
+			if held := cluster.heldPod(pod.Metadata.Name); held == nil || held.Status.Phase != "" {
+				t.Errorf("after the Broker has an address, the pod %s is %v, want the new pod", pod.Metadata.Name, held)
 			}
 		})
 	}

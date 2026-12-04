@@ -59,6 +59,8 @@ var (
 	configMapResource        = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	claimTemplateResource    = mustGroupVersion(deviceAPIVersion).WithResource("resourceclaimtemplates")
 	budgetResource           = mustGroupVersion(pdbAPIVersion).WithResource("poddisruptionbudgets")
+	serviceAccountResource   = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
+	roleBindingResource      = mustGroupVersion(rbacAPIVersion).WithResource("rolebindings")
 )
 
 // The selectors of the watches of the objects the operator stands. A
@@ -111,6 +113,11 @@ type watches struct {
 	configMaps      *collection[ConfigMap]
 	claimTemplates  *collection[ResourceClaimTemplate]
 	budgets         *collection[PodDisruptionBudget]
+	// The ServiceAccount library-client and its RoleBinding in each
+	// namespace, which the operator creates for its MQTT clients
+	// (clientaccount.go).
+	serviceAccounts *collection[ServiceAccount]
+	roleBindings    *collection[RoleBinding]
 
 	// The pods of the Indexed worker Jobs, which the pass deletes once their
 	// Job has counted them (workerpods.go). A change to one of these pods
@@ -210,6 +217,10 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 		// turn ready, and the pods' own watch wakes the pass for that.
 		budgets: newCollection(ctx, client, wake, m, "disruption budgets", kindPodDisruptionBudget, budgetResource,
 			ownedBudgetsSelector, addedOrRemoved[PodDisruptionBudget]),
+		serviceAccounts: newCollection(ctx, client, wake, m, "client service accounts", kindServiceAccount,
+			serviceAccountResource, clientAccountSelector, addedOrRemoved[ServiceAccount]),
+		roleBindings: newCollection(ctx, client, wake, m, "client role bindings", kindRoleBinding,
+			roleBindingResource, clientAccountSelector, addedOrRemoved[RoleBinding]),
 		workerPods: newCollection[Pod](ctx, client, nil, m, "worker pods", kindPod, podResource,
 			indexedWorkerPodsSelector, nil),
 	}
@@ -224,7 +235,8 @@ func (w *watches) all() []oneWatch {
 	return []oneWatch{w.libraries, w.catalogs, w.memberPods,
 		w.claims, w.volumes, w.stoodPods, w.workerJobs,
 		w.players, w.mediaPreferences, w.metadataProviders, w.plays, w.people,
-		w.progressMembers, w.nodes, w.services, w.endpointSlices, w.configMaps, w.claimTemplates, w.budgets, w.workerPods}
+		w.progressMembers, w.nodes, w.services, w.endpointSlices, w.configMaps, w.claimTemplates, w.budgets,
+		w.serviceAccounts, w.roleBindings, w.workerPods}
 }
 
 // required is how many of all() the operator must read before its first
@@ -407,6 +419,18 @@ func (w *watches) readBudget(ctx context.Context, namespace, name string) (*PodD
 	return informer.ReadSelected[PodDisruptionBudget](w.client.WithContext(ctx),
 		informer.Held{View: w.budgets.view(), Versions: w.versions.budgets},
 		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), budgetsPath(namespace)+"/"+name)
+}
+
+func (w *watches) readServiceAccount(ctx context.Context, namespace, name string) (*ServiceAccount, error) {
+	return informer.ReadSelected[ServiceAccount](w.client.WithContext(ctx),
+		informer.Held{View: w.serviceAccounts.view(), Versions: w.versions.serviceAccounts},
+		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), serviceAccountsPath(namespace)+"/"+name)
+}
+
+func (w *watches) readRoleBinding(ctx context.Context, namespace, name string) (*RoleBinding, error) {
+	return informer.ReadSelected[RoleBinding](w.client.WithContext(ctx),
+		informer.Held{View: w.roleBindings.view(), Versions: w.versions.roleBindings},
+		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), roleBindingsPath(namespace)+"/"+name)
 }
 
 func (w *watches) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {

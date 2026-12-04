@@ -5,7 +5,7 @@ name = "library-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "kubernetes", "media-screen", "notices", "toolchains", "trust", "vulkan"]
+components = ["brand", "ffmpeg", "kubernetes", "media-screen", "mqtt-operator", "notices", "toolchains", "trust", "vulkan"]
 
 [docs]
 prefix = "library"
@@ -78,8 +78,8 @@ skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser"]
 deploy = "deploy"
 
 # Every image that builds from this module's go.mod takes the shared
-# kubernetes module as a build context, because go.mod replaces it with
-# ../kubernetes. The media browser and Corrosion images build from their
+# kubernetes module and mqtt-operator as build contexts, because go.mod
+# replaces them with ../kubernetes and ../mqtt-operator. The media browser and Corrosion images build from their
 # own directories alone. Every image that builds a Rust binary takes
 # toolchains as a build context, for the cargo-auditable that
 # toolchains/cargo-auditable/fetch.sh pins.
@@ -87,13 +87,13 @@ deploy = "deploy"
 name = "library-operator"
 description = "library-operator, which keeps a catalog of films and series and puts a media browser on every screen."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 
 [[outputs.images]]
 name = "library-operator-ffmpeg"
 description = "library-operator's pod program on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
 file = "Dockerfile.ffmpeg"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 smoke = "library-operator/smoke/library-operator-ffmpeg.sh"
 
 [[outputs.images]]
@@ -114,7 +114,7 @@ smoke = "library-operator/smoke/library-operator-media-browser.sh"
 name = "library-operator-appearances"
 description = "The appearances tool, OpenVINO, and two face models on the ffmpeg image, for the Job that finds credited people in keyframes."
 file = "Dockerfile.appearances"
-contexts = { kubernetes = "kubernetes", appearances = "library-operator/appearances", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", appearances = "library-operator/appearances", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-appearances.sh"
 
 # The image of `titles` builds on the ffmpeg base and pulls the text
@@ -125,7 +125,7 @@ smoke = "library-operator/smoke/library-operator-appearances.sh"
 name = "library-operator-titles"
 description = "The titles tool, OpenVINO, and two text models on the ffmpeg image, for the Job that reads the text at the end of each video."
 file = "Dockerfile.titles"
-contexts = { kubernetes = "kubernetes", titles = "library-operator/titles", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", titles = "library-operator/titles", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-titles.sh"
 
 [[outputs.images]]
@@ -142,4 +142,4 @@ smoke = "library-operator/smoke/library-operator-corrosion.sh"
 name = "library-operator-cli"
 description = "kubectl-liken-library, the kubectl plugin that the liken toolkit pulls from this image."
 file = "Dockerfile.cli"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }

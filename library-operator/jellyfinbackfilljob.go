@@ -112,7 +112,7 @@ func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *Namespace
 	if !progressStoreListening(progressPods) || !o.mayStandBackfill(key, now) {
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
 	}
-	created := buildJellyfinBackfillJob(catalog, o.scannerImage, o.busAddress, o.topicBase, o.mediaTopicBase)
+	created := buildJellyfinBackfillJob(catalog, o.scannerImage, o.broker.address, o.topicBase, o.mediaTopicBase)
 	_, err := o.createJob(ctx, created)
 	if err != nil && !errors.Is(err, apiclient.ErrConflict) {
 		o.logf("catalog %s/%s: could not create the job %s: %v", namespace, name, created.Metadata.Name, err)

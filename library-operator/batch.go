@@ -206,6 +206,15 @@ func (o *operator) createJob(ctx context.Context, job *Job) (*Job, error) {
 	// A Job's pod with an agent gets its gossip certificate like every
 	// other member.
 	applyGossip(job.Metadata.Namespace, &job.Spec.Template.Spec, o.gossip)
+	// A Job's pod that connects to the broker gets its certificate and its
+	// ServiceAccount, and waits while no such pod can start.
+	ready, err := o.prepareBusClient(ctx, &job.Spec.Template.Spec, job.Metadata.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	if !ready {
+		return nil, errClientsBlocked
+	}
 	created, err := memo.Written(o.versions.jobs, memo.Key(&job.Metadata), func() (*Job, error) {
 		return CreateJob(ctx, o.client, job)
 	})

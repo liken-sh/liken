@@ -52,7 +52,7 @@ func houseLibraries() []Library {
 
 func testScreenPod(player *Player, libraries []Library) *Pod {
 	return buildScreenPod(player, libraries, testNamespaceCatalog(),
-		testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 }
 
 // The pod's name, namespace, owner, and marks are what tie it to the
@@ -223,7 +223,7 @@ func TestScreenPodArtCacheIsAClaimUnderACatalog(t *testing.T) {
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			pod := buildScreenPod(denScreen(), houseLibraries(), one.catalog,
-				testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+				testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 
 			got := serializedVolume(t, artCacheVolume(t, pod.Spec.Volumes))
 			if got != one.want {
@@ -254,7 +254,7 @@ func TestScreenPodTellsTheBrowserTheCacheBudget(t *testing.T) {
 			catalog := testNamespaceCatalog()
 			catalog.Spec.Screens.ArtCache.Size = one.size
 			pod := buildScreenPod(denScreen(), nil, catalog,
-				testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+				testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 
 			args := strings.Join(pod.Spec.Containers[0].Args, " ")
 			if one.want == "" {
@@ -274,7 +274,7 @@ func TestScreenPodTellsTheBrowserTheCacheBudget(t *testing.T) {
 // so the browser keeps its own default.
 func TestScreenPodOnTheEmptyDirTellsTheBrowserNoBudget(t *testing.T) {
 	pod := buildScreenPod(denScreen(), nil, nil,
-		testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 
 	if args := strings.Join(pod.Spec.Containers[0].Args, " "); strings.Contains(args, "--cache-budget") {
 		t.Errorf("args = %q, want no budget on an emptyDir", args)
@@ -768,7 +768,7 @@ func denScreenOnTheBus() *Player {
 	player.Status.Idle.FadeAfterSeconds = 600
 	player.Status.Idle.OffAfterSeconds = 1800
 	player.Status.Idle.Bus = &PlayerIdleBus{
-		Address:       "bus.liken-system.svc:1883",
+		Address:       "mqtts://elsewhere.liken-system.svc",
 		StatusTopic:   "liken/media/players/house/den/status",
 		VolumeTopic:   "liken/media/players/house/den/volume",
 		CommandsTopic: "liken/media/players/house/den/commands",
@@ -797,13 +797,16 @@ func browserEnvironment(player *Player) map[string]string {
 	return environment
 }
 
+// The browser takes the topics from the Player's status, and the broker's
+// URL from the Broker that this operator names, whose certificate and CA
+// the operator mounts into the pod.
 func TestScreenPodBrowserTakesTheBusThePlayerPublishes(t *testing.T) {
 	environment := browserEnvironment(denScreenOnTheBus())
 
 	want := map[string]string{
 		windowGraceVariable:        windowGraceSeconds,
 		metricsAddressVariable:     ":9200",
-		mediaBusAddressVariable:    "bus.liken-system.svc:1883",
+		mediaBusAddressVariable:    testBusAddress,
 		mediaPlayerNameVariable:    "den",
 		mediaStatusTopicVariable:   "liken/media/players/house/den/status",
 		mediaVolumeTopicVariable:   "liken/media/players/house/den/volume",
@@ -953,7 +956,7 @@ func TestPassStampsTheHouseholdZoneOnTheScreen(t *testing.T) {
 // none leaves the variable out, and the pod reads UTC.
 func TestScreenPodCarriesTheHouseholdZoneAsTZ(t *testing.T) {
 	pod := buildScreenPod(denScreen(), houseLibraries(), testNamespaceCatalog(),
-		testBrowserImage, testCorrosionImage, defaultTopicBase, &MediaPreferencesSpec{TimeZone: "America/New_York"})
+		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, &MediaPreferencesSpec{TimeZone: "America/New_York"})
 	environment := map[string]string{}
 	for _, variable := range pod.Spec.Containers[0].Env {
 		environment[variable.Name] = variable.Value

@@ -5,13 +5,21 @@ module github.com/liken-sh/liken/library-operator
 
 go 1.27.4
 
-replace github.com/liken-sh/liken/kubernetes => ../kubernetes
+// The operator imports the Go types of mqtt-operator's Broker, which it
+// watches for the address of its broker (mqtt-operator plan 03). Both
+// modules are in this repository, and the replaces build against the
+// copies in the tree, so no version of either is published.
+replace (
+	github.com/liken-sh/liken/kubernetes => ../kubernetes
+	github.com/liken-sh/liken/mqtt-operator => ../mqtt-operator
+)
 
 require (
 	// The client, the watch, and the cache that the operators share. The
 	// module is in this repository, and the replace above builds against
 	// the copy in the tree, so no version of it is published.
 	github.com/liken-sh/liken/kubernetes v0.0.0
+	github.com/liken-sh/liken/mqtt-operator v0.0.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/pflag v1.1.0

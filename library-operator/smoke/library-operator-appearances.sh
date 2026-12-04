@@ -140,7 +140,7 @@ done
 run --network host --entrypoint /library-operator-pod \
   --env LIBRARY_FACT=appearances --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \
   --env LIBRARY_NAMESPACE=smoke --env LIBRARY_NAME=movies \
-  --env LIBRARY_BUS_ADDRESS="127.0.0.1:$port" --env LIBRARY_WORK_LIST="$list" \
+  --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$port" --env LIBRARY_WORK_LIST="$list" \
   --env JOB_COMPLETION_INDEX=0 --env JOB_NAME=smoke "$image" worker
 ledger="$work/$title/.liken/appearances.yaml"
 grep -q 'result: found' "$ledger"

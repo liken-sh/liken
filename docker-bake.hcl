@@ -150,6 +150,7 @@ group "default" {
     "firmware-operator",
     "firmware-operator-scan",
     "git-csi-driver",
+    "mqtt-operator",
     "library-operator",
     "library-operator-ffmpeg",
     "library-operator-media-browser",
@@ -158,7 +159,6 @@ group "default" {
     "library-operator-corrosion",
     "library-operator-cli",
     "mpv",
-    "mqtt-operator",
     "media-operator",
     "media-operator-player",
     "media-operator-idle",
@@ -1026,6 +1026,25 @@ target "git-csi-driver" {
   cache-to   = CACHE_WRITE == "git-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/git-csi-driver:buildcache,mode=max,ignore-error=true"] : []
 }
 
+target "mqtt-operator" {
+  description = "mqtt-operator, which runs the MQTT brokers of a cluster and signs the certificates of their clients."
+  context    = "mqtt-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/mqtt-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "mqtt-operator" ? ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
 target "library-operator" {
   description = "library-operator, which keeps a catalog of films and series and puts a media browser on every screen."
   context    = "library-operator"
@@ -1034,6 +1053,7 @@ target "library-operator" {
   contexts = {
     "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
     "kubernetes" = "kubernetes"
+    "mqtt" = "mqtt-operator"
     "notices" = "notices"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
@@ -1054,6 +1074,7 @@ target "library-operator-ffmpeg" {
     "ffmpeg" = PUBLISHED_FFMPEG != "" ? "docker-image://${PUBLISHED_FFMPEG}" : "target:ffmpeg"
     "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
     "kubernetes" = "kubernetes"
+    "mqtt" = "mqtt-operator"
     "notices" = "notices"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
@@ -1098,6 +1119,7 @@ target "library-operator-appearances" {
     "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
     "kubernetes" = "kubernetes"
     "manifest" = "toolchains/manifest"
+    "mqtt" = "mqtt-operator"
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
     "rust" = "docker-image://rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8"
@@ -1122,6 +1144,7 @@ target "library-operator-titles" {
     "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
     "kubernetes" = "kubernetes"
     "manifest" = "toolchains/manifest"
+    "mqtt" = "mqtt-operator"
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
     "rust" = "docker-image://rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8"
@@ -1161,6 +1184,7 @@ target "library-operator-cli" {
     "distroless" = "docker-image://gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
     "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
     "kubernetes" = "kubernetes"
+    "mqtt" = "mqtt-operator"
     "notices" = "notices"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
@@ -1193,25 +1217,6 @@ target "mpv" {
     CACHE_WRITE == "mpv" ? ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache,mode=max,ignore-error=true"] : [],
     BRANCH_CACHE == "mpv" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache-20261128-1,mode=max,ignore-error=true"] : [],
   )
-}
-
-target "mqtt-operator" {
-  description = "mqtt-operator, which runs the MQTT brokers of a cluster and signs the certificates of their clients."
-  context    = "mqtt-operator"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
-    "kubernetes" = "kubernetes"
-    "notices" = "notices"
-    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/mqtt-operator:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache"]
-  cache-to   = CACHE_WRITE == "mqtt-operator" ? ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "media-operator" {

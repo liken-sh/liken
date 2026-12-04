@@ -5,7 +5,7 @@
 #
 # The operator serves one HTTP endpoint, the webhook Radarr,
 # Sonarr, and Jellyfin post to, over the Service below. Everything else
-# it hears comes over media-operator's bus, because no pod it creates
+# it hears comes over the MQTT broker, because no pod it creates
 # holds an API credential and the operator alone writes a status.
 #
 # There is no volume for state. The operator re-derives everything
@@ -62,13 +62,16 @@ spec:
         - name: operator
           image: ghcr.io/liken-sh/library-operator:latest
           env:
-            # The broker the operator and every pod it creates
-            # reach: the bus Service that media-operator's deploy/
-            # creates in this namespace. The operator cannot derive the
-            # Service name, so the manifest states it, and the operator
-            # passes the address into every pod it creates.
-            - name: LIBRARY_BUS_ADDRESS
-              value: bus.liken-system.svc:1883
+            # The Broker that the operator and every pod it creates
+            # connect to, as <namespace>/<name>. mqtt-operator's base
+            # declares the Broker bus in liken-system. The operator
+            # watches it and gives each client pod its status.address,
+            # and for an mqtts:// address a certificate from the signer
+            # mqtt.liken.sh/client and the broker's CA. While the Broker
+            # does not exist or has no address, the operator creates no
+            # pod that connects to it.
+            - name: LIBRARY_BROKER
+              value: liken-system/bus
             # The operator reads its own pod to learn its image, and
             # derives every companion image from it at the same tag. The
             # pod's name also names this copy in the Lease.
@@ -142,6 +145,16 @@ spec:
             - name: metrics
               containerPort: 9200
               protocol: TCP
+          # The operator's own certificate for the broker, at the
+          # paths that every client of the broker reads. The kubelet
+          # renews it, and the operator reads the files again at each
+          # connection. The operator reads the broker's CA through the
+          # API server, so that it follows a change of the Broker's
+          # status.trustBundle without a restart.
+          volumeMounts:
+            - name: mqtt-certificate
+              mountPath: /var/run/mqtt/certificate
+              readOnly: true
           securityContext:
             capabilities:
               drop: ["ALL"]
@@ -153,6 +166,15 @@ spec:
               memory: 32Mi
             limits:
               memory: 64Mi
+      volumes:
+        - name: mqtt-certificate
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: mqtt.liken.sh/client
+                  keyType: ECDSAP384
+                  certificateChainPath: tls.crt
+                  keyPath: tls.key
 ---
 # The one address every Library's webhook is reached at. The path
 # names the Library, so one Service serves every Library in the cluster,

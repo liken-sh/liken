@@ -28,6 +28,9 @@ import (
 // reporter is on the bus, and the namespace the operator's own Service
 // is in.
 type libraryObservation struct {
+	// Why no pod that connects to the broker can start in the Library's
+	// namespace, or an empty blocker.
+	clients           blocker
 	bound             binding
 	choice            catalogChoice
 	report            *libraryReport
@@ -261,6 +264,11 @@ func readyCondition(seen libraryObservation, schedule string, generation int64) 
 		// the namespace has none or several.
 		condition.Reason = seen.choice.reason
 		condition.Message = seen.choice.message
+	case seen.clients.reason != "":
+		// Every Job of the Library and the reporter connect to the
+		// broker, so the Library waits until they can.
+		condition.Reason = seen.clients.reason
+		condition.Message = seen.clients.message
 	case blocker != "":
 		condition.Reason = reasonCatalogPending
 		condition.Message = blocker

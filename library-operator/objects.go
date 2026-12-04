@@ -324,6 +324,11 @@ type PodSpec struct {
 	// default is true, and only an explicit false keeps the namespace's
 	// default ServiceAccount token out of the pod.
 	AutomountServiceAccountToken *bool `json:"automountServiceAccountToken,omitempty"`
+	// ServiceAccountName is library-client on a pod that connects to an
+	// mqtts:// broker, because the signer of its certificate checks that
+	// account (busclients.go). Every other pod runs as the namespace's
+	// default account.
+	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 	// InitContainers holds the native sidecar. A container here
 	// with restartPolicy Always starts before the containers below and
 	// keeps running beside them, so the kubelet brings the catalog agent
@@ -599,16 +604,23 @@ type VolumeProjection struct {
 // at CredentialBundlePath. The kubelet copies UserAnnotations into the
 // request, which is how the request names its store.
 type PodCertificateProjection struct {
-	SignerName           string            `json:"signerName"`
-	KeyType              string            `json:"keyType"`
-	MaxExpirationSeconds *int32            `json:"maxExpirationSeconds,omitempty"`
-	CredentialBundlePath string            `json:"credentialBundlePath,omitempty"`
+	SignerName           string `json:"signerName"`
+	KeyType              string `json:"keyType"`
+	MaxExpirationSeconds *int32 `json:"maxExpirationSeconds,omitempty"`
+	CredentialBundlePath string `json:"credentialBundlePath,omitempty"`
+	// The files of the certificate chain and of the key, for a client
+	// that reads them apart, such as an MQTT client.
+	CertificateChainPath string            `json:"certificateChainPath,omitempty"`
+	KeyPath              string            `json:"keyPath,omitempty"`
 	UserAnnotations      map[string]string `json:"userAnnotations,omitempty"`
 }
 
 // The kubelet writes the certificates of every ClusterTrustBundle of the
 // signer that the selector matches into one file at Path.
 type ClusterTrustBundleProjection struct {
+	// Name selects one bundle by its name, in place of a signer and a
+	// selector.
+	Name          *string        `json:"name,omitempty"`
 	SignerName    *string        `json:"signerName,omitempty"`
 	LabelSelector *LabelSelector `json:"labelSelector,omitempty"`
 	Path          string         `json:"path"`

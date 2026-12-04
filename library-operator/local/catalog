@@ -180,7 +180,7 @@ start_reporter() {
     --network host \
     --env LIBRARY_NAMESPACE=local \
     --env LIBRARY_CATALOG_API="http://127.0.0.1:${api_ports[0]}" \
-    --env LIBRARY_BUS_ADDRESS="127.0.0.1:$broker_port" \
+    --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$broker_port" \
     --env LIBRARY_TOPIC_BASE= \
     "$operator_image" report >/dev/null
 }

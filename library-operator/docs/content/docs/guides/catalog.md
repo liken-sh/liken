@@ -393,10 +393,10 @@ is `False`, its reason says why: `CertificatesUnavailable`,
 `CertificateDenied`, `CertificatePending`, or `PlaintextMember`. The
 [troubleshooting guide](/docs/guides/troubleshoot/) explains each one.
 `GossipSecured` covers the gossip between the agents only. The
-progress store also takes writes from the MQTT bus, which the condition
-does not cover. [Root plan
-96](https://github.com/liken-sh/liken/blob/main/plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md)
-secures the bus separately.
+progress store also takes writes from the MQTT broker, which the
+condition does not cover. When the `Broker` that `LIBRARY_BROKER` names
+has an `mqtts://` address, the broker's TLS and the certificate of each
+client protect those writes.
 
 ### Upgrading from an operator without mutual TLS
 

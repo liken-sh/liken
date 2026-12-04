@@ -118,10 +118,22 @@ type operator struct {
 	// container reads to choose the subtitle file of a mark estimate.
 	subtitleLanguages []string
 
-	busAddress string
-	topicBase  string
-	bus        *Bus
-	reports    *reports
+	// The Broker that LIBRARY_BROKER names, which the watch keeps
+	// current, and what the pass in flight read of it (busclients.go).
+	// The pass reads it once, so each pod it builds names the same
+	// address.
+	brokerName   brokerName
+	brokerTarget *brokerTarget
+	broker       brokerState
+	// The dialer of the operator's own client, with the files of its
+	// certificate. dialBroker adds the address and the CA.
+	brokerDialer brokerDialer
+	// What standClientAccount found in each namespace in this pass.
+	clientAccounts map[string]blocker
+
+	topicBase string
+	bus       *Bus
+	reports   *reports
 
 	// The provider endpoint every reachability check calls, one per provider
 	// block, and the client it calls through, as fields so a test points them
@@ -271,7 +283,7 @@ type operator struct {
 // here and sent on every connection, so they outlive a broker
 // restart.
 func newOperator(client *apiclient.Client, stamped images,
-	busAddress, topicBase, namespace, webhookAddress string) *operator {
+	broker brokerName, topicBase, namespace, webhookAddress string) *operator {
 	wake := make(chan struct{}, 1)
 	library := &operator{
 		client:           client,
@@ -282,7 +294,9 @@ func newOperator(client *apiclient.Client, stamped images,
 		ffmpegImage:      stamped.ffmpeg,
 		appearancesImage: stamped.appearances,
 		titlesImage:      stamped.titles,
-		busAddress:       busAddress,
+		brokerName:       broker,
+		brokerTarget:     newBrokerTarget(broker),
+		brokerDialer:     brokerDialer{certificate: brokerCertificate, key: brokerKey},
 		topicBase:        topicBase,
 		namespace:        namespace,
 		webhookAddress:   webhookAddress,
@@ -314,7 +328,9 @@ func newOperator(client *apiclient.Client, stamped images,
 	// The operator names no will, because no message of its own says
 	// that it is gone: its retained marks stay true while it restarts.
 	// Each connect wakes the pass, which publishes those marks again.
-	library.bus = newBus(busAddress, "library-operator", nil, library.onBusConnect, library.handleBusMessage)
+	library.bus = newBus("", "library-operator", nil, library.onBusConnect, library.handleBusMessage)
+	library.bus.target = library.brokerTarget
+	library.bus.dial = library.dialBroker
 	library.bus.Subscribe(libraryStatusFilter(topicBase))
 	library.bus.Subscribe(catalogAvailabilityFilter(topicBase))
 	library.bus.Subscribe(playRequestFilter(topicBase))
@@ -350,6 +366,8 @@ func (o *operator) pass() {
 	defer done()
 
 	o.wakeAt = time.Time{}
+	o.broker = o.brokerTarget.snapshot()
+	o.clientAccounts = nil
 	o.republishMarks()
 
 	// The class answers are this pass's own, so a class a person edits
@@ -698,6 +716,8 @@ type collections interface {
 	readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error)
 	readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error)
 	readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error)
+	readServiceAccount(ctx context.Context, namespace, name string) (*ServiceAccount, error)
+	readRoleBinding(ctx context.Context, namespace, name string) (*RoleBinding, error)
 }
 
 // Poke never blocks, and the wake channel buffers exactly one. A wake

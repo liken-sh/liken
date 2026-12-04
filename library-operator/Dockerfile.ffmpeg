@@ -23,6 +23,7 @@ COPY go.mod go.sum ./
 # that kubernetes/ has relative to this component. Its module file
 # comes first for the same reason as this module's.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+COPY --from=mqtt go.mod /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY *.go ./

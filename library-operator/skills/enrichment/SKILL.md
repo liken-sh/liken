@@ -274,10 +274,12 @@ Videos that arrived in the same second keep path order, so the
 episodes of one import sit at neighboring indexes. The list is the
 whole gap, up to 10,000 videos, and the next `Job` lists the rest.
 [Fewer videos per worker](#fewer-videos-per-worker) describes a
-shorter list. You can read the videos that wait with `mosquitto_sub`:
+shorter list. You can read the videos that wait with an MQTT client
+that connects to the broker as
+[Connect a client](https://liken.sh/mqtt/docs/guides/connect-a-client/)
+shows, subscribed to this topic:
 
-    kubectl -n liken-system exec deploy/bus -- mosquitto_sub -v -W 2 \
-      -t 'liken/library/libraries/media/movies/missing/#'
+    liken/library/libraries/media/movies/missing/#
 
 When that `Job` has finished, the bus holds its count, and no trickplay
 worker of the `Library` runs, the operator starts one, named
