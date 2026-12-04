@@ -42,6 +42,8 @@ enum Problem {
     NoHost,
     Port(String),
     Path,
+    Query,
+    Fragment,
     User,
     UnclosedBracket,
     AfterBracket(String),
@@ -65,6 +67,14 @@ impl fmt::Display for AddressError {
                 f,
                 "has a path, and a bus address has only a scheme, a host, and a port"
             ),
+            Problem::Query => write!(
+                f,
+                "has a query after ?, and a bus address has only a scheme, a host, and a port"
+            ),
+            Problem::Fragment => write!(
+                f,
+                "has a fragment after #, and a bus address has only a scheme, a host, and a port"
+            ),
             Problem::User => write!(
                 f,
                 "names a user, and the screen sends no user name or password to a broker"
@@ -87,20 +97,29 @@ impl fmt::Display for AddressError {
 impl std::error::Error for AddressError {}
 
 impl Address {
-    /// Reads a bus address. Spaces around the value are ignored.
+    /// Reads a bus address. Spaces around the value are ignored, and the
+    /// scheme is read in any case, as RFC 3986 section 3.1 requires. A host
+    /// name or an IPv6 address cannot contain `?` or `#`, so the address
+    /// is refused when it has either, before the host and port are read.
     pub fn parse(address: &str) -> Result<Self, AddressError> {
         let text = address.trim();
         let fail = |problem| AddressError {
             address: address.to_string(),
             problem,
         };
+        if text.contains('?') {
+            return Err(fail(Problem::Query));
+        }
+        if text.contains('#') {
+            return Err(fail(Problem::Fragment));
+        }
         let Some((scheme, rest)) = text.split_once("://") else {
             return legacy(text).map_err(fail);
         };
-        let scheme = match scheme {
+        let scheme = match scheme.to_ascii_lowercase().as_str() {
             "mqtt" => Scheme::Mqtt,
             "mqtts" => Scheme::Mqtts,
-            other => return Err(fail(Problem::Scheme(other.to_string()))),
+            _ => return Err(fail(Problem::Scheme(scheme.to_string()))),
         };
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
         if !path.is_empty() {

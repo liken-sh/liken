@@ -25,6 +25,8 @@ fn a_url_names_its_scheme_host_and_port() {
         ),
         (" mqtts://broker:9883/ ", Scheme::Mqtts, "broker", 9883),
         ("mqtts://[fd00::1]:8884", Scheme::Mqtts, "fd00::1", 8884),
+        ("MQTTS://broker:8883", Scheme::Mqtts, "broker", 8883),
+        ("Mqtt://broker:1883", Scheme::Mqtt, "broker", 1883),
     ];
     for (text, scheme, host, port) in cases {
         assert_eq!(
@@ -107,6 +109,18 @@ fn an_address_that_cannot_be_dialed_says_what_is_wrong_with_it() {
         (
             "mqtts://broker:8883/media",
             r#"the bus address "mqtts://broker:8883/media" has a path, and a bus address has only a scheme, a host, and a port"#,
+        ),
+        (
+            "mqtts://broker:8883?clean=false",
+            r#"the bus address "mqtts://broker:8883?clean=false" has a query after ?, and a bus address has only a scheme, a host, and a port"#,
+        ),
+        (
+            "mqtts://broker#media",
+            r#"the bus address "mqtts://broker#media" has a fragment after #, and a bus address has only a scheme, a host, and a port"#,
+        ),
+        (
+            "broker?clean=false",
+            r#"the bus address "broker?clean=false" has a query after ?, and a bus address has only a scheme, a host, and a port"#,
         ),
         (
             "mqtts://screen:secret@broker",
