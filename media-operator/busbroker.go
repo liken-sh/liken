@@ -145,7 +145,11 @@ func (o *operator) trustRoots(trust *mqtt.TrustBundle) func() (*x509.CertPool, e
 
 // readTrustBundles joins the PEM of every ClusterTrustBundle that trust
 // selects: the one that name names, or each bundle of the signer that
-// matches the label selector.
+// matches the label selector. It selects as the kubelet does for a
+// clusterTrustBundle projection, so the operator trusts the same CAs as
+// the pods that it creates. A signer with no label selector selects no
+// bundle, and an empty label selector selects every bundle of the
+// signer.
 func readTrustBundles(client *apiclient.Client, trust mqtt.TrustBundle) ([]byte, error) {
 	if trust.Name != "" {
 		bundle, err := apiclient.Get[clusterTrustBundle](client, clusterTrustBundlesPath+"/"+trust.Name)
@@ -154,14 +158,17 @@ func readTrustBundles(client *apiclient.Client, trust mqtt.TrustBundle) ([]byte,
 		}
 		return []byte(bundle.Spec.TrustBundle), nil
 	}
+	if trust.SignerName == "" || trust.LabelSelector == nil {
+		return nil, nil
+	}
+	selector, err := metav1.LabelSelectorAsSelector(trust.LabelSelector)
+	if err != nil {
+		return nil, err
+	}
 	query := url.Values{}
 	query.Set("fieldSelector", "spec.signerName="+trust.SignerName)
-	if trust.LabelSelector != nil {
-		selector, err := metav1.LabelSelectorAsSelector(trust.LabelSelector)
-		if err != nil {
-			return nil, err
-		}
-		query.Set("labelSelector", selector.String())
+	if labels := selector.String(); labels != "" {
+		query.Set("labelSelector", labels)
 	}
 	list, err := apiclient.Get[clusterTrustBundleList](client, clusterTrustBundlesPath+"?"+query.Encode())
 	if err != nil {

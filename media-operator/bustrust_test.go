@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/liken-sh/liken/mqtt-operator/mqtt"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // trustServer serves ClusterTrustBundles and records the query of each
@@ -95,4 +96,50 @@ func TestAMissingTrustBundleIsAnError(t *testing.T) {
 	_, err := media.trustRoots(&mqtt.TrustBundle{Name: "bus-ca"})()
 
 	mustFail(t, err)
+}
+
+// The operator selects bundles as the kubelet does for a
+// clusterTrustBundle projection: a signer with no label selector selects
+// none, a label selector has no effect without a signer, and an empty
+// label selector selects every bundle of the signer.
+func TestTheOperatorSelectsBundlesAsTheKubeletDoes(t *testing.T) {
+	first, second := newBusAuthority(t), newBusAuthority(t)
+	cases := []struct {
+		name     string
+		trust    mqtt.TrustBundle
+		requests []string
+		certs    int
+	}{
+		{
+			name:  "a signer with no label selector",
+			trust: mqtt.TrustBundle{SignerName: mqtt.SignerName},
+		},
+		{
+			name:  "a label selector with no signer",
+			trust: mqtt.TrustBundle{LabelSelector: &metav1.LabelSelector{}},
+		},
+		{
+			name:     "a signer with an empty label selector",
+			trust:    mqtt.TrustBundle{SignerName: mqtt.SignerName, LabelSelector: &metav1.LabelSelector{}},
+			requests: []string{clusterTrustBundlesPath + "?fieldSelector=spec.signerName%3Dmqtt.liken.sh%2Fclient"},
+			certs:    2,
+		},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {
+			server := &trustServer{bundles: map[string]string{"bus-ca": string(first.pem), "next-ca": string(second.pem)}}
+			media := &operator{client: testAPIClient(t, server)}
+
+			pool, err := media.trustRoots(&each.trust)()
+
+			mustMatchAll(t, server.requests, each.requests)
+			if each.certs == 0 {
+				mustFail(t, err)
+				return
+			}
+			mustSucceed(t, err)
+			//nolint:staticcheck // Subjects is the only way to count a pool's CAs.
+			mustMatch(t, len(pool.Subjects()), each.certs)
+		})
+	}
 }
