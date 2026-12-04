@@ -82,7 +82,7 @@ func (o *operator) pass() error {
 	trusted := o.trustedBundles()
 	var external []*broker
 	var failures []error
-	published, err := o.publishExternalCAs(byKey)
+	trusts, err := o.publishExternalCAs(byKey)
 	if err != nil {
 		failures = append(failures, err)
 	}
@@ -105,10 +105,8 @@ func (o *operator) pass() error {
 				failures = append(failures, err)
 			}
 			next = o.externalStatus(b)
-			if published[key] {
-				next.TrustBundle = &trustBundle{Name: externalBundleName(b)}
-			}
 		}
+		applyTrust(&next, b, trusts[key])
 		if err := o.writeStatus(b, next); err != nil {
 			failures = append(failures, fmt.Errorf("writing the status of the Broker %s/%s: %w", b.Namespace, b.Name, err))
 		}

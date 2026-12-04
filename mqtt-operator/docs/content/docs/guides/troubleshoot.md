@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 40
-description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False or Reachable False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
+description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable or has no address, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False, Reachable False, or CertificateAuthorityPublished False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
 ---
 
 # Troubleshoot
@@ -130,6 +130,32 @@ The operator reads the `Secret` and the `ConfigMap` each time it
 connects. So after you correct one of them, the next connection uses
 it, within about 5 minutes. An edit to the `Broker`'s spec makes the
 operator connect again at once.
+
+## An external broker has no address
+
+An external `Broker` that names a CA in `certificateAuthority` has no
+`status.address` until the operator has published the CA in the
+`ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`. Its clients
+wait until then. The `CertificateAuthorityPublished` condition says
+why, and the operator posts an `Event` each time the condition
+changes:
+
+* **`Published`**: the bundle has the CA, and the `Broker` has its
+  address.
+* **`Publishing`**, with the status `Unknown`: the operator has not
+  read the `ConfigMap` yet.
+* **`CertificateAuthorityUnavailable`**: the `ConfigMap` does not exist
+  in the `Broker`'s namespace, or its key contains no PEM certificate.
+  A bundle that the operator published earlier stays, with its last
+  CA, and the condition stays `Published` while it does.
+* **`NameTooLong`**: the bundle's name is longer than the 253
+  characters that the API server accepts. Rename the `Broker` or its
+  namespace.
+* **`NameInUse`**: a `ClusterTrustBundle` of that name exists, and the
+  operator did not create it. Delete it, or rename the `Broker`. The
+  operator tries again after a wait.
+* **`WriteRefused`**: the API server refused the write of the bundle.
+  The message has the API server's answer.
 
 ## A bridge is not connected
 

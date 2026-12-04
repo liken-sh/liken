@@ -69,7 +69,12 @@ its name, and reads two fields of its status:
   mount a `ConfigMap` only from its own namespace. An external
   `mqtts://` `Broker` with no `certificateAuthority` has no
   `trustBundle`, and its clients check its certificate against the
-  roots of their own image.
+  roots of their own image. An external `Broker` that names a CA has
+  no `status.address` until its bundle has the CA, so its clients wait
+  as the next section describes, and never fall back to the roots of
+  their image. Its condition `CertificateAuthorityPublished` gives the
+  reason: `Publishing`, `CertificateAuthorityUnavailable`,
+  `NameTooLong`, `NameInUse`, or `WriteRefused`.
 
 This is the most native contract that we found. The address is a
 field of the object that a person declares, the trust is a projection

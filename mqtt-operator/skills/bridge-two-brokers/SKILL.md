@@ -88,6 +88,17 @@ The bridge connects with the settings of the external `Broker`:
   certificate, which names the local `Broker`'s `ServiceAccount`,
   `system:serviceaccount:media:bus`.
 
+The credentials belong to the namespace, not to one `Bridge`. Any
+`Bridge` in the namespace of an external `Broker` sends that `Broker`'s
+credentials, and the operator does not check whether the person who
+created the `Bridge` may read the `Secret`. So a person who may create
+a `Bridge` in a namespace can use the credentials of each external
+`Broker` there, for any topic that those credentials allow on the
+remote broker. Grant `create` on `bridges` only to people who may use
+those credentials, or put the external `Broker` in a namespace of its
+own. The remote broker's access rules can also limit the topics of
+each client identifier.
+
 The bridge sends the client identifier in the `Bridge`'s
 `status.clientID`, such as `media.home-assistant.1f2e3d4c`. It does
 not change for the life of the `Bridge`, so the access rules of the
@@ -121,6 +132,28 @@ The bridge connects with the local broker's certificate, which the
 remote broker accepts as it accepts any client with a certificate from
 the signer. So a `Bridge` gets no access to the remote broker that a
 pod with a certificate does not already have.
+
+## Keep bridges from copying a message back
+
+A bridge copies each message that matches its topics, also a message
+that another bridge copied. So when bridges form a cycle, and the same
+topic is copied along each step of it, each message goes round the
+cycle without end, and the brokers fill with copies.
+
+The operator refuses two kinds of cycle. A `Bridge` whose remote end
+is its local end gets `Connected` `False` with the reason
+`RemoteIsLocal`. When two `Bridge`s between the same two managed
+`Broker`s copy overlapping topics in both directions, the one that was
+created later gets the reason `Loop`, and the operator keeps the other.
+A single `Bridge` with a `Both` topic does not loop, because MQTT 5
+keeps the bridge's own copies from coming back to it.
+
+The operator does not find a longer cycle, such as `bus` to `lights`,
+`lights` to `garage`, and `garage` back to `bus`, or a cycle through an
+external broker whose own bridges the operator cannot read. Avoiding
+those is yours to do: copy each topic in one direction along a chain,
+or give it a different prefix on each step, so that no step matches
+what an earlier step wrote.
 
 ## Change a bridge
 

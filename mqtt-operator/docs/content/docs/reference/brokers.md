@@ -64,11 +64,11 @@ The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="status--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` that the operator last acted on. |
-| <span id="status--address"></span>`address` | string | no | The address that clients connect to. For a managed `Broker` it is `mqtts://<name>.<namespace>.svc:<port>`, and for an external `Broker` it is `spec.external.address`. |
+| <span id="status--address"></span>`address` | string | no | The address that clients connect to. For a managed `Broker` it is `mqtts://<name>.<namespace>.svc:<port>`, and for an external `Broker` it is `spec.external.address`. An external `Broker` that names a CA has no address until `CertificateAuthorityPublished` is `True`, so its clients wait. |
 | <span id="status--plaintextaddress"></span>`plaintextAddress` | string | no | The address of a managed `Broker`'s plaintext listener, as `mqtt://<name>.<namespace>.svc:<port>`, when `spec.plaintextPort` is set. |
 | <span id="status--tls"></span>`tls` | [object](#statustls) | no | What the operator's last TLS connection to an external `Broker` negotiated. |
 | <span id="status--trustbundle"></span>`trustBundle` | [object](#statustrustbundle) | no | The fields of a `clusterTrustBundle` projection that select the CA of the broker's certificate. Copy them into a client pod's projection, so the kubelet writes the CA into the pod and keeps it current. A managed `Broker` has `signerName` and `labelSelector`, which select the bundles of the signer `mqtt.liken.sh/client`. An external `Broker` that names `spec.external.certificateAuthority` has `name`: `mqtt-operator` publishes that CA in the `ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`, because a pod can mount a `ConfigMap` only from its own namespace. An external `Broker` that names no CA has no `trustBundle`, and its clients check its certificate against the CAs of their own image. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open. `CertificateAuthorityPublished` on an external `Broker` that names a CA: `True` while the `ClusterTrustBundle` of `trustBundle` has the CA. |
 
 ### status.tls
 
@@ -99,7 +99,7 @@ The label of the signer's bundles that a projection selects.
 
 ### status.conditions[]
 
-`Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open.
+`Available` on a managed `Broker`: `True` when the broker's pod is available. `Reachable` on an external `Broker`: `True` while the operator's connection to it is open. `CertificateAuthorityPublished` on an external `Broker` that names a CA: `True` while the `ClusterTrustBundle` of `trustBundle` has the CA.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

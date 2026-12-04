@@ -5,11 +5,15 @@ package main
 // ClusterTrustBundle that publishes the CA of an external Broker.
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
 )
 
 const houseBundleName = "mqtt.liken.sh.media.house"
@@ -53,8 +57,13 @@ func TestAnExternalBrokersCAIsPublishedInAClusterTrustBundle(t *testing.T) {
 			t.Errorf("the bundle has the signer %q and\n%s\nwant no signer and the CA of the ConfigMap broker-ca\n%s",
 				bundle.Spec.SignerName, bundle.Spec.TrustBundle, ca.pem)
 		}
-		if got := w.broker(t, "media", "house").Status.TrustBundle; got == nil || got.Name != houseBundleName || got.SignerName != "" {
+		house := w.broker(t, "media", "house")
+		if got := house.Status.TrustBundle; got == nil || got.Name != houseBundleName || got.SignerName != "" {
 			t.Errorf("status.trustBundle is %+v, want the name %s alone", got, houseBundleName)
+		}
+		if c := conditionOf(t, house, conditionTrustPublished); c.Status != conditions.True || c.Reason != reasonPublished || house.Status.Address == "" {
+			t.Errorf("%s is %s %s %q with the address %q, want True %s and an address",
+				conditionTrustPublished, c.Status, c.Reason, c.Message, house.Status.Address, reasonPublished)
 		}
 
 		renewed := newTestCA(t)
@@ -124,8 +133,107 @@ func TestTheOperatorLeavesABundleItDidNotCreate(t *testing.T) {
 		if bundle, _ := externalBundle(t, w); bundle.Spec.TrustBundle != "a person's" {
 			t.Errorf("the bundle %s has\n%s\nwant the person's bundle unchanged", houseBundleName, bundle.Spec.TrustBundle)
 		}
-		if got := w.broker(t, "media", "house").Status.TrustBundle; got != nil {
-			t.Errorf("status.trustBundle is %+v, want none while another bundle has the name", got)
+		house := w.broker(t, "media", "house")
+		if c := conditionOf(t, house, conditionTrustPublished); house.Status.TrustBundle != nil || house.Status.Address != "" ||
+			c.Status != conditions.False || c.Reason != reasonNameInUse {
+			t.Errorf("status.trustBundle is %+v, the address %q, and %s %s %s %q, want no bundle, no address, and False %s",
+				house.Status.TrustBundle, house.Status.Address, conditionTrustPublished, c.Status, c.Reason, c.Message, reasonNameInUse)
+		}
+	})
+}
+
+// A client of an external Broker whose bundle is not published would
+// check the broker against the CAs of its own image, which do not have
+// the CA that the Broker names. So the Broker publishes no address
+// until its bundle is published, and a client waits, as it waits for a
+// Broker with no address.
+func TestAnExternalBrokerWhoseCAIsNotPublishedHasNoAddress(t *testing.T) {
+	long := strings.Repeat("h", 240)
+	cases := []struct {
+		name   string
+		setup  func(*world)
+		broker broker
+		want   string
+		status conditions.Status
+	}{
+		{"a bundle name that is too long", func(w *world) { w.putCAConfigMap(newTestCA(t)) }, tlsBroker(long),
+			reasonNameTooLong, conditions.False},
+		{"a CA ConfigMap that does not exist", func(*world) {}, tlsBroker("house"),
+			reasonCertificateAuthorityUnavailable, conditions.False},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				c.setup(w)
+				w.putBroker(c.broker)
+				w.waitForIdle()
+				b := w.broker(t, "media", c.broker.Name)
+				if got := conditionOf(t, b, conditionTrustPublished); b.Status.Address != "" || b.Status.TrustBundle != nil ||
+					got.Status != c.status || got.Reason != c.want {
+					t.Errorf("the address is %q, status.trustBundle %+v, and %s %s %s %q, want no address, no bundle, and %s %s",
+						b.Status.Address, b.Status.TrustBundle, conditionTrustPublished, got.Status, got.Reason, got.Message, c.status, c.want)
+				}
+				var reasons []string
+				for _, event := range w.api.recorded.About(brokerKind, c.broker.Name) {
+					reasons = append(reasons, event.Reason)
+				}
+				if !slices.Contains(reasons, c.want) {
+					t.Errorf("the Broker's Events have the reasons %v, want %s", reasons, c.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAnExternalBrokerGetsItsAddressWhenItsCAIsPublished(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(tlsBroker("house"))
+		w.waitForIdle()
+		w.putCAConfigMap(newTestCA(t))
+		w.waitForIdle()
+		house := w.broker(t, "media", "house")
+		if house.Status.Address != "mqtts://broker.example:8883" || house.Status.TrustBundle == nil {
+			t.Errorf("after the ConfigMap was created, the address is %q and status.trustBundle %+v, want both",
+				house.Status.Address, house.Status.TrustBundle)
+		}
+	})
+}
+
+// Only an external Broker that names a CA has the condition, because
+// no other Broker has a bundle to publish.
+func TestABrokerThatNamesNoCAHasNoPublishedCondition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putCAConfigMap(newTestCA(t))
+		w.putBroker(tlsBroker("house"))
+		w.waitForIdle()
+		w.putBroker(managedBroker("house"))
+		w.waitForIdle()
+		if _, found := conditions.Find(w.broker(t, "media", "house").Status.Conditions, conditionTrustPublished); found {
+			t.Errorf("a managed Broker that was external has the condition %s, want none", conditionTrustPublished)
+		}
+	})
+}
+
+// The label app.kubernetes.io/managed-by=mqtt-operator can be on a
+// bundle that another tool wrote, so the operator deletes only a bundle
+// whose name it could have written.
+func TestTheOperatorKeepsALabeledBundleWithAnotherName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(bundlesStore, certificatesv1.ClusterTrustBundle{
+			TypeMeta: metav1.TypeMeta{APIVersion: "certificates.k8s.io/v1", Kind: "ClusterTrustBundle"},
+			ObjectMeta: metav1.ObjectMeta{Name: "house-roots",
+				Labels: map[string]string{managedByLabel: managedByValue}},
+			Spec: certificatesv1.ClusterTrustBundleSpec{TrustBundle: "a person's"},
+		})
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		var bundle certificatesv1.ClusterTrustBundle
+		if !w.api.stored(t, bundlesStore, "", "house-roots", &bundle) {
+			t.Errorf("the operator deleted the ClusterTrustBundle house-roots, which it could not have written")
 		}
 	})
 }

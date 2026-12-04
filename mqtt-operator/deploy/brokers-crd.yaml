@@ -215,7 +215,10 @@ spec:
                     The address that clients connect to. For a managed
                     `Broker` it is
                     `mqtts://<name>.<namespace>.svc:<port>`, and for an
-                    external `Broker` it is `spec.external.address`.
+                    external `Broker` it is `spec.external.address`. An
+                    external `Broker` that names a CA has no address
+                    until `CertificateAuthorityPublished` is `True`, so
+                    its clients wait.
                 plaintextAddress:
                   type: string
                   description: >-
@@ -277,7 +280,9 @@ spec:
                     `Available` on a managed `Broker`: `True` when the
                     broker's pod is available. `Reachable` on an external
                     `Broker`: `True` while the operator's connection to
-                    it is open.
+                    it is open. `CertificateAuthorityPublished` on an
+                    external `Broker` that names a CA: `True` while the
+                    `ClusterTrustBundle` of `trustBundle` has the CA.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

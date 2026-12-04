@@ -104,7 +104,14 @@ connection open. The `Reachable` condition is `True` while that
 connection is open, and `status.tls` shows the TLS version and the key
 exchange group that the connection negotiated.
 
-The address of an external `Broker` is `spec.external.address`.
+The address of an external `Broker` is `spec.external.address`. When
+the `Broker` names a CA, the operator publishes the CA in the
+`ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`, so a client
+pod in any namespace can mount it. The `CertificateAuthorityPublished`
+condition is `True` while that bundle has the CA. Until it does,
+`status.address` is empty, because a client that found no bundle would
+check the broker against the CAs of its own image, and the clients of
+the `Broker` wait as they wait for any `Broker` with no address.
 
 A broker can start as an external `Broker` and move under the operator
 later. You edit the same `Broker`: remove `spec.external`, and the

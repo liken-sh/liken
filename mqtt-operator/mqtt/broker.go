@@ -43,11 +43,15 @@ type BrokerStatus struct {
 	// Address is the URL that a client dials: mqtts:// for a managed
 	// Broker and for an external one with TLS, and mqtt:// for an
 	// external one in plaintext. It is empty until the operator has
-	// read the Broker.
+	// read the Broker. It is also empty while an external Broker names
+	// a CA that mqtt-operator has not published in a
+	// ClusterTrustBundle, so a client waits and never checks that
+	// broker against the CAs of its own image.
 	Address string `json:"address,omitempty"`
-	// TrustBundle selects the CA of the broker's certificate. It is nil
-	// for an external mqtts:// Broker that names no CA, whose clients
-	// check the broker against the CAs of their own image.
+	// TrustBundle selects the CA of the broker's certificate. When
+	// Address is set, a nil TrustBundle means only that the Broker is
+	// an external mqtts:// Broker that names no CA, whose clients check
+	// the broker against the CAs of their own image.
 	TrustBundle *TrustBundle `json:"trustBundle,omitempty"`
 }
 

@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False or Reachable False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
+description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable or has no address, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False, Reachable False, or CertificateAuthorityPublished False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
 ---
 
 This skill is the guide at https://liken.sh/mqtt/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -132,6 +132,32 @@ connects. So after you correct one of them, the next connection uses
 it, within about 5 minutes. An edit to the `Broker`'s spec makes the
 operator connect again at once.
 
+## An external broker has no address
+
+An external `Broker` that names a CA in `certificateAuthority` has no
+`status.address` until the operator has published the CA in the
+`ClusterTrustBundle` `mqtt.liken.sh.<namespace>.<name>`. Its clients
+wait until then. The `CertificateAuthorityPublished` condition says
+why, and the operator posts an `Event` each time the condition
+changes:
+
+* **`Published`**: the bundle has the CA, and the `Broker` has its
+  address.
+* **`Publishing`**, with the status `Unknown`: the operator has not
+  read the `ConfigMap` yet.
+* **`CertificateAuthorityUnavailable`**: the `ConfigMap` does not exist
+  in the `Broker`'s namespace, or its key contains no PEM certificate.
+  A bundle that the operator published earlier stays, with its last
+  CA, and the condition stays `Published` while it does.
+* **`NameTooLong`**: the bundle's name is longer than the 253
+  characters that the API server accepts. Rename the `Broker` or its
+  namespace.
+* **`NameInUse`**: a `ClusterTrustBundle` of that name exists, and the
+  operator did not create it. Delete it, or rename the `Broker`. The
+  operator tries again after a wait.
+* **`WriteRefused`**: the API server refused the write of the bundle.
+  The message has the API server's answer.
+
 ## A bridge is not connected
 
 `kubectl get bridge` shows the `Connected` condition, and
@@ -162,6 +188,15 @@ these messages.
 * **`RemoteNotAllowed`**: the remote `Broker` is external and is in
   another namespace than the `Bridge`. Declare the external `Broker`
   in the `Bridge`'s namespace.
+* **`RemoteIsLocal`**: the remote `Broker` is the local `Broker`, or an
+  external `Broker` at the local `Broker`'s address. Mosquitto would
+  copy each message back to the broker that it came from, without end.
+* **`Loop`**: another `Bridge` between the same two managed `Broker`s
+  copies the other way, and a topic of each one overlaps, so the two
+  would copy each message back and forth without end. The message
+  names the other `Bridge` and the topics. The operator keeps the
+  `Bridge` that was created first. Change the topics of either one so
+  that no topic is copied both ways.
 * **`CredentialsUnavailable`**: the remote `Broker`'s credentials
   `Secret` does not exist, its label `mqtt.liken.sh/broker` does not
   name the remote `Broker`, or its `username` or `password` has a line
@@ -170,7 +205,8 @@ these messages.
   `ConfigMap` or its key does not exist, or the key contains no PEM
   certificate.
 * **`SettingRefused`**: a value of the `Bridge` cannot go into
-  Mosquitto's configuration. The resource definition refuses such a
+  Mosquitto's configuration, or a topic that copies `In` or `Both` has
+  a local topic under `$SYS`. The resource definition refuses such a
   value, so this reason shows only for an object that was written
   past its validation. The message names the field.
 
