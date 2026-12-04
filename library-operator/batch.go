@@ -205,7 +205,7 @@ func CreateJob(ctx context.Context, c *apiclient.Client, job *Job) (*Job, error)
 func (o *operator) createJob(ctx context.Context, job *Job) (*Job, error) {
 	// A Job's pod with an agent gets its gossip certificate like every
 	// other member.
-	applyGossip(job.Metadata.Namespace, &job.Spec.Template.Metadata, &job.Spec.Template.Spec, o.gossip)
+	applyGossip(job.Metadata.Namespace, &job.Spec.Template.Spec, o.gossip)
 	created, err := memo.Written(o.versions.jobs, memo.Key(&job.Metadata), func() (*Job, error) {
 		return CreateJob(ctx, o.client, job)
 	})

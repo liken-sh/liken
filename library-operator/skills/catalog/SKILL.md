@@ -418,6 +418,13 @@ Then upgrade to the release you want. To roll back to a release before
 `2026.12.03-001`, roll back to `2026.12.03-002` first and follow its
 guide to choose `Plaintext`.
 
+The releases after `2026.12.04-002` do not support a rollback to a
+`2026.12.03` release. The `2026.12.03` operators read the label
+`library.liken.sh/gossip-mode` on each pod, and the later releases do
+not write it. So after such a rollback, that operator counts each copy
+as plaintext and starts its switch, which replaces each copy twice and
+each screen once.
+
 ## A Library's claim
 
 Each `Library` has one catalog claim, `<library>-catalog`, and every

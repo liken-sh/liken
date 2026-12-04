@@ -15,7 +15,7 @@ func gossipMember(name string, certified bool) Pod {
 		Spec:   PodSpec{Containers: []Container{{Name: catalogContainer}}},
 		Status: PodStatus{Phase: podRunning}}
 	if certified {
-		applyGossip(testLibraryNamespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
+		applyGossip(testLibraryNamespace, &pod.Spec, defaultGossipSettings())
 	}
 	return pod
 }

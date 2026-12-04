@@ -16,7 +16,7 @@ func containerNamed(spec PodSpec, name string) Container {
 
 func TestAnAgentCarriesTheMutualTLSContract(t *testing.T) {
 	pod := buildCatalogPod(housekeepingCatalog(), 0, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
-	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
+	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 
 	agent := containerNamed(pod.Spec, catalogContainer)
 	credentials := "/var/run/library.liken.sh/gossip/credentials/credentials.pem"
@@ -48,17 +48,12 @@ func TestAnAgentCarriesTheMutualTLSContract(t *testing.T) {
 	if gossipsInPlaintext(pod) {
 		t.Error("the pod counts as a plaintext member")
 	}
-	// An operator of the 2026.12.03 releases counts a pod without the
-	// label as plaintext, so a rollback to it would start a switch.
-	if got := pod.Metadata.Labels["library.liken.sh/gossip-mode"]; got != "MutualTLS" {
-		t.Errorf("gossip-mode label = %q, want MutualTLS", got)
-	}
 }
 
 func TestAScreenHasACertificateForEachStore(t *testing.T) {
 	player := &Player{Metadata: ObjectMeta{Name: "den", Namespace: testLibraryNamespace}}
 	pod := buildScreenPod(player, nil, nil, testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
-	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
+	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 
 	for _, store := range []gossipStore{gossipCatalogStore, gossipProgressStore} {
 		if !projectsStore(pod, store) {
@@ -77,10 +72,9 @@ func TestAScreenHasACertificateForEachStore(t *testing.T) {
 }
 
 func TestAPodWithNoAgentIsLeftAlone(t *testing.T) {
-	meta := ObjectMeta{}
 	spec := PodSpec{Containers: []Container{{Name: "jellyfin"}}}
-	applyGossip(testLibraryNamespace, &meta, &spec, defaultGossipSettings())
-	if meta.Labels != nil || len(spec.Volumes) != 0 || len(spec.Containers[0].Env) != 0 {
-		t.Errorf("a pod with no agent was changed: %+v %+v", meta, spec)
+	applyGossip(testLibraryNamespace, &spec, defaultGossipSettings())
+	if len(spec.Volumes) != 0 || len(spec.Containers[0].Env) != 0 {
+		t.Errorf("a pod with no agent was changed: %+v", spec)
 	}
 }

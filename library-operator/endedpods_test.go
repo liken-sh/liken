@@ -24,7 +24,7 @@ const endedNode = "node-1"
 // tries, on endedNode, and with the words the kubelet writes for an
 // eviction.
 func ended(pod *Pod, phase string, created time.Time, tries int) *Pod {
-	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
+	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

@@ -228,7 +228,7 @@ func TestReconcileScreensKeepsAnUnschedulableScreenOnAPerNodeClass(t *testing.T)
 // condition the API server wrote and the time it wrote it.
 func unschedulableScreenPod(player *Player, catalog *NamespaceCatalog, since time.Time) *Pod {
 	pod := buildScreenPod(player, nil, catalog, testBrowserImage, testCorrosionImage, defaultTopicBase, nil)
-	applyGossip(pod.Metadata.Namespace, &pod.Metadata, &pod.Spec, defaultGossipSettings())
+	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}

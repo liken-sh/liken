@@ -21,7 +21,9 @@ still wait for its certificate or have it refused, and it has the new
 reason `PlaintextMember` for a member that has no certificate volume.
 Each pod keeps the label `library.liken.sh/gossip-mode: MutualTLS`,
 which this operator does not read, because an operator of the
-2026.12.03 releases counts a pod without it as plaintext. The
+2026.12.03 releases counts a pod without it as plaintext. Later on
+2026-12-04, the label was removed too, and a rollback to a 2026.12.03
+release is no longer supported. The
 `corrosion` fork keeps upstream's plaintext code, so that upstream
 merges stay simple, and `library-operator` does not configure it.
 

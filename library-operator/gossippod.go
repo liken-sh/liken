@@ -15,23 +15,11 @@ package main
 // cannot be in the image's file.
 
 import (
-	"maps"
 	"slices"
 )
 
 // The signer name the projections name and the signer answers for.
 const gossipSignerName = "library.liken.sh/gossip"
-
-// The label that tells an operator of the 2026.12.03 releases that a pod
-// gossips over mutual TLS. That operator counts a member without it as
-// plaintext, so after a rollback to it, a pod without the label would
-// start a switch that replaces each copy twice and each screen once.
-// This operator reads the label nowhere. It is not part of the template
-// hash, so stamping it replaces no pod.
-const (
-	gossipModeLabelKey   = "library.liken.sh/gossip-mode"
-	gossipModeLabelValue = "MutualTLS"
-)
 
 // The key of the request's user annotation that names the store. The
 // kubelet copies it from the projection into each request.
@@ -127,17 +115,12 @@ func gossipMemberLabel(store gossipStore) string {
 }
 
 // applyGossip gives each agent container of a pod its certificate, the
-// CAs, and its settings, and labels the pod. A pod with no agent is left as it is. The
+// CAs, and its settings. A pod with no agent is left as it is. The
 // namespace is the pod's, which a Job's pod template does not state.
-func applyGossip(namespace string, meta *ObjectMeta, spec *PodSpec, settings gossipSettings) {
+func applyGossip(namespace string, spec *PodSpec, settings gossipSettings) {
 	if !runsAgent(spec) {
 		return
 	}
-	meta.Labels = maps.Clone(meta.Labels)
-	if meta.Labels == nil {
-		meta.Labels = map[string]string{}
-	}
-	meta.Labels[gossipModeLabelKey] = gossipModeLabelValue
 	stores := applyGossipToContainers(spec.InitContainers, namespace, settings)
 	stores = append(stores, applyGossipToContainers(spec.Containers, namespace, settings)...)
 	spec.Volumes = slices.Clone(spec.Volumes)

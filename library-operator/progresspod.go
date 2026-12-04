@@ -267,7 +267,7 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 	for index := range wanted {
 		desired[index] = buildProgressPod(catalog, index, wanted, o.scannerImage, o.corrosionImage,
 			o.busAddress, o.topicBase, o.mediaTopicBase)
-		applyGossip(catalog.Metadata.Namespace, &desired[index].Metadata, &desired[index].Spec, o.gossip)
+		applyGossip(catalog.Metadata.Namespace, &desired[index].Spec, o.gossip)
 	}
 	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)
 	if err != nil {
@@ -281,7 +281,7 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 func (o *operator) standProgressPod(ctx context.Context, catalog *NamespaceCatalog, index, copies int, now time.Time) (*Pod, error) {
 	desired := buildProgressPod(catalog, index, copies, o.scannerImage, o.corrosionImage,
 		o.busAddress, o.topicBase, o.mediaTopicBase)
-	applyGossip(catalog.Metadata.Namespace, &desired.Metadata, &desired.Spec, o.gossip)
+	applyGossip(catalog.Metadata.Namespace, &desired.Spec, o.gossip)
 	return o.standPod(ctx, desired, now)
 }
 
