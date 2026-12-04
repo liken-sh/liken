@@ -34,6 +34,15 @@ esac
 stamp=${date}T000000Z
 
 echo 'Acquire::https::CAInfo "/etc/ssl/certs/ca-certificates.crt";' >/etc/apt/apt.conf.d/99snapshot-ca
+
+# snapshot.ubuntu.com and snapshot.ppa.launchpadcontent.net answer some
+# requests with a 500, 502, or 503 when they are under load, and a
+# retry after a pause succeeds. Without retries, one such answer fails
+# the whole install. apt waits longer before each retry.
+cat >/etc/apt/apt.conf.d/80-snapshot <<EOF
+Acquire::Retries "5";
+Acquire::http::Timeout "60";
+EOF
 rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
 cat >/etc/apt/sources.list.d/snapshot.sources <<SOURCES
 Types: deb
