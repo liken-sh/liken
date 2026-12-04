@@ -237,3 +237,24 @@ func TestTheOperatorKeepsALabeledBundleWithAnotherName(t *testing.T) {
 		}
 	})
 }
+
+// The clients keep the last CA that the owner gave while the ConfigMap
+// is gone, so the Broker keeps its address and its bundle.
+func TestAPublishedBundleStaysWhenItsConfigMapIsDeleted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putCAConfigMap(newTestCA(t))
+		w.putBroker(tlsBroker("house"))
+		w.waitForIdle()
+		w.api.remove(configMapsStore, "media", "broker-ca")
+		w.waitForIdle()
+		house := w.broker(t, "media", "house")
+		if c := conditionOf(t, house, conditionTrustPublished); c.Status != conditions.True || house.Status.Address == "" {
+			t.Errorf("after the ConfigMap was deleted, %s is %s %s %q with the address %q, want True and the address",
+				conditionTrustPublished, c.Status, c.Reason, c.Message, house.Status.Address)
+		}
+		if _, found := externalBundle(t, w); !found {
+			t.Errorf("after the ConfigMap was deleted, the ClusterTrustBundle %s is gone, want it kept", houseBundleName)
+		}
+	})
+}

@@ -390,3 +390,21 @@ func TestABridgesLocalClientHasAnIdentifierThatNoOtherClientKnows(t *testing.T) 
 		}
 	})
 }
+
+// The operator makes a new local client identifier on each pass until
+// the watch delivers the Secret that it wrote. The connection name does
+// not depend on the identifier, so those passes do not rename the
+// bridge, and Mosquitto does not replace it.
+func TestABridgesConnectionNameDoesNotDependOnItsLocalClientIdentifier(t *testing.T) {
+	name := func(localID string) string {
+		t.Helper()
+		rendered, err := renderBridge(new(bridgeTo("house", "")), remoteEnd{address: "mqtt://broker.example"}, localID)
+		if err != nil {
+			t.Fatalf("renderBridge: %v", err)
+		}
+		return rendered.connection
+	}
+	if first, second := name("local.media.home-assistant.uid-medi.A"), name("local.media.home-assistant.uid-medi.B"); first != second {
+		t.Errorf("the connection is %s with one local identifier and %s with another, want one name", first, second)
+	}
+}

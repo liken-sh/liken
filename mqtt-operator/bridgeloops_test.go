@@ -78,6 +78,12 @@ func TestTheLaterOfTwoBridgesThatCopyTheSameTopicsBackIsRefused(t *testing.T) {
 		{"prefixes that map each topic back",
 			[]bridgeTopic{{Pattern: "now", Direction: directionOut, LocalPrefix: "weather/", RemotePrefix: "outside/"}},
 			[]bridgeTopic{{Pattern: "now", Direction: directionOut, LocalPrefix: "outside/", RemotePrefix: "weather/"}}, true},
+		{"a Both topic and an In topic",
+			[]bridgeTopic{{Pattern: "weather/#", Direction: directionBoth}},
+			[]bridgeTopic{{Pattern: "weather/#", Direction: directionIn}}, true},
+		{"a prefix that puts the copy where nothing copies it back",
+			[]bridgeTopic{{Pattern: "weather/#", Direction: directionOut}},
+			[]bridgeTopic{{Pattern: "weather/#", Direction: directionOut, RemotePrefix: "outside/"}}, false},
 		{"topics that copy one way each",
 			[]bridgeTopic{{Pattern: "weather/#", Direction: directionOut}},
 			[]bridgeTopic{{Pattern: "weather/#", Direction: directionIn}}, false},
@@ -92,17 +98,18 @@ func TestTheLaterOfTwoBridgesThatCopyTheSameTopicsBackIsRefused(t *testing.T) {
 				w.putBroker(managedBroker("bus"))
 				w.putBroker(*inNamespaceOf("home", managedBroker("bus")))
 				w.waitForIdle()
-				// The Bridge in home is older, so it is the one that stays.
-				w.putBridge(weatherBridge("media", "home", 30, c.media...))
-				w.putBridge(weatherBridge("home", "media", 10, c.home...))
+				// The Bridge in media is older, so it is the one that stays,
+				// though home/weather comes first by namespace and name.
+				w.putBridge(weatherBridge("media", "home", 10, c.media...))
+				w.putBridge(weatherBridge("home", "media", 30, c.home...))
 				w.waitForIdle()
 
-				if got := connectedOfBridge(t, w, "home"); got.Reason == reasonLoop {
-					t.Errorf("the older Bridge home/weather is %s %s %q, want it kept", got.Status, got.Reason, got.Message)
+				if got := connectedOfBridge(t, w, "media"); got.Reason == reasonLoop {
+					t.Errorf("the older Bridge media/weather is %s %s %q, want it kept", got.Status, got.Reason, got.Message)
 				}
-				got := connectedOfBridge(t, w, "media")
+				got := connectedOfBridge(t, w, "home")
 				var secret corev1.Secret
-				w.api.stored(t, secretsStore, "media", "bus-bridges", &secret)
+				w.api.stored(t, secretsStore, "home", "bus-bridges", &secret)
 				written := secret.Data["weather.conf"] != nil
 				var reasons []string
 				for _, event := range w.api.recorded.About(bridgeKind, "weather") {
@@ -110,12 +117,32 @@ func TestTheLaterOfTwoBridgesThatCopyTheSameTopicsBackIsRefused(t *testing.T) {
 				}
 				switch {
 				case c.wantLoop && (got.Status != conditions.False || got.Reason != reasonLoop || written || !slices.Contains(reasons, reasonLoop)):
-					t.Errorf("the newer Bridge media/weather is %s %s %q, with a file: %t, and Events %v, want False %s, no file, and an Event",
+					t.Errorf("the newer Bridge home/weather is %s %s %q, with a file: %t, and Events %v, want False %s, no file, and an Event",
 						got.Status, got.Reason, got.Message, written, reasons, reasonLoop)
 				case !c.wantLoop && (got.Reason == reasonLoop || !written):
-					t.Errorf("the Bridge media/weather is %s %s %q, with a file: %t, want it written", got.Status, got.Reason, got.Message, written)
+					t.Errorf("the Bridge home/weather is %s %s %q, with a file: %t, want it written", got.Status, got.Reason, got.Message, written)
 				}
 			})
 		})
 	}
+}
+
+// Two Bridges that copy a topic along a chain of three Brokers copy
+// each message once on each step, so neither one is refused.
+func TestBridgesAlongAChainOfBrokersDoNotLoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		for _, namespace := range []string{"media", "home", "garage"} {
+			w.putBroker(*inNamespaceOf(namespace, managedBroker("bus")))
+		}
+		w.waitForIdle()
+		w.putBridge(weatherBridge("media", "home", 10, bridgeTopic{Pattern: "weather/#", Direction: directionOut}))
+		w.putBridge(weatherBridge("home", "garage", 30, bridgeTopic{Pattern: "weather/#", Direction: directionOut}))
+		w.waitForIdle()
+		for _, namespace := range []string{"media", "home"} {
+			if got := connectedOfBridge(t, w, namespace); got.Reason == reasonLoop {
+				t.Errorf("the Bridge %s/weather is %s %s %q, want it written", namespace, got.Status, got.Reason, got.Message)
+			}
+		}
+	})
 }
