@@ -31,6 +31,16 @@ name on both screens.
   the timers, and `Bus`, which a client drains each time its loop
   wakes.
 - `wiring` reads the environment variables that `media-operator` sets.
+- `address` reads the broker address in `MEDIA_BUS_ADDRESS`, an
+  `mqtts://` or `mqtt://` URL. A value with no scheme, such as
+  `bus.liken-system.svc:1883`, connects in plaintext.
+- `tls` connects to an `mqtts://` broker with rustls on the `aws-lc-rs`
+  provider, which offers the hybrid key exchange X25519MLKEM768 first.
+  The client presents the pod's certificate from
+  `/var/run/mqtt/certificate/tls.crt` and `tls.key`, and checks the
+  broker against the CA in `/var/run/mqtt/trust/ca.crt`. It reads these
+  files again at each connection, because the kubelet renews the
+  certificate while the client runs.
 - `volume`, `panel`, and `status` define the payloads of the volume,
   panel, and status topics.
 - `metrics` reports the crate's gauges to the `metrics` recorder that

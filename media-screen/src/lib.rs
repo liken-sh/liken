@@ -16,12 +16,14 @@
 //! browser and the film's display both draw these names, so a track has the
 //! same name before a play and during it.
 
+pub mod address;
 pub mod language;
 pub mod metrics;
 pub mod panel;
 pub mod reader;
 pub mod screen;
 pub mod status;
+pub mod tls;
 pub mod tracks;
 pub mod volume;
 pub mod wiring;

@@ -501,31 +501,20 @@ fn hostname_does_not_fail_when_the_file_is_missing() {
 }
 
 #[test]
-fn an_address_with_no_port_uses_the_mqtt_default_port() {
-    assert_eq!(broker("broker"), Some(("broker".into(), 1883)));
-    assert_eq!(broker(" broker:1884 "), Some(("broker".into(), 1884)));
-}
+fn an_address_that_does_not_parse_opens_no_reader() {
+    let reader = Reader::open(
+        &Wiring {
+            bus_address: "ws://127.0.0.1:1".into(),
+            ..wiring()
+        },
+        "media-screen-test",
+        &[],
+    );
 
-#[test]
-fn an_unparseable_address_has_no_broker() {
-    assert_eq!(broker(""), None);
-    assert_eq!(broker("broker:soon"), None);
-    assert_eq!(broker("[::1"), None);
-    assert_eq!(broker("[::1]:soon"), None);
-    assert_eq!(broker("[::1]1883"), None);
-}
-
-#[test]
-fn an_ipv6_literal_in_brackets_has_its_port_after_the_bracket() {
-    assert_eq!(broker("[::1]:1884"), Some(("::1".into(), 1884)));
-    assert_eq!(broker(" [fd00::1]:1884 "), Some(("fd00::1".into(), 1884)));
-    assert_eq!(broker("[::1]"), Some(("::1".into(), 1883)));
-}
-
-#[test]
-fn an_ipv6_literal_with_no_brackets_uses_the_mqtt_default_port() {
-    assert_eq!(broker("::1"), Some(("::1".into(), 1883)));
-    assert_eq!(broker("fd00::1"), Some(("fd00::1".into(), 1883)));
+    assert!(
+        reader.is_none(),
+        "Reader::open returned a reader for ws://127.0.0.1:1, want None"
+    );
 }
 
 #[test]
@@ -666,4 +655,37 @@ fn a_clients_own_publish_goes_out_on_the_readers_connection() {
             .iter()
             .all(|moment| *moment == Moment::Connected)
     );
+}
+
+/// The client subscribes in plaintext to a broker named as `address`, with
+/// the fake broker's port after it.
+fn subscribes_in_plaintext(address: &str) {
+    let owned = "liken/library/screens/default/player-1/watching";
+    let (port, broker) = fake_broker(subscribe_filter(owned));
+
+    let reader = Reader::open(
+        &Wiring {
+            bus_address: format!("{address}:{port}"),
+            ..wiring()
+        },
+        "media-screen-test",
+        &[owned.into()],
+    )
+    .expect("Reader::open returned None for a wiring with a broker address");
+
+    assert!(
+        broker.join().expect("the fake broker thread panicked"),
+        "the plaintext broker at {address}:{port} did not receive a subscribe"
+    );
+    drop(reader);
+}
+
+#[test]
+fn an_mqtt_url_connects_in_plaintext() {
+    subscribes_in_plaintext("mqtt://127.0.0.1");
+}
+
+#[test]
+fn an_address_with_no_scheme_connects_in_plaintext() {
+    subscribes_in_plaintext("127.0.0.1");
 }

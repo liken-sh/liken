@@ -7,8 +7,10 @@
 
 use std::time::Duration;
 
-/// The broker's address, as `host` or `host:port`. The port defaults to
-/// 1883. An IPv6 address takes a port only in brackets, as in `[::1]:1883`.
+/// The broker's address, as an `mqtts://` or `mqtt://` URL, such as
+/// `mqtts://bus.liken-system.svc:8883`. A value with no scheme, such as
+/// `bus.liken-system.svc:1883`, is plaintext. [`crate::address`] has the
+/// rules and the default ports.
 pub const BUS_ADDRESS: &str = "MEDIA_BUS_ADDRESS";
 
 /// The `Player`'s `metadata.name`, which `media-operator` publishes on a

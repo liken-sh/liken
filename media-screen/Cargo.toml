@@ -21,6 +21,16 @@ path = "src/lib.rs"
 
 [dependencies]
 rumqttc = { workspace = true }
+# An `mqtts://` bus address connects through rumqttc's rustls transport,
+# with a `ClientConfig` that this crate builds on the `aws-lc-rs`
+# provider. `prefer-post-quantum` makes that provider offer the hybrid key
+# exchange X25519MLKEM768 first, so a broker that supports ML-KEM
+# negotiates it, and a broker without ML-KEM negotiates a classical group
+# from the same list.
+rustls = { workspace = true }
+# The Mozilla roots, for an `mqtts://` broker that has no CA file in the
+# trust volume. The screen images have no system store of CA certificates.
+webpki-roots = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The crate sets its gauges through this facade and installs no
@@ -31,6 +41,10 @@ metrics = { workspace = true }
 # with no mock.
 [dev-dependencies]
 metrics-util = { version = "=0.20.4", default-features = false, features = ["debugging"] }
+# The TLS tests make a CA, a broker certificate, and client certificates
+# in the test, so no key or certificate is in the repository and none
+# expires.
+rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 # The crate is its own workspace, so its tests and coverage gate run
 # here. The versions are exact, so a client that links the crate
@@ -39,7 +53,16 @@ metrics-util = { version = "=0.20.4", default-features = false, features = ["deb
 resolver = "3"
 
 [workspace.dependencies]
-rumqttc = { version = "=0.25.1", default-features = false }
+# `use-rustls-no-provider` builds the rustls transport without rustls's
+# `ring` provider. The crate gives it the `aws-lc-rs` provider below.
+rumqttc = { version = "=0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
+rustls = { version = "=0.23.48", default-features = false, features = [
+    "aws_lc_rs",
+    "prefer-post-quantum",
+    "std",
+    "tls12",
+] }
+webpki-roots = "=1.0.12"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 metrics = "=0.24.6"

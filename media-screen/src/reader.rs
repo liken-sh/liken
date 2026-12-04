@@ -17,16 +17,17 @@ use std::time::{Duration, Instant};
 // client program that uses this crate.
 use rumqttc::{
     Client as Broker, ConnectionError, Event, MqttOptions, Packet, QoS, SubscribeFilter,
+    TlsConfiguration, Transport,
 };
 
+use crate::address::{Address, Scheme};
 use crate::screen::{Effect, Moment, Publish, Screen};
-use crate::wiring::Wiring;
+use crate::tls::Files;
+use crate::wiring::{self, Wiring};
 
 mod alarm;
 
 use alarm::Alarm;
-
-const DEFAULT_PORT: u16 = 1883;
 
 /// The same keepalive as `busKeepalive` in `media-operator/bus.go`.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -107,9 +108,13 @@ impl std::fmt::Debug for Reader {
 
 impl Reader {
     /// Connects to the broker in `wiring` and subscribes. It returns `None`
-    /// when `wiring` has no broker address, when there is no topic to
-    /// subscribe to, or when a thread fails to start. A client with no
-    /// reader runs on a workstation with only its built-in content.
+    /// when `wiring` has no broker address, when the address is not one that
+    /// [`Address::parse`] reads, when there is no topic to subscribe to, or
+    /// when a thread fails to start. A client with no reader runs on a
+    /// workstation with only its built-in content.
+    ///
+    /// For an `mqtts://` address, the client presents the certificate and
+    /// checks the broker against the CA at the paths in [`crate::tls`].
     ///
     /// Build `client_id` with [`client_id`], because a broker closes the
     /// older connection when two connections use one identifier.
@@ -119,15 +124,42 @@ impl Reader {
     /// [`Moment::Message`]. A client that passes one of its own topics gets a
     /// reader even when `wiring` has no topics.
     pub fn open(wiring: &Wiring, client_id: &str, client_topics: &[String]) -> Option<Self> {
+        Self::connect(wiring, client_id, client_topics, &Files::mounted())
+    }
+
+    /// [`Reader::open`] with the TLS files at `files`, so a test can give
+    /// files of its own.
+    pub(crate) fn connect(
+        wiring: &Wiring,
+        client_id: &str,
+        client_topics: &[String],
+        files: &Files,
+    ) -> Option<Self> {
         let screen = Screen::new(wiring).reading(client_topics);
-        let (host, port) = broker(&wiring.bus_address)?;
+        if wiring.bus_address.trim().is_empty() {
+            return None;
+        }
+        let address = Address::parse(&wiring.bus_address)
+            .inspect_err(|error| {
+                eprintln!(
+                    "media-screen: the screen does not connect to the bus: reading {}: {error}",
+                    wiring::BUS_ADDRESS
+                )
+            })
+            .ok()?;
         if screen.filters().is_empty() {
             return None;
         }
 
-        let mut options = MqttOptions::new(client_id, host, port);
+        let mut options = MqttOptions::new(client_id, address.host, address.port);
         options.set_keep_alive(KEEPALIVE);
         options.set_max_packet_size(MAX_PACKET_SIZE, MAX_PACKET_SIZE);
+        if address.scheme == Scheme::Mqtts {
+            let config = crate::tls::client_config(files);
+            options.set_transport(Transport::tls_with_config(TlsConfiguration::Rustls(
+                Arc::new(config),
+            )));
+        }
         let (client, connection) = Broker::new(options, QUEUE_DEPTH);
         // `media_bus_connected` reads 0 until the first session connects. The
         // metric is absent when `open` returned `None` before this line:
@@ -416,34 +448,6 @@ pub fn client_id(prefix: &str, hostname: &str) -> String {
 /// the file is missing. In a pod it is the pod's name.
 pub fn hostname() -> String {
     std::fs::read_to_string("/etc/hostname").unwrap_or_default()
-}
-
-/// Splits a broker address into host and port. An address with no port gets
-/// `DEFAULT_PORT`. An empty address, or one with an unparseable port,
-/// returns `None`.
-///
-/// An IPv6 literal contains colons, so its port is read only after the
-/// closing bracket (`[::1]:1884`). A literal without brackets is taken as
-/// the whole host, with the default port.
-fn broker(address: &str) -> Option<(String, u16)> {
-    let address = address.trim();
-    if address.is_empty() {
-        return None;
-    }
-    if let Some(rest) = address.strip_prefix('[') {
-        let (host, after) = rest.split_once(']')?;
-        return match after {
-            "" => Some((host.to_string(), DEFAULT_PORT)),
-            after => Some((host.to_string(), after.strip_prefix(':')?.parse().ok()?)),
-        };
-    }
-    if address.matches(':').count() > 1 {
-        return Some((address.to_string(), DEFAULT_PORT));
-    }
-    match address.rsplit_once(':') {
-        Some((host, port)) => Some((host.to_string(), port.parse().ok()?)),
-        None => Some((address.to_string(), DEFAULT_PORT)),
-    }
 }
 
 #[cfg(test)]

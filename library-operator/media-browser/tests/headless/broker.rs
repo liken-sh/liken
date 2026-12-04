@@ -17,7 +17,8 @@ use std::time::Duration;
 // a run of them holds the row on screen for the whole run.
 const EVERY: Duration = Duration::from_millis(250);
 
-/// A broker on loopback, and the address the client connects to.
+/// A broker on loopback, and the address the client connects to, as the
+/// `mqtt://` URL of a plaintext broker.
 pub struct Broker {
     pub address: String,
     stopped: Arc<AtomicBool>,
@@ -33,10 +34,10 @@ impl Drop for Broker {
 /// the connection stands.
 pub fn publishing(topic: &str, payload: &str) -> Broker {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on loopback");
-    let address = listener
-        .local_addr()
-        .expect("the port the kernel gave")
-        .to_string();
+    let address = format!(
+        "mqtt://{}",
+        listener.local_addr().expect("the port the kernel gave")
+    );
     let stopped = Arc::new(AtomicBool::new(false));
 
     let (topic, payload) = (topic.to_string(), payload.to_string());
