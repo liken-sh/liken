@@ -14,12 +14,21 @@ package main
 // keeps its name and its connection through each reload, such as the
 // one after each renewal of the broker's certificate. Plan 02 records
 // the run of two brokers that showed this.
+//
+// The connection name is public. It is in the topic of the bridge's
+// state, which every client of the broker can read, and in the
+// message of the Bridge's Connected condition. A digest of a password
+// lets a person test guesses of the password offline, so the digest
+// covers the credentials Secret's UID and resourceVersion in place of
+// the password. A new password is a write of the Secret, so it still
+// gives the bridge a new name.
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -97,10 +106,15 @@ func renderBridge(b *bridge, remote remoteEnd) (bridgeFiles, error) {
 			"bridge_certfile "+certificateDir+"/"+certificateFile,
 			"bridge_keyfile "+certificateDir+"/"+keyFile)
 	}
+	// digested is the body with the password replaced by the version
+	// of its Secret.
+	digested := slices.Clone(body)
 	if remote.credentials.username != "" {
 		body = append(body, "remote_username "+remote.credentials.username)
+		digested = append(digested, "remote_username "+remote.credentials.username)
 		if remote.credentials.password != "" {
 			body = append(body, "remote_password "+remote.credentials.password)
+			digested = append(digested, "remote_password of the Secret "+remote.credentials.version)
 		}
 	}
 	for index, topic := range b.Spec.Topics {
@@ -109,15 +123,15 @@ func renderBridge(b *bridge, remote remoteEnd) (bridgeFiles, error) {
 			return bridgeFiles{}, fmt.Errorf("spec.topics[%d]: %w", index, err)
 		}
 		body = append(body, line)
+		digested = append(digested, line)
 	}
-	text := strings.Join(body, "\n") + "\n"
-	sum := sha256.Sum256([]byte(text))
+	sum := sha256.Sum256([]byte(strings.Join(digested, "\n")))
 	connection := b.Name + "-" + hex.EncodeToString(sum[:8])
-	files[b.Name+".conf"] = []byte(strings.Join([]string{
+	files[b.Name+".conf"] = []byte(strings.Join(append([]string{
 		fmt.Sprintf("# mqtt-operator writes this file for the Bridge %s/%s.", b.Namespace, b.Name),
 		"connection " + connection,
 		"notification_topic " + stateTopic(connection),
-	}, "\n") + "\n" + text)
+	}, body...), "\n") + "\n")
 	return bridgeFiles{connection: connection, files: files}, nil
 }
 

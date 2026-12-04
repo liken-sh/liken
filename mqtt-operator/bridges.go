@@ -189,7 +189,8 @@ func (o *operator) cachedCredentials(b *broker) (credentials, error) {
 		return credentials{}, fmt.Errorf("its label %s is %q, and the operator uses a Secret only when the label names the Broker, %s",
 			brokerLabel, secret.Labels[brokerLabel], b.Name)
 	}
-	out := credentials{username: string(secret.Data[usernameKey]), password: string(secret.Data[passwordKey])}
+	out := credentials{username: string(secret.Data[usernameKey]), password: string(secret.Data[passwordKey]),
+		version: string(secret.UID) + "/" + secret.ResourceVersion}
 	// Mosquitto reads each value to the end of its line and drops the
 	// spaces around it, so a line break would add a line of the
 	// owner's to the configuration.

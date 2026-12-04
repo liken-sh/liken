@@ -289,3 +289,52 @@ func TestTheBrokersPodMountsItsBridges(t *testing.T) {
 		}
 	})
 }
+
+// The connection name is public: it is in the topic of the bridge's
+// state and in the message of Connected. So its digest covers the
+// credentials Secret's UID and resourceVersion in place of the
+// password, and a person who reads the name cannot test a guess of the
+// password against it.
+func TestABridgesConnectionNameCoversTheCredentialsSecretAndNotThePassword(t *testing.T) {
+	name := func(password, version string) string {
+		t.Helper()
+		end := remoteEnd{address: "mqtts://broker.example:8883",
+			credentials: credentials{username: "liken", password: password, version: version}}
+		rendered, err := renderBridge(new(bridgeTo("house", "")), end)
+		if err != nil {
+			t.Fatalf("renderBridge: %v", err)
+		}
+		if !strings.Contains(string(rendered.files["home-assistant.conf"]), "\nremote_password "+password+"\n") {
+			t.Fatalf("home-assistant.conf is\n%s\nwant the line remote_password %s", rendered.files["home-assistant.conf"], password)
+		}
+		return rendered.connection
+	}
+	first := name("s3cret", "uid-login/41")
+	if got := name("hunter2", "uid-login/41"); got != first {
+		t.Errorf("with another password in the same version of the Secret, the connection is %s, want %s", got, first)
+	}
+	if got := name("s3cret", "uid-login/42"); got == first {
+		t.Errorf("after the Secret changed, the connection is still %s, want a new name", got)
+	}
+}
+
+func TestAChangedCredentialsSecretRenamesTheBridgesConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(secretsStore, houseCredentials("house", map[string][]byte{"username": []byte("liken"), "password": []byte("s3cret")}))
+		house := externalBrokerAt("house", "mqtt://broker.example")
+		house.Spec.External.CredentialsSecretName = "house-login"
+		w.putBroker(house)
+		w.putBroker(managedBroker("bus"))
+		w.putBridge(bridgeTo("house", ""))
+		w.waitForIdle()
+		first := connectionName(t, w)
+
+		w.api.put(secretsStore, houseCredentials("house", map[string][]byte{"username": []byte("liken"), "password": []byte("hunter2")}))
+		w.waitForIdle()
+		file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"])
+		if got := connectionName(t, w); got == first || !containsLine(file, "remote_password hunter2") {
+			t.Errorf("after the password changed, home-assistant.conf is\n%s\nwant remote_password hunter2 under a connection other than %s", file, first)
+		}
+	})
+}

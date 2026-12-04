@@ -351,8 +351,11 @@ func clientID(b *broker) string {
 
 // credentials are what the Secret of an external Broker gives.
 type credentials struct {
-	username    string
-	password    string
+	username string
+	password string
+	// version is the Secret's UID and resourceVersion. It changes with
+	// every write of the Secret, and it reveals nothing of the password.
+	version     string
 	certificate *tls.Certificate
 }
 

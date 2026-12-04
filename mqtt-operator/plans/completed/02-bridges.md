@@ -158,7 +158,8 @@ rename.
 Each `<bridge>.conf` contains:
 
 - `connection <bridge>-<digest>`, where the digest is a short hash of
-  the rest of the file. The reason is in "Reloads" below.
+  the rest of the file, with the password replaced by the UID and
+  `resourceVersion` of its `Secret`. The reason is in "Reloads" below.
 - `notification_topic $SYS/broker/connection/<connection name>/state`.
 - `address <host>:<port>` from the remote `Broker`'s `status.address`.
 - `remote_clientid <clientID>`, so the remote broker sees an
@@ -354,6 +355,18 @@ retained `1` from the last configuration would say that the new one is
 connected. The operator sets `notification_topic` to the topic of the
 connection name, which contains the digest. After a reload in the
 Docker run, the old topic showed `0` and the new topic showed `1`.
+
+### The digest covers no password
+
+The digest of the connection name first covered the whole file, with
+`remote_password`. The name is public: it is in the topic of the
+bridge's state, which each client of the local broker can read, and in
+the message of `Connected`. So a person who read it could test guesses
+of the password offline, one SHA-256 for each guess. The digest now
+covers the UID and `resourceVersion` of the credentials `Secret` in
+place of the password. A new password is a write of the `Secret`, so
+it still gives the bridge a new name, and Mosquitto applies it at the
+next reload.
 
 ### TLS to an external remote end with no CA
 
