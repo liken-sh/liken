@@ -7,7 +7,7 @@ evidence for it.
 
 [`00-design.md`](../00-design.md) is the design of the component. This plan
 builds the first version: the `Broker` kind, managed and external, and
-the certificates of its clients. [Plan 02](../02-bridges-and-liken-s-clients.md)
+the certificates of its clients. [Plan 02](../02-bridges.md)
 builds the `Bridge` kind and connects `liken`'s own clients to a
 `Broker`.
 

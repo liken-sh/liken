@@ -24,7 +24,7 @@ The operator depends on no other component, and on nothing that only
 `liken` provides. It needs Kubernetes 1.37 or newer, where pod
 certificates and `ClusterTrustBundle`s are generally available.
 Bridges between brokers are planned in
-[`plans/02-bridges-and-liken-s-clients.md`](plans/02-bridges-and-liken-s-clients.md),
+[`plans/02-bridges.md`](plans/02-bridges.md),
 and are not built.
 
 ## The kind

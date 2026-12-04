@@ -1,0 +1,312 @@
+# 02, Bridges
+
+Proposed on 2026-12-04. Nothing is built.
+
+[Plan 01](completed/01-brokers-and-client-certificates.md) builds the
+`Broker` kind and its client certificates. This plan builds the
+`Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects
+`liken`'s own clients to a `Broker`, and it needs this plan first,
+because a cluster that moves media onto a managed `Broker` keeps its
+outside consumers, such as Home Assistant, through a `Bridge`.
+
+## The problem
+
+Each domain has its own `Broker`, so the messages of one domain do not
+reach a client of another broker. Home Assistant accepts one MQTT
+integration, so it reads one broker, and that broker is usually one
+that the cluster's owner already runs for Home Assistant and
+Zigbee2MQTT. Today a cluster that wants Home Assistant to see its
+Players points `media-operator` at that broker, and every media client
+then connects in plaintext with no name.
+
+Mosquitto has a bridge of its own: a broker opens a client connection
+to a second broker and copies the topics that its configuration
+names, in each direction. `liken` uses it, and does not write a bridge
+of its own.
+
+## The `Bridge` kind
+
+A `Bridge` in `mqtt.liken.sh/v1alpha1` is namespaced. It connects a
+managed `Broker`, the local end, to a second `Broker`, the remote end,
+which can be managed or external. Mosquitto runs the bridge inside the
+local end's pod, so the local end is always a managed `Broker`, and
+the `Bridge` is in the local end's namespace. The words "local" and
+"remote" are Mosquitto's, and they match the prefixes of its `topic`
+line.
+
+```yaml
+apiVersion: mqtt.liken.sh/v1alpha1
+kind: Bridge
+metadata:
+  name: home-assistant
+  namespace: liken-system
+spec:
+  local:
+    brokerName: bus
+  remote:
+    brokerName: home-assistant
+  topics:
+    - pattern: players/+/+/status
+      direction: Out
+      localPrefix: liken/media/
+      remotePrefix: liken/media/
+    - pattern: plays/+/+/commands
+      direction: In
+      localPrefix: liken/media/
+      remotePrefix: liken/media/
+```
+
+- **`spec.local.brokerName`**: a managed `Broker` in the `Bridge`'s
+  namespace.
+- **`spec.remote.brokerName`** and **`spec.remote.namespace`**: the
+  other `Broker`. The namespace is the `Bridge`'s namespace by
+  default. A managed remote end can be in another namespace, because
+  any pod with a client certificate can already connect to a managed
+  broker, and a bridge gets no access that a client does not have. An
+  external remote end must be in the `Bridge`'s namespace, because the
+  bridge sends the external `Broker`'s credentials to its address, and
+  a person who can create a `Bridge` in one namespace must not be able
+  to use the credentials of another namespace.
+- **`spec.topics`**: at least one entry. Each entry becomes one
+  Mosquitto `topic` line, `topic <pattern> <direction> <qos>
+  <localPrefix> <remotePrefix>`.
+  - **`pattern`**: an MQTT topic filter, required. Mosquitto adds each
+    prefix to the pattern, so the local topic is `localPrefix` +
+    `pattern` and the remote topic is `remotePrefix` + `pattern`.
+  - **`direction`**: `Out` copies from the local end to the remote
+    end, `In` copies from the remote end to the local end, and `Both`
+    copies each way. `Out` is the default.
+  - **`qos`**: 0, 1, or 2, and 0 by default. It is the highest QoS
+    that the bridge uses for the topic.
+  - **`localPrefix`** and **`remotePrefix`**: empty by default.
+  - CEL rules refuse a space, a `"`, or a `#` that is not the last
+    level in a pattern, and a `+` or `#` in a prefix, because each
+    value is written into a configuration file.
+
+The status has `observedGeneration`, `clientID`, and the condition
+`Connected`. `clientID` is the client identifier that the bridge sends
+to the remote end, `<namespace>.<name>.<first 8 characters of the
+Bridge's UID>`. The identifier is stable for the life of the `Bridge`,
+so an external broker's access rules can name it, and the UID keeps
+two clusters with the same namespace and name from taking each other's
+session on one broker. Printer columns show the local end, the remote
+end, and `Connected`.
+
+### The `Connected` condition
+
+| Status | Reason | When |
+|---|---|---|
+| `True` | `Connected` | Mosquitto reports the bridge's connection open. |
+| `False` | `Disconnected` | Mosquitto reports the connection closed. |
+| `Unknown` | `Connecting` | Mosquitto has reported nothing yet for this configuration. |
+| `Unknown` | `StateUnavailable` | The operator's connection to the local end is closed. |
+| `False` | `LocalNotManaged` | The local `Broker` is external or does not exist. |
+| `False` | `RemoteUnavailable` | The remote `Broker` does not exist, or its status has no address. |
+| `False` | `RemoteNotAllowed` | The remote `Broker` is external and in another namespace. |
+| `False` | `CredentialsUnavailable` | The external remote's credentials `Secret` is missing, or its label `mqtt.liken.sh/broker` does not name the remote `Broker`. |
+| `False` | `CertificateAuthorityUnavailable` | The external remote's CA `ConfigMap` or key is missing. |
+
+Each transition posts one `Event` through `kubernetes/events`.
+Mosquitto does not publish the reason that a connection attempt
+failed, so the message of `Connecting` and `Disconnected` tells the
+reader to read the log of the local end's `mosquitto` container.
+
+Mosquitto publishes the state of each bridge as a retained message on
+`$SYS/broker/connection/<clientID>/state`: `1` when the connection
+opens and `0` when it closes. The operator keeps one MQTT connection
+to each managed `Broker` that has at least one `Bridge`, and
+subscribes to `$SYS/broker/connection/+/state`. The message is
+retained, so the subscription delivers the current state first, and
+then each change. The operator does not read the state on a timer.
+The connection uses the keep alive and the reconnection backoff of
+the connection to an external `Broker` in plan 01.
+
+The operator presents a client certificate on that connection. It
+signs the certificate for itself in memory from the CA, for its own
+identity `system:serviceaccount:liken-system:mqtt-operator`, because
+a `podCertificate` volume in the operator's own pod would wait for a
+signature that only the running operator can make.
+
+## How the operator configures a bridge
+
+The operator writes every `Bridge` of a local `Broker` into one
+`Secret`, `<broker>-bridges`, in the `Broker`'s namespace, owned by
+the `Broker`. It contains one file `<bridge>.conf` for each `Bridge`,
+and one file `<bridge>-ca.crt` for each external remote end that
+names a CA. It is a `Secret` and not a `ConfigMap`, because Mosquitto
+reads the remote end's password from the bridge's configuration file.
+
+The broker's pod mounts the `Secret` as a directory at
+`/mosquitto/bridges`, and `mosquitto.conf` has the line `include_dir
+/mosquitto/bridges`. The digest of the `Secret` is not in the
+annotation `mqtt.liken.sh/configuration` of the pod template, so a
+change to a `Bridge` does not replace the broker's pod. The kubelet
+writes a changed `Secret` into the volume by renaming the volume's
+`..data` link. The reloader watches this directory as well as the
+certificate's directory, and sends Mosquitto a SIGHUP after each
+rename.
+
+Each `<bridge>.conf` contains:
+
+- `connection <bridge>-<digest>`, where the digest is a short hash of
+  the rest of the file. The reason is in "Reloads" below.
+- `address <host>:<port>` from the remote `Broker`'s `status.address`.
+- `remote_clientid <clientID>`, so the topic of the state message does
+  not depend on the pod's name.
+- `bridge_protocol_version mqttv50`. In MQTT 5 the bridge subscribes
+  with "no local" and "retain as published", so a message does not
+  come back on a `Both` topic, and a retained message stays retained
+  on the other end.
+- `notifications_local_only true`, so the bridge does not publish its
+  state message on the remote end.
+- For an `mqtts://` remote end: `bridge_certfile` and `bridge_keyfile`,
+  the broker pod's own certificate and key, and `bridge_cafile`. The
+  certificate from plan 01 has the client usage, so the bridge's
+  identity is the local `Broker`'s `ServiceAccount`. For a managed
+  remote end, the CA file is the signer's bundle that the pod already
+  mounts. For an external remote end, it is `<bridge>-ca.crt`, copied
+  from the external `Broker`'s `certificateAuthority`.
+- For an external remote end with `credentialsSecretName`:
+  `remote_username` and `remote_password` from that `Secret`, under the
+  label rule of plan 01.
+- One `topic` line for each entry of `spec.topics`.
+
+The operator watches each `Bridge`, the `Broker`s at both ends, and the
+`Secret`s and `ConfigMap`s that an external remote end names, so a
+change to any of them writes the `Secret` again.
+
+### Reloads
+
+Mosquitto 2.1.4 applies bridges on SIGHUP. The "Configuring Bridges"
+section of `mosquitto.conf(5)` says "Reloaded on reload signal", and
+`bridge__reload()` in `src/bridge.c` runs from the reload handler in
+`src/signals.c`. On each reload, Mosquitto:
+
+- stops each bridge whose `connection` name is no longer in the
+  configuration,
+- starts each bridge whose name is new,
+- leaves each bridge whose name it already runs connected. With the
+  default `bridge_reload_type lazy`, Mosquitto applies the new
+  settings of that bridge only when its connection closes and opens
+  again (`reload_if_needed()` in `src/bridge.c`). With `immediate`, it
+  closes and opens the connection on every reload, also when nothing
+  changed.
+
+The listeners and their clients stay connected through a reload. A
+run of two `eclipse-mosquitto:2.1.4-alpine` brokers on 2026-12-04
+showed each behavior: a changed `topic` line under the same name was
+not applied while the bridge stayed connected; a new name stopped the
+old bridge and started the new one; `immediate` reconnected the bridge
+on a SIGHUP with no change; and adding a second bridge did not
+disconnect the first.
+
+The reloader sends a SIGHUP after each renewal of the broker's
+certificate, so `immediate` would reconnect every bridge at each
+renewal. So the operator keeps the default `lazy`, and puts the digest
+of the bridge's settings in its `connection` name. A changed `Bridge`
+gets a new name, and Mosquitto replaces only that bridge. An unchanged
+bridge stays connected, and its next reconnection reads the renewed
+certificate, because Mosquitto creates the bridge's TLS context again
+when it reconnects after a reload. A TLS connection that is open does
+not check the certificate again, so a bridge that stays connected
+past the expiry of its certificate keeps working.
+
+A new bridge waits for Mosquitto's reconnection backoff before it
+connects. In the run above, the wait was 5 to 8 seconds, so a changed
+`Bridge` copies no message for that time.
+
+### TLS to an external remote end
+
+Mosquitto's OpenSSL reads the `openssl.cnf` of plan 01 for every TLS
+connection in the process, the bridge's too. So a bridge to an
+`mqtts://` broker uses the local `Broker`'s `spec.tls.keyExchangeGroups`
+and `spec.tls.minimumVersion`. A remote broker whose OpenSSL has no
+ML-KEM refuses the handshake, until the owner adds a classical group
+to the local `Broker`, which also lets the local listener accept that
+group. The troubleshooting guide says so.
+
+## Moving media off a shared broker
+
+A cluster can point media at a broker that it runs for Home
+Assistant. In plan 03 that broker is an external `Broker`, and the
+media clients connect to it in plaintext. The owner moves media onto
+the managed `Broker` `bus` that `media-operator`'s base declares, and
+keeps Home Assistant's view with a `Bridge`:
+
+1. Declare the shared broker as an external `Broker` in the namespace
+   of `bus`, with a credentials `Secret` if it requires a password.
+2. Declare a `Bridge` with `local.brokerName: bus` and
+   `remote.brokerName` naming that `Broker`, with the topics that the
+   outside consumers read and send.
+3. Set `media-operator` and `library-operator` to the `Broker` `bus`,
+   as plan 03 describes. Their clients move to the managed broker, and
+   the bridge copies the named topics.
+
+The topics that the manuals document for an outside program are:
+
+| Direction | Topic, under `liken/media/` | Reference |
+|---|---|---|
+| `Out` | `players/+/+/status` | `media-operator` `players.md` |
+| `Out` | `players/+/+/volume` | `media-operator` `players.md` |
+| `Out` | `plays/+/+/status` | `media-operator` `plays.md` |
+| `Out` | `plays/+/+/availability` | `media-operator` `plays.md` |
+| `Out` | `remotes/+/+/availability` | `media-operator` `remotes.md` |
+| `In` | `plays/+/+/commands` | `media-operator` `plays.md` |
+| `In` | `players/+/+/commands` | `media-operator` `players.md` |
+| `In` | `players/+/+/volume/commands` | `media-operator` `players.md` |
+| `In` | `players/+/+/play`, under `liken/library/` | `library-operator` `bus.md` |
+
+The other topics in the reference pages of the bus, such as a
+`Remote`'s keys and a panel request, are between `liken`'s own pods,
+and an outside program has no reason to read them. A `Bridge` that
+names only the topics above keeps them on the managed broker.
+
+## Decisions
+
+- **Home Assistant discovery is not in this plan.** Home Assistant's
+  MQTT discovery has no `media_player` platform. The MQTT integration's
+  page lists the platforms that discovery supports, such as `sensor`,
+  `switch`, `select`, and `button`, and `media_player` is not one of
+  them. A Player can appear in Home Assistant as a set of those
+  entities, or through a custom integration. Each is a design for
+  `media-operator`, and the `Bridge` carries the topics of either.
+- **There is no adoption of a running Mosquitto.** A client names a
+  `Broker`, so the owner moves clients to a new managed `Broker` by a
+  change of that name, as the steps above show. A broker that Home
+  Assistant and Zigbee2MQTT use has password files and plaintext
+  devices that a managed `Broker` does not configure, so it stays an
+  external `Broker`, and a `Bridge` connects it.
+- **A `Bridge` is a kind, not a field of a `Broker`.** It is a relation
+  between two brokers, and a list of `Bridge`s shows which domains
+  exchange messages.
+- **The protocol version is not a field.** MQTT 5 gives "no local" and
+  "retain as published". Mosquitto 2.0 and newer support MQTT 5, and a
+  field can be added when a broker needs 3.1.1.
+- **The bridge's identity is the local broker's `ServiceAccount`.** A
+  second `podCertificate` volume in the same pod gets the same
+  identity, because the signer takes the identity from the pod.
+
+## How the work will be proved
+
+The tests run in synctest bubbles against `kubernetes/apiservertest`,
+with fake brokers on `net.Pipe`, as in plan 01. They cover the
+rendered `<bridge>.conf` for a managed and an external remote end, a
+new digest when a topic changes and the same digest when nothing
+changes, each reason of `Connected`, a state message on a fake broker
+that moves the condition, the refusal of an external remote end in
+another namespace, a credentials `Secret` without the label, and a
+pod template whose annotation does not change when a `Bridge` changes.
+The reloader's test adds a second watched directory. A test fails
+when the namespace check of an external remote end is removed.
+
+On the `lab` fleet, a drill declares two managed `Broker`s and a
+`Bridge`, publishes on each side with `mosquitto_pub`, edits the
+`Bridge`, and watches `Connected` and the copied messages.
+
+## The manual
+
+- Bridge two brokers, in the cluster or outside it, with the topic
+  table of "Moving media off a shared broker".
+- Troubleshoot a bridge: `Connected`, the `mosquitto` container's log,
+  and the key exchange groups of an external remote end.
+- The reference page of `Bridge`, from the CRD's descriptions.
