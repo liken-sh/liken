@@ -177,6 +177,11 @@ This part comes first, for the reason in "The problem".
   the provider is upstream's choice, and gossip names its groups in
   place of `prefer-post-quantum`, as `library-operator` plan 104
   designs.
+
+  Status on 2026-12-04: this item is built. `corrosion` moved with
+  `library-operator` plan 104, and `transect` and the media display
+  moved in 3d46519b9 and b64abdd9c. No other workspace in the
+  repository builds rustls with TLS.
 - The capture servers of `display-operator`, `audio-operator`, and
   `media-operator` accept TLS 1.3 and the hybrid groups only, by
   default, and report the negotiated group in a metric. An owner whose
