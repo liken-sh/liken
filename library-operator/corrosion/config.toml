@@ -1,6 +1,6 @@
 # The Corrosion agent's configuration, in the image at
 # `/etc/corrosion/config.toml`. The agent runs as a sidecar in a
-# distroless container with no shell, so nothing in the pod can render
+# container built from scratch, with no shell, so nothing in the pod can render
 # a file before the agent starts, and a `ConfigMap` for it would be one
 # more object to keep in step with the image. Corrosion reads an
 # environment variable over any setting here, with `__` between the
@@ -10,8 +10,9 @@
 # The pod mounts the durable catalog claim on this directory, so a pod
 # that restarts keeps the catalog it holds. The agent writes the
 # database, its write-ahead log, its subscription files, and its admin
-# socket under this one directory, so the container needs no other
-# writable path.
+# socket under this one directory. The only other path it writes is a
+# new directory under `/tmp`, where it extracts the cr-sqlite extension
+# on each start.
 path = "/var/lib/corrosion/state.db"
 
 # Every agent in the cluster loads the same schema. Corrosion reads
