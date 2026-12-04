@@ -2,10 +2,12 @@
 //! fetches the URL, decodes it, and scales it to the box of the layout.
 
 use std::io::{Cursor, Read};
+use std::sync::Arc;
 use std::time::Duration;
 
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageReader, RgbaImage};
+use ureq::tls::TlsConfig;
 
 use super::bitmap::Bitmap;
 
@@ -29,6 +31,7 @@ pub fn open(reference: &str) -> Option<Vec<u8>> {
 /// give `None`.
 fn fetch(url: &str) -> Option<Vec<u8>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(tls_config())
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_per_read(Some(READ_TIMEOUT))
         .build()
@@ -43,6 +46,17 @@ fn fetch(url: &str) -> Option<Vec<u8>> {
         .read_to_end(&mut bytes)
         .ok()?;
     Some(bytes)
+}
+
+/// The TLS settings of each fetch, with rustls's `aws-lc-rs` provider.
+/// The provider's `prefer-post-quantum` feature puts the hybrid key
+/// exchange X25519MLKEM768 first in the client's list, so a server that
+/// supports ML-KEM negotiates it. The display builds no other provider,
+/// and without this one ureq has none to use.
+fn tls_config() -> TlsConfig {
+    TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
 }
 
 /// Decode one picture. The format comes from the bytes, not from the
@@ -263,6 +277,25 @@ pub(super) mod tests {
         std::fs::write(&path, &bytes).expect("writing the test file");
         assert_eq!(open(&path.to_string_lossy()), Some(bytes));
         assert_eq!(open("/art/nothing.png"), None);
+    }
+
+    #[test]
+    fn a_fetch_offers_the_post_quantum_hybrid_first() {
+        let config = tls_config();
+        let provider = config
+            .unversioned_rustls_crypto_provider()
+            .as_ref()
+            .expect("the TLS configuration names no crypto provider");
+        let groups: Vec<_> = provider
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .collect();
+        assert_eq!(
+            groups.first(),
+            Some(&rustls::NamedGroup::X25519MLKEM768),
+            "the key exchange groups are {groups:?}"
+        );
     }
 
     #[test]
