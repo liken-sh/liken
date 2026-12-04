@@ -40,9 +40,15 @@ hybrid stays secure while either half holds. A hash-based signature
 
 A survey of the repository on 2026-12-03 found where `liken` uses
 cryptography and how. The largest exposure is traffic on the pod
-network with no encryption, and private keys on disk with no
-encryption. Those come first, because a recording of a plaintext link
-needs no cryptanalysis.
+network with no encryption. That comes first, because a recording of a
+plaintext link needs no cryptanalysis. The survey also found problems
+with no cryptographic algorithm in them, and each is an open problem in
+the component that owns it:
+
+- [A `Secret` is stored unencrypted in the datastore](../liken/plans/open-problems/a-secret-is-stored-unencrypted-in-the-datastore.md).
+- [Every machine carries the keys of the whole cluster identity](../liken/plans/open-problems/every-machine-carries-the-keys-of-the-whole-cluster-identity.md).
+- [The images a manifest runs are pinned by tag only](../ci/plans/open-problems/the-images-a-manifest-runs-are-pinned-by-tag-only.md).
+- [Any pod can start a scan through the inbound webhook](../library-operator/plans/open-problems/any-pod-can-start-a-scan-through-the-inbound-webhook.md).
 
 ## Policy
 
@@ -105,7 +111,7 @@ none of them needs a change.
 | Release signatures | `liken/releases/sign.sh`, `ci/sign.go`, `liken/verify/` | cosign keyless: P-256 leaf, P-384 Fulcio, P-256 and Ed25519 logs. Machines check only the catalog's SHA-256 | Forgery of a release that people verify |
 | Boot chain | `liken/init/bootentries.go`, `liken/kernel/` | No Secure Boot, no verity, no TPM. Module signatures are RSA and not enforced | Anyone who can write a disk replaces the kernel |
 | Upstream signatures at bump time | `trust/keys/`, each `latest.sh` | OpenPGP, mostly RSA-4096. The kernel PPA key is RSA-2048 | Forged input at the next bump |
-| Release channel certificate | `.github/workflows/releases-cert.yaml` | lego, default key type, downloaded with no digest | The job holds the storage token and the TLS key |
+| Release channel certificate | `.github/workflows/releases-cert.yaml` | lego, default key type | The job holds the storage token and the TLS key |
 
 The Go clients already offer a hybrid by default. Every Go module
 pins `go 1.27.4`, whose `crypto/tls` offers X25519MLKEM768,
@@ -143,10 +149,6 @@ This part comes first, for the reason in "The problem".
   or turn the field off. Turning it on in a running cluster interrupts
   the pod network on each node, so the plan needs a drill on the `lab`
   fleet.
-- `liken`: a `Cluster` field for k3s's `secrets-encryption`, on by
-  default, so a `Secret` is encrypted in the datastore. Its key is on
-  the same disk, so this protects a copy of the datastore, and disk
-  encryption (part 4) protects a stolen disk.
 - `media-operator` and `media-screen`: the bus listens with TLS and
   requires a client certificate for each client, by default. The Go
   clients and `rumqttc` gain TLS on the rustls provider of part 2, so
@@ -201,12 +203,6 @@ This part comes first, for the reason in "The problem".
   another algorithm. Today `Mint` never replaces a key, and the roots
   last ten years. The procedure also covers an adopted cluster, whose
   CAs k3s made.
-- The CA private keys move off the agents. Today every machine and
-  the install stick boot one deployment layer with the whole identity,
-  and the join token is a server token, so any machine can join as a
-  server and read the keys from the datastore. `liken mint` makes a
-  separate agent token, only leaders receive the server token and the
-  CA keys, and the stick's layer is split by role.
 - The capture CA of each operator signs with ML-DSA-87 by default,
   because Go 1.27's `crypto/x509` verifies it and the operator and its
   CLI are both `liken`'s. A Prometheus or a browser that cannot verify
@@ -240,18 +236,13 @@ This part comes first, for the reason in "The problem".
   that must work on every board is RSA-2048. The UEFI Forum has
   proposed ML-DSA for the key databases, so the default moves when
   boards support it.
-- This plan asks the Secure Boot milestone to include disk encryption
-  for the deployment layer, sealed with the TPM, because a stolen disk
-  or install stick gives the whole cluster identity today.
 
 ### 5. The build and the release channel
 
-- The lego download in `releases-cert.yaml` gets a SHA-256 pin, and
-  the channel's certificate a P-384 key.
-- `trust/keys/README.md` records each key's algorithm and size, and
-  the expired key in `weston/signing-keys.asc` is removed.
-- The `[run]` images in `toolchains/images.toml` are pinned by
-  digest.
+- The channel's certificate gets a P-384 key. The lego download that
+  makes it is pinned by SHA-256 since c8180f0e4.
+- `trust/keys/README.md` records each key's algorithm and size. The
+  expired key in `weston/signing-keys.asc` was removed in 779e5aa24.
 - `ci` gains a check that fails when `liken`'s code generates a
   P-256, Ed25519, or RSA key, or turns off a hybrid group, as a
   default. A setting that an owner chooses is not flagged. The check
