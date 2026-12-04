@@ -34,6 +34,14 @@ a pod whose `ServiceAccount` is allowed to use the signer. The identity
 in a certificate comes from the pod's namespace and `ServiceAccount`,
 so a broker's access rules can name a client.
 
+## An outside broker is a `Broker` too
+
+A broker that the operator does not run, such as one that a person
+already has for Home Assistant, is a `Broker` that names the outside
+address. Bridges and clients name every broker the same way, so a
+broker that moves under the operator later changes nothing that names
+it.
+
 ## Bridges
 
 A `Bridge` connects two brokers and names each topic that crosses, in

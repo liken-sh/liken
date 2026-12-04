@@ -46,6 +46,20 @@ device that cannot present a certificate. Mosquitto's OpenSSL must be
 3.5 or newer to offer the hybrid key exchange that root plan 96 asks
 for.
 
+### An outside broker is a `Broker` too
+
+A `Broker` with `spec.external` describes a broker that the operator
+does not run: its address, a `Secret` with the credentials to connect,
+and the CA that the broker presents. A CEL rule in the CRD makes
+`spec.external` and the fields of a managed broker exclusive. The
+operator connects to an external `Broker` and reports a `Reachable`
+condition, with the TLS version and key exchange it negotiated.
+
+A cluster's own broker, such as the one Home Assistant reads, starts
+as an external `Broker`. When the owner moves it under the operator,
+they edit the same `Broker` to be managed, and each `Bridge` and
+client that names it stays the same.
+
 ### Certificates
 
 The operator is a signer for `PodCertificateRequest`s, as
@@ -70,8 +84,9 @@ name a client later.
 ### `Bridge`
 
 A `Bridge` connects two brokers with Mosquitto's own bridge. Each end
-is a `Broker` in the cluster or the address of a broker outside the
-operator's control, with a `Secret` for its credentials. The bridge
+names a `Broker`, managed or external, so every `Bridge` has the same
+shape. At least one end is managed, because Mosquitto runs the bridge
+inside a broker that the operator configures. The bridge
 lists each topic pattern, its direction, and the prefix that each side
 sees, so only the named topics cross. A `Bridge` is its own kind and
 not a field of one `Broker`, because it is a relation between two
@@ -84,7 +99,10 @@ Player's commands back in.
 
 ### Clients
 
-Each client of a bus reads its address as a URL. `mqtts://` makes it
+A component that the operator's clients belong to, such as
+`media-operator`, names its bus as a `Broker`, and the operator's
+status of that `Broker` gives the address and whether it uses TLS. A
+client outside liken reads its address as a URL. `mqtts://` makes it
 connect with TLS and present its pod's certificate, and `mqtt://`
 makes it connect in plaintext to a broker that the person runs. The
 Go clients and `rumqttc` gain TLS on rustls with the `aws-lc-rs`
@@ -102,8 +120,9 @@ provider, which root plan 96 part 2 moved every Rust client to.
 3. The next release removes the plaintext listener from the media
    `Broker`.
 
-A cluster that runs its own broker can move it under a `Broker` later,
-and bridge the media `Broker` to it.
+A cluster that runs its own broker declares it as an external
+`Broker`, bridges the media `Broker` to it, and can move it under the
+operator later by editing that `Broker`.
 
 ## Open questions
 
