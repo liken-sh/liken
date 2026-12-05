@@ -30,7 +30,7 @@ func brokerObjectNamed(name string, spec map[string]any) map[string]any {
 func nameRefusals(objects brokerObjects) []string {
 	refusals := validation.IsDNS1123Label(objects.service.Name)
 	metas := []metav1.ObjectMeta{objects.serviceAccount.ObjectMeta, objects.roleBinding.ObjectMeta, objects.configMap.ObjectMeta,
-		objects.service.ObjectMeta, objects.bridges.ObjectMeta, objects.deployment.ObjectMeta, objects.deployment.Spec.Template.ObjectMeta}
+		objects.service.ObjectMeta, objects.bridges.ObjectMeta, objects.statefulSet.ObjectMeta, objects.statefulSet.Spec.Template.ObjectMeta}
 	for _, meta := range metas {
 		if meta.Name != "" {
 			refusals = append(refusals, validation.IsDNS1123Subdomain(meta.Name)...)

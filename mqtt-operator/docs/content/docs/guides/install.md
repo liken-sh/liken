@@ -29,7 +29,7 @@ holds the `Lease` named `mqtt-operator` acts, so a rollout does not
 start two copies that act at the same time. To see which pod leads,
 run `kubectl -n liken-system get lease mqtt-operator`.
 
-The operator runs a Mosquitto `Deployment` for each managed `Broker`,
+The operator runs a Mosquitto `StatefulSet` for each managed `Broker`,
 in the `Broker`'s namespace. Each broker's pod also runs a second
 container, `reloader`, from the same Mosquitto image. It tells
 Mosquitto to read its certificate and its bridges again when they
@@ -170,11 +170,13 @@ choice.
 RBAC cannot select objects by label, so the operator's rules on the
 objects of a managed broker cover every object of each kind in the
 cluster. The operator can patch and delete each `ServiceAccount`,
-`ConfigMap`, `Service`, `Secret`, `Deployment`, `RoleBinding`, and
-`ClusterTrustBundle`. It changes and deletes only the objects that a
-`Broker` owns, the bundles of its own signer, and the bundles with the
-label `app.kubernetes.io/managed-by=mqtt-operator` that publish the CA
-of an external `Broker`.
+`ConfigMap`, `Service`, `Secret`, `StatefulSet`, `RoleBinding`, and
+`ClusterTrustBundle`, and it can delete each `Deployment`, because an
+earlier release ran each broker as a `Deployment`. It changes and
+deletes only the objects that a `Broker` owns, the bundles of its own
+signer, and the bundles with the label
+`app.kubernetes.io/managed-by=mqtt-operator` that publish the CA of an
+external `Broker`.
 
 ## Run a development build
 
@@ -224,6 +226,14 @@ the Mosquitto image in `MOSQUITTO_IMAGE`, Mosquitto's configuration,
 or the reloader's script. A change of `MOSQUITTO_IMAGE` does not
 replace the pod of a `Broker` that sets `spec.image`.
 
+An earlier release ran each managed broker as a `Deployment`. The
+first release that runs it as a `StatefulSet` deletes the
+`Deployment`, waits until its pod has stopped, and then creates the
+`StatefulSet`, so two brokers never run at once. Each broker is down
+from the stop of its old pod until its new pod is ready, once, and its
+`Available` condition has the reason `PreviousPodStopping` while the
+old pod stops.
+
 ## Remove the operator
 
 Delete each `Bridge` and each `Broker` first. Kubernetes then deletes
@@ -233,6 +243,10 @@ reference to its `Broker`. The operator deletes the
 
     kubectl delete bridges --all --all-namespaces
     kubectl delete brokers --all --all-namespaces
+
+The claim `data-<broker>-0` of each `Broker` that had `spec.storage`
+stays, with the broker's retained messages. Delete it when you no
+longer need them.
 
 Then delete the manifests:
 

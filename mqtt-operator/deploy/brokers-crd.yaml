@@ -1,5 +1,5 @@
 # A Broker is one MQTT broker. mqtt-operator runs a managed Broker as a
-# Mosquitto Deployment in the Broker's namespace, with a mutual TLS
+# Mosquitto StatefulSet in the Broker's namespace, with a mutual TLS
 # listener. An external Broker is a broker that mqtt-operator does not
 # run: the operator connects to it and reports whether it is reachable.
 # Clients read the address of either kind from status.address.
@@ -92,11 +92,12 @@ spec:
                 - rule: >-
                     !has(self.external) || (!has(self.port) &&
                     !has(self.plaintextPort) && !has(self.tls) &&
-                    !has(self.resources) && !has(self.image))
+                    !has(self.resources) && !has(self.image) &&
+                    !has(self.storage))
                   message: >-
                     spec.external describes a broker that mqtt-operator
                     does not run, so it cannot have port, plaintextPort,
-                    tls, resources, or image
+                    tls, resources, image, or storage
                 - rule: >-
                     !has(self.plaintextPort) || self.plaintextPort !=
                     (has(self.port) ? self.port : 8883)
@@ -187,6 +188,62 @@ spec:
                     reloader's script runs. The `-alpine` tags of
                     `eclipse-mosquitto` have each of them. A change
                     replaces the broker's pod.
+                storage:
+                  type: object
+                  required: [size]
+                  description: >-
+                    A volume for the broker's retained messages and
+                    persistent sessions. Mosquitto saves them to the
+                    volume every 60 seconds and when it stops, and reads
+                    them when it starts, so they survive a restart of
+                    the broker's pod. When it is not set, the broker
+                    keeps them in memory, and loses them each time its
+                    pod stops. The claim is `data-<name>-0`, and it
+                    stays when the `Broker` is deleted or `storage` is
+                    removed, until you delete it. `size` and
+                    `storageClassName` cannot change. Adding or removing
+                    `storage` stops the broker's pod, and starts a new
+                    one with or without the volume.
+                  # The claim templates of a StatefulSet cannot change,
+                  # and the StatefulSet controller never changes a claim
+                  # that it created, so a change of the size or the class
+                  # would not reach the volume (plan 07).
+                  x-kubernetes-validations:
+                    - rule: has(self.storageClassName) == has(oldSelf.storageClassName)
+                      message: >-
+                        spec.storage.storageClassName cannot be added or
+                        removed, because the broker's claim keeps the
+                        class it was created with
+                  properties:
+                    size:
+                      type: string
+                      maxLength: 64
+                      description: >-
+                        The size of the claim, as a Kubernetes quantity,
+                        such as `1Gi`. To grow the volume later, expand
+                        the claim `data-<name>-0` with `kubectl`, when
+                        its `StorageClass` allows expansion.
+                      x-kubernetes-validations:
+                        - rule: isQuantity(self) && quantity(self).isGreaterThan(quantity('0'))
+                          message: spec.storage.size must be a positive quantity, such as 1Gi
+                        - rule: self == oldSelf
+                          message: >-
+                            spec.storage.size cannot change, because the
+                            broker's claim keeps the size it was created
+                            with; expand the claim to grow it
+                    storageClassName:
+                      type: string
+                      minLength: 1
+                      description: >-
+                        The `StorageClass` of the claim. When it is not
+                        set, the claim uses the cluster's default
+                        `StorageClass`.
+                      x-kubernetes-validations:
+                        - rule: self == oldSelf
+                          message: >-
+                            spec.storage.storageClassName cannot change,
+                            because the broker's claim keeps the class
+                            it was created with
                 external:
                   type: object
                   description: >-

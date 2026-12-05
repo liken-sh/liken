@@ -39,9 +39,9 @@ func issuingCA(t *testing.T, w *world) *x509.Certificate {
 
 func trustedOf(t *testing.T, w *world) string {
 	t.Helper()
-	var deployment appsv1.Deployment
-	w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
-	return deployment.Spec.Template.Annotations[trustedAnnotation]
+	var statefulSet appsv1.StatefulSet
+	w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet)
+	return statefulSet.Spec.Template.Annotations[trustedAnnotation]
 }
 
 func TestARotationPublishesTheNewCABeforeItSignsAndRetiresTheOldOne(t *testing.T) {

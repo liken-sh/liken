@@ -31,6 +31,7 @@ const (
 	configMapsStore      = "v1/configmaps"
 	servicesStore        = "v1/services"
 	deploymentsStore     = "apps/v1/deployments"
+	statefulSetsStore    = "apps/v1/statefulsets"
 	requestsStore        = "certificates.k8s.io/v1/podcertificaterequests"
 	bundlesStore         = "certificates.k8s.io/v1/clustertrustbundles"
 	secretsStore         = "v1/secrets"

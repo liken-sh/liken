@@ -82,8 +82,8 @@ type stateConnection struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	report  stateReport
-	// available is whether the Broker's Deployment had an available pod
-	// at the last pass.
+	// available is whether the Broker's StatefulSet had an available
+	// pod at the last pass.
 	available bool
 	// wake ends the wait before the next try.
 	wake chan struct{}
@@ -103,7 +103,7 @@ func newStateConnector(dial dialFunc, identity func(time.Time) (tls.Certificate,
 // follow starts a connection to each local Broker that has none at its
 // address, and stops each connection whose Broker runs no bridge now.
 // It returns after each stopped goroutine has returned. available names
-// each local Broker whose Deployment has an available pod. When one
+// each local Broker whose StatefulSet has an available pod. When one
 // becomes available, its connection tries again at once, because the
 // broker that refused the last try is likely back.
 func (c *stateConnector) follow(ctx context.Context, locals map[string]*broker, available map[string]bool) {

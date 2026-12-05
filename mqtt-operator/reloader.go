@@ -13,9 +13,9 @@ package main
 // and the script is in the pod template. So the pod template changes
 // only when Mosquitto's image or the script changes, and a new release
 // of the operator does not replace each broker's pod. The broker's
-// Deployment has one replica and the Recreate strategy, so each
-// replacement stops the broker, and its clients lose every retained
-// message. The explanation of the script is here and not in the script,
+// StatefulSet has one replica, so each replacement stops the broker,
+// and its clients lose every retained message that is not on the
+// Broker's volume (plan 07). The explanation of the script is here and not in the script,
 // because a comment in the script is part of the pod template too.
 //
 // Mosquitto does not read the Secret's volume. It reads a copy of
@@ -46,10 +46,12 @@ package main
 //     the new copy lacks two or more connections of the current copy,
 //     the reloader stops Mosquitto with SIGTERM in place of a SIGHUP.
 //     The kubelet starts the container again, and Mosquitto reads the
-//     new file as it starts. Clients lose their connections and the
-//     broker's retained messages while Mosquitto restarts. The kubelet
-//     starts the container again at once after the first stop. When
-//     Mosquitto stops again less than 10 minutes after the kubelet
+//     new file as it starts. Clients lose their connections while
+//     Mosquitto restarts. A broker with no volume also loses its
+//     retained messages. Mosquitto saves them on SIGTERM when the
+//     Broker has spec.storage, and reads them again as it starts. The
+//     kubelet starts the container again at once after the first stop.
+//     When Mosquitto stops again less than 10 minutes after the kubelet
 //     started it, the kubelet waits before the next start: 10 seconds,
 //     then twice as long after each later stop, up to 5 minutes. The
 //     pod shows CrashLoopBackOff during that wait, and clients have no

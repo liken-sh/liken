@@ -3,8 +3,11 @@ package main
 // The objects that run a managed Broker, in the Broker's namespace: a
 // ServiceAccount and the RoleBinding that lets it use the signer, a
 // ConfigMap with Mosquitto's configuration, a Service, a Secret with the
-// configuration of its bridges, and a Deployment. Each has an owner
-// reference to the Broker, so Kubernetes deletes them with it.
+// configuration of its bridges, and a StatefulSet with one replica.
+// Each has an owner reference to the Broker, so Kubernetes deletes them
+// with it. A Broker with spec.storage also gets a claim from the
+// StatefulSet's claim template, which Kubernetes keeps when the Broker
+// is deleted (plan 07).
 //
 // The broker presents a certificate that this operator signs, through a
 // podCertificate projection, and checks each client's certificate
@@ -61,6 +64,8 @@ const (
 	certificateFile     = "tls.crt"
 	keyFile             = "tls.key"
 	trustFile           = "ca.crt"
+	dataDir             = "/mosquitto/data"
+	dataVolume          = "data"
 	mosquittoConfigFile = "mosquitto.conf"
 	opensslConfigFile   = "openssl.cnf"
 	mosquittoContainer  = "mosquitto"
@@ -77,7 +82,7 @@ type brokerObjects struct {
 	configMap      *corev1.ConfigMap
 	service        *corev1.Service
 	bridges        *corev1.Secret
-	deployment     *appsv1.Deployment
+	statefulSet    *appsv1.StatefulSet
 }
 
 // renderBroker builds the objects of a managed Broker. settings names
@@ -85,6 +90,10 @@ type brokerObjects struct {
 // and bridges is the files of the Broker's Bridges.
 func renderBroker(b *broker, settings settings, trusted []string, bridges map[string][]byte) (brokerObjects, error) {
 	if err := checkTLS(b); err != nil {
+		return brokerObjects{}, err
+	}
+	size, err := storageSize(b)
+	if err != nil {
 		return brokerObjects{}, err
 	}
 	meta := func() metav1.ObjectMeta {
@@ -132,8 +141,23 @@ func renderBroker(b *broker, settings settings, trusted []string, bridges map[st
 		Type: corev1.SecretTypeOpaque, Data: bridges,
 	}
 	objects.service = renderService(b, meta())
-	objects.deployment = renderDeployment(b, meta(), settings, objects.configMap, trusted)
+	objects.statefulSet = renderStatefulSet(b, meta(), settings, objects.configMap, trusted, size)
 	return objects, nil
+}
+
+// storageSize answers the size of the Broker's volume, or nil when it
+// has none. The CRD refuses a size that is not a positive quantity, and
+// this check keeps an API server that skipped the CRD's validation from
+// getting a claim template that it refuses on every pass.
+func storageSize(b *broker) (*resource.Quantity, error) {
+	if b.Spec.Storage == nil {
+		return nil, nil
+	}
+	size, err := resource.ParseQuantity(b.Spec.Storage.Size)
+	if err != nil || size.Sign() <= 0 {
+		return nil, fmt.Errorf("spec.storage.size is %q; set it to a positive quantity, such as 1Gi", b.Spec.Storage.Size)
+	}
+	return &size, nil
 }
 
 // checkTLS refuses a setting that would put text of the owner's into the
@@ -173,9 +197,33 @@ func mosquittoConfig(b *broker) string {
 	}
 	lines := []string{
 		fmt.Sprintf("# mqtt-operator writes this file for the Broker %s/%s.", b.Namespace, b.Name),
+	}
+	if b.Spec.Storage == nil {
 		// A retained message is kept in memory only. Each client
 		// publishes its retained state again when it reconnects.
-		"persistence false",
+		lines = append(lines, "persistence false")
+	} else {
+		lines = append(lines,
+			// Mosquitto writes its whole database at each autosave and
+			// when it stops on SIGTERM, which is how the kubelet and the
+			// reloader stop it. So the interval limits only what an
+			// unclean end loses, such as an OOM kill or the loss of the
+			// node: the changes of the last minute (plan 07).
+			"persistence true",
+			"persistence_location "+dataDir+"/",
+			"autosave_interval 60",
+			// Mosquitto saves the session of each bridge, and never
+			// expires the session of a bridge that is in the file. A
+			// bridge whose connection left the file while Mosquitto was
+			// stopped, such as after the reloader's restart, keeps its
+			// session in the file, and the session queues the messages of
+			// its topics. This setting expires such a session, and any
+			// client's persistent session, a week after it was last
+			// connected (plan 07).
+			"persistent_client_expiration 7d",
+		)
+	}
+	lines = append(lines,
 		"log_dest stdout",
 		// Mosquitto checks the publisher of a retained message again
 		// before it delivers the message to a new subscriber. The
@@ -190,13 +238,13 @@ func mosquittoConfig(b *broker) string {
 		fmt.Sprintf("allow_anonymous %t", b.Spec.PlaintextPort != nil),
 		"",
 		fmt.Sprintf("listener %d", b.port()),
-		"certfile " + certificateDir + "/" + certificateFile,
-		"keyfile " + certificateDir + "/" + keyFile,
-		"cafile " + trustDir + "/" + trustFile,
+		"certfile "+certificateDir+"/"+certificateFile,
+		"keyfile "+certificateDir+"/"+keyFile,
+		"cafile "+trustDir+"/"+trustFile,
 		"require_certificate true",
 		"use_identity_as_username true",
-		"tls_version " + tlsVersion,
-	}
+		"tls_version "+tlsVersion,
+	)
 	if b.Spec.PlaintextPort != nil {
 		lines = append(lines, "", fmt.Sprintf("listener %d", *b.Spec.PlaintextPort))
 	}
@@ -260,7 +308,17 @@ func reloaderResources() corev1.ResourceRequirements {
 	}
 }
 
-func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, config *corev1.ConfigMap, trusted []string) *appsv1.Deployment {
+// renderStatefulSet builds the broker's StatefulSet. size is the size
+// of the Broker's volume, or nil for a Broker with no storage.
+//
+// A StatefulSet never runs two pods of one ordinal, so with one replica
+// it stops the old pod before it starts the new one, and two brokers
+// never serve the Service at once. Two Mosquittos with the same bridges
+// would take over each other's bridge sessions on the remote end. It
+// also does not replace a pod on a node that stopped answering until
+// that pod is gone from the API server (plan 07).
+func renderStatefulSet(b *broker, meta metav1.ObjectMeta, settings settings, config *corev1.ConfigMap, trusted []string,
+	size *resource.Quantity) *appsv1.StatefulSet {
 	// Both containers run one image, because the reloader is a script
 	// for the BusyBox shell of the Mosquitto image (reloader.go).
 	image := settings.mosquittoImage
@@ -283,18 +341,56 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 	certificateMount := corev1.VolumeMount{Name: "certificate", MountPath: certificateDir, ReadOnly: true}
 	bridgesMount := corev1.VolumeMount{Name: "bridges", MountPath: bridgesDir, ReadOnly: true}
 	loadedMount := corev1.VolumeMount{Name: "loaded", MountPath: loadedDir}
+	mosquittoMounts := []corev1.VolumeMount{
+		{Name: "config", MountPath: configDir, ReadOnly: true},
+		certificateMount,
+		{Name: "trust", MountPath: trustDir, ReadOnly: true},
+		bridgesMount,
+		loadedMount,
+	}
+	var claims []corev1.PersistentVolumeClaim
+	if size != nil {
+		// The StatefulSet controller creates the claim data-<broker>-0
+		// from this template, and each later pod mounts the same claim.
+		// The pod's fsGroup makes the volume writable by the mosquitto
+		// user.
+		mosquittoMounts = append(mosquittoMounts, corev1.VolumeMount{Name: dataVolume, MountPath: dataDir})
+		claim := corev1.PersistentVolumeClaim{
+			TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"},
+			ObjectMeta: metav1.ObjectMeta{Name: dataVolume},
+			Spec: corev1.PersistentVolumeClaimSpec{
+				AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+				Resources:   corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: *size}},
+			},
+		}
+		if b.Spec.Storage.StorageClassName != "" {
+			claim.Spec.StorageClassName = new(b.Spec.Storage.StorageClassName)
+		}
+		claims = append(claims, claim)
+	}
 	expiration := int32(settings.leafLifetime.Seconds())
 	trustedNames := slices.Sorted(slices.Values(trusted))
-	return &appsv1.Deployment{
-		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+	return &appsv1.StatefulSet{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},
 		ObjectMeta: meta,
-		Spec: appsv1.DeploymentSpec{
+		Spec: appsv1.StatefulSetSpec{
 			Replicas: new(int32(1)),
 			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{brokerLabel: b.Name}},
-			// Recreate stops the old broker before it starts the new one,
-			// so two brokers never serve the Service at once, and a client
-			// never sees retained messages split between them.
-			Strategy: appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
+			// With OrderedReady, the StatefulSet controller waits for a
+			// pod that is not ready before it replaces it, so a template
+			// whose pod never becomes ready, such as an image with no
+			// BusyBox, would block the template that fixes it. With one
+			// replica, Parallel changes nothing else.
+			PodManagementPolicy:  appsv1.ParallelPodManagement,
+			VolumeClaimTemplates: claims,
+			// A deleted Broker leaves its claim, as a deleted Redis of
+			// redis-operator does, so a Broker created again with the same
+			// name finds its retained messages. A person deletes the claim
+			// to delete them.
+			PersistentVolumeClaimRetentionPolicy: &appsv1.StatefulSetPersistentVolumeClaimRetentionPolicy{
+				WhenDeleted: appsv1.RetainPersistentVolumeClaimRetentionPolicyType,
+				WhenScaled:  appsv1.RetainPersistentVolumeClaimRetentionPolicyType,
+			},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: map[string]string{brokerLabel: b.Name, managedByLabel: managedByValue},
@@ -341,13 +437,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							}},
 							Resources:       resources,
 							SecurityContext: restricted,
-							VolumeMounts: []corev1.VolumeMount{
-								{Name: "config", MountPath: configDir, ReadOnly: true},
-								certificateMount,
-								{Name: "trust", MountPath: trustDir, ReadOnly: true},
-								bridgesMount,
-								loadedMount,
-							},
+							VolumeMounts:    mosquittoMounts,
 						},
 						{
 							Name:  reloaderContainer,

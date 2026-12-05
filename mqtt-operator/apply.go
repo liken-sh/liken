@@ -26,7 +26,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -84,6 +86,7 @@ var (
 	configMaps      = ownedKind{kind: "ConfigMap", resource: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}}
 	services        = ownedKind{kind: "Service", resource: schema.GroupVersionResource{Version: "v1", Resource: "services"}}
 	deployments     = ownedKind{kind: "Deployment", resource: schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}}
+	statefulSets    = ownedKind{kind: "StatefulSet", resource: schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}}
 	// The watch of Secrets selects every Secret with the label
 	// mqtt.liken.sh/broker: the Secret <broker>-bridges that the
 	// operator writes, and each credentials Secret of an external
@@ -91,10 +94,21 @@ var (
 	secrets = ownedKind{kind: "Secret", resource: secretsResource, suffix: "-bridges", selector: brokerLabel}
 )
 
-// ownedKinds is every kind, in the order the operator writes them: the
-// Deployment last, so its pod finds its ServiceAccount, its RoleBinding,
-// its ConfigMap, and its Secret.
-var ownedKinds = []ownedKind{serviceAccounts, roleBindings, configMaps, services, secrets, deployments}
+// ownedKinds is every kind that the operator writes, in the order the
+// operator writes them: the StatefulSet last, so its pod finds its
+// ServiceAccount, its RoleBinding, its ConfigMap, and its Secret.
+var ownedKinds = []ownedKind{serviceAccounts, roleBindings, configMaps, services, secrets, statefulSets}
+
+// earlierKinds are the kinds that an earlier release wrote for a managed
+// Broker, and that the operator now deletes before it writes the kind
+// that replaces them. An earlier release ran each broker as a
+// Deployment. The operator watches these kinds too, so that it creates
+// the StatefulSet only after the Deployment and its pod are gone.
+var earlierKinds = []ownedKind{deployments}
+
+// watchedKinds is every kind whose objects of a managed Broker the
+// operator watches.
+var watchedKinds = append(slices.Clone(ownedKinds), earlierKinds...)
 
 // name is the name of the kind's object for the Broker.
 func (k ownedKind) name(b *broker) string { return b.Name + k.suffix }
@@ -117,8 +131,8 @@ func (k ownedKind) collectionPath(namespace string) string {
 }
 
 // ownedObject is the part of a stored object that the operator reads.
-// The pod template and the status are a Deployment's, and other kinds
-// have none.
+// The pod template, the claim templates, and the status are a
+// StatefulSet's or a Deployment's, and other kinds have none.
 type ownedObject struct {
 	metav1.ObjectMeta `json:"metadata"`
 	Spec              struct {
@@ -127,6 +141,7 @@ type ownedObject struct {
 				Annotations map[string]string `json:"annotations,omitempty"`
 			} `json:"metadata"`
 		} `json:"template"`
+		VolumeClaimTemplates []corev1.PersistentVolumeClaim `json:"volumeClaimTemplates,omitempty"`
 	} `json:"spec,omitzero"`
 	Status struct {
 		ObservedGeneration int64 `json:"observedGeneration,omitempty"`
@@ -219,6 +234,23 @@ func wrapApply(kind ownedKind, name string, err error) error {
 		return nil
 	}
 	return &applyError{kind: kind.kind, name: name, err: err}
+}
+
+// removeFirst deletes the object of a managed Broker's pod that the
+// operator replaces, a Deployment of an earlier release or a StatefulSet
+// whose claim templates changed. With the propagation policy Foreground,
+// the API server keeps the object, with a deletionTimestamp, until the
+// garbage collector has deleted its pod, and a pod is gone from the API
+// server only after the kubelet has stopped its containers. So when the
+// watch reports the object gone, the old Mosquitto has stopped, and the
+// operator creates the StatefulSet.
+func removeFirst(client *apiclient.Client, kind ownedKind, stored *ownedObject) error {
+	path := kind.collectionPath(stored.Namespace) + "/" + stored.Name + "?propagationPolicy=Foreground"
+	err := client.RequestJSON(http.MethodDelete, path, nil, nil)
+	if errors.Is(err, apiclient.ErrNotFound) {
+		return nil
+	}
+	return wrapApply(kind, stored.Name, err)
 }
 
 // remove deletes one object that the operator created for a Broker that

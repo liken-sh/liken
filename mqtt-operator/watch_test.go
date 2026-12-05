@@ -32,16 +32,16 @@ func TestThePassRunsWhenTheLastWatchToReadIsTheAuthoritys(t *testing.T) {
 				w.putBroker(managedBroker("bus"))
 				w.api.refuseSelected("GET", tc.resource, tc.fieldSelector, http.StatusServiceUnavailable)
 				w.start(t)
-				var deployment appsv1.Deployment
-				if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-					t.Fatal("the pass wrote the Deployment bus before every watch read its collection")
+				var statefulSet appsv1.StatefulSet
+				if w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+					t.Fatal("the pass wrote the StatefulSet bus before every watch read its collection")
 				}
 
 				w.api.refuseSelected("GET", tc.resource, tc.fieldSelector, 0)
 				time.Sleep(time.Minute)
 				synctest.Wait()
-				if !w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-					t.Error("a minute after the last watch read its collection, the Deployment bus does not exist, want it written")
+				if !w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+					t.Error("a minute after the last watch read its collection, the StatefulSet bus does not exist, want it written")
 				}
 			})
 		})
@@ -58,16 +58,16 @@ func TestThePassRunsWhenARefusedWatchIsAccepted(t *testing.T) {
 		w.putBroker(managedBroker("bus"))
 		w.api.refuseWatches(brokersStore, http.StatusServiceUnavailable)
 		w.start(t)
-		var deployment appsv1.Deployment
-		if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-			t.Fatal("the pass wrote the Deployment bus while the API server refused the watch of the Brokers")
+		var statefulSet appsv1.StatefulSet
+		if w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+			t.Fatal("the pass wrote the StatefulSet bus while the API server refused the watch of the Brokers")
 		}
 
 		w.api.refuseWatches(brokersStore, 0)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if !w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-			t.Error("a minute after the API server accepted the watch of the Brokers, the Deployment bus does not exist, want it written")
+		if !w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+			t.Error("a minute after the API server accepted the watch of the Brokers, the StatefulSet bus does not exist, want it written")
 		}
 	})
 }

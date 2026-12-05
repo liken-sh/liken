@@ -53,7 +53,17 @@ type brokerSpec struct {
 	TLS           *brokerTLS                   `json:"tls,omitempty"`
 	Resources     *corev1.ResourceRequirements `json:"resources,omitempty"`
 	Image         string                       `json:"image,omitempty"`
+	Storage       *brokerStorage               `json:"storage,omitempty"`
 	External      *externalBroker              `json:"external,omitempty"`
+}
+
+// brokerStorage is the volume of a managed broker's retained messages.
+// Size is a Kubernetes quantity, and the operator parses it, so a value
+// that an API server stored without the CRD's validation is refused as
+// a setting and does not stop the decoding of the Broker.
+type brokerStorage struct {
+	Size             string `json:"size"`
+	StorageClassName string `json:"storageClassName,omitempty"`
 }
 
 type brokerTLS struct {

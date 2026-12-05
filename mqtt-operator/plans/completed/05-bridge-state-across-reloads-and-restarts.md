@@ -3,6 +3,12 @@
 Proposed and built on 2026-12-04. The drill has not run again on
 `liken-1` with the operator that this plan builds.
 
+On 2026-12-05, [plan 07](07-retained-messages-on-a-volume.md) moved
+each managed broker to a `StatefulSet`, and the pass wakes the
+connection when the `StatefulSet` gets an available pod. Its drill
+showed that Mosquitto does not save a bridge's retained state, so the
+design here holds for a broker with a volume too.
+
 [Plan 02](02-bridges.md) sets a `Bridge`'s `Connected`
 condition from the state that Mosquitto in the local end's pod
 publishes for the bridge's connection. A fault-injection drill on the

@@ -286,8 +286,8 @@ func TestABridgeChangesNeitherTheBrokersPodTemplateNorItsConfiguration(t *testin
 		w.putBridge(bridgeTo("house", ""))
 		w.waitForIdle()
 
-		var after appsv1.Deployment
-		w.api.stored(t, deploymentsStore, "media", "bus", &after)
+		var after appsv1.StatefulSet
+		w.api.stored(t, statefulSetsStore, "media", "bus", &after)
 		if before.Spec.Template.Annotations[configHashAnnotation] != after.Spec.Template.Annotations[configHashAnnotation] {
 			t.Errorf("the pod template's %s changed from %q to %q when a Bridge was added", configHashAnnotation,
 				before.Spec.Template.Annotations[configHashAnnotation], after.Spec.Template.Annotations[configHashAnnotation])
@@ -303,8 +303,8 @@ func TestABridgeChangesNeitherTheBrokersPodTemplateNorItsConfiguration(t *testin
 func TestTheBrokersPodMountsItsBridges(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		deployment, _, _ := storedBroker(t, w, managedBroker("bus"))
-		pod := deployment.Spec.Template.Spec
+		statefulSet, _, _ := storedBroker(t, w, managedBroker("bus"))
+		pod := statefulSet.Spec.Template.Spec
 		var source *corev1.SecretVolumeSource
 		for _, volume := range pod.Volumes {
 			if volume.Name == "bridges" {

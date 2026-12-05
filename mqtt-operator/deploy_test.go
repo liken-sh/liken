@@ -187,3 +187,44 @@ func TestTheAdmissionPolicyDeniesEveryNewRequestItCannotAllow(t *testing.T) {
 		})
 	}
 }
+
+// operatorRole decodes the operator's ClusterRole from deploy/rbac.yaml.
+func operatorRole(t *testing.T) rbacv1.ClusterRole {
+	t.Helper()
+	for _, document := range documents(t, "rbac.yaml") {
+		var role rbacv1.ClusterRole
+		if err := yaml.Unmarshal(document, &role); err == nil && role.Kind == "ClusterRole" && role.Name == "mqtt-operator" {
+			return role
+		}
+	}
+	t.Fatal("deploy/rbac.yaml has no ClusterRole mqtt-operator")
+	return rbacv1.ClusterRole{}
+}
+
+// grants reports whether a rule of the role allows the verb on every
+// object of the resource.
+func grants(role rbacv1.ClusterRole, group, resource, verb string) bool {
+	return slices.ContainsFunc(role.Rules, func(rule rbacv1.PolicyRule) bool {
+		return slices.Contains(rule.APIGroups, group) && slices.Contains(rule.Resources, resource) &&
+			slices.Contains(rule.Verbs, verb) && len(rule.ResourceNames) == 0
+	})
+}
+
+// The operator watches, writes, and deletes the objects of each managed
+// Broker, and watches and deletes the Deployment of an earlier release.
+// A verb that the role lacks fails each pass with 403 on a cluster, and
+// the fake API server checks no RBAC.
+func TestTheOperatorsRoleCoversEachKindOfABrokersObjects(t *testing.T) {
+	role := operatorRole(t)
+	for _, kind := range watchedKinds {
+		verbs := []string{"get", "list", "watch", "delete"}
+		if slices.Contains(ownedKinds, kind) {
+			verbs = append(verbs, "create", "patch")
+		}
+		for _, verb := range verbs {
+			if !grants(role, kind.resource.Group, kind.resource.Resource, verb) {
+				t.Errorf("the ClusterRole does not grant %s on %s, which the operator needs for each %s", verb, kind.resource.Resource, kind.kind)
+			}
+		}
+	}
+}

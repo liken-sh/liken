@@ -171,9 +171,9 @@ two or more of them end. The skipped bridge keeps its old settings,
 and a later change to it stops Mosquitto. So when one change ends two
 or more bridges, the reloader stops Mosquitto, and the kubelet starts
 its container again with the new settings. Every client of the
-broker disconnects while Mosquitto restarts, and the broker loses its
-retained messages until each client connects again and publishes
-them.
+broker disconnects while Mosquitto restarts. A broker with no
+`spec.storage` also loses its retained messages until each client
+connects again and publishes them.
 
 The kubelet starts Mosquitto again at once after the first restart.
 When Mosquitto stops again less than 10 minutes after the kubelet

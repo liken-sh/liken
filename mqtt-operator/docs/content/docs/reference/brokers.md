@@ -21,6 +21,7 @@ Either the settings of a managed broker, or `external` alone. Every field is opt
 | <span id="spec--tls"></span>`tls` | [object](#spectls) | no | The TLS settings of the mutual TLS listener. The defaults are TLS 1.3 and the post-quantum hybrid key exchange groups, which root plan 96 of the `liken` repository chooses. Lower them only for a client that cannot connect with them. |
 | <span id="spec--resources"></span>`resources` | [object](#specresources) | no | The CPU and memory of the Mosquitto container. When it is not set, the container requests 10m of CPU and 16Mi of memory, and is limited to 64Mi of memory. |
 | <span id="spec--image"></span>`image` | string | no | The image that both containers of the broker's pod run, `mosquitto` and `reloader`. When it is not set, they run the image in the operator's `MOSQUITTO_IMAGE` setting, so a change of that setting moves every `Broker` that has no `image`. The image must have Mosquitto at `/usr/sbin/mosquitto`, a shell at `/bin/sh`, and the BusyBox programs `inotifyd` and `pidof`, which the reloader's script runs. The `-alpine` tags of `eclipse-mosquitto` have each of them. A change replaces the broker's pod. |
+| <span id="spec--storage"></span>`storage` | [object](#specstorage) | no | A volume for the broker's retained messages and persistent sessions. Mosquitto saves them to the volume every 60 seconds and when it stops, and reads them when it starts, so they survive a restart of the broker's pod. When it is not set, the broker keeps them in memory, and loses them each time its pod stops. The claim is `data-<name>-0`, and it stays when the `Broker` is deleted or `storage` is removed, until you delete it. `size` and `storageClassName` cannot change. Adding or removing `storage` stops the broker's pod, and starts a new one with or without the volume. |
 | <span id="spec--external"></span>`external` | [object](#specexternal) | no | A broker that `mqtt-operator` does not run, such as one that Home Assistant already uses. The operator keeps a connection to it open, and reports the `Reachable` condition. When you later move the broker under the operator, remove `external`, and each client that reads this `Broker` follows it. |
 
 ### spec.tls
@@ -40,6 +41,15 @@ The CPU and memory of the Mosquitto container. When it is not set, the container
 | --- | --- | --- | --- |
 | <span id="specresources--requests"></span>`requests` | map[string]object | no |  |
 | <span id="specresources--limits"></span>`limits` | map[string]object | no |  |
+
+### spec.storage
+
+A volume for the broker's retained messages and persistent sessions. Mosquitto saves them to the volume every 60 seconds and when it stops, and reads them when it starts, so they survive a restart of the broker's pod. When it is not set, the broker keeps them in memory, and loses them each time its pod stops. The claim is `data-<name>-0`, and it stays when the `Broker` is deleted or `storage` is removed, until you delete it. `size` and `storageClassName` cannot change. Adding or removing `storage` stops the broker's pod, and starts a new one with or without the volume.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specstorage--size"></span>`size` | string | yes | The size of the claim, as a Kubernetes quantity, such as `1Gi`. To grow the volume later, expand the claim `data-<name>-0` with `kubectl`, when its `StorageClass` allows expansion. |
+| <span id="specstorage--storageclassname"></span>`storageClassName` | string | no | The `StorageClass` of the claim. When it is not set, the claim uses the cluster's default `StorageClass`. |
 
 ### spec.external
 

@@ -161,6 +161,14 @@ func TestTheCRDAcceptsOnlyBrokersTheOperatorCanRun(t *testing.T) {
 		{"a managed broker with an image", map[string]any{"image": "eclipse-mosquitto:2.1.4-alpine"}, false},
 		{"an external broker with an image", map[string]any{"external": external, "image": "eclipse-mosquitto:2.1.4-alpine"}, true},
 		{"an empty image", map[string]any{"image": ""}, true},
+		{"a managed broker with storage", map[string]any{"storage": map[string]any{"size": "1Gi", "storageClassName": "fast"}}, false},
+		{"storage with no class", map[string]any{"storage": map[string]any{"size": "512Mi"}}, false},
+		{"storage with no size", map[string]any{"storage": map[string]any{"storageClassName": "fast"}}, true},
+		{"a size that is not a quantity", map[string]any{"storage": map[string]any{"size": "a lot"}}, true},
+		{"a size of 0", map[string]any{"storage": map[string]any{"size": "0"}}, true},
+		{"a negative size", map[string]any{"storage": map[string]any{"size": "-1Gi"}}, true},
+		{"an empty class", map[string]any{"storage": map[string]any{"size": "1Gi", "storageClassName": ""}}, true},
+		{"an external broker with storage", map[string]any{"external": external, "storage": map[string]any{"size": "1Gi"}}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

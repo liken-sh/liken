@@ -44,7 +44,7 @@ func TestEachFieldOfACreatedObjectBelongsToTheOperatorsApply(t *testing.T) {
 		{configMapsStore, "media", "bus"},
 		{servicesStore, "media", "bus"},
 		{secretsStore, "media", "bus-bridges"},
-		{deploymentsStore, "media", "bus"},
+		{statefulSetsStore, "media", "bus"},
 		{bundlesStore, "", houseBundleName},
 	}
 	for _, c := range cases {
@@ -88,38 +88,41 @@ func writeAsAnEarlierRelease(t *testing.T, w *world, collection string, object a
 	}
 }
 
-// A Deployment that an earlier release created probed Mosquitto's port
-// with tcpSocket, and the current probe is exec. Unless the operator
-// owns tcpSocket alone, its apply leaves tcpSocket in place, and the API
-// server refuses a probe with two handlers.
-func TestABrokersDeploymentFromAnEarlierReleaseTakesTheCurrentProbe(t *testing.T) {
+// An object that another field manager created, such as an earlier
+// release that named none, keeps each field that the operator stops
+// sending, unless the operator moves the fields to its Apply entry. The
+// Deployment of an earlier release probed Mosquitto's port with
+// tcpSocket, and the current probe is exec. A StatefulSet stored with
+// that probe takes exec alone, because the API server refuses a probe
+// with two handlers.
+func TestABrokersStatefulSetFromAnEarlierVersionTakesTheCurrentProbe(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
 		w.stop()
-		var deployment appsv1.Deployment
-		w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
-		w.api.remove(deploymentsStore, "media", "bus")
-		deployment.ObjectMeta = metav1.ObjectMeta{Name: "bus", Namespace: "media", Labels: deployment.Labels,
-			OwnerReferences: deployment.OwnerReferences, Annotations: map[string]string{appliedAnnotation: "an earlier release"}}
-		deployment.Status = appsv1.DeploymentStatus{}
-		deployment.Spec.Template.Spec.Containers[0].ReadinessProbe.ProbeHandler = corev1.ProbeHandler{
-			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(deployment.Spec.Template.Spec.Containers[0].Ports[0].ContainerPort)}}
-		writeAsAnEarlierRelease(t, w, deployments.collectionPath("media"), deployment)
+		var statefulSet appsv1.StatefulSet
+		w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet)
+		w.api.remove(statefulSetsStore, "media", "bus")
+		statefulSet.ObjectMeta = metav1.ObjectMeta{Name: "bus", Namespace: "media", Labels: statefulSet.Labels,
+			OwnerReferences: statefulSet.OwnerReferences, Annotations: map[string]string{appliedAnnotation: "an earlier release"}}
+		statefulSet.Status = appsv1.StatefulSetStatus{}
+		statefulSet.Spec.Template.Spec.Containers[0].ReadinessProbe.ProbeHandler = corev1.ProbeHandler{
+			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(statefulSet.Spec.Template.Spec.Containers[0].Ports[0].ContainerPort)}}
+		writeAsAnEarlierRelease(t, w, statefulSets.collectionPath("media"), statefulSet)
 
 		w.start(t)
 		w.waitForIdle()
 
-		var healed appsv1.Deployment
-		w.api.stored(t, deploymentsStore, "media", "bus", &healed)
+		var healed appsv1.StatefulSet
+		w.api.stored(t, statefulSetsStore, "media", "bus", &healed)
 		if probe := healed.Spec.Template.Spec.Containers[0].ReadinessProbe; probe.TCPSocket != nil || probe.Exec == nil {
 			t.Errorf("the readiness probe is %+v, want exec alone", probe.ProbeHandler)
 		}
 		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason == reasonWriteRefused {
-			t.Errorf("Available is %s %s %q, want the Deployment written", c.Status, c.Reason, c.Message)
+			t.Errorf("Available is %s %s %q, want the StatefulSet written", c.Status, c.Reason, c.Message)
 		}
-		if got := managersOf(t, w, deploymentsStore, "media", "bus"); len(got) != 1 || got[0] != fieldManager+" Apply" {
+		if got := managersOf(t, w, statefulSetsStore, "media", "bus"); len(got) != 1 || got[0] != fieldManager+" Apply" {
 			t.Errorf("the managers of the fields are %q, want %q alone", got, fieldManager+" Apply")
 		}
 	})

@@ -77,7 +77,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		return applied
 	}
 	o.owned = map[string]informer.View{}
-	for _, kind := range ownedKinds {
+	for _, kind := range watchedKinds {
 		owned := informer.Start(ctx, watcher, informer.Source{Resource: kind.resource, LabelSelector: kind.labelSelector()},
 			appliedOptions(anyChange(passWake), passWake))
 		o.owned[kind.resource.Resource] = owned.View()

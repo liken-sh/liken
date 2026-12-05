@@ -18,8 +18,8 @@ for `mqtt.liken.sh/client`, the signer's `ClusterTrustBundle`s, and
 the CA's `Secret`. It signs or denies each request, and rotates the
 CA.
 
-Each managed `Broker` runs as a pod with two containers, and both run
-the upstream Mosquitto image: the `Broker`'s `spec.image`, or the
+Each managed `Broker` runs as a `StatefulSet` with one replica, whose
+pod has two containers, and both run the upstream Mosquitto image: the `Broker`'s `spec.image`, or the
 operator's `MOSQUITTO_IMAGE` when it has none (plan 06). `mosquitto` copies `bridges.conf` from
 the `Secret` `<broker>-bridges` into a memory volume, and then runs
 Mosquitto, which reads the copy. `reloader` runs a script in the
@@ -34,7 +34,8 @@ pod shares its process namespace so the reloader can see Mosquitto.
 
 The broker's pod template contains nothing that changes with the
 operator's release, because each change to the template stops the
-broker and its clients lose every retained message. So the reloader
+broker, and the clients of a broker with no volume lose every retained
+message. So the reloader
 does not run the operator's image, and
 `TestANewReleaseOfTheOperatorKeepsEachBrokersPod` fails when the
 template depends on the operator's image. A change to the script
@@ -75,13 +76,27 @@ Every `Bridge` of a `Broker` is one connection in `bridges.conf`, and
 each connection name contains a digest of its settings, so on SIGHUP
 Mosquitto replaces only a bridge whose settings changed. A name that
 leaves the file is never written again, because Mosquitto keeps the
-retained state of a removed connection. Plans 00 to 06 give the
-reasons for each choice.
+retained state of a removed connection.
+
+A `StatefulSet` never runs two pods of one ordinal, so the old broker
+stops before the new one starts, and two Mosquittos with the same
+bridges never take over each other's sessions on a remote broker. The
+operator keeps that order itself when it replaces the workload: it
+deletes a `Deployment` of an earlier release, or a `StatefulSet` whose
+claim templates changed, with the propagation policy `Foreground`,
+and creates the `StatefulSet` only after the watch reports the old
+object gone. A `Broker` with `spec.storage` gets a claim template,
+and Mosquitto saves its retained messages to the claim with
+`persistence true`. Mosquitto saves no `$SYS` topic, so the retained
+state of a bridge after a restart is always from the running bridge.
+Plans 00 to 07 give the reasons for each choice.
 
 ## Finding things
 
 - `managed.go` writes the objects of a managed `Broker`, and
   `apply.go` creates or updates each one with server-side apply.
+  `stopPreviousPod` in `pass.go` deletes the old workload before the
+  `StatefulSet` is written.
 - `signer.go` decides each request and signs it, and `authority.go`
   is the loop that runs it. `ca.go` is the CA and its rotation.
 - `external.go` keeps the connection to each external `Broker`, and

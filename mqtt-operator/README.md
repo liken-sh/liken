@@ -27,8 +27,9 @@ certificates and `ClusterTrustBundle`s are generally available.
 ## The kinds
 
 - A `Broker` is one MQTT broker in a namespace. With no
-  `spec.external`, the operator runs it as a Mosquitto `Deployment`
-  and `Service` named after the `Broker`, and the condition
+  `spec.external`, the operator runs it as a Mosquitto `StatefulSet`
+  and `Service` named after the `Broker`, with an optional volume for
+  its retained messages, and the condition
   `Available` says whether its pod is available. With
   `spec.external`, it names a broker outside the operator's control,
   and the condition `Reachable` says whether the operator's

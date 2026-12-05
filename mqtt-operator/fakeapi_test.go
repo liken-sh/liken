@@ -83,6 +83,9 @@ type fakeAPI struct {
 	refusals map[string]int
 	// watching counts the open watches by resource and field selector.
 	watching map[string]int
+	// deletions records each DELETE as its resource, its key, and its
+	// propagation policy.
+	deletions []string
 }
 
 func startFakeAPI(t *testing.T) *fakeAPI {
@@ -180,7 +183,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPatch:
 		a.apply(w, r, rt)
 	case r.Method == http.MethodDelete:
-		a.delete(w, rt)
+		a.delete(w, r, rt)
 	default:
 		http.NotFound(w, r)
 	}
@@ -416,7 +419,12 @@ func (a *fakeAPI) apply(w http.ResponseWriter, r *http.Request, rt route) {
 	_ = json.NewEncoder(w).Encode(a.store(rt.resource, key, next, "MODIFIED"))
 }
 
-func (a *fakeAPI) delete(w http.ResponseWriter, rt route) {
+// delete removes an object. With the propagation policy Foreground, it
+// keeps the object with a deletionTimestamp and the finalizer
+// foregroundDeletion, as the API server does until the garbage collector
+// has deleted the object's dependents. A test acts as the garbage
+// collector, and calls remove when the dependents are gone.
+func (a *fakeAPI) delete(w http.ResponseWriter, r *http.Request, rt route) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	key := objectKey(rt.namespace, rt.name)
@@ -425,8 +433,22 @@ func (a *fakeAPI) delete(w http.ResponseWriter, rt route) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	a.store(rt.resource, key, stored, "DELETED")
-	_, _ = fmt.Fprint(w, `{"kind":"Status","status":"Success"}`)
+	a.deletions = append(a.deletions, rt.resource+" "+key+" "+r.URL.Query().Get("propagationPolicy"))
+	if r.URL.Query().Get("propagationPolicy") != "Foreground" {
+		a.store(rt.resource, key, stored, "DELETED")
+		_, _ = fmt.Fprint(w, `{"kind":"Status","status":"Success"}`)
+		return
+	}
+	metadata := stored["metadata"].(map[string]any)
+	if metadata["deletionTimestamp"] == nil {
+		stored = clone(stored)
+		metadata = stored["metadata"].(map[string]any)
+		metadata["deletionTimestamp"] = time.Now().UTC().Format(time.RFC3339)
+		metadata["finalizers"] = []any{"foregroundDeletion"}
+		stored = a.store(rt.resource, key, stored, "MODIFIED")
+	}
+	body, _ := json.Marshal(stored)
+	_, _ = w.Write(body)
 }
 
 // put stores an object as a person or a controller would write it, and
@@ -471,6 +493,14 @@ func (a *fakeAPI) remove(resource, namespace, name string) {
 	if stored, found := a.objects[resource][key]; found {
 		a.store(resource, key, stored, "DELETED")
 	}
+}
+
+// deleted answers each DELETE so far, as its resource, its key, and
+// its propagation policy.
+func (a *fakeAPI) deleted() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.deletions)
 }
 
 // stored decodes the stored object into out, and answers false when

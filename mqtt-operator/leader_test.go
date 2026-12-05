@@ -94,8 +94,8 @@ func TestAWaitingCopyWritesNothingAndLeavesTheLease(t *testing.T) {
 }
 
 // leadOnce runs a copy of the operator from the image until it has
-// written the Deployment of the Broker bus, stops it, and answers the
-// pod template of that Deployment.
+// written the StatefulSet of the Broker bus, stops it, and answers the
+// pod template of that StatefulSet.
 func leadOnce(t *testing.T, api *fakeAPI, lease *electiontest.Server, image string) corev1.PodTemplateSpec {
 	t.Helper()
 	stop := startProcess(t, api, lease, image)
@@ -110,9 +110,9 @@ func leadOnce(t *testing.T, api *fakeAPI, lease *electiontest.Server, image stri
 	if !strings.HasPrefix(lease.Holder(), operatorPod+"_") {
 		t.Errorf("the Lease names %q, want the copy from %s", lease.Holder(), image)
 	}
-	var deployment appsv1.Deployment
-	if !api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-		t.Fatalf("the copy from %s wrote no Deployment for the Broker bus", image)
+	var statefulSet appsv1.StatefulSet
+	if !api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+		t.Fatalf("the copy from %s wrote no StatefulSet for the Broker bus", image)
 	}
 	if err := stop(); err != nil {
 		t.Errorf("the copy from %s returned %v, want nil", image, err)
@@ -120,7 +120,7 @@ func leadOnce(t *testing.T, api *fakeAPI, lease *electiontest.Server, image stri
 	if got := lease.Holder(); got != "" {
 		t.Errorf("the Lease names %q after the shutdown of the copy from %s, want no holder", got, image)
 	}
-	return deployment.Spec.Template
+	return statefulSet.Spec.Template
 }
 
 // toJSON answers the value as indented JSON, for a failure message.
@@ -133,8 +133,8 @@ func toJSON(t *testing.T, value any) string {
 	return string(body)
 }
 
-// The Deployment of a Broker has one replica and the Recreate strategy,
-// so each change to its pod template stops the broker, and its clients
+// The StatefulSet of a Broker has one replica, and it stops the old pod
+// before it starts the new one, so each change to its pod template stops the broker, and its clients
 // lose the retained messages. A new release of the operator must not
 // change the template, so a release does not stop every broker.
 func TestANewReleaseOfTheOperatorKeepsEachBrokersPod(t *testing.T) {

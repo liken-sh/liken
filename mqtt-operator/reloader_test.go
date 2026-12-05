@@ -29,9 +29,9 @@ func expandLikeTheKubelet(argument string) string {
 func TestTheReloaderRunsItsScriptAsWrittenAfterTheKubeletsExpansion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		deployment, _, _ := storedBroker(t, w, managedBroker("bus"))
+		statefulSet, _, _ := storedBroker(t, w, managedBroker("bus"))
 		var command []string
-		for _, container := range deployment.Spec.Template.Spec.Containers {
+		for _, container := range statefulSet.Spec.Template.Spec.Containers {
 			if container.Name == reloaderContainer {
 				command = container.Command
 			}

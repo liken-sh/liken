@@ -15,21 +15,21 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// storedBroker runs the Broker and answers the Deployment, the Service,
+// storedBroker runs the Broker and answers the StatefulSet, the Service,
 // and the ConfigMap that the operator wrote for it.
-func storedBroker(t *testing.T, w *world, b broker) (appsv1.Deployment, corev1.Service, corev1.ConfigMap) {
+func storedBroker(t *testing.T, w *world, b broker) (appsv1.StatefulSet, corev1.Service, corev1.ConfigMap) {
 	t.Helper()
 	w.putBroker(b)
 	w.waitForIdle()
-	var deployment appsv1.Deployment
+	var statefulSet appsv1.StatefulSet
 	var service corev1.Service
 	var config corev1.ConfigMap
-	for resource, out := range map[string]any{deploymentsStore: &deployment, servicesStore: &service, configMapsStore: &config} {
+	for resource, out := range map[string]any{statefulSetsStore: &statefulSet, servicesStore: &service, configMapsStore: &config} {
 		if !w.api.stored(t, resource, "media", b.Name, out) {
 			t.Fatalf("the operator wrote no %s named %s", resource, b.Name)
 		}
 	}
-	return deployment, service, config
+	return statefulSet, service, config
 }
 
 // projectionsOf answers the pod's podCertificate projection and its
@@ -64,8 +64,8 @@ func containsLine(file, line string) bool {
 func TestTheBrokersPodRunsMosquittoWithTheSignersCertificate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		deployment, service, _ := storedBroker(t, w, managedBroker("bus"))
-		pod := deployment.Spec.Template
+		statefulSet, service, _ := storedBroker(t, w, managedBroker("bus"))
+		pod := statefulSet.Spec.Template
 		mosquitto, reloader := pod.Spec.Containers[0], pod.Spec.Containers[1]
 		certificate, trust := projectionsOf(pod.Spec)
 		dropAll := (&corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}).String()
@@ -74,7 +74,11 @@ func TestTheBrokersPodRunsMosquittoWithTheSignersCertificate(t *testing.T) {
 			name      string
 			got, want string
 		}{
-			{"the strategy", string(deployment.Spec.Strategy.Type), "Recreate"},
+			{"the replicas", fmt.Sprint(*statefulSet.Spec.Replicas), "1"},
+			{"the pod management policy", string(statefulSet.Spec.PodManagementPolicy), "Parallel"},
+			{"the claims kept when the Broker is deleted", string(statefulSet.Spec.PersistentVolumeClaimRetentionPolicy.WhenDeleted), "Retain"},
+			{"the claims kept when the StatefulSet scales down", string(statefulSet.Spec.PersistentVolumeClaimRetentionPolicy.WhenScaled), "Retain"},
+			{"the claim templates", fmt.Sprint(len(statefulSet.Spec.VolumeClaimTemplates)), "0"},
 			{"the shared process namespace", fmt.Sprint(*pod.Spec.ShareProcessNamespace), "true"},
 			{"the user", fmt.Sprint(*pod.Spec.SecurityContext.RunAsUser), "1883"},
 			{"the ServiceAccount", pod.Spec.ServiceAccountName, "bus"},
@@ -129,8 +133,8 @@ func TestTheBrokersReadinessProbeChecksEachListenerWithoutConnecting(t *testing.
 				w := startWorld(t)
 				b := managedBroker("bus")
 				b.Spec.PlaintextPort = c.plaintext
-				deployment, _, _ := storedBroker(t, w, b)
-				probe := deployment.Spec.Template.Spec.Containers[0].ReadinessProbe
+				statefulSet, _, _ := storedBroker(t, w, b)
+				probe := statefulSet.Spec.Template.Spec.Containers[0].ReadinessProbe
 				if probe.TCPSocket != nil {
 					t.Errorf("the probe connects to port %s", probe.TCPSocket.Port.String())
 				}
@@ -150,8 +154,8 @@ func TestABrokersResourcesReplaceTheDefaults(t *testing.T) {
 		w := startWorld(t)
 		b := managedBroker("bus")
 		b.Spec.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}}
-		deployment, _, _ := storedBroker(t, w, b)
-		if got := deployment.Spec.Template.Spec.Containers[0].Resources; got.Limits.Memory().String() != "256Mi" || len(got.Requests) != 0 {
+		statefulSet, _, _ := storedBroker(t, w, b)
+		if got := statefulSet.Spec.Template.Spec.Containers[0].Resources; got.Limits.Memory().String() != "256Mi" || len(got.Requests) != 0 {
 			t.Errorf("Mosquitto has the resources %+v, want a memory limit of 256Mi alone", got)
 		}
 	})
@@ -177,7 +181,7 @@ func TestAChangedBrokerUpdatesItsObjectsAndReplacesItsPod(t *testing.T) {
 		if got := w.broker(t, "media", "bus").Status.Address; got != "mqtts://bus.media.svc:8884" {
 			t.Errorf("status.address is %q, want mqtts://bus.media.svc:8884", got)
 		}
-		annotation := func(d appsv1.Deployment) string { return d.Spec.Template.Annotations[configHashAnnotation] }
+		annotation := func(d appsv1.StatefulSet) string { return d.Spec.Template.Annotations[configHashAnnotation] }
 		if annotation(before) == annotation(after) {
 			t.Errorf("the pod template's %s is %q before and after the change, want a new value", configHashAnnotation, annotation(after))
 		}

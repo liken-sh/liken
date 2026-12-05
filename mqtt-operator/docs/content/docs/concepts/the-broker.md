@@ -31,7 +31,11 @@ the `Broker`, so Kubernetes deletes them when you delete the `Broker`:
 * a `Secret` `<name>-bridges` whose file `bridges.conf` has the
   settings of each `Bridge` whose local end is this `Broker`, which
   can contain the password of a remote broker;
-* a `Deployment` with one replica.
+* a `StatefulSet` with one replica, whose pod is `<name>-0`.
+
+A `Broker` with `spec.storage` also gets the `PersistentVolumeClaim`
+`data-<name>-0`, which the `StatefulSet` creates. Kubernetes keeps the
+claim when you delete the `Broker`.
 
 The broker listens with mutual TLS. It presents a certificate that the
 operator signed, and it accepts only a client that presents a
@@ -65,12 +69,25 @@ classical one. Mosquitto has no setting for the groups, so the
 operator writes them into `openssl.cnf`, and OpenSSL reads that file
 when the broker starts.
 
-The broker keeps retained messages in memory only. When the broker's
-pod is replaced, the retained messages are lost, and each client
-publishes its retained state again when it connects again. The
-`Deployment` uses the `Recreate` strategy, so the old pod stops before
-the new pod starts, and two brokers never serve the `Service` at the
-same time.
+With no `spec.storage`, the broker keeps its retained messages in
+memory only. When the broker's pod stops, the retained messages are
+lost, and each client publishes its retained state again when it
+connects again. With `spec.storage`, Mosquitto saves its retained
+messages and the persistent sessions of its clients to a volume every
+60 seconds and when it stops, and reads them when it starts, so they
+survive a restart.
+[Declare a broker](/docs/guides/declare-a-broker/#keep-retained-messages-on-a-volume)
+shows how.
+
+A `StatefulSet` never runs two pods of one ordinal, so the old pod
+stops before the new pod starts, and two brokers never serve the
+`Service` at the same time. Two brokers with the same bridges would
+take over each other's bridge connections on the remote broker, and
+the clients would split between them. For the same reason, when the
+broker's node stops answering, Kubernetes does not start the broker on
+another node until the old pod is gone from the API server.
+[Troubleshoot](/docs/guides/troubleshoot/#a-broker-whose-node-is-down)
+says what to do then.
 
 The address of a managed `Broker` is
 `mqtts://<name>.<namespace>.svc:<port>`. The port is 8883 unless
@@ -129,7 +146,8 @@ the address of the managed broker, so a client that reads its address
 from `status.address` connects to the new broker, and nothing that
 names the `Broker` changes. The resource definition refuses a `Broker`
 that has `spec.external` together with a field of a managed broker:
-`port`, `plaintextPort`, `tls`, `resources`, or `image`. It also refuses a
+`port`, `plaintextPort`, `tls`, `resources`, `image`, or `storage`. It
+also refuses a
 managed `Broker` whose name has a `.`, because the name of the
 broker's `Service` cannot have one, so an external `Broker` with a `.`
 in its name cannot move under the operator.

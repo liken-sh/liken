@@ -17,9 +17,9 @@ const pinnedImage = "registry.example/mosquitto:pinned"
 
 // imagesOf answers the image of each container of the broker's pod, by
 // the container's name.
-func imagesOf(deployment appsv1.Deployment) map[string]string {
+func imagesOf(statefulSet appsv1.StatefulSet) map[string]string {
 	images := map[string]string{}
-	for _, container := range deployment.Spec.Template.Spec.Containers {
+	for _, container := range statefulSet.Spec.Template.Spec.Containers {
 		images[container.Name] = container.Image
 	}
 	return images
@@ -46,8 +46,8 @@ func TestBothContainersOfABrokersPodRunItsImage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := startWorld(t)
-				deployment, _, _ := storedBroker(t, w, brokerWithImage("bus", c.image))
-				got := fmt.Sprint(imagesOf(deployment))
+				statefulSet, _, _ := storedBroker(t, w, brokerWithImage("bus", c.image))
+				got := fmt.Sprint(imagesOf(statefulSet))
 				want := fmt.Sprint(map[string]string{mosquittoContainer: c.want, reloaderContainer: c.want})
 				if got != want {
 					t.Errorf("the pod's containers run %s, want %s", got, want)
@@ -58,7 +58,7 @@ func TestBothContainersOfABrokersPodRunItsImage(t *testing.T) {
 }
 
 // The image is in the pod template, so a change of spec.image changes
-// the template, and the Deployment's Recreate rollout replaces the pod.
+// the template, and the StatefulSet replaces the pod.
 func TestAChangeOfABrokersImageChangesItsPodTemplate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
@@ -96,9 +96,9 @@ func TestANewMosquittoImageMovesEachBrokerWithNoImageOfItsOwn(t *testing.T) {
 		w.settings.mosquittoImage = "registry.example/mosquitto:next"
 		w.start(t)
 
-		var bus, pinned appsv1.Deployment
-		w.api.stored(t, deploymentsStore, "media", "bus", &bus)
-		w.api.stored(t, deploymentsStore, "media", "pinned", &pinned)
+		var bus, pinned appsv1.StatefulSet
+		w.api.stored(t, statefulSetsStore, "media", "bus", &bus)
+		w.api.stored(t, statefulSetsStore, "media", "pinned", &pinned)
 		if got := imagesOf(bus); got[mosquittoContainer] != "registry.example/mosquitto:next" || got[reloaderContainer] != "registry.example/mosquitto:next" {
 			t.Errorf("the Broker with no image runs %v, want registry.example/mosquitto:next in both containers", got)
 		}

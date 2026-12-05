@@ -84,10 +84,10 @@ check that the operator runs and leads, and that the CA exists:
 `kubectl describe broker` shows its reason and message. The operator
 posts an `Event` on the `Broker` each time the condition changes.
 
-* **`DeploymentAvailable`**: the broker's pod is available.
-* **`DeploymentUnavailable`**: the broker's `Deployment` has no
+* **`StatefulSetAvailable`**: the broker's pod is available.
+* **`StatefulSetUnavailable`**: the broker's `StatefulSet` has no
   available pod yet. Look at the pod with
-  `kubectl -n <namespace> describe pod -l mqtt.liken.sh/broker=<broker>`.
+  `kubectl -n <namespace> describe pod <broker>-0`.
   The broker's own pod gets a certificate from the signer too, so a
   pod that waits in `ContainerCreating` has the same causes as in
   [A pod waits for its certificate](#a-pod-waits-for-its-certificate).
@@ -95,20 +95,56 @@ posts an `Event` on the `Broker` each time the condition changes.
   log with `--previous`. An image in `spec.image` or
   `MOSQUITTO_IMAGE` without BusyBox's `inotifyd` stops the reloader
   at each start, with the line `inotifyd did not watch`. Use an `-alpine` tag of
-  `eclipse-mosquitto`.
+  `eclipse-mosquitto`. A pod of a `Broker` with `spec.storage` that
+  stays `Pending` waits for its claim:
+  `kubectl -n <namespace> describe pvc data-<broker>-0` says why. The
+  usual cause is a cluster with no default `StorageClass` and a
+  `Broker` with no `storageClassName`.
+* **`PreviousPodStopping`**: the operator deleted the object of the
+  broker's old pod, and creates the `StatefulSet` when that pod has
+  stopped, so that two brokers never run at once. The message names
+  the object. It is the `Deployment` of an earlier release of the
+  operator, once after the upgrade, or the `StatefulSet` after you
+  added or removed `spec.storage`. A pod that does not stop, such as a
+  pod on a node that is down, holds the `Broker` in this reason, as
+  [A broker whose node is down](#a-broker-whose-node-is-down) says.
 * **`NameInUse`**: an object with the `Broker`'s name is in the
   namespace, and the operator did not create it. The message names the
   kind, and the `Broker` has no `status.address` until the object is
   gone. Rename the `Broker`, or delete the object.
-* **`SettingRefused`**: a value in `spec.tls` cannot go into
-  Mosquitto's configuration. The message names the field and the rule.
+* **`SettingRefused`**: a value in `spec.tls` or `spec.storage` cannot
+  go into the broker's configuration. The message names the field and
+  the rule.
 * **`WriteRefused`**: the API server refused a write of one of the
   broker's objects. The message has the API server's answer. The
   operator tries the write again.
 
 Mosquitto's log is in the broker's pod:
 
-    kubectl -n <namespace> logs deployment/<broker> -c mosquitto
+    kubectl -n <namespace> logs statefulset/<broker> -c mosquitto
+
+## A broker whose node is down
+
+When the node of a broker's pod stops answering, the pod stays on that
+node, and after about 5 minutes Kubernetes marks it for deletion. The
+pod is gone from the API server only when the node's kubelet confirms
+that it stopped, so a node that is off or cut off from the network
+keeps it. The `StatefulSet` does not start a new pod until the old one
+is gone, so the broker stays down. This keeps two brokers from running
+at once when the node is only cut off from the network and its broker
+still runs.
+
+When you know that the node is off, or that its broker no longer runs,
+delete the pod with no wait, and the `StatefulSet` starts a new one on
+another node:
+
+    kubectl -n <namespace> delete pod <broker>-0 --force --grace-period=0
+
+When the node is off for good, you can instead add the taint
+`node.kubernetes.io/out-of-service` to it, and Kubernetes deletes its
+pods. A `Broker` with `spec.storage` starts on another node only when
+its volume can be attached there. A volume on the node's own disk
+cannot, and the broker waits for the node.
 
 ## An external broker is not reachable
 
@@ -218,7 +254,7 @@ the bridge's settings gives it a new name.
   state. The message has the error. The bridge can still copy
   messages. Check that the local `Broker` is `Available`. The operator
   tries again after a wait that grows to 5 minutes while the broker
-  refuses it, and at once when the local `Broker`'s `Deployment` has
+  refuses it, and at once when the local `Broker`'s `StatefulSet` has
   an available pod again. When the broker's pod is replaced, a dial
   can go to the old pod's address before kube-proxy removes it, and
   nothing answers. The operator gives up on that dial after 5 seconds
@@ -262,7 +298,7 @@ Mosquitto's log in the local broker's pod has a line for each
 connection that the bridge tries, and the error of each one that
 fails:
 
-    kubectl -n <namespace> logs deployment/<local broker> -c mosquitto
+    kubectl -n <namespace> logs statefulset/<local broker> -c mosquitto
 
 A bridge to an external `mqtts://` broker uses the TLS settings of
 the local `Broker`, because Mosquitto's OpenSSL reads one
@@ -307,7 +343,7 @@ Mosquitto when the kubelet writes a renewed certificate or a changed
 new key, and the changed bridges. The reloader writes a line for each
 signal it sends:
 
-    kubectl -n <namespace> logs deployment/<broker> -c reloader
+    kubectl -n <namespace> logs statefulset/<broker> -c reloader
 
 A line such as `sent SIGHUP to mosquitto (pid 7) because the kubelet
 wrote a new version of /mosquitto/certificate` shows a reload. The

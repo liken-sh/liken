@@ -73,7 +73,7 @@ func track(live, next map[string]any, manager string, apply, force bool) (map[st
 // probe a container. The API server allows one of them in a probe.
 var probeHandlers = []string{"exec", "httpGet", "tcpSocket", "grpc"}
 
-// validate refuses a Deployment whose container has a probe with more
+// validate refuses a StatefulSet whose container has a probe with more
 // than one handler, as the API server's validation does. Two managers
 // that each own a different handler of one probe produce such an object.
 // It refuses a ClusterTrustBundle as fakebundles_test.go describes.
@@ -83,7 +83,7 @@ func validate(object map[string]any) error {
 		bundle, _ := spec["trustBundle"].(string)
 		return validateTrustBundle(bundle)
 	}
-	if object["kind"] != "Deployment" {
+	if object["kind"] != "StatefulSet" {
 		return nil
 	}
 	spec, _ := object["spec"].(map[string]any)

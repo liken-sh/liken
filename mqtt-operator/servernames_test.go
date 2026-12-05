@@ -19,7 +19,7 @@ import (
 )
 
 // brokerPod is the pod of the managed Broker bus in media, as its
-// Deployment makes it.
+// StatefulSet makes it.
 func brokerPod() corev1.Pod {
 	pod := clientPod("media", "bus-0", "bus")
 	pod.Labels = map[string]string{brokerLabel: "bus"}

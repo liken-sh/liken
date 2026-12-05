@@ -45,7 +45,7 @@ func TestTheOperatorConnectsAgainSoonAfterASessionThatOpened(t *testing.T) {
 	})
 }
 
-// The Deployment of the local Broker becoming available wakes the
+// The StatefulSet of the local Broker becoming available wakes the
 // connection, so the operator does not wait out the longest wait to
 // read the state of a broker that is back.
 func TestTheLocalBrokerBecomingAvailableWakesTheConnection(t *testing.T) {
@@ -57,26 +57,26 @@ func TestTheLocalBrokerBecomingAvailableWakesTheConnection(t *testing.T) {
 		refuseLocalBroker(w)
 
 		w.network.listen("bus.media.svc:8883", local.serve)
-		var deployment map[string]any
-		w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
-		deployment["status"] = map[string]any{"availableReplicas": 1}
-		w.api.put(deploymentsStore, deployment)
+		var statefulSet map[string]any
+		w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet)
+		statefulSet["status"] = map[string]any{"availableReplicas": 1}
+		w.api.put(statefulSetsStore, statefulSet)
 		w.waitForIdle()
 		w.waitForIdle()
 		if c := connectedOf(t, w); c.Status != conditions.True || c.Reason != reasonConnected {
-			t.Errorf("2 seconds after the Deployment bus became available, Connected is %s %s %q, want True %s", c.Status, c.Reason, c.Message, reasonConnected)
+			t.Errorf("2 seconds after the StatefulSet bus became available, Connected is %s %s %q, want True %s", c.Status, c.Reason, c.Message, reasonConnected)
 		}
 	})
 }
 
 // setAvailable writes the number of available pods into the status of
-// the Deployment bus, as the Deployment controller does.
+// the StatefulSet bus, as the StatefulSet controller does.
 func setAvailable(t *testing.T, w *world, replicas int) {
 	t.Helper()
-	var deployment map[string]any
-	w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
-	deployment["status"] = map[string]any{"availableReplicas": replicas}
-	w.api.put(deploymentsStore, deployment)
+	var statefulSet map[string]any
+	w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet)
+	statefulSet["status"] = map[string]any{"availableReplicas": replicas}
+	w.api.put(statefulSetsStore, statefulSet)
 	w.waitForIdle()
 }
 
@@ -101,7 +101,7 @@ func TestTheBrokersPodReplacedWhenTheNewCASignsWakesTheConnection(t *testing.T) 
 			t.Fatalf("the broker's pod template trusts %q after the new CA signs, want the new bundle too", before)
 		}
 
-		// The Deployment controller replaces the pod, and the new pod
+		// The StatefulSet controller replaces the pod, and the new pod
 		// trusts the new CA.
 		setAvailable(t, w, 0)
 		replaced := startLocalBroker(t, w)
@@ -135,7 +135,7 @@ func TestADialToALocalBrokerThatNeverAnswersGivesWayToTheNextDial(t *testing.T) 
 	})
 }
 
-// The Deployment of the local Broker can become available while a dial
+// The StatefulSet of the local Broker can become available while a dial
 // to the old pod's address waits for an answer. The wake waits in its
 // channel until that dial gives up, and then the operator dials again
 // at once.
@@ -152,7 +152,7 @@ func TestTheLocalBrokerBecomingAvailableDuringADialThatGetsNoAnswer(t *testing.T
 		time.Sleep(4 * time.Second)
 		w.waitForIdle()
 		if c := connectedOf(t, w); c.Status != conditions.True || c.Reason != reasonConnected {
-			t.Errorf("6 seconds after the Deployment bus became available, during a dial that got no answer, Connected is %s %s %q, want True %s",
+			t.Errorf("6 seconds after the StatefulSet bus became available, during a dial that got no answer, Connected is %s %s %q, want True %s",
 				c.Status, c.Reason, c.Message, reasonConnected)
 		}
 	})

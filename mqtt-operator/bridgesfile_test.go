@@ -88,8 +88,8 @@ func TestABrokerWithNoBridgeHasAnEmptyBridgesFile(t *testing.T) {
 func TestMosquittoReadsACopyOfTheBridgesFile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		deployment, _, config := storedBroker(t, w, managedBroker("bus"))
-		pod := deployment.Spec.Template.Spec
+		statefulSet, _, config := storedBroker(t, w, managedBroker("bus"))
+		pod := statefulSet.Spec.Template.Spec
 		var loaded *corev1.EmptyDirVolumeSource
 		for _, volume := range pod.Volumes {
 			if volume.Name == "loaded" {

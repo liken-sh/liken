@@ -34,13 +34,20 @@ rules:
   # get reads an object whose create got a conflict, to learn whether
   # the operator created it, and the signer reads a broker pod's
   # ServiceAccount before it gives the pod the broker's names. patch is the server-side apply of a change,
-  # and delete removes the objects of a Broker that became external.
+  # and delete removes the objects of a Broker that became external, and
+  # a broker's StatefulSet whose claim templates changed.
   - apiGroups: [""]
     resources: [serviceaccounts, configmaps, services]
     verbs: [get, list, watch, create, patch, delete]
   - apiGroups: [apps]
-    resources: [deployments]
+    resources: [statefulsets]
     verbs: [get, list, watch, create, patch, delete]
+  # An earlier release ran each managed Broker as a Deployment. The
+  # operator watches those Deployments and deletes each one before it
+  # creates the Broker's StatefulSet, and it never creates one.
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, delete]
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [rolebindings]
     verbs: [get, list, watch, create, patch, delete]
@@ -65,7 +72,7 @@ rules:
   # each managed Broker, with the configuration of its bridges. RBAC
   # cannot limit a rule to a label or to the names that the Brokers
   # state, so this rule lets the operator read and write every Secret
-  # in the cluster. The operator can already run a Deployment that
+  # in the cluster. The operator can already run a StatefulSet that
   # mounts any Secret in a Broker's namespace. A Bridge sends the
   # credentials of an external Broker in its own namespace, and the
   # operator does not check that the Bridge's author may read the

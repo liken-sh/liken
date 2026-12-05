@@ -311,7 +311,7 @@ func (o *operator) connectedCondition(b *bridge, outcome bridgeOutcome) conditio
 		return c
 	}
 	local := b.Namespace + "/" + b.Spec.Local.BrokerName
-	logs := fmt.Sprintf("kubectl logs --namespace %s deployment/%s --container %s", b.Namespace, b.Spec.Local.BrokerName, mosquittoContainer)
+	logs := fmt.Sprintf("kubectl logs --namespace %s statefulset/%s --container %s", b.Namespace, b.Spec.Local.BrokerName, mosquittoContainer)
 	report := o.states.report(local)
 	state := report.states[outcome.connection]
 	// The condition that the status contains is about this connection

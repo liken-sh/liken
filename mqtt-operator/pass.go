@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	appsv1 "k8s.io/api/apps/v1"
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,11 +35,12 @@ const (
 
 // The reasons of the Available condition.
 const (
-	reasonDeploymentAvailable   = "DeploymentAvailable"
-	reasonDeploymentUnavailable = "DeploymentUnavailable"
-	reasonNameInUse             = "NameInUse"
-	reasonSettingRefused        = "SettingRefused"
-	reasonWriteRefused          = "WriteRefused"
+	reasonStatefulSetAvailable   = "StatefulSetAvailable"
+	reasonStatefulSetUnavailable = "StatefulSetUnavailable"
+	reasonPreviousPodStopping    = "PreviousPodStopping"
+	reasonNameInUse              = "NameInUse"
+	reasonSettingRefused         = "SettingRefused"
+	reasonWriteRefused           = "WriteRefused"
 )
 
 // operator is the state of one elected copy: its client, its watches,
@@ -85,7 +87,7 @@ func (o *operator) pass() error {
 	trusted := o.trustedBundles()
 	signs := o.caSigns(trusted)
 	var external []*broker
-	// available names each managed Broker whose Deployment has an
+	// available names each managed Broker whose StatefulSet has an
 	// available pod, for the connections to the local Brokers.
 	available := map[string]bool{}
 	var failures []error
@@ -177,7 +179,7 @@ func (o *operator) caSigns(trusted []string) bool {
 // podTrust answers the bundle names that the broker's pod template
 // carries. A change to them replaces the broker's pod, and the new pod
 // waits in ContainerCreating until the signer issues its certificate.
-// So while no CA signs, a broker that has a Deployment keeps the names
+// So while no CA signs, a broker that has a StatefulSet keeps the names
 // of its template, and its running pod keeps serving with the
 // certificate that it has. The pod is replaced when a CA signs again,
 // and the new pod gets its certificate at once.
@@ -185,11 +187,11 @@ func (o *operator) podTrust(b *broker, trusted []string, signs bool) []string {
 	if signs {
 		return trusted
 	}
-	deployment := o.stored(deployments, b.Namespace, b.Name)
-	if deployment == nil || !deployment.ownedBy(b) {
+	statefulSet := o.stored(statefulSets, b.Namespace, b.Name)
+	if statefulSet == nil || !statefulSet.ownedBy(b) {
 		return trusted
 	}
-	held, found := deployment.Spec.Template.Metadata.Annotations[trustedAnnotation]
+	held, found := statefulSet.Spec.Template.Metadata.Annotations[trustedAnnotation]
 	if !found {
 		return trusted
 	}
@@ -245,7 +247,7 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 		{configMaps, objects.configMap, &objects.configMap.ObjectMeta},
 		{services, objects.service, &objects.service.ObjectMeta},
 		{secrets, objects.bridges, &objects.bridges.ObjectMeta},
-		{deployments, objects.deployment, &objects.deployment.ObjectMeta},
+		{statefulSets, objects.statefulSet, &objects.statefulSet.ObjectMeta},
 	}
 	nameInUse := func(kind ownedKind, name string, err error) (brokerStatus, error) {
 		available.Status, available.Reason = conditions.False, reasonNameInUse
@@ -277,8 +279,18 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 			return nameInUse(write.kind, write.meta.Name, wrapApply(write.kind, write.meta.Name, errNameInUse))
 		}
 	}
+	stopping, err := o.stopPreviousPod(b, objects.statefulSet)
+	if err != nil {
+		available.Status, available.Reason = conditions.False, reasonWriteRefused
+		available.Message = "The API server refused the write: " + err.Error()
+		conditions.Set(&next.Conditions, available)
+		return next, err
+	}
 	for _, write := range writes {
 		if write.kind == secrets && !writeBridges {
+			continue
+		}
+		if write.kind == statefulSets && stopping != "" {
 			continue
 		}
 		err := ensure(o.client, write.kind, o.stored(write.kind, b.Namespace, write.meta.Name), b, write.object, write.meta)
@@ -301,23 +313,70 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 	if b.Spec.PlaintextPort != nil {
 		next.PlaintextAddress = brokerAddress(b, "mqtt", *b.Spec.PlaintextPort)
 	}
-	deployment := o.stored(deployments, b.Namespace, b.Name)
-	if deployment != nil && deployment.Status.AvailableReplicas > 0 {
-		available.Status, available.Reason = conditions.True, reasonDeploymentAvailable
-		available.Message = fmt.Sprintf("The broker pod of the Deployment %s is available at %s", b.Name, next.Address)
-	} else {
-		available.Status, available.Reason = conditions.False, reasonDeploymentUnavailable
-		available.Message = fmt.Sprintf("The Deployment %s has no available broker pod yet", b.Name)
+	statefulSet := o.stored(statefulSets, b.Namespace, b.Name)
+	switch {
+	case stopping != "":
+		available.Status, available.Reason, available.Message = conditions.False, reasonPreviousPodStopping, stopping
+	case statefulSet != nil && statefulSet.Status.AvailableReplicas > 0:
+		available.Status, available.Reason = conditions.True, reasonStatefulSetAvailable
+		available.Message = fmt.Sprintf("The broker pod of the StatefulSet %s is available at %s", b.Name, next.Address)
+	default:
+		available.Status, available.Reason = conditions.False, reasonStatefulSetUnavailable
+		available.Message = fmt.Sprintf("The StatefulSet %s has no available broker pod yet", b.Name)
 	}
 	conditions.Set(&next.Conditions, available)
 	return next, nil
+}
+
+// stopPreviousPod deletes the object of the Broker's pod that the
+// operator replaces, and answers the message of the Available condition
+// while that object and its pod exist, or "" when the StatefulSet can be
+// written. The object is a Deployment of an earlier release, or a
+// StatefulSet whose claim templates differ from rendered's, because the
+// API server refuses a change of the claim templates. Two Mosquittos
+// with the same bridges would take over each other's bridge sessions
+// on the remote end, so the operator writes the StatefulSet only after
+// the old pod has stopped (removeFirst).
+func (o *operator) stopPreviousPod(b *broker, rendered *appsv1.StatefulSet) (string, error) {
+	var kind ownedKind
+	var message string
+	if deployment := o.stored(deployments, b.Namespace, b.Name); deployment != nil && deployment.ownedBy(b) {
+		kind, message = deployments, fmt.Sprintf("The operator is deleting the Deployment %s of an earlier release, and creates the StatefulSet %s when its pod has stopped", b.Name, b.Name)
+	} else if statefulSet := o.stored(statefulSets, b.Namespace, b.Name); statefulSet != nil && statefulSet.ownedBy(b) &&
+		(statefulSet.DeletionTimestamp != nil || !sameClaims(statefulSet.Spec.VolumeClaimTemplates, rendered.Spec.VolumeClaimTemplates)) {
+		kind, message = statefulSets, fmt.Sprintf("The StatefulSet %s is being deleted, and the operator creates it again with the Broker's storage when its pod has stopped", b.Name)
+	} else {
+		return "", nil
+	}
+	stored := o.stored(kind, b.Namespace, b.Name)
+	if stored.DeletionTimestamp == nil {
+		if err := removeFirst(o.client, kind, stored); err != nil {
+			return "", err
+		}
+	}
+	return message, nil
+}
+
+// sameClaims reports whether the stored claim templates ask for the
+// claims that the rendered ones do: the same names and sizes, and the
+// same class when the rendered template names one. The API server
+// stores a quantity in its canonical form, so the sizes are compared as
+// quantities. A rendered template with no class leaves the class to the
+// cluster, so a class that an admission plugin filled in is no change,
+// and does not delete the StatefulSet on every pass.
+func sameClaims(stored, rendered []corev1.PersistentVolumeClaim) bool {
+	return slices.EqualFunc(stored, rendered, func(s, r corev1.PersistentVolumeClaim) bool {
+		sameClass := r.Spec.StorageClassName == nil ||
+			s.Spec.StorageClassName != nil && *s.Spec.StorageClassName == *r.Spec.StorageClassName
+		return s.Name == r.Name && s.Spec.Resources.Requests.Storage().Cmp(*r.Spec.Resources.Requests.Storage()) == 0 && sameClass
+	})
 }
 
 // removeManaged deletes the objects that the operator created for a
 // Broker that is now external.
 func (o *operator) removeManaged(b *broker) error {
 	var failures []error
-	for _, kind := range ownedKinds {
+	for _, kind := range watchedKinds {
 		stored := o.stored(kind, b.Namespace, kind.name(b))
 		if stored == nil || !stored.ownedBy(b) {
 			continue

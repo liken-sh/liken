@@ -5,6 +5,12 @@ fleet has not run, so no real kubelet has requested a certificate from
 this signer yet. "As built" below records the design as built and the
 evidence for it.
 
+On 2026-12-05, [plan 07](07-retained-messages-on-a-volume.md) moved
+each managed broker from the `Deployment` that this plan names to a
+`StatefulSet`, and renamed the reasons `DeploymentAvailable` and
+`DeploymentUnavailable` to `StatefulSetAvailable` and
+`StatefulSetUnavailable`.
+
 On 2026-12-04 the reloader moved out of the operator's image. It is
 now a script for the BusyBox shell of the Mosquitto image, in
 `reloader.go`, so a new release of the operator no longer changes the

@@ -1,7 +1,7 @@
 ---
 title: Declare a broker
 weight: 20
-description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, memory, or Mosquitto image, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
+description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, memory, or Mosquitto image, when a broker's retained messages must survive a restart and need a volume, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
 ---
 
 # Declare a broker
@@ -45,7 +45,7 @@ The resource definition refuses another name.
   `mqtt-client`, so the broker's pod gets its own certificate;
 * a `ConfigMap` with Mosquitto's configuration;
 * a `Service`;
-* a `Deployment` with one replica.
+* a `StatefulSet` with one replica, whose pod is `<name>-0`.
 
 When an object of one of these kinds and with the `Broker`'s name is
 already in the namespace, and the operator did not create it, the
@@ -73,6 +73,9 @@ spec:
     limits:
       memory: 64Mi
   image: eclipse-mosquitto:2.1.4-alpine
+  storage:
+    size: 1Gi
+    storageClassName: fast
 ```
 
 * **`port`** is the port of the mutual TLS listener, on the pod and on
@@ -111,11 +114,63 @@ spec:
   shell at `/bin/sh`, and the BusyBox programs `inotifyd` and `pidof`.
   The `-alpine` tags of `eclipse-mosquitto` have each of them. In an
   image without `inotifyd`, the reloader exits at each start, and
-  `Available` stays `False` with the reason `DeploymentUnavailable`.
+  `Available` stays `False` with the reason `StatefulSetUnavailable`.
+* **`storage`** gives the broker a volume for its retained messages,
+  as [Keep retained messages on a volume](#keep-retained-messages-on-a-volume)
+  shows.
 
 A change to a setting replaces the broker's pod. The clients
-disconnect and connect again, and the broker's retained messages are
-lost.
+disconnect and connect again. A broker with no `storage` loses its
+retained messages.
+
+### Keep retained messages on a volume
+
+With no `storage`, the broker keeps its retained messages and the
+persistent sessions of its clients in memory, and loses them each time
+its pod stops. With `storage`, Mosquitto saves them to a volume every
+60 seconds and when it stops, and reads them again when it starts:
+
+```yaml
+spec:
+  storage:
+    size: 1Gi
+```
+
+`size` is required. `storageClassName` names the `StorageClass` of
+the volume, and with none, the cluster's default `StorageClass`
+provides it. The broker's `StatefulSet` creates the
+`PersistentVolumeClaim` `data-<name>-0`, and the pod mounts it at
+`/mosquitto/data`. A cluster with no default `StorageClass` needs
+`storageClassName`, or the claim and the pod stay `Pending`.
+
+Mosquitto saves when the kubelet stops it, when a setting replaces the
+pod, and when the `reloader` restarts it. So only an end without a
+clean stop, such as an out-of-memory kill or the loss of the node,
+loses the changes of the last minute. Mosquitto also keeps the session
+of a client that connected with a persistent session. It deletes a
+session that has not been connected for 7 days, so that the session of
+a removed bridge does not stay on the volume.
+
+You cannot change `size` or `storageClassName`, because a
+`StatefulSet` never changes the claim it created. To grow the volume,
+expand the claim, when its `StorageClass` allows expansion:
+
+    kubectl -n media patch pvc data-bus-0 \
+      -p '{"spec":{"resources":{"requests":{"storage":"2Gi"}}}}'
+
+You can add `storage` to a `Broker` that has none, and remove it. The
+operator then deletes the broker's `StatefulSet`, waits until its pod
+has stopped, and creates the `StatefulSet` again, so the broker is
+down until the new pod is ready. `Available` is `False` with the reason
+`PreviousPodStopping` until the old pod has stopped.
+
+The claim stays when you remove `storage` and when you delete the
+`Broker`, so a `Broker` that you create again with the same name finds
+its retained messages. When you add `storage` again, the broker mounts
+the same claim, with its size and its messages, whatever `size` says.
+To start with an empty volume, or to free the space, delete the claim:
+
+    kubectl -n media delete pvc data-bus-0
 
 ## An external broker
 
@@ -208,8 +263,8 @@ To let the operator run a broker that you described as external, edit
 the same `Broker`: remove `spec.external`, and add the settings of a
 managed broker if you need any. The resource definition refuses a
 `Broker` that has `spec.external` together with `port`,
-`plaintextPort`, `tls`, `resources`, or `image`, so remove `spec.external` in
-the same edit. It also refuses the edit when the `Broker`'s name has a
+`plaintextPort`, `tls`, `resources`, `image`, or `storage`, so remove
+`spec.external` in the same edit. It also refuses the edit when the `Broker`'s name has a
 `.`, which an external `Broker` can have and a managed one cannot.
 Declare a new `Broker` with a name that a managed broker can have.
 
@@ -226,4 +281,5 @@ certificate from the signer, as
 set `plaintextPort`.
 
 A managed `Broker` that you make external again loses its objects: the
-operator deletes each object that it created for the `Broker`.
+operator deletes each object that it created for the `Broker`. The
+claim of its `storage` stays, until you delete it.

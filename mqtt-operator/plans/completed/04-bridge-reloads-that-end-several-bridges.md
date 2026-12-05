@@ -9,6 +9,11 @@ restart, and "Corrections on 2026-12-04" at the end records them.
 On 2026-12-05 the maintainer decided to keep the workaround and not
 to send the fix upstream now. This plan does not include the fix.
 
+On 2026-12-05, [plan 07](07-retained-messages-on-a-volume.md) gave a
+`Broker` an optional volume. A broker with one runs with
+`persistence true`, and Mosquitto saves its retained messages when the
+reloader's restart stops it, so the restart keeps them.
+
 [Plan 02](02-bridges.md) gives each `Bridge` a connection whose name
 ends with a digest of its settings, and the `reloader` sends Mosquitto
 a SIGHUP after each change, so that Mosquitto replaces only the

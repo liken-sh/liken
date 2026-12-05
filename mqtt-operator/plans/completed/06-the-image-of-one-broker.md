@@ -2,6 +2,11 @@
 
 Proposed and built on 2026-12-05. No drill has run on a cluster.
 
+On 2026-12-05, [plan 07](07-retained-messages-on-a-volume.md) moved
+each managed broker to a `StatefulSet`, which replaces the pod on a
+change of the image as the `Deployment` did, and renamed the reason
+`DeploymentUnavailable` to `StatefulSetUnavailable`.
+
 Each managed `Broker` runs the image in the operator's
 `MOSQUITTO_IMAGE` setting, in both containers of its pod: `mosquitto`
 and `reloader`. A cluster sets one image for every broker, and a

@@ -25,9 +25,9 @@ func TestAManagedBrokerGetsItsObjectsAndItsAddress(t *testing.T) {
 		var binding rbacv1.RoleBinding
 		var config corev1.ConfigMap
 		var service corev1.Service
-		var deployment appsv1.Deployment
+		var statefulSet appsv1.StatefulSet
 		for resource, out := range map[string]any{serviceAccountsStore: &account, roleBindingsStore: &binding,
-			configMapsStore: &config, servicesStore: &service, deploymentsStore: &deployment} {
+			configMapsStore: &config, servicesStore: &service, statefulSetsStore: &statefulSet} {
 			if !w.api.stored(t, resource, "media", "bus", out) {
 				t.Fatalf("the operator wrote no %s named bus", resource)
 			}
@@ -38,37 +38,37 @@ func TestAManagedBrokerGetsItsObjectsAndItsAddress(t *testing.T) {
 		if got := service.Spec.Ports[0].Port; got != 8883 || len(service.Spec.Ports) != 1 {
 			t.Errorf("the Service has the ports %+v, want 8883 alone", service.Spec.Ports)
 		}
-		if owner := deployment.OwnerReferences; len(owner) != 1 || owner[0].Kind != brokerKind || owner[0].Name != "bus" {
-			t.Errorf("the Deployment's owners are %+v, want the Broker bus", owner)
+		if owner := statefulSet.OwnerReferences; len(owner) != 1 || owner[0].Kind != brokerKind || owner[0].Name != "bus" {
+			t.Errorf("the StatefulSet's owners are %+v, want the Broker bus", owner)
 		}
 		b := w.broker(t, "media", "bus")
 		if b.Status.Address != "mqtts://bus.media.svc:8883" || b.Status.PlaintextAddress != "" {
 			t.Errorf("the status has the addresses %q and %q, want mqtts://bus.media.svc:8883 and none",
 				b.Status.Address, b.Status.PlaintextAddress)
 		}
-		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.False || c.Reason != reasonDeploymentUnavailable {
-			t.Errorf("Available is %s %s, want False %s before the pod is available", c.Status, c.Reason, reasonDeploymentUnavailable)
+		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.False || c.Reason != reasonStatefulSetUnavailable {
+			t.Errorf("Available is %s %s, want False %s before the pod is available", c.Status, c.Reason, reasonStatefulSetUnavailable)
 		}
 	})
 }
 
-func TestABrokerIsAvailableWhenItsDeploymentIs(t *testing.T) {
+func TestABrokerIsAvailableWhenItsStatefulSetIs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
-		var deployment map[string]any
-		w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
-		deployment["status"] = map[string]any{"availableReplicas": 1}
-		w.api.put(deploymentsStore, deployment)
+		var statefulSet map[string]any
+		w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet)
+		statefulSet["status"] = map[string]any{"availableReplicas": 1}
+		w.api.put(statefulSetsStore, statefulSet)
 		w.waitForIdle()
 
 		b := w.broker(t, "media", "bus")
-		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.True || c.Reason != reasonDeploymentAvailable {
-			t.Errorf("Available is %s %s, want True %s", c.Status, c.Reason, reasonDeploymentAvailable)
+		if c := conditionOf(t, b, conditionAvailable); c.Status != conditions.True || c.Reason != reasonStatefulSetAvailable {
+			t.Errorf("Available is %s %s, want True %s", c.Status, c.Reason, reasonStatefulSetAvailable)
 		}
-		if got := w.api.recorded.About(brokerKind, "bus"); len(got) == 0 || got[len(got)-1].Reason != reasonDeploymentAvailable {
-			t.Errorf("the Broker's Events are %+v, want one for %s last", got, reasonDeploymentAvailable)
+		if got := w.api.recorded.About(brokerKind, "bus"); len(got) == 0 || got[len(got)-1].Reason != reasonStatefulSetAvailable {
+			t.Errorf("the Broker's Events are %+v, want one for %s last", got, reasonStatefulSetAvailable)
 		}
 	})
 }
@@ -78,14 +78,14 @@ func TestAPassWithNothingToChangeWritesNothing(t *testing.T) {
 		w := startWorld(t)
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
-		before := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore)
+		before := w.api.count("PATCH", statefulSetsStore) + w.api.count("POST", statefulSetsStore)
 		statusBefore := w.api.count("PUT", brokersStore)
 		// A change to another kind wakes a pass over every Broker.
 		w.api.put(configMapsStore, corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Namespace: "media",
 			Labels: map[string]string{managedByLabel: managedByValue}}})
 		w.waitForIdle()
-		if after := w.api.count("PATCH", deploymentsStore) + w.api.count("POST", deploymentsStore); after != before {
-			t.Errorf("the pass wrote the Deployment %d more times, want none", after-before)
+		if after := w.api.count("PATCH", statefulSetsStore) + w.api.count("POST", statefulSetsStore); after != before {
+			t.Errorf("the pass wrote the StatefulSet %d more times, want none", after-before)
 		}
 		if after := w.api.count("PUT", brokersStore); after != statusBefore {
 			t.Errorf("the pass wrote the Broker's status %d more times, want none", after-statusBefore)
@@ -188,7 +188,7 @@ func TestABrokerWhoseNameIsInUseCreatesNoObject(t *testing.T) {
 		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonNameInUse {
 			t.Fatalf("Available is %s %s %q, want False %s", c.Status, c.Reason, c.Message, reasonNameInUse)
 		}
-		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, servicesStore, secretsStore, deploymentsStore} {
+		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, servicesStore, secretsStore, statefulSetsStore} {
 			for _, object := range w.api.all(resource) {
 				if metadata := object["metadata"].(map[string]any); metadata["namespace"] == "media" {
 					t.Errorf("the operator created the %s %s for a Broker whose name is in use", resource, metadata["name"])
@@ -206,7 +206,7 @@ func TestABrokerThatBecomesExternalLosesItsObjects(t *testing.T) {
 		w.putBroker(externalBrokerAt("bus", "mqtt://broker.example:1883"))
 		w.waitForIdle()
 
-		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, configMapsStore, servicesStore, deploymentsStore} {
+		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, configMapsStore, servicesStore, statefulSetsStore} {
 			var object map[string]any
 			if w.api.stored(t, resource, "media", "bus", &object) {
 				t.Errorf("the %s bus remains after the Broker became external", resource)
@@ -245,9 +245,9 @@ func TestABrokerRefusesATLSSettingItCannotWrite(t *testing.T) {
 				w.putBroker(b)
 				w.waitForIdle()
 
-				var deployment map[string]any
-				if w.api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-					t.Errorf("the operator wrote a Deployment for a Broker whose setting it refused")
+				var statefulSet map[string]any
+				if w.api.stored(t, statefulSetsStore, "media", "bus", &statefulSet) {
+					t.Errorf("the operator wrote a StatefulSet for a Broker whose setting it refused")
 				}
 				if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Status != conditions.False || c.Reason != reasonSettingRefused {
 					t.Errorf("Available is %s %s, want False %s", c.Status, c.Reason, reasonSettingRefused)
@@ -263,7 +263,7 @@ func TestABrokerRefusesATLSSettingItCannotWrite(t *testing.T) {
 func TestABrokerReportsAWriteThatTheAPIServerRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		w.api.refuse("POST", deploymentsStore, 422)
+		w.api.refuse("POST", statefulSetsStore, 422)
 		w.putBroker(managedBroker("bus"))
 		w.waitForIdle()
 		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Status != conditions.False || c.Reason != reasonWriteRefused {

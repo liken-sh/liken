@@ -17,6 +17,7 @@ import (
 	"math/big"
 	"net"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -241,6 +242,24 @@ func TestABridgeIsConnectedWhileMosquittoReportsItsConnectionOpen(t *testing.T) 
 		want := []string{reasonConnecting, reasonConnected, reasonDisconnected}
 		if len(reasons) != len(want) || reasons[0] != want[0] || reasons[1] != want[1] || reasons[2] != want[2] {
 			t.Errorf("the Bridge's Events have the reasons %v, want %v", reasons, want)
+		}
+	})
+}
+
+// A closed connection's message gives the command that shows
+// Mosquitto's log, which names the reason. It names the broker's
+// StatefulSet, because kubectl logs finds the pod through it.
+func TestADisconnectedBridgeNamesTheCommandForMosquittosLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, local := bridgeWorld(t)
+		topic := stateTopic(connectionName(t, w))
+		local.publish(topic, "1")
+		w.waitForIdle()
+		local.publish(topic, "0")
+		w.waitForIdle()
+		want := "kubectl logs --namespace media statefulset/bus --container mosquitto"
+		if c := connectedOf(t, w); !strings.HasSuffix(c.Message, want) {
+			t.Errorf("Connected says %q, want it to end with %q", c.Message, want)
 		}
 	})
 }
