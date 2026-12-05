@@ -1,18 +1,23 @@
 # 01, Pod certificates for the operators' APIs
 
-Proposed on 2026-12-05. This plan builds the capture-server item of
+Proposed on 2026-12-05, and built on 2026-12-05. This plan builds the capture-server item of
 part 2 and the capture-CA item of part 3 of
-[root plan 96](../../plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md).
+[root plan 96](../../../plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md).
 It also moves the signers of `mqtt-operator` and `library-operator`
 onto the package that it adds.
 
-Status on 2026-12-05: steps 1 to 3 of the build sequence and the
-skills of step 4 are built. The drills have not run, and this plan
-moves to `completed/` after them. The design below describes what was
-built, where the build changed it: the names of the capture leaves,
-the denial `SignedInMemory`, the `Lease` of each API's signer, the
-time that a rotation counts its wait from, the rule that names the
-caller of a client certificate, and the RBAC of the viewers.
+Status on 2026-12-05: built, and released in 2026.12.05-005. The
+design below describes what was built, where the build changed it:
+the names of the capture leaves, the denial `SignedInMemory`, the
+`Lease` of each API's signer, the time that a rotation counts its
+wait from, the rule that names the caller of a client certificate,
+and the RBAC of the viewers. A drill on `liken-1` on 2026-12-05
+proved each item of "How the work will be proved", except the loss
+of a `Lease` and a rotation of the `mqtt-operator` CA, which did not
+run. The drill found that an OpenSSL client such as `curl` cannot
+present a leaf that an ML-DSA-87 CA signed to a Go 1.27 server
+(https://go.dev/issue/82536), so the guides give `curl` a bearer
+token.
 
 ## The problem
 

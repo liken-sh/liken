@@ -198,8 +198,11 @@ This part comes first, for the reason in "The problem".
   default, and report the negotiated group in a metric. An owner whose
   Prometheus, browser, or `curl` has no ML-KEM adds a classical group
   in the operator's settings.
-  [`kubernetes` plan 01](../kubernetes/plans/01-pod-certificates-for-the-operators-apis.md)
+  [`kubernetes` plan 01](../kubernetes/plans/completed/01-pod-certificates-for-the-operators-apis.md)
   has the design, with mutual TLS on each hop between their pods.
+
+  Status on 2026-12-05: this item is built, and released in
+  2026.12.05-005.
 - `liken` renders `tls-min-version` and `tls-curve-preferences` for
   the API server, and `tlsCurvePreferences` for the kubelet, from a
   `Cluster` field whose default is TLS 1.3 and the hybrid groups. This
@@ -233,9 +236,12 @@ This part comes first, for the reason in "The problem".
   ML-DSA cannot connect, so the operator's settings let the owner
   choose P-384. Deleting the CA's `Secret` rotates it under the
   current setting.
-  [`kubernetes` plan 01](../kubernetes/plans/01-pod-certificates-for-the-operators-apis.md)
+  [`kubernetes` plan 01](../kubernetes/plans/completed/01-pod-certificates-for-the-operators-apis.md)
   designs this CA as a `PodCertificateRequest` signer for each of these
   operators, with its `ClusterTrustBundle`.
+
+  Status on 2026-12-05: this item is built, and released in
+  2026.12.05-005.
 - The Flux deploy key uses ECDSA P-384 by default, as a field of the
   `flux` feature, because SSH has no post-quantum signature yet and
   forges accept P-384. Deleting the key's `Secret` mints a new one.
