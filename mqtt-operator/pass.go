@@ -242,6 +242,36 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 		{secrets, objects.bridges, &objects.bridges.ObjectMeta},
 		{deployments, objects.deployment, &objects.deployment.ObjectMeta},
 	}
+	nameInUse := func(kind ownedKind, name string, err error) (brokerStatus, error) {
+		available.Status, available.Reason = conditions.False, reasonNameInUse
+		available.Message = fmt.Sprintf("The %s %s is in the namespace, and mqtt-operator did not create it; rename the Broker, or delete the %s",
+			kind.kind, name, kind.kind)
+		conditions.Set(&next.Conditions, available)
+		next.Address, next.PlaintextAddress = "", ""
+		// The watches select only the operator's own objects, so the
+		// deletion of the other object posts no event. The error makes
+		// the loop try the pass again after retryDelay, which is the
+		// wait before a retry of the refused create.
+		return next, err
+	}
+	// The operator checks every name before it creates an object, so a
+	// Broker whose name is in use owns nothing. The ServiceAccount and
+	// the RoleBinding come first, and a pod that runs as that
+	// ServiceAccount gets a certificate with the DNS names of the
+	// Broker's Service, which can then be another writer's Service.
+	for _, write := range writes {
+		if o.stored(write.kind, b.Namespace, write.meta.Name) != nil {
+			continue
+		}
+		other, err := apiclient.Get[ownedObject](o.client, write.kind.collectionPath(b.Namespace)+"/"+write.meta.Name)
+		switch {
+		case errors.Is(err, apiclient.ErrNotFound):
+		case err != nil:
+			return next, wrapApply(write.kind, write.meta.Name, err)
+		case !other.ownedBy(b):
+			return nameInUse(write.kind, write.meta.Name, wrapApply(write.kind, write.meta.Name, errNameInUse))
+		}
+	}
 	for _, write := range writes {
 		if write.kind == secrets && !writeBridges {
 			continue
@@ -252,16 +282,7 @@ func (o *operator) runManaged(b *broker, trusted []string, bridges map[string][]
 		case err == nil:
 			continue
 		case errors.Is(err, errNameInUse):
-			available.Status, available.Reason = conditions.False, reasonNameInUse
-			available.Message = fmt.Sprintf("The %s %s is in the namespace, and mqtt-operator did not create it; rename the Broker, or delete the %s",
-				write.kind.kind, write.meta.Name, write.kind.kind)
-			conditions.Set(&next.Conditions, available)
-			next.Address, next.PlaintextAddress = "", ""
-			// The watches select only the operator's own objects, so the
-			// deletion of the other object posts no event. The error makes
-			// the loop try the pass again after retryDelay, which is the
-			// wait before a retry of the refused create.
-			return next, err
+			return nameInUse(write.kind, write.meta.Name, err)
 		case errors.As(err, &refused):
 			available.Status, available.Reason = conditions.False, reasonWriteRefused
 			available.Message = "The API server refused the write: " + err.Error()

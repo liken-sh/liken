@@ -50,10 +50,11 @@ The resource definition refuses another name.
 
 When an object of one of these kinds and with the `Broker`'s name is
 already in the namespace, and the operator did not create it, the
-operator does not change it. `Available` is then `False` with the
-reason `NameInUse`, and its message names the object. The `Broker`
-has no `status.address` then, so no client dials the other object.
-Rename the `Broker`, or delete the object.
+operator does not change it, and it creates none of the `Broker`'s
+other objects. `Available` is then `False` with the reason
+`NameInUse`, and its message names the object. The `Broker` has no
+`status.address` then, so no client dials the other object. Rename
+the `Broker`, or delete the object.
 
 ### The settings of a managed broker
 

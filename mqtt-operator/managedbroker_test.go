@@ -174,6 +174,30 @@ func TestABrokerDoesNotTakeAnObjectItDidNotCreate(t *testing.T) {
 	})
 }
 
+// A Broker that cannot have its name owns nothing, so no ServiceAccount
+// of its name can get a certificate with the DNS names of a Service that
+// is not the Broker's.
+func TestABrokerWhoseNameIsInUseCreatesNoObject(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.api.put(configMapsStore, corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
+			ObjectMeta: metav1.ObjectMeta{Name: "bus", Namespace: "media"}})
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+
+		if c := conditionOf(t, w.broker(t, "media", "bus"), conditionAvailable); c.Reason != reasonNameInUse {
+			t.Fatalf("Available is %s %s %q, want False %s", c.Status, c.Reason, c.Message, reasonNameInUse)
+		}
+		for _, resource := range []string{serviceAccountsStore, roleBindingsStore, servicesStore, secretsStore, deploymentsStore} {
+			for _, object := range w.api.all(resource) {
+				if metadata := object["metadata"].(map[string]any); metadata["namespace"] == "media" {
+					t.Errorf("the operator created the %s %s for a Broker whose name is in use", resource, metadata["name"])
+				}
+			}
+		}
+	})
+}
+
 func TestABrokerThatBecomesExternalLosesItsObjects(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
