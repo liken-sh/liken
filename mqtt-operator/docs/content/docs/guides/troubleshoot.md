@@ -27,6 +27,15 @@ When the operator refuses the certificate, it posts a `Warning`
 `MQTTCertificateFailed`. The message names the request, the reason of
 the refusal, and the detail.
 
+The kubelet posts its own `Warning` `Event` on the pod too, with the
+reason `Denied` or `Failed`. Its message starts with the reason of the
+refusal, followed by `%!(EXTRA string=` and the kubelet's text, as in
+`NotPermitted%!(EXTRA string=PodCertificateRequest media/... was
+denied, ...)`. The kubelet passes the reason to a format function as
+the format, in `pkg/kubelet/podcertificate/podcertificatemanager.go`
+of Kubernetes, so the text is garbled. The operator's `Event` has the
+same reason and detail.
+
 A refusal is final. The kubelet does not request the certificate
 again, so the pod waits until you delete it. Correct the cause, and
 then delete the pod. Its `Deployment` or other controller creates a

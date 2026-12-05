@@ -133,8 +133,12 @@ func TestTheSignerDeniesAServiceAccountThatMayNotUseIt(t *testing.T) {
 		if request.Status.CertificateChain != "" {
 			t.Errorf("the denied request has a certificate")
 		}
-		if got := w.api.recorded.About("Pod", "stranger-0"); len(got) != 1 || got[0].Reason != reasonCertificateDenied {
-			t.Errorf("the pod's Events are %+v, want one %s", got, reasonCertificateDenied)
+		// The message is the text that kubectl describe shows, so it is
+		// checked whole.
+		want := "The certificate request request-stranger-0 for the signer mqtt.liken.sh/client: NotPermitted: " +
+			"the ServiceAccount media/stranger may not use the signer mqtt.liken.sh/client; bind it to the ClusterRole mqtt-client"
+		if got := w.api.recorded.About("Pod", "stranger-0"); len(got) != 1 || got[0].Reason != reasonCertificateDenied || got[0].Message != want {
+			t.Errorf("the pod's Events are %+v, want one %s with the message %q", got, reasonCertificateDenied, want)
 		}
 	})
 }
