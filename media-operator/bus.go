@@ -148,6 +148,17 @@ func busClientID(role, namespace, name string) string {
 	return role + "/" + namespace + "/" + name
 }
 
+// operatorDeployment is the name of the operator's Deployment.
+const operatorDeployment = "media-operator"
+
+// operatorClientID returns the client identifier of the operator's own
+// client, in the operator's namespace. It names the Deployment and not
+// the pod, so each copy of the operator connects under one identifier,
+// and the Lease decides which copy holds the session.
+func operatorClientID(namespace string) string {
+	return busClientID("operator", namespace, operatorDeployment)
+}
+
 // busHandshakeTimeout bounds the TLS handshake, so a peer that accepts
 // the connection and sends nothing does not hold the dial.
 const busHandshakeTimeout = 30 * time.Second

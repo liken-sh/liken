@@ -471,3 +471,11 @@ func TestAClientIdentifierKeepsTheNamespaceAndTheNameApart(t *testing.T) {
 		mustMatch(t, busClientID("remote", c.namespace, c.name), c.want)
 	}
 }
+
+// The operator's client follows the form of every other client of the
+// bus. It names the Deployment and not the pod, so each copy of the
+// operator connects under one identifier, and the Lease decides which
+// copy holds the session.
+func TestTheOperatorsClientIdentifierNamesItsNamespaceAndDeployment(t *testing.T) {
+	mustMatch(t, operatorClientID("liken-system"), "operator/liken-system/media-operator")
+}

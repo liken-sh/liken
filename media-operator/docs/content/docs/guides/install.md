@@ -290,7 +290,7 @@ lines of its own too:
     media.liken.sh: holding Lease liken-system/media-operator as media-operator-7d9f8b6c5d-x2k4p_1a2b3c4d
     media.liken.sh: operating 0 plays and 0 remotes over the Broker liken-system/bus
     media.liken.sh: dialing mqtts://bus.liken-system.svc:8883, the address of the Broker liken-system/bus
-    bus: connected to mqtts://bus.liken-system.svc:8883 as "media-operator"
+    bus: connected to mqtts://bus.liken-system.svc:8883 as "operator/liken-system/media-operator"
 
 When the `Broker` has no address yet, the dialing line says so in
 place of the address, and the operator creates no pod that connects to

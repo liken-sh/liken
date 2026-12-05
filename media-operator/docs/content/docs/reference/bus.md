@@ -61,14 +61,17 @@ identifier. The broker's log shows these identifiers:
 
 | Client | Identifier |
 | --- | --- |
-| The operator | `media-operator` |
+| The operator | `operator/<namespace>/media-operator` |
 | A `Remote`'s pod | `remote/<namespace>/<remote>` |
 | A playback pod's `command` container | `play/<namespace>/<play>` |
 | An idle pod | `idle-screen/<namespace>/<player>-idle` |
 
-When two clients connect with one identifier, the broker closes the
-older session and publishes its will, and the two clients take the
-session from each other again and again. A program of your own that
+The operator's identifier names its `Deployment` and not its pod, so
+every copy of the operator connects under one identifier, and the
+Lease decides which copy holds the session. When two clients connect
+with one identifier, the broker closes the older session and publishes
+its will, and the two clients take the session from each other again
+and again. A program of your own that
 connects to the bus uses an identifier of the same form, with a role
 of its own.
 
@@ -97,7 +100,7 @@ The Go clients, in the operator, a `Remote`'s pod, and a playback
 pod's `command` container, write a line to the pod's log when they
 connect, and when an attempt or a session fails:
 
-    bus: connected to mqtts://bus.liken-system.svc:8883 as "media-operator"
+    bus: connected to mqtts://bus.liken-system.svc:8883 as "operator/liken-system/media-operator"
     bus: connecting to mqtts://bus.liken-system.svc:8883, and the client tries again until it connects: waiting for the CONNACK: remote error: tls: unknown certificate authority
 
 A client logs a failure only when its cause differs from the last

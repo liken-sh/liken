@@ -400,8 +400,9 @@ func operate() {
 		media.focus.newSession()
 		signalWake(wake)
 	}
-	// The client dials nothing until the first pass reads the Broker.
-	media.bus = newBus(nil, "media-operator", nil, onConnect, media.handleBusMessage)
+	// The client dials nothing until the first pass reads the Broker. lead
+	// has exited the process when POD_NAMESPACE is unset.
+	media.bus = newBus(nil, operatorClientID(os.Getenv(podNamespaceVariable)), nil, onConnect, media.handleBusMessage)
 	for _, filter := range busFilters(topicBase) {
 		media.bus.Subscribe(filter)
 	}
