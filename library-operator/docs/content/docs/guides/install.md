@@ -130,7 +130,7 @@ tag lists every component and its version.
 
 The base creates the three `CustomResourceDefinitions`, a
 `ServiceAccount`, a `ClusterRole` with its binding, two `Role`s with
-their bindings, a `ValidatingAdmissionPolicy` with its binding, one
+their bindings, two `ValidatingAdmissionPolicy` objects with their bindings, one
 `Deployment`, and one `Service`. The `Deployment` runs one
 unprivileged replica with every capability dropped. The `Service` is
 the address every `Library`'s [webhook](/docs/guides/webhooks/) is
@@ -229,6 +229,15 @@ on that node. The policy does not check a request for any other
 signer. Its `failurePolicy` is `Fail`, so the API server refuses such a
 request when it cannot evaluate the policy, and the kubelet tries
 again.
+
+The `ClusterRole` grants `delete` on every `ClusterTrustBundle`,
+because RBAC cannot name a cluster-scoped object by its labels. The
+`ValidatingAdmissionPolicy` `library-operator-trust-bundles`, in the
+same file, limits it. It allows the `ServiceAccount`
+`library-operator`, in any namespace, to delete only a
+`ClusterTrustBundle` of the signer `library.liken.sh/gossip` with the
+label `app.kubernetes.io/name: library-gossip-ca`, so a fault or a
+compromise of the operator cannot delete the CA of another signer.
 
 ### Gossip settings
 

@@ -52,11 +52,13 @@ contains these files:
 * [`client-role.yaml`](https://liken.sh/mqtt/deploy/client-role.yaml), the `ClusterRole`
   `mqtt-client`. A `ServiceAccount` that is bound to it may get a
   certificate from the signer.
-* `admission-policy.yaml`, a `ValidatingAdmissionPolicy` and its
-  binding. They allow a `PodCertificateRequest` for the signer only
-  from the kubelet of the node that the request names.
+* `admission-policy.yaml`, two `ValidatingAdmissionPolicy` objects
+  with their bindings. `mqtt-client-certificate-requests` allows a
+  `PodCertificateRequest` for the signer only from the kubelet of the
+  node that the request names.
   [Client certificates](https://liken.sh/mqtt/docs/concepts/client-certificates/#who-may-get-a-certificate)
-  says why.
+  says why. `mqtt-operator-trust-bundles` allows the operator to
+  delete only the `ClusterTrustBundle`s that it creates.
 * `operator.yaml`, the operator's `Deployment`.
 
 ## Apply the manifests
@@ -177,7 +179,13 @@ earlier release ran each broker as a `Deployment`. It changes and
 deletes only the objects that a `Broker` owns, the bundles of its own
 signer, and the bundles with the label
 `app.kubernetes.io/managed-by=mqtt-operator` that publish the CA of an
-external `Broker`.
+external `Broker`. The `ValidatingAdmissionPolicy`
+`mqtt-operator-trust-bundles` enforces this limit on `delete`. It
+allows the `ServiceAccount` `mqtt-operator`, in any namespace, to
+delete only a `ClusterTrustBundle` of the signer `mqtt.liken.sh/client`
+with the label `mqtt.liken.sh/client-ca: "true"`, or a bundle with no
+signer, with the label `app.kubernetes.io/managed-by: mqtt-operator`,
+and a name that starts with `mqtt.liken.sh.`.
 
 ## Run a development build
 

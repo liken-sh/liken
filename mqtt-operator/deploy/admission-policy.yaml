@@ -47,3 +47,66 @@ metadata:
 spec:
   policyName: mqtt-client-certificate-requests
   validationActions: [Deny]
+---
+# The admission rule for the ClusterTrustBundles that mqtt-operator
+# deletes. The operator deletes the bundle of a CA that no pod presents
+# any more, and the bundle of an external Broker that no Broker names.
+# A ClusterTrustBundle is cluster-scoped, and RBAC can name an object
+# only by its name, so mqtt-operator's ClusterRole grants delete on
+# every bundle in the cluster. This policy lets mqtt-operator delete
+# only the bundles that it creates, so a fault or a compromise of
+# mqtt-operator cannot delete the CAs of another signer. A bundle of the
+# operator is one of these:
+#
+# * A bundle of the signer mqtt.liken.sh/client with the label
+#   mqtt.liken.sh/client-ca: "true".
+# * A bundle with no signer, with the label
+#   app.kubernetes.io/managed-by: mqtt-operator and a name that starts
+#   with mqtt.liken.sh., which publishes the CA of an external Broker.
+#
+# The username names the namespace of the ServiceAccount, and a
+# kustomize namespace does not change a CEL expression. So the policy
+# matches the ServiceAccount mqtt-operator in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: mqtt-operator-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: mqtt-operator
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:')
+        && request.userInfo.username.endsWith(':mqtt-operator')
+  validations:
+    - expression: >-
+        (has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'mqtt.liken.sh/client'
+        && has(oldObject.metadata.labels)
+        && 'mqtt.liken.sh/client-ca' in oldObject.metadata.labels
+        && oldObject.metadata.labels['mqtt.liken.sh/client-ca'] == 'true')
+        || ((!has(oldObject.spec.signerName) || oldObject.spec.signerName == '')
+        && has(oldObject.metadata.labels)
+        && 'app.kubernetes.io/managed-by' in oldObject.metadata.labels
+        && oldObject.metadata.labels['app.kubernetes.io/managed-by'] == 'mqtt-operator'
+        && oldObject.metadata.name.startsWith('mqtt.liken.sh.'))
+      messageExpression: >-
+        'mqtt-operator may delete only a ClusterTrustBundle of the signer
+        mqtt.liken.sh/client with the label mqtt.liken.sh/client-ca=true,
+        or a bundle with no signer that it published for an external
+        Broker, and ' + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: mqtt-operator-trust-bundles
+spec:
+  policyName: mqtt-operator-trust-bundles
+  validationActions: [Deny]

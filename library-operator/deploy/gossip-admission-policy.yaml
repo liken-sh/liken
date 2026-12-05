@@ -47,3 +47,55 @@ metadata:
 spec:
   policyName: library-gossip-certificate-requests
   validationActions: [Deny]
+---
+# The admission rule for the ClusterTrustBundles that library-operator
+# deletes. The operator deletes the bundle of a gossip CA that no pod
+# presents any more. A ClusterTrustBundle is cluster-scoped, and RBAC
+# can name an object only by its name, so library-operator's ClusterRole
+# grants delete on every bundle in the cluster. This policy lets
+# library-operator delete only a bundle of the signer
+# library.liken.sh/gossip with the label
+# app.kubernetes.io/name: library-gossip-ca, so a fault or a compromise
+# of library-operator cannot delete the CAs of another signer.
+#
+# The username names the namespace of the ServiceAccount, and a
+# kustomize namespace does not change a CEL expression. So the policy
+# matches the ServiceAccount library-operator in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: library-operator-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: library-operator
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:')
+        && request.userInfo.username.endsWith(':library-operator')
+  validations:
+    - expression: >-
+        has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'library.liken.sh/gossip'
+        && has(oldObject.metadata.labels)
+        && 'app.kubernetes.io/name' in oldObject.metadata.labels
+        && oldObject.metadata.labels['app.kubernetes.io/name'] == 'library-gossip-ca'
+      messageExpression: >-
+        'library-operator may delete only a ClusterTrustBundle of the signer
+        library.liken.sh/gossip with the label
+        app.kubernetes.io/name=library-gossip-ca, and '
+        + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: library-operator-trust-bundles
+spec:
+  policyName: library-operator-trust-bundles
+  validationActions: [Deny]

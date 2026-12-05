@@ -1,7 +1,7 @@
 # The kustomize base for mqtt-operator: the Broker and Bridge resource
 # definitions, the operator that runs each managed Broker and signs the
-# certificates of client pods, the admission policy of the signer's
-# requests, and the ClusterRole that lets a ServiceAccount's pods get a
+# certificates of client pods, the admission policies of the signer's
+# requests and of the operator's bundle deletes, and the ClusterRole that lets a ServiceAccount's pods get a
 # certificate.
 #
 # The cluster owner applies this base. `liken` does not apply or

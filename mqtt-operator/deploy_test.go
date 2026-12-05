@@ -100,7 +100,18 @@ func admissionPolicy(t *testing.T) (admissionregistrationv1.ValidatingAdmissionP
 // the variables that the API server gives a ValidatingAdmissionPolicy.
 func evaluate(t *testing.T, expression string, object, request map[string]any) bool {
 	t.Helper()
-	env, err := cel.NewEnv(cel.Variable("object", cel.DynType), cel.Variable("request", cel.DynType))
+	return evaluateWith(t, expression, map[string]any{"object": object, "request": request})
+}
+
+// evaluateWith runs one CEL expression with the variables of a
+// ValidatingAdmissionPolicy: object or oldObject, and request.
+func evaluateWith(t *testing.T, expression string, variables map[string]any) bool {
+	t.Helper()
+	var options []cel.EnvOption
+	for name := range variables {
+		options = append(options, cel.Variable(name, cel.DynType))
+	}
+	env, err := cel.NewEnv(options...)
 	if err != nil {
 		t.Fatalf("building the CEL environment: %v", err)
 	}
@@ -112,7 +123,7 @@ func evaluate(t *testing.T, expression string, object, request map[string]any) b
 	if err != nil {
 		t.Fatalf("planning %q: %v", expression, err)
 	}
-	out, _, err := program.Eval(map[string]any{"object": object, "request": request})
+	out, _, err := program.Eval(variables)
 	if err != nil {
 		t.Fatalf("evaluating %q: %v", expression, err)
 	}

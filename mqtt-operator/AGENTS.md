@@ -65,6 +65,12 @@ reads that `ServiceAccount` from the API server, because the watch can
 be behind or down, and a broker's certificate with no names lasts
 until its refresh.
 
+RBAC cannot restrict a `delete` of a `ClusterTrustBundle` by label, so
+a second admission policy, `mqtt-operator-trust-bundles`, lets the
+operator delete only its own bundles: those of its signer with the
+label `mqtt.liken.sh/client-ca`, and the bundles with no signer that
+it names `mqtt.liken.sh.<namespace>.<name>` for external Brokers.
+
 Mosquitto reads its CA file only at start. So the operator records
 the names of the trusted bundles in an annotation of the pod
 template, and a change to that set replaces the pod. While no CA
