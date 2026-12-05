@@ -16,17 +16,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // The keepalive the client asks the broker for, and the queue the
-// writer drains. The client sends a PINGREQ once the connection has
-// been idle longer than half the keepalive, so the broker never
-// reaches the keepalive without hearing from the client. The queue is
+// writer drains. The client sends a PINGREQ when it has written nothing
+// or read nothing for half the keepalive. So the broker never reaches
+// the keepalive without hearing from the client, and a broker that is
+// alive sends the client a packet at least that often. The queue is
 // bounded. Publish drops a frame that would overflow it, which is
 // correct at QoS 0 for a caller that publishes again on a later pass,
 // and PublishWait waits for room, for a caller that publishes once.
@@ -39,13 +44,40 @@ const (
 	busQueueDepth = 64
 )
 
+// busSilenceLimit is how long the client waits for a packet from the
+// broker before it closes the connection and dials again. A broker on a
+// node that lost power, or behind a network partition, sends no FIN and
+// no RST. A read on its connection then blocks until the kernel stops
+// retransmitting, which takes about 15 minutes with Linux's default
+// tcp_retries2. MQTT 3.1.1 section 3.1.2.10 says that a client closes
+// the connection when no PINGRESP arrives in a reasonable time.
+//
+// The limit is one and a half keepalives, 45 seconds, which is the limit
+// that section 3.1.2.10 gives the broker for a silent client. The client
+// pings after half a keepalive with nothing read, so the broker has a
+// whole keepalive to answer the PINGREQ. rumqttc, the client of the
+// media browser, closes the connection when a PINGREQ is still
+// unanswered at the next keepalive, which is up to two keepalives after
+// the broker's last packet.
+const busSilenceLimit = time.Duration(busKeepalive) * time.Second * 3 / 2
+
 // The reconnect backoff bounds. The client waits busMinBackoff after
 // the first failure and doubles the wait up to busMaxBackoff, so a
-// broker that is down does not become a tight reconnect loop.
+// broker that is down does not become a tight reconnect loop. Each wait
+// is a random time between half the backoff and the whole backoff.
+// When the broker restarts, every client loses its connection at the
+// same moment, and without the random part they would all dial again
+// at the same moments.
 const (
 	busMinBackoff = time.Second
 	busMaxBackoff = 30 * time.Second
 )
+
+// jittered answers a random wait between half the backoff and the whole
+// backoff.
+func jittered(backoff time.Duration) time.Duration {
+	return backoff/2 + rand.N(backoff/2)
+}
 
 // busHandler receives one inbound message's topic and payload. The Bus
 // calls it on the reader goroutine, so a handler that blocks holds up
@@ -76,6 +108,12 @@ type Bus struct {
 	// the client runs. A pod's client has none, because the operator
 	// replaces a long-lived pod when the address changes.
 	target busTarget
+	// log receives a line when the client cannot connect, when the
+	// reason changes, and when it connects again. failure is the reason
+	// of the last such line, and it is empty while the client is
+	// connected. Only the goroutine of Run reads and writes failure.
+	log     io.Writer
+	failure string
 
 	mutex    sync.Mutex
 	filters  map[string]struct{}
@@ -104,6 +142,7 @@ func newBus(address, clientID string, will *busWill, onConnect func(*Bus), handl
 		handler:   handler,
 		filters:   map[string]struct{}{},
 		dial:      podBrokerDialer(address).dial,
+		log:       os.Stderr,
 	}
 }
 
@@ -133,9 +172,12 @@ func (b *Bus) Run(ctx context.Context) {
 				}
 			}
 		}
-		connected := b.runSessionUntil(ctx, changed)
+		connected, err := b.runSessionUntil(ctx, changed)
 		if ctx.Err() != nil {
 			return
+		}
+		if err != nil {
+			b.reportFailure(connected, err)
 		}
 		if connected {
 			backoff = busMinBackoff
@@ -146,7 +188,7 @@ func (b *Bus) Run(ctx context.Context) {
 		case <-changed:
 			backoff = busMinBackoff
 			continue
-		case <-time.After(backoff):
+		case <-time.After(jittered(backoff)):
 		}
 		if !connected {
 			backoff *= 2
@@ -157,9 +199,52 @@ func (b *Bus) Run(ctx context.Context) {
 	}
 }
 
+// reportFailure writes a line for a session that failed or ended, unless
+// the last line gave the same reason. So a broker that stays down writes
+// one line, and not one line for each retry.
+func (b *Bus) reportFailure(connected bool, err error) {
+	reason := failureReason(err)
+	if reason == b.failure {
+		return
+	}
+	b.failure = reason
+	if connected {
+		fmt.Fprintf(b.log, "library.liken.sh: the MQTT client %q lost its connection to the broker, and connects again: %s\n",
+			b.clientID, reason)
+		return
+	}
+	fmt.Fprintf(b.log, "library.liken.sh: the MQTT client %q cannot connect to the broker, and tries again: %s\n",
+		b.clientID, reason)
+}
+
+// reportConnected writes a line when the client connects after a line
+// about a failure.
+func (b *Bus) reportConnected() {
+	if b.failure == "" {
+		return
+	}
+	b.failure = ""
+	fmt.Fprintf(b.log, "library.liken.sh: the MQTT client %q connected to the broker again\n", b.clientID)
+}
+
+// failureReason is the text of an error with the local address of a
+// connection removed. The kernel picks a new local port for each
+// connection, so with the port in it, every retry would give a new
+// reason.
+func failureReason(err error) string {
+	text := err.Error()
+	var operation *net.OpError
+	if errors.As(err, &operation) && operation.Source != nil {
+		remote := *operation
+		remote.Source = nil
+		text = strings.Replace(text, operation.Error(), remote.Error(), 1)
+	}
+	return text
+}
+
 // runSessionUntil serves one session, and ends it when changed closes. A
 // nil channel never closes.
-func (b *Bus) runSessionUntil(parent context.Context, changed <-chan struct{}) bool {
+func (b *Bus) runSessionUntil(parent context.Context, changed <-chan struct{}) (bool, error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	go func() {
@@ -173,38 +258,28 @@ func (b *Bus) runSessionUntil(parent context.Context, changed <-chan struct{}) b
 }
 
 // runSession dials, completes the CONNECT handshake, and serves the
-// connection until its reader or writer fails. It returns whether the
+// connection until its reader or writer fails. It answers whether the
 // handshake reached a CONNACK, which is what tells Run to reset the
-// backoff.
-func (b *Bus) runSession(parent context.Context) (connected bool) {
+// backoff, and why the session ended. The reason is nil when parent
+// ended the session.
+func (b *Bus) runSession(parent context.Context) (connected bool, ended error) {
 	conn, err := b.dial(parent)
 	if err != nil {
-		return false
+		return false, unlessEnded(parent, err)
 	}
 	defer conn.Close()
-
-	connect, err := encodeConnect(b.clientID, busKeepalive, b.will)
+	reader, err := b.connect(conn)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "connecting to the broker: %v\n", err)
-		return false
+		return false, unlessEnded(parent, err)
 	}
-	if _, err := conn.Write(connect); err != nil {
-		return false
-	}
-	reader := bufio.NewReader(conn)
-	first, body, err := readPacket(reader)
-	if err != nil || first&0xF0 != mqttConnack {
-		return false
-	}
-	if err := parseConnack(body); err != nil {
-		return false
-	}
+	b.reportConnected()
 
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	// The reader blocks in Read until the broker writes or the
-	// connection closes. Closing the connection when the session ends
-	// is what unblocks a reader waiting on a silent broker.
+	// The reader blocks in Read until the broker writes, the connection
+	// closes, or the read deadline passes. Closing the connection when
+	// the session ends is what unblocks a reader that waits on the
+	// broker.
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
 
 	out := make(chan []byte, busQueueDepth)
@@ -217,13 +292,19 @@ func (b *Bus) runSession(parent context.Context) (connected bool) {
 		b.mutex.Unlock()
 	}()
 
+	// heard is the time of the last packet from the broker, in Unix
+	// nanoseconds. The reader sets it, and the writer reads it to decide
+	// when to ping.
+	var heard atomic.Int64
+	heard.Store(time.Now().UnixNano())
 	var writing sync.WaitGroup
+	var written error
 	writing.Add(1)
 	go func() {
 		defer writing.Done()
 		// A write failure ends the session, so the reader stops too.
 		defer cancel()
-		b.writeLoop(ctx, conn, out)
+		written = b.writeLoop(ctx, conn, out, &heard)
 	}()
 
 	// The remembered subscriptions go out first, so the broker is
@@ -234,17 +315,61 @@ func (b *Bus) runSession(parent context.Context) (connected bool) {
 		b.onConnect(b)
 	}
 
-	b.readLoop(reader)
+	err = b.readLoop(conn, reader, &heard)
 	cancel()
 	writing.Wait()
-	return true
+	// When the writer fails first, it closes the connection, and the
+	// reader's error only says that the connection is closed.
+	if written != nil {
+		err = written
+	}
+	return true, unlessEnded(parent, err)
+}
+
+// connect sends the CONNECT packet and reads the CONNACK. A deadline
+// bounds both, so a broker that accepts the connection and sends nothing
+// does not hold the client.
+func (b *Bus) connect(conn net.Conn) (*bufio.Reader, error) {
+	conn.SetDeadline(time.Now().Add(busHandshakeTimeout))
+	packet, err := encodeConnect(b.clientID, busKeepalive, b.will)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the CONNECT packet: %w", err)
+	}
+	if _, err := conn.Write(packet); err != nil {
+		return nil, fmt.Errorf("sending the CONNECT packet: %w", err)
+	}
+	reader := bufio.NewReader(conn)
+	first, body, err := readPacket(reader)
+	switch {
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return nil, fmt.Errorf("the broker sent no CONNACK within %v", busHandshakeTimeout)
+	case err != nil:
+		return nil, fmt.Errorf("reading the CONNACK: %w", err)
+	case first&0xF0 != mqttConnack:
+		return nil, fmt.Errorf("the broker answered the CONNECT with a packet of type %#x, want a CONNACK", first&0xF0)
+	}
+	if err := parseConnack(body); err != nil {
+		return nil, err
+	}
+	conn.SetDeadline(time.Time{})
+	return reader, nil
+}
+
+// unlessEnded answers nil when the context ended, because the error then
+// says only that the client closed its own connection.
+func unlessEnded(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 // writeLoop is the one goroutine that writes the connection. It sends
-// each queued frame and, when no frame has gone out for half the
-// keepalive, sends a PINGREQ so the broker hears from the client
-// before the keepalive elapses.
-func (b *Bus) writeLoop(ctx context.Context, conn net.Conn, out <-chan []byte) {
+// each queued frame. When no frame has gone out for half the keepalive,
+// or no packet has come in for half the keepalive, it sends a PINGREQ.
+// So the broker hears from the client before the keepalive elapses, and
+// the broker's PINGRESP keeps the reader within busSilenceLimit.
+func (b *Bus) writeLoop(ctx context.Context, conn net.Conn, out <-chan []byte, heard *atomic.Int64) error {
 	idle := time.Duration(busKeepalive) * time.Second / 2
 	ticker := time.NewTicker(idle)
 	defer ticker.Stop()
@@ -252,36 +377,43 @@ func (b *Bus) writeLoop(ctx context.Context, conn net.Conn, out <-chan []byte) {
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case frame := <-out:
 			if _, err := conn.Write(frame); err != nil {
-				return
+				return fmt.Errorf("writing to the broker: %w", err)
 			}
 			last = time.Now()
 		case <-ticker.C:
-			if time.Since(last) >= idle {
+			now := time.Now()
+			if now.Sub(last) >= idle || now.Sub(time.Unix(0, heard.Load())) >= idle {
 				if _, err := conn.Write(encodePingreq()); err != nil {
-					return
+					return fmt.Errorf("writing to the broker: %w", err)
 				}
-				last = time.Now()
+				last = now
 			}
 		}
 	}
 }
 
 // readLoop reads whole packets and delivers each inbound PUBLISH to the
-// handler. Any read error ends the loop and the session.
+// handler. Any read error ends the loop and the session, and so does
+// busSilenceLimit with no packet.
 //
-// A PINGRESP is read and dropped, because it only proves the broker is
-// alive, and a successful read already shows that. A SUBACK is checked: a
-// refused subscription is a reader that receives nothing for the life of
-// the session, and the line in the pod log is the only sign of it.
-func (b *Bus) readLoop(reader *bufio.Reader) {
+// A PINGRESP needs no handling, because the read of any packet already
+// shows that the broker is alive. A SUBACK is checked: a refused
+// subscription is a reader that receives nothing for the life of the
+// session, and the line in the pod log is the only sign of it.
+func (b *Bus) readLoop(conn net.Conn, reader *bufio.Reader, heard *atomic.Int64) error {
 	for {
+		conn.SetReadDeadline(time.Now().Add(busSilenceLimit))
 		first, body, err := readPacket(reader)
-		if err != nil {
-			return
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return fmt.Errorf("the broker sent nothing for %v, so the client closed the connection", busSilenceLimit)
 		}
+		if err != nil {
+			return fmt.Errorf("reading from the broker: %w", err)
+		}
+		heard.Store(time.Now().UnixNano())
 		switch first & 0xF0 {
 		case mqttPublish:
 			topic, payload, ok := parsePublish(body)
@@ -290,7 +422,7 @@ func (b *Bus) readLoop(reader *bufio.Reader) {
 			}
 		case mqttSuback:
 			if err := parseSuback(body); err != nil {
-				fmt.Fprintf(os.Stderr, "%v\n", err)
+				fmt.Fprintf(b.log, "%v\n", err)
 			}
 		}
 	}

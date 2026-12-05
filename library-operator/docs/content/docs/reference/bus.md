@@ -41,6 +41,28 @@ the signer through a `RoleBinding` to `mqtt-operator`'s `ClusterRole`
 operator's own client presents the same certificate from its own
 `Deployment`, and reads the broker's CA through the API server.
 
+The operator and each of its pods except the media browser connect
+with the same Go client. A client that keeps its connection open
+dials again when the connection ends. After a failed attempt it waits a second, and the wait
+doubles after each failure up to 30 seconds. A random part shortens
+each wait by up to half, so the clients of a cluster do not all dial
+at the same moment after the broker restarts. The TLS handshake and
+the wait for the `CONNACK` each have a limit of 30 seconds. A client
+sends a `PINGREQ` when it has read nothing from the broker for 15
+seconds, and it closes the connection and dials again when it has read
+nothing for 45 seconds. So a client notices a broker whose node lost
+power in less than a minute.
+
+When a client cannot connect, its container writes a line with the
+reason. It writes another line when the reason changes, and one when
+it connects again, but no line for a retry with the same reason:
+
+    library.liken.sh: the MQTT client "library-operator" cannot connect to the broker, and tries again: reading the CONNACK: remote error: tls: unknown certificate authority
+    library.liken.sh: the MQTT client "library-operator" connected to the broker again
+
+Under TLS 1.3, a broker sends its refusal of a client certificate after
+the handshake, so the reason is the read of the `CONNACK`.
+
 Of the copies of the stores, only the first connects: the first copy of
 the catalog runs the reporter, and the first copy of the progress store
 runs the recorder. When the address changes, the operator replaces the

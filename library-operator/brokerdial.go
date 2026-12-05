@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"time"
 )
 
 // The paths of a client's certificate, its key, and the broker's CA, in
@@ -86,6 +87,12 @@ func parseBrokerURL(value string) (brokerURL, error) {
 	return brokerURL{secure: parsed.Scheme == "mqtts", host: host, hostPort: net.JoinHostPort(host, port)}, nil
 }
 
+// busHandshakeTimeout bounds the TLS handshake and the wait for the
+// CONNACK. A peer that accepts the TCP connection and then sends nothing
+// would otherwise hold a pod's dial until the pod ends, because a pod's
+// context ends only at shutdown.
+const busHandshakeTimeout = 30 * time.Second
+
 // brokerDialer opens one connection to a broker, with TLS when its URL is
 // mqtts://.
 type brokerDialer struct {
@@ -146,7 +153,9 @@ func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
 			return &certificate, nil
 		},
 	})
-	if err := secured.HandshakeContext(ctx); err != nil {
+	handshake, cancel := context.WithTimeout(ctx, busHandshakeTimeout)
+	defer cancel()
+	if err := secured.HandshakeContext(handshake); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("the TLS handshake with %s: %w", target.hostPort, err)
 	}

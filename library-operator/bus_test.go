@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync/atomic"
 	"testing"
@@ -334,7 +335,7 @@ func TestBusDialsAgainWhenTheHandshakeFails(t *testing.T) {
 // A broker that is down is a failed dial, and the client waits a
 // growing backoff between attempts instead of spinning on the address:
 // the floor after the first failure, and twice the floor after the
-// second.
+// second. A random part shortens each wait by up to half.
 func TestBusDialsAgainAfterAFailedDial(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		near, far := net.Pipe()
@@ -362,8 +363,40 @@ func TestBusDialsAgainAfterAFailedDial(t *testing.T) {
 		if got := attempts.Load(); got != 3 {
 			t.Errorf("dials = %d, want 3", got)
 		}
-		if waited, want := time.Since(started), busMinBackoff+2*busMinBackoff; waited != want {
-			t.Errorf("connected after %s, want %s", waited, want)
+		if waited, most := time.Since(started), busMinBackoff+2*busMinBackoff; waited < most/2 || waited >= most {
+			t.Errorf("connected after %s, want at least %s and less than %s", waited, most/2, most)
+		}
+	})
+}
+
+// Two clients that lose the broker at the same moment dial again at
+// different moments, so a broker that restarts does not get every
+// client's dial at once.
+func TestBusClientsThatFailTogetherDialAgainApart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		retried := make(chan time.Duration, 2)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		started := time.Now()
+		for _, name := range []string{"progress/house/progress", "progress/den/progress"} {
+			var attempts atomic.Int32
+			bus := newBus("pipe", name, nil, nil, nil)
+			bus.log = io.Discard
+			bus.dial = func(ctx context.Context) (net.Conn, error) {
+				if attempts.Add(1) == 2 {
+					retried <- time.Since(started)
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				return nil, errors.New("no broker answers at this address")
+			}
+			go bus.Run(ctx)
+		}
+
+		first, second := <-retried, <-retried
+
+		if first == second {
+			t.Errorf("both clients dialed again after %s, want different moments", first)
 		}
 	})
 }
