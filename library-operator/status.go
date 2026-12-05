@@ -84,8 +84,13 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 	}
 
 	// The counts, the times, and the runs are the reporter's, carried
-	// through as it published them. A Library with no report keeps
-	// zeroes, and the Ready condition says why.
+	// through as it published them. A Library with no report has zero
+	// counts, and the Ready condition says why. Its last walk and its runs
+	// keep the values that the status recorded from an earlier report,
+	// because the schedule reads them while no report has arrived
+	// (lastWalkStart).
+	status.LastWalk = library.Status.LastWalk
+	status.Runs = library.Status.Runs
 	if latest := seen.report; latest != nil {
 		status.Titles = latest.Titles
 		status.Unidentified = latest.Unidentified

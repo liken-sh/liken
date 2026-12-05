@@ -174,7 +174,7 @@ func reportRuns(report *libraryReport) []libraryRun {
 func nextLibraryJob(library *Library, report *libraryReport, jobs []Job, providers providerSet,
 	held []string, now time.Time) (libraryJob, bool) {
 	served := servedPhases(library, providers)
-	last := lastWalkStart(report, jobs, library.Metadata.Namespace, library.Metadata.Name)
+	last := lastWalkStart(library, report, jobs)
 	if cause := walkCause(library, last, held, now); cause != "" {
 		return libraryJob{mode: jobModeWalk, phases: served, cause: cause}, true
 	}
@@ -237,14 +237,26 @@ func gapCause(library *Library, runs []libraryRun, now time.Time) string {
 // the report carries and the newest full walk Job the pass listed. The Job is
 // read as well, because a Job that ended can reach the pass before its row
 // reaches the report.
-func lastWalkStart(report *libraryReport, jobs []Job, namespace, library string) time.Time {
+//
+// With no report, the scan run comes from the Library's status. A restarted
+// operator runs its first pass before the reporter's retained report reaches
+// it, or while the bus is down, and the operator deletes a succeeded Job
+// after succeededJobGrace. Without the status, such a pass finds no walk and
+// starts a full walk of every Library.
+func lastWalkStart(library *Library, report *libraryReport, jobs []Job) time.Time {
 	var last time.Time
 	if report != nil {
 		if walk, ran := runOf(report.Runs, workerScan); ran {
 			last = walk.Started
 		}
+	} else {
+		for _, run := range library.Status.Runs {
+			if run.Worker == workerScan {
+				last = run.Started
+			}
+		}
 	}
-	for _, job := range jobsOf(jobs, namespace, library, jobModeWalk) {
+	for _, job := range jobsOf(jobs, library.Metadata.Namespace, library.Metadata.Name, jobModeWalk) {
 		if job.Metadata.Annotations[jobPathsAnnotation] != "" {
 			continue
 		}

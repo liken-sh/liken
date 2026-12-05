@@ -75,6 +75,21 @@ func TestDeriveStatusCarriesTheReport(t *testing.T) {
 	}
 }
 
+// A restarted operator writes the status before the reporter's retained
+// report reaches it. The walk the status records stays, because the next
+// pass reads it to decide whether a walk is due.
+func TestDeriveStatusWithNoReportKeepsTheLastWalk(t *testing.T) {
+	library := studioMovies()
+	library.Status = walkedStatus(testNow.Add(-10 * time.Minute))
+
+	status := deriveLibraryStatus(library, scanning(), testNow)
+
+	if !status.LastWalk.Equal(library.Status.LastWalk) || !slices.Equal(status.Runs, library.Status.Runs) {
+		t.Errorf("lastWalk = %v and runs = %+v, want %v and %+v",
+			status.LastWalk, status.Runs, library.Status.LastWalk, library.Status.Runs)
+	}
+}
+
 // the address is reported on the condition the schedule is written on:
 // the storage is bound, and the namespace holds one Catalog. It does
 // not wait on the catalog pod, so a roll of that pod leaves it in

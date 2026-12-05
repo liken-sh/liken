@@ -195,7 +195,7 @@ What the volume resolved to and what the namespace's reporter says about this li
 | <span id="status--fights"></span>`fights` | integer | no | How many titles a fact left because another writer changed the elements it writes, and how many .contributors/ entries the merge of one person's entries left because a person edited a contributor.yaml of the group. The fact recorded the attempt and wrote nothing. The repair for a title is to stop the other writer for this library, such as Jellyfin with its metadata saver on. For an entry, .liken/contributor.merge.yaml in each entry of the group names the file a person edited. |
 | <span id="status--lastwalk"></span>`lastWalk` | string | no | When the scanner last finished a full walk of the volume. |
 | <span id="status--lastchange"></span>`lastChange` | string | no | When the scanner last wrote a change to the catalog. A walk that finds nothing new moves lastWalk and leaves this alone. |
-| <span id="status--runs"></span>`runs` | [\[\]object](#statusruns) | no | The last run of each worker of this library, as the namespace's reporter published it. |
+| <span id="status--runs"></span>`runs` | [\[\]object](#statusruns) | no | The last run of each worker of this library, as the namespace's reporter published it. Until the operator has the reporter's report, such as just after the operator starts, it keeps runs and lastWalk from the last report, and the schedule counts from the start of the scan run here. |
 | <span id="status--sources"></span>`sources` | [\[\]object](#statussources) | no | One entry per name in spec.sources, in the order the spec names them, so you read which providers this library asks and which it drops. A name that spec.sources repeats appears once per repeat. |
 | <span id="status--sourcessummary"></span>`sourcesSummary` | string | no | How many of the sources are ready against how many names spec.sources holds, in the form 6/6. The SOURCES column of kubectl get reads this field. |
 | <span id="status--titlesmodels"></span>`titlesModels` | [\[\]object](#statustitlesmodels) | no | One entry for each kind of titles a model places, on a library that sets spec.titles.enabled. The library fits its own model on its videos that have a reading and a provider's mark of where their end titles start, and the entry holds the score of that model, the last fit, and the last placing of the end titles with it. |
@@ -215,7 +215,7 @@ The PersistentVolume the claim is bound to. It is absent until the claim binds. 
 
 ### status.runs[]
 
-The last run of each worker of this library, as the namespace's reporter published it.
+The last run of each worker of this library, as the namespace's reporter published it. Until the operator has the reporter's report, such as just after the operator starts, it keeps runs and lastWalk from the last report, and the schedule counts from the start of the scan run here.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

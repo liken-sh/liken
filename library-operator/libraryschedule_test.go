@@ -46,6 +46,11 @@ func walkedRuns(at time.Time) []libraryRun {
 	}
 }
 
+// the status the operator writes from a report of walkedRuns(at).
+func walkedStatus(at time.Time) LibraryStatus {
+	return LibraryStatus{LastWalk: at, Runs: statusRuns(walkedRuns(at))}
+}
+
 // a library with the sources and the provider that serve identity.
 func libraryWithProvider() (*Library, providerSet) {
 	library := studioMovies()
@@ -107,6 +112,7 @@ func TestThePassStartsTheJobThatIsDue(t *testing.T) {
 	cases := []struct {
 		name     string
 		report   *libraryReport
+		status   LibraryStatus
 		jobs     []Job
 		held     []string
 		refresh  time.Time
@@ -134,6 +140,12 @@ func TestThePassStartsTheJobThatIsDue(t *testing.T) {
 			held: []string{"/a", "/b"}, want: jobModeWalk, paths: `["/a","/b"]`},
 		{name: "a webhook that named no folder", report: &libraryReport{Runs: walkedRuns(testNow.Add(time.Minute))},
 			held: []string{""}, want: jobModeWalk},
+		// The reporter's retained report reaches a restarted operator a
+		// moment after its first pass, and a succeeded walk Job is
+		// deleted five minutes after it ends. The status records the
+		// last walk until the report arrives.
+		{name: "no report yet, and a walk in the status inside the hour", status: walkedStatus(testNow.Add(time.Minute))},
+		{name: "no report yet, and a walk in the status an hour ago", status: walkedStatus(hourAgo), want: jobModeWalk},
 		{name: "a walk that runs", jobs: []Job{walkJob(JobStatus{Active: 1})}, held: []string{"/a"}},
 		{name: "an open trickplay gap, which its worker fills", report: &libraryReport{
 			Runs: walkedRuns(testNow.Add(time.Minute)), Gaps: map[string]int{factTrickplay: 3}}},
@@ -146,6 +158,7 @@ func TestThePassStartsTheJobThatIsDue(t *testing.T) {
 			library := boundHouse(cluster)
 			library.Spec.Trickplay.Enabled = true
 			library.Spec.Scan.Schedule = one.schedule
+			library.Status = one.status
 			if !one.refresh.IsZero() {
 				library.Spec.Refresh = map[string]time.Time{refreshWalk: one.refresh}
 			}

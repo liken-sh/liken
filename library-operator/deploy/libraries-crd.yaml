@@ -636,7 +636,7 @@ spec:
                     lastWalk and leaves this alone.
                 runs:
                   type: array
-                  description: "The last run of each worker of this library, as the namespace's reporter published it."
+                  description: "The last run of each worker of this library, as the namespace's reporter published it. Until the operator has the reporter's report, such as just after the operator starts, it keeps runs and lastWalk from the last report, and the schedule counts from the start of the scan run here."
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [worker]
                   items:
