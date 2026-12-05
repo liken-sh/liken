@@ -13,6 +13,12 @@ use std::time::Duration;
 /// rules and the default ports.
 pub const BUS_ADDRESS: &str = "MEDIA_BUS_ADDRESS";
 
+/// The pod's namespace, which the pod spec sets from the downward API
+/// field `metadata.namespace`. One broker serves every namespace, so the
+/// client identifier on the bus contains it, beside the pod's name. A
+/// reader with a broker address refuses to start when it is unset.
+pub const NAMESPACE: &str = "POD_NAMESPACE";
+
 /// The `Player`'s `metadata.name`, which `media-operator` publishes on a
 /// controller's focus topic. A client with no name here matches no focus
 /// message, so it ignores every press.
@@ -77,6 +83,7 @@ pub struct Remote {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wiring {
     pub bus_address: String,
+    pub namespace: String,
     pub player_name: String,
     pub status_topic: String,
     pub volume_topic: String,
@@ -109,6 +116,7 @@ impl Wiring {
         let off_after = seconds(&read(OFF_AFTER_SECONDS));
         Self {
             bus_address: read(BUS_ADDRESS),
+            namespace: read(NAMESPACE),
             player_name: read(PLAYER_NAME),
             status_topic: read(STATUS_TOPIC),
             volume_topic: read(VOLUME_TOPIC),
@@ -191,6 +199,7 @@ mod tests {
     fn every_variable_is_read_into_its_field() {
         let read = wiring(&[
             (BUS_ADDRESS, "broker:1883"),
+            (NAMESPACE, "den"),
             (PLAYER_NAME, "player-1"),
             (STATUS_TOPIC, "media/players/default/player-1/status"),
             (VOLUME_TOPIC, "media/players/default/player-1/volume"),
@@ -206,6 +215,7 @@ mod tests {
         ]);
 
         assert_eq!(read.bus_address, "broker:1883");
+        assert_eq!(read.namespace, "den");
         assert_eq!(read.player_name, "player-1");
         assert_eq!(read.status_topic, "media/players/default/player-1/status");
         assert_eq!(read.volume_topic, "media/players/default/player-1/volume");

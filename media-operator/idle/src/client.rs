@@ -17,9 +17,10 @@ use crate::look;
 use crate::unit::{Arrival, Unit};
 use crate::wiring::Wiring;
 
-/// The client identifier prefix for the broker connection. The hostname is
-/// appended to it. A broker closes the older connection when two arrive
-/// under one identifier, so no two clients on one machine may share it.
+/// The client identifier prefix for the broker connection. `client_id`
+/// appends the pod's namespace and name to it. A broker closes the older
+/// connection when two arrive under one identifier, so no two kinds of
+/// client may share it.
 ///
 /// It is also the `component` label of this process on `liken_build_info`.
 pub const CLIENT: &str = "idle-screen";

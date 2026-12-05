@@ -485,6 +485,7 @@ fn the_client_reads_the_bus_and_draws_what_it_says() {
         ],
         &[
             ("MEDIA_BUS_ADDRESS", format!("mqtt://127.0.0.1:{port}")),
+            ("POD_NAMESPACE", "default".into()),
             ("MEDIA_PLAYER_STATUS_TOPIC", STATUS_TOPIC.into()),
             ("MEDIA_PLAYER_VOLUME_TOPIC", VOLUME_TOPIC.into()),
             ("MEDIA_PLAYER_COMMANDS_TOPIC", COMMANDS_TOPIC.into()),

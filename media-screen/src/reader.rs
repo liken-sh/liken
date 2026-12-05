@@ -120,6 +120,10 @@ impl Reader {
     /// Build `client_id` with [`client_id`], because a broker closes the
     /// older connection when two connections use one identifier.
     ///
+    /// # Panics
+    ///
+    /// When `wiring` has a broker address and topics, and no namespace.
+    ///
     /// The reader subscribes to `client_topics` in each session, beside the
     /// screen's own topics, and each message on one arrives as a
     /// [`Moment::Message`]. A client that passes one of its own topics gets a
@@ -151,6 +155,18 @@ impl Reader {
         if screen.filters().is_empty() {
             return None;
         }
+        // Without the namespace, two screens of one name in two namespaces
+        // would connect with one identifier and close each other's session
+        // about once a second. A screen that runs with no bus looks like a
+        // working screen that ignores its remote, so the process stops,
+        // and the message is in the container's log.
+        assert!(
+            !wiring.namespace.trim().is_empty(),
+            "media-screen: {} is not set, and the client identifier on the bus needs the pod's namespace. \
+             Set {} from the downward API field metadata.namespace in the screen's container",
+            wiring::NAMESPACE,
+            wiring::NAMESPACE,
+        );
 
         let mut options = MqttOptions::new(client_id, address.host, address.port);
         options.set_keep_alive(KEEPALIVE);
@@ -454,13 +470,22 @@ fn send(client: &Broker, publish: Publish) {
 }
 
 /// Builds the MQTT client identifier from `prefix`, the client's own name,
-/// and `hostname`, which in a pod is the pod's name. So each replica of a
-/// client connects under its own identifier.
+/// the pod's namespace in `POD_NAMESPACE`, and `hostname`, which in a pod is
+/// the pod's name, as in `idle-screen/den/tv-idle`. So each pod connects
+/// under its own identifier. [`identifier`] says why the parts are joined
+/// with slashes.
 pub fn client_id(prefix: &str, hostname: &str) -> String {
-    match hostname.trim() {
-        "" => prefix.to_string(),
-        host => format!("{prefix}-{host}"),
-    }
+    let namespace = std::env::var(wiring::NAMESPACE).unwrap_or_default();
+    identifier(prefix, &namespace, hostname)
+}
+
+/// Joins the parts of a client identifier with slashes. One broker serves
+/// every namespace, and a pod's name is unique only in its namespace, so
+/// the identifier contains both. No Kubernetes name contains a slash, so
+/// the parts cannot run together, as `den-tv` and `left` would with a
+/// hyphen. `media-operator`'s Go clients use the same form, in `busClientID`.
+fn identifier(prefix: &str, namespace: &str, hostname: &str) -> String {
+    format!("{prefix}/{}/{}", namespace.trim(), hostname.trim())
 }
 
 /// Reads the host name from `/etc/hostname`, or returns an empty string when

@@ -64,6 +64,7 @@ identifier. The broker's log shows these identifiers:
 | The operator | `media-operator` |
 | A `Remote`'s pod | `remote/<namespace>/<remote>` |
 | A playback pod's `command` container | `play/<namespace>/<play>` |
+| An idle pod | `idle-screen/<namespace>/<player>-idle` |
 
 When two clients connect with one identifier, the broker closes the
 older session and publishes its will, and the two clients take the

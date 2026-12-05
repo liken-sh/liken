@@ -30,7 +30,11 @@ name on both screens.
 - `reader` contains `Reader`, which runs the broker connection and
   the timers, and `Bus`, which a client drains each time its loop
   wakes.
-- `wiring` reads the environment variables that `media-operator` sets.
+- `wiring` reads the environment variables that `media-operator` sets,
+  and `POD_NAMESPACE`, which a pod sets from the downward API. The
+  reader puts the namespace in its client identifier, as
+  `<prefix>/<namespace>/<pod>`, and stops the process when it has a
+  broker address and no namespace.
 - `address` reads the broker address in `MEDIA_BUS_ADDRESS`, an
   `mqtts://` or `mqtt://` URL. It refuses a value with no scheme, such
   as `bus.liken-system.svc:1883`, as the Go clients do, and the screen

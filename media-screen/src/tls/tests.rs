@@ -253,6 +253,7 @@ fn next_handshake(
 fn open(port: u16, files: &Files) -> Reader {
     let wiring = Wiring {
         bus_address: format!("mqtts://127.0.0.1:{port}"),
+        namespace: "default".into(),
         player_name: "player-1".into(),
         status_topic: "liken/media/players/default/player-1/status".into(),
         remotes: vec![Remote {

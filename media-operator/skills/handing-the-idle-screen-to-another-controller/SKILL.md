@@ -282,6 +282,20 @@ Set these variables on your container. Each value comes from
 * `IDLE_FADE_AFTER_SECONDS`, from `fadeAfterSeconds`.
 * `IDLE_OFF_AFTER_SECONDS`, from `offAfterSeconds`.
 
+Set `POD_NAMESPACE` from the downward API too. One broker serves every
+namespace, so the client identifier of the crate's `client_id` is
+`<prefix>/<namespace>/<pod>`, such as `idle-screen/den/tv-idle`, and
+two screens of one name in two namespaces do not take over each
+other's session. When the container has a broker address and no
+`POD_NAMESPACE`, the crate stops the process with
+`POD_NAMESPACE is not set` in the container's log:
+
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+
 A press arrives on a controller's events topic as
 `{"key": "KEY_UP", "value": 1}`. This is the same JSON that every
 reader of a `Remote`'s events topic gets. A held key arrives again

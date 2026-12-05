@@ -38,6 +38,7 @@ const FOCUS: &str = "liken/media/remotes/default/remote-1/focus";
 fn wiring() -> Wiring {
     Wiring {
         bus_address: "mqtt://127.0.0.1:1883".into(),
+        namespace: "default".into(),
         player_name: "player-1".into(),
         status_topic: STATUS.into(),
         panel_topic: PANEL.into(),
@@ -146,6 +147,7 @@ fn a_client_with_only_topics_of_its_own_opens_a_reader() {
     let reader = Reader::open(
         &Wiring {
             bus_address: "mqtt://127.0.0.1:1".into(),
+            namespace: "default".into(),
             ..Wiring::default()
         },
         "media-screen-test",
@@ -508,13 +510,37 @@ fn a_debug_line_names_the_reader_and_nothing_inside_it() {
     assert_eq!(format!("{reader:?}"), "Reader { .. }");
 }
 
+/// One broker serves every namespace, and a Kubernetes name can contain a
+/// hyphen. An identifier that joined the namespace and the pod's name with
+/// a hyphen gave the pod `tv-left-idle` in `den` and the pod `left-idle` in
+/// `den-tv` one identifier, and the broker closed each one's session when
+/// the other connected. No Kubernetes name contains a slash.
 #[test]
-fn the_client_identifier_names_the_client_and_its_pod() {
+fn the_client_identifier_keeps_the_namespace_and_the_pod_apart() {
     assert_eq!(
-        client_id("idle-screen", "player-1-idle-7f4\n"),
-        "idle-screen-player-1-idle-7f4"
+        identifier("idle-screen", "den", "tv-left-idle\n"),
+        "idle-screen/den/tv-left-idle"
     );
-    assert_eq!(client_id("idle-screen", ""), "idle-screen");
+    assert_eq!(
+        identifier("idle-screen", "den-tv", "left-idle"),
+        "idle-screen/den-tv/left-idle"
+    );
+}
+
+/// Without the namespace, two screens of one name in two namespaces would
+/// connect with one identifier, so the reader refuses to start rather than
+/// connect without it.
+#[test]
+#[should_panic(expected = "POD_NAMESPACE is not set")]
+fn a_reader_with_a_broker_and_no_namespace_refuses_to_start() {
+    let _ = Reader::open(
+        &Wiring {
+            namespace: String::new(),
+            ..wiring()
+        },
+        "idle-screen",
+        &[],
+    );
 }
 
 #[test]
