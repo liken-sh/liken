@@ -32,7 +32,8 @@ rules:
   # label app.kubernetes.io/managed-by=mqtt-operator, but RBAC cannot
   # limit a rule by label, so the rules cover every object of each kind.
   # get reads an object whose create got a conflict, to learn whether
-  # the operator created it. patch is the server-side apply of a change,
+  # the operator created it, and the signer reads a broker pod's
+  # ServiceAccount before it gives the pod the broker's names. patch is the server-side apply of a change,
   # and delete removes the objects of a Broker that became external.
   - apiGroups: [""]
     resources: [serviceaccounts, configmaps, services]

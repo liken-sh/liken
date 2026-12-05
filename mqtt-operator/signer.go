@@ -143,24 +143,28 @@ func projectsSigner(pod *corev1.Pod) bool {
 	return false
 }
 
-// serverNames are the DNS names of the Service of the managed Broker
-// that the pod runs, so clients can check the broker's certificate
-// against the address they dial. A pod runs a Broker when it carries
-// the Broker's label and runs as the Broker's ServiceAccount, which the
-// operator creates with the Broker's name. Any principal that can create
-// a pod with that ServiceAccount in the namespace could also read the
-// namespace's Secrets, so the namespace is the boundary of this trust,
-// as it is for every ServiceAccount.
-func serverNames(pod *corev1.Pod, brokers func(namespace, name string) (*broker, bool)) []string {
+// claimedBroker is the name of the Broker whose pod the pod says it
+// is: the pod carries the Broker's label and runs as the
+// ServiceAccount of the Broker's name. It is empty for any other pod. A
+// pod can set any label, so the signer gives the pod the broker's names
+// only after it checks that the ServiceAccount is the one that the
+// operator created for the Broker (authority.serverNames). Any
+// principal that can create a pod with that ServiceAccount in the
+// namespace could also read the namespace's Secrets, so the namespace
+// is the boundary of this trust, as it is for every ServiceAccount.
+func claimedBroker(pod *corev1.Pod) string {
 	name := pod.Labels[brokerLabel]
 	if name == "" || podServiceAccount(pod) != name {
-		return nil
+		return ""
 	}
-	b, found := brokers(pod.Namespace, name)
-	if !found || !b.managed() {
-		return nil
-	}
-	service := name + "." + pod.Namespace
+	return name
+}
+
+// brokerServerNames are the DNS names of the Service of a managed
+// Broker, so clients can check the broker's certificate against the
+// address they dial.
+func brokerServerNames(namespace, name string) []string {
+	service := name + "." + namespace
 	return []string{name, service, service + ".svc", service + ".svc.cluster.local"}
 }
 

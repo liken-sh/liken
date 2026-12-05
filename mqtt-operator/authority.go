@@ -76,8 +76,10 @@ type authority struct {
 	requests func() []certificatesv1.PodCertificateRequest
 	bundles  func() []certificatesv1.ClusterTrustBundle
 	brokers  func(namespace, name string) (*broker, bool)
-	// ready reports whether every watch the authority reads has read
-	// its collection once.
+	// ready reports whether every watch that the authority reads is
+	// synced: it has read its collection, and the API server has not
+	// refused its watch since. A store that is not synced can lack an
+	// object that exists.
 	ready func() bool
 
 	wake chan struct{}
@@ -211,7 +213,11 @@ func (a *authority) handle(ctx context.Context, request *certificatesv1.PodCerti
 		}
 		return time.Time{}
 	}
-	leaf, err := signLeaf(request, serverNames(pod, a.brokers), ca, a.settings, now)
+	names, err := a.serverNames(ctx, pod)
+	if err != nil {
+		return a.tryAgain(ctx, request, now, err)
+	}
+	leaf, err := signLeaf(request, names, ca, a.settings, now)
 	if err != nil {
 		return a.tryAgain(ctx, request, now, err)
 	}
@@ -232,6 +238,45 @@ func (a *authority) handle(ctx context.Context, request *certificatesv1.PodCerti
 	}
 	a.forget(request)
 	return time.Time{}
+}
+
+// serverNames answers the DNS names of the pod's certificate: the
+// names of a managed Broker's Service for the Broker's own pod, and
+// none for any other pod. A pod is the broker's when it claims the
+// Broker (claimedBroker) and its ServiceAccount is the one that the
+// operator created for the Broker. A ServiceAccount of the same name
+// that a person created means that the Broker is NameInUse, and its
+// pods are not the broker's.
+//
+// The signer reads the ServiceAccount from the API server, as it reads
+// the pod. The watch of ServiceAccounts selects only the ones that the
+// operator created, it can be behind the operator's own create, and
+// after a refused watch it can lack one that exists. The kubelet keeps
+// a certificate until its beginRefreshAt, two thirds of its life, so a
+// broker's pod that got a certificate with no names from a stale store
+// would fail every client's check of its name for that time.
+func (a *authority) serverNames(ctx context.Context, pod *corev1.Pod) ([]string, error) {
+	name := claimedBroker(pod)
+	if name == "" {
+		return nil, nil
+	}
+	b, found := a.brokers(pod.Namespace, name)
+	if !found || !b.managed() {
+		return nil, nil
+	}
+	account, err := apiclient.Get[ownedObject](a.client.WithContext(ctx), serviceAccounts.collectionPath(pod.Namespace)+"/"+name)
+	if errors.Is(err, apiclient.ErrNotFound) {
+		// The operator creates the ServiceAccount again from the event
+		// of its deletion, so a later try finds it.
+		return nil, fmt.Errorf("the pod runs as the ServiceAccount %s of the Broker %s, and the ServiceAccount does not exist", name, name)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the ServiceAccount %s of the Broker %s: %w", name, name, err)
+	}
+	if !account.ownedBy(b) {
+		return nil, nil
+	}
+	return brokerServerNames(pod.Namespace, name), nil
 }
 
 // mayUse asks the API server whether the ServiceAccount may use the

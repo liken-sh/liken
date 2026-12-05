@@ -50,7 +50,10 @@ token or keeps a list of clients. The signer reads the pod from the
 API server before it denies a request, because a denial is final and
 the kubelet does not retry it. A broker's own pod gets the DNS names
 of its `Service` only when its `ServiceAccount` and its label both
-name a managed `Broker`, because a pod can set any label.
+name a managed `Broker`, because a pod can set any label. The signer
+reads that `ServiceAccount` from the API server, because the watch can
+be behind or down, and a broker's certificate with no names lasts
+until its refresh.
 
 Mosquitto reads its CA file only at start. So the operator records
 the names of the trusted bundles in an annotation of the pod
