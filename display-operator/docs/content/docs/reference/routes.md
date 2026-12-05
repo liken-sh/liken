@@ -105,7 +105,7 @@ The screen's size, scale, refresh and formats
 | 404 | `application/problem+json` | [Problem](#problem) | No Display of that name. |
 | 405 | `application/problem+json` | [Problem](#problem) | A method other than GET, HEAD and OPTIONS. |
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
 
 **Headers**
 
@@ -137,7 +137,7 @@ The screen's size, scale, refresh and formats
 | 404 | `application/problem+json` | [Problem](#problem) | No Display of that name. |
 | 405 | `application/problem+json` | [Problem](#problem) | A method other than GET, HEAD and OPTIONS. |
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
 
 **Headers**
 
@@ -179,7 +179,7 @@ The screen, in the format chosen by Accept
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -202,9 +202,9 @@ The screen, in the format chosen by Accept
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -227,7 +227,7 @@ The screen, in the format chosen by Accept
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -250,9 +250,9 @@ The screen, in the format chosen by Accept
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -275,7 +275,7 @@ The methods this route allows
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -303,7 +303,7 @@ One frame of the screen as JPEG
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -322,9 +322,9 @@ One frame of the screen as JPEG
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -346,7 +346,7 @@ One frame of the screen as JPEG
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -365,9 +365,9 @@ One frame of the screen as JPEG
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -389,7 +389,7 @@ The methods this route allows
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -416,7 +416,7 @@ A stream of the screen, one JPEG per frame
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -436,9 +436,9 @@ A stream of the screen, one JPEG per frame
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -460,7 +460,7 @@ A stream of the screen, one JPEG per frame
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -480,9 +480,9 @@ A stream of the screen, one JPEG per frame
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -504,7 +504,7 @@ The methods this route allows
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -532,7 +532,7 @@ A clip of the screen as H.264 in fragmented MP4
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -551,9 +551,9 @@ A clip of the screen as H.264 in fragmented MP4
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -575,7 +575,7 @@ A clip of the screen as H.264 in fragmented MP4
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -594,9 +594,9 @@ A clip of the screen as H.264 in fragmented MP4
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -618,7 +618,7 @@ The methods this route allows
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -645,7 +645,7 @@ One frame of the screen as PNG
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -663,9 +663,9 @@ One frame of the screen as PNG
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -687,7 +687,7 @@ One frame of the screen as PNG
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -705,9 +705,9 @@ One frame of the screen as PNG
 | 406 | `application/problem+json` | [Problem](#problem) | The Accept field excludes every form this route serves. |
 | 409 | `application/problem+json` | [Problem](#problem) | The screen has no panel on its connector (away). A retry does not help until the monitor is connected. |
 | 500 | `application/problem+json` | [Problem](#problem) | The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed). |
-| 502 | `application/problem+json` | [Problem](#problem) | The sidecar responded with something that is not HTTP or not a problem document. |
-| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed). |
-| 504 | `application/problem+json` | [Problem](#problem) | The sidecar sent no headers within the header timeout. |
+| 502 | `application/problem+json` | [Problem](#problem) | The display-capture pod responded with something that is not HTTP or not a problem document. |
+| 503 | `application/problem+json` | [Problem](#problem) | The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed). |
+| 504 | `application/problem+json` | [Problem](#problem) | The display-capture pod sent no headers within the header timeout. |
 
 **Headers**
 
@@ -729,7 +729,7 @@ The methods this route allows
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the Display. |
-| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two. |
+| `t` | query | no | string | A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two. |
 | `xywh` | query | no | string | A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels. |
 | `width` | query | no | integer | Scale the region down to this width, keeping the aspect. A value above the source is refused. |
 | `height` | query | no | integer | Scale the region down to this height, keeping the aspect. Given together with width it is refused. |
@@ -834,8 +834,8 @@ Every route requires `mutualTLS`, or `bearer`, unless its own section states oth
 
 | Scheme | Type | Description |
 | --- | --- | --- |
-| `bearer` | HTTP bearer, JWT | A Kubernetes ServiceAccount token whose audience is display-api. |
-| `mutualTLS` | Mutual TLS | A client certificate the cluster's own authority signed. The subject's common name is the user and its organization values are the groups, which is how the API server reads one. |
+| `bearer` | HTTP bearer, JWT | A Kubernetes ServiceAccount token whose audience is display-api, for a caller with no certificate. The API sends it to the API server in a TokenReview. |
+| `mutualTLS` | Mutual TLS | A client certificate from one of these CAs. The cluster's client CA signs the certificate of a kubeconfig: the subject's common name is the user and its organization values are the groups, which is how the API server reads one. The signer display.liken.sh/api, and media.liken.sh/api for media-api, sign the client leaf of a pod: the URI SAN spiffe://<domain>/ns/<namespace>/sa/<serviceAccount> names the user system:serviceaccount:<namespace>:<serviceAccount>, in the groups system:serviceaccounts, system:serviceaccounts:<namespace>, and system:authenticated. |
 
 ## The document itself
 

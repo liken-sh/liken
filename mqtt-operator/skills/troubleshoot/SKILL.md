@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable or has no address, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, and start a rotation of the CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False, Reachable False, or CertificateAuthorityPublished False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, or when the CA must be rotated or replaced."
+description: "Find out why a pod waits for its MQTT client certificate, why a managed Broker is not Available, why an external Broker is not Reachable or has no address, why a Bridge is not Connected, or what the CA did, from the conditions and Events that mqtt-operator writes, start a rotation of the CA, and replace a compromised CA. Use when a pod is stuck in ContainerCreating with a podCertificate volume, when a pod has an MQTTCertificateDenied or MQTTCertificateFailed Event, when a Broker shows Available False, Reachable False, or CertificateAuthorityPublished False, when a Bridge shows Connected False or Unknown or copies no messages, when a client cannot connect to a broker, when the CA must be rotated or replaced, or when its key is compromised or the CA's Secret has a CACompromiseRestartPods Event."
 ---
 
 This skill is the guide at https://liken.sh/mqtt/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -399,16 +399,37 @@ The operator posts an `Event` on the `Secret` `mqtt-client-ca` in
 
 * **`CAMinted`**: the operator made the first CA.
 * **`CARotationStarted`**: the operator published a new CA beside the
-  old one, and waits for `BUNDLE_PROPAGATION` before it signs from it.
+  old one. It waits for `BUNDLE_PROPAGATION` before it signs from the
+  new CA, and the wait starts when the operator's watch first shows
+  the new CA's `ClusterTrustBundle`.
 * **`CAIssuingFromNew`**: the operator signs from the new CA. The
   message gives the time when the old CAs leave the bundles.
 * **`CARetired`**: the operator removed the old CAs from the bundles,
   because each certificate they signed has expired.
+* **`CACompromiseHandled`**: a `Warning`. The operator replaced every
+  CA after you marked the CA compromised, as
+  [Replace a compromised CA](#replace-a-compromised-ca) describes.
+* **`CACompromiseRestartPods`**: a `Warning`. The message gives the
+  time when the operator replaced the CA. Each pod that projects the
+  signer and was created before that time still has a certificate of
+  the compromised CA, and you delete each one.
 
 The API server deletes an `Event` an hour after it was posted. The
-`Secret`'s annotations `mqtt.liken.sh/ca-step`,
-`mqtt.liken.sh/ca-published-at`, and `mqtt.liken.sh/ca-retire-at`
-show the step of a rotation at any time.
+`Secret`'s annotations show the CA's state at any time:
+
+* **`mqtt.liken.sh/ca-step`**: the step of a rotation, `Steady`,
+  `Publishing`, or `Retiring`.
+* **`mqtt.liken.sh/ca-published-at`**: when the operator made the new
+  CA and started to publish it.
+* **`mqtt.liken.sh/ca-bundle-seen-at`**: when the operator's watch
+  first showed the new CA's bundle. The operator signs
+  from the new CA `BUNDLE_PROPAGATION` after this time.
+* **`mqtt.liken.sh/ca-retire-at`**: when the old CAs leave the
+  bundles.
+* **`mqtt.liken.sh/ca-compromise-minted`** and
+  **`mqtt.liken.sh/ca-compromise-started`**: the serial of the CA that
+  replaced a compromised CA, and when the replacement started. The
+  operator removes both when it has handled the compromise.
 
 Each managed broker's pod is replaced when a rotation starts and when
 it ends, because Mosquitto reads its CA file only at start. After you
@@ -436,3 +457,41 @@ The operator rotates the CA on its own at two thirds of
   expire. The old CA's key is gone, so no pod gets a new certificate
   until the new CA signs, after `BUNDLE_PROPAGATION`. A pod that
   starts in that time waits in `ContainerCreating`.
+
+### Replace a compromised CA
+
+When someone could have read the key in the `Secret` `mqtt-client-ca`,
+they can sign a certificate for any `ServiceAccount`, and a rotation
+does not help, because it keeps trusting the old CA until its
+certificates expire. Mark the CA compromised instead:
+
+    kubectl -n liken-system annotate secret mqtt-client-ca mqtt.liken.sh/compromised=true
+
+The operator makes a new CA, signs from it at once, and removes every
+old CA from the bundles at once. Then it removes the annotation and
+posts `CACompromiseHandled` and `CACompromiseRestartPods` on the
+`Secret`. From then on, every broker and every client refuses each
+certificate of an old CA.
+
+A pod keeps its certificate until the kubelet renews it at two thirds
+of its lifetime, so each pod that started before the new CA fails each
+connection until it is created again. The operator replaces each
+managed broker's pod itself, because the pod's template names the
+bundles. It does not delete a client's pod, because a client can be
+any pod in the cluster, and the operator's `ClusterRole` does not
+allow it. Delete each pod that projects the signer and was created
+before the time in the message of `CACompromiseRestartPods`, such as
+`2026-12-05T14:00:00Z`:
+
+    kubectl get pods -A -o json | jq -r --arg before 2026-12-05T14:00:00Z '
+      .items[]
+      | select(.metadata.creationTimestamp < $before)
+      | select(any(.spec.volumes[]?.projected.sources[]?; .podCertificate.signerName == "mqtt.liken.sh/client"))
+      | "\(.metadata.namespace) \(.metadata.name)"' |
+    while read -r namespace name; do
+      kubectl -n "$namespace" delete pod "$name"
+    done
+
+Each pod's controller creates it again, and the kubelet requests a
+certificate from the new CA. A pod that no controller manages is not
+created again, so create it yourself.

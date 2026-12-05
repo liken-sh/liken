@@ -83,11 +83,12 @@
 
 #define DEFAULT_CONTROL_PATH "/etc/weston/layout.sock"
 
-/* The fixed path of the capture socket. It is beside the control
- * socket in the pod's own config volume and never under
- * XDG_RUNTIME_DIR, because CDI delivers that directory to consumer
- * pods and the capture socket must never be delivered. */
-#define CAPTURE_SOCKET_PATH "/etc/weston/wayland-capture"
+/* The fixed path of the capture socket. It is in a host directory of
+ * its own, which the display-capture pod mounts beside the compositor's
+ * pod, and never under XDG_RUNTIME_DIR, because CDI delivers that
+ * directory to consumer pods and the capture socket must never be
+ * delivered. */
+#define CAPTURE_SOCKET_PATH "/var/run/display-capture/wayland-capture"
 
 struct listening_socket {
 	char name[NAME_LEN];

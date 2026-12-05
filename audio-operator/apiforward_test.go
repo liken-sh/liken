@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -19,20 +20,6 @@ func TestThePrivateLegDialsThePodsOwnAddress(t *testing.T) {
 	got := relay.origin(capturePod{IP: "10.42.0.7"})
 	if got != "https://10.42.0.7:9201" {
 		t.Errorf("the private leg dials %q, want https://10.42.0.7:9201", got)
-	}
-}
-
-func TestAForwarderWithNoAnchorBuildsNoClient(t *testing.T) {
-	relay := newForwarder(func() []byte { return nil })
-	if _, err := relay.transport(); !errors.Is(err, ErrNoCertificate) {
-		t.Errorf("transport() with no CA returned %v, want ErrNoCertificate", err)
-	}
-}
-
-func TestACAThatIsNotPEMIsARefusal(t *testing.T) {
-	relay := newForwarder(func() []byte { return []byte("not pem") })
-	if _, err := relay.transport(); err == nil {
-		t.Error("transport() with a CA that is not PEM returned no error, want one")
 	}
 }
 
@@ -185,6 +172,12 @@ func TestACertificateThisAPIDoesNotTrustIsNotABrokenUpstream(t *testing.T) {
 	}
 	if trusted(tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}) {
 		t.Error("a listener that speaks no TLS read as trusted")
+	}
+	if trusted(x509.HostnameError{Host: "node-1.audio-capture"}) {
+		t.Error("a leaf for another node read as trusted")
+	}
+	if trusted(fmt.Errorf("remote error: %w", tls.AlertError(42))) {
+		t.Error("a capture pod that refused the API's leaf read as trusted")
 	}
 	// A response that could not be read is not a certificate problem.
 	if !trusted(errors.New("readLoopPeekFailLocked: %!w(<nil>)")) {

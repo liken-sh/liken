@@ -15,7 +15,7 @@ on your [`liken`](https://liken.sh/docs/) cluster and a connected
 
 `audio-api` serves the recordings. It is a `Deployment` in
 `liken-system` that finds the node of the endpoint and forwards the
-request to it. The `capture` container in the `audio-operator` pod on
+request to it. The capture pod of the `audio-capture` `DaemonSet` on
 that node reads the sound from PipeWire and streams it back. Neither
 component stores the sound. The [API reference](/docs/reference/api/)
 describes every route and response.
@@ -63,7 +63,17 @@ the `t=` parameter to choose a time range.
 
 You can authenticate with a client certificate or with a Bearer
 token. The API checks for a certificate first and then for a token,
-in the same order as the Kubernetes API server.
+in the same order as the Kubernetes API server. The API accepts a
+client certificate from these certificate authorities:
+
+* **The cluster's certificate authority**, which signs the client
+  certificate in your kubeconfig.
+* **`audio-api`'s own signer, `audio.liken.sh/api`**, which signs a
+  leaf for a pod whose `ServiceAccount` is bound to the `ClusterRole`
+  `audio-api-client`.
+* **`media-operator`'s signer, `media.liken.sh/api`**, which signs the
+  leaf that `media-api` presents when it records the sound of a
+  `Player`.
 
 If your connection presents a client certificate signed by the
 cluster's certificate authority, the API takes the certificate's
@@ -71,6 +81,14 @@ subject as your identity: the common name is your user name, and the
 organization values are your groups. The credentials in your
 kubeconfig identify you here as they identify you to `kubectl`. The
 TLS handshake fails for a certificate from any other authority.
+
+A leaf of a signer names a `ServiceAccount` in its URI, as
+`spiffe://audio.liken.sh/ns/<namespace>/sa/<name>`. The API takes the
+same identity that the `ServiceAccount`'s token gives:
+the user `system:serviceaccount:<namespace>:<name>`, and the groups
+`system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and
+`system:authenticated`. So the RBAC bindings of the `ServiceAccount`
+apply.
 
 If you present no certificate, send a Bearer token. The API verifies
 it with a `TokenReview` that requires the audience `audio-api`. A
@@ -87,7 +105,10 @@ show whether a name exists.
 The operator ships the `ClusterRole` `audio-capture-viewer` for a
 cluster owner to bind. It grants `get` on `sinks` and `sources`, for
 the routes that return information about an endpoint, and on
-`sinks/audio` and `sources/audio`, for the recordings. To read your
+`sinks/audio` and `sources/audio`, for the recordings. It also grants
+`get` and `list` on `clustertrustbundles`, so that
+`kubectl liken audio` can read the API's certificate authority. To
+read your
 own subject from your kubeconfig:
 
     kubectl config view --raw --minify \
@@ -117,7 +138,7 @@ An application gets the grant through its `ServiceAccount`:
     kind: ServiceAccount
     metadata:
       name: audio-listener
-      namespace: liken-system
+      namespace: default
     ---
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
@@ -130,7 +151,7 @@ An application gets the grant through its `ServiceAccount`:
     subjects:
       - kind: ServiceAccount
         name: audio-listener
-        namespace: liken-system
+        namespace: default
 
 Because the recordings are subresources, you can write a narrower
 rule. A rule with `resources: [sinks/audio]` and a `resourceNames`
@@ -142,10 +163,19 @@ recording, and so does `cluster-admin`.
 ## 2. Reach the API
 
 `audio-api` is a `ClusterIP` `Service` at
-`https://audio-api.liken-system.svc`. It serves HTTPS with a
-certificate from its own certificate authority. The authority's
-certificate is in the `ConfigMap` `audio-api-ca` in `liken-system`,
-under the key `ca.crt`.
+`https://audio-api.liken-system.svc`. It serves HTTPS with a leaf
+of its own signer, `audio.liken.sh/api`. The signer publishes its
+certificate authority as a `ClusterTrustBundle` with the label
+`audio.liken.sh/api-ca: "true"`, and a pod in any namespace can mount
+it with a `clusterTrustBundle` projection.
+
+`audio-api` accepts TLS 1.3 only, with the hybrid post-quantum key
+exchange groups only, and its certificate authority signs with
+ML-DSA-87. So your client needs OpenSSL 3.5 or later, or another TLS
+library that supports `X25519MLKEM768` and ML-DSA. A client without
+them fails the handshake.
+[The API's certificates](/docs/guides/install/#the-apis-certificates)
+in the install guide shows how to accept an older client.
 
 A port-forward is one TCP connection through the API server. It
 works for a short recording, and the [recipe](/docs/reference/api/#examples)
@@ -159,7 +189,7 @@ mount:
       -o jsonpath='{.users[0].user.client-certificate-data}' | base64 -d > client.crt
     kubectl config view --raw --minify \
       -o jsonpath='{.users[0].user.client-key-data}' | base64 -d > client.key
-    kubectl -n liken-system create secret tls audio-client \
+    kubectl -n default create secret tls audio-client \
       --cert client.crt --key client.key
 
 Write the pod to `listen-pod.yaml`:
@@ -168,7 +198,7 @@ Write the pod to `listen-pod.yaml`:
     kind: Pod
     metadata:
       name: listen
-      namespace: liken-system
+      namespace: default
     spec:
       restartPolicy: Never
       containers:
@@ -184,23 +214,57 @@ Write the pod to `listen-pod.yaml`:
               readOnly: true
       volumes:
         - name: ca
-          configMap:
-            name: audio-api-ca
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: audio.liken.sh/api
+                  labelSelector:
+                    matchLabels: {audio.liken.sh/api-ca: "true"}
+                  path: ca.crt
         - name: client
           secret:
             secretName: audio-client
 
-The pod is in `liken-system` because a volume can read a `ConfigMap`
-or a `Secret` only from the pod's own namespace. The pod sleeps for an
-hour and then exits, so it does not keep running if you forget it.
+A volume can read a `Secret` only from the pod's own namespace, so the
+pod and the `Secret` are both in `default`. The kubelet writes
+`ca.crt` again when the certificate authority rotates. The pod sleeps
+for an hour and then exits, so it does not keep running if you forget
+it.
 
     kubectl apply -f listen-pod.yaml
-    kubectl -n liken-system wait --for=condition=Ready pod/listen --timeout 60s
+    kubectl -n default wait --for=condition=Ready pod/listen --timeout 60s
 
 An application needs no `Secret`. It runs as the `ServiceAccount`
-that you bound in step 1, mounts a token for the audience
-`audio-api`, and sends the token in an `Authorization: Bearer`
-header:
+that you bound in step 1, and presents a leaf of the signer
+`audio.liken.sh/api`. Bind that `ServiceAccount` to the `ClusterRole`
+`audio-api-client` too, so that the signer signs its leaf, and
+project the signer beside the certificate authority:
+
+    volumes:
+      - name: certificate
+        projected:
+          sources:
+            - podCertificate:
+                signerName: audio.liken.sh/api
+                keyType: ECDSAP384
+                maxExpirationSeconds: 604800
+                credentialBundlePath: credentials.pem
+            - clusterTrustBundle:
+                signerName: audio.liken.sh/api
+                labelSelector:
+                  matchLabels: {audio.liken.sh/api-ca: "true"}
+                path: ca.crt
+
+The kubelet writes the key and the leaf into one file, and replaces it
+before the leaf expires, so pass the same file to `curl` as `--cert`
+and `--key`. `maxExpirationSeconds` is the `CERTIFICATE_LIFETIME` of
+`audio-api`, 168 hours by default. The pod does not start until
+`audio-api` has signed the leaf. When the signer refuses the request,
+the `PodCertificateRequest` ends `Denied`, and its reason
+`NotPermitted` says that the binding is missing.
+
+An application can also send a token in an `Authorization: Bearer`
+header. It mounts a token for the audience `audio-api`:
 
     volumes:
       - name: token
@@ -225,35 +289,35 @@ step 4 reads.
 
 Five seconds of a speaker as PCM in a RIFF WAVE stream:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/speaker.wav \
       'https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.wav?t=0,5'
 
 Thirty seconds of the same speaker as FLAC:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/speaker.flac \
       'https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.flac?t=0,30'
 
 The same thirty seconds as Ogg Opus at 96 kbit/s per channel:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/speaker.opus \
       'https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.opus?bitrate=96&t=0,30'
 
 Ten seconds of a microphone as WAV:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/microphone.wav \
       'https://audio-api.liken-system.svc/v1/audio/sources/kitchen-usb-0573-1573-a34004801402-usb-audio-capture/audio.wav?t=0,10'
 
 Two seconds that start five seconds after the request, which skips a fade-in:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/later.wav \
       'https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.wav?t=5,7'
@@ -262,7 +326,7 @@ Two seconds that start five seconds after the request, which skips a fade-in:
 
 | Parameter | What it does |
 | --- | --- |
-| `t=` | A W3C Media Fragments time range in seconds, written `t=begin,end`, `t=begin`, or `t=,end`. The range includes `begin` and excludes `end`. Zero is the moment the `capture` container accepts the request, so `t=5,7` discards five seconds and then records two. A begin over 60 seconds returns 400. Without an end, or without `t=`, the recording continues until you close the connection, so always give an end when you save a file. |
+| `t=` | A W3C Media Fragments time range in seconds, written `t=begin,end`, `t=begin`, or `t=,end`. The range includes `begin` and excludes `end`. Zero is the moment the capture pod accepts the request, so `t=5,7` discards five seconds and then records two. A begin over 60 seconds returns 400. Without an end, or without `t=`, the recording continues until you close the connection, so always give an end when you save a file. |
 | `bitrate=` | The Opus bitrate in kbit/s per channel, from 6 to 256. When you omit it, `opusenc` picks a bitrate from the sample rate. A bitrate on WAV or FLAC returns 400. |
 
 The path extension chooses the format: `.wav`, `.flac`, or `.opus`.
@@ -273,13 +337,13 @@ returns `audio/wav` when the request has none.
 
 Copy a file out of the pod and read it with `ffprobe`:
 
-    kubectl -n liken-system cp listen:/tmp/speaker.flac speaker.flac
+    kubectl -n default cp listen:/tmp/speaker.flac speaker.flac
     ffprobe speaker.flac
 
 The sample rate and the channel count of the file match what the
 information route of the endpoint reports:
 
-    kubectl -n liken-system exec listen -- curl -sS --fail-with-body \
+    kubectl -n default exec listen -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0
 
@@ -312,7 +376,7 @@ Every error response is an `application/problem+json` document with
 the source of the error, such as the stderr of `pw-record`. `curl`
 wrote the document to the output file, so read that file:
 
-    kubectl -n liken-system exec listen -- cat /tmp/speaker.wav
+    kubectl -n default exec listen -- cat /tmp/speaker.wav
 
 | Status | What it means | What to do |
 | --- | --- | --- |
@@ -320,12 +384,12 @@ wrote the document to the output file, so read that file:
 | 403 | The `SubjectAccessReview` denied the request | Bind `audio-capture-viewer` to your subject, as step 1 shows. The `WWW-Authenticate` header names the scope you need |
 | 404 | The cluster has no `Sink` or `Source` with that name | Check the name with `kubectl get sinks` or `kubectl get sources` |
 | 409 | The endpoint has no `status.node` | The device is absent. Power it on or connect it, and the operator publishes it again |
-| 503 | The `capture` container on the node already runs as many recordings as `CAPTURE_TAPS` allows (4 in the shipped manifest), refused the connection, is not ready, or has no certificate that the API trusts, or PipeWire rejected `pw-record` | The response has `Retry-After: 5`. Wait five seconds and try again |
+| 503 | The capture pod on the node already runs as many recordings as `CAPTURE_TAPS` allows (4 in the shipped manifest), refused the connection, or is not ready. Or the capture pod's leaf does not name its node or comes from a certificate authority that the API does not trust. Or PipeWire rejected `pw-record` | The response has `Retry-After: 5`. Wait five seconds and try again |
 
 ## 5. Clean up
 
-    kubectl -n liken-system delete pod listen
-    kubectl -n liken-system delete secret audio-client
+    kubectl -n default delete pod listen
+    kubectl -n default delete secret audio-client
     rm client.crt client.key
 
 The `ClusterRoleBinding` from step 1 stays in force until you delete

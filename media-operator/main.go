@@ -24,8 +24,10 @@
 //     needs ffmpeg.
 //
 // The program has two builds. The pod build, with the build tag pod,
-// runs every role except the operator, and leaves out client-go's
-// leader election, which only the operator needs (leader_pod.go).
+// runs the roles in the operator's pods, and leaves out client-go's
+// leader election (leader_pod.go). The operator and the api run the
+// full build, because each one runs behind a leader election: the
+// operator's reconcile, and the api's signer.
 //
 // The roles divide along a trust boundary. The playback pod decodes
 // media pulled off the network, so it is the least trusted process in
@@ -38,7 +40,8 @@ import "os"
 
 // The paths of the two builds in the operator image. The operator runs
 // the full build, and the containers it creates run the pod build. The
-// player image and the api image contain only the pod build.
+// player image contains only the pod build, and the api image only the
+// full build.
 const (
 	operatorBinary = "/media-operator"
 	podBinary      = "/media-operator-pod"

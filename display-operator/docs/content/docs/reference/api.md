@@ -15,13 +15,15 @@ and the API streams it to you as it is encoded. The
 Two processes handle each request. `display-api` is a `Deployment` in
 `liken-system`. It authenticates you, authorizes the request, reads
 the `Display` to find its node, and streams the response back. The
-capture container in the `display-operator` pod on that node takes
+capture pod of the `display-capture` `DaemonSet` on that node takes
 the frames from the compositor and encodes them on the node's GPU.
 
 | Item | Value |
 | --- | --- |
 | Service | `https://display-api.liken-system.svc` |
-| CA `ConfigMap` | `display-api-ca` in `liken-system` |
+| Signer | `display.liken.sh/api` |
+| CA `ClusterTrustBundle`s | label `display.liken.sh/api-ca: "true"` |
+| TLS | 1.3, with the key exchange groups `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` |
 | Discovery | `/v1/display` |
 | OpenAPI | `/v1/display/openapi.json` |
 | Shipped `ClusterRole` | `display-capture-viewer` |
@@ -36,7 +38,8 @@ behavior, and standards.
 
 You identify yourself with a client certificate or a Bearer token.
 The API looks for a certificate first and then for a token, in the
-same order as the Kubernetes API server.
+same order as the Kubernetes API server. A certificate from an
+authority that the API does not trust fails the TLS handshake.
 
 ### Client certificate
 
@@ -50,7 +53,37 @@ credentials in your kubeconfig identify you here as they do to
 `ConfigMap` `extension-apiserver-authentication` in `kube-system`,
 where the API server publishes it. It watches that `ConfigMap`, so
 it uses a rotated authority without a restart.
-A certificate from any other authority fails the TLS handshake.
+
+### Leaf of a signer
+
+A pod can present a leaf from `display-api`'s own signer,
+`display.liken.sh/api`, or from `media-operator`'s signer,
+`media.liken.sh/api`. The kubelet gets the leaf for the pod through a
+`podCertificate` projection, as the
+[screenshot guide](/docs/guides/screenshot/#2-reach-the-api) shows.
+`display-api`'s signer signs a client leaf only for a
+`ServiceAccount` that is bound to the `ClusterRole`
+`display-api-client`.
+
+The leaf names its `ServiceAccount` in its only URI,
+`spiffe://<domain>/ns/<namespace>/sa/<name>`, where the domain is
+`display.liken.sh` or `media.liken.sh`. The domain must match the
+signer that verified the leaf. The API identifies the caller as the
+user `system:serviceaccount:<namespace>:<name>`, with the groups
+`system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and
+`system:authenticated`, the same identity that a `TokenReview` gives
+the `ServiceAccount`'s token.
+
+The API reads its own signer's authorities from the `Secret`
+`display-api-ca`. The kubelet writes the authorities of
+`media.liken.sh/api` into the API's pod from an optional
+`clusterTrustBundle` projection, so on a cluster without
+`media-operator` the API trusts no media authority.
+
+The API reads each certificate only in the form of the authority that
+verified it. A certificate from the cluster's authority names its
+common name, even when it also has a URI. A signer's leaf names its
+`ServiceAccount`, even when its common name looks like a user.
 
 ### Bearer token
 
@@ -113,8 +146,9 @@ A role that grants `resources: ["*"]` on `display.liken.sh` includes
 of those roles can capture every screen.
 
 `pods/exec` in `liken-system` also lets a subject capture a screen.
-The containers of the `display-operator` pod share one process
-namespace, so a shell in that pod can reach the capture socket.
+The capture socket is in a host directory that the `display-operator`
+pod and the `display-capture` pod both mount, so a shell in either pod
+can reach it.
 
 The API writes a `Captured` `Event` on the `Display` for every request
 that returned data. The message names the subject and the aspect, so
@@ -275,7 +309,7 @@ every file system that a browser saves to allows a colon in a file
 name. It is the only time that the API writes in a form other than
 RFC 3339.
 
-`HEAD` does not take a frame and does not call the capture container.
+`HEAD` does not take a frame and does not call the capture pod.
 A `HEAD` request that fails returns the status and the headers with no
 body (RFC 9110 section 15.5).
 
@@ -300,9 +334,9 @@ encoder's output.
 | 406 | `Accept` excludes everything the route can serve | | section 15.5.7 |
 | 409 | the `Display` has no panel on its connector: its `Connected` condition is False. A retry does not help until the monitor is connected | | section 15.5.10 |
 | 500 | the compositor denied the capture, which a retry does not fix, or the encoder produced no picture | | section 15.6.1 |
-| 502 | the capture container returned a response that is not HTTP, or an error that is not a problem document | | section 15.6.3 |
-| 503 | the output is already being captured, the compositor is not serving the screen, the capture container refused the connection, is absent, or is not ready, or the `Display` has no `status.node` yet | `Retry-After: 5` | sections 15.6.4 and 10.2.3 |
-| 504 | the capture container sent no headers within the header timeout | | section 15.6.5 |
+| 502 | the capture pod returned a response that is not HTTP, or an error that is not a problem document | | section 15.6.3 |
+| 503 | the output is already being captured, the compositor is not serving the screen, the capture pod refused the connection, is absent, is not ready, or presented the leaf of another node, or the `Display` has no `status.node` yet | `Retry-After: 5` | sections 15.6.4 and 10.2.3 |
+| 504 | the capture pod sent no headers within the header timeout | | section 15.6.5 |
 
 ```json
 {
@@ -319,7 +353,7 @@ encoder's output.
 | `https://liken.sh/problems/no-node` | the `Display` has no `status.node` yet | 503 |
 | `https://liken.sh/problems/not-acceptable` | `Accept` excludes everything the route can serve | 406 |
 | `https://liken.sh/problems/capture-busy` | the output is already being captured | 503 |
-| `https://liken.sh/problems/upstream-failed` | the capture container refused the connection, is absent, or is not ready | 503 |
+| `https://liken.sh/problems/upstream-failed` | the capture pod refused the connection, is absent, is not ready, or presented the leaf of another node | 503 |
 | `https://liken.sh/problems/away` | the `Display` has no panel on its connector. `detail` is the `Connected` condition's message | 409 |
 | `https://liken.sh/display/problems/capture-denied` | the compositor denied the capture. `detail` is its `unauthorized` | 500 |
 | `https://liken.sh/display/problems/compositor-down` | the compositor is not serving the screen. `detail` is the `CompositorServing` condition's message | 503 |
@@ -343,7 +377,7 @@ error with no type of its own has
 document lists every type.
 
 When `detail` describes a failure on a node, it names the node and
-the failure, for example "the capture sidecar on node-2 did not
+the failure, for example "the display-capture pod on node-2 did not
 present a certificate this API trusts". It does not include the pod's
 address, the port of the private connection, or the path that the API
 called. They describe the layout of the cluster, and a caller who can
@@ -387,12 +421,19 @@ as the [screenshot guide](/docs/guides/screenshot/) shows. To call it
 yourself, use `curl`. The API has no CORS support, so a web page
 served from another origin cannot read a capture.
 
+`curl` needs OpenSSL 3.5 or later, for the hybrid key exchange and
+the ML-DSA signature of the API's certificate authority.
+[The API's certificates](/docs/guides/install/#the-apis-certificates)
+shows how to accept an older client.
+
 With a `ServiceAccount` token:
 
 ```sh
 kubectl -n liken-system port-forward svc/display-api 8443:443 &
-kubectl -n liken-system get configmap display-api-ca \
-  -o jsonpath='{.data.ca\.crt}' > display-api-ca.crt
+kubectl get clustertrustbundles \
+  --field-selector spec.signerName=display.liken.sh/api \
+  -l display.liken.sh/api-ca=true \
+  -o jsonpath='{range .items[*]}{.spec.trustBundle}{end}' > display-api-ca.crt
 TOKEN=$(kubectl -n liken-system create token display-viewer --audience display-api --duration 10m)
 curl --cacert display-api-ca.crt -H "Authorization: Bearer $TOKEN" \
   https://localhost:8443/v1/display/displays/HDMI-A-1/screen.png > screen.png
@@ -436,17 +477,26 @@ the encoder produces its first byte. The info document has the same
 string in its `codecs` field, and media-api copies it from this
 header into the `Content-Type` of a composed stream.
 
-**Deleting the `display-capture-server` `Secret`.** If you delete the
-`Secret` `display-capture-server`, the API creates it again as soon as
-its watch reports the delete. Captures work again after the kubelet
-next syncs the projected volume, and the kubelet sets that interval,
-not this operator. A capture container reads the new files as the
-kubelet writes them. A capture container that still has the old leaf
-certificate keeps returning 200 the whole time, because that
-certificate is still valid and the API still trusts it. You see a 503
-only when the capture container also restarted and found no
-certificate files. Then `detail` reads "the capture sidecar on node-2
-did not present a certificate this API trusts".
+**A capture pod's certificate.** The kubelet starts a capture pod only
+after `display-api`'s signer has signed its leaf, and replaces the
+leaf before it expires. The capture pod reads its leaf and the
+signer's authorities at each handshake, so a new leaf takes effect
+with no restart. When the API does not trust the leaf that a capture
+pod presents, the capture returns 503, and `detail` reads "the capture
+sidecar on node-2 did not present a certificate this API trusts".
+Each capture leaf names only its node, as `<node>.display-capture`,
+and the API connects with that TLS server name. When a capture pod
+presents the leaf of another node, the handshake fails, and `detail`
+reads "the display-capture pod on node-2 presented the leaf of another
+node".
+
+**Deleting the `display-api-ca` `Secret`.** If you delete the
+`Secret` `display-api-ca`, the signer mints a new CA and publishes it
+in a `ClusterTrustBundle` beside the old CAs. It signs with the new
+CA after `BUNDLE_PROPAGATION`, 10 minutes by default, so that the
+kubelet has written the new CA into each pod first. The old CAs stay
+in the bundles until each leaf that they signed has expired, so a
+leaf of an old CA stays trusted until the kubelet replaces it.
 
 **The info route on a screen that is down.** The screen does not need
 to be working for you to read its info document.

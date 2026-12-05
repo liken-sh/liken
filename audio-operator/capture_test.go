@@ -17,9 +17,9 @@ import (
 	"time"
 )
 
-// captureHarness serves a captureServer with fake pw-dump, pw-record,
-// and encoder programs on the PATH, and a fake API server for the
-// TokenReview. The fake pw-record writes the raw samples in the file
+// captureHarness serves a captureServer's taps with fake pw-dump,
+// pw-record, and encoder programs on the PATH, over plain HTTP.
+// capturetls_test.go covers the listener's mutual TLS. The fake pw-record writes the raw samples in the file
 // samples, and the fakes write their arguments to args and encoder.
 type captureHarness struct {
 	server  *captureServer
@@ -67,13 +67,7 @@ func newCaptureHarness(t *testing.T, graph string, samples []byte) *captureHarne
 	t.Setenv("CAPTURE_FAKE_GRAPH", graphFile)
 	t.Setenv("CAPTURE_FAKE_TARGET", "46")
 
-	review := newReviewServer(t, tokenReviewStatus{
-		Authenticated: true,
-		Audiences:     []string{captureAudience},
-		User:          tokenUserInfo{Username: captureCaller},
-	})
-	harness.server = newCaptureServer(newCaptureMetrics("dev"), newLeaf(work),
-		review.reviewer(captureAudience), 4)
+	harness.server = newCaptureServer(newCaptureMetrics("dev"), 4)
 	harness.server.log = func(line string) {
 		harness.mu.Lock()
 		defer harness.mu.Unlock()
@@ -98,7 +92,7 @@ func (h *captureHarness) linksTo(t *testing.T, nodeID string) {
 	t.Setenv("CAPTURE_FAKE_TARGET", nodeID)
 }
 
-// call sends one request with the audio API's credential.
+// call sends one request.
 func (h *captureHarness) call(t *testing.T, method, target string) *http.Response {
 	t.Helper()
 	request, err := http.NewRequest(method, h.serving.URL+target, nil)
@@ -350,67 +344,28 @@ func TestTheFifthTapIsRefusedWithARetryAfter(t *testing.T) {
 	}
 }
 
-func TestHealthReadinessAndMetricsNeedNoToken(t *testing.T) {
-	harness := newCaptureHarness(t, "graph.json", nil)
-	for path, want := range map[string]int{
-		"/healthz": http.StatusOK,
-		"/metrics": http.StatusOK,
-		// The TLS directory has no certificate yet, so the container is
-		// not ready.
-		"/readyz": http.StatusServiceUnavailable,
-	} {
-		response, err := harness.serving.Client().Get(harness.serving.URL + path)
-		if err != nil {
-			t.Fatalf("requesting %s: %v", path, err)
-		}
-		if response.StatusCode != want {
-			t.Errorf("%s returned %s, want %d", path, response.Status, want)
-		}
-		_ = response.Body.Close()
+func TestTheMetricsPortAnswersTheProbesAndTheScrape(t *testing.T) {
+	cases := []struct {
+		name  string
+		ready bool
+		want  map[string]int
+	}{
+		{"before the leaf is read", false, map[string]int{"/healthz": 200, "/metrics": 200, "/readyz": 503}},
+		{"after the leaf is read", true, map[string]int{"/healthz": 200, "/metrics": 200, "/readyz": 200}},
 	}
-}
-
-func TestOnlyTheAPIsServiceAccountReachesATap(t *testing.T) {
-	work := t.TempDir()
-	review := newReviewServer(t, tokenReviewStatus{
-		Authenticated: true,
-		Audiences:     []string{captureAudience},
-		User:          tokenUserInfo{Username: "system:serviceaccount:default:someone-else"},
-	})
-	server := newCaptureServer(newCaptureMetrics("dev"), newLeaf(work),
-		review.reviewer(captureAudience), 4)
-	serving := httptest.NewServer(server.handler())
-	t.Cleanup(serving.Close)
-
-	request, _ := http.NewRequest(http.MethodGet,
-		serving.URL+"/v1/audio/sinks/kitchen/audio.wav", nil)
-	request.Header.Set("Authorization", "Bearer a.b.c")
-	response, err := serving.Client().Do(request)
-	if err != nil {
-		t.Fatalf("sending the request: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("another ServiceAccount returned %s, want 401 Unauthorized", response.Status)
-	}
-	if got := response.Header.Get("WWW-Authenticate"); !strings.Contains(got, `error="invalid_token"`) {
-		t.Errorf("the challenge is %q, want error=\"invalid_token\"", got)
-	}
-}
-
-func TestARequestWithNoTokenIsChallengedWithTheRealmAlone(t *testing.T) {
-	harness := newCaptureHarness(t, "graph.json", nil)
-	response, err := harness.serving.Client().Get(
-		harness.serving.URL + "/v1/audio/sinks/kitchen/audio.wav")
-	if err != nil {
-		t.Fatalf("sending the request: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("a request with no token returned %s, want 401 Unauthorized", response.Status)
-	}
-	if got := response.Header.Get("WWW-Authenticate"); got != `Bearer realm="audio-capture"` {
-		t.Errorf("the challenge is %q, want %q", got, `Bearer realm="audio-capture"`)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			readings := newCaptureMetrics("dev")
+			readings.readiness(c.ready)
+			handler := newCaptureServer(readings, 4).metricsHandler()
+			for path, want := range c.want {
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+				if recorder.Code != want {
+					t.Errorf("%s returned %d, want %d", path, recorder.Code, want)
+				}
+			}
+		})
 	}
 }
 

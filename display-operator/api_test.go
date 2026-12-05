@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -165,9 +164,9 @@ func (c *testCluster) recorded() []events.Event {
 	return c.events.List()
 }
 
-// sidecarFixture is a fake capture sidecar on a real HTTPS server, so
-// the API's client does a TLS handshake and sends its token. The
-// sidecar index in newTestAPI points at its host and port.
+// sidecarFixture is a fake capture server on a real HTTPS server, so
+// the API's client does a TLS handshake. The sidecar index in
+// newTestAPI points at its host and port.
 type sidecarFixture struct {
 	client *http.Client
 	host   string
@@ -237,14 +236,10 @@ func (s *sidecarFixture) respondWith(handler func(w http.ResponseWriter, r *http
 func newTestAPI(t *testing.T, cluster *testCluster, sidecar *sidecarFixture) *apiServer {
 	t.Helper()
 	client := apiclient.New(apiservertest.Host, cluster.server.Client(), "")
-	tokenFile := t.TempDir() + "/token"
-	if err := os.WriteFile(tokenFile, []byte("the-api-token"), 0o600); err != nil {
-		t.Fatalf("writing the token file: %v", err)
-	}
 	recorder := events.New(t.Context(), client, apiComponent, events.Options{Instance: "display-api-test", Log: io.Discard})
 	index := newSidecarIndex()
 	index.add(Pod{
-		Metadata: PodMeta{Namespace: sidecarNamespace, Name: "display-operator-abc"},
+		Metadata: PodMeta{Namespace: sidecarNamespace, Name: "display-capture-abc"},
 		Spec:     PodSpec{NodeName: "node-1"},
 		Status: PodStatus{
 			PodIP:      sidecar.host,
@@ -257,7 +252,7 @@ func newTestAPI(t *testing.T, cluster *testCluster, sidecar *sidecarFixture) *ap
 		tokens: newTokenCache(func(token string) (*caller, *fault) {
 			return reviewToken(client, token, apiAudience)
 		}),
-		sidecar: &sidecarClient{http: sidecar.client, tokenPath: tokenFile, port: sidecar.port},
+		sidecar: &sidecarClient{http: sidecar.client, port: sidecar.port},
 		record: func(screen *Display, subject, aspect, form string) {
 			recordCapture(recorder, screen, subject, aspect, form)
 		},

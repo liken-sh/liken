@@ -45,6 +45,12 @@ const (
 	reasonConnectionRefused               = "ConnectionRefused"
 )
 
+// corePrefix starts the API path of an object of the core group in a
+// namespace.
+const corePrefix = "/api/v1/namespaces/"
+
+func secretPath(namespace, name string) string { return corePrefix + namespace + "/secrets/" + name }
+
 // The keys of the credentials Secret. Each is optional: a broker can ask
 // for a username and a password, a client certificate, both, or
 // neither.

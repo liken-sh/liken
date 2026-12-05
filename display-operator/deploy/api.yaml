@@ -1,24 +1,33 @@
 # The display-api Deployment, with its Service, ServiceAccount, and
 # RBAC. A GET on a Display returns what its screen shows. The API
 # authenticates the caller, finds the node of the Display, calls the
-# capture container of the display-operator pod on that node, and
-# streams the response back. It stores no captures.
+# display-capture pod on that node, and streams the response back. It
+# stores no captures.
+#
+# display-api also signs the leaves of the signer display.liken.sh/api:
+# the serving leaf of each display-capture pod, and a client leaf for
+# each pod whose ServiceAccount may use the signer. The replica that
+# holds the Lease display-api-signer runs the signer, and every replica
+# serves.
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: display-api
 spec:
-  # One replica with the Recreate strategy, because at its first start
-  # the API creates a CA and serving certificates, and a second pod
-  # running at the same time would create a second set. A pod whose
-  # create of the CA Secret loses that race uses the winner's CA.
   replicas: 1
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       app: display-api
+  # Recreate keeps an update from running two versions at once. A pod
+  # of the release before the signer writes the Secret
+  # display-capture-server, and the leader of this release deletes it,
+  # so the two pods side by side would write and delete it in a loop.
+  # The signer runs only in the pod that holds the Lease
+  # display-api-signer, so a second pod would wait for the Lease and
+  # sign nothing.
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -47,11 +56,46 @@ spec:
             # - name: PUBLIC_BASE
             #   value: "https://display.example"
             # The namespace where the API reads pods, Secrets, and its
-            # ConfigMap.
+            # ConfigMap, and holds its Lease.
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # The holder name in the Lease starts with the pod's name, so
+            # `kubectl get lease display-api-signer` shows which pod
+            # signs.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The TLS versions and key exchange groups that the API
+            # accepts, and that it offers to the capture servers. The
+            # defaults are TLS 1.3 and the hybrid post-quantum groups
+            # only. When your curl, browser, or Prometheus has no ML-KEM,
+            # add a classical group such as x25519, and set the same
+            # value on display-capture. With TLS_MIN_VERSION 1.2 the
+            # list must have a classical group, and the API refuses to
+            # start without one.
+            - name: TLS_MIN_VERSION
+              value: "1.3"
+            - name: TLS_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024
+            # The signer's settings. CA_KEY_TYPE is ML-DSA-87 or
+            # ECDSAP384, and a change starts a rotation of the CA. Set
+            # ECDSAP384 when a client that verifies the API's leaf, such
+            # as a curl with an OpenSSL older than 3.5, cannot verify
+            # ML-DSA. CERTIFICATE_LIFETIME is from 1h to 2184h, and
+            # CA_LIFETIME is at least three times it. When you change
+            # CERTIFICATE_LIFETIME, change maxExpirationSeconds in
+            # capture.yaml to the same time.
+            - name: CA_KEY_TYPE
+              value: ML-DSA-87
+            - name: CA_LIFETIME
+              value: 2160h
+            - name: CERTIFICATE_LIFETIME
+              value: 168h
+            - name: BUNDLE_PROPAGATION
+              value: 10m
           ports:
             - name: api
               containerPort: 8443
@@ -75,7 +119,9 @@ spec:
             limits:
               memory: 128Mi
           # Both probes use the metrics port over plain HTTP, so they
-          # need no certificate. The HTTPS port serves captures.
+          # need no certificate. The HTTPS port serves captures. The pod
+          # is ready once it has signed its own leaf, which needs the CA
+          # that the signer's leader mints.
           livenessProbe:
             httpGet:
               path: /healthz
@@ -87,29 +133,32 @@ spec:
               port: metrics
               scheme: HTTP
           volumeMounts:
-            - name: capture-token
-              mountPath: /var/run/secrets/display-capture
+            - name: media-trust
+              mountPath: /var/run/secrets/media.liken.sh
               readOnly: true
       volumes:
-        # The token that the API sends to the capture container. Its
-        # audience is the capture container, not the API, because the
-        # capture container checks it with its own TokenReview. The
-        # kubelet refreshes a projected token before it expires, so the
-        # one-hour expiration does not limit how long the pod can run.
-        - name: capture-token
+        # The CAs of media-operator's signer, media.liken.sh/api. media-api
+        # presents a client leaf of that signer when it fetches a screen,
+        # and the API trusts it through this bundle. The projection is
+        # optional, so the API starts on a cluster with no
+        # media-operator, and the kubelet then writes no file. The API
+        # does not project its own signer: it reads its own CA from the
+        # Secret display-api-ca.
+        - name: media-trust
           projected:
-            # The mode lets user 65532, which the API runs as, read the
-            # token.
-            defaultMode: 0644
             sources:
-              - serviceAccountToken:
-                  path: token
-                  audience: display-capture
-                  expirationSeconds: 3600
+              - clusterTrustBundle:
+                  signerName: media.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      media.liken.sh/api-ca: "true"
+                  path: trust.pem
+                  optional: true
 ---
-# Callers reach the API through this Service. The API's serving
-# certificate lists each form of the Service name, from display-api to
-# display-api.liken-system.svc.cluster.local.
+# Callers reach the API through this Service. The API's leaf lists each
+# form of the Service name, from display-api to
+# display-api.liken-system.svc.cluster.local, and localhost for a
+# port-forward.
 apiVersion: v1
 kind: Service
 metadata:
@@ -128,7 +177,9 @@ metadata:
   name: display-api
 ---
 # Binds the built-in role that allows creating a TokenReview and a
-# SubjectAccessReview. The API makes both for every request.
+# SubjectAccessReview. The API makes a TokenReview for a caller's
+# token, and a SubjectAccessReview for every request and for each
+# certificate request of a pod outside display-capture.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -159,6 +210,38 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  # The signer reads the pod that each certificate request names, in any
+  # namespace, because any pod may use the signer. It keeps no watch of
+  # pods.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get]
+  # The signer watches the requests for display.liken.sh/api and writes
+  # the status of each.
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests]
+    verbs: [get, list, watch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests/status]
+    verbs: [update]
+  # The API server accepts a status write to a request only from a
+  # principal that may sign for the request's signer name, and a
+  # ClusterTrustBundle with a signer name only from a principal that
+  # may attest for that name. The resourceNames limit both verbs to
+  # this signer.
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [display.liken.sh/api]
+    verbs: [sign, attest]
+  # The ClusterTrustBundles that publish the CA's certificate, one for
+  # each CA that a pod may still present. Each bundle is named by its
+  # CA's serial. RBAC cannot limit a list or a create to names. The
+  # attest verb above limits create to this signer's bundles, and the
+  # policy display-api-trust-bundles in admission-policy.yaml limits
+  # delete to them.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list, watch, create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -178,38 +261,52 @@ kind: Role
 metadata:
   name: display-api
 rules:
-  # The API watches the display-operator pods to find the capture
-  # container on each node. When a Display's node has none, or it is
-  # not Ready, the API returns 503 from that cache with no extra read.
+  # The API watches the display-capture pods to find the capture server
+  # on each node. When a Display's node has none, or it is not Ready,
+  # the API returns 503 from that cache with no extra read. After a
+  # compromise of the CA, the leader deletes each display-capture pod
+  # that may hold a leaf of the old CA, and the DaemonSet creates it
+  # again. RBAC cannot limit delete to the names of a DaemonSet's pods.
   - apiGroups: [""]
     resources: [pods]
-    verbs: [list, watch]
-  # At its first start the API creates the CA and the serving
-  # certificates. RBAC cannot limit create to names, so this rule
-  # allows create on the whole collection, and the rules below limit
-  # every other verb to named objects.
+    verbs: [list, watch, delete]
+  # The CA's Secret. Each replica watches it by name, which needs list
+  # and watch with the name, and signs its own leaf from it. The leader
+  # writes each step of the CA's rotation into it. RBAC cannot match a
+  # name on a create, so create has no resourceNames.
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [display-api-ca]
+    verbs: [get, list, watch, update]
   - apiGroups: [""]
     resources: [secrets, configmaps]
     verbs: [create]
-  # The serving certificates of the API and of the capture container.
-  # The API reads them at start, and every 12 hours it renews each one
-  # that it signed and that has less than a third of its life left. It
-  # watches the capture container's Secret, so it creates the
-  # certificate again as soon as someone deletes the Secret. It also
-  # watches its own serving Secret, so a certificate that your
-  # cert-manager renews reaches the listener with no restart. Each list
-  # and watch has a field selector on the name, which RBAC matches
-  # against resourceNames.
+  # The Secrets that an earlier release of the API minted. The leader
+  # watches each by name and deletes it whenever it exists, because a
+  # pod of the earlier release writes it again during a rolling update.
+  # It leaves a display-api-tls that you supplied, which has no ca.key.
   - apiGroups: [""]
     resources: [secrets]
     resourceNames: [display-api-tls, display-capture-server]
-    verbs: [get, list, update, watch]
-  # The CA certificate is in a ConfigMap, so a client can read it
-  # without access to a Secret.
+    verbs: [get, list, watch, delete]
+  # The leader writes the CAs of the signer's bundles into this
+  # ConfigMap, for a kubectl plugin and a media-api of the release
+  # before this one. It watches the ConfigMap by name, which needs list
+  # and watch with the name, and writes it again after a delete or an
+  # edit.
   - apiGroups: [""]
     resources: [configmaps]
     resourceNames: [display-api-ca]
-    verbs: [get, update, watch]
+    verbs: [get, list, watch, update]
+  # client-go's election reads the Lease with get, and acquires, renews,
+  # and releases it with update.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [display-api-signer]
+    verbs: [get, update]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -230,11 +327,21 @@ subjects:
 # because the cluster owner decides who may look at a screen.
 # media-operator's media-api ClusterRole grants displays/screen
 # itself, so that a Player can combine a screen with its sound.
+#
+# The role also reads the ClusterTrustBundles, so that the kubectl
+# plugin of a person who may look at a screen can read the CAs of
+# display.liken.sh/api. The API server grants that read to
+# ServiceAccounts only. A bundle contains only CA certificates, which
+# are public, and a rule's resourceNames does not apply to list, so the
+# rule cannot name the bundles.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: display-capture-viewer
 rules:
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list]
   - apiGroups: [display.liken.sh]
     resources: [displays/screen]
     verbs: [get]

@@ -4,18 +4,20 @@ package main
 // container exports its own request metrics, so a tap is not counted
 // twice.
 //
-// /metrics, /healthz, and /readyz need no token, because Prometheus and
-// the kubelet send none. They share the TLS listener of the taps, whose
-// certificate is signed by a CA that Prometheus does not trust, so the
-// PodMonitor skips certificate verification for this port.
+// /metrics, /healthz, and /readyz are on the plain metrics port, because
+// Prometheus and the kubelet have no client certificate for the capture
+// port.
 
 import (
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // captureComponent is this process's name on liken_build_info.
@@ -43,6 +45,10 @@ type captureMetrics struct {
 	seconds  *prometheus.CounterVec
 	active   *prometheus.GaugeVec
 	failures *prometheus.CounterVec
+	tls      handshakeMetrics
+
+	// readyNow is the value of ready, for /readyz.
+	readyNow atomic.Bool
 }
 
 func newCaptureMetrics(version string) *captureMetrics {
@@ -50,7 +56,7 @@ func newCaptureMetrics(version string) *captureMetrics {
 		registry: prometheus.NewRegistry(),
 		ready: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "audio_capture_ready",
-			Help: "One while the container has a server certificate and can serve a tap.",
+			Help: "One while the capture pod can read its leaf and can serve a tap.",
 		}),
 		bytes: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "audio_capture_bytes_total",
@@ -68,6 +74,7 @@ func newCaptureMetrics(version string) *captureMetrics {
 			Name: "audio_capture_failures_total",
 			Help: "Taps that failed, by the kind of failure.",
 		}, []string{"reason"}),
+		tls: newHandshakeMetrics(),
 	}
 
 	buildInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -82,17 +89,28 @@ func newCaptureMetrics(version string) *captureMetrics {
 		buildInfo,
 		m.ready, m.bytes, m.seconds, m.active, m.failures,
 	)
+	m.registry.MustRegister(m.tls.collectors()...)
 	return m
 }
 
-// readiness sets audio_capture_ready to 1 when the container has the
-// server certificate that audio-api signed, because without it no tap
-// can complete a TLS handshake.
+// readiness sets audio_capture_ready to 1 when the capture pod can read
+// the leaf that the kubelet wrote, because without it no tap can
+// complete a TLS handshake.
 func (m *captureMetrics) readiness(hasCertificate bool) {
 	if m == nil {
 		return
 	}
+	m.readyNow.Store(hasCertificate)
 	m.ready.Set(gauge(hasCertificate))
+}
+
+func (m *captureMetrics) isReady() bool {
+	return m != nil && m.readyNow.Load()
+}
+
+// handshakes counts the handshakes of the capture listener.
+func (m *captureMetrics) handshakes(listener string) podtls.Observer {
+	return m.tls.observer(listener)
 }
 
 func (m *captureMetrics) started(aspect string) {

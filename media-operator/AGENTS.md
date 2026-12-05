@@ -13,7 +13,8 @@ each of its kinds. It plays no media in its own process.
 
 Several of the operator's pods run the pod build of this Go program.
 The pod build is the same code built with the build tag `pod`, and it
-leaves out leader election. For each `Play`, the operator creates a
+leaves out leader election. The operator and `media-api` run the full
+build, because each one runs behind a `Lease`. For each `Play`, the operator creates a
 playback pod. In that pod, the `player` container builds the arguments
 for `mpv` and runs `mpv`. The `command` sidecar reads presses and
 commands from the bus, and it publishes the report of the run. The
@@ -38,7 +39,12 @@ certificate from the signer `mqtt.liken.sh/client`
 component, such as `library-operator`'s media browser, reads and
 publishes the same topics. The `media-api` `Deployment` serves the
 capture of a `Player`. It muxes the screen from `display-operator`'s
-API with the sound from `audio-operator`'s API. The `DaemonSet` in
+API with the sound from `audio-operator`'s API. It runs the signer
+`media.liken.sh/api` from `kubernetes/podcertificates` behind the
+`Lease` `media-api-signer` (`apisigner.go`), stops only the signer
+when the `Lease` is lost (`apisignerlead.go`), signs its own leaf in
+memory (`apiidentity.go`), and calls the two APIs over mutual TLS with
+that leaf. Root plan `kubernetes/plans/01` gives the design. The `DaemonSet` in
 `capabilities/` reads through libva what the media driver of each
 render node can do. It publishes a `media.liken.sh` device for each
 render node with those facts.

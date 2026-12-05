@@ -1,17 +1,21 @@
 # audio-api serves the capture API for the whole cluster. For each
 # request it finds the node of the Sink or Source and forwards the
-# request to the capture container of the audio-operator pod on that
-# node, which reads from PipeWire and runs the encoders. audio-api
-# keeps no state on disk.
+# request to the audio-capture pod on that node, which reads from
+# PipeWire and runs the encoders. audio-api keeps no state on disk.
+#
+# audio-api also runs the signer audio.liken.sh/api (signer.yaml). Its
+# CA is in the Secret audio-api-ca, and each of its CAs is published as
+# a ClusterTrustBundle with the label audio.liken.sh/api-ca.
 ---
-# The capture containers accept tokens issued for this account.
+# The capture pods accept a client leaf only for this account.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: audio-api
 ---
 # audio-api creates a TokenReview to authenticate a caller's Bearer
-# token and a SubjectAccessReview to authorize the tap.
+# token, and a SubjectAccessReview to authorize the tap and to ask
+# whether a ServiceAccount may use the signer.
 # system:auth-delegator is the built-in ClusterRole for these calls.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -43,9 +47,42 @@ rules:
   # recorder patches the count of an existing Event when the same
   # caller taps the same endpoint in the same format again within 10
   # minutes.
+  #
+  # The signer also posts an Event on the pod of each request that it
+  # refuses, and on the CA's Secret for each step of the CA's life.
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
+  # The signer reads the pod that each request names, in any
+  # namespace, and keeps no watch of pods.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get]
+  # The signer watches the requests for its signer name, and writes the
+  # status of each one once.
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests]
+    verbs: [get, list, watch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests/status]
+    verbs: [update]
+  # The API server accepts a status write to a request only from a
+  # principal that may sign for the request's signer name, and a
+  # status that issues a leaf only from one that may also attest for
+  # it.
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [audio.liken.sh/api]
+    verbs: [sign, attest]
+  # The ClusterTrustBundles that publish each CA of the signer, named
+  # audio.liken.sh:api:<serial>. RBAC cannot name a bundle that does
+  # not exist yet, so the rule covers every bundle. The signer creates
+  # and deletes bundles and never changes one. The policy
+  # audio-api-trust-bundles in signer.yaml lets audio-api delete only a
+  # bundle of its own signer.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list, watch, create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -61,19 +98,26 @@ subjects:
     namespace: liken-system
 ---
 # audio-api lists and watches the pods of its namespace to find the
-# operator pod on a node from its cache. RBAC cannot limit a list to a
-# label selector, so the rule covers all pods.
+# capture pod on a node from its cache. RBAC cannot limit a list to a
+# label selector, so the rule covers all pods. After a compromise of
+# the CA, the signer deletes each capture pod, so that the DaemonSet
+# creates it again with a leaf of the new CA.
 #
-# audio-api creates and keeps current the Secret audio-api-tls, with
-# the CA and audio-api's own leaf certificate, the Secret
-# audio-capture-server, with the capture containers' leaf certificate,
-# and the ConfigMap audio-api-ca, with only the CA certificate, so a
-# client can read the CA without access to any Secret. A resourceNames
-# rule cannot match a create request, so create is a separate rule
-# without names. audio-api watches audio-capture-server to issue a new
-# leaf when the Secret changes or is deleted. RBAC accepts
-# resourceNames on list and watch only when the request selects the
-# object with a metadata.name field selector, which audio-api does.
+# The CA is in the Secret audio-api-ca. Every replica watches it and
+# reads it, and the leader writes it. RBAC accepts resourceNames on
+# list and watch only when the request selects the object with a
+# metadata.name field selector, which the watches do. A resourceNames
+# rule cannot match a create request, so create is a rule without
+# names.
+#
+# The leader of the Lease audio-api-signer runs the signer.
+#
+# audio-api deletes the Secrets audio-api-tls and audio-capture-server
+# of the release before the signer when it starts. For one release the
+# leader also writes the signer's CAs into the ConfigMap audio-api-ca,
+# where a kubectl liken audio plugin or a media-api of that release
+# reads them, and watches the ConfigMap to write it again after a
+# delete or an edit.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -81,21 +125,28 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [pods]
-    verbs: [list, watch]
+    verbs: [list, watch, delete]
   - apiGroups: [""]
     resources: [secrets]
-    verbs: [get, update]
+    verbs: [get, list, watch, update]
+    resourceNames: [audio-api-ca]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, delete]
     resourceNames: [audio-api-tls, audio-capture-server]
   - apiGroups: [""]
-    resources: [secrets]
-    verbs: [list, watch]
-    resourceNames: [audio-capture-server]
-  - apiGroups: [""]
     resources: [configmaps]
-    verbs: [get, update]
+    verbs: [get, list, watch, update]
     resourceNames: [audio-api-ca]
   - apiGroups: [""]
     resources: [secrets, configmaps]
+    verbs: [create]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, update]
+    resourceNames: [audio-api-signer]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
     verbs: [create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -121,6 +172,13 @@ subjects:
 # /v1/audio/sinks/{name} route authorizes against the plain resource,
 # and a listener reads the rate and channel count it returns to know
 # what a tap delivers.
+#
+# kubectl liken audio reads the CAs of audio-api's leaf from the
+# ClusterTrustBundles of its signer. The API server lets only the group
+# system:serviceaccounts read them, so a person who authenticates with
+# a kubeconfig needs this rule. A bundle contains only CA certificates,
+# which are public. resourceNames does not apply to list, so the rule
+# cannot name the bundles.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -129,14 +187,15 @@ rules:
   - apiGroups: [audio.liken.sh]
     resources: [sinks, sources, sinks/audio, sources/audio]
     verbs: [get]
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list]
 ---
 # audio-api runs the operator's image with the api argument, so the
-# whole operator is one binary at one version. Two audio-api pods that
-# run at once must use one CA, or no single CA certificate verifies
-# the leaves of both. The Recreate strategy keeps a rollout from
-# running two pods at once. When two pods still create the CA's Secret
-# at once, the one whose create fails reads the other's Secret. See
-# apitls.go.
+# whole operator is one binary at one version. Each replica signs its
+# own leaf in memory from the CA in the Secret audio-api-ca, and only
+# the leader of the Lease audio-api-signer runs the signer. The Recreate
+# strategy keeps a rollout from running two versions at once.
 #
 # The API listener uses HTTPS because anything on the network path
 # could replay a Bearer token sent over plain HTTP, and because Go
@@ -172,15 +231,49 @@ spec:
               value: ":8443"
             - name: METRICS_ADDRESS
               value: ":9200"
-            # The namespace of audio-api's certificates.
+            # The namespace of the CA's Secret, the Lease, and the capture
+            # pods.
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The token that audio-api presents to a capture container,
-            # from the projected volume below.
-            - name: CAPTURE_TOKEN_FILE
-              value: /var/run/secrets/audio.liken.sh/capture/token
+            # The identity of this replica in the Lease audio-api-signer.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # TLS 1.3 and the hybrid post-quantum groups only. A client
+            # with no ML-KEM, such as an older curl, fails its handshake.
+            # Add a classical group, such as x25519, for such a client.
+            # TLS_MIN_VERSION 1.2 needs a classical group, because the
+            # hybrid groups exist only in TLS 1.3. Set the same values on
+            # the audio-capture DaemonSet.
+            - name: TLS_MIN_VERSION
+              value: "1.3"
+            - name: TLS_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024
+            # The signer's CA signs with ML-DSA-87. Set ECDSAP384 for a
+            # client whose TLS library cannot verify ML-DSA, such as curl
+            # with an OpenSSL older than 3.5. A change starts a rotation
+            # of the CA.
+            - name: CA_KEY_TYPE
+              value: ML-DSA-87
+            - name: CA_LIFETIME
+              value: 2160h
+            # The longest leaf that the signer issues, from 1h to 2184h.
+            # The audio-capture DaemonSet's maxExpirationSeconds must
+            # match it.
+            - name: CERTIFICATE_LIFETIME
+              value: 168h
+            # How long the signer waits after it publishes a new CA
+            # before it signs from it, so that each kubelet has written
+            # the new CA into its pods.
+            - name: BUNDLE_PROPAGATION
+              value: 10m
+            # The CAs of media-operator's signer, from the projected
+            # volume below.
+            - name: MEDIA_CA_FILE
+              value: /var/run/secrets/media.liken.sh/api/ca.pem
           ports:
             - name: api
               containerPort: 8443
@@ -188,7 +281,8 @@ spec:
               containerPort: 9200
           # Both probes use the metrics listener, which is plain HTTP.
           # The API listener would return 401 to a probe, because a
-          # probe sends no token.
+          # probe sends no token. /readyz answers 503 until the API has
+          # read the CA and signed its own leaf.
           readinessProbe:
             httpGet:
               path: /readyz
@@ -213,23 +307,26 @@ spec:
             limits:
               memory: 128Mi
           volumeMounts:
-            - name: capture-token
-              mountPath: /var/run/secrets/audio.liken.sh/capture
+            - name: media-ca
+              mountPath: /var/run/secrets/media.liken.sh/api
               readOnly: true
       volumes:
-        # A capture container checks that a request comes from
-        # audio-api by sending this token in a TokenReview. The audience
-        # is audio-capture, so the default API-server token of any other
-        # pod fails the review. The kubelet refreshes a projected token
-        # before it expires, so the 10-minute lifetime needs no rotation
-        # code and no Secret.
-        - name: capture-token
+        # media-api presents a client leaf of media-operator's signer
+        # when it calls audio-api, so audio-api trusts that signer's CAs.
+        # The projection is optional, so audio-api starts on a cluster
+        # without media-operator, and the kubelet writes the file when
+        # the first bundle exists. audio-api does not project its own
+        # signer, because it reads its CAs from the Secret.
+        - name: media-ca
           projected:
             sources:
-              - serviceAccountToken:
-                  audience: audio-capture
-                  expirationSeconds: 600
-                  path: token
+              - clusterTrustBundle:
+                  signerName: media.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      media.liken.sh/api-ca: "true"
+                  optional: true
+                  path: ca.pem
 ---
 # Clients use https://audio-api.liken-system.svc. Port 443 is the HTTPS
 # default, so the URL needs no port.

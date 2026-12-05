@@ -31,9 +31,39 @@ It serves DRA to the kubelet, publishes each output, and writes the
 status of each `Display` on its node.
 
 A capture request goes to the `display-api` `Deployment`, which
-forwards it to the `capture` container on the node of the `Display`.
-`capture` reads frames from the layout module's capture socket,
-encodes them on the render node, and streams them back.
+forwards it to the pod of the `display-capture` `DaemonSet` on the
+node of the `Display`. The capture pod reads frames from the layout
+module's capture socket in the host directory
+`/var/run/display-capture`, encodes them on the render node, and
+streams them back.
+
+`display-api` also runs the signer `display.liken.sh/api` through
+`kubernetes/podcertificates`, in the leader of the `Lease`
+`display-api-signer`. Each capture pod gets a serving leaf for
+`<node>.display-capture`, and no other name, from a `podCertificate`
+projection. The signer takes the node from the request's
+`spec.nodeName`, which the admission policy allows only from that
+node's kubelet. The API keeps one client for each node, and dials the
+pod by its IP address with the TLS server name
+`<node>.display-capture`, so one node's capture pod cannot answer for
+another node. The capture pod admits only the leaf of `display-api`'s
+`ServiceAccount`. The API signs its own leaf in memory, because its
+pod cannot project the signer that it runs, and the signer denies a
+request from the API's own `ServiceAccount` with the reason
+`SignedInMemory`. The hop between the API and a capture pod is mutual
+TLS, and carries no token.
+
+The API verifies a caller's leaf again at each request, against the
+CAs that it trusts at that time, because a connection stays open
+after its handshake while a CA retires or is dropped. A replica that
+loses the `Lease` ends only its term as signer and campaigns again,
+so open streams continue. While it leads, it watches the `Secret`s
+`display-api-tls` and `display-capture-server` of the earlier release
+and deletes each one whenever it reappears. The capture server runs in its own
+pods because the kubelet does not start a pod until its leaf is
+signed, and in the operator's pod that wait would hold back every
+claim on the node. Kubernetes plan 01 in `kubernetes/plans/` has the
+design.
 
 `media-operator` claims outputs for its `Player`s, and it sets the
 override of a `Display` for its idle screen. `equipment-operator`
@@ -69,7 +99,7 @@ with its speakers.
   generated from the operator's router, with text from
   `docs/apiref/`.
 - `smoke/display-capture.sh` checks that the `display-capture` image
-  runs `/usr/bin/ffmpeg`, which is the path that the capture container
+  runs `/usr/bin/ffmpeg`, which is the path that the capture server
   calls.
 - The EDID fixtures in `testdata/` come from real monitors. To read a
   monitor's EDID, run

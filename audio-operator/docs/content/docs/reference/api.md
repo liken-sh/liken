@@ -15,14 +15,16 @@ tap writes an `Event` on the `Sink` or `Source`.
 
 `audio-api` is a `Deployment` in `liken-system`. It authenticates and
 authorizes each request, finds the node that has the `Sink` or
-`Source`, and forwards the request to the `capture` container of the
-`audio-operator` pod on that node. That container records the sound
-from PipeWire and encodes it. Neither process stores the sound.
+`Source`, and forwards the request to the capture pod of the
+`audio-capture` `DaemonSet` on that node. The capture pod records the
+sound from PipeWire and encodes it. Neither process stores the sound.
 
 | Item | Value |
 | --- | --- |
 | Service | `https://audio-api.liken-system.svc` |
-| CA `ConfigMap` | `audio-api-ca` in `liken-system` |
+| Signer | `audio.liken.sh/api` |
+| CA `ClusterTrustBundle`s | label `audio.liken.sh/api-ca: "true"` |
+| TLS | 1.3, with the key exchange groups `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` |
 | Discovery | `/v1/audio` |
 | OpenAPI | `/v1/audio/openapi.json` |
 | Shipped `ClusterRole` | `audio-capture-viewer` |
@@ -37,7 +39,8 @@ behavior.
 
 You identify yourself with a client certificate or with a bearer
 token. The API checks for a certificate first and then for a token, in
-the same order as the Kubernetes API server.
+the same order as the Kubernetes API server. A certificate from an
+authority that the API does not trust fails the TLS handshake.
 
 ### Client certificate
 
@@ -50,8 +53,36 @@ the certificate in your kubeconfig identifies you here as it
 identifies you to `kubectl`. The API reads the certificate authority
 from the `ConfigMap` `extension-apiserver-authentication` in
 `kube-system`, where the API server publishes it. The API watches that
-`ConfigMap`, so a rotated authority takes effect without a restart. A
-certificate from any other authority fails the TLS handshake.
+`ConfigMap`, so a rotated authority takes effect without a restart.
+
+### Leaf of a signer
+
+A pod can present a leaf from `audio-api`'s own signer,
+`audio.liken.sh/api`, or from `media-operator`'s signer,
+`media.liken.sh/api`. The kubelet gets the leaf for the pod through a
+`podCertificate` projection. `audio-api`'s signer signs a leaf only
+for a `ServiceAccount` that is bound to the `ClusterRole`
+`audio-api-client`.
+
+The leaf names its `ServiceAccount` in its only URI,
+`spiffe://<domain>/ns/<namespace>/sa/<name>`, where the domain is
+`audio.liken.sh` or `media.liken.sh`. The domain must match the signer
+that verified the leaf. The API identifies the caller as the user
+`system:serviceaccount:<namespace>:<name>`, with the groups
+`system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and
+`system:authenticated`, the same identity that a `TokenReview` gives
+the `ServiceAccount`'s token.
+
+The API reads its own signer's authorities from the `Secret`
+`audio-api-ca`. The kubelet writes the authorities of
+`media.liken.sh/api` into the API's pod from an optional
+`clusterTrustBundle` projection, so on a cluster without
+`media-operator` the API trusts no media authority.
+
+The API reads each certificate only in the form of the authority that
+verified it. A certificate from the cluster's authority names its
+common name, even when it also has a URI. A signer's leaf names its
+`ServiceAccount`, even when its common name looks like a user.
 
 ### Bearer token
 
@@ -81,7 +112,9 @@ name exists.
 The operator ships the `ClusterRole` `audio-capture-viewer` for a
 cluster owner to bind. It grants `get` on `sinks` and `sources` for
 the info routes, and on `sinks/audio` and `sources/audio` for the
-taps, so a person bound to it can use every route.
+taps, so a person bound to it can use every route. It also grants
+`get` and `list` on `clustertrustbundles`, which `kubectl liken audio`
+reads to find the API's certificate authority.
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -92,6 +125,9 @@ rules:
   - apiGroups: [audio.liken.sh]
     resources: [sinks, sources, sinks/audio, sources/audio]
     verbs: [get]
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list]
 ```
 
 To bind the `ClusterRole` to a person, use `kind: User` with the
@@ -171,7 +207,7 @@ the `rate` and `channels` that a tap uses, the `status.format` that
 the `Sink` reports, the media types and extensions that the tap routes
 serve, and a `Link: rel="related"` to each tap route. To build the
 document, the API reads the `Sink` from the Kubernetes API server, and
-the capture container on the node reads the rate and channel count
+the capture pod on the node reads the rate and channel count
 from the PipeWire graph. The info route of a `Source` returns the same
 fields.
 
@@ -206,7 +242,7 @@ splits on `&` and `=` first and percent-decodes afterwards, so
 
 Media Fragments puts the zero of NPT at the start of the source media
 (section 6.1.1). A live capture has no start, so this API puts zero at
-the moment that the capture container accepts the request. The
+the moment that the capture pod accepts the request. The
 `clock:` format would state that directly, but it is in the advanced
 Media Fragments document and not in version 1.0. The capture
 container sends the response headers immediately, starts `pw-record`
@@ -321,7 +357,7 @@ Link: <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen
 ```
 
 `HEAD` returns the same headers as `GET`. It records no sound and
-makes no request to the capture container (RFC 9110 section 9.3.2). A
+makes no request to the capture pod (RFC 9110 section 9.3.2). A
 `HEAD` response to an error has no body (section 15.5).
 
 ## Errors
@@ -352,9 +388,9 @@ extension routes, with their URLs (RFC 9110 section 15.5.7).
 | `406` | `Accept` excludes every representation the route can serve | `application/problem+json` with `acceptable` | RFC 9110 sections 12.5.1 and 15.5.7 |
 | `409` | the object is away, which means it has no `status.node`. `detail` tells you to power on or connect the device | `application/problem+json`, type `away` | RFC 9110 section 15.5.10 |
 | `500` | the tap connected to a node other than the one that you asked for | `application/problem+json`, type `wrong-target` | RFC 9110 section 15.6.1 |
-| `502` | the capture container returned a response that is not HTTP, or an error response that is not a problem document | `application/problem+json` | RFC 9110 section 15.6.3 |
-| `503` | the API could not read the object from the API server, the node has no Ready capture container, the capture container is at its tap limit, refused the connection, has no certificate yet, or could not read the PipeWire graph, or PipeWire refused `pw-record` | `Retry-After: 5`, `application/problem+json` | RFC 9110 sections 15.6.4 and 10.2.3 |
-| `504` | the capture container sent no response headers within the header timeout | `application/problem+json` | RFC 9110 section 15.6.5 |
+| `502` | the capture pod returned a response that is not HTTP, or an error response that is not a problem document | `application/problem+json` | RFC 9110 section 15.6.3 |
+| `503` | the API could not read the object from the API server, the node has no Ready capture pod, the capture pod is at its tap limit, refused the connection, presented a leaf that does not name its node, or could not read the PipeWire graph, or PipeWire refused `pw-record` | `Retry-After: 5`, `application/problem+json` | RFC 9110 sections 15.6.4 and 10.2.3 |
+| `504` | the capture pod sent no response headers within the header timeout | `application/problem+json` | RFC 9110 section 15.6.5 |
 
 The API returns `409` only when you can fix the cause, and `detail`
 says how.
@@ -366,8 +402,8 @@ return the other problem types with the same meaning.
 | --- | --- | --- |
 | `https://liken.sh/problems/no-node` | no `Sink` or `Source` has that name, or PipeWire has no node for it | `404` |
 | `https://liken.sh/problems/not-acceptable` | `Accept` excludes every representation the route can serve | `406` |
-| `https://liken.sh/problems/capture-busy` | the capture container is at its tap limit | `503` |
-| `https://liken.sh/problems/upstream-failed` | the capture container returned a response that this API cannot pass on, or sent no response headers in time | `502`, `504` |
+| `https://liken.sh/problems/capture-busy` | the capture pod is at its tap limit | `503` |
+| `https://liken.sh/problems/upstream-failed` | the capture pod returned a response that this API cannot pass on, or sent no response headers in time | `502`, `504` |
 | `https://liken.sh/problems/away` | the object is away, which means it has no `status.node` | `409` |
 | `https://liken.sh/audio/problems/wrong-target` | the tap connected to a node other than the one that you asked for | `500` |
 
@@ -424,17 +460,30 @@ kubectl -n liken-system create serviceaccount listener
 kubectl create clusterrolebinding listener --clusterrole audio-capture-viewer \
     --serviceaccount liken-system:listener
 kubectl -n liken-system port-forward svc/audio-api 8443:443 &
-kubectl -n liken-system get configmap audio-api-ca -o jsonpath='{.data.ca\.crt}' > ca.crt
+kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true \
+    --field-selector spec.signerName=audio.liken.sh/api \
+    -o jsonpath='{range .items[*]}{.spec.trustBundle}{end}' > ca.crt
 curl --cacert ca.crt --resolve audio-api.liken-system.svc:8443:127.0.0.1 \
     -H "Authorization: Bearer $(kubectl -n liken-system create token listener --audience audio-api --duration 10m)" \
     "https://audio-api.liken-system.svc:8443/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.wav?t=0,5" \
     -o kitchen.wav
 ```
 
+The field selector is necessary. A principal with `create` on
+`clustertrustbundles` can create a bundle that has no signer name and
+the label `audio.liken.sh/api-ca`. A bundle with the signer name
+`audio.liken.sh/api` can come only from a principal that may `attest`
+for that signer, such as `audio-api`.
+
 If your kubeconfig has a client certificate, send that instead, and
 you need no `ServiceAccount` and no token. The port-forward is a TCP
 tunnel, so the TLS handshake runs between `curl` and the API, and the
 certificate reaches the API unchanged.
+
+`curl` needs OpenSSL 3.5 or later, because the API accepts only the
+hybrid post-quantum key exchange groups and its authority signs with
+ML-DSA-87. The [install guide](/docs/guides/install/#the-apis-certificates)
+shows how to accept an older client.
 
 ```sh
 kubectl config view --raw --minify \
@@ -458,10 +507,10 @@ same origin, through a port-forward.
 
 ## Metrics
 
-The API and the capture container each serve `/healthz`, `/readyz`,
-and `/metrics`, and each exports `liken_build_info`. The API listens
-on port 9200 in its own pod, and the capture container listens on port
-9201 in the `audio-operator` pod. The `route` label is the RFC 6570
+The API and the capture pod each serve `/healthz`, `/readyz`, and
+`/metrics` over plain HTTP on port 9200, and each exports
+`liken_build_info`. The capture pod serves its taps on port 9201, with
+mutual TLS. The `route` label is the RFC 6570
 template and never the concrete path, so no `Sink` or `Source` name
 appears in a label.
 
@@ -476,6 +525,8 @@ appears in a label.
 | audio-capture | `audio_capture_seconds_total{aspect,format}` | counter, seconds of sound streamed |
 | audio-capture | `audio_captures_active{aspect}` | gauge |
 | audio-capture | `audio_capture_failures_total{reason}` | counter: `connect`, `target`, `wrong-target`, `encoder`, `limit`, `certificate` |
+| both | `audio_tls_handshakes_total{listener,group}` | counter: `listener` is `api` or `capture` |
+| both | `audio_tls_handshake_failures_total{listener}` | counter |
 
-Only the capture container exports the `audio_capture` counters, so
+Only the capture pod exports the `audio_capture` counters, so
 each tap is counted once.

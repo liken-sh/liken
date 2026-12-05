@@ -86,8 +86,12 @@ func newWorldOn(t *testing.T, api *fakeAPI) *world {
 			Issued: func(request *certificatesv1.PodCertificateRequest, _ *corev1.Pod, _ podcertificates.Issued) {
 				w.record(&w.issued, request.Name)
 			},
-			Refused: func(request *certificatesv1.PodCertificateRequest, _ *corev1.Pod, conditionType, reason, _ string) {
-				w.record(&w.refused, request.Name+" "+conditionType+" "+reason)
+			Refused: func(request *certificatesv1.PodCertificateRequest, pod *corev1.Pod, conditionType, reason, _ string) {
+				refusedPod := "no pod"
+				if pod != nil {
+					refusedPod = "pod " + string(pod.UID)
+				}
+				w.record(&w.refused, request.Name+" "+conditionType+" "+reason+" "+refusedPod)
 			},
 			CA: func(_ *podcertificates.CA, step string) { w.record(&w.steps, step) },
 		},
@@ -104,6 +108,9 @@ func (w *world) record(into *[]string, value string) {
 // start runs the signer until stop or the end of the test.
 func (w *world) start(t *testing.T) *world {
 	w.signer = podcertificates.New(w.config)
+	w.api.mutex.Lock()
+	w.api.bundlesChanged = w.signer.Wake
+	w.api.mutex.Unlock()
 	if w.beforeRun != nil {
 		w.beforeRun()
 	}

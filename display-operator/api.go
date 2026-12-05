@@ -4,11 +4,12 @@ package main
 // screen. It identifies the caller from a verified client certificate
 // or a TokenReview, authorizes the request with a SubjectAccessReview,
 // reads the Display to find its node, and forwards the request to the
-// capture sidecar on that node. It never decodes or encodes a frame:
-// the caller receives the bytes that the sidecar sends.
+// capture server on that node. It never decodes or encodes a frame:
+// the caller receives the bytes that the capture server sends.
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
@@ -19,9 +20,14 @@ import (
 	"syscall"
 	"time"
 
+	"k8s.io/client-go/rest"
+
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/election"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // apiMode is the role argument that the display-api Deployment passes
@@ -36,15 +42,11 @@ const (
 	defaultAPIAddr = ":8443"
 )
 
-// The API creates these Secrets and the ConfigMap. One CA signs the
-// API's serving certificate, which has the DNS names of the Service,
-// and the sidecar's certificate, which has the name sidecarName.
-const (
-	apiTLSSecret     = "display-api-tls"
-	sidecarTLSSecret = "display-capture-server"
-	trustAnchorMap   = "display-api-ca"
-	apiServiceName   = "display-api"
-)
+// mediaTrustPath is the trust bundle of the projection of
+// media.liken.sh/api, whose client leaves media-api presents. The
+// projection is optional, so the file does not exist on a cluster with
+// no media-operator.
+const mediaTrustPath = "/var/run/secrets/media.liken.sh/trust.pem"
 
 // statusClientClosed is the status that the log and the metrics record
 // for a request whose caller closed the connection. See hungUp.
@@ -79,28 +81,39 @@ const (
 )
 
 // apiServer is the http.Handler of display-api. sidecars is filled by
-// an informer, so finding a node's sidecar makes no API request. record
-// posts the Captured Event.
+// an informer, so finding a node's capture server makes no API request.
+// record posts the Captured Event.
 type apiServer struct {
-	client     *apiclient.Client
-	sidecars   *sidecarIndex
-	tokens     *tokenCache
-	readings   *apiMetrics
-	sidecar    *sidecarClient
-	record     func(screen *Display, subject, aspect, form string)
-	publicBase string
-	now        func() time.Time
+	client      *apiclient.Client
+	sidecars    *sidecarIndex
+	authorities callerAuthorities
+	tokens      *tokenCache
+	readings    *apiMetrics
+	sidecar     *sidecarClient
+	record      func(screen *Display, subject, aspect, form string)
+	publicBase  string
+	now         func() time.Time
 }
 
-// serveAPI runs the api role. It loads or creates the serving
-// certificate before it opens a listener, because the API serves only
-// HTTPS.
+// serveAPI runs the api role. It refuses to start with a TLS or signer
+// setting that it cannot use, because a wrong value would show only
+// later, as handshakes or leaves that fail.
 func serveAPI() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	namespace := envOr("POD_NAMESPACE", sidecarNamespace)
-	client, err := apiclient.InCluster(apiclient.InClusterOptions{})
+	tlsSettings, err := podtls.ReadSettings(os.Getenv)
+	if err != nil {
+		fatal("the TLS settings: %v", err)
+	}
+	signing, err := podcertificates.ReadSettings(os.Getenv, podcertificates.DefaultVariables, podcertificates.DefaultSettings())
+	if err != nil {
+		fatal("the signer settings: %v", err)
+	}
+	// The signer writes with this client while it holds the Lease, so
+	// each request ends before another replica can take the Lease.
+	client, err := apiclient.InCluster(apiclient.InClusterOptions{Timeout: election.RequestTimeout})
 	if err != nil {
 		fatal("in-cluster config: %v", err)
 	}
@@ -108,17 +121,28 @@ func serveAPI() {
 	if err != nil {
 		fatal("in-cluster config for the watches: %v", err)
 	}
+	lease, err := rest.InClusterConfig()
+	if err != nil {
+		fatal("in-cluster config for the Lease: %v", err)
+	}
 	readings := newAPIMetrics(apiComponent, version)
 	// events.Options{} leaves the reportingInstance as the host name,
 	// which is the pod name, so a reader can tell which replica posted
 	// an Event.
 	recorder := events.New(ctx, client, apiComponent, events.Options{})
 
-	holder := &certificateHolder{}
-	anchor, err := startAuthority(ctx, client, watcher, namespace, holder, readings)
-	if err != nil {
-		fatal("the serving certificate: %v", err)
+	identity := &apiIdentity{
+		namespace: namespace,
+		lifetime:  signing.LeafLifetime,
+		read: func(ctx context.Context) (*podcertificates.Authority, error) {
+			return podcertificates.ReadAuthority(ctx, client, namespace, caSecretName, signing.LeafLifetime)
+		},
+		readings: readings,
+		now:      time.Now,
 	}
+	go identity.keep(ctx, watcher)
+	hostname, _ := os.Hostname()
+	go runSigner(ctx, lease, watcher, client, namespace, envOr("POD_NAME", hostname), signing)
 
 	// A failed read of the client CA bundle is logged and does not stop
 	// the API, because a caller with a Bearer token does not need the
@@ -129,16 +153,21 @@ func serveAPI() {
 		fmt.Fprintf(os.Stderr, "the API starts without a client CA bundle: %v\n", err)
 	}
 	go keepClientAnchors(ctx, watcher, anchors)
+	authorities := callerAuthorities{cluster: anchors, signers: []signerTrust{
+		{domain: signerDomain, certificates: identity.trustedCertificates},
+		{domain: mediaSignerDomain, certificates: trustFile(mediaTrustPath)},
+	}}
 
 	index := newSidecarIndex()
 	go index.run(ctx, watcher, namespace)
 
 	server := &apiServer{
-		client:   client,
-		sidecars: index,
-		tokens:   newTokenCache(func(token string) (*caller, *fault) { return reviewToken(client, token, apiAudience) }),
-		readings: readings,
-		sidecar:  newSidecarClient(anchor, captureTokenPath),
+		client:      client,
+		sidecars:    index,
+		authorities: authorities,
+		tokens:      newTokenCache(func(token string) (*caller, *fault) { return reviewToken(client, token, apiAudience) }),
+		readings:    readings,
+		sidecar:     newSidecarClient(tlsSettings, identity),
 		record: func(screen *Display, subject, aspect, form string) {
 			recordCapture(recorder, screen, subject, aspect, form)
 		},
@@ -151,7 +180,7 @@ func serveAPI() {
 		if err != nil {
 			fatal("metrics listener: %v", err)
 		}
-		go serveProcess(ctx, listener, processHandler(readings.registry, holder.verifiable))
+		go serveProcess(ctx, listener, processHandler(readings.registry, identity.ready))
 	}
 
 	address := envOr("API_ADDR", defaultAPIAddr)
@@ -160,18 +189,45 @@ func serveAPI() {
 		fatal("the API listener on %s: %v", address, err)
 	}
 	fmt.Printf("%s: serving %s on %s\n", apiComponent, apiRoot, address)
+	secured := podtls.Listen(listener, apiServerTLS(tlsSettings, identity, authorities), readings.handshakes().observer(apiListener))
+	if err := serveSecured(ctx, secured, server); err != nil && ctx.Err() == nil {
+		fatal("the API listener stopped: %v", err)
+	}
+}
+
+// apiServerTLS is the configuration of the API's listener. It presents
+// the API's own leaf, and asks each client for a certificate from the
+// cluster's client CA or from a signer of pod leaves.
+// VerifyClientCertIfGiven lets a caller with no certificate go on to
+// Bearer token authentication, and fails the handshake for a
+// certificate that does not verify.
+func apiServerTLS(settings podtls.Settings, identity *apiIdentity, authorities callerAuthorities) *tls.Config {
+	return withALPN(settings.ServerConfig(identity.certificate, authorities.pool, tls.VerifyClientCertIfGiven))
+}
+
+// idleTimeout is how long the API and the capture server keep a
+// connection open with no request on it. A client then makes a new
+// handshake against the CAs and the leaf of that time.
+const idleTimeout = 2 * time.Minute
+
+// serveSecured serves HTTP on a listener whose connections have
+// completed their TLS handshake. net/http offers HTTP/2 on such a
+// listener only when its TLSConfig lists h2, so the server has one
+// that lists the protocols and serves no handshake itself.
+func serveSecured(ctx context.Context, listener net.Listener, handler http.Handler) error {
 	serving := &http.Server{
-		Handler:           server,
+		Handler:           handler,
 		ReadHeaderTimeout: headerDeadline,
-		TLSConfig:         apiTLSConfig(holder, anchors),
+		// certificateCaller still checks the leaf at each request of a
+		// connection that stays busy.
+		IdleTimeout: idleTimeout,
+		TLSConfig:   &tls.Config{NextProtos: []string{"h2", "http/1.1"}},
 	}
 	go func() {
 		<-ctx.Done()
 		_ = serving.Close()
 	}()
-	if err := serving.ServeTLS(listener, "", ""); err != nil && ctx.Err() == nil {
-		fatal("the API listener stopped: %v", err)
-	}
+	return serving.Serve(listener)
 }
 
 // serveProcess serves metrics, health, and readiness for every role
@@ -265,13 +321,13 @@ func (s *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.serveCapture(w, r, route, name, screen, mediaType, chosen, who, id, start, head)
 }
 
-// authenticate tries a client certificate that the cluster's CA signed
-// first, as kube-apiserver does, and then a Bearer token in the
+// authenticate tries a client certificate first, as kube-apiserver
+// does, and then a Bearer token in the
 // Authorization header (RFC 6750 section 2.1). A request with neither
 // gets a 401 with the challenge alone. A rejected token gets the
 // TokenReview's error text.
 func (s *apiServer) authenticate(r *http.Request) (*caller, *fault) {
-	if who, held := certificateCaller(r.TLS); held {
+	if who, held := s.authorities.certificateCaller(r.TLS); held {
 		return who, nil
 	}
 	field := r.Header.Get("Authorization")
@@ -653,18 +709,18 @@ func subjectOf(r *http.Request) string {
 
 type subjectKey struct{}
 
-// reach returns the sidecar pod on the Display's node. It returns a
-// 503 when the node has no sidecar pod, or when the pod has no IP
+// reach returns the capture pod on the Display's node. It returns a
+// 503 when the node has no capture pod, or when the pod has no IP
 // address or is not Ready, because the caller can only wait.
 func (s *apiServer) reach(screen *Display) (sidecarPod, *fault) {
 	pod, held := s.sidecars.on(screen.Status.Node)
 	if !held {
 		return pod, unavailable(problemUpstreamFailed,
-			fmt.Sprintf("no capture sidecar runs on %s", screen.Status.Node))
+			fmt.Sprintf("no display-capture pod runs on %s", screen.Status.Node))
 	}
 	if pod.IP == "" || !pod.Ready {
 		notReady := unavailable(problemUpstreamFailed,
-			fmt.Sprintf("the capture sidecar on %s is not ready", screen.Status.Node))
+			fmt.Sprintf("the display-capture pod on %s is not ready", screen.Status.Node))
 		notReady.log = fmt.Sprintf("%s/%s at %q, ready=%t", pod.Namespace, pod.Name, pod.IP, pod.Ready)
 		return pod, notReady
 	}

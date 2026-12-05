@@ -133,7 +133,7 @@ its log names the variable. Change a setting with a patch of the
 | `CA_KEY_TYPE` | `ECDSAP384` | The key type of the CA: `ECDSAP384` or `ML-DSA-87`. A change starts a rotation to a CA of the new type. |
 | `CA_LIFETIME` | `2160h` | The lifetime of the CA. The operator starts a rotation at two thirds of it. It must be at least 3 times `CERTIFICATE_LIFETIME`. |
 | `CERTIFICATE_LIFETIME` | `168h` | The longest lifetime of a pod's certificate. The API server accepts from `1h` to `2184h`. |
-| `BUNDLE_PROPAGATION` | `10m` | How long a rotation waits after it publishes a new CA before it signs from it. |
+| `BUNDLE_PROPAGATION` | `10m` | How long a rotation waits before it signs from a new CA. The wait starts when the operator's watch first shows the new CA's `ClusterTrustBundle`. |
 
 The kubelet renews a certificate at two thirds of its lifetime. So
 with the default of `168h`, the brokers and the clients keep working

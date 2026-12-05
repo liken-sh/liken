@@ -59,13 +59,13 @@ func openAPIDocument(server string) map[string]any {
 			"securitySchemes": map[string]any{
 				"mutualTLS": map[string]any{
 					"type":        "mutualTLS",
-					"description": "A client certificate the cluster's own authority signed. The subject's common name is the user and its organization values are the groups, which is how the API server reads one.",
+					"description": "A client certificate from one of these CAs. The cluster's client CA signs the certificate of a kubeconfig: the subject's common name is the user and its organization values are the groups, which is how the API server reads one. The signer display.liken.sh/api, and media.liken.sh/api for media-api, sign the client leaf of a pod: the URI SAN spiffe://<domain>/ns/<namespace>/sa/<serviceAccount> names the user system:serviceaccount:<namespace>:<serviceAccount>, in the groups system:serviceaccounts, system:serviceaccounts:<namespace>, and system:authenticated.",
 				},
 				"bearer": map[string]any{
 					"type":         "http",
 					"scheme":       "bearer",
 					"bearerFormat": "JWT",
-					"description":  "A Kubernetes ServiceAccount token whose audience is display-api.",
+					"description":  "A Kubernetes ServiceAccount token whose audience is display-api, for a caller with no certificate. The API sends it to the API server in a TokenReview.",
 				},
 			},
 			"schemas": map[string]any{
@@ -141,7 +141,7 @@ func routeParameters(route apiRoute) []any {
 	}
 	accepted := routeKnobs(route)
 	for _, knob := range []struct{ name, kind, note string }{
-		{"t", "string", "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two."},
+		{"t", "string", "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two."},
 		{"xywh", "string", "A W3C Media Fragments 1.0 frame region. Use pixel: by default or percent: to express the values as percentages. Pixel values use the frame's physical pixels."},
 		{"width", "integer", "Scale the region down to this width, keeping the aspect. A value above the source is refused."},
 		{"height", "integer", "Scale the region down to this height, keeping the aspect. Given together with width it is refused."},
@@ -195,15 +195,15 @@ func responses(route apiRoute) map[string]any {
 	}
 	statuses["403"] = problemResponse("The SubjectAccessReview refused the subject.")
 	statuses["404"] = problemResponse("No Display of that name.")
-	statuses["503"] = problemResponse("The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed).")
+	statuses["503"] = problemResponse("The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed).")
 	if route.kind == infoRoute {
 		return statuses
 	}
 	statuses["400"] = problemResponse("A query the grammar refuses.")
 	statuses["409"] = problemResponse("The screen has no panel on its connector (away). A retry does not help until the monitor is connected.")
 	statuses["500"] = problemResponse("The compositor denied the capture (capture-denied), or the encoder wrote no picture (encoder-failed).")
-	statuses["502"] = problemResponse("The sidecar responded with something that is not HTTP or not a problem document.")
-	statuses["504"] = problemResponse("The sidecar sent no headers within the header timeout.")
+	statuses["502"] = problemResponse("The display-capture pod responded with something that is not HTTP or not a problem document.")
+	statuses["504"] = problemResponse("The display-capture pod sent no headers within the header timeout.")
 	return statuses
 }
 

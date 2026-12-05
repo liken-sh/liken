@@ -24,13 +24,9 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
-// The API reviews callers' tokens for apiAudience. The capture sidecar
-// reviews the API's projected token for captureAudience. So a token
-// minted for one server is refused by the other.
-const (
-	apiAudience     = "display-api"
-	captureAudience = "display-capture"
-)
+// The API reviews callers' tokens for apiAudience, so a token minted
+// for another server is refused.
+const apiAudience = "display-api"
 
 // The API server returns a review's result in the response to the
 // create and stores nothing, so the operator needs only the create
@@ -306,10 +302,4 @@ func accessReason(status subjectAccessReviewStatus) string {
 		return status.EvaluationError
 	}
 	return status.Reason + "; " + status.EvaluationError
-}
-
-// isServiceAccount reports whether username is the API server's username
-// for the named ServiceAccount.
-func isServiceAccount(username, namespace, name string) bool {
-	return username == "system:serviceaccount:"+namespace+":"+name
 }

@@ -1,7 +1,7 @@
 package main
 
 // A broker's own pod gets a certificate with the DNS names of the
-// broker's Service. The authority decides the names from the watches of
+// broker's Service. The signer decides the names from the watches of
 // the Brokers and of the ServiceAccounts, and the kubelet keeps a
 // certificate until its beginRefreshAt, two thirds of its life. So a
 // certificate issued while a watch lags or is down would leave the
@@ -16,6 +16,8 @@ import (
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // brokerPod is the pod of the managed Broker bus in media, as its
@@ -35,7 +37,7 @@ func reread(t *testing.T, w *world, request certificatesv1.PodCertificateRequest
 }
 
 // The watch of ServiceAccounts can be down, such as after a refused
-// watch while the API server restarts. The authority reads the broker's
+// watch while the API server restarts. The signer reads the broker's
 // ServiceAccount from the API server, so the broker's pod still gets
 // the names.
 func TestABrokerPodGetsTheNamesOfItsServiceWhileTheServiceAccountWatchIsDown(t *testing.T) {
@@ -57,7 +59,7 @@ func TestABrokerPodGetsTheNamesOfItsServiceWhileTheServiceAccountWatchIsDown(t *
 
 // The request of the broker's pod can arrive before its ServiceAccount
 // exists, such as after a person deleted it and before the operator
-// created it again. The authority tries the request again, and signs it
+// created it again. The signer tries the request again, and signs it
 // with the names once the ServiceAccount exists.
 func TestABrokerPodWaitsForItsServiceAccount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -73,7 +75,7 @@ func TestABrokerPodWaitsForItsServiceAccount(t *testing.T) {
 		}
 
 		w.api.refuse(http.MethodPost, serviceAccountsStore, 0)
-		time.Sleep(longestRetry)
+		time.Sleep(podcertificates.LongestRetry)
 		w.waitForIdle()
 		cert := issuedCertificate(t, w, reread(t, w, request))
 		if want := "bus.media.svc"; !slices.Contains(cert.DNSNames, want) {

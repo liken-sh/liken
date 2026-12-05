@@ -16,6 +16,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // apiMetrics is the registry that the API's metrics listener serves.
@@ -26,6 +28,7 @@ type apiMetrics struct {
 	duration *prometheus.HistogramVec
 	streams  *prometheus.GaugeVec
 	expiry   prometheus.Gauge
+	tls      handshakeMetrics
 }
 
 func newAPIMetrics(version string) *apiMetrics {
@@ -45,8 +48,9 @@ func newAPIMetrics(version string) *apiMetrics {
 		}, []string{"aspect"}),
 		expiry: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "audio_api_certificate_expiry_seconds",
-			Help: "When the first of this API's certificates runs out, in seconds since the epoch.",
+			Help: "When the leaf that this API signed for itself runs out, in seconds since the epoch.",
 		}),
+		tls: newHandshakeMetrics(),
 	}
 
 	buildInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -61,6 +65,7 @@ func newAPIMetrics(version string) *apiMetrics {
 		buildInfo,
 		m.requests, m.duration, m.streams, m.expiry,
 	)
+	m.registry.MustRegister(m.tls.collectors()...)
 	return m
 }
 
@@ -84,8 +89,13 @@ func (m *apiMetrics) streaming(aspect string, delta float64) {
 	m.streams.WithLabelValues(aspect).Add(delta)
 }
 
-// certificateExpiry sets the gauge to the time when the first of the
-// API's certificates expires. The gauge holds a timestamp, so a
+// handshakes counts the handshakes of the API's public listener.
+func (m *apiMetrics) handshakes(listener string) podtls.Observer {
+	return m.tls.observer(listener)
+}
+
+// certificateExpiry sets the gauge to the time when the API's own leaf
+// expires. The gauge holds a timestamp, so a
 // dashboard computes the time left.
 func (m *apiMetrics) certificateExpiry(at time.Time) {
 	if m == nil || at.IsZero() {
@@ -102,7 +112,8 @@ func statusLabel(status int) string {
 
 // apiRegistryHandler serves /metrics, /healthz, and /readyz on the
 // plain metrics port and not the API's TLS port, because Prometheus and
-// the kubelet have no token and no CA. None of these paths returns
+// the kubelet have no token and no CA. /readyz answers 503 until the API
+// has read the CA and signed its own leaf. None of these paths returns
 // capture data.
 func apiRegistryHandler(m *apiMetrics, ready func() bool) http.Handler {
 	served := http.NewServeMux()
@@ -112,7 +123,7 @@ func apiRegistryHandler(m *apiMetrics, ready func() bool) http.Handler {
 	})
 	served.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
 		if !ready() {
-			writePlain(w, http.StatusServiceUnavailable, "the API has no certificate yet")
+			writePlain(w, http.StatusServiceUnavailable, "the API has no leaf yet, because the signer has no CA yet")
 			return
 		}
 		writePlain(w, http.StatusOK, "ok")

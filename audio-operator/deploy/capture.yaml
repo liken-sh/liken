@@ -1,0 +1,156 @@
+# The capture pods serve captures to audio-api, one on each node that
+# is not labeled audio.liken.sh/sound-card=none. Each one records from PipeWire's socket with
+# pw-record, encodes the sound, and streams it back.
+#
+# The capture server is in a DaemonSet of its own, and not in the
+# operator's pod, because a pod with a podCertificate volume does not
+# start until the kubelet has the certificate. In the operator's pod,
+# that would make every claim on the node wait for audio-api. Here only
+# the captures wait for it.
+---
+# The signer gives a pod of this ServiceAccount, in this namespace, the
+# serving leaf of its node, <node>.audio-capture. The account needs no
+# permission on the API server, because the capture pod reads only
+# PipeWire's socket and the files that the kubelet writes.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: audio-capture
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: audio-capture
+  labels:
+    app: audio-capture
+spec:
+  selector:
+    matchLabels:
+      app: audio-capture
+  template:
+    metadata:
+      labels:
+        app: audio-capture
+    spec:
+      serviceAccountName: audio-capture
+      # The same node affinity as the operator's DaemonSet. No label
+      # marks a node that has a sound card, because the operator's
+      # claim finds the card through DRA. So on an unlabeled node with
+      # no card, the operator's pod stays Pending and the capture pod
+      # runs with no PipeWire socket. audio-api never dials it, because
+      # no Sink or Source is on that node. Label such a node
+      # audio.liken.sh/sound-card=none to keep both pods off it.
+      #
+      # The pod has no priorityClassName. The operator's pod is
+      # system-node-critical because each claim on the node depends on
+      # it. Only captures depend on this pod, so it does not preempt
+      # other pods on a full node.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: audio.liken.sh/sound-card
+                    operator: NotIn
+                    values: ["none"]
+      tolerations:
+        - operator: Exists
+      containers:
+        # audio-api forwards a tap only to a pod whose capture container
+        # is ready, and /readyz answers 503 while the container cannot
+        # read its leaf. Restarting the container ends only the captures
+        # running on this node.
+        - name: capture
+          image: ghcr.io/liken-sh/audio-operator:latest
+          args: ["capture"]
+          env:
+            - name: PIPEWIRE_RUNTIME_DIR
+              value: /var/run/audio.liken.sh
+            - name: XDG_RUNTIME_DIR
+              value: /var/run/audio.liken.sh
+            - name: CAPTURE_ADDRESS
+              value: ":9201"
+            - name: METRICS_ADDRESS
+              value: ":9200"
+            - name: CAPTURE_TAPS
+              value: "4"
+            # The capture pod accepts a client leaf only from the
+            # ServiceAccount audio-api in its own namespace.
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # TLS 1.3 and the hybrid post-quantum groups only. Set the
+            # same values as on audio-api.
+            - name: TLS_MIN_VERSION
+              value: "1.3"
+            - name: TLS_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024
+          ports:
+            # Taps, with mutual TLS. Only audio-api's leaf passes.
+            - name: capture
+              containerPort: 9201
+            # /metrics, /healthz, and /readyz, over plain HTTP. The
+            # kubelet and Prometheus have no client certificate, and
+            # these routes give out no sound.
+            - name: metrics
+              containerPort: 9200
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+              scheme: HTTP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+              scheme: HTTP
+            periodSeconds: 60
+            failureThreshold: 3
+          securityContext:
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            # PipeWire's socket directory, which the operator's pod
+            # writes on the host.
+            - name: runtime
+              mountPath: /var/run/audio.liken.sh
+            - name: certificate
+              mountPath: /var/run/secrets/audio.liken.sh/api
+              readOnly: true
+      volumes:
+        - name: runtime
+          hostPath:
+            path: /var/run/audio.liken.sh
+            type: DirectoryOrCreate
+        # The kubelet makes the pod's P-384 key, asks audio-api's signer
+        # for a leaf, and writes both into credentials.pem. It replaces
+        # the file before the leaf ends. ca.pem is the signer's CAs, which
+        # check audio-api's client leaf. maxExpirationSeconds is the
+        # signer's CERTIFICATE_LIFETIME of 168h. The API server sets an
+        # absent value to 86400, so each leaf would last 24 hours. When
+        # you change CERTIFICATE_LIFETIME on audio-api, change this value
+        # to match.
+        - name: certificate
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: audio.liken.sh/api
+                  keyType: ECDSAP384
+                  maxExpirationSeconds: 604800
+                  credentialBundlePath: credentials.pem
+              - clusterTrustBundle:
+                  signerName: audio.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      audio.liken.sh/api-ca: "true"
+                  path: ca.pem

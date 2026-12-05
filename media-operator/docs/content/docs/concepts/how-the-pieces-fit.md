@@ -38,6 +38,17 @@ driver can decode, encode, and scale. On a node with no GPU the pod
 stays `Pending`. Label that node `media.liken.sh/gpu: none` and it gets
 no pod.
 
+`media-api` captures a `Player` over HTTPS. It fetches the screen from
+`display-api` and the sound from `audio-api`, and muxes them into one
+stream. It runs the signer `media.liken.sh/api` and signs its own leaf
+from that signer's CA. It serves the leaf to its callers, and
+presents it to `display-api` and `audio-api` over mutual TLS. Those
+APIs trust the media signer's CA and read the `ServiceAccount`
+`media-api` from the leaf, so no token passes between the pods. A pod
+that captures a `Player` can present a leaf of the same signer in
+place of a token. The [API reference](/docs/reference/api/) has the
+details.
+
 The operator creates two more kinds of long-running pod. For each
 `Player` whose idle screen `media-operator` draws, it creates an idle
 pod that draws the screen while nothing plays. For each `Remote`, it

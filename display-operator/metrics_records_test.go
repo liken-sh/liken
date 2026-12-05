@@ -10,7 +10,6 @@ import (
 
 func TestRecordingOnNilMetricsDoesNothing(t *testing.T) {
 	var capture *captureMetrics
-	capture.ready(true)
 	capture.wrote(screenAspect, "image/png", 12)
 	capture.streamed(screenAspect, "image/png", time.Second)
 	capture.capturing(screenAspect, 1)
@@ -24,8 +23,7 @@ func TestRecordingOnNilMetricsDoesNothing(t *testing.T) {
 }
 
 func TestScrapeReportsCaptureMetrics(t *testing.T) {
-	readings := newCaptureMetrics(captureComponent, version)
-	readings.ready(true)
+	readings := newCaptureMetrics(captureComponent, version, func() bool { return true })
 	readings.wrote(screenAspect, "image/png", 12)
 	readings.streamed(screenAspect, "image/png", 2*time.Second)
 	readings.capturing(screenAspect, 1)

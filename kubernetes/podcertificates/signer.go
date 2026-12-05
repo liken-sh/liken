@@ -131,7 +131,9 @@ type Reports struct {
 	// Issued runs after the signer writes a leaf into a request.
 	Issued func(request *certificatesv1.PodCertificateRequest, pod *corev1.Pod, leaf Issued)
 	// Refused runs after the signer writes Denied or Failed. pod is nil
-	// when the pod does not exist.
+	// when the pod does not exist, and when the pod of the request's name
+	// has another uid. That pod replaced the one that sent the request,
+	// and the refusal is not about it.
 	Refused func(request *certificatesv1.PodCertificateRequest, pod *corev1.Pod, conditionType, reason, message string)
 	// RequestsListed runs when the list of the requests first succeeds,
 	// and RequestsUnserved when the API server answers that it does not
@@ -558,7 +560,12 @@ func (s *Signer) deny(ctx context.Context, request *certificatesv1.PodCertificat
 
 // writeRefusal writes Denied or Failed, and posts an Event on the pod.
 // The pod's leaf cannot be issued again, so a person fixes the cause and
-// deletes the pod. It answers the error of a refused write, and the
+// deletes the pod. A WrongNode denial is logged and posts no Event,
+// because the kubelet of another node sent the request. An Event would
+// let a compromised kubelet put a warning on any pod of any node, one
+// for each request it sends. A pod of another uid replaced the pod that
+// sent the request, so the refusal is logged, posts no Event on it, and
+// reports no pod. It answers the error of a refused write, and the
 // caller decides when to try the write again.
 func (s *Signer) writeRefusal(ctx context.Context, request *certificatesv1.PodCertificateRequest, pod *corev1.Pod,
 	conditionType, reason, message string, now time.Time) error {
@@ -571,7 +578,14 @@ func (s *Signer) writeRefusal(ctx context.Context, request *certificatesv1.PodCe
 		return err
 	}
 	s.forget(request)
-	if pod != nil {
+	if pod != nil && pod.UID != request.Spec.PodUID {
+		s.logf("refused the certificate request %s/%s of the pod %s with uid %s, which the pod with uid %s replaced: %s: %s",
+			request.Namespace, request.Name, request.Spec.PodName, request.Spec.PodUID, pod.UID, reason, message)
+		pod = nil
+	} else if reason == DenyWrongNode {
+		s.logf("denied the certificate request %s/%s for the pod %s/%s: %s", request.Namespace, request.Name,
+			request.Namespace, request.Spec.PodName, message)
+	} else if pod != nil {
 		event := reasonCertificateDenied
 		if conditionType == certificatesv1.PodCertificateRequestConditionTypeFailed {
 			event = reasonCertificateFailed

@@ -19,8 +19,8 @@ import (
 )
 
 // captureMode and apiMode are command-line modes of the binary. The
-// capture container of the DaemonSet pod runs capture, and the audio-api
-// Deployment runs api.
+// audio-capture DaemonSet runs capture, and the audio-api Deployment
+// runs api.
 const (
 	captureMode = "capture"
 	apiMode     = "api"
@@ -152,7 +152,7 @@ var (
 		Name: "t",
 		Summary: "The part of the capture to return, as a W3C Media Fragments time in NPT: " +
 			"`t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and " +
-			"excludes `end`. Zero is the moment that the capture container accepts the " +
+			"excludes `end`. Zero is the moment that the capture pod accepts the " +
 			"request. A `begin` over 60 seconds gets a 400.",
 	}
 	bitrateParameter = queryParameter{

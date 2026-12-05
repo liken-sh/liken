@@ -62,13 +62,15 @@ the install needs no clone:
       -f https://liken.sh/media/deploy/rbac.yaml \
       -f https://liken.sh/media/deploy/operator.yaml \
       -f https://liken.sh/media/deploy/api.yaml \
+      -f https://liken.sh/media/deploy/admission-policy.yaml \
       -f https://liken.sh/media/deploy/broker.yaml \
       -f https://liken.sh/media/deploy/capabilities.yaml
 
 The `-n` flag puts the `ServiceAccounts`, `Deployments`, `DaemonSet`,
 `Services`, and the `Broker` in `liken-system`, which every `liken` cluster has. The
-CRDs, `DeviceClasses`, and `ClusterRoles` are cluster-scoped, so the
-flag does not apply to them.
+CRDs, `DeviceClasses`, `ClusterRoles`, and the
+`ValidatingAdmissionPolicy` are cluster-scoped, so the flag does not
+apply to them.
 
 `api-authentication.yaml` holds a `RoleBinding` in `kube-system`, and
 `kubectl` refuses an object in another namespace when you pass `-n
@@ -99,6 +101,7 @@ accepts a URL of raw YAML as a resource:
       - https://liken.sh/media/deploy/operator.yaml
       - https://liken.sh/media/deploy/api.yaml
       - https://liken.sh/media/deploy/api-authentication.yaml
+      - https://liken.sh/media/deploy/admission-policy.yaml
       - https://liken.sh/media/deploy/broker.yaml
       - https://liken.sh/media/deploy/capabilities.yaml
 
@@ -181,6 +184,31 @@ Remove the variable. For a broker of your own, declare an external
 `Broker` of mqtt-operator and name it in `MEDIA_BROKER`, as
 `<namespace>/<name>`.
 
+## Upgrade from a media-api that minted its own certificate
+
+An older `media-api` minted its own CA and serving certificate into
+the `Secret` `media-api-tls`, and called `display-api` and `audio-api`
+with a projected token. This release signs its leaf from the signer
+`media.liken.sh/api`, and calls them over mutual TLS with that leaf.
+`display-api` and `audio-api` accept the leaf only from the release
+that trusts the media signer. So upgrade in this order:
+
+1. Upgrade `display-operator` and `audio-operator`. They still accept
+   the token of the older `media-api`, so captures keep working.
+2. Upgrade `media-operator`. Until step 1 is done, each composed
+   capture of a `media.mp4` or `media.mkv` route fails its handshake
+   with the older sibling, and the route answers 503.
+3. Update the `kubectl liken` plugins. The new `media` plugin reads
+   the CAs from the `ClusterTrustBundle`s of `media.liken.sh/api`.
+
+On its first start, `media-api` deletes `media-api-tls` when the
+`Secret` has `ca.key`, which shows that an older `media-api` minted
+it. A `media-api-tls` with no `ca.key` is a pair that you brought, and
+`media-api` no longer reads it, so delete it yourself. For this
+release, `media-api` also writes its signer's CAs into the
+`ConfigMap` `media-api-ca`, because an older plugin reads it. The
+next release deletes that `ConfigMap`.
+
 ## What the install runs
 
 All of these run in `liken-system`:
@@ -198,7 +226,12 @@ All of these run in `liken-system`:
   [API reference](/docs/reference/api/). It runs the
   `media-operator-api` image, which contains `ffmpeg`, with one
   replica and the `Recreate` strategy, so two pods never run at once.
-  The `Service` `media-api` serves it on port 443.
+  The `Service` `media-api` serves it on port 443. `media-api` also
+  runs the signer `media.liken.sh/api`, whose CA is in the `Secret`
+  `media-api-ca` and whose CA certificates are in the
+  `ClusterTrustBundle`s labeled `media.liken.sh/api-ca`. It signs its
+  own leaf from that CA, and serves it and presents it to `display-api`
+  and `audio-api`. [The API's TLS](#the-apis-tls) has the settings.
 * The `Broker` `bus` is the message bus. mqtt-operator runs a
   [Mosquitto](https://mosquitto.org/) broker for it, with a `Service`
   at `bus.liken-system.svc:8883` that accepts only clients with a
@@ -217,6 +250,148 @@ All of these run in `liken-system`:
   claim holds one of those devices.
   [Render node capabilities](/docs/reference/capabilities/) describes
   the devices.
+
+## The API's TLS
+
+`media-api` accepts TLS 1.3 only, with the hybrid post-quantum key
+exchange groups only, and its CA signs with ML-DSA-87. These
+environment variables of the `media-api` `Deployment` change that:
+
+| Variable | Default | Values |
+|---|---|---|
+| `TLS_MIN_VERSION` | `1.3` | `1.3`, `1.2` |
+| `TLS_KEY_EXCHANGE_GROUPS` | `X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` | those, `x25519`, `secp256r1`, `secp384r1`, `secp521r1` |
+| `CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87`, `ECDSAP384` |
+| `CA_LIFETIME` | `2160h` (90 days) | at least 3 times `CERTIFICATE_LIFETIME` |
+| `CERTIFICATE_LIFETIME` | `168h` (7 days) | from `1h` to `2184h` |
+| `BUNDLE_PROPAGATION` | `10m` | the wait after a new CA is published and before it signs |
+
+A `curl`, browser, or Prometheus with no ML-KEM fails its handshake,
+and `media_tls_handshake_failures_total` counts it. Add a classical
+group such as `x25519` to `TLS_KEY_EXCHANGE_GROUPS` for such a client.
+TLS 1.2 has no hybrid group, so `media-api` refuses to start with
+`TLS_MIN_VERSION=1.2` and no classical group. A `curl` whose OpenSSL
+is older than 3.5 cannot verify an ML-DSA chain, so set `CA_KEY_TYPE`
+to `ECDSAP384` for it. A change of `CA_KEY_TYPE` starts a rotation of
+the CA.
+
+On a new cluster, `media-api` listens only after the replica that
+holds the `Lease` `media-api-signer` has minted the CA. Until then,
+its log says that it waits for the CA. When `media-api` cannot renew the
+`Lease`, for example while the API server restarts, it stops the
+signer and competes for the `Lease` again. It keeps serving, so the
+recordings in progress continue. To rotate the CA, delete the
+`Secret` `media-api-ca`. When the CA's key is compromised, set the
+annotation `media.liken.sh/compromised` on that `Secret`. `media-api`
+then mints a new CA, removes every old CA from the bundles, and posts
+the `Event` `CACompromiseRestartPods` on the `Secret`. Delete each pod
+that projects `media.liken.sh/api`, because its leaf is from the old
+CA.
+
+A pod can call `media-api` with a leaf of the signer in place of a
+token. Bind the pod's `ServiceAccount` to the `ClusterRole`
+`media-api-client`, and give the pod a `podCertificate` projection of
+`media.liken.sh/api` with `keyType: ECDSAP384` and
+`maxExpirationSeconds: 604800`, the value of `CERTIFICATE_LIFETIME`.
+The `ValidatingAdmissionPolicy` `media-api-certificate-requests`
+allows a request for the signer only from the kubelet of the node
+that the request names. The `ValidatingAdmissionPolicy` `media-api-trust-bundles` lets
+`media-api` delete only a `ClusterTrustBundle` of the signer
+`media.liken.sh/api` with the label `media.liken.sh/api-ca: "true"`.
+`media-api`'s `ClusterRole` grants `delete` on every bundle, because
+RBAC cannot name a cluster-scoped object by its labels.
+
+## A pod waits for its leaf of media.liken.sh/api
+
+A pod with a `podCertificate` volume of `media.liken.sh/api` stays in
+`ContainerCreating` until the kubelet has written its leaf. When it
+waits, look at the pod's `Event`s:
+
+    kubectl -n <namespace> describe pod <pod>
+
+When `media-api` refuses the leaf, it posts a `Warning` `Event` on the
+pod with the reason `CertificateDenied` or `CertificateFailed`. The
+message names the request, the reason of the refusal, and the detail.
+
+The kubelet posts its own `Warning` `Event` on the pod too, with the
+reason `Denied` or `Failed`. Its message starts with the reason of the
+refusal, followed by `%!(EXTRA string=` and the kubelet's text. The
+kubelet passes the reason to a format function as the format, in
+`pkg/kubelet/podcertificate/podcertificatemanager.go` of Kubernetes,
+so the text is garbled. The `Event` of `media-api` has the same reason
+and detail.
+
+A refusal is final. The kubelet does not request the leaf again, so
+the pod waits until you delete it. Correct the cause, and then delete
+the pod. Its `Deployment` or other controller creates a new pod, and
+the kubelet requests a new leaf for it.
+
+The reasons of `CertificateDenied`:
+
+* **`NotPermitted`**: the pod's `ServiceAccount` may not use the
+  signer, because it has no binding to the `ClusterRole`
+  `media-api-client`. Create one, as
+  [The API's TLS](#the-apis-tls) shows.
+* **`SignedInMemory`**: the pod runs as the `ServiceAccount`
+  `media-api`. `media-api` signs its own leaf in memory, so remove the
+  pod's `podCertificate` projection of `media.liken.sh/api`.
+* **`WrongServiceAccount`**: the pod runs as another `ServiceAccount`
+  than the request names.
+* **`NoProjection`**: the pod has no `podCertificate` volume for the
+  signer `media.liken.sh/api`.
+* **`PodGone`**: the pod that the request names does not exist, has
+  another UID, or is being deleted.
+* **`WrongNode`**: the pod runs on another node than the request
+  names. `media-api` writes a line to its log and posts no `Event` for
+  this reason, because the request came from another node, and the
+  pod's own leaf is not affected.
+
+`CertificateFailed` has the reason `SigningFailed`. `media-api` tried
+to sign the leaf 8 times and failed each time, for example because it
+could not read the pod from the API server. Its message has the last
+error, and the log of `media-api` has a line for each try.
+
+## The CA of media.liken.sh/api
+
+`media-api` posts an `Event` on the `Secret` `media-api-ca` in
+`liken-system` for each step of the CA:
+
+    kubectl -n liken-system get events \
+      --field-selector involvedObject.kind=Secret,involvedObject.name=media-api-ca
+
+* **`CAMinted`**: `media-api` made the first CA.
+* **`CARotationStarted`**: `media-api` published a new CA beside the
+  old one. It waits for `BUNDLE_PROPAGATION` before it signs from the
+  new CA, and the wait starts when its watch first shows the new CA's
+  `ClusterTrustBundle`.
+* **`CAIssuingFromNew`**: `media-api` signs from the new CA. The
+  message gives the time when the old CAs leave the bundles.
+* **`CARetired`**: `media-api` removed the old CAs from the bundles,
+  because each leaf they signed has expired.
+* **`CACompromiseHandled`**: a `Warning`. `media-api` replaced every
+  CA after you set the annotation `media.liken.sh/compromised`, as
+  [The API's TLS](#the-apis-tls) describes.
+* **`CACompromiseRestartPods`**: a `Warning`. The message gives the
+  time when `media-api` replaced the CA. Each pod that projects the
+  signer and was created before that time still has a leaf of the
+  compromised CA, and you delete each one.
+
+The API server deletes an `Event` an hour after it was posted. The
+`Secret`'s annotations show the CA's state at any time:
+
+* **`media.liken.sh/ca-step`**: the step of a rotation, `Steady`,
+  `Publishing`, or `Retiring`.
+* **`media.liken.sh/ca-published-at`**: when `media-api` made the new
+  CA and started to publish it.
+* **`media.liken.sh/ca-bundle-seen-at`**: when the watch of
+  `media-api` first showed the new CA's bundle. `media-api` signs from
+  the new CA `BUNDLE_PROPAGATION` after this time.
+* **`media.liken.sh/ca-retire-at`**: when the old CAs leave the
+  bundles.
+* **`media.liken.sh/ca-compromise-minted`** and
+  **`media.liken.sh/ca-compromise-started`**: the serial of the CA that
+  replaced a compromised CA, and when the replacement started.
+  `media-api` removes both when it has handled the compromise.
 
 ## Container resources
 
@@ -441,9 +616,19 @@ the operator itself:
       -f https://liken.sh/media/deploy/rbac.yaml \
       -f https://liken.sh/media/deploy/operator.yaml \
       -f https://liken.sh/media/deploy/api.yaml \
+      -f https://liken.sh/media/deploy/admission-policy.yaml \
       -f https://liken.sh/media/deploy/broker.yaml \
       -f https://liken.sh/media/deploy/capabilities.yaml
     kubectl delete -f https://liken.sh/media/deploy/api-authentication.yaml
+
+`media-api` creates the `Secret` `media-api-ca`, the `ConfigMap`
+`media-api-ca`, the `Lease` `media-api-signer`, and the
+`ClusterTrustBundle`s of its signer while it runs, so the manifests do
+not delete them. Delete them with:
+
+    kubectl -n liken-system delete secret,configmap media-api-ca
+    kubectl -n liken-system delete lease media-api-signer
+    kubectl delete clustertrustbundles -l media.liken.sh/api-ca=true
 
 Deleting a `Player`, a `Play`, or a `Remote` leaves the
 `ServiceAccount` and the `RoleBinding` named `media-client` that the

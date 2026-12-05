@@ -19,7 +19,9 @@ sound.
 | Item | Value |
 | --- | --- |
 | Service | `https://media-api.liken-system.svc` |
-| CA `ConfigMap` | `media-api-ca` in `liken-system` |
+| Signer | `media.liken.sh/api` |
+| CA certificates | the `ClusterTrustBundle`s labeled `media.liken.sh/api-ca=true` |
+| TLS | 1.3, with the groups `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` |
 | Discovery | `/v1/media` |
 | OpenAPI | `/v1/media/openapi.json` |
 | Shipped `ClusterRole` | `media-capture-viewer` |
@@ -32,9 +34,16 @@ the same HTTP behavior.
 
 ## Authentication
 
-You identify yourself with a client certificate or a Bearer token.
-`media-api` checks for a certificate first and then for a token, the
-same order that the Kubernetes API server uses.
+You identify yourself with a client certificate, a pod's leaf of the
+signer `media.liken.sh/api`, or a Bearer token. `media-api` checks for
+a certificate first and then for a token, the same order that the
+Kubernetes API server uses. On each request, `media-api` verifies the
+certificate again against the CAs that it trusts at that moment. A
+certificate that chains to the cluster's client CA is read by its
+subject, and a leaf that chains to a current CA of the signer is read
+by its URI SAN. A certificate that chains to neither identifies
+nobody, so a certificate from a CA that was retired or dropped after
+a compromise stops working on a connection that is already open.
 
 ### Client certificate
 
@@ -48,7 +57,27 @@ reads the authority from the `ConfigMap`
 `extension-apiserver-authentication` in `kube-system`, where the API
 server publishes it. It watches that `ConfigMap`, so a rotated
 authority takes effect with no restart. The TLS handshake fails for a
-certificate from any other authority.
+certificate from an authority that is not this one or the media
+signer's CA.
+
+### A pod's leaf
+
+A pod whose `ServiceAccount` is bound to the `ClusterRole`
+`media-api-client` can project the signer `media.liken.sh/api`, and
+present the leaf that the kubelet writes. The leaf names the pod's
+namespace and `ServiceAccount` in its URI SAN,
+`spiffe://media.liken.sh/ns/<namespace>/sa/<serviceAccount>`. You are
+the user `system:serviceaccount:<namespace>:<serviceAccount>`, in the
+groups `system:serviceaccounts`, `system:serviceaccounts:<namespace>`,
+and `system:authenticated`. A `TokenReview` gives the same user and
+groups for that `ServiceAccount`'s token, so the same `RoleBinding`s
+apply to either credential. The [record guide](/docs/guides/record/)
+has a pod that captures with its leaf.
+
+[A pod waits for its leaf](/docs/guides/install/#a-pod-waits-for-its-leaf-of-medialikenshapi)
+gives each reason that the signer refuses a leaf, and
+[The CA](/docs/guides/install/#the-ca-of-medialikenshapi) gives each
+`Event` that it posts on the CA's `Secret`.
 
 ### Bearer token
 
@@ -83,6 +112,14 @@ the info route and the captures. To bind it to a person, use
 grants `resources: ["*"]` in `media.liken.sh` also grants capture,
 and so does `cluster-admin`.
 
+The role also grants `get` and `list` on `clustertrustbundles`, so the
+`kubectl liken media` plugin can read the CA certificates of the
+signer. A `ClusterTrustBundle` is cluster-scoped, so this rule applies
+only through a `ClusterRoleBinding`. A person bound to the role with a
+`RoleBinding` in one namespace can capture there, and needs a
+`ClusterRoleBinding` of a role with that rule, or someone who has it,
+to read the bundles.
+
 The composed `media` route needs only `players/media`, because
 `media-api` fetches the screen and the sound from the sibling APIs
 with its own `ServiceAccount`. A redirect is different. You follow
@@ -90,6 +127,10 @@ the 307 to the sibling API with your own credentials, and that API
 makes its own check, such as `get` on `displays/screen` for a
 `Display`. So to capture through a redirect, you also need a grant on
 the `Player`'s `Display` or `Sink`.
+
+`media-api` calls the sibling APIs over mutual TLS with its own leaf,
+and sends them no token. `display-api` and `audio-api` trust the media
+signer's CA, and read the `ServiceAccount` `media-api` from the leaf.
 
 With a token, you also need a second token, minted for the sibling
 API's audience, because the sibling API refuses a token for the
@@ -386,19 +427,26 @@ kubectl create rolebinding media-api-client -n media \
   --clusterrole media-capture-viewer --serviceaccount media:media-api-client
 ```
 
-Then create a token for the `media-api` audience, save the API's CA
-certificate so `curl` can verify the server, forward a local port to
-the `Service`, and request `t=0,10` of the composed stream:
+Then create a token for the `media-api` audience, save the CA
+certificates of the API's signer so `curl` can verify the server,
+forward a local port to the `Service`, and request `t=0,10` of the
+composed stream:
 
 ```sh
 TOKEN=$(kubectl create token media-api-client -n media --audience media-api --duration 10m)
-kubectl get configmap media-api-ca -n liken-system -o jsonpath='{.data.ca\.crt}' > media-api-ca.crt
+kubectl get clustertrustbundles -l media.liken.sh/api-ca=true \
+  -o jsonpath='{range .items[*]}{.spec.trustBundle}{end}' > media-api-ca.crt
 kubectl port-forward -n liken-system svc/media-api 8443:443 &
 curl --cacert media-api-ca.crt -H "Authorization: Bearer $TOKEN" \
   --resolve media-api.liken-system.svc:8443:127.0.0.1 \
   "https://media-api.liken-system.svc:8443/v1/media/namespaces/media/players/studio/media.mp4?t=0,10" \
   -o studio.mp4
 ```
+
+`curl` needs OpenSSL 3.5 or newer, which offers `X25519MLKEM768` and
+verifies an ML-DSA-87 chain. With an older OpenSSL, the handshake
+fails until the owner sets the settings in
+[the install guide](/docs/guides/install/#the-apis-tls).
 
 The composed route needs only this one port-forward, because
 `media-api` fetches the screen and the sound itself. A redirect's

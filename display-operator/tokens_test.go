@@ -456,25 +456,3 @@ func TestTokenCacheIsSafeForConcurrentUse(t *testing.T) {
 		t.Errorf("the cache refused a token it had cached: %v", f)
 	}
 }
-
-func TestServesAccount(t *testing.T) {
-	cases := []struct {
-		name     string
-		username string
-		serves   bool
-	}{
-		{"the API's own account", "system:serviceaccount:liken-system:display-api", true},
-		{"another namespace", "system:serviceaccount:default:display-api", false},
-		{"another account", "system:serviceaccount:liken-system:display-viewer", false},
-		{"a person", "viewer@example.com", false},
-		{"a group name", "system:serviceaccounts:liken-system", false},
-		{"nothing at all", "", false},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			if got := isServiceAccount(test.username, "liken-system", "display-api"); got != test.serves {
-				t.Errorf("servesAccount(%q) is %v, want %v", test.username, got, test.serves)
-			}
-		})
-	}
-}

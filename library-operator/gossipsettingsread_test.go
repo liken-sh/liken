@@ -1,9 +1,13 @@
+//go:build !pod
+
 package main
 
 import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 func TestTheGossipSettingsTakeTheirDefaults(t *testing.T) {
@@ -23,7 +27,7 @@ func TestTheGossipSettingsReadEachVariable(t *testing.T) {
 		gossipBundlePropagationVariable: "5m",
 	}
 	got, err := readGossipSettings(func(name string) string { return values[name] })
-	want := gossipSettings{caKeyType: caKeyECDSAP384, caLifetime: 720 * time.Hour,
+	want := gossipSettings{caKeyType: podcertificates.ECDSAP384, caLifetime: 720 * time.Hour,
 		leafKeyType: "ED25519", leafLifetime: 24 * time.Hour, keyExchangeGroups: "X25519MLKEM768",
 		bundlePropagation: 5 * time.Minute}
 	if err != nil || got != want {

@@ -1,12 +1,11 @@
 package main
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +16,9 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podcertificates/podcertificatestest"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // clusterFake is a fake Kubernetes API server for the API under test.
@@ -133,6 +135,12 @@ type apiHarness struct {
 	server    *apiServer
 	serving   *apiservertest.Server
 	lines     *loggedLines
+
+	// ca is the CA of the API's own signer, and media the CAs of
+	// media-operator's signer that the API trusts.
+	ca       *podcertificatestest.CA
+	identity *apiIdentity
+	media    []*x509.Certificate
 }
 
 // loggedLines collects the request log lines of the API, so a test
@@ -243,25 +251,16 @@ func newAPIHarness(t *testing.T) *apiHarness {
 	cluster := newClusterFake(t)
 	container := newContainerFake(t)
 
-	work := t.TempDir()
-	tokenFile := filepath.Join(work, "token")
-	if err := os.WriteFile(tokenFile, []byte("private.leg.token"), 0o600); err != nil {
-		t.Fatalf("writing the capture token: %v", err)
-	}
+	ca := podcertificatestest.NewCA(t, podcertificates.MLDSA87)
+	identity := newAPIIdentity("liken-system", 168*time.Hour)
+	identity.adopt(ca.Authority)
+	harness := &apiHarness{ca: ca, identity: identity}
 
 	client := apiclient.New(apiservertest.Host, cluster.server.Client(), "")
-	server := &apiServer{
-		client:     client,
-		review:     newReviewer(client, apiAudience),
-		access:     newAuthorizer(client),
-		pods:       newPodIndex(),
-		readings:   newAPIMetrics("dev"),
-		publicBase: "",
-		now:        time.Now,
-	}
+	server := newAPIServer(client, podtls.DefaultSettings(), identity, newAPIMetrics("dev"))
+	server.trust.media = func() []*x509.Certificate { return harness.media }
 	// The forwarder reaches the fake container over plain HTTP. The
-	// certificate tests cover the forwarder's TLS.
-	server.relay = &forwarder{tokenFile: tokenFile}
+	// tests in capturetls_test.go cover the forwarder's TLS.
 	server.relay.client = container.server.Client()
 	server.relay.scheme = "http"
 	server.relay.address = strings.TrimPrefix(apiservertest.Host, "http://")
@@ -270,19 +269,14 @@ func newAPIHarness(t *testing.T) *apiHarness {
 	server.log = harnessLines.add
 	server.pods.put(samplePod("node-1"))
 
-	harness := &apiHarness{
-		cluster:   cluster,
-		container: container,
-		server:    server,
-		lines:     harnessLines,
-	}
+	harness.cluster, harness.container, harness.server, harness.lines = cluster, container, server, harnessLines
 	harness.serving = apiservertest.Start(t, server)
 	return harness
 }
 
 func samplePod(node string) pod {
 	held := pod{}
-	held.Metadata.Name = "audio-operator-" + node
+	held.Metadata.Name = "audio-capture-" + node
 	held.Spec.NodeName = node
 	held.Status.PodIP = "10.42.0.7"
 	held.Status.ContainerStatuses = []struct {

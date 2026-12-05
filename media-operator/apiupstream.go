@@ -1,9 +1,10 @@
 package main
 
 // This file is the client that this API uses to call the display and
-// audio APIs, called the upstreams here. Each request carries a bearer
-// token that Kubernetes projects for the upstream's audience into a
-// file of this pod. A 200 response becomes an open stream, and any other
+// audio APIs, called the upstreams here. Each request goes over mutual
+// TLS: media-api presents its own leaf, and the upstream reads the
+// ServiceAccount media-api from it. The request carries no token. A 200
+// response becomes an open stream, and any other
 // response becomes an upstreamFault, which the caller returns to its own
 // client as a problem document.
 
@@ -65,11 +66,11 @@ type upstreamFault struct {
 	retryAfter string
 }
 
-// upstreamClient calls upstream APIs. token returns the bearer token
-// for an upstream, and clock returns the headersAt time of a stream.
+// upstreamClient calls upstream APIs. clients has the HTTP client of
+// each upstream, which presents media-api's leaf and trusts only that
+// upstream's CA. clock returns the headersAt time of a stream.
 type upstreamClient struct {
-	http    *http.Client
-	token   func(upstream string) (string, error)
+	clients map[string]*http.Client
 	metrics *apiMetrics
 	clock   func(upstream string) time.Time
 }
@@ -92,17 +93,16 @@ func (u *upstreamClient) open(parent context.Context, name, target string, heade
 			title: "The upstream request could not be built", detail: err.Error(), upstream: target,
 		}
 	}
-	token, err := u.token(name)
-	if err != nil {
+	client, known := u.clients[name]
+	if !known {
 		timer.Stop()
 		cancel()
 		return nil, &upstreamFault{
 			status: http.StatusServiceUnavailable, kind: aboutBlank,
-			detail: err.Error(), upstream: target, retryAfter: retryAfterSeconds,
+			detail: "media-api has no client for the " + name + " API", upstream: target, retryAfter: retryAfterSeconds,
 		}
 	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	response, err := u.http.Do(request)
+	response, err := client.Do(request)
 	inTime := timer.Stop()
 	if err != nil {
 		cancel()

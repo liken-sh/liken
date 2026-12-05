@@ -15,19 +15,9 @@ import (
 // encoder.
 func newCaptureFixture(t *testing.T) *captureServer {
 	t.Helper()
-	readings := newCaptureMetrics(captureComponent, version)
+	readings := newCaptureMetrics(captureComponent, version, func() bool { return true })
 	return &captureServer{
-		tokens: newTokenCache(func(token string) (*caller, *fault) {
-			switch token {
-			case "the-api-token":
-				return &caller{Username: "system:serviceaccount:liken-system:display-api"}, nil
-			case "somebody-elses-token":
-				return &caller{Username: "system:serviceaccount:default:curious"}, nil
-			}
-			return nil, unauthenticated("the token is not valid for the audience display-capture")
-		}),
 		readings:   readings,
-		process:    processHandler(readings.registry, func() bool { return true }),
 		socketPath: t.TempDir() + "/wayland-capture",
 		perOutput:  1,
 		now:        time.Now,
@@ -35,33 +25,17 @@ func newCaptureFixture(t *testing.T) *captureServer {
 	}
 }
 
-func askSidecar(t *testing.T, server *captureServer, method, target, token string) *http.Response {
+func askSidecar(t *testing.T, server *captureServer, method, target string) *http.Response {
 	t.Helper()
 	request := httptest.NewRequest(method, target, nil)
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
-	}
 	recorder := httptest.NewRecorder()
 	server.ServeHTTP(recorder, request)
 	return recorder.Result()
 }
 
-func TestTheMetricsAndProbePathsNeedNoToken(t *testing.T) {
-	server := newCaptureFixture(t)
-	for _, path := range []string{"/metrics", "/healthz", "/readyz"} {
-		t.Run(path, func(t *testing.T) {
-			resp := askSidecar(t, server, http.MethodGet, path, "")
-			if resp.StatusCode != http.StatusOK {
-				t.Errorf("%s responded with %d with no token, want 200", path, resp.StatusCode)
-			}
-		})
-	}
-}
-
 func TestTheSidecarServesItsOwnMetrics(t *testing.T) {
 	server := newCaptureFixture(t)
-	resp := askSidecar(t, server, http.MethodGet, "/metrics", "")
-	served := body(t, resp)
+	served := scrapeHandler(t, processHandler(server.readings.registry, func() bool { return true }))
 	for _, series := range []string{
 		"display_capture_ready",
 		"display_capture_bytes_total",
@@ -77,37 +51,12 @@ func TestTheSidecarServesItsOwnMetrics(t *testing.T) {
 	}
 }
 
-func TestTheSidecarServesOnlyDisplayAPI(t *testing.T) {
-	cases := []struct {
-		name   string
-		token  string
-		status int
-	}{
-		{"no token at all", "", http.StatusUnauthorized},
-		{"a token the review refuses", "a-strangers-token", http.StatusUnauthorized},
-		{"a token of another account", "somebody-elses-token", http.StatusForbidden},
-	}
-	for _, row := range cases {
-		t.Run(row.name, func(t *testing.T) {
-			server := newCaptureFixture(t)
-			resp := askSidecar(t, server, http.MethodGet,
-				apiRoot+"/displays/HDMI-A-1/screen.png", row.token)
-			if resp.StatusCode != row.status {
-				t.Errorf("the sidecar responded with %d, want %d", resp.StatusCode, row.status)
-			}
-			if got := resp.Header.Get("Content-Type"); got != problemMediaType {
-				t.Errorf("the refusal Content-Type is %q, want %q", got, problemMediaType)
-			}
-		})
-	}
-}
-
 // A HEAD request reads no frame, so it returns 200 with no compositor
 // on the socket.
 func TestAHeadRequestReadsNoFrame(t *testing.T) {
 	server := newCaptureFixture(t)
 	resp := askSidecar(t, server, http.MethodHead,
-		apiRoot+"/displays/HDMI-A-1/screen.png", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png")
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("a HEAD responded with %d with no compositor, want 200", resp.StatusCode)
@@ -123,7 +72,7 @@ func TestAHeadRequestReadsNoFrame(t *testing.T) {
 func TestACompositorThatDoesNotAnswerGivesA503(t *testing.T) {
 	server := newCaptureFixture(t)
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.png", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png")
 
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("a dead compositor responded with %d, want 503", resp.StatusCode)
@@ -148,7 +97,7 @@ func TestOneCapturePerOutput(t *testing.T) {
 	}
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.mp4", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.mp4")
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("a second capture responded with %d, want 503", resp.StatusCode)
 	}
@@ -199,7 +148,7 @@ func TestTheBusyDetailNamesACaptureThatStillRuns(t *testing.T) {
 func TestTheSidecarValidatesTheQueryItself(t *testing.T) {
 	server := newCaptureFixture(t)
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.png?framerate=30", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png?framerate=30")
 
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("a framerate on a still responded with %d, want 400", resp.StatusCode)
@@ -220,7 +169,7 @@ func TestTheSidecarServesOnlyTheInfoAndCaptureRoutes(t *testing.T) {
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
 			server := newCaptureFixture(t)
-			resp := askSidecar(t, server, row.method, row.target, "the-api-token")
+			resp := askSidecar(t, server, row.method, row.target)
 			if resp.StatusCode != row.status {
 				t.Errorf("%s %s responded with %d, want %d", row.method, row.target, resp.StatusCode, row.status)
 			}
@@ -289,7 +238,7 @@ func TestANodeWithNoRenderDeviceConvertsOnTheCPU(t *testing.T) {
 // A dashboard counts the nodes that convert on the CPU from this
 // gauge, with no need to read logs.
 func TestTheConversionGaugeNamesTheGraph(t *testing.T) {
-	readings := newCaptureMetrics(captureComponent, version)
+	readings := newCaptureMetrics(captureComponent, version, func() bool { return true })
 	readings.converting(true)
 
 	served := scrapeHandler(t, processHandler(readings.registry, func() bool { return true }))
@@ -310,7 +259,7 @@ func TestTheInfoDocumentNamesTheConversion(t *testing.T) {
 	server.socketPath = weston.path
 	server.software = true
 
-	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1", "the-api-token")
+	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1")
 
 	var info screenInfo
 	if err := json.Unmarshal([]byte(body(t, resp)), &info); err != nil {
@@ -318,26 +267,6 @@ func TestTheInfoDocumentNamesTheConversion(t *testing.T) {
 	}
 	if info.Conversion != softwareGraph {
 		t.Errorf("the info document conversion is %q, want %q", info.Conversion, softwareGraph)
-	}
-}
-
-func TestTheCapturePortChallengeNamesDisplayCapture(t *testing.T) {
-	held := authenticateRealm
-	authenticateRealm = `Bearer realm="display-capture"`
-	defer func() { authenticateRealm = held }()
-
-	server := newCaptureFixture(t)
-	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1/screen.png", "")
-
-	if got := resp.Header.Get("WWW-Authenticate"); got != `Bearer realm="display-capture"` {
-		t.Errorf("the WWW-Authenticate header is %q, want the display-capture realm", got)
-	}
-	var document problemDocument
-	if err := json.Unmarshal([]byte(body(t, resp)), &document); err != nil {
-		t.Fatalf("decoding the problem document: %v", err)
-	}
-	if document.Detail != noTokenDetail {
-		t.Errorf("the 401 detail is %q, want %q", document.Detail, noTokenDetail)
 	}
 }
 
@@ -349,7 +278,7 @@ func TestTheInfoDocumentNamesTheClipCodec(t *testing.T) {
 	server := newCaptureFixture(t)
 	server.socketPath = weston.path
 
-	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1", "the-api-token")
+	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1")
 
 	var info screenInfo
 	if err := json.Unmarshal([]byte(body(t, resp)), &info); err != nil {

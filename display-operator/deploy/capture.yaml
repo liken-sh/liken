@@ -1,0 +1,183 @@
+# The display-capture DaemonSet, which captures each screen on its node
+# for display-api, with its ServiceAccount and the claim of its render
+# node.
+#
+# It runs in its own pods, and not as a container of the
+# display-operator pods, because its leaf comes from a podCertificate
+# volume. The kubelet does not start a pod until the signer has issued
+# that leaf, and the signer runs in display-api. In the operator's pod,
+# that wait would hold back every claim of a screen on the node. Here it
+# holds back only the captures.
+---
+# A claim for the render node alone, which the encoder uses. Render
+# nodes are shareable, so this claim does not take the render node from
+# the display-operator pod or from a transcoder. On a machine with two
+# GPUs the claim can get the render node of the other GPU. The frames
+# reach the encoder through wl_shm, so the encoder still works there,
+# with one more copy of each frame.
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: display-capture
+spec:
+  spec:
+    devices:
+      requests:
+        - name: render
+          exactly:
+            deviceClassName: display-render
+---
+# The ServiceAccount of the capture pods. The signer display.liken.sh/api
+# gives a pod of this ServiceAccount, in display-api's namespace, a
+# serving leaf that names its node. It needs no RBAC rule, because the
+# capture server makes no request to the Kubernetes API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: display-capture
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: display-capture
+spec:
+  selector:
+    matchLabels:
+      app: display-capture
+  template:
+    metadata:
+      labels:
+        app: display-capture
+    spec:
+      serviceAccountName: display-capture
+      automountServiceAccountToken: false
+      # No priority class. The display-operator pod is system-node-critical
+      # because a node's screens depend on it. A capture is a request for
+      # a picture of a screen, so this pod does not preempt a workload on
+      # a full node, and the kubelet can evict it before the workloads.
+      # The same nodes as the display-operator DaemonSet: every node
+      # except one labeled display.liken.sh/display=none. On a node with
+      # no graphics card the claim matches no device, and the pod stays
+      # Pending.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: display.liken.sh/display
+                    operator: NotIn
+                    values: ["none"]
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: capture
+          # This image is the ffmpeg image plus the operator binary,
+          # because this container starts an ffmpeg process for each
+          # capture.
+          image: ghcr.io/liken-sh/display-capture:latest
+          args: ["capture"]
+          env:
+            # The captures are on this port, with mutual TLS. Only
+            # display-api's leaf is admitted.
+            - name: CAPTURE_ADDR
+              value: ":9201"
+            # Every liken process serves metrics on this port, over
+            # plain HTTP, with /healthz and /readyz. These routes give
+            # out no frame, and the kubelet and Prometheus have no
+            # client certificate.
+            - name: METRICS_ADDR
+              value: ":9200"
+            # The capture server admits the leaf of display-api's
+            # ServiceAccount in this namespace.
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # The TLS versions and key exchange groups that the capture
+            # port accepts. The defaults are TLS 1.3 and the hybrid
+            # post-quantum groups only. display-api is the only client,
+            # and it offers them, so change these only together with
+            # display-api's.
+            - name: TLS_MIN_VERSION
+              value: "1.3"
+            - name: TLS_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024
+          ports:
+            - name: capture
+              containerPort: 9201
+            - name: metrics
+              containerPort: 9200
+          securityContext:
+            # No privilege and no capabilities. The encoder reads frames
+            # from a socket and uses the render node from the claim.
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            # This limit is sized for a 1080p encode, so the operator
+            # scales a clip wider than 1920 pixels down to that width
+            # unless the caller asks for another size. On cgroup v2, an
+            # ffmpeg that exceeds the limit kills the whole container,
+            # which ends every capture on the node until the kubelet
+            # restarts it.
+            limits:
+              memory: 384Mi
+            claims:
+              - name: render
+          volumeMounts:
+            # The layout module's capture socket is in this directory.
+            - name: capture-socket
+              mountPath: /var/run/display-capture
+            - name: certificate
+              mountPath: /var/run/secrets/display.liken.sh
+              readOnly: true
+          # There is no readiness probe. The pod starts only after the
+          # kubelet has written its leaf, and a restart of this container
+          # ends the captures on its node and nothing else.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+              scheme: HTTP
+            periodSeconds: 30
+            failureThreshold: 3
+      resourceClaims:
+        - name: render
+          resourceClaimTemplateName: display-capture
+      volumes:
+        # The compositor in the display-operator pod opens the capture
+        # socket in this host directory. CDI does not mount it into a
+        # consumer, so only this pod can capture the screen.
+        - name: capture-socket
+          hostPath:
+            path: /var/run/display-capture
+            type: DirectoryOrCreate
+        # The kubelet makes the pod's key, asks display-api's signer
+        # for the leaf, and writes both into credentials.pem. It
+        # writes the signer's CAs into trust.pem, and replaces each
+        # file before the leaf ends and when a CA changes. The capture
+        # server reads both at each handshake.
+        #
+        # maxExpirationSeconds is the leaf lifetime of display-api's
+        # CERTIFICATE_LIFETIME setting, 168h. Without it the API server
+        # sets 86400, and each leaf would last 24 hours. Change both
+        # together.
+        - name: certificate
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: display.liken.sh/api
+                  keyType: ECDSAP384
+                  maxExpirationSeconds: 604800
+                  credentialBundlePath: credentials.pem
+              - clusterTrustBundle:
+                  signerName: display.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      display.liken.sh/api-ca: "true"
+                  path: trust.pem

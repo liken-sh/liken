@@ -2,27 +2,29 @@ package main
 
 // The api role uses no hardware, so it runs no pod informer and does
 // not look up its node. It reads the Player of each request from the
-// API server. It calls the display and audio APIs with a Bearer token
-// of its own ServiceAccount, like any other client of those APIs.
+// API server. It calls the display and audio APIs over mutual TLS with
+// the leaf that it signs for itself (apiidentity.go).
 
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
-	"k8s.io/client-go/dynamic"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // The redirects build their Location header from the display and audio
@@ -46,13 +48,18 @@ const (
 	defaultAPINamespace    = "liken-system"
 )
 
-// The ConfigMaps in which the display and audio APIs publish their CA
-// certificates. This API trusts those certificates and watches the
-// ConfigMaps for changes.
-const (
-	displayCAConfigMapName = "display-api-ca"
-	audioCAConfigMapName   = "audio-api-ca"
-)
+// The trust bundles that the Deployment projects from the signers of
+// the display and audio APIs, with optional: true. The kubelet writes no
+// file for a signer that has no bundle, such as on a cluster with no
+// audio-operator, so media-api starts without it and refuses only the
+// calls to that API. Each call reads its file again, and the kubelet
+// replaces the file when a CA of the signer changes.
+const siblingTrustDirectory = "/var/run/liken.sh/sibling-cas"
+
+var siblingTrustFiles = map[string]string{
+	upstreamDisplay: "display-api.pem",
+	upstreamAudio:   "audio-api.pem",
+}
 
 // apiContainerName is this role's container in deploy/api.yaml. The
 // role reads its release version from that container's image tag.
@@ -63,15 +70,13 @@ const apiContainerName = "api"
 // capture runs for as long as the caller keeps reading it.
 const serverReadHeaderTimeout = 10 * time.Second
 
-// certificateReview is how often reviewCertificate checks the serving
-// certificate. The certificate is valid for a year and is renewed when
-// a third of that is left, so an hourly check leaves many chances to
-// renew it before it expires.
-const certificateReview = time.Hour
+// serverIdleTimeout closes a keep-alive connection that has no request
+// in progress. Each request verifies the client's certificate again,
+// and the close makes a client open a new connection with a new
+// handshake after a pause.
+const serverIdleTimeout = 2 * time.Minute
 
-// apiServer is the state that all requests share. The certificate has
-// its own mutex because a renewal replaces it while requests are being
-// served.
+// apiServer is the state that all requests share.
 type apiServer struct {
 	client   *apiclient.Client
 	auth     *authorizer
@@ -93,8 +98,11 @@ type apiServer struct {
 	now   func() time.Time
 	log   func(apiLogLine)
 
-	certificates sync.Mutex
-	certificate  *tls.Certificate
+	// identity is media-api's leaf and the media CAs. A nil identity
+	// trusts no media leaf.
+	identity *apiIdentity
+	// tls is the TLS versions and groups that the listener accepts.
+	tls podtls.Settings
 
 	// The cluster's client certificate authority. It is a value, not a
 	// pointer, so a handshake never dereferences nil.
@@ -129,21 +137,6 @@ func (s *apiServer) origin(e *apiExchange) string {
 		return s.publicBase
 	}
 	return "https://" + e.request.Host
-}
-
-func (s *apiServer) setCertificate(certificate *tls.Certificate) {
-	s.certificates.Lock()
-	defer s.certificates.Unlock()
-	s.certificate = certificate
-}
-
-func (s *apiServer) servingCertificate() (*tls.Certificate, error) {
-	s.certificates.Lock()
-	defer s.certificates.Unlock()
-	if s.certificate == nil {
-		return nil, fmt.Errorf("no serving certificate is loaded")
-	}
-	return s.certificate, nil
 }
 
 // apiLogLine is the JSON line that each request writes to standard
@@ -198,61 +191,30 @@ func writeLogLine(line apiLogLine) {
 	fmt.Fprintln(os.Stdout, string(body))
 }
 
-// siblingClient is the HTTP client for requests to the display and
-// audio APIs, which this file calls the siblings. It builds the TLS
-// configuration at each dial from the trust store's current pool, so a
-// connection made after a sibling's CA rotates trusts the new CA
-// without a restart.
-func siblingClient(trust *trustStore) *http.Client {
-	return siblingClientOver(trust, (&net.Dialer{}).DialContext)
+// siblingClients are the HTTP clients for requests to the display and
+// audio APIs, which this file calls the siblings. Each one presents
+// media-api's leaf and trusts only its sibling's CA, so a leaf of one
+// sibling cannot stand in for the other.
+func siblingClients(settings podtls.Settings, certificate func() (*tls.Certificate, error), directory string,
+	dial func(ctx context.Context, network, address string) (net.Conn, error)) map[string]*http.Client {
+	clients := map[string]*http.Client{}
+	for upstream, file := range siblingTrustFiles {
+		clients[upstream] = siblingClient(settings, certificate, podtls.TrustFiles(filepath.Join(directory, file)), dial)
+	}
+	return clients
 }
 
-// siblingClientOver takes the dial function of the TLS connections, so
-// a test can run the handshake over an in-memory pipe.
-func siblingClientOver(trust *trustStore, dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Client {
-	transport := &http.Transport{
-		DialContext: (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 10 * time.Second}).DialContext,
-		DialTLSContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, err
-			}
-			raw, err := dial(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
-			conn := tls.Client(raw, &tls.Config{RootCAs: trust.pool(), ServerName: host, MinVersion: tls.VersionTLS12})
-			if err := conn.HandshakeContext(ctx); err != nil {
-				_ = raw.Close()
-				return nil, err
-			}
-			return conn, nil
-		},
+// siblingClient reads the certificate and the trust at each handshake,
+// so a new leaf or a rotated CA applies to the next connection without
+// a restart. The configuration has no server name, so net/http checks
+// the sibling's leaf against the host of its URL.
+func siblingClient(settings podtls.Settings, certificate func() (*tls.Certificate, error),
+	trust func() (*x509.CertPool, error), dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		DialContext:     dial,
+		TLSClientConfig: settings.ClientConfig(certificate, trust, ""),
 		IdleConnTimeout: 30 * time.Second,
-	}
-	return &http.Client{Transport: transport}
-}
-
-// Each sibling accepts only tokens whose audience is its own, so the
-// Deployment projects one token for each sibling.
-var siblingTokenPaths = map[string]string{
-	upstreamDisplay: "/var/run/secrets/liken.sh/display-api/token",
-	upstreamAudio:   "/var/run/secrets/liken.sh/audio-api/token",
-}
-
-// siblingToken reads the token file on every call, because the kubelet
-// rewrites a projected token before it expires and a token read once
-// at start-up would expire.
-func siblingToken(upstream string) (string, error) {
-	path, named := siblingTokenPaths[upstream]
-	if !named {
-		return "", fmt.Errorf("no token is projected for the %s API", upstream)
-	}
-	token, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("reading the %s token: %w", upstream, err)
-	}
-	return string(token), nil
+	}}
 }
 
 // serviceAccountToken reads this API's own token. apiServerResponds
@@ -265,19 +227,28 @@ func serviceAccountToken() (string, error) {
 	return string(token), nil
 }
 
-// firstReadWait is how long runAPI waits for the first read of the CA
-// ConfigMaps before it starts to listen.
+// firstReadWait is how long runAPI waits for the first read of the
+// cluster's client CA ConfigMap before it starts to listen.
 const firstReadWait = 10 * time.Second
 
 func writeReport(line string) { fmt.Fprintln(os.Stderr, line) }
 
 // runAPI starts the api role. It starts the metrics before the steps
 // that can fail, so those failures show in the metrics. It exits when
-// it has no API client or cannot get a serving certificate, because it
-// cannot serve without them. A sibling that is not installed leaves
-// that sibling's trust empty until its ConfigMap appears.
+// it has no API client or a setting is wrong, because it cannot serve
+// without them. It listens once it has signed its own leaf, which on a
+// new cluster waits until the signer has minted the CA. A sibling that
+// is not installed leaves that sibling's trust file absent, and only the
+// calls to that sibling fail.
 func runAPI() {
 	client, err := inClusterClient(0)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration: %v\n", err)
+		os.Exit(1)
+	}
+	// The signer's writes go through a client whose requests end before
+	// another replica can take the Lease (leader.go).
+	signerClient, err := inClusterClient(requestTimeout)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration: %v\n", err)
 		os.Exit(1)
@@ -290,30 +261,40 @@ func runAPI() {
 	metrics := newAPIMetrics(version)
 	metrics.serve(os.Getenv(metricsAddressVariable))
 
+	tlsSettings, err := podtls.ReadSettings(os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading the TLS settings: %v\n", err)
+		os.Exit(1)
+	}
+	signerSettings, err := podcertificates.ReadSettings(os.Getenv, podcertificates.DefaultVariables, podcertificates.DefaultSettings())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading the signer settings: %v\n", err)
+		os.Exit(1)
+	}
+	if err := deleteOldServingSecret(client, namespace); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", apiComponent, err)
+	}
+
 	watcher, err := informer.InCluster()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration for the watches: %v\n", err)
 		os.Exit(1)
 	}
-	trust := newTrustStore(namespace, apiCAConfigMapName, displayCAConfigMapName, audioCAConfigMapName)
-	trustRead := trust.follow(context.Background(), watcher)
+	ctx := context.Background()
+	go runSigner(ctx, signerClient, watcher, namespace, os.Getenv(podNameVariable), signerSettings, os.Stderr)
 
-	keeper := newCertificateKeeper(client, namespace)
-	certificate, err := keeper.ensure()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "minting the serving certificate: %v\n", err)
-		os.Exit(1)
-	}
+	identity := newAPIIdentity(client, namespace, signerSettings.LeafLifetime, metrics, writeReport)
+	go identity.follow(ctx, watcher)
 
 	auth := newAuthorizer(client)
 	server := &apiServer{
 		client:   client,
 		auth:     auth,
 		metrics:  metrics,
-		recorder: events.New(context.Background(), client, apiComponent, events.Options{}),
+		recorder: events.New(ctx, client, apiComponent, events.Options{}),
 		upstream: &upstreamClient{
-			http:    siblingClient(trust),
-			token:   siblingToken,
+			clients: siblingClients(tlsSettings, identity.certificate, siblingTrustDirectory,
+				(&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 10 * time.Second}).DialContext),
 			metrics: metrics,
 			clock:   func(string) time.Time { return time.Now() },
 		},
@@ -324,79 +305,99 @@ func runAPI() {
 		maxCompositions: compositionLimit(),
 		now:             time.Now,
 		log:             writeLogLine,
+		identity:        identity,
+		tls:             tlsSettings,
 	}
 	server.compositions = make(chan struct{}, server.maxCompositions)
-	server.setCertificate(certificate)
-	metrics.observeExpiry(keeper.expirySeconds())
-	go reviewCertificate(server, keeper, metrics)
-	go watchServingPair(context.Background(), watcher, namespace, server, keeper, metrics)
 
-	// A first read of the CA ConfigMaps that times out is not fatal.
-	// Without them this API still serves every caller that sends a token
-	// and still redirects captures, and each watch loads its ConfigMap
-	// when the API server or the permission to read it comes back.
+	// A first read of the client CA ConfigMap that times out is not
+	// fatal. Without it this API still serves every caller that sends a
+	// token or a media leaf, and the watch loads the ConfigMap when the
+	// API server or the permission to read it comes back.
 	anchorRead := make(chan struct{})
-	go keepClientAnchors(context.Background(), watcher, &server.anchors, writeReport, anchorRead)
-	firstRead, cancelFirstRead := context.WithTimeout(context.Background(), firstReadWait)
-	if !awaitSynced(firstRead, append(trustRead, anchorRead)...) {
-		fmt.Fprintf(os.Stderr, "the CA ConfigMaps were not read within %s, so media-api starts without them and loads them when they appear\n",
-			firstReadWait)
+	go keepClientAnchors(ctx, watcher, &server.anchors, writeReport, anchorRead)
+	firstRead, cancelFirstRead := context.WithTimeout(ctx, firstReadWait)
+	if !awaitSynced(firstRead, anchorRead) {
+		fmt.Fprintf(os.Stderr, "the ConfigMap %s/%s was not read within %s, so media-api starts without it and loads it when it appears\n",
+			clientCANamespace, clientCAConfigMap, firstReadWait)
 	}
 	cancelFirstRead()
 
+	<-identity.signed
 	if apiServerResponds(auth) {
 		server.ready.Store(true)
 	}
 
-	listener := server.listener(environmentOr(apiAddressVariable, defaultAPIAddress))
-	if err := listener.ListenAndServeTLS("", ""); err != nil {
-		fmt.Fprintf(os.Stderr, "serving on %s: %v\n", listener.Addr, err)
+	address := environmentOr(apiAddressVariable, defaultAPIAddress)
+	inner, err := net.Listen("tcp", address)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "listening on %s: %v\n", address, err)
+		os.Exit(1)
+	}
+	if err := server.listener().Serve(server.tlsListener(inner)); err != nil {
+		fmt.Fprintf(os.Stderr, "serving on %s: %v\n", address, err)
 		os.Exit(1)
 	}
 }
 
-// listener sets only a timeout on reading request headers. A capture
-// has no known length, so a write timeout would cut every stream at the
-// deadline. An idle timeout would cut a capture that is discarding data
-// until its begin offset.
-func (s *apiServer) listener(address string) *http.Server {
+// listener sets a timeout on reading request headers and an idle
+// timeout, and no read or write timeout. A capture has no known length,
+// so a write timeout would cut every stream at the deadline. The idle
+// timeout does not cut a capture: net/http applies it only while a
+// connection has no request in progress, between the requests of an
+// HTTP/1.1 connection or when an HTTP/2 connection has no open stream.
+// So a capture that is discarding data until its begin offset keeps
+// its connection. The connections that it serves have completed their
+// handshake in tlsListener.
+func (s *apiServer) listener() *http.Server {
 	return &http.Server{
-		Addr:              address,
 		Handler:           s.handler(),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
-		TLSConfig:         s.tlsConfig(),
+		IdleTimeout:       serverIdleTimeout,
 	}
 }
 
-// tlsConfig returns the TLS configuration for the listener. The
-// serving certificate and the client CA pool are read on every
-// handshake, so a new certificate or a rotated client CA applies to the
-// next connection without a restart. GetConfigForClient returns a
-// new tls.Config each time because a tls.Config that a handshake is
-// reading must not be modified.
+// tlsListener completes each handshake before net/http reads the
+// connection, and counts each result in the handshake metrics.
+func (s *apiServer) tlsListener(inner net.Listener) net.Listener {
+	return podtls.Listen(inner, s.tlsConfig(), podtls.Observer{
+		Handshake: s.metrics.observeHandshake,
+		Failed:    s.metrics.observeHandshakeFailure,
+	})
+}
+
+// tlsConfig returns the TLS configuration for the listener. The leaf
+// and the client CAs are read at each handshake, so a new leaf or a
+// rotated CA applies to the next connection without a restart.
 //
 // VerifyClientCertIfGiven means that a caller with no client
 // certificate is still checked by its token, and a caller that sends
 // one has it verified before any route runs. NextProtos lists the
-// protocols that net/http would have negotiated, because this
-// configuration replaces the one that net/http builds.
+// protocols that net/http would have negotiated, because the listener
+// completes the handshake before net/http sees the connection.
 func (s *apiServer) tlsConfig() *tls.Config {
-	certificate := func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-		return s.servingCertificate()
+	config := s.tls.ServerConfig(s.identity.certificate, s.clientCAs, tls.VerifyClientCertIfGiven)
+	perClient := config.GetConfigForClient
+	config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		served, err := perClient(hello)
+		if err != nil {
+			return nil, err
+		}
+		served.NextProtos = []string{"h2", "http/1.1"}
+		return served, nil
 	}
-	return &tls.Config{
-		MinVersion:     tls.VersionTLS12,
-		GetCertificate: certificate,
-		GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-			return &tls.Config{
-				MinVersion:     tls.VersionTLS12,
-				GetCertificate: certificate,
-				NextProtos:     []string{"h2", "http/1.1"},
-				ClientAuth:     tls.VerifyClientCertIfGiven,
-				ClientCAs:      s.anchors.current(),
-			}, nil
-		},
+	return config
+}
+
+// clientCAs is the pool that a caller's certificate is verified
+// against: the cluster's client certificate authority and every media
+// CA. certificateCaller tells them apart by the root of the chain.
+func (s *apiServer) clientCAs() (*x509.CertPool, error) {
+	pool := s.anchors.current().Clone()
+	for _, ca := range s.identity.mediaCAs() {
+		pool.AddCert(ca)
 	}
+	return pool, nil
 }
 
 // apiServerResponds returns true when a TokenReview of this API's own
@@ -421,49 +422,6 @@ func apiServerResponds(auth *authorizer) bool {
 	}
 	fmt.Fprintf(os.Stderr, "reviewing the service account token of media-api with a TokenReview: %v\n", err)
 	return false
-}
-
-// reviewCertificate checks the serving certificate every
-// certificateReview, so the certificate is renewed before it expires
-// and no request waits for a renewal. No event reports that a
-// certificate is near expiry, so this is a timer.
-func reviewCertificate(server *apiServer, keeper *certificateKeeper, metrics *apiMetrics) {
-	for range time.Tick(certificateReview) {
-		if err := refreshCertificate(server, keeper, metrics); err != nil {
-			fmt.Fprintf(os.Stderr, "renewing the serving certificate: %v\n", err)
-		}
-	}
-}
-
-// watchServingPair watches the Secret media-api-tls, so a certificate
-// and key that another writer puts there serve the next connection
-// without a restart. The other writer is a cluster owner who replaces
-// the pair with one from their own CA, or a second media-api pod that
-// renewed the certificate first. When the Secret is deleted, the
-// keeper creates a new pair at once, because the listener cannot serve
-// without one. The keeper's own writes also arrive as events, and each
-// costs one read that changes nothing.
-func watchServingPair(ctx context.Context, watcher dynamic.Interface, namespace string, server *apiServer,
-	keeper *certificateKeeper, metrics *apiMetrics) {
-	pair := informer.One{Resource: secretResource, Namespace: namespace, Name: apiTLSSecretName,
-		What: "Secret " + namespace + "/" + apiTLSSecretName}
-	<-informer.WatchOne(ctx, watcher, pair, func(*Secret) {
-		if err := refreshCertificate(server, keeper, metrics); err != nil {
-			fmt.Fprintf(os.Stderr, "renewing the serving certificate after the Secret changed: %v\n", err)
-		}
-	}, nil).Done()
-}
-
-// refreshCertificate renews the certificate when it is near expiry and
-// makes the result the serving certificate.
-func refreshCertificate(server *apiServer, keeper *certificateKeeper, metrics *apiMetrics) error {
-	certificate, err := keeper.ensure()
-	if err != nil {
-		return err
-	}
-	server.setCertificate(certificate)
-	metrics.observeExpiry(keeper.expirySeconds())
-	return nil
 }
 
 func environmentOr(variable, fallback string) string {

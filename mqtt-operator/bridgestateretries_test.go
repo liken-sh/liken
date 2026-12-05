@@ -95,7 +95,7 @@ func TestTheBrokersPodReplacedWhenTheNewCASignsWakesTheConnection(t *testing.T) 
 		w.api.remove(secretsStore, operatorNamespace, caSecretName)
 		w.waitForIdle()
 		local.drop()
-		time.Sleep(w.settings.bundlePropagation)
+		time.Sleep(w.settings.certificates.BundlePropagation)
 		w.waitForIdle()
 		if trustedOf(t, w) == before {
 			t.Fatalf("the broker's pod template trusts %q after the new CA signs, want the new bundle too", before)

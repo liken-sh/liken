@@ -647,7 +647,7 @@ func TestASidecarRefusalNamesTheNodeAndNotTheAddress(t *testing.T) {
 	if err := json.Unmarshal([]byte(body(t, resp)), &document); err != nil {
 		t.Fatalf("decoding the problem document: %v", err)
 	}
-	if document.Detail != "the capture sidecar on node-1 did not present a certificate this API trusts" {
+	if document.Detail != "the display-capture pod on node-1 did not present a certificate this API trusts" {
 		t.Errorf("the detail is %q, want the node and the reason", document.Detail)
 	}
 	for _, leaked := range []string{"127.0.0.1", "9201", "/v1/display/displays/HDMI-A-1", "x509"} {

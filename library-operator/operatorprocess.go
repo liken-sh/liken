@@ -254,7 +254,7 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 	brokerWatched := o.watchBroker(watchContext, watching)
 	// The signer and the CA act in the leader alone, on the same watch
 	// context, so they stop before the Lease is released.
-	o.authority = o.startGossipAuthority(watchContext, watching, watched)
+	o.authority = o.startGossipSigner(watchContext, watching, watched)
 	defer held.stepDown(func() bool {
 		stopWatches()
 		watched.wait()

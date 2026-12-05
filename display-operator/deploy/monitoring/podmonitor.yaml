@@ -19,15 +19,20 @@ spec:
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node
-    - port: capture
-      scheme: https
-      # The capture container's certificate is for the name
-      # display-capture, not the pod's address, and display-api creates
-      # its CA at its first start, so this file cannot name the CA.
-      # The metrics hold no captured frames, so an unverified scrape is
-      # acceptable.
-      tlsConfig:
-        insecureSkipVerify: true
+---
+# The capture server serves its metrics on the plain metrics port. Its
+# capture port requires display-api's client leaf.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: display-capture
+  namespace: liken-system
+spec:
+  selector:
+    matchLabels:
+      app: display-capture
+  podMetricsEndpoints:
+    - port: metrics
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node

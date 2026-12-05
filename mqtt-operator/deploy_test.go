@@ -59,7 +59,7 @@ func TestTheDeploymentSetsWhatTheOperatorReads(t *testing.T) {
 	if err != nil {
 		t.Errorf("the Deployment's settings: %v", err)
 	}
-	if s.caKeyType != defaultSettings().caKeyType || s.leafLifetime != defaultSettings().leafLifetime {
+	if s.certificates != defaultCertificateSettings() {
 		t.Errorf("the Deployment sets %+v, want the defaults of the code", s)
 	}
 }
@@ -75,9 +75,9 @@ func TestTheClientRoleGrantsUseOfTheSigner(t *testing.T) {
 		t.Fatalf("the ClusterRole is %s with %d rules, want %s with one", role.Name, len(role.Rules), clientRoleName)
 	}
 	rule := role.Rules[0]
-	if !slices.Equal(rule.Verbs, []string{signerRuleUseVerb}) || !slices.Equal(rule.ResourceNames, []string{signerName}) ||
-		!slices.Equal(rule.Resources, []string{signerRuleResource}) || !slices.Equal(rule.APIGroups, []string{signerRuleGroup}) {
-		t.Errorf("the rule is %+v, want use on signers %s in %s", rule, signerName, signerRuleGroup)
+	if !slices.Equal(rule.Verbs, []string{"use"}) || !slices.Equal(rule.ResourceNames, []string{signerName}) ||
+		!slices.Equal(rule.Resources, []string{"signers"}) || !slices.Equal(rule.APIGroups, []string{"certificates.k8s.io"}) {
+		t.Errorf("the rule is %+v, want use on signers %s in certificates.k8s.io", rule, signerName)
 	}
 }
 

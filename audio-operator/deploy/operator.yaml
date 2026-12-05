@@ -83,9 +83,10 @@ spec:
         - operator: Exists
       # Every container runs the same image. The kubelet runs declare
       # to completion, then starts pipewire and wireplumber in that
-      # order as sidecars that keep running. The operator and capture
-      # containers start after both sidecars pass their startup probes,
-      # and stop before them.
+      # order as sidecars that keep running. The operator container
+      # starts after both sidecars pass their startup probes, and stops
+      # before them. The capture server is in the DaemonSet
+      # audio-capture (capture.yaml).
       initContainers:
         # Writes the PipeWire node declarations into pipewire-config,
         # which PipeWire reads as a drop-in directory. It must finish
@@ -334,58 +335,6 @@ spec:
             # mount is writable.
             - name: pipewire-config
               mountPath: /etc/pipewire/pipewire.conf.d
-        # Serves captures to audio-api. Restarting it ends only the
-        # captures running on this node.
-        #
-        # It has no readiness probe, because a container's readiness
-        # sets the pod's Ready condition, and a capture certificate that
-        # arrives late must not stall the DaemonSet's rollout. While
-        # capture is not ready, audio-api returns 503 and the
-        # audio_capture_ready gauge reads 0. Until audio-api issues the
-        # leaf certificate in capture-tls, the container serves a
-        # self-signed certificate, so the liveness probe still reaches
-        # /healthz over TLS.
-        - name: capture
-          image: ghcr.io/liken-sh/audio-operator:latest
-          args: ["capture"]
-          env:
-            - name: PIPEWIRE_RUNTIME_DIR
-              value: /var/run/audio.liken.sh
-            - name: XDG_RUNTIME_DIR
-              value: /var/run/audio.liken.sh
-            - name: CAPTURE_ADDRESS
-              value: ":9201"
-            - name: CAPTURE_TAPS
-              value: "4"
-            - name: CAPTURE_TLS_DIR
-              value: /var/run/audio-capture-tls
-          ports:
-            - name: capture
-              containerPort: 9201
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: capture
-              scheme: HTTPS
-            periodSeconds: 60
-            failureThreshold: 3
-          securityContext:
-            capabilities:
-              drop: ["ALL"]
-            privileged: false
-            allowPrivilegeEscalation: false
-          resources:
-            requests:
-              cpu: 10m
-              memory: 16Mi
-            limits:
-              memory: 64Mi
-          volumeMounts:
-            - name: runtime
-              mountPath: /var/run/audio.liken.sh
-            - name: capture-tls
-              mountPath: /var/run/audio-capture-tls
-              readOnly: true
       resourceClaims:
         - name: controller
           resourceClaimTemplateName: every-sound-card
@@ -420,13 +369,3 @@ spec:
         # before /etc, so the generated fragment overrides them.
         - name: wireplumber-config
           emptyDir: {}
-        # audio-api signs the capture container's leaf certificate with
-        # its CA and writes it to this Secret. The Secret does not exist
-        # until audio-api creates it, so the volume is optional, or the
-        # pod would stay in ContainerCreating. The container reloads the
-        # certificate when the file changes, so the pod's ServiceAccount
-        # needs no permission on the Secret.
-        - name: capture-tls
-          secret:
-            secretName: audio-capture-server
-            optional: true

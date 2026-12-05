@@ -115,8 +115,8 @@ func TestTheIndexFollowsTheWatch(t *testing.T) {
 	})
 
 	for _, query := range pods.asked() {
-		if got := query.Get("labelSelector"); got != sidecarSelector {
-			t.Errorf("the request selects %q, want %q", got, sidecarSelector)
+		if got := query.Get("labelSelector"); got != captureSelector {
+			t.Errorf("the request selects %q, want %q", got, captureSelector)
 		}
 	}
 }

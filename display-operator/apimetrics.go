@@ -1,7 +1,7 @@
 package main
 
 // This file defines the metrics of display-api. display-api forwards
-// each capture to the capture sidecar on the Display's node, and only
+// each capture to the display-capture pod on the Display's node, and only
 // the sidecar counts the bytes, seconds, frames, and failures of a
 // capture, so a capture is not counted twice.
 
@@ -24,6 +24,7 @@ type apiMetrics struct {
 	latency  *prometheus.HistogramVec
 	streams  *prometheus.GaugeVec
 	expiry   prometheus.Gauge
+	tls      *handshakeMetrics
 }
 
 func newAPIMetrics(component, version string) *apiMetrics {
@@ -44,8 +45,9 @@ func newAPIMetrics(component, version string) *apiMetrics {
 		}, []string{"aspect"}),
 		expiry: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "display_api_certificate_expiry_seconds",
-			Help: "When the serving certificate expires, in seconds since the epoch.",
+			Help: "When the leaf that the API signed for itself expires, in seconds since the epoch.",
 		}),
+		tls: newHandshakeMetrics(registry, apiListener),
 	}
 	registry.MustRegister(m.requests, m.latency, m.streams, m.expiry)
 	// Setting the gauge creates the series before the first stream, so
@@ -77,6 +79,14 @@ func (m *apiMetrics) certificateExpires(at time.Time) {
 		return
 	}
 	m.expiry.Set(float64(at.Unix()))
+}
+
+// handshakes counts the handshakes of the API's listener.
+func (m *apiMetrics) handshakes() *handshakeMetrics {
+	if m == nil {
+		return nil
+	}
+	return m.tls
 }
 
 func statusLabel(status int) string {

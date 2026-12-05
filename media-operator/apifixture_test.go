@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,6 +22,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
+	"github.com/liken-sh/liken/kubernetes/podcertificates/podcertificatestest"
 )
 
 // The fixture Player and the token and subject that the control plane
@@ -242,11 +242,12 @@ type apiFixture struct {
 	display *sibling
 	audio   *sibling
 	lines   []apiLogLine
+	// media is the media CA that signMedia made, or nil.
+	media *podcertificatestest.CA
 }
 
 func newAPIFixture(t *testing.T) *apiFixture {
 	t.Helper()
-	projectSiblingTokens(t)
 	plane := newControlPlane()
 	display := newSibling(t, "http://display-api.test")
 	audio := newSibling(t, "http://audio-api.test")
@@ -261,8 +262,10 @@ func newAPIFixture(t *testing.T) *apiFixture {
 		recorder: events.New(t.Context(), client, apiComponent,
 			events.Options{Instance: "media-api-test", Log: io.Discard}),
 		upstream: &upstreamClient{
-			http:  &http.Client{Transport: siblingRoutes{display, audio}},
-			token: siblingToken,
+			clients: map[string]*http.Client{
+				upstreamDisplay: {Transport: siblingRoutes{display, audio}},
+				upstreamAudio:   {Transport: siblingRoutes{display, audio}},
+			},
 			clock: instants,
 		},
 		display:         display.url,
@@ -276,21 +279,6 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	fixture.server.ready.Store(true)
 	plane.players[testAPIPlayer] = playingPlayer()
 	return fixture
-}
-
-// projectSiblingTokens writes a token file for each sibling, as the
-// kubelet's projected volume does in a pod.
-func projectSiblingTokens(t *testing.T) {
-	t.Helper()
-	directory := t.TempDir()
-	original := siblingTokenPaths
-	siblingTokenPaths = map[string]string{}
-	for _, upstream := range []string{upstreamDisplay, upstreamAudio} {
-		path := filepath.Join(directory, upstream+"-token")
-		mustSucceed(t, os.WriteFile(path, []byte("token-for-"+upstream+"-api"), 0o600))
-		siblingTokenPaths[upstream] = path
-	}
-	t.Cleanup(func() { siblingTokenPaths = original })
 }
 
 // upstreamInstants returns the time at which each sibling's response

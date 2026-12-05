@@ -5,7 +5,7 @@ package main
 // that the operator creates for a Broker, and on each CA ConfigMap that
 // an external Broker names wakes the pass. A watch on the signer's
 // requests, on its ClusterTrustBundles, and on the CA's Secret wakes
-// the authority. The handlers only wake, and the pass reads what it
+// the signer. The handlers only wake, and the pass reads what it
 // needs from the stores.
 
 import (
@@ -22,6 +22,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 var (
@@ -37,17 +38,34 @@ const signerSelector = "spec.signerName=" + signerName
 // for example one whose write failed while the API server restarted.
 const retryDelay = 30 * time.Second
 
-// run starts the watches, the authority, and a pass for each wake, until
+// run starts the watches, the signer, and a pass for each wake, until
 // ctx ends. It returns after the running pass finishes, every
-// connection to an external Broker has closed, and every watch has
-// stopped, so the caller can release the Lease on return.
-func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *authority) {
+// connection to an external Broker has closed, the signer has stopped,
+// and every watch has stopped, so the caller can release the Lease on
+// return.
+func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.ctx = ctx
 	wake := make(chan struct{}, 1)
 	passWake := func() { poke(wake) }
-	authorityWake := func() { poke(a.wake) }
+	// The signer reads the operator's own watches of its requests, its
+	// bundles, and the CA's Secret, which the pass reads too. The
+	// collections exist before the signer runs, and only its rounds call
+	// these sources.
+	var brokers, bundles, requests, secret *informer.Collection
+	signer := o.newSigner(podcertificates.Sources{
+		Requests: func() []certificatesv1.PodCertificateRequest {
+			return informer.CachedList[certificatesv1.PodCertificateRequest](requests.View())
+		},
+		Bundles: func() []certificatesv1.ClusterTrustBundle {
+			return informer.CachedList[certificatesv1.ClusterTrustBundle](bundles.View())
+		},
+		// The decision reads the Brokers for a broker's DNS names.
+		Synced:         func() bool { return brokers.Synced() && bundles.Synced() && secret.Synced() },
+		RequestsSynced: func() bool { return requests.Synced() },
+	})
+	both := func() { passWake(); signer.Wake() }
 	o.connector.changed = passWake
-	o.states = newStateConnector(o.connector.dial, a.clientIdentity)
+	o.states = newStateConnector(o.connector.dial, clientIdentity(signer, o.namespace, o.settings.certificates.LeafLifetime))
 	o.states.changed = passWake
 	o.configMaps = newConfigMapWatches(watcher, passWake)
 	// A collection is not synced after a refused watch, so the loops
@@ -57,8 +75,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		return informer.Options{Handler: handler, Synced: synced, Recovered: synced, UnreadyOnWatchError: true}
 	}
 
-	brokers := informer.Start(ctx, watcher, informer.Source{Resource: brokersResource},
-		options(specHandler(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
+	brokers = informer.Start(ctx, watcher, informer.Source{Resource: brokersResource}, options(specHandler(both), both))
 	view := brokers.View()
 	view.Whole = true
 	o.brokers = informer.Held{View: view, Versions: memo.New()}
@@ -83,42 +100,31 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		o.owned[kind.resource.Resource] = owned.View()
 		collections = append(collections, owned)
 	}
-	bundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, FieldSelector: signerSelector},
-		options(anyChange(func() { passWake(); authorityWake() }), func() { passWake(); authorityWake() }))
+	bundles = informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, FieldSelector: signerSelector},
+		options(anyChange(both), both))
 	o.bundles = bundles.View()
 	caBundles := informer.Start(ctx, watcher, informer.Source{Resource: bundlesResource, LabelSelector: managedByLabel + "=" + managedByValue},
 		appliedOptions(anyChange(passWake), passWake))
 	o.caBundles = caBundles.View()
 	collections = append(collections, caBundles)
-	// Only the authority acts on a change to the requests. The first
-	// read also wakes the pass, because the pass waits until every
-	// watch in collections has read its collection, and no other event
-	// wakes the pass when this one is the last to read. A change to the
-	// CA's Secret wakes both, because the pass keeps each broker's pod
-	// while no CA signs (pass.go).
-	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
-		options(anyChange(authorityWake), func() { passWake(); authorityWake() }))
-	secret := informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: a.namespace, Name: caSecretName, What: "the CA's Secret"},
-		func(*corev1.Secret) { passWake(); authorityWake() }, func() { passWake(); authorityWake() })
+	// Only the signer acts on a change to the requests. The first read
+	// also wakes the pass, because the pass waits until every watch in
+	// collections has read its collection, and no other event wakes the
+	// pass when this one is the last to read. A change to the CA's
+	// Secret wakes both, because the pass keeps each broker's pod while
+	// no CA signs (pass.go).
+	requests = informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
+		options(anyChange(signer.Wake), both))
+	secret = informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: o.namespace, Name: caSecretName, What: "the CA's Secret"},
+		func(*corev1.Secret) { both() }, both)
 	collections = append(collections, bundles, requests, secret)
 	o.caSecret = func() (*corev1.Secret, bool) {
-		return informer.Cached[corev1.Secret](secret.View(), a.namespace+"/"+caSecretName)
+		return informer.Cached[corev1.Secret](secret.View(), o.namespace+"/"+caSecretName)
 	}
-
-	a.requests = func() []certificatesv1.PodCertificateRequest {
-		return informer.CachedList[certificatesv1.PodCertificateRequest](requests.View())
-	}
-	a.bundles = func() []certificatesv1.ClusterTrustBundle {
-		return informer.CachedList[certificatesv1.ClusterTrustBundle](bundles.View())
-	}
-	a.brokers = func(namespace, name string) (*broker, bool) {
-		return informer.Cached[broker](o.brokers.View, namespace+"/"+name)
-	}
-	a.ready = func() bool { return brokers.Synced() && bundles.Synced() && requests.Synced() && secret.Synced() }
-	authorityDone := make(chan struct{})
+	signerDone := make(chan struct{})
 	go func() {
-		defer close(authorityDone)
-		a.run(ctx)
+		defer close(signerDone)
+		signer.Run(ctx)
 	}()
 
 	var retry <-chan time.Time
@@ -135,7 +141,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 			o.connector.stop()
 			o.states.stop()
 			o.configMaps.stop()
-			<-authorityDone
+			<-signerDone
 			for _, collection := range collections {
 				<-collection.Done()
 			}

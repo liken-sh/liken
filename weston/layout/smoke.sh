@@ -69,7 +69,7 @@ bash "$here/smoke-image.sh" "$image" ${LIKEN_SMOKE_CFLAGS:-}
 # The compositor runs as the developer's own uid, so the sockets and
 # the screenshot it writes are readable from the host.
 mkdir -m 700 "$work/run"
-mkdir -m 755 "$work/control" "$work/shot" "$work/weston-config"
+mkdir -m 755 "$work/control" "$work/shot" "$work/weston-config" "$work/capture"
 cat >"$work/weston.ini" <<'INI'
 [core]
 backend=headless
@@ -100,6 +100,7 @@ docker run -d --name "$weston_container" \
 	-v "$work/control:/run/control" \
 	-v "$work/shot:/shot" \
 	-v "$work/weston-config:/etc/weston" \
+	-v "$work/capture:/var/run/display-capture" \
 	-v "$work/weston.ini:/etc/weston.ini:ro" \
 	-e XDG_RUNTIME_DIR=/run/liken \
 	-e LIKEN_LAYOUT_SOCKET=/run/control/layout.sock \

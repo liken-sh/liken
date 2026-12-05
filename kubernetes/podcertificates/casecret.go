@@ -45,9 +45,16 @@ func ReadAuthority(ctx context.Context, client *apiclient.Client, namespace, sec
 	if err != nil {
 		return nil, err
 	}
+	return AuthorityFromSecret(secret, leafLifetime)
+}
+
+// AuthorityFromSecret reads the CA from a copy of its Secret, such as
+// one from the operator's watch cache, as ReadAuthority does. It
+// answers ErrNoCA when the Secret has no CA that signs yet.
+func AuthorityFromSecret(secret *corev1.Secret, leafLifetime time.Duration) (*Authority, error) {
 	state, err := decodeCAData(secret.Data)
 	if err != nil {
-		return nil, fmt.Errorf("reading the CA from the Secret %s/%s: %w", namespace, secretName, err)
+		return nil, fmt.Errorf("reading the CA from the Secret %s/%s: %w", secret.Namespace, secret.Name, err)
 	}
 	if state.issuing == nil {
 		return nil, ErrNoCA
@@ -84,12 +91,12 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 	// Secret whose propagation is zero, so a round takes up to three
 	// steps.
 	for range 3 {
-		next, event, err := advanceCA(state, c.Settings, c.CASubject, s.publishedCAs(), now)
+		next, event, changed, err := advanceCA(state, c.Settings, c.CASubject, s.publishedCAs(), now)
 		if err != nil {
 			s.logf("minting a CA: %v", err)
 			return state, false, true
 		}
-		if event == nil {
+		if !changed {
 			break
 		}
 		if secret, err = s.writeCA(ctx, secret, next, exists, false); err != nil {
@@ -98,7 +105,9 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 		}
 		exists = true
 		state = next
-		s.postCAEvent(secret, *event, false)
+		if event != nil {
+			s.postCAEvent(secret, *event, false)
+		}
 	}
 	retry := false
 	if err := s.syncBundles(ctx, state, c.Sources.Bundles()); err != nil {

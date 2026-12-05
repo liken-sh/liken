@@ -1,13 +1,13 @@
 package main
 
-// The API forwards a tap to the operator's DaemonSet pod on the tap's
-// node. An informer keeps an index of those pods in memory, so a request
+// The API forwards a tap to the pod of the DaemonSet audio-capture on
+// the tap's node. An informer keeps an index of those pods in memory, so a request
 // makes no call to the API server to find the pod, and a request for a
 // node with no Ready capture container gets its 503 at once.
 //
 // The Role grants list and watch on every pod in the namespace, because
 // RBAC cannot restrict a list to a label selector. The informer sends the
-// selector, so only this DaemonSet's pods arrive.
+// selector, so only the capture pods arrive.
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
-const operatorSelector = "app=audio-operator"
+const captureSelector = "app=audio-capture"
 
 // A pod can serve a tap only when this container is ready.
 const captureContainer = "capture"
@@ -147,7 +147,7 @@ func supersedes(incoming, current capturePod) bool {
 }
 
 func watchPods(ctx context.Context, client dynamic.Interface, namespace string, index *podIndex) {
-	informer.Start(ctx, client, informer.Source{Resource: podResource, Namespace: namespace, LabelSelector: operatorSelector},
+	informer.Start(ctx, client, informer.Source{Resource: podResource, Namespace: namespace, LabelSelector: captureSelector},
 		informer.Options{Handler: podHandler{index}.handler()})
 }
 
@@ -166,7 +166,7 @@ func (h podHandler) handler() cache.ResourceEventHandler {
 func (h podHandler) put(object any) {
 	changed, err := informer.Convert[pod](object)
 	if err != nil {
-		informer.Report("the operator's pods", err)
+		informer.Report("the capture pods", err)
 		return
 	}
 	h.index.put(changed)
@@ -180,7 +180,7 @@ func (h podHandler) removed(object any) {
 	if tombstone, ok := object.(cache.DeletedFinalStateUnknown); ok && tombstone.Obj == nil {
 		_, name, err := cache.SplitMetaNamespaceKey(tombstone.Key)
 		if err != nil {
-			informer.Report("the operator's pods", err)
+			informer.Report("the capture pods", err)
 			return
 		}
 		h.index.forget(name)
@@ -188,14 +188,14 @@ func (h podHandler) removed(object any) {
 	}
 	item, err := unwrap(object)
 	if err != nil {
-		informer.Report("the operator's pods", err)
+		informer.Report("the capture pods", err)
 		return
 	}
 	h.index.forget(item.GetName())
 }
 
 // podNamespace returns the API's own namespace, which is also the
-// namespace of the operator's pods. deploy/api.yaml sets POD_NAMESPACE
+// namespace of the capture pods. deploy/api.yaml sets POD_NAMESPACE
 // through the downward API.
 func podNamespace() string {
 	if namespace := os.Getenv("POD_NAMESPACE"); namespace != "" {

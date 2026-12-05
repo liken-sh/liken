@@ -1,12 +1,16 @@
 package main
 
-// media-api accepts a client certificate that the cluster's client
-// certificate authority signed, as well as a bearer token. The API
-// server publishes that authority in a ConfigMap, and the listener
-// verifies client certificates against it. The user and groups come
-// from the certificate the same way the API server derives them, so a
+// media-api accepts three credentials. A client certificate that the
+// cluster's client certificate authority signed is a person's
+// kubeconfig certificate: the API server publishes that authority in a
+// ConfigMap, and the user and groups come from the certificate the
+// same way the API server derives them. A client leaf from the media
+// signer names a pod's ServiceAccount, and the caller is that
+// ServiceAccount, with the groups that a TokenReview of its token
+// gives. A bearer token goes to the API server in a TokenReview. So a
 // person can capture a Player with the credentials in their kubeconfig,
-// and the ClusterRoles bound to them apply.
+// a pod can capture with its pod certificate, and the ClusterRoles
+// bound to either apply.
 
 import (
 	"context"
@@ -15,12 +19,22 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 	"k8s.io/client-go/dynamic"
 )
+
+// ConfigMap is the core ConfigMap.
+type ConfigMap struct {
+	APIVersion string            `json:"apiVersion,omitempty"`
+	Kind       string            `json:"kind,omitempty"`
+	Metadata   ObjectMeta        `json:"metadata"`
+	Data       map[string]string `json:"data,omitempty"`
+}
 
 // The API server writes this ConfigMap at start and again when the
 // client certificate authority changes. The built-in Role
@@ -101,23 +115,73 @@ func keepClientAnchors(ctx context.Context, watcher dynamic.Interface, anchors *
 	}, firstRead).Done()
 }
 
-// certificateCaller returns the caller of a verified client
-// certificate. The user is the leaf's subject common name and the
-// groups are its subject organizations, the same mapping the API server
-// uses. It returns false when the listener verified no chain or the
-// leaf has no common name, and authenticate then reads the bearer
-// token.
-func certificateCaller(state *tls.ConnectionState) (captureSubject, bool) {
-	if state == nil || len(state.VerifiedChains) == 0 || len(state.VerifiedChains[0]) == 0 {
+// certificateCaller returns the caller of a client certificate. The
+// listener verified the chain at the handshake, but a connection can
+// outlive the authority that signed it: the API server rotates its
+// client authority, and the media signer retires a CA or drops every
+// old CA after a compromise. So each request verifies the peer's chain
+// again against the current pools. A chain to the cluster's client
+// authority names the user in its subject common name and the groups
+// in its subject organizations, the same mapping that the API server
+// uses. A chain to a current media CA names a ServiceAccount in its
+// URI SAN. A chain to neither names nobody, so a certificate of one
+// authority is never read with the other's mapping. It returns false
+// when the listener verified no certificate or the leaf names nobody, and
+// authenticate then reads the bearer token.
+func (s *apiServer) certificateCaller(state *tls.ConnectionState) (captureSubject, bool) {
+	if state == nil || len(state.VerifiedChains) == 0 {
 		return captureSubject{}, false
 	}
-	leaf := state.VerifiedChains[0][0]
-	if leaf.Subject.CommonName == "" {
+	leaf := state.PeerCertificates[0]
+	intermediates := x509.NewCertPool()
+	for _, cert := range state.PeerCertificates[1:] {
+		intermediates.AddCert(cert)
+	}
+	verifies := func(roots *x509.CertPool) bool {
+		_, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates,
+			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
+		return err == nil
+	}
+	if media := s.identity.mediaCAs(); len(media) > 0 && verifies(certificatePool(media)) {
+		return serviceAccountCaller(leaf)
+	}
+	if leaf.Subject.CommonName == "" || !verifies(s.anchors.current()) {
 		return captureSubject{}, false
 	}
 	return captureSubject{
 		User:    leaf.Subject.CommonName,
 		Groups:  leaf.Subject.Organization,
+		key:     leafKey(leaf),
+		expires: verdictExpiry(time.Now(), leaf.NotAfter),
+	}, true
+}
+
+func certificatePool(certificates []*x509.Certificate) *x509.CertPool {
+	pool := x509.NewCertPool()
+	for _, cert := range certificates {
+		pool.AddCert(cert)
+	}
+	return pool
+}
+
+// serviceAccountCaller reads the ServiceAccount from a media leaf's URI
+// SAN, spiffe://media.liken.sh/ns/<namespace>/sa/<serviceAccount>. The
+// user and the groups are those that a TokenReview gives for that
+// ServiceAccount's token, so the same RoleBindings apply to either
+// credential.
+func serviceAccountCaller(leaf *x509.Certificate) (captureSubject, bool) {
+	if len(leaf.URIs) != 1 {
+		return captureSubject{}, false
+	}
+	uri := leaf.URIs[0]
+	parts := strings.Split(strings.TrimPrefix(uri.Path, "/"), "/")
+	if uri.Scheme != "spiffe" || uri.Host != mediaSignerDomain || len(parts) != 4 ||
+		parts[0] != "ns" || parts[2] != "sa" || parts[1] == "" || parts[3] == "" {
+		return captureSubject{}, false
+	}
+	return captureSubject{
+		User:    podcertificates.ServiceAccountUser(parts[1], parts[3]),
+		Groups:  podcertificates.ServiceAccountGroups(parts[1]),
 		key:     leafKey(leaf),
 		expires: verdictExpiry(time.Now(), leaf.NotAfter),
 	}, true

@@ -112,9 +112,9 @@ spec:
       # The declare container writes weston.ini and exits. The weston
       # container runs the compositor. The operator container serves
       # DRA and publishes the ResourceSlice, and taints every output
-      # while nothing answers on the compositor's socket. The capture
-      # container receives frames from the compositor on the layout
-      # module's capture socket and encodes them on the render node.
+      # while nothing answers on the compositor's socket. The
+      # display-capture DaemonSet in capture.yaml receives frames from
+      # the compositor on the layout module's capture socket.
       initContainers:
         # This init container lists the card's connectors and writes
         # weston.ini before the compositor starts. It reads each
@@ -206,6 +206,11 @@ spec:
               mountPath: /etc/weston
             - name: socket
               mountPath: /var/run/display.liken.sh
+            # The layout module opens the capture socket in this host
+            # directory, which the display-capture pod on this node
+            # mounts. CDI does not mount it into a consumer.
+            - name: capture-socket
+              mountPath: /var/run/display-capture
       containers:
         - name: operator
           # The image contains the operator's binary, weston, and the
@@ -284,69 +289,12 @@ spec:
             # this pod mount it, so no consumer can reach that socket.
             - name: weston-config
               mountPath: /etc/weston
-        - name: capture
-          # This image is the ffmpeg image plus the operator binary,
-          # because this container starts an ffmpeg process for each
-          # capture.
-          image: ghcr.io/liken-sh/display-capture:latest
-          args: ["capture"]
-          env:
-            # One listener serves the captures, the metrics, /healthz,
-            # and /readyz. It uses 9201 because the operator container
-            # in this pod already listens on 9200.
-            - name: CAPTURE_ADDR
-              value: ":9201"
-          ports:
-            - name: capture
-              containerPort: 9201
-          securityContext:
-            # No privilege and no capabilities. The encoder reads frames
-            # from a socket and uses the render node from the claim.
-            capabilities:
-              drop: ["ALL"]
-            privileged: false
-            allowPrivilegeEscalation: false
-          resources:
-            requests:
-              cpu: 5m
-              memory: 16Mi
-            # This limit is sized for a 1080p encode, so the operator
-            # scales a clip wider than 1920 pixels down to that width
-            # unless the caller asks for another size. On cgroup v2, an
-            # ffmpeg that exceeds the limit kills the whole container,
-            # which ends every capture on the node until the kubelet
-            # restarts it.
-            limits:
-              memory: 384Mi
-            # The encoder needs only the render node.
-            claims:
-              - name: gpu
-                request: render
-          volumeMounts:
-            # The layout module's capture socket is in this directory.
-            - name: weston-config
-              mountPath: /etc/weston
-            - name: capture-tls
-              mountPath: /var/run/display-capture-tls
-              readOnly: true
-          # There is no readiness probe, because a certificate that
-          # arrives late would keep the pod NotReady and stall the
-          # DaemonSet's rolling update, which goes one node at a time.
-          # A restart of this container ends the captures on its node
-          # and nothing else.
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: capture
-              scheme: HTTPS
-            periodSeconds: 30
-            failureThreshold: 3
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: display-gpu
       volumes:
-        # These four use DirectoryOrCreate because a node that has
-        # never run a DRA driver does not have these paths.
+        # These use DirectoryOrCreate because a node that has never run
+        # a DRA driver or a capture does not have these paths.
         - name: kubelet-plugin
           hostPath:
             path: /var/lib/kubelet/plugins/display.liken.sh
@@ -363,6 +311,10 @@ spec:
           hostPath:
             path: /var/run/display.liken.sh
             type: DirectoryOrCreate
+        - name: capture-socket
+          hostPath:
+            path: /var/run/display-capture
+            type: DirectoryOrCreate
         # The compositor's configuration directory. The declare
         # container writes weston.ini, and the operator container
         # writes each claim's mode here and rewrites weston.ini from
@@ -377,13 +329,3 @@ spec:
         # runs each screen at the mode its monitor prefers.
         - name: weston-config
           emptyDir: {}
-        # The serving certificate of the capture container. The volume
-        # is optional because the pod can start before display-api
-        # creates the Secret, and a required volume would keep the pod
-        # from starting, which would stall the rolling update. The
-        # kubelet reads the Secret, so the DaemonSet's ServiceAccount
-        # needs no RBAC grant on it.
-        - name: capture-tls
-          secret:
-            secretName: display-capture-server
-            optional: true

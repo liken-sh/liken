@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/x509"
+	"encoding/pem"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // bundleNames answers the names of the published bundles, sorted.
@@ -26,15 +29,15 @@ func bundleNames(w *world) []string {
 // issuingCA answers the CA that signs now, from the CA's Secret.
 func issuingCA(t *testing.T, w *world) *x509.Certificate {
 	t.Helper()
-	var secret corev1.Secret
-	if !w.api.stored(t, secretsStore, operatorNamespace, caSecretName, &secret) {
-		t.Fatalf("the operator wrote no Secret %s", caSecretName)
+	return w.authority(t).Issuing.Certificate
+}
+
+// keyTypeOf is the key type of a CA, in the terms of CA_KEY_TYPE.
+func keyTypeOf(cert *x509.Certificate) string {
+	if cert.PublicKeyAlgorithm == x509.ECDSA {
+		return podcertificates.ECDSAP384
 	}
-	state, err := decodeCAState(secret.Data, secret.Annotations)
-	if err != nil {
-		t.Fatalf("decoding the CA: %v", err)
-	}
-	return state.issuing.cert
+	return podcertificates.MLDSA87
 }
 
 func trustedOf(t *testing.T, w *world) string {
@@ -54,7 +57,7 @@ func TestARotationPublishesTheNewCABeforeItSignsAndRetiresTheOldOne(t *testing.T
 		s := testSettings()
 
 		// The CA renews at two thirds of its lifetime.
-		time.Sleep(s.caLifetime*2/3 - time.Hour)
+		time.Sleep(s.certificates.CALifetime*2/3 - time.Hour)
 		w.waitForIdle()
 		if got := bundleNames(w); !slices.Equal(got, first) {
 			t.Fatalf("an hour before two thirds of the CA's lifetime the bundles are %v, want the first %v alone", got, first)
@@ -74,7 +77,7 @@ func TestARotationPublishesTheNewCABeforeItSignsAndRetiresTheOldOne(t *testing.T
 			t.Errorf("while the new CA is published, the signer signs from a CA other than the first")
 		}
 
-		time.Sleep(s.bundlePropagation)
+		time.Sleep(s.certificates.BundlePropagation)
 		w.waitForIdle()
 		pod = clientPod("media", "player-1", "player")
 		after := issuedCertificate(t, w, signedRequest(t, w, pod, requestFor(t, pod)))
@@ -85,21 +88,21 @@ func TestARotationPublishesTheNewCABeforeItSignsAndRetiresTheOldOne(t *testing.T
 			t.Errorf("while certificates of the old CA are valid the bundles are %v, want both %v", got, publishing)
 		}
 
-		time.Sleep(s.leafLifetime)
+		time.Sleep(s.certificates.LeafLifetime)
 		w.waitForIdle()
 		if got := bundleNames(w); !slices.Equal(got, publishing) {
 			t.Errorf("a minute before the last old certificate expired the bundles are %v, want both %v", got, publishing)
 		}
 
-		time.Sleep(clockSkew)
+		time.Sleep(time.Minute)
 		w.waitForIdle()
 		if got := bundleNames(w); len(got) != 1 || got[0] == first[0] {
 			t.Errorf("after the last old certificate expired the bundles are %v, want the new one alone", got)
 		}
 		var secret corev1.Secret
 		w.api.stored(t, secretsStore, operatorNamespace, caSecretName, &secret)
-		if got := secret.Annotations[caStepAnnotation]; got != caSteady {
-			t.Errorf("the rotation ended in the step %s, want %s", got, caSteady)
+		if got := secret.Annotations[caAnnotationPrefix+"step"]; got != podcertificates.StepSteady {
+			t.Errorf("the rotation ended in the step %s, want %s", got, podcertificates.StepSteady)
 		}
 	})
 }
@@ -133,7 +136,7 @@ func TestADeletedCASecretKeepsEachBrokersPodUntilTheNewCASigns(t *testing.T) {
 			t.Errorf("while no CA signs, the broker's pod trusts %q, want %q, so the pod was kept", got, before)
 		}
 
-		time.Sleep(w.settings.bundlePropagation)
+		time.Sleep(w.settings.certificates.BundlePropagation)
 		w.waitForIdle()
 		published := bundleNames(w)
 		if got := trustedOf(t, w); got != strings.Join(published, ",") {
@@ -145,54 +148,106 @@ func TestADeletedCASecretKeepsEachBrokersPodUntilTheNewCASigns(t *testing.T) {
 	})
 }
 
-// caSecretOf encodes the state into the CA's Secret.
-func caSecretOf(t *testing.T, state caState) *corev1.Secret {
+// mintCA makes a CA of the test settings' key type.
+func mintCA(t *testing.T) *podcertificates.CA {
 	t.Helper()
-	data, annotations, err := state.encode(nil)
+	s := testSettings().certificates
+	ca, err := podcertificates.MintCA(s.CAKeyType, "mqtt.liken.sh client CA", s.CALifetime, time.Now())
 	if err != nil {
-		t.Fatalf("encoding the CA: %v", err)
+		t.Fatalf("minting a CA: %v", err)
 	}
-	return &corev1.Secret{Data: data, ObjectMeta: metav1.ObjectMeta{Annotations: annotations}}
+	return ca
+}
+
+// caSecretOf is the CA's Secret with the issuing CA and the next CA,
+// each of which can be nil. The test writes the keys of the Secret
+// itself, because an upgrade of the operator reads the Secret that an
+// earlier release wrote, so the keys must not change.
+func caSecretOf(t *testing.T, annotations map[string]string, issuing, next *podcertificates.CA) corev1.Secret {
+	t.Helper()
+	data := map[string][]byte{}
+	for name, ca := range map[string]*podcertificates.CA{"issuing": issuing, "next": next} {
+		if ca == nil {
+			continue
+		}
+		key, err := x509.MarshalPKCS8PrivateKey(ca.Key)
+		if err != nil {
+			t.Fatalf("encoding the key of the %s CA: %v", name, err)
+		}
+		data[name+".crt"] = podcertificates.EncodeCertificates(ca.Certificate)
+		data[name+".key"] = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})
+	}
+	return corev1.Secret{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"},
+		ObjectMeta: metav1.ObjectMeta{Name: caSecretName, Namespace: operatorNamespace, Annotations: annotations}, Data: data}
 }
 
 // The pass reads the CA's Secret and the bundles from two watches, and
-// either can be behind the other.
+// either can be behind the other. A Secret that does not decode signs
+// nothing, and its error fails the pass, so the loop runs the pass again.
 func TestACASignsOnlyWhileTheCachedSecretNamesAnIssuingCAForEachBundle(t *testing.T) {
-	s := testSettings()
-	mint := func() *caPair {
-		ca, err := mintCA(s.caKeyType, s.caLifetime, time.Now())
-		if err != nil {
-			t.Fatalf("minting a CA: %v", err)
-		}
-		return ca
+	old, next := mintCA(t), mintCA(t)
+	oldBundle := podcertificates.BundleName(signerName, old.Serial())
+	nextBundle := podcertificates.BundleName(signerName, next.Serial())
+	publishing := map[string]string{caAnnotationPrefix + "step": podcertificates.StepPublishing,
+		caAnnotationPrefix + "published-at": time.Now().UTC().Format(time.RFC3339)}
+	secret := func(annotations map[string]string, issuing, next *podcertificates.CA) *corev1.Secret {
+		s := caSecretOf(t, annotations, issuing, next)
+		return &s
 	}
-	old, next := mint(), mint()
-	oldBundle, nextBundle := bundleName(old.serial()), bundleName(next.serial())
+	broken := secret(nil, old, nil)
+	broken.Data["issuing.crt"] = []byte("-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n")
 	cases := []struct {
 		name    string
-		secret  *caState
+		secret  *corev1.Secret
 		bundles []string
 		signs   bool
+		fails   bool
 	}{
-		{"the Secret has the issuing CA of every bundle", &caState{step: caSteady, issuing: old}, []string{oldBundle}, true},
-		{"the Secret has a next CA beside the issuing one", &caState{step: caPublishing, issuing: old, next: next}, []string{nextBundle, oldBundle}, true},
-		{"the Secret is absent", nil, []string{oldBundle}, false},
-		{"the Secret has no issuing CA", &caState{step: caPublishing, next: next, retired: []*x509.Certificate{old.cert}}, []string{nextBundle, oldBundle}, false},
-		{"a bundle names a CA that the cached Secret does not", &caState{step: caSteady, issuing: old}, []string{nextBundle, oldBundle}, false},
+		{"the Secret has the issuing CA of every bundle", secret(nil, old, nil), []string{oldBundle}, true, false},
+		{"the Secret has a next CA beside the issuing one", secret(publishing, old, next), []string{nextBundle, oldBundle}, true, false},
+		{"the Secret is absent", nil, []string{oldBundle}, false, false},
+		{"the Secret has no issuing CA", secret(publishing, nil, next), []string{nextBundle}, false, false},
+		{"a bundle names a CA that the cached Secret does not", secret(nil, old, nil), []string{nextBundle, oldBundle}, false, false},
+		{"the Secret's issuing CA does not decode", broken, []string{oldBundle}, false, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			o := &operator{caSecret: func() (*corev1.Secret, bool) {
-				if c.secret == nil {
-					return nil, false
-				}
-				return caSecretOf(t, *c.secret), true
-			}}
-			if got := o.caSigns(c.bundles); got != c.signs {
-				t.Errorf("caSigns is %t, want %t", got, c.signs)
+			o := &operator{settings: testSettings(), caSecret: func() (*corev1.Secret, bool) { return c.secret, c.secret != nil }}
+			signs, err := o.caSigns(c.bundles)
+			if signs != c.signs || (err != nil) != c.fails {
+				t.Errorf("caSigns answered %t and the error %v, want %t and an error: %t", signs, err, c.signs, c.fails)
 			}
 		})
 	}
+}
+
+// The annotations of the CA's Secret keep the names that mqtt-operator
+// has always written, so a rotation that was in progress when the
+// operator was upgraded continues.
+func TestARotationInProgressContinuesFromTheSecretsAnnotations(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		old, next := mintCA(t), mintCA(t)
+		w.api.put(secretsStore, caSecretOf(t, map[string]string{
+			caAnnotationPrefix + "step":         podcertificates.StepPublishing,
+			caAnnotationPrefix + "published-at": time.Now().UTC().Format(time.RFC3339),
+		}, old, next))
+		w.start(t)
+		if got := issuingCA(t, w); !got.Equal(old.Certificate) {
+			t.Fatalf("during the propagation the signer signs from the CA %s, want the old CA %s", got.SerialNumber.Text(16), old.Serial())
+		}
+
+		time.Sleep(w.settings.certificates.BundlePropagation)
+		w.waitForIdle()
+		if got := issuingCA(t, w); !got.Equal(next.Certificate) {
+			t.Errorf("after the propagation the signer signs from the CA %s, want the next CA %s", got.SerialNumber.Text(16), next.Serial())
+		}
+		want := []string{podcertificates.BundleName(signerName, next.Serial()), podcertificates.BundleName(signerName, old.Serial())}
+		slices.Sort(want)
+		if got := bundleNames(w); !slices.Equal(got, want) {
+			t.Errorf("while the old CA's certificates are valid, the bundles are %v, want %v", got, want)
+		}
+	})
 }
 
 // Each CA is published in its own ClusterTrustBundle. The API server
@@ -221,13 +276,13 @@ func TestTheCAsBundleIsOneThatProjectionsSelect(t *testing.T) {
 }
 
 func TestCAKeyTypeChoosesTheCAsKey(t *testing.T) {
-	for _, keyType := range []string{caKeyECDSAP384, caKeyMLDSA87} {
+	for _, keyType := range []string{podcertificates.ECDSAP384, podcertificates.MLDSA87} {
 		t.Run(keyType, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.settings.caKeyType = keyType
+				w.settings.certificates.CAKeyType = keyType
 				w.start(t)
-				if got := caKeyType(issuingCA(t, w)); got != keyType {
+				if got := keyTypeOf(issuingCA(t, w)); got != keyType {
 					t.Errorf("the CA's key type is %s, want %s", got, keyType)
 				}
 			})
@@ -242,15 +297,15 @@ func TestANewCAKeyTypeStartsARotation(t *testing.T) {
 		w := startWorld(t)
 		first := bundleNames(w)
 		w.stop()
-		w.settings.caKeyType = caKeyMLDSA87
+		w.settings.certificates.CAKeyType = podcertificates.MLDSA87
 		w.start(t)
 		if got := bundleNames(w); len(got) != 2 || !slices.Contains(got, first[0]) {
 			t.Errorf("after CA_KEY_TYPE changed the bundles are %v, want the first %v and a new one", got, first)
 		}
-		time.Sleep(w.settings.bundlePropagation)
+		time.Sleep(w.settings.certificates.BundlePropagation)
 		w.waitForIdle()
-		if got := caKeyType(issuingCA(t, w)); got != caKeyMLDSA87 {
-			t.Errorf("after the propagation the signing CA's key type is %s, want %s", got, caKeyMLDSA87)
+		if got := keyTypeOf(issuingCA(t, w)); got != podcertificates.MLDSA87 {
+			t.Errorf("after the propagation the signing CA's key type is %s, want %s", got, podcertificates.MLDSA87)
 		}
 	})
 }

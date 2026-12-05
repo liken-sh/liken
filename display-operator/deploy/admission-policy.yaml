@@ -1,0 +1,103 @@
+# The admission rule for the certificate requests that display-api
+# signs. A PodCertificateRequest does not record who created it, and its
+# spec names the pod, the node, and the ServiceAccount that the request
+# is for. The kubelet creates the request for each pod on its node, and
+# display-api checks the request against the pod. So without this
+# policy, a principal with create on podcertificaterequests could name
+# another node's pod and get a leaf with that pod's identity, such as
+# the serving leaf of another node's display-capture pod.
+#
+# The policy allows a request for the signer name display.liken.sh/api
+# only from the kubelet of the node that the request names. A kubelet
+# authenticates as system:node:<nodeName>, so the username shows which
+# node sent the request. A request for any other signer name does not
+# match, and this policy does not check it.
+#
+# failurePolicy Fail refuses a request when the API server cannot
+# evaluate the policy. A refused request makes the kubelet try the mount
+# again after a backoff, and an allowed request that should have been
+# refused gives a pod an identity that it does not have.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: display-api-certificate-requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [podcertificaterequests]
+  matchConditions:
+    - name: display-signer
+      expression: object.spec.signerName == 'display.liken.sh/api'
+  validations:
+    - expression: request.userInfo.username == 'system:node:' + object.spec.nodeName
+      messageExpression: >-
+        'a PodCertificateRequest for the signer display.liken.sh/api
+        is allowed only from the kubelet of the node it names, system:node:'
+        + object.spec.nodeName + ', and ' + request.userInfo.username
+        + ' sent it'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: display-api-certificate-requests
+spec:
+  policyName: display-api-certificate-requests
+  validationActions: [Deny]
+---
+# The admission rule for a delete of a ClusterTrustBundle by display-api.
+# The signer deletes the bundle of each CA that no pod may present any
+# more. RBAC grants delete on every bundle, because a rule cannot match a
+# bundle's signer name, and the API server checks the attest verb only
+# when a bundle with a signer name is created or updated. So this policy
+# allows display-api to delete only a bundle of the signer
+# display.liken.sh/api with the label display.liken.sh/api-ca=true, and a fault in the signer cannot delete the
+# bundle of another signer, such as the CA of mqtt.liken.sh/client.
+#
+# The match condition selects the ServiceAccount display-api in any
+# namespace, because the namespace of the deploy base is set by
+# kustomize, which does not change a CEL expression. Only the
+# ServiceAccount that the ClusterRoleBinding display-api names may
+# delete a bundle at all.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: display-api-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: display-api
+      expression: request.userInfo.username.matches('^system:serviceaccount:[^:]+:display-api$')
+  validations:
+    # A bundle with no signer name has no field spec.signerName, and a
+    # bundle with no labels has no metadata.labels, so has() checks for
+    # each first.
+    - expression: >-
+        has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'display.liken.sh/api'
+        && has(oldObject.metadata.labels)
+        && 'display.liken.sh/api-ca' in oldObject.metadata.labels
+        && oldObject.metadata.labels['display.liken.sh/api-ca'] == 'true'
+      messageExpression: >-
+        'display-api may delete only a ClusterTrustBundle of the signer
+        display.liken.sh/api with the label display.liken.sh/api-ca=true,
+        and ' + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: display-api-trust-bundles
+spec:
+  policyName: display-api-trust-bundles
+  validationActions: [Deny]

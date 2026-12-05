@@ -20,7 +20,8 @@ not in a test.
 - **A test that waits, or a test of an operator:** "Fake time with
   `testing/synctest`", and "Fake the Kubernetes API server".
 - **A test that fails now and then:** "Reproduce a flaky test".
-- **A client of an HTTP or TCP peer:** "Fake a network peer".
+- **A client of an HTTP or TCP peer, or a mutual TLS handshake:**
+  "Fake a network peer".
 - **Code that talks to hardware:** "Fake a device".
 - **A coverage floor that fails or changes:** "The coverage gate".
 - **Proof on real machines:** "Where real proof happens".
@@ -178,6 +179,16 @@ same count again, and compare the failures before and after.
   a test file, such as `media-operator/pipelistener_test.go`. Copy it
   into the component's tests. To find the others, run
   `git grep -n 'Accept() (net.Conn' -- '*_test.go'`.
+- **A peer with a pod certificate.** A test of mutual TLS uses real
+  leaves and no signer. `kubernetes/podcertificates/podcertificatestest`
+  mints a CA of either key type, and writes the credential bundle and
+  the trust bundle that the kubelet writes into a pod. It also builds
+  a pod with a `podCertificate` projection and the
+  `PodCertificateRequest` that its kubelet sends, for a test of a
+  signer. Give the server and the client the files, and make the
+  handshake over `net.Pipe` in the bubble.
+  `kubernetes/podtls/handshake_test.go` does this, and shows how to
+  check the negotiated version and group.
 - **Model the peer from a transcript.** Record a real device once,
   and keep the transcript in `testdata/`.
   `equipment-operator/denon/testdata/avr-x1700h.txt` contains the

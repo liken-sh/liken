@@ -78,8 +78,11 @@ time in the annotation
 `library.liken.sh/gossip-certificate-refused-progress`, and the
 `Catalog` reports `GossipSecured` as `False` with the reason
 `CertificateDenied` and the pod's name. After a `WrongNode` denial it
-records nothing on the pod, because another node sent that request and
-the pod's own certificate is not affected.
+posts no `Event` and records nothing on the pod, because another node
+sent that request and the pod's own certificate is not affected. Its
+log line names the request and the pod. After a `PodGone` denial for a
+pod that a new pod of the same name replaced, it records nothing on the
+new pod, because the new pod's own request can still be issued.
 
 Fix the cause from the table below, and then delete the pod, so its
 owner creates a new one that asks again:
@@ -99,9 +102,11 @@ The reason of the request's `Denied` or `Failed` condition says why:
 |---|---|
 | `PodNotMember` | The pod is not a member of the store that the request names. A member has the label `library.liken.sh/catalog=member` or `library.liken.sh/progress=member` and a `podCertificate` volume for that store, and only the operator creates such pods. |
 | `UnknownStore` | The request's `library.liken.sh/store` annotation names no store, or a store other than `catalog` and `progress`. |
+| `NoProjection` | The pod has no `podCertificate` volume for the signer `library.liken.sh/gossip`. |
 | `WrongNode` | The pod does not run on the node that the request names. |
-| `PodGone` | The pod does not exist, or it is being deleted. |
-| `SigningFailed` | The operator could not sign the certificate. Its log line gives the cause. |
+| `WrongServiceAccount` | The pod does not run as the `ServiceAccount` that the request names. |
+| `PodGone` | The pod does not exist, it is being deleted, or a pod of the same name with another UID replaced it. |
+| `SigningFailed` | The operator could not sign the certificate after 8 tries. Its log line for each try gives the cause. |
 
 The admission policy `library-gossip-certificate-requests` refuses a
 request for this signer from any principal other than the kubelet of

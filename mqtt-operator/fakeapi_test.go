@@ -163,7 +163,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"kind":"Status","status":"Failure","code":%d}`, refusal)
 		return
 	}
-	if r.URL.Path == accessReviewsPath {
+	if r.URL.Path == "/apis/authorization.k8s.io/v1/subjectaccessreviews" {
 		a.review(w, r)
 		return
 	}
@@ -200,8 +200,8 @@ func (a *fakeAPI) review(w http.ResponseWriter, r *http.Request) {
 	// A ServiceAccount's RoleBinding to mqtt-client matches only a
 	// review that names the ServiceAccount with its groups, and the rule
 	// of the ClusterRole: use on signers in certificates.k8s.io.
-	allowed := attributes["verb"] == signerRuleUseVerb && attributes["name"] == signerName &&
-		attributes["group"] == signerRuleGroup && attributes["resource"] == signerRuleResource &&
+	allowed := attributes["verb"] == "use" && attributes["name"] == signerName &&
+		attributes["group"] == "certificates.k8s.io" && attributes["resource"] == "signers" &&
 		slices.Contains(groups, any("system:serviceaccounts:"+namespace)) &&
 		strings.HasPrefix(user, "system:serviceaccount:"+namespace+":") &&
 		a.allowed(user, namespace)
@@ -472,8 +472,11 @@ func (a *fakeAPI) put(resource string, object any) map[string]any {
 		if fmt.Sprint(stored["spec"]) != fmt.Sprint(fields["spec"]) {
 			metadata["generation"] = storedMeta["generation"].(float64) + 1
 		}
-		if _, found := fields["status"]; !found {
-			fields["status"] = stored["status"]
+		// A kind with no status, such as a Secret, keeps none.
+		if status, kept := stored["status"]; kept {
+			if _, found := fields["status"]; !found {
+				fields["status"] = status
+			}
 		}
 	} else {
 		if metadata["uid"] == nil {

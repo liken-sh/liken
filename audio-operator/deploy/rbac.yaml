@@ -60,13 +60,6 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [create, patch]
-  # The capture container accepts requests only from audio-api, and
-  # verifies the caller's token with a TokenReview. It checks no
-  # authorization, so it needs no SubjectAccessReview. audio-api
-  # authorizes each tap (api.yaml).
-  - apiGroups: [authentication.k8s.io]
-    resources: [tokenreviews]
-    verbs: [create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

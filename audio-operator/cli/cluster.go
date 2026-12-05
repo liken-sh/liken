@@ -1,8 +1,9 @@
 package main
 
 // capture reads these from the cluster before it opens a stream: the
-// operator's version, the CA that signs the capture API's certificate,
-// a Ready audio-api pod to forward to, and the caller's own credential.
+// operator's version, the CAs of the signer that signs the capture
+// API's leaf, a Ready audio-api pod to forward to, and the caller's own
+// credential.
 // The names here must match the operator's manifests in deploy/.
 
 import (
@@ -39,8 +40,10 @@ const (
 
 	apiContainerPort = 8443
 
-	trustConfigMap = "audio-api-ca"
-	trustKey       = "ca.crt"
+	// The signer of the API's leaf publishes each of its CAs as a
+	// ClusterTrustBundle with this signer name and this label.
+	signerName  = "audio.liken.sh/api"
+	bundleLabel = "audio.liken.sh/api-ca"
 )
 
 var pluginSelector = pluginLabel + "=" + pluginDomain
@@ -107,18 +110,28 @@ func imageTag(image string) string {
 	return image[colon+1:]
 }
 
+// trustAnchor reads the CAs from the signer's ClusterTrustBundles. A
+// bundle contains only CA certificates, which are public, and the
+// ClusterRole audio-capture-viewer grants get and list on them.
 func trustAnchor(ctx context.Context, clientset kubernetes.Interface) (*x509.CertPool, error) {
-	configmap, err := clientset.CoreV1().ConfigMaps(operatorNamespace).Get(ctx, trustConfigMap, metav1.GetOptions{})
+	bundles, err := clientset.CertificatesV1().ClusterTrustBundles().List(ctx, metav1.ListOptions{
+		FieldSelector: "spec.signerName=" + signerName,
+		LabelSelector: bundleLabel + "=true",
+	})
 	if err != nil {
 		return nil, err
 	}
-	anchor := configmap.Data[trustKey]
-	if anchor == "" {
-		return nil, fmt.Errorf("the ConfigMap %s in %s has no key %s", trustConfigMap, operatorNamespace, trustKey)
-	}
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM([]byte(anchor)) {
-		return nil, fmt.Errorf("the key %s of the ConfigMap %s in %s contains no PEM certificate", trustKey, trustConfigMap, operatorNamespace)
+	added := false
+	for _, bundle := range bundles.Items {
+		if bundle.Spec.SignerName != signerName {
+			continue
+		}
+		added = pool.AppendCertsFromPEM([]byte(bundle.Spec.TrustBundle)) || added
+	}
+	if !added {
+		return nil, fmt.Errorf("no ClusterTrustBundle of the signer %s with the label %s=true contains a CA; "+
+			"audio-api publishes them once it runs", signerName, bundleLabel)
 	}
 	return pool, nil
 }

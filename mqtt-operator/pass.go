@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	appsv1 "k8s.io/api/apps/v1"
 	certificatesv1 "k8s.io/api/certificates/v1"
@@ -24,6 +25,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // The conditions of a Broker. A managed Broker has Available, and an
@@ -67,6 +69,9 @@ type operator struct {
 	// caBundles are the ClusterTrustBundles that the operator publishes
 	// for the CAs of external Brokers (trustbundle.go).
 	caBundles informer.View
+	// namespace is the operator's own namespace, which has the CA's
+	// Secret.
+	namespace string
 	// caSecret answers the CA's Secret from its watch.
 	caSecret func() (*corev1.Secret, bool)
 }
@@ -85,7 +90,14 @@ func (o *operator) pass() error {
 	bridges := informer.CachedList[bridge](o.bridges.View)
 	plan := o.planBridges(byKey, bridges)
 	trusted := o.trustedBundles()
-	signs := o.caSigns(trusted)
+	// A Secret that the pass cannot read is a failure of the pass, so the
+	// loop runs the pass again after retryDelay.
+	var signsErr error
+	signs := sync.OnceValue(func() bool {
+		signing, err := o.caSigns(trusted)
+		signsErr = err
+		return signing
+	})
 	var external []*broker
 	// available names each managed Broker whose StatefulSet has an
 	// available pod, for the connections to the local Brokers.
@@ -122,6 +134,9 @@ func (o *operator) pass() error {
 			failures = append(failures, fmt.Errorf("writing the status of the Broker %s/%s: %w", b.Namespace, b.Name, err))
 		}
 	}
+	if signsErr != nil {
+		failures = append(failures, fmt.Errorf("reading the CA's Secret %s: %w", caSecretName, signsErr))
+	}
 	o.connector.follow(o.ctx, external)
 	o.states.follow(o.ctx, plan.locals, available)
 	if err := o.writeBridgeStatuses(bridges, plan); err != nil {
@@ -145,35 +160,39 @@ func (o *operator) trustedBundles() []string {
 }
 
 // caSigns reports whether a CA signs certificates now, from the watch
-// of the CA's Secret. No CA signs while the Secret is absent, while it
-// has no issuing CA, and while it cannot be read. A deleted Secret
-// takes the old CA's key with it, so the new CA signs only after it has
-// waited out the bundle propagation (ca.go).
+// of the CA's Secret. No CA signs while the Secret is absent or has no
+// issuing CA. A deleted Secret takes the old CA's key with it, so the
+// new CA signs only after it has waited out the bundle propagation. A
+// Secret that does not decode signs nothing either, and caSigns answers
+// the error.
 //
 // The Secret and the bundles come from two watches, and either one can
-// be behind the other. The authority writes the Secret before it
-// publishes a bundle. So a bundle of a CA that the cached Secret does
-// not name means that the Secret's watch is behind, and caSigns answers
-// false until it catches up.
-func (o *operator) caSigns(trusted []string) bool {
+// be behind the other. The signer writes the Secret before it publishes
+// a bundle. So a bundle of a CA that the cached Secret does not name
+// means that the Secret's watch is behind, and caSigns answers false
+// until it catches up, and the Secret's event wakes the pass.
+func (o *operator) caSigns(trusted []string) (bool, error) {
 	secret, found := o.caSecret()
 	if !found {
-		return false
+		return false, nil
 	}
-	state, err := decodeCAState(secret.Data, secret.Annotations)
-	if err != nil || state.issuing == nil {
-		return false
+	authority, err := podcertificates.AuthorityFromSecret(secret, o.settings.certificates.LeafLifetime)
+	if errors.Is(err, podcertificates.ErrNoCA) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	named := map[string]bool{}
-	for _, cert := range state.trusted() {
-		named[bundleName(cert.SerialNumber.Text(16))] = true
+	for _, cert := range authority.Trusted {
+		named[podcertificates.BundleName(signerName, cert.SerialNumber.Text(16))] = true
 	}
 	for _, name := range trusted {
 		if !named[name] {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // podTrust answers the bundle names that the broker's pod template
@@ -182,17 +201,15 @@ func (o *operator) caSigns(trusted []string) bool {
 // So while no CA signs, a broker that has a StatefulSet keeps the names
 // of its template, and its running pod keeps serving with the
 // certificate that it has. The pod is replaced when a CA signs again,
-// and the new pod gets its certificate at once.
-func (o *operator) podTrust(b *broker, trusted []string, signs bool) []string {
-	if signs {
-		return trusted
-	}
+// and the new pod gets its certificate at once. podTrust calls signs
+// only when the names would change.
+func (o *operator) podTrust(b *broker, trusted []string, signs func() bool) []string {
 	statefulSet := o.stored(statefulSets, b.Namespace, b.Name)
 	if statefulSet == nil || !statefulSet.ownedBy(b) {
 		return trusted
 	}
 	held, found := statefulSet.Spec.Template.Metadata.Annotations[trustedAnnotation]
-	if !found {
+	if !found || held == strings.Join(trusted, ",") || signs() {
 		return trusted
 	}
 	if held == "" {

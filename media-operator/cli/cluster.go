@@ -2,7 +2,7 @@ package main
 
 // This file reads from the cluster what the CLI needs before it
 // streams a capture: the operator's version from the image tag of its
-// Deployment, the CA certificate that the API publishes, a Ready pod
+// Deployment, the CA certificates of the API's signer, a Ready pod
 // behind the API Service, and the caller's bearer token or client
 // certificate.
 
@@ -39,10 +39,12 @@ const (
 	// The port that the API container serves HTTPS on.
 	apiContainerPort = 8443
 
-	// The ConfigMap that the API publishes its CA certificate in, and
-	// the key of the PEM in it.
-	trustConfigMap = "media-api-ca"
-	trustKey       = "ca.crt"
+	// The signer whose CAs sign the API's leaf, and the label of its
+	// ClusterTrustBundles. The CLI requests only the media routes, and
+	// media-api fetches the screen and the sound itself, so the CLI
+	// trusts only the media signer.
+	signerName  = "media.liken.sh/api"
+	bundleLabel = "media.liken.sh/api-ca"
 )
 
 var pluginSelector = pluginLabel + "=" + pluginDomain
@@ -101,20 +103,27 @@ func imageTag(image string) string {
 	return image[colon+1:]
 }
 
-// trustAnchor returns a pool with the CA certificate that the API
-// publishes, for the capture client to verify the API's certificate.
+// trustAnchor returns a pool with the CAs of the API's signer, from its
+// ClusterTrustBundles, for the capture client to verify the API's leaf.
+// During a rotation, more than one bundle exists, and the pool has the
+// CA of each.
 func trustAnchor(ctx context.Context, clientset kubernetes.Interface) (*x509.CertPool, error) {
-	configmap, err := clientset.CoreV1().ConfigMaps(operatorNamespace).Get(ctx, trustConfigMap, metav1.GetOptions{})
+	bundles, err := clientset.CertificatesV1().ClusterTrustBundles().List(ctx, metav1.ListOptions{
+		FieldSelector: "spec.signerName=" + signerName,
+		LabelSelector: bundleLabel + "=true",
+	})
 	if err != nil {
 		return nil, err
 	}
-	anchor := configmap.Data[trustKey]
-	if anchor == "" {
-		return nil, fmt.Errorf("the ConfigMap %s has no key %s", trustConfigMap, trustKey)
-	}
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM([]byte(anchor)) {
-		return nil, fmt.Errorf("the key %[2]s of the ConfigMap %[1]s has no PEM certificate", trustConfigMap, trustKey)
+	added := false
+	for _, bundle := range bundles.Items {
+		if bundle.Spec.SignerName == signerName {
+			added = pool.AppendCertsFromPEM([]byte(bundle.Spec.TrustBundle)) || added
+		}
+	}
+	if !added {
+		return nil, fmt.Errorf("no ClusterTrustBundle of the signer %s has a CA certificate; media-api publishes them once it has started", signerName)
 	}
 	return pool, nil
 }

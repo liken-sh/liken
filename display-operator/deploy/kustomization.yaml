@@ -9,8 +9,11 @@
 # https://liken.sh/display/docs/guides/install/ has the YAML for
 # `display-output`.
 #
-# api.yaml runs display-api once for the cluster. To run no capture
-# API, remove it from the resources below.
+# api.yaml runs display-api once for the cluster, and capture.yaml runs
+# the capture server on each node with a screen. display-api signs the
+# leaves of the capture pods, so they wait for it. To run no capture
+# API, remove api.yaml, capture.yaml, admission-policy.yaml, and
+# client-role.yaml from the resources below.
 #
 # kustomize also sets the namespace on the `DeviceClass` objects,
 # because it does not know resource.k8s.io/v1 and treats an unknown kind
@@ -40,8 +43,11 @@ resources:
   - deviceclasses.yaml
   - rbac.yaml
   - operator.yaml
+  - capture.yaml
   - api.yaml
   - api-authentication.yaml
+  - admission-policy.yaml
+  - client-role.yaml
 
 labels:
   - includeSelectors: false
@@ -50,8 +56,8 @@ labels:
       app.kubernetes.io/part-of: liken
 
 # The images contain the same binary. Set the same tag on all of them,
-# so a capture container never runs beside an operator of another
-# release.
+# so a capture server never runs beside an operator or an API of
+# another release.
 images:
   - name: ghcr.io/liken-sh/display-operator
     newTag: latest

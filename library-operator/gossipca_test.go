@@ -2,8 +2,14 @@
 
 package main
 
+// The gossip CA keeps the names that each existing cluster has: the
+// Secret library-gossip-ca, the annotations that start with
+// library.liken.sh/gossip-ca-, the Events that start with Gossip, and the
+// bundle label. So a rotation or a compromise procedure in progress
+// during an upgrade continues.
+
 import (
-	"crypto/x509"
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,41 +18,62 @@ import (
 	"time"
 
 	certificatesv1 "k8s.io/api/certificates/v1"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // caStep is the step the Secret records.
 func (f *gossipFake) caStep() string {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	if f.secret == nil {
-		return ""
-	}
-	return f.secret.Annotations[caStepAnnotation]
+	step, _ := f.secretAnnotation(gossipCAAnnotationPrefix + "step")
+	return step
 }
 
-func TestTheAuthorityMintsACAOfEachKeyTypeAndPublishesItsBundle(t *testing.T) {
-	for _, keyType := range []string{caKeyMLDSA87, caKeyECDSAP384} {
+// restartSigner runs one signer over the fake until its round ends, and
+// then stops it, as a restart of the operator does. It answers the
+// serial of the CA that the signer signed from.
+func restartSigner(t *testing.T, fake *gossipFake, settings gossipSettings) string {
+	t.Helper()
+	f := stoppedSigner(t, fake, settings, nil)
+	ctx, stop := context.WithCancel(t.Context())
+	go f.signer.Run(ctx)
+	synctest.Wait()
+	stop()
+	synctest.Wait()
+	authority, err := f.signer.Authority()
+	if err != nil {
+		return ""
+	}
+	return authority.Issuing.Serial()
+}
+
+func TestTheSignerMintsACAOfEachKeyTypeAndPublishesItsBundle(t *testing.T) {
+	for _, keyType := range []string{podcertificates.MLDSA87, podcertificates.ECDSAP384} {
 		t.Run(keyType, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake := newGossipFake()
 				settings := defaultGossipSettings()
 				settings.caKeyType = keyType
-				authority := testAuthority(t, fake, settings, nil)
 
-				authority.round(t.Context(), time.Now())
-				synctest.Wait()
+				f := startSigner(t, fake, settings, nil)
 
-				if got := caKeyType(authority.ca.issuing.cert); got != keyType {
-					t.Errorf("key type = %s, want %s", got, keyType)
+				authority, err := f.signer.Authority()
+				if err != nil {
+					t.Fatal(err)
 				}
-				want := []string{bundleName(authority.ca.issuing.serial())}
+				if got := authority.Issuing.Certificate.PublicKeyAlgorithm.String(); (keyType == podcertificates.ECDSAP384) != (got == "ECDSA") {
+					t.Errorf("key algorithm = %s, want %s", got, keyType)
+				}
+				want := []string{"library.liken.sh:gossip:" + authority.Issuing.Serial()}
 				if got := fake.bundleNames(); !slices.Equal(got, want) {
 					t.Errorf("bundles = %v, want %v", got, want)
 				}
-				if !strings.HasPrefix(want[0], "library.liken.sh:gossip:") {
-					t.Errorf("bundle name %s does not start with the signer name", want[0])
+				if label := fake.bundles[want[0]].Labels[gossipBundleLabelKey]; label != gossipBundleLabelValue {
+					t.Errorf("bundle label = %q, want %s", label, gossipBundleLabelValue)
 				}
-				if events := fake.postedAbout("Secret/" + gossipCASecret); len(events) != 1 || events[0].Reason != reasonCAMinted {
+				if got := fake.caStep(); got != podcertificates.StepSteady {
+					t.Errorf("library.liken.sh/gossip-ca-step = %q, want Steady", got)
+				}
+				if events := fake.postedAbout("Secret/" + gossipCASecret); len(events) != 1 || events[0].Reason != "GossipCAMinted" {
 					t.Errorf("Events = %+v, want GossipCAMinted", events)
 				}
 			})
@@ -55,37 +82,39 @@ func TestTheAuthorityMintsACAOfEachKeyTypeAndPublishesItsBundle(t *testing.T) {
 }
 
 // A rotation keeps both CAs in the bundles until the old CA's last leaf
-// has expired, and a restart of the operator, which is a new authority
-// over the same Secret, continues it.
+// has expired, and signs from the old CA until the bundle has reached the
+// pods. A restart of the operator, which is a new signer over the same
+// Secret, continues it.
 func TestARotationKeepsBothCAsUntilTheLastOldLeafExpiresAndSurvivesARestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		start := time.Now()
-		testAuthority(t, fake, settings, nil).round(t.Context(), start)
+		first := restartSigner(t, fake, settings)
 		old := fake.bundleNames()
 
 		steps := []struct {
 			name    string
-			at      time.Time
+			wait    time.Duration
 			step    string
 			bundles int
 			reason  string
+			oldCA   bool
 		}{
-			{"renewal at two thirds of the CA's life", start.Add(settings.caLifetime * 2 / 3), caPublishing, 2, reasonCARotationStarted},
-			{"the bundle has reached the pods", start.Add(settings.caLifetime*2/3 + settings.bundlePropagation), caRetiring, 2, reasonCAIssuingFromNew},
-			{"the last old leaf has expired", start.Add(settings.caLifetime*2/3 + settings.bundlePropagation + settings.leafLifetime + clockSkew), caSteady, 1, reasonCARetired},
+			{"renewal at two thirds of the CA's life", settings.caLifetime * 2 / 3, podcertificates.StepPublishing, 2, "GossipCARotationStarted", true},
+			{"the bundle has reached the pods", settings.bundlePropagation, podcertificates.StepRetiring, 2, "GossipCAIssuingFromNew", false},
+			{"the last old leaf has expired", settings.leafLifetime + time.Minute, podcertificates.StepSteady, 1, "GossipCARetired", false},
 		}
 		for _, step := range steps {
-			// Each step runs on a new authority, as after a restart.
-			authority := testAuthority(t, fake, settings, nil)
-			authority.round(t.Context(), step.at)
-			synctest.Wait()
+			time.Sleep(step.wait)
+			serial := restartSigner(t, fake, settings)
 			if got := fake.caStep(); got != step.step {
 				t.Fatalf("%s: step = %s, want %s", step.name, got, step.step)
 			}
 			if got := fake.bundleNames(); len(got) != step.bundles {
 				t.Fatalf("%s: bundles = %v, want %d", step.name, got, step.bundles)
+			}
+			if (serial == first) != step.oldCA {
+				t.Errorf("%s: signing from the old CA = %v, want %v", step.name, serial == first, step.oldCA)
 			}
 			events := fake.postedAbout("Secret/" + gossipCASecret)
 			if events[len(events)-1].Reason != step.reason {
@@ -98,22 +127,23 @@ func TestARotationKeepsBothCAsUntilTheLastOldLeafExpiresAndSurvivesARestart(t *t
 	})
 }
 
-func TestTheSignerSignsFromTheOldCAUntilTheBundleHasReachedThePods(t *testing.T) {
+// The kubelets can write only a bundle that exists, so the signer signs
+// from a new CA only after its bundle is published, however long the
+// propagation wait has been.
+func TestARotationWaitsForTheNewCAsBundle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		start := time.Now()
-		authority := testAuthority(t, fake, settings, nil)
-		authority.round(t.Context(), start)
-		first := authority.ca.issuing.serial()
+		restartSigner(t, fake, settings)
+		fake.setFaults(map[string]int{"POST " + bundlesPath: http.StatusInternalServerError})
 
-		authority.round(t.Context(), start.Add(settings.caLifetime*2/3))
-		if got := authority.ca.issuing.serial(); got != first {
-			t.Errorf("issuing CA while publishing = %s, want the old CA %s", got, first)
-		}
-		authority.round(t.Context(), start.Add(settings.caLifetime*2/3+settings.bundlePropagation))
-		if got := authority.ca.issuing.serial(); got == first {
-			t.Error("the issuing CA after the wait is still the old CA")
+		time.Sleep(settings.caLifetime * 2 / 3)
+		restartSigner(t, fake, settings)
+		time.Sleep(settings.bundlePropagation)
+		restartSigner(t, fake, settings)
+
+		if got := fake.caStep(); got != podcertificates.StepPublishing {
+			t.Errorf("step = %s with the new CA in no bundle (%v), want Publishing", got, fake.bundleNames())
 		}
 	})
 }
@@ -123,7 +153,7 @@ func TestAChangedKeyTypeOrADeletedSecretStartsARotation(t *testing.T) {
 		name   string
 		change func(*gossipFake, *gossipSettings)
 	}{
-		{"a new key type", func(_ *gossipFake, settings *gossipSettings) { settings.caKeyType = caKeyECDSAP384 }},
+		{"a new key type", func(_ *gossipFake, settings *gossipSettings) { settings.caKeyType = podcertificates.ECDSAP384 }},
 		{"a deleted Secret", func(fake *gossipFake, _ *gossipSettings) { fake.secret = nil }},
 	}
 	for _, test := range tests {
@@ -131,12 +161,12 @@ func TestAChangedKeyTypeOrADeletedSecretStartsARotation(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				fake := newGossipFake()
 				settings := defaultGossipSettings()
-				testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
+				restartSigner(t, fake, settings)
 				test.change(fake, &settings)
 
-				testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
+				restartSigner(t, fake, settings)
 
-				if got := fake.caStep(); got != caPublishing {
+				if got := fake.caStep(); got != podcertificates.StepPublishing {
 					t.Errorf("step = %s, want Publishing", got)
 				}
 				if got := fake.bundleNames(); len(got) != 2 {
@@ -151,7 +181,7 @@ func TestACompromiseRemovesTheOldCAAndDeletesEveryMember(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
+		restartSigner(t, fake, settings)
 		old := fake.bundleNames()
 		for _, pod := range []*Pod{
 			memberPod("house-catalog-0", gossipCatalogStore, "node-a"),
@@ -162,12 +192,11 @@ func TestACompromiseRemovesTheOldCAAndDeletesEveryMember(t *testing.T) {
 				Labels: map[string]string{memberLabelKey: memberLabelValue}}},
 			plaintextMember("plaintext"),
 		} {
-			fake.pods[testLibraryNamespace+"/"+pod.Metadata.Name] = pod
+			fake.addPod(pod)
 		}
-		fake.secret.Annotations[caCompromisedAnnotation] = "true"
+		fake.setSecretAnnotation(caCompromisedAnnotation, "true")
 
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
-		synctest.Wait()
+		restartSigner(t, fake, settings)
 
 		if got := fake.bundleNames(); len(got) != 1 || got[0] == old[0] {
 			t.Errorf("bundles = %v, want one new CA in place of %v", got, old)
@@ -179,14 +208,14 @@ func TestACompromiseRemovesTheOldCAAndDeletesEveryMember(t *testing.T) {
 		}
 		for _, name := range []string{"unrelated", "not-built", "plaintext"} {
 			if fake.heldPod(testLibraryNamespace, name) == nil {
-				t.Errorf("the pod %s, which holds no certificate the operator issued, was deleted", name)
+				t.Errorf("the pod %s, which has no certificate the operator issued, was deleted", name)
 			}
 		}
-		if _, held := fake.secret.Annotations[caCompromisedAnnotation]; held {
+		if _, found := fake.secretAnnotation(caCompromisedAnnotation); found {
 			t.Error("the compromise annotation is still on the Secret")
 		}
 		events := fake.postedAbout("Secret/" + gossipCASecret)
-		if last := events[len(events)-1]; last.Reason != reasonCACompromiseHandled || last.Type != "Warning" {
+		if last := events[len(events)-1]; last.Reason != "GossipCACompromiseHandled" || last.Type != "Warning" {
 			t.Errorf("last Event = %+v, want a Warning GossipCACompromiseHandled", last)
 		}
 	})
@@ -201,24 +230,24 @@ func plaintextMember(name string) *Pod {
 	return pod
 }
 
-// The procedure records its start only once the bundles no longer hold
+// The procedure records its start only once the bundles no longer have
 // the old CA, so a pod created after the start cannot trust the old CA.
 func TestACompromiseStartsOnlyOnceTheOldCAIsUntrusted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
-		fake.secret.Annotations[caCompromisedAnnotation] = "true"
-		fake.faults = map[string]int{"DELETE " + bundlesPath: http.StatusInternalServerError}
+		restartSigner(t, fake, settings)
+		fake.setSecretAnnotation(caCompromisedAnnotation, "true")
+		fake.setFaults(map[string]int{"DELETE " + bundlesPath: http.StatusInternalServerError})
 
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
+		restartSigner(t, fake, settings)
 
-		if started := fake.secret.Annotations[caCompromiseStartedAnnot]; started != "" {
+		if started, _ := fake.secretAnnotation(gossipCAAnnotationPrefix + "compromise-started"); started != "" {
 			t.Errorf("started = %s while the old CA is still published", started)
 		}
-		fake.faults = nil
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
-		if _, held := fake.secret.Annotations[caCompromisedAnnotation]; held {
+		fake.setFaults(nil)
+		restartSigner(t, fake, settings)
+		if _, found := fake.secretAnnotation(caCompromisedAnnotation); found {
 			t.Error("the procedure did not finish once the bundles changed")
 		}
 	})
@@ -231,22 +260,21 @@ func TestACompromiseDeletesOnlyThePodsFromBeforeIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		testAuthority(t, fake, settings, nil).round(t.Context(), time.Now())
+		restartSigner(t, fake, settings)
 		before := memberPod("house-catalog-0", gossipCatalogStore, "node-a")
 		before.Metadata.CreationTimestamp = time.Now().Add(-time.Hour)
-		fake.pods[testLibraryNamespace+"/"+before.Metadata.Name] = before
-		fake.secret.Annotations[caCompromisedAnnotation] = "true"
-		fake.faults = map[string]int{"DELETE /api/v1/namespaces/house/pods": http.StatusInternalServerError}
-		authority := testAuthority(t, fake, settings, nil)
-		authority.round(t.Context(), time.Now())
+		fake.addPod(before)
+		fake.setSecretAnnotation(caCompromisedAnnotation, "true")
+		fake.setFaults(map[string]int{"DELETE /api/v1/namespaces/house/pods": http.StatusInternalServerError})
+		f := startSigner(t, fake, settings, nil)
 
 		time.Sleep(time.Minute)
 		after := memberPod("house-catalog-1", gossipCatalogStore, "node-a")
 		after.Metadata.CreationTimestamp = time.Now()
-		fake.pods[testLibraryNamespace+"/"+after.Metadata.Name] = after
-		fake.requests[testLibraryNamespace+"/request-1"] = certificateRequest(t, "request-1", after, "node-a", catalogAnnotations())
-		fake.faults = nil
-		authority.round(t.Context(), time.Now())
+		fake.addPod(after)
+		fake.addRequest(certificateRequest(t, "request-1", after, "node-a", catalogAnnotations()))
+		fake.setFaults(nil)
+		f.settle()
 
 		if fake.heldPod(testLibraryNamespace, before.Metadata.Name) != nil {
 			t.Error("the pod from before the compromise was not deleted")
@@ -257,65 +285,29 @@ func TestACompromiseDeletesOnlyThePodsFromBeforeIt(t *testing.T) {
 		if kind, _ := requestConditionOf(fake.request(testLibraryNamespace, "request-1")); kind != certificatesv1.PodCertificateRequestConditionTypeIssued {
 			t.Errorf("condition = %q, want Issued from the new CA", kind)
 		}
+		if !strings.Contains(f.log.String(), "deleting the gossip members") {
+			t.Errorf("log = %q, want a line about the failed deletes", f.log.String())
+		}
 	})
 }
 
-// A restart in the middle of the procedure, after the new CA is written
-// and before the pods are deleted, mints no second CA.
+// An operator that stopped after it minted the CA for a compromise, and
+// before it finished, recorded the CA's serial in
+// library.liken.sh/gossip-ca-compromise-minted. The next run continues
+// with that CA and mints no second one.
 func TestACompromiseInterruptedByARestartContinuesWithTheSameCA(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		fake := newGossipFake()
 		settings := defaultGossipSettings()
-		first, changed, err := handleCompromise(caState{}, settings, time.Now())
-		if err != nil || !changed {
-			t.Fatalf("handleCompromise = %v %v", changed, err)
+		minted := restartSigner(t, fake, settings)
+		fake.setSecretAnnotation(caCompromisedAnnotation, "true")
+		fake.setSecretAnnotation(gossipCAAnnotationPrefix+"compromise-minted", minted)
+
+		if again := restartSigner(t, fake, settings); again != minted {
+			t.Errorf("the run after the restart signs from %s, want the CA %s minted for the compromise", again, minted)
 		}
-		again, changed, err := handleCompromise(first, settings, time.Now())
-		if err != nil || changed || again.issuing.serial() != first.issuing.serial() {
-			t.Errorf("the second run minted again: changed %v, serial %s, want %s", changed, again.issuing.serial(), first.issuing.serial())
+		if _, found := fake.secretAnnotation(caCompromisedAnnotation); found {
+			t.Error("the procedure did not finish")
 		}
 	})
-}
-
-func TestTheCAStateSurvivesTheSecret(t *testing.T) {
-	now := time.Now().Truncate(time.Second)
-	issuing, err := mintCA(caKeyMLDSA87, time.Hour*24, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	next, err := mintCA(caKeyECDSAP384, time.Hour*24, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := caState{step: caPublishing, issuing: issuing, next: next, retired: []*x509.Certificate{issuing.cert}, publishedAt: now}
-	data, annotations, err := state.encode(map[string]string{"kept": "yes"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	read, err := decodeCAState(data, annotations)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if read.step != caPublishing || read.issuing.serial() != issuing.serial() || read.next.serial() != next.serial() ||
-		len(read.retired) != 1 || !read.publishedAt.Equal(now) || annotations["kept"] != "yes" {
-		t.Errorf("read %+v, want the state written", read)
-	}
-}
-
-func TestASecretTheOperatorCannotReadIsRefused(t *testing.T) {
-	tests := []struct {
-		name        string
-		data        map[string][]byte
-		annotations map[string]string
-	}{
-		{"a certificate that is not PEM", map[string][]byte{caIssuingCertKey: []byte("x"), caIssuingKeyKey: []byte("x")}, nil},
-		{"a key that is not PEM", map[string][]byte{caIssuingCertKey: nil, caIssuingKeyKey: []byte("x")}, nil},
-		{"a time that does not parse", nil, map[string]string{caRetireAtAnnot: "soon"}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if _, err := decodeCAState(test.data, test.annotations); err == nil {
-				t.Error("the Secret was read")
-			}
-		})
-	}
 }

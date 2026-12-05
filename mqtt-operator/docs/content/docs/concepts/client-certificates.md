@@ -104,7 +104,9 @@ rotation has no time in which a valid certificate is not trusted:
    one. It still signs from the old CA.
 2. It waits for the time in `BUNDLE_PROPAGATION`, so that the kubelets
    write the new bundle into each pod. The kubelet gives no signal when
-   it has done that, so the wait is a fixed time.
+   it has done that, so the wait is a fixed time. The wait starts when
+   the operator's watch first shows the new bundle, because a kubelet
+   can write only a bundle that exists.
 3. It signs every new certificate from the new CA.
 4. It deletes the old CA's bundle after the longest lifetime of a
    certificate, in `CERTIFICATE_LIFETIME`, plus one minute. By then
@@ -124,6 +126,18 @@ broker's new pod could not get its certificate in that time. So the
 operator keeps each broker's pod while no CA signs, and replaces it
 when the new CA signs. The old pod's certificate stays valid until it
 expires.
+
+## A compromised CA
+
+A rotation keeps trusting the old CA until its last certificate
+expires, so it does not help when someone could have read the CA's
+key. When you set the annotation `mqtt.liken.sh/compromised` on the
+`Secret`, the operator makes a new CA and removes every old CA from the
+bundles at once. Each pod that has a certificate of an old CA then
+fails each connection until it is created again. The operator replaces
+each broker's pod, and you delete each client's pod. [Replace a
+compromised CA](/docs/guides/troubleshoot/#replace-a-compromised-ca)
+gives the commands.
 
 ## Renewal of a certificate
 

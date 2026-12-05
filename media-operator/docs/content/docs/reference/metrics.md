@@ -47,4 +47,6 @@ serve the standard `go_*` and `process_*` metrics.
 | media-api | `media_api_upstream_requests_total{upstream, status}` | counter | Requests that `media-api` made to `display-api` and `audio-api`, by `upstream` and status |
 | media-api | `media_api_compose_offset_seconds` | histogram | In a composed capture, how far apart the response headers of `display-api` and `audio-api` arrived, without a sign |
 | media-api | `media_api_compose_offset_last_seconds` | gauge | The same offset for the last composed capture, with a sign. Negative when the audio headers arrived first |
-| media-api | `media_api_certificate_expiry_seconds` | gauge | Seconds until the serving certificate expires |
+| media-api | `media_api_certificate_expiry_seconds` | gauge | Seconds until the leaf that `media-api` signed for itself expires, or 0 before it has signed one. `media-api` signs a new leaf at two thirds of its lifetime, so the value stays above a third of `CERTIFICATE_LIFETIME` |
+| media-api | `media_tls_handshakes_total{listener, group}` | counter | TLS handshakes that completed on `media-api`'s listener, by `listener`, which is `api`, and by `group`, the negotiated key exchange group's name in the IANA registry, such as `X25519MLKEM768` |
+| media-api | `media_tls_handshake_failures_total{listener}` | counter | TLS handshakes that did not complete, such as one from a client that offers no group of `TLS_KEY_EXCHANGE_GROUPS` |

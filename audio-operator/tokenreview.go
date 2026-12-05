@@ -1,11 +1,10 @@
 package main
 
-// Both HTTP servers of this component authenticate a bearer token with
-// a TokenReview. audio-api reviews a caller's token for the audience
-// audio-api. The capture container reviews the projected token that
-// audio-api sends with each request it forwards, for the audience
-// audio-capture. The API server checks the token with its own keys, so
-// neither server has a shared Secret or a key of its own to rotate.
+// audio-api authenticates a caller's bearer token with a TokenReview,
+// for the audience audio-api. The API server checks the token with its
+// own keys, so the API has no shared Secret or key of its own for
+// tokens. A person whose kubeconfig has no client certificate uses a
+// token, and so does a media-api of the release before the signers.
 
 import (
 	"crypto/sha256"
@@ -23,17 +22,9 @@ import (
 )
 
 // A pod's default ServiceAccount token has only the API server's
-// audience, so it fails review for both of these. A client must mount a
-// projected token requested for one of them.
-const (
-	apiAudience     = "audio-api"
-	captureAudience = "audio-capture"
-)
-
-// captureCaller is the only username that the capture container
-// accepts. It is the ServiceAccount of audio-api, which forwards
-// requests to the capture container.
-const captureCaller = "system:serviceaccount:liken-system:audio-api"
+// audience, so it fails review. A client must mount a projected token
+// requested for this audience.
+const apiAudience = "audio-api"
 
 const tokenReviewPath = "/apis/authentication.k8s.io/v1/tokenreviews"
 
@@ -56,13 +47,12 @@ const cacheSweepSize = 64
 // its status.audiences lacks the reviewer's audience. audio-api responds
 // to this error with a 401, and to any other error of review, such as a
 // failed request to the API server, with a 503, because the API server
-// did not judge the token. The capture container responds to every
-// error of review with a 401.
+// did not judge the token.
 var ErrTokenDenied = errors.New("the token review refused the token")
 
 // caller is the authenticated identity of a request. A TokenReview
 // fills every field, and a verified client certificate fills only
-// Username and Groups. The routes and the SubjectAccessReview read
+// Username and Groups (apicallers.go). The routes and the SubjectAccessReview read
 // caller, so they do not depend on which credential the client used.
 type caller struct {
 	Username string
@@ -129,8 +119,8 @@ func newReviewer(client *apiclient.Client, audience string) *reviewer {
 // review returns the identity of the token's owner, from the cache when
 // it has the token. When the API server refuses the token, the error
 // wraps ErrTokenDenied, and its text has the TokenReview's status.error
-// or the audience that the token lacks. Both servers send that text to
-// the client as the error_description of their 401.
+// or the audience that the token lacks. The API sends that text to the
+// client as the error_description of its 401.
 func (r *reviewer) review(token string) (caller, error) {
 	key := tokenKey(token)
 	if who, found := r.cached(key); found {
@@ -263,8 +253,8 @@ func tokenExpiry(token string) (time.Time, bool) {
 // bearerToken returns the credential of an Authorization header whose
 // scheme is Bearer, in any letter case, because HTTP compares
 // authentication schemes without case. It returns false for a missing
-// header, another scheme, or an empty credential. Both servers respond
-// to false with a 401 whose challenge has only the realm, because RFC
+// header, another scheme, or an empty credential. The API responds to
+// false with a 401 whose challenge has only the realm, because RFC
 // 6750 section 3.1 gives no error code to a request that has no
 // authentication.
 func bearerToken(header string) (string, bool) {

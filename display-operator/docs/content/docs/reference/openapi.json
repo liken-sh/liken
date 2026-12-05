@@ -57,12 +57,12 @@
     "securitySchemes": {
       "bearer": {
         "bearerFormat": "JWT",
-        "description": "A Kubernetes ServiceAccount token whose audience is display-api.",
+        "description": "A Kubernetes ServiceAccount token whose audience is display-api, for a caller with no certificate. The API sends it to the API server in a TokenReview.",
         "scheme": "bearer",
         "type": "http"
       },
       "mutualTLS": {
-        "description": "A client certificate the cluster's own authority signed. The subject's common name is the user and its organization values are the groups, which is how the API server reads one.",
+        "description": "A client certificate from one of these CAs. The cluster's client CA signs the certificate of a kubeconfig: the subject's common name is the user and its organization values are the groups, which is how the API server reads one. The signer display.liken.sh/api, and media.liken.sh/api for media-api, sign the client leaf of a pod: the URI SAN spiffe://\u003cdomain\u003e/ns/\u003cnamespace\u003e/sa/\u003cserviceAccount\u003e names the user system:serviceaccount:\u003cnamespace\u003e:\u003cserviceAccount\u003e, in the groups system:serviceaccounts, system:serviceaccounts:\u003cnamespace\u003e, and system:authenticated.",
         "type": "mutualTLS"
       }
     }
@@ -345,7 +345,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           }
         },
         "summary": "The screen's size, scale, refresh and formats"
@@ -450,7 +450,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           }
         },
         "summary": "The screen's size, scale, refresh and formats"
@@ -649,7 +649,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -659,7 +659,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -669,7 +669,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "The screen, in the format chosen by Accept"
@@ -838,7 +838,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -848,7 +848,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -858,7 +858,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "The screen, in the format chosen by Accept"
@@ -891,7 +891,7 @@
           }
         },
         {
-          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two.",
+          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two.",
           "in": "query",
           "name": "t",
           "required": false,
@@ -1087,7 +1087,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -1097,7 +1097,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -1107,7 +1107,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "One frame of the screen as JPEG"
@@ -1252,7 +1252,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -1262,7 +1262,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -1272,7 +1272,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "One frame of the screen as JPEG"
@@ -1305,7 +1305,7 @@
           }
         },
         {
-          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two.",
+          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two.",
           "in": "query",
           "name": "t",
           "required": false,
@@ -1492,7 +1492,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -1502,7 +1502,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -1512,7 +1512,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "A stream of the screen, one JPEG per frame"
@@ -1657,7 +1657,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -1667,7 +1667,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -1677,7 +1677,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "A stream of the screen, one JPEG per frame"
@@ -1710,7 +1710,7 @@
           }
         },
         {
-          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two.",
+          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two.",
           "in": "query",
           "name": "t",
           "required": false,
@@ -1906,7 +1906,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -1916,7 +1916,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -1926,7 +1926,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "A clip of the screen as H.264 in fragmented MP4"
@@ -2071,7 +2071,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -2081,7 +2081,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -2091,7 +2091,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "A clip of the screen as H.264 in fragmented MP4"
@@ -2124,7 +2124,7 @@
           }
         },
         {
-          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two.",
+          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two.",
           "in": "query",
           "name": "t",
           "required": false,
@@ -2311,7 +2311,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -2321,7 +2321,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -2331,7 +2331,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "One frame of the screen as PNG"
@@ -2476,7 +2476,7 @@
                 }
               }
             },
-            "description": "The sidecar responded with something that is not HTTP or not a problem document."
+            "description": "The display-capture pod responded with something that is not HTTP or not a problem document."
           },
           "503": {
             "content": {
@@ -2486,7 +2486,7 @@
                 }
               }
             },
-            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the sidecar is absent, not ready, or refused the connection (upstream-failed)."
+            "description": "The screen has no node (no-node), the compositor is not serving it (compositor-down), the output is already being captured (capture-busy), or the display-capture pod is absent, not ready, or refused the connection (upstream-failed)."
           },
           "504": {
             "content": {
@@ -2496,7 +2496,7 @@
                 }
               }
             },
-            "description": "The sidecar sent no headers within the header timeout."
+            "description": "The display-capture pod sent no headers within the header timeout."
           }
         },
         "summary": "One frame of the screen as PNG"
@@ -2529,7 +2529,7 @@
           }
         },
         {
-          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the sidecar accepts the request. t=5,7 discards five seconds and then records two.",
+          "description": "A W3C Media Fragments 1.0 time range in NPT. Zero is the instant the capture server accepts the request. t=5,7 discards five seconds and then records two.",
           "in": "query",
           "name": "t",
           "required": false,

@@ -157,8 +157,8 @@ func TestThePodWatchFollowsThePodsIntoTheIndex(t *testing.T) {
 			t.Error("the watch sent no request")
 		}
 		for _, query := range pods.requests() {
-			if !strings.Contains(query, "labelSelector=app%3Daudio-operator") {
-				t.Errorf("the request %q does not select the operator's pods", query)
+			if !strings.Contains(query, "labelSelector=app%3Daudio-capture") {
+				t.Errorf("the request %q does not select the capture pods", query)
 			}
 		}
 	})
@@ -212,7 +212,7 @@ func TestAPodThatDoesNotConvertLeavesTheIndexAsItWas(t *testing.T) {
 func TestADeleteRemovesOnlyThePodItNames(t *testing.T) {
 	old := samplePod("node-1")
 	replacement := samplePod("node-1")
-	replacement.Metadata.Name = "audio-operator-x7k2p"
+	replacement.Metadata.Name = "audio-capture-x7k2p"
 	replacement.Status.PodIP = "10.42.0.9"
 
 	cases := []struct {

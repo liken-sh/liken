@@ -97,13 +97,17 @@ func streamCapture(ctx context.Context, client *http.Client, base, token string,
 	return err
 }
 
-// captureClient trusts only the operator's CA. It connects to a
-// forwarded local port, so it sets the TLS server name to apiServiceDNS,
-// the name in the API's certificate.
+// captureClient trusts only the CAs of the API's signer. It connects to
+// a forwarded local port, so it sets the TLS server name to
+// apiServiceDNS, a name in the API's leaf. It asks for TLS 1.3, and
+// offers Go's default key exchange groups, which put X25519MLKEM768
+// first. The API's settings decide which group a handshake uses, and a
+// client that offers more groups than the API accepts still connects.
 func captureClient(anchor *x509.CertPool, certificate func(*tls.CertificateRequestInfo) (*tls.Certificate, error)) *http.Client {
 	config := &tls.Config{
 		RootCAs:    anchor,
 		ServerName: apiServiceDNS,
+		MinVersion: tls.VersionTLS13,
 	}
 	if certificate != nil {
 		config.GetClientCertificate = certificate

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,9 @@ func TestTheApiSeriesDoNothingOnANilReceiver(t *testing.T) {
 	absent.observeRequest(apiPlayerTemplate, "GET", 200, time.Second)
 	absent.observeUpstream(upstreamDisplay, "200")
 	absent.observeOffset(0.04)
-	absent.observeExpiry(3600)
+	absent.observeExpiry(time.Now())
+	absent.observeHandshake(tls.ConnectionState{})
+	absent.observeHandshakeFailure(nil)
 	absent.trackStream(mediaAspectName)()
 }
 
@@ -25,13 +28,14 @@ func TestTheApiSeriesRecordTheirObservations(t *testing.T) {
 	metrics.observeRequest(apiPlayerTemplate, "GET", 200, 250*time.Millisecond)
 	metrics.observeUpstream(upstreamDisplay, "503")
 	metrics.observeOffset(-0.04)
-	metrics.observeExpiry(3600)
+	metrics.observeExpiry(time.Now().Add(time.Hour))
 	release := metrics.trackStream(mediaAspectName)
 
 	mustMatch(t, testutil.ToFloat64(metrics.streamsActive.WithLabelValues(mediaAspectName)), 1.0)
 	release()
 	mustMatch(t, testutil.ToFloat64(metrics.streamsActive.WithLabelValues(mediaAspectName)), 0.0)
-	mustMatch(t, testutil.ToFloat64(metrics.certificateExpiry), 3600.0)
+	expiry := testutil.ToFloat64(metrics.certificateExpiry)
+	mustMatch(t, expiry > 3590 && expiry <= 3600, true)
 	mustMatch(t, testutil.ToFloat64(
 		metrics.upstreamRequests.WithLabelValues(upstreamDisplay, "503")), 1.0)
 
@@ -52,6 +56,10 @@ func TestTheApiSeriesRecordTheirObservations(t *testing.T) {
 		"media_api_streams_active",
 		"media_api_upstream_requests_total",
 	})
+}
+
+func TestTheExpiryIsZeroBeforeALeafIsSigned(t *testing.T) {
+	mustMatch(t, testutil.ToFloat64(newAPIMetrics("test").certificateExpiry), 0.0)
 }
 
 func TestTheOffsetHistogramRecordsTheSizeAndTheGaugeTheSign(t *testing.T) {

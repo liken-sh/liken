@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"reflect"
@@ -20,6 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // bridgeOutcome is what a pass decided for one Bridge.
@@ -161,7 +163,7 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 				return refused(reasonCertificateAuthorityUnavailable, "The ConfigMap that the Broker %s names in spec.external.certificateAuthority: %v",
 					remote.Name, err)
 			}
-			end.caPEM = encodeCerts(ca)
+			end.caPEM = podcertificates.EncodeCertificates(ca...)
 		}
 	}
 	secret, found := o.bridgesSecret(b)
@@ -264,6 +266,23 @@ func (o *operator) externalCA(b *broker) ([]*x509.Certificate, bool, error) {
 		return nil, true, fmt.Errorf("the key %s of the ConfigMap %s contains no PEM certificate", key, named.ConfigMapName)
 	}
 	return certs, true, nil
+}
+
+// decodeCerts reads every CERTIFICATE block.
+func decodeCerts(text []byte) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	for {
+		var block *pem.Block
+		block, text = pem.Decode(text)
+		if block == nil {
+			return certs, nil
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, err
+		}
+		certs = append(certs, cert)
+	}
 }
 
 // namedConfigMaps is the CA ConfigMap of each external Broker, as

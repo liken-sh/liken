@@ -9,8 +9,11 @@ package podcertificates
 // old one, waits for the kubelets to write the new bundle into the pods,
 // signs from the new CA, and removes the old CA when the last leaf it
 // signed has expired. The kubelet gives no signal when it has written a
-// pod's bundle, so the wait is a deadline. Each step is an annotation on
-// the Secret, so a restart continues the rotation.
+// pod's bundle, so the wait is a deadline. The deadline counts from the
+// time the signer first reads the new CA in a published bundle, because
+// the kubelets cannot write a bundle that the API server has not
+// accepted yet. Each step and that time are annotations on the Secret,
+// so a restart continues the rotation.
 
 import (
 	"bytes"
@@ -51,6 +54,7 @@ const (
 const (
 	stepSuffix              = "step"
 	publishedAtSuffix       = "published-at"
+	bundleSeenAtSuffix      = "bundle-seen-at"
 	retireAtSuffix          = "retire-at"
 	compromiseMintedSuffix  = "compromise-minted"
 	compromiseStartedSuffix = "compromise-started"
@@ -148,7 +152,12 @@ type caState struct {
 	next        *CA
 	retired     []*x509.Certificate
 	publishedAt time.Time
-	retireAt    time.Time
+	// bundleSeenAt is when the signer first read the next CA in a
+	// published bundle. The propagation counts from it. A Secret that
+	// an older signer wrote has none, and the signer then records the
+	// time it reads the bundle.
+	bundleSeenAt time.Time
+	retireAt     time.Time
 	// compromiseMinted is the serial of the CA minted for a compromise
 	// that the operator has not finished handling.
 	compromiseMinted string
@@ -207,7 +216,7 @@ func decodeCAState(data map[string][]byte, annotations map[string]string, prefix
 	for _, at := range []struct {
 		suffix string
 		into   *time.Time
-	}{{publishedAtSuffix, &state.publishedAt}, {retireAtSuffix, &state.retireAt}, {compromiseStartedSuffix, &state.compromiseStarted}} {
+	}{{publishedAtSuffix, &state.publishedAt}, {bundleSeenAtSuffix, &state.bundleSeenAt}, {retireAtSuffix, &state.retireAt}, {compromiseStartedSuffix, &state.compromiseStarted}} {
 		if text := annotations[prefix+at.suffix]; text != "" {
 			if *at.into, err = time.Parse(time.RFC3339, text); err != nil {
 				return state, fmt.Errorf("the annotation %s: %w", prefix+at.suffix, err)
@@ -299,6 +308,7 @@ func (s caState) encode(annotations map[string]string, prefix string) (map[strin
 	}
 	written[prefix+stepSuffix] = s.step
 	setOrDrop(written, prefix+publishedAtSuffix, s.publishedAt)
+	setOrDrop(written, prefix+bundleSeenAtSuffix, s.bundleSeenAt)
 	setOrDrop(written, prefix+retireAtSuffix, s.retireAt)
 	setOrDrop(written, prefix+compromiseStartedSuffix, s.compromiseStarted)
 	if s.compromiseMinted != "" {
@@ -343,11 +353,12 @@ const (
 )
 
 // advanceCA takes the state one step, and answers the new state, the
-// Event of the step, and whether the state changed. published is the CA
+// Event of the step, and whether the state changed. A step that records
+// a time and changes no step posts no Event. published is the CA
 // certificates the bundles contain, which a Secret that a person deleted
 // leaves behind. The caller writes the Secret before it acts on the new
 // state, so a restart reads the step it was in.
-func advanceCA(state caState, settings Settings, subject string, published []*x509.Certificate, now time.Time) (caState, *caEvent, error) {
+func advanceCA(state caState, settings Settings, subject string, published []*x509.Certificate, now time.Time) (caState, *caEvent, bool, error) {
 	first := state.issuing == nil && state.next == nil && len(published) == 0
 	deleted := state.issuing == nil && state.next == nil && len(published) > 0
 	renew := state.step == StepSteady && state.issuing != nil && renewDue(state.issuing.Certificate, settings, now)
@@ -355,13 +366,13 @@ func advanceCA(state caState, settings Settings, subject string, published []*x5
 	if first || deleted || renew {
 		var err error
 		if minted, err = MintCA(settings.CAKeyType, subject, settings.CALifetime, now); err != nil {
-			return state, nil, err
+			return state, nil, false, err
 		}
 	}
 	switch {
 	case first:
 		return caState{step: StepSteady, issuing: minted}, &caEvent{reasonCAMinted,
-			fmt.Sprintf("Minted the %s CA %s", settings.CAKeyType, minted.Serial())}, nil
+			fmt.Sprintf("Minted the %s CA %s", settings.CAKeyType, minted.Serial())}, true, nil
 	case deleted:
 		// The Secret was deleted, and the bundles still trust the CAs it
 		// had. Their leaves stay valid until they expire, so they stay in
@@ -369,31 +380,31 @@ func advanceCA(state caState, settings Settings, subject string, published []*x5
 		// like any rotation.
 		return caState{step: StepPublishing, next: minted, retired: published, publishedAt: now},
 			&caEvent{reasonCARotationStarted, fmt.Sprintf("The Secret was deleted. Published the new %s CA %s, and wait %s for the bundles to reach the pods",
-				settings.CAKeyType, minted.Serial(), settings.BundlePropagation)}, nil
+				settings.CAKeyType, minted.Serial(), settings.BundlePropagation)}, true, nil
 	case renew:
 		state.step, state.next, state.publishedAt = StepPublishing, minted, now
 		return state, &caEvent{reasonCARotationStarted, fmt.Sprintf("Published the new %s CA %s beside %s, and wait %s for the bundles to reach the pods",
-			settings.CAKeyType, minted.Serial(), state.issuing.Serial(), settings.BundlePropagation)}, nil
-	case state.step == StepPublishing && inBundles(state.next, published) && !now.Before(state.publishedAt.Add(settings.BundlePropagation)):
+			settings.CAKeyType, minted.Serial(), state.issuing.Serial(), settings.BundlePropagation)}, true, nil
+	case state.step == StepPublishing && state.bundleSeenAt.IsZero() && inBundles(state.next, published):
+		state.bundleSeenAt = now
+		return state, nil, true, nil
+	case state.step == StepPublishing && !state.bundleSeenAt.IsZero() && !now.Before(state.bundleSeenAt.Add(settings.BundlePropagation)):
 		if state.issuing != nil {
 			state.retired = append(state.retired, state.issuing.Certificate)
 		}
 		state.issuing, state.next = state.next, nil
-		state.step, state.publishedAt = StepRetiring, time.Time{}
+		state.step, state.publishedAt, state.bundleSeenAt = StepRetiring, time.Time{}, time.Time{}
 		state.retireAt = now.Add(settings.LeafLifetime + clockSkew)
 		return state, &caEvent{reasonCAIssuingFromNew, fmt.Sprintf("Signing from the CA %s. The old CAs leave the bundles at %s",
-			state.issuing.Serial(), state.retireAt.UTC().Format(time.RFC3339))}, nil
+			state.issuing.Serial(), state.retireAt.UTC().Format(time.RFC3339))}, true, nil
 	case state.step == StepRetiring && !now.Before(state.retireAt):
 		state.retired, state.retireAt, state.step = nil, time.Time{}, StepSteady
-		return state, &caEvent{reasonCARetired, "Removed the old CAs from the bundles, because their last leaves have expired"}, nil
+		return state, &caEvent{reasonCARetired, "Removed the old CAs from the bundles, because their last leaves have expired"}, true, nil
 	}
-	return state, nil, nil
+	return state, nil, false, nil
 }
 
-// inBundles reports whether a bundle contains the CA. The propagation
-// counts from the time the signer published the CA, and the kubelets
-// can write only a bundle that exists, so a new CA that the API server
-// has not accepted in a bundle does not sign.
+// inBundles reports whether a published bundle contains the CA.
 func inBundles(ca *CA, bundles []*x509.Certificate) bool {
 	return slices.ContainsFunc(bundles, func(cert *x509.Certificate) bool { return cert.Equal(ca.Certificate) })
 }
@@ -414,7 +425,12 @@ func renewAt(cert *x509.Certificate) time.Time {
 func nextCAWake(state caState, settings Settings) time.Time {
 	switch state.step {
 	case StepPublishing:
-		return state.publishedAt.Add(settings.BundlePropagation)
+		// Until the bundle is published, the watch of the bundles wakes
+		// the signer, and no time is due.
+		if state.bundleSeenAt.IsZero() {
+			return time.Time{}
+		}
+		return state.bundleSeenAt.Add(settings.BundlePropagation)
 	case StepRetiring:
 		return state.retireAt
 	}

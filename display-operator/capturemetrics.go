@@ -24,7 +24,8 @@ const (
 // frames from the compositor on its node and encodes them.
 type captureMetrics struct {
 	registry  *prometheus.Registry
-	readiness prometheus.Gauge
+	readiness prometheus.GaugeFunc
+	tls       *handshakeMetrics
 	graph     *prometheus.GaugeVec
 	bytes     *prometheus.CounterVec
 	seconds   *prometheus.CounterVec
@@ -33,25 +34,34 @@ type captureMetrics struct {
 	failures  *prometheus.CounterVec
 }
 
-func newCaptureMetrics(component, version string) *captureMetrics {
+// newCaptureMetrics registers the metrics. ready reports whether the
+// capture server can read its leaf, and the readiness gauge calls it at
+// each scrape.
+func newCaptureMetrics(component, version string, ready func() bool) *captureMetrics {
 	registry := newProcessRegistry(component, version)
 	m := &captureMetrics{
 		registry: registry,
-		readiness: prometheus.NewGauge(prometheus.GaugeOpts{
+		readiness: prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "display_capture_ready",
-			Help: "1 while this sidecar has a certificate that the API can verify, 0 while it does not.",
+			Help: "1 while the capture server can read the leaf that the kubelet wrote for it, 0 while it cannot.",
+		}, func() float64 {
+			if ready() {
+				return 1
+			}
+			return 0
 		}),
+		tls: newHandshakeMetrics(registry, captureListener),
 		graph: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "display_capture_conversion",
 			Help: "1 on the graph this node converts frames with, 0 on the other.",
 		}, []string{"graph"}),
 		bytes: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "display_capture_bytes_total",
-			Help: "Bytes this sidecar encoded and sent, by aspect and format.",
+			Help: "Bytes this capture server encoded and sent, by aspect and format.",
 		}, []string{"aspect", "format"}),
 		seconds: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "display_capture_seconds_total",
-			Help: "Seconds this sidecar spent streaming, by aspect and format.",
+			Help: "Seconds this capture server spent streaming, by aspect and format.",
 		}, []string{"aspect", "format"}),
 		active: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "display_captures_active",
@@ -59,7 +69,7 @@ func newCaptureMetrics(component, version string) *captureMetrics {
 		}, []string{"aspect"}),
 		frames: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "display_capture_frames_total",
-			Help: "Frames this sidecar received from the compositor, by format.",
+			Help: "Frames this capture server received from the compositor, by format.",
 		}, []string{"format"}),
 		failures: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "display_capture_failures_total",
@@ -85,19 +95,12 @@ func newCaptureMetrics(component, version string) *captureMetrics {
 	return m
 }
 
-// ready sets display_capture_ready to 1 while the sidecar serves the
-// certificate that display-api issued, and to 0 while it serves its
-// own self-signed one. Every recording method does nothing on a nil
-// *captureMetrics, so a test can run a capture without metrics.
-func (m *captureMetrics) ready(held bool) {
+// handshakes counts the handshakes of the capture listener.
+func (m *captureMetrics) handshakes() *handshakeMetrics {
 	if m == nil {
-		return
+		return nil
 	}
-	if held {
-		m.readiness.Set(1)
-		return
-	}
-	m.readiness.Set(0)
+	return m.tls
 }
 
 // converting sets the gauge of the ffmpeg graph the node uses to 1

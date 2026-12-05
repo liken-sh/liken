@@ -133,7 +133,7 @@ func (s *apiServer) handle(w http.ResponseWriter, r *http.Request, route apiRout
 // complete, the status is 503 and not 401, because the API server did
 // not review the token.
 func (s *apiServer) authenticate(r *http.Request) (caller, int, string, string) {
-	if who, found := certificateCaller(r.TLS); found {
+	if who, found := s.trust.caller(r.TLS); found {
 		return who, 0, "", ""
 	}
 	token, found := bearerToken(r.Header.Get("Authorization"))

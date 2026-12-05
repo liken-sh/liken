@@ -9,8 +9,8 @@
 #
 # The image holds two builds of the program. /media-operator is the full
 # build, which the operator runs. /media-operator-pod is built with the
-# `pod` build tag, and every other role runs it, including the sidecar in
-# each playback pod and in each Remote's pod. It leaves out client-go's
+# `pod` build tag, and the roles in the operator's pods run it: the
+# sidecar in each playback pod and in each Remote's pod. It leaves out client-go's
 # leader election, which only the operator needs (leader_pod.go), so the
 # copy in every pod is smaller and uses less memory at start. Because the
 # sidecar image is this image, each node that runs a sidecar pulls both

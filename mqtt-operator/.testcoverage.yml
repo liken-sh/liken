@@ -21,4 +21,4 @@ threshold:
   # The uncovered code is mostly the error paths of encoders and parsers
   # that cannot fail on the values the operator gives them, and the
   # leader election's start.
-  total: 92
+  total: 93

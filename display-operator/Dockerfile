@@ -5,7 +5,7 @@
 #       binary. The DaemonSet runs it.
 #   --target display-capture
 #       ghcr.io/liken-sh/display-capture: the ffmpeg image plus the
-#       binary. It is the capture container in the operator's pod.
+#       binary. The display-capture DaemonSet runs it.
 #   --target display-api
 #       ghcr.io/liken-sh/display-api: the binary on `scratch`.
 #
@@ -49,15 +49,16 @@ COPY --from=build /notices /
 
 ENTRYPOINT ["/display-operator"]
 
-# The capture container runs ffmpeg for each request, as a Wayland
-# client of the compositor container in the same pod.
+# The capture server runs ffmpeg for each request, as a Wayland client
+# of the compositor on the same node, through the capture socket in a
+# host directory.
 FROM ffmpeg AS display-capture
 COPY --from=build /display-operator /display-operator
 COPY --from=build /notices /
 
 ENTRYPOINT ["/display-operator"]
 
-# The API only calls the Kubernetes API and the capture containers, so
+# The API only calls the Kubernetes API and the capture servers, so
 # it needs no library and the image has no other software to patch.
 FROM scratch AS display-api
 COPY --from=build /display-operator /display-operator

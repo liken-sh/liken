@@ -1,12 +1,20 @@
 package main
 
-// The display API forwards a capture from the capture sidecar on a
-// node to its caller. The request to the sidecar uses HTTPS, because it
-// sends a ServiceAccount bearer token and the response is an image of
-// the screen, and the pod network does not encrypt either. A pod IP
-// cannot match a certificate, so the client verifies every sidecar's
-// certificate against sidecarName, the name that the API signs into
-// it, whatever address the client dials.
+// The display API forwards a capture from the capture server on a node
+// to its caller. The hop is mutual TLS with leaves of the signer
+// display.liken.sh/api: the API presents the leaf that it signed for
+// itself, and the capture server presents the leaf that the kubelet
+// wrote into its pod. The response is an image of the screen, and the
+// pod network does not encrypt it.
+//
+// The API dials each capture server by its pod IP, which no leaf can
+// name. The signer names each capture leaf <node>.display-capture, from
+// the node of the kubelet that sent the request, and the API verifies
+// that name for the node of the pod it dialed. A capture pod on one node
+// cannot then answer for the screen of another. The transport keeps
+// connections by address, and a new pod can take an old pod's IP on
+// another node, so the API keeps one client for each node, each with its
+// own server name.
 
 import (
 	"context"
@@ -18,81 +26,98 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
-// sidecarPort is the port the sidecar serves captures and metrics on.
-// The operator container in the same pod listens on 9200, which every
-// `liken` process uses for metrics, so the sidecar uses 9201.
+// sidecarPort is the port of the capture server's mutual TLS
+// listener. Its metrics and probes are on 9200, over plain HTTP.
 const sidecarPort = 9201
 
-// captureTokenPath is the projected ServiceAccount token that the
-// `Deployment` mounts. Its audience is `display-capture`, the
-// audience that the sidecar accepts.
-const captureTokenPath = "/var/run/secrets/display-capture/token"
-
-// problemReadLimit is how much of a sidecar's response body the API
-// reads to decode a problem document or a screenInfo, so an unexpected
-// large body is not read into memory. A problem document is a few
-// hundred bytes.
+// problemReadLimit is how much of a capture server's response body the
+// API reads to decode a problem document or a screenInfo, so an
+// unexpected large body is not read into memory. A problem document is a
+// few hundred bytes.
 const problemReadLimit = 8 << 10
 
 type sidecarClient struct {
-	http      *http.Client
-	tokenPath string
-	// port is a field so that a test can reach a sidecar that
+	// forNode answers the client for the capture server of a node.
+	// newSidecarClient sets it. A test of a fake without TLS sets http
+	// in its place.
+	forNode func(node string) *http.Client
+	http    *http.Client
+	// port is a field so that a test can reach a capture server that
 	// listens on a port the kernel chose.
 	port int
 }
 
-func newSidecarClient(anchor *x509.CertPool, tokenPath string) *sidecarClient {
-	return &sidecarClient{
-		port: sidecarPort,
-		http: &http.Client{
-			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{RootCAs: anchor, ServerName: sidecarName, MinVersion: tls.VersionTLS12},
-				DialContext: (&net.Dialer{
-					Timeout:   5 * time.Second,
-					KeepAlive: 10 * time.Second,
-				}).DialContext,
-				IdleConnTimeout: 30 * time.Second,
-			},
-		},
-		tokenPath: tokenPath,
-	}
+func newSidecarClient(settings podtls.Settings, identity *apiIdentity) *sidecarClient {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 10 * time.Second}
+	return &sidecarClient{port: sidecarPort, forNode: newNodeClients(settings, identity, dialer.DialContext).forNode}
 }
 
-// request builds a GET to the sidecar on pod. It reads the token file
-// on every request, because the kubelet rewrites the projected token
-// before it expires.
+// nodeClients keeps one client for each node, whose TLS configuration
+// verifies the node's name in the capture server's leaf.
+type nodeClients struct {
+	settings podtls.Settings
+	identity *apiIdentity
+	dial     func(ctx context.Context, network, address string) (net.Conn, error)
+
+	mu      sync.Mutex
+	clients map[string]*http.Client
+}
+
+func newNodeClients(settings podtls.Settings, identity *apiIdentity,
+	dial func(ctx context.Context, network, address string) (net.Conn, error)) *nodeClients {
+	return &nodeClients{settings: settings, identity: identity, dial: dial, clients: map[string]*http.Client{}}
+}
+
+func (n *nodeClients) forNode(node string) *http.Client {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if client, ok := n.clients[node]; ok {
+		return client
+	}
+	client := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: n.settings.ClientConfig(n.identity.certificate, n.identity.trusted, nodeServerName(node)),
+			DialContext:     n.dial,
+			IdleConnTimeout: 30 * time.Second,
+		},
+	}
+	n.clients[node] = client
+	return client
+}
+
+// client answers the client for the capture server of the pod's node.
+func (c *sidecarClient) client(node string) *http.Client {
+	if c.forNode != nil {
+		return c.forNode(node)
+	}
+	return c.http
+}
+
+// request builds a GET to the capture server on pod.
 func (c *sidecarClient) request(ctx context.Context, pod sidecarPod, path, query string) (*http.Request, error) {
 	address := fmt.Sprintf("https://%s%s", net.JoinHostPort(pod.IP, strconv.Itoa(c.port)), path)
 	if query != "" {
 		address += "?" + query
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return nil, err
-	}
-	token, err := os.ReadFile(c.tokenPath)
-	if err != nil {
-		return nil, fmt.Errorf("reading the capture token: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
-	return req, nil
+	return http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 }
 
-// open sends a request to the sidecar and returns the response of a
-// 200, with the function that cancels the request, which the caller
-// calls when it has read the body. Any other outcome returns a fault:
-// a 503 when the token cannot be read, a 504 when no headers arrive
-// within deadline, the sidecar's own problem document, a 502 for any
-// other response, or what dialFault returns for a request that got no
-// response.
+// open sends a request to the capture server and returns the response
+// of a 200, with the function that cancels the request, which the
+// caller calls when it has read the body. Any other outcome returns a
+// fault: a 504
+// when no headers arrive within deadline, the server's own problem
+// document, a 502 for any other response, or what dialFault returns for
+// a request that got no response.
 func (c *sidecarClient) open(ctx context.Context, pod sidecarPod, path, query string,
 	deadline time.Duration) (*http.Response, context.CancelFunc, *fault) {
 	bounded, cancel := context.WithCancel(ctx)
@@ -103,13 +128,13 @@ func (c *sidecarClient) open(ctx context.Context, pod sidecarPod, path, query st
 		cancel()
 		return nil, nil, unreachable(pod, err, "cannot be called")
 	}
-	resp, err := c.http.Do(req)
+	resp, err := c.client(pod.Node).Do(req)
 	stopped := timer.Stop()
 	if err != nil {
 		cancel()
 		if !stopped {
 			late := gatewayTimeout(fmt.Sprintf(
-				"the capture sidecar on %s sent no headers within %s", pod.Node, deadline))
+				"the display-capture pod on %s sent no headers within %s", pod.Node, deadline))
 			late.log = fmt.Sprintf("%s/%s at %s: %v", pod.Namespace, pod.Name, pod.IP, err)
 			return nil, nil, late
 		}
@@ -128,10 +153,12 @@ func (c *sidecarClient) open(ctx context.Context, pod sidecarPod, path, query st
 
 // dialFault turns the error of a request that got no response into a
 // fault. A refused, failed, or unreachable dial is a 503, because a
-// retry may clear it. A certificate that does not verify is a 503 too,
-// because the sidecar serves a self-signed certificate until the
-// `Secret` that the API writes reaches its volume, and the API writes
-// that `Secret` again whenever it is missing. Any other error is a 502.
+// retry may clear it. A leaf that names another node is a 503, because
+// the pod at that IP is not the node's capture server, and the pod list
+// of the API can be behind. A certificate that does not verify is a 503
+// too, because during an upgrade the capture container of the earlier
+// release still serves a leaf of the earlier CA until its node's
+// display-capture pod starts. Any other error is a 502.
 // A cancelled request also gets a fault here, and serveCapture checks
 // for a caller that hung up before it writes the fault.
 //
@@ -146,22 +173,28 @@ func dialFault(pod sidecarPod, err error) *fault {
 	if errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
 		return unreachable(pod, err, "is not reachable from this API")
 	}
+	var hostname x509.HostnameError
+	if errors.As(err, &hostname) {
+		return unreachable(pod, err, "presented the leaf of another node")
+	}
 	var verification *tls.CertificateVerificationError
-	if errors.As(err, &verification) {
+	var authority x509.UnknownAuthorityError
+	var invalid x509.CertificateInvalidError
+	if errors.As(err, &verification) || errors.As(err, &authority) || errors.As(err, &invalid) {
 		return unreachable(pod, err, "did not present a certificate this API trusts")
 	}
 	var operation *net.OpError
 	if errors.As(err, &operation) && operation.Op == "dial" {
 		return refused
 	}
-	broken := upstreamFailed(fmt.Sprintf("the capture sidecar on %s responded with something that is not HTTP", pod.Node))
+	broken := upstreamFailed(fmt.Sprintf("the display-capture pod on %s responded with something that is not HTTP", pod.Node))
 	broken.log = fmt.Sprintf("%s/%s at %s: %v", pod.Namespace, pod.Name, pod.IP, err)
 	return broken
 }
 
 func unreachable(pod sidecarPod, err error, because string) *fault {
 	f := unavailable(problemUpstreamFailed,
-		fmt.Sprintf("the capture sidecar on %s %s", pod.Node, because))
+		fmt.Sprintf("the display-capture pod on %s %s", pod.Node, because))
 	f.log = fmt.Sprintf("%s/%s at %s: %v", pod.Namespace, pod.Name, pod.IP, err)
 	return f
 }
@@ -173,12 +206,12 @@ func unreachable(pod sidecarPod, err error, because string) *fault {
 func relayed(resp *http.Response) *fault {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, problemReadLimit))
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), problemMediaType) {
-		return upstreamFailed(fmt.Sprintf("the capture sidecar responded %s: %s",
+		return upstreamFailed(fmt.Sprintf("the display-capture pod responded %s: %s",
 			resp.Status, strings.TrimSpace(string(body))))
 	}
 	var document problemDocument
 	if err := json.Unmarshal(body, &document); err != nil || document.Status == 0 {
-		return upstreamFailed(fmt.Sprintf("the capture sidecar responded %s: %s",
+		return upstreamFailed(fmt.Sprintf("the display-capture pod responded %s: %s",
 			resp.Status, strings.TrimSpace(string(body))))
 	}
 	relay := &fault{
@@ -291,7 +324,7 @@ func (s *apiServer) serveCapture(w http.ResponseWriter, r *http.Request, route a
 // incomplete.
 func truncatedDetail(truncated bool) string {
 	if truncated {
-		return "the capture sidecar ended the body part way"
+		return "the display-capture pod ended the body part way"
 	}
 	return ""
 }

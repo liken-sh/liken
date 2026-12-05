@@ -1,7 +1,9 @@
-# The api image runs `/media-operator-pod api`. /media-operator-pod is
-# the program built with the `pod` tag, which the operator image also
-# ships. The api cannot run in the operator image, because that image
-# is scratch and the api starts ffmpeg to mux each capture.
+# The api image runs `/media-operator api`. /media-operator is the full
+# build of the program, which the operator image also ships. The api
+# needs the full build, because its signer runs behind a leader
+# election, and the pod build leaves leader election out. The api
+# cannot run in the operator image, because that image is scratch and
+# the api starts ffmpeg to mux each capture.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a download partway through. With a
@@ -31,12 +33,12 @@ COPY *.go ./
 COPY openapi.json ./
 COPY edl/ ./edl/
 # The binary is static even though this image has a libc, so that the
-# same build runs in every image that ships /media-operator-pod.
-RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod .
+# same build runs in every image that ships /media-operator.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /media-operator .
 # Collects the license files of the standard library and of each linked
 # module (notices/go.sh).
 COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+RUN CGO_ENABLED=0 sh /go.sh /notices .
 
 # The api runs ffmpeg with `-c copy`, which copies the video and audio
 # streams into one file without decoding them, so the node needs no
@@ -44,7 +46,7 @@ RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 # the build context `ffmpeg`.
 FROM ffmpeg
 
-COPY --from=build /media-operator-pod /media-operator-pod
+COPY --from=build /media-operator /media-operator
 COPY --from=build /notices /
 
-ENTRYPOINT ["/media-operator-pod", "api"]
+ENTRYPOINT ["/media-operator", "api"]

@@ -23,24 +23,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
-
 	"github.com/liken-sh/liken/kubernetes/conditions"
 )
-
-// issuingPair answers the CA that signs now, with its key.
-func issuingPair(t *testing.T, w *world) *caPair {
-	t.Helper()
-	var secret corev1.Secret
-	if !w.api.stored(t, secretsStore, operatorNamespace, caSecretName, &secret) {
-		t.Fatalf("the operator wrote no Secret %s", caSecretName)
-	}
-	state, err := decodeCAState(secret.Data, secret.Annotations)
-	if err != nil {
-		t.Fatalf("decoding the CA: %v", err)
-	}
-	return state.issuing
-}
 
 // fakeLocalBroker is the Mosquitto of a managed Broker, as the
 // operator's state connection sees it.
@@ -69,17 +53,17 @@ type fakeLocalBroker struct {
 // address, with a server certificate from the operator's CA.
 func startLocalBroker(t *testing.T, w *world) *fakeLocalBroker {
 	t.Helper()
-	ca := issuingPair(t, w)
+	ca := w.authority(t).Issuing
 	key, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(7),
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), DNSNames: []string{"bus.media.svc"},
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature},
-		ca.cert, key.Public(), ca.key)
+		ca.Certificate, key.Public(), ca.Key)
 	if err != nil {
 		t.Fatalf("signing the broker's certificate: %v", err)
 	}
 	clients := x509.NewCertPool()
-	clients.AddCert(ca.cert)
+	clients.AddCert(ca.Certificate)
 	f := &fakeLocalBroker{retained: map[string]string{}, tls: &tls.Config{
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 		ClientCAs:    clients, ClientAuth: tls.RequireAndVerifyClientCert,

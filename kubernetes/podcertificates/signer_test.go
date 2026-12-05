@@ -62,7 +62,8 @@ func TestTheSignerIssuesTheLeafThatTheDecisionNames(t *testing.T) {
 }
 
 // The signer refuses a request for good only for a fact about the pod
-// that the API server serves, and posts an Event on the pod.
+// that the API server serves, and posts an Event on the pod. A request
+// from another node posts none, because that node's kubelet sent it.
 func TestTheSignerDeniesARequestThatThePodDoesNotSupport(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -73,13 +74,13 @@ func TestTheSignerDeniesARequestThatThePodDoesNotSupport(t *testing.T) {
 	}{
 		{name: "a pod that does not exist", absent: true, want: "Denied PodGone"},
 		{name: "a pod of another uid", edit: func(pod *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { pod.UID = "another" },
-			want: "Denied PodGone", wantEvent: "TestAPICertificateDenied"},
+			want: "Denied PodGone"},
 		{name: "a pod that is being deleted", edit: func(pod *corev1.Pod, _ *certificatesv1.PodCertificateRequest) {
 			pod.DeletionTimestamp = &metav1.Time{Time: time.Now()}
 		}, want: "Denied PodGone", wantEvent: "TestAPICertificateDenied"},
 		{name: "a request from another node", edit: func(_ *corev1.Pod, request *certificatesv1.PodCertificateRequest) {
 			request.Spec.NodeName = "node-2"
-		}, want: "Denied WrongNode", wantEvent: "TestAPICertificateDenied"},
+		}, want: "Denied WrongNode"},
 		{name: "a request for another ServiceAccount", edit: func(_ *corev1.Pod, request *certificatesv1.PodCertificateRequest) {
 			request.Spec.ServiceAccountName = "default"
 		}, want: "Denied WrongServiceAccount", wantEvent: "TestAPICertificateDenied"},
@@ -115,6 +116,28 @@ func TestTheSignerDeniesARequestThatThePodDoesNotSupport(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A pod that has the request's name and another uid replaced the pod
+// that sent the request, such as a pod that was deleted and created
+// again. The denial is not about the replacement, so the signer reports
+// it with no pod.
+func TestADenialForAReplacedPodReportsNoPod(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		pod := clientPod("player-0")
+		request := podcertificatestest.Request(pod, signerName)
+		pod.UID = "replacement"
+		w.api.putPod(pod)
+		w.api.putRequest(request)
+		w.signer.Wake()
+		synctest.Wait()
+
+		want := request.Name + " Denied PodGone no pod"
+		if fmt.Sprint(w.refused) != "["+want+"]" {
+			t.Errorf("the signer reported %v, want [%s]", w.refused, want)
+		}
+	})
 }
 
 // The decision can deny a request, or ask for a retry. The signer writes
@@ -410,7 +433,7 @@ func TestARequestWithABrokenCSRFails(t *testing.T) {
 		if got := stored.Status.Conditions[0].Message; !strings.HasPrefix(got, "The signer tried 8 times: reading the request's CSR: ") {
 			t.Errorf("the Failed message is %q, want the tries and the CSR's error", got)
 		}
-		if fmt.Sprint(w.refused) != "[player-0-api Failed SigningFailed]" {
+		if fmt.Sprint(w.refused) != "[player-0-api Failed SigningFailed pod player-0-uid]" {
 			t.Errorf("the reports of refusals are %v, want the Failed request", w.refused)
 		}
 	})

@@ -33,9 +33,15 @@ the `Player`'s namespace.
 
 The CLI sends the bearer token or the client certificate of your
 current kubeconfig context, so it records as the same user as
-`kubectl`, and it needs only the grant in step 1. It opens its own
-port-forward to `media-api`, so it works from a laptop outside the
-cluster.
+`kubectl`. It checks `media-api`'s leaf against the CA certificates in
+the `ClusterTrustBundle`s of the signer `media.liken.sh/api`, so it
+needs the grant in step 1 and `list` on `clustertrustbundles`. The
+role `media-capture-viewer` has that rule, but a `ClusterTrustBundle`
+is cluster-scoped, so the rule applies only through a
+`ClusterRoleBinding`. It opens its own port-forward to `media-api`,
+so it works from a laptop outside the cluster. Update the plugin when
+you upgrade the operator, because a plugin of an older release reads
+the CA from a `ConfigMap` that the next release deletes.
 
 `kubectl liken media capture <TAB>` lists the `Player`s in the
 namespace. To complete a direct call to `kubectl-liken-media`, load
@@ -47,14 +53,17 @@ CLI does not offer, such as a still or a cropped frame.
 
 ## 1. Who may record
 
-You identify yourself with a client certificate or a bearer token.
-`media-api` checks for a certificate first, as the Kubernetes API
-server does.
+You identify yourself with a client certificate, a pod's leaf of the
+signer `media.liken.sh/api`, or a bearer token. `media-api` checks for
+a certificate first, as the Kubernetes API server does.
 
 A client certificate must be signed by the cluster's certificate
-authority. A certificate from any other authority fails the TLS
-handshake. Your user name is the certificate's common name, and your
-groups are its organization values, as they are for `kubectl`.
+authority, or be a pod's leaf of the signer `media.liken.sh/api`. A
+certificate from any other authority fails the TLS handshake. With
+the cluster's certificate, your user name is the certificate's common
+name, and your groups are its organization values, as they are for
+`kubectl`. With a pod's leaf, you are the pod's `ServiceAccount`, as
+with that `ServiceAccount`'s token.
 
 Without a certificate, send a bearer token for the audience
 `media-api`. `media-api` checks it with a `TokenReview` and refuses a
@@ -140,36 +149,38 @@ existing `Event` goes up.
 ## 2. Reach the API
 
 `media-api` is a `ClusterIP` `Service` at
-`https://media-api.liken-system.svc`. It serves HTTPS with its own
-certificate authority. That authority's certificate is in the
-`ConfigMap` `media-api-ca` in `liken-system`, under the key
-`ca.crt`. `display-api` and `audio-api` publish theirs the same way,
-in `display-api-ca` and `audio-api-ca`.
+`https://media-api.liken-system.svc`. It serves HTTPS with a leaf of
+its own signer, `media.liken.sh/api`. The signer's CA certificates
+are in the `ClusterTrustBundle`s labeled `media.liken.sh/api-ca`.
+`display-api` and `audio-api` publish theirs the same way, for the
+signers `display.liken.sh/api` and `audio.liken.sh/api`. A pod reads
+them through a `clusterTrustBundle` projection, so it can run in any
+namespace.
 
 The `media` routes work through a port-forward, because `media-api`
 fetches the screen and the sound itself. A redirect does not work
 through one, because its `Location` names another `Service`. So the
 rest of this guide records from a pod in the cluster.
 
-Put your client certificate and its key in a `Secret` that the pod
-can mount:
+Put your client certificate and its key in a `Secret` in the pod's
+namespace, `media` here:
 
     kubectl config view --raw --minify \
       -o jsonpath='{.users[0].user.client-certificate-data}' | base64 -d > client.crt
     kubectl config view --raw --minify \
       -o jsonpath='{.users[0].user.client-key-data}' | base64 -d > client.key
-    kubectl -n liken-system create secret tls media-client \
+    kubectl -n media create secret tls media-client \
       --cert client.crt --key client.key
 
-Write the pod to `record-pod.yaml`. It mounts all three certificate
-authorities, so one pod can record the composed stream and also
-follow a redirect to a sibling API:
+Write the pod to `record-pod.yaml`. It mounts the CAs of all three
+signers in one file, so one pod can record the composed stream and
+also follow a redirect to a sibling API:
 
     apiVersion: v1
     kind: Pod
     metadata:
       name: record
-      namespace: liken-system
+      namespace: media
     spec:
       restartPolicy: Never
       containers:
@@ -187,50 +198,69 @@ follow a redirect to a sibling API:
         - name: ca
           projected:
             sources:
-              - configMap:
-                  name: media-api-ca
-                  items: [{key: ca.crt, path: media.crt}]
-              - configMap:
-                  name: display-api-ca
-                  items: [{key: ca.crt, path: display.crt}]
-              - configMap:
-                  name: audio-api-ca
-                  items: [{key: ca.crt, path: audio.crt}]
+              - clusterTrustBundle:
+                  signerName: media.liken.sh/api
+                  labelSelector:
+                    matchLabels: {media.liken.sh/api-ca: "true"}
+                  path: media.crt
+              - clusterTrustBundle:
+                  signerName: display.liken.sh/api
+                  labelSelector:
+                    matchLabels: {display.liken.sh/api-ca: "true"}
+                  path: display.crt
+                  optional: true
+              - clusterTrustBundle:
+                  signerName: audio.liken.sh/api
+                  labelSelector:
+                    matchLabels: {audio.liken.sh/api-ca: "true"}
+                  path: audio.crt
+                  optional: true
         - name: client
           secret:
             secretName: media-client
 
-The pod is in `liken-system` because a volume can only read a
-`ConfigMap` or a `Secret` from the pod's own namespace. It exits after
+The display and audio projections are optional, so the pod starts on
+a cluster that has no `display-operator` or no `audio-operator`. The
+kubelet writes the files again when a CA rotates. The pod exits after
 an hour, so a pod you forget does not run forever.
 
     kubectl apply -f record-pod.yaml
-    kubectl -n liken-system wait --for=condition=Ready pod/record --timeout 60s
+    kubectl -n media wait --for=condition=Ready pod/record --timeout 60s
 
 `curl` takes one `--cacert` file, and a redirect goes from one API to
 another, so join the three certificates into one file inside the pod:
 
-    kubectl -n liken-system exec record -- sh -c 'cat /ca/*.crt > /tmp/ca.crt'
+    kubectl -n media exec record -- sh -c 'cat /ca/*.crt > /tmp/ca.crt'
 
 An application needs no `Secret`. It runs as the `ServiceAccount`
-that you bound in step 1, mounts a token for the audience
-`media-api`, and sends it as `Authorization: Bearer`:
+that you bound in step 1, and presents a leaf of the signer
+`media.liken.sh/api`. Bind that `ServiceAccount` to the `ClusterRole`
+`media-api-client` too, so the signer issues it a leaf, and project
+the signer:
 
     volumes:
-      - name: token
+      - name: certificate
         projected:
           sources:
-            - serviceAccountToken:
-                audience: media-api
-                expirationSeconds: 3600
-                path: token
+            - podCertificate:
+                signerName: media.liken.sh/api
+                keyType: ECDSAP384
+                maxExpirationSeconds: 604800
+                credentialBundlePath: credentialbundle.pem
+
+The kubelet writes the key and the leaf into one file, and replaces it
+before the leaf expires, so pass the same file to `curl` as
+`--cert` and `--key`. `display-api` and `audio-api` also accept this
+leaf, so it follows a redirect too. `maxExpirationSeconds` is the
+`CERTIFICATE_LIFETIME` of `media-api`, 168 hours by default. The pod
+does not start until `media-api` has signed the leaf.
 
 Follow a redirect in two steps, not with `curl -L`. `curl` 8.22.0
 sends no client certificate and no `Authorization` header after a
 redirect to another host, so the other API returns 401. Your
-certificate is valid there, because the three APIs trust the same
-certificate authority. A token is valid for one audience only, so
-mint a second token for the other API's audience.
+certificate is valid there, because the three APIs trust the cluster's
+certificate authority and the media signer. A token is valid for one
+audience only, so mint a second token for the other API's audience.
 
 ## 3. Take the recording
 
@@ -242,7 +272,7 @@ Before you record, check what the `Player` has. The info route returns
 the `Display` and its node, the `Sink`s, whether a `Play` is running,
 and `streams`, the number of streams a recording would mux:
 
-    kubectl -n liken-system exec record -- curl -sS --fail-with-body \
+    kubectl -n media exec record -- curl -sS --fail-with-body \
       --cacert /tmp/ca.crt --cert /client/tls.crt --key /client/tls.key \
       https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room
 
@@ -252,14 +282,14 @@ still write the error document to the file, which step 4 reads.
 
 Ten seconds of the screen with its sound, as MP4:
 
-    kubectl -n liken-system exec record -- curl -sS --fail-with-body \
+    kubectl -n media exec record -- curl -sS --fail-with-body \
       --cacert /tmp/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/living-room.mp4 \
       'https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/media.mp4?t=0,10'
 
 The same span as Matroska, scaled to 960 pixels wide:
 
-    kubectl -n liken-system exec record -- curl -sS --fail-with-body \
+    kubectl -n media exec record -- curl -sS --fail-with-body \
       --cacert /tmp/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/living-room.mkv \
       'https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/media.mkv?t=0,10&width=960'
@@ -279,7 +309,7 @@ stream.
 The `screen` and `audio` routes return 307 to the API that owns the
 hardware. To see the redirect:
 
-    kubectl -n liken-system exec record -- curl -sS -i \
+    kubectl -n media exec record -- curl -sS -i \
       --cacert /tmp/ca.crt --cert /client/tls.crt --key /client/tls.key \
       https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/screen.png
 
@@ -287,7 +317,7 @@ hardware. To see the redirect:
 and `Link` points to `media.mp4` as `related`. Read the `Location`
 into a variable, then request it:
 
-    kubectl -n liken-system exec record -- sh -c '
+    kubectl -n media exec record -- sh -c '
       url=$(curl -sS -o /dev/null -w "%{redirect_url}" --cacert /tmp/ca.crt \
         --cert /client/tls.crt --key /client/tls.key \
         https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/screen.png)
@@ -296,7 +326,7 @@ into a variable, then request it:
 
 Five seconds of the sound alone, which redirects to `audio-api`:
 
-    kubectl -n liken-system exec record -- sh -c '
+    kubectl -n media exec record -- sh -c '
       url=$(curl -sS -o /dev/null -w "%{redirect_url}" --cacert /tmp/ca.crt \
         --cert /client/tls.crt --key /client/tls.key \
         "https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/audio.wav?t=0,5")
@@ -329,7 +359,7 @@ extension chooses the format from `Accept`, and `media` returns
 
 Copy a file out of the pod and read it with `ffprobe`:
 
-    kubectl -n liken-system cp record:/tmp/living-room.mp4 living-room.mp4
+    kubectl -n media cp record:/tmp/living-room.mp4 living-room.mp4
     ffprobe living-room.mp4
 
 A composed file from a `Player` with one `Sink` has two streams:
@@ -355,19 +385,19 @@ Each error is an `application/problem+json` document with `type`,
 API's `detail` and adds an `upstream` member with its URL. `curl`
 wrote the document to the output file, so read that file:
 
-    kubectl -n liken-system exec record -- cat /tmp/living-room.mp4
+    kubectl -n media exec record -- cat /tmp/living-room.mp4
 
 | Status | What it means | What to do |
 | --- | --- | --- |
 | 401 | No client certificate and no token, or the `TokenReview` refused the token | Check that the `Secret` has the certificate and key from the kubeconfig you use, or mint a token for the audience `media-api` |
 | 403 | The `SubjectAccessReview` denied the request | Bind `media-capture-viewer` in the `Player`'s namespace, as step 1 shows. For a followed redirect, get a grant on the `Display` or the `Sink` too |
 | 409 | A `screen` route on a `Player` with no `status.screen`, an `audio` route with no running `Play`, or a `media` route with neither | `detail` says what to do |
-| 503 | `display-api` or `audio-api` is busy or refused the connection, or `media-api` is running as many recordings as it allows | Wait for the `Retry-After` time and try again |
+| 503 | `display-api` or `audio-api` is busy or refused the connection, or `media-api` is running as many recordings as it allows. The TLS handshake with `display-api` or `audio-api` also fails when that operator is from a release that does not trust the media signer, and `detail` then names the TLS error | Upgrade `display-operator` and `audio-operator` first, as [the install guide](https://liken.sh/media/docs/guides/install/#upgrade-from-a-media-api-that-minted-its-own-certificate) says. Otherwise, wait for the `Retry-After` time and try again |
 
 ## 5. Clean up
 
-    kubectl -n liken-system delete pod record
-    kubectl -n liken-system delete secret media-client
+    kubectl -n media delete pod record
+    kubectl -n media delete secret media-client
     rm client.crt client.key
 
 The `RoleBinding` from step 1 stays until you delete it. If you do

@@ -1,9 +1,15 @@
 package main
 
-// The capture sidecar is the only process on a node that reads frames
-// from the compositor. It serves the info and capture routes over
-// TLS, and only to display-api, which authenticates with a token for
-// the audience display-capture.
+// The capture server is the only process on a node that reads frames
+// from the compositor. It runs in the display-capture DaemonSet, and
+// serves the info and capture routes over mutual TLS, and only to
+// display-api. The kubelet writes its leaf from the signer
+// display.liken.sh/api into the pod, and the trust bundle of that
+// signer beside it. A client must present a leaf of that signer whose
+// URI SAN names display-api's ServiceAccount, or its handshake fails
+// before any route runs. The metrics and the probes are on a second,
+// plain HTTP port, because the kubelet and Prometheus have no client
+// certificate, and those routes give out no frame.
 //
 // It allows one capture per output by default. The compositor's
 // framebuffer source turns off hardware planes and forces a repaint
@@ -13,6 +19,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -21,12 +28,12 @@ import (
 	"os/signal"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // captureMode is the first argument that starts the binary as the
@@ -37,17 +44,25 @@ const (
 	captureComponent = "display-capture"
 )
 
-// defaultCaptureAddr serves captures and metrics on one port. The
-// operator container in the same pod already listens on the usual
-// metrics port, 9200.
+// defaultCaptureAddr serves the captures with mutual TLS. The metrics
+// and the probes are on the usual metrics port, 9200.
 const defaultCaptureAddr = ":9201"
 
-// captureSocketPath is the Wayland socket that the layout module
-// opens for the sidecar alone. It is in the weston-config emptyDir and
-// not in XDG_RUNTIME_DIR, because the CDI spec mounts that directory
-// into every consumer container, and a consumer must not be able to
-// capture the screen.
-const captureSocketPath = "/etc/weston/wayland-capture"
+// captureSocketPath is the Wayland socket that the layout module opens
+// for the capture server alone. It is in the host directory
+// /var/run/display-capture, which the compositor's pod and this pod
+// mount, and not in XDG_RUNTIME_DIR, because the CDI spec mounts that
+// directory into every consumer container, and a consumer must not be
+// able to capture the screen.
+const captureSocketPath = "/var/run/display-capture/wayland-capture"
+
+// The files of the projected volume: the credential bundle of the
+// podCertificate source, with the key and the leaf, and the trust
+// bundle of the clusterTrustBundle source, with the signer's CAs.
+const (
+	captureCredentialPath = "/var/run/secrets/display.liken.sh/credentials.pem"
+	captureTrustPath      = "/var/run/secrets/display.liken.sh/trust.pem"
+)
 
 // capturePerOutput is the environment variable that sets how many
 // captures can run on one output at once. The default is 1, for the
@@ -78,10 +93,7 @@ const captureOpenTimeout = 5 * time.Second
 // captureServer serves the sidecar's routes. running lists the
 // captures in progress on each connector.
 type captureServer struct {
-	client     *apiclient.Client
-	tokens     *tokenCache
 	readings   *captureMetrics
-	process    http.Handler
 	socketPath string
 	device     string
 	perOutput  int
@@ -99,29 +111,27 @@ type runningCapture struct {
 	ends time.Time
 }
 
-// serveCaptureSidecar runs the capture sidecar until SIGINT or
-// SIGTERM. It exits when the serving certificate does not load,
-// before it opens the listener.
+// serveCaptureSidecar runs the capture server until SIGINT or SIGTERM.
+// It refuses to start with a TLS setting that it cannot use.
 func serveCaptureSidecar() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	client, err := apiclient.InCluster(apiclient.InClusterOptions{})
+	settings, err := podtls.ReadSettings(os.Getenv)
 	if err != nil {
-		fatal("in-cluster config: %v", err)
+		fatal("the TLS settings: %v", err)
 	}
-	readings := newCaptureMetrics(captureComponent, version)
-
-	holder := &certificateHolder{}
-	directory := envOr("CAPTURE_TLS_DIR", captureTLSDir)
-	if err := loadCaptureLeaf(directory, holder, time.Now()); err != nil {
-		fatal("the capture certificate: %v", err)
+	namespace := envOr("POD_NAMESPACE", sidecarNamespace)
+	credential := podtls.CredentialFile(envOr("CAPTURE_CREDENTIALS", captureCredentialPath))
+	trust := podtls.TrustFiles(envOr("CAPTURE_TRUST", captureTrustPath))
+	ready := func() bool {
+		_, err := credential()
+		return err == nil
 	}
-	readings.ready(holder.verifiable())
-	go watchCaptureLeaf(ctx, directory, holder, readings, reloadFallback)
+	readings := newCaptureMetrics(captureComponent, version, ready)
 
-	// A node with no render node still starts the sidecar, so the pod
-	// does not restart in a loop. The sidecar serves its metrics, and
+	// A node with no render node still starts the capture server, so the
+	// pod does not restart in a loop. It serves its metrics, and
 	// chooseConversion selects the CPU graph.
 	device, err := renderNode(driRoot)
 	if err != nil {
@@ -129,10 +139,7 @@ func serveCaptureSidecar() {
 	}
 
 	server := &captureServer{
-		client:     client,
-		tokens:     newTokenCache(func(token string) (*caller, *fault) { return reviewToken(client, token, captureAudience) }),
 		readings:   readings,
-		process:    processHandler(readings.registry, holder.verifiable),
 		socketPath: envOr("CAPTURE_SOCKET", captureSocketPath),
 		device:     device,
 		perOutput:  perOutputLimit(),
@@ -142,27 +149,63 @@ func serveCaptureSidecar() {
 	}
 	readings.converting(server.usesSoftwareConversion())
 
+	metricsAddress := envOr("METRICS_ADDR", defaultMetricsAddr)
+	metrics, err := net.Listen("tcp", metricsAddress)
+	if err != nil {
+		fatal("the metrics listener on %s: %v", metricsAddress, err)
+	}
+	go serveProcess(ctx, metrics, processHandler(readings.registry, ready))
+
 	address := envOr("CAPTURE_ADDR", defaultCaptureAddr)
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		fatal("the capture listener on %s: %v", address, err)
 	}
-	// A 401 from this port names the realm display-capture, so a person
-	// who reads the header can tell it from a 401 of display-api.
-	authenticateRealm = `Bearer realm="display-capture"`
 	fmt.Printf("%s: serving captures on %s through %s\n", captureComponent, address, server.socketPath)
-	serving := &http.Server{
-		Handler:           server,
-		ReadHeaderTimeout: headerDeadline,
-		TLSConfig:         &tls.Config{GetCertificate: holder.get, MinVersion: tls.VersionTLS12},
-	}
+	config := captureServerTLS(settings, credential, trust, namespace)
+	secured := podtls.Listen(listener, config, readings.handshakes().observer(captureListener))
+	serving := &http.Server{Handler: server, ReadHeaderTimeout: headerDeadline, IdleTimeout: idleTimeout}
 	go func() {
 		<-ctx.Done()
 		_ = serving.Close()
 	}()
-	if err := serving.ServeTLS(listener, "", ""); err != nil && ctx.Err() == nil {
+	if err := serving.Serve(secured); err != nil && ctx.Err() == nil {
 		fatal("the capture listener stopped: %v", err)
 	}
+}
+
+// captureServerTLS is the configuration of the capture listener. It
+// requires a client leaf of the signer whose URI SAN names display-api's
+// ServiceAccount in the namespace, so a leaf of any other pod fails its
+// handshake, as a client with no leaf does.
+func captureServerTLS(settings podtls.Settings, credential func() (*tls.Certificate, error),
+	trust func() (*x509.CertPool, error), namespace string) *tls.Config {
+	config := settings.ServerConfig(credential, trust, tls.RequireAndVerifyClientCert)
+	admitted := podcertificates.ServiceAccountURI(signerDomain, namespace, apiServiceName)
+	perClient := config.GetConfigForClient
+	config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		chosen, err := perClient(hello)
+		if err != nil {
+			return nil, err
+		}
+		chosen.VerifyConnection = func(state tls.ConnectionState) error { return onlyClient(state, admitted) }
+		return chosen, nil
+	}
+	return config
+}
+
+// onlyClient accepts a verified client leaf with exactly one URI SAN,
+// and that URI is the admitted one. A leaf of this signer has one URI
+// SAN, so a leaf with more is not one that the signer issued.
+func onlyClient(state tls.ConnectionState, admitted string) error {
+	if len(state.VerifiedChains) == 0 || len(state.VerifiedChains[0]) == 0 {
+		return errors.New("the client presented no verified certificate")
+	}
+	leaf := state.VerifiedChains[0][0]
+	if len(leaf.URIs) == 1 && leaf.URIs[0].String() == admitted {
+		return nil
+	}
+	return fmt.Errorf("the client's leaf names %v, and only %s may capture", leaf.URIs, admitted)
 }
 
 // chooseConversion returns true when the sidecar converts frames on
@@ -207,29 +250,18 @@ func perOutputLimit() int {
 	return value
 }
 
-// ServeHTTP serves /metrics, /healthz, and /readyz with no token,
-// because the kubelet and the metrics scraper send none. Every other
-// path needs display-api's token.
+// ServeHTTP serves the info and capture routes. The listener has
+// already refused every client but display-api.
 func (s *captureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case "/metrics", "/healthz", "/readyz":
-		s.process.ServeHTTP(w, r)
-		return
-	}
-
 	id := newRequestID()
 	head := r.Method == http.MethodHead
 	route, connector, matched := matchRoute(r.URL.Path)
 	if !matched || route.kind == documentRoute {
-		writeFault(w, notFound(fmt.Sprintf("the capture sidecar has no route at %s", r.URL.Path)), r.URL.Path, id, head)
+		writeFault(w, notFound(fmt.Sprintf("the capture server has no route at %s", r.URL.Path)), r.URL.Path, id, head)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		writeFault(w, methodNotAllowed(fmt.Sprintf("the capture sidecar does not accept the method %s", r.Method)), r.URL.Path, id, head)
-		return
-	}
-	if f := s.authenticate(r); f != nil {
-		writeFault(w, f, r.URL.Path, id, head)
+		writeFault(w, methodNotAllowed(fmt.Sprintf("the capture server does not accept the method %s", r.Method)), r.URL.Path, id, head)
 		return
 	}
 	if route.kind == infoRoute {
@@ -237,24 +269,6 @@ func (s *captureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.answerCapture(w, r, route, connector, id, head)
-}
-
-// authenticate accepts only display-api. The TokenReview is for the
-// audience display-capture, so a token for another audience fails
-// with a 401. A valid token of another ServiceAccount fails with a 403.
-func (s *captureServer) authenticate(r *http.Request) *fault {
-	scheme, token, split := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !split || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
-		return unauthenticated("")
-	}
-	who, f := s.tokens.lookup(strings.TrimSpace(token))
-	if f != nil {
-		return f
-	}
-	if !isServiceAccount(who.Username, sidecarNamespace, apiServiceName) {
-		return unauthorized(fmt.Sprintf("%s is not the display API", who.Username))
-	}
-	return nil
 }
 
 // answerInfo opens a Wayland connection for each request and closes

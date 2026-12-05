@@ -2,7 +2,7 @@ package main
 
 // The environment that tests run the operator in: the fake API server,
 // the fake MQTT brokers that external Brokers name, and the operator's
-// loop with its authority. Every connection is in memory, so a test runs
+// loop with its signer. Every connection is in memory, so a test runs
 // in a synctest bubble and a wait takes no real time.
 
 import (
@@ -21,6 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // The resources as the fake API server names them.
@@ -106,9 +107,7 @@ type world struct {
 }
 
 func testSettings() settings {
-	s := defaultSettings()
-	s.mosquittoImage = mosquittoImage
-	return s
+	return settings{certificates: defaultCertificateSettings(), mosquittoImage: mosquittoImage}
 }
 
 // startWorld runs the operator until the test ends. The caller must be
@@ -135,18 +134,30 @@ func (w *world) start(t *testing.T) {
 		t.Fatalf("building the dynamic client: %v", err)
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Log: io.Discard})
-	a := newAuthority(client, recorder, w.settings, operatorNamespace)
-	o := &operator{client: client, recorder: recorder, settings: w.settings, log: io.Discard,
+	o := &operator{client: client, recorder: recorder, settings: w.settings, log: io.Discard, namespace: operatorNamespace,
 		connector: newConnector(client, w.network.dial, nil)}
 	ctx, cancel := context.WithCancel(t.Context())
 	w.cancel, w.done = cancel, make(chan struct{})
 	done := w.done
 	go func() {
 		defer close(done)
-		o.run(ctx, watcher, a)
+		o.run(ctx, watcher)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	w.waitForIdle()
+}
+
+// authority reads the CAs from the CA's Secret, as a replica of the
+// operator that does not lead reads them.
+func (w *world) authority(t *testing.T) *podcertificates.Authority {
+	t.Helper()
+	client := apiclient.New(apiservertest.Host, w.api.server.Client(), "").WithContext(t.Context())
+	authority, err := podcertificates.ReadAuthority(t.Context(), client, operatorNamespace, caSecretName,
+		w.settings.certificates.LeafLifetime)
+	if err != nil {
+		t.Fatalf("reading the CA from the Secret %s: %v", caSecretName, err)
+	}
+	return authority
 }
 
 // stop ends the running copy of the operator and waits for it.

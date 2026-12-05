@@ -1,10 +1,9 @@
 package main
 
-// display-api watches the capture sidecar pods and caches them, so a
-// capture request finds its node's sidecar without listing pods from
-// the API server. A sidecar is ready when its pod's Ready condition is
-// True, which covers every container of the pod, including the
-// compositor.
+// display-api watches the display-capture pods and caches them, so a
+// capture request finds its node's capture server without listing pods
+// from the API server. A capture server is ready when its pod's Ready
+// condition is True.
 
 import (
 	"context"
@@ -17,13 +16,11 @@ import (
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
-// The pods the API watches: the display-operator DaemonSet's pods in
-// liken-system. Each runs on one node, and a Display's status.node
+// sidecarNamespace is the namespace of the API and of the
+// display-capture pods when POD_NAMESPACE is not set. Each
+// display-capture pod runs on one node, and a Display's status.node
 // selects the pod to use.
-const (
-	sidecarNamespace = "liken-system"
-	sidecarSelector  = "app=display-operator"
-)
+const sidecarNamespace = "liken-system"
 
 // sidecarPod is one node's sidecar: where to reach it and whether its
 // pod is ready.
@@ -126,8 +123,8 @@ func (i *sidecarIndex) removeKey(key string) {
 // run watches the sidecar pods and keeps the index current until ctx
 // ends.
 func (i *sidecarIndex) run(ctx context.Context, client dynamic.Interface, namespace string) {
-	source := informer.Source{Resource: podResource, Namespace: namespace, LabelSelector: sidecarSelector}
-	<-informer.Start(ctx, client, source, informer.Options{Handler: i.handler("the capture sidecars in " + namespace)}).Done()
+	source := informer.Source{Resource: podResource, Namespace: namespace, LabelSelector: captureSelector}
+	<-informer.Start(ctx, client, source, informer.Options{Handler: i.handler("the display-capture pods in " + namespace)}).Done()
 }
 
 // handler applies each change the informer reports to the index. After

@@ -1,5 +1,5 @@
-# One pod runs this operator's metrics: the DaemonSet's own pod, on
-# the container port named metrics. A PodMonitor selects by pod label
+# The operator's DaemonSet pods serve their metrics on the container
+# port named metrics. A PodMonitor selects by pod label
 # rather than a Service, because a DaemonSet's pods have none, and the
 # prometheus-operator scrapes each one directly.
 apiVersion: monitoring.coreos.com/v1
@@ -19,14 +19,20 @@ spec:
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node
-    # The capture listener serves metrics and taps on one TLS port,
-    # with a leaf signed by a CA that audio-api mints after this file
-    # is applied and that Prometheus never holds. The series carry no
-    # capture content, so the scrape skips verification.
-    - port: capture
-      scheme: https
-      tlsConfig:
-        insecureSkipVerify: true
+---
+# Each capture pod serves its metrics over plain HTTP on the port named
+# metrics, apart from its taps, which require audio-api's client leaf.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: audio-capture
+  namespace: liken-system
+spec:
+  selector:
+    matchLabels:
+      app: audio-capture
+  podMetricsEndpoints:
+    - port: metrics
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node

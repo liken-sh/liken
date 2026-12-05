@@ -96,12 +96,15 @@ func streamCapture(ctx context.Context, client *http.Client, base, token string,
 
 // captureClient returns the HTTPS client for the capture request. It
 // connects to a port-forwarded address on 127.0.0.1, so it sets the
-// TLS server name to the Service's DNS name, which the serving
-// certificate holds, and it trusts the operator's CA.
+// TLS server name to the Service's DNS name, which the API's leaf
+// holds, and it trusts the CAs of the API's signer. It offers TLS 1.3
+// only. Go's default key exchange groups start with X25519MLKEM768,
+// which the API accepts by default.
 func captureClient(anchor *x509.CertPool, certificate func(*tls.CertificateRequestInfo) (*tls.Certificate, error)) *http.Client {
 	config := &tls.Config{
 		RootCAs:    anchor,
 		ServerName: apiServiceDNS,
+		MinVersion: tls.VersionTLS13,
 	}
 	if certificate != nil {
 		config.GetClientCertificate = certificate
@@ -114,7 +117,7 @@ func captureClient(anchor *x509.CertPool, certificate func(*tls.CertificateReque
 }
 
 // runCapture captures one Display to stdout. It checks the operator's
-// version against this binary's, reads the operator's CA certificate,
+// version against this binary's, reads the CAs of the API's signer,
 // forwards a local port to a Ready pod of the API, and streams the
 // capture through that port.
 func runCapture(ctx context.Context, getter genericclioptions.RESTClientGetter, opts captureOptions, stdout, stderr io.Writer) error {

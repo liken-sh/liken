@@ -37,6 +37,7 @@ resources:
   - operator.yaml
   - api.yaml
   - api-authentication.yaml
+  - admission-policy.yaml
   - broker.yaml
   - capabilities.yaml
 

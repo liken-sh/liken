@@ -78,8 +78,10 @@ func TestATapForwardsTheNodeNameAndTheQuery(t *testing.T) {
 	if called[0].RawQuery != "t=5,7&bitrate=128" {
 		t.Errorf("the private query is %q, want t=5,7&bitrate=128", called[0].RawQuery)
 	}
-	if harness.container.token != "Bearer private.leg.token" {
-		t.Errorf("the private leg carried the token %q, want Bearer private.leg.token", harness.container.token)
+	// The private leg authenticates with mutual TLS, so it sends no
+	// bearer token that the capture pod could replay.
+	if harness.container.token != "" {
+		t.Errorf("the private leg carried the Authorization header %q, want none", harness.container.token)
 	}
 }
 

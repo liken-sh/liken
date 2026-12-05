@@ -1050,7 +1050,7 @@ Every route requires `mutualTLS`, or `bearer`, unless its own section states oth
 | Scheme | Type | Description |
 | --- | --- | --- |
 | `bearer` | HTTP bearer, JWT | A Kubernetes ServiceAccount token minted with the audience media-api, which this API checks with a TokenReview. |
-| `mutualTLS` | Mutual TLS | A client certificate the cluster's own authority signed. The subject's common name is the user and its organization values are the groups, which is how the API server reads one. |
+| `mutualTLS` | Mutual TLS | A client certificate of one of two authorities. A certificate that the cluster's own client authority signed, such as the one in a kubeconfig, names the user in its subject's common name and the groups in its organization values, which is how the API server reads one. A pod's leaf from the signer media.liken.sh/api names a ServiceAccount in its URI SAN, spiffe://media.liken.sh/ns/<namespace>/sa/<name>. The user is system:serviceaccount:<namespace>:<name>, and the groups are system:serviceaccounts, system:serviceaccounts:<namespace>, and system:authenticated. |
 
 ## The OpenAPI document
 

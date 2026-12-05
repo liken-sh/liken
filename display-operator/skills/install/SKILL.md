@@ -23,8 +23,15 @@ You need:
 * `kubectl` with cluster-admin access, because the install creates
   cluster-scoped objects: the
   [`DeviceClasses`](https://kubernetes.io/docs/reference/kubernetes-api/resource/device-class-v1/)
-  you create in step 2, a `ClusterRole`, and the `Display`
-  `CustomResourceDefinition`.
+  you create in step 2, the `ClusterRole`s and their bindings, the
+  `Display` and `Layout` `CustomResourceDefinitions`, and a
+  `ValidatingAdmissionPolicy`.
+* Kubernetes 1.37 or later, which serves `PodCertificateRequest` and
+  `ClusterTrustBundle` in `certificates.k8s.io/v1`. `display-api`
+  signs the certificates of the capture pods and of its own clients
+  through these APIs. On an older cluster, no capture pod gets a
+  certificate, so the capture pods do not start and no capture works.
+  The rest of the operator works without them.
 
 ## 1. Check that the card publishes
 
@@ -120,7 +127,10 @@ file except `api-authentication.yaml` into `liken-system`:
       -f https://liken.sh/display/deploy/deviceclasses.yaml \
       -f https://liken.sh/display/deploy/rbac.yaml \
       -f https://liken.sh/display/deploy/operator.yaml \
-      -f https://liken.sh/display/deploy/api.yaml
+      -f https://liken.sh/display/deploy/capture.yaml \
+      -f https://liken.sh/display/deploy/api.yaml \
+      -f https://liken.sh/display/deploy/admission-policy.yaml \
+      -f https://liken.sh/display/deploy/client-role.yaml
 
 Then apply `api-authentication.yaml` with no `-n`. It binds a `Role`
 in `kube-system`, and `kubectl` refuses an object in another
@@ -130,8 +140,29 @@ namespace than the one `-n` gives:
 
 `api.yaml` contains the `display-api` `Deployment`, its `Service`, and
 its RBAC. `display-api` runs once for the cluster and serves the
-routes in the [API reference](https://liken.sh/display/docs/reference/api/). Leave `api.yaml`
-and `api-authentication.yaml` out when you want no capture API.
+routes in the [API reference](https://liken.sh/display/docs/reference/api/).
+
+`capture.yaml` has the `display-capture` `DaemonSet`, which runs a
+capture pod on each node where the operator runs. A capture pod
+receives the frames of the node's screens from the compositor and
+encodes them for `display-api`. The kubelet gets a certificate for
+each capture pod from `display-api`'s signer, `display.liken.sh/api`,
+and starts the pod only when it has the certificate. So a capture pod
+stays in `ContainerCreating` until `display-api` runs, and the
+operator's own pod does not wait for it.
+
+`admission-policy.yaml` has the `ValidatingAdmissionPolicy`
+`display-api-certificate-requests`, which allows a certificate
+request only from the kubelet of the node that it names, and
+`display-api-trust-bundles`, which allows `display-api` to delete only
+the `ClusterTrustBundle`s of its own signer. It also has their
+bindings, and
+`client-role.yaml` has the `ClusterRole` `display-api-client`.
+[The API's certificates](#the-apis-certificates) describes them.
+
+If your cluster needs no capture API, leave out `capture.yaml`,
+`api.yaml`, `admission-policy.yaml`, `client-role.yaml`, and
+`api-authentication.yaml`.
 
 `displays.yaml` is the `Display` `CustomResourceDefinition`. The
 operator creates a [`Display`](https://liken.sh/display/docs/reference/displays/) for every
@@ -170,8 +201,11 @@ same URLs. `kustomize` accepts a raw YAML URL as a resource:
       - https://liken.sh/display/deploy/deviceclasses.yaml
       - https://liken.sh/display/deploy/rbac.yaml
       - https://liken.sh/display/deploy/operator.yaml
+      - https://liken.sh/display/deploy/capture.yaml
       - https://liken.sh/display/deploy/api.yaml
       - https://liken.sh/display/deploy/api-authentication.yaml
+      - https://liken.sh/display/deploy/admission-policy.yaml
+      - https://liken.sh/display/deploy/client-role.yaml
 
 The transformer sets `liken-system` only on objects that have no
 namespace, so the `RoleBinding` in `api-authentication.yaml` stays in
@@ -221,6 +255,113 @@ values such as its brightness, input, and mode in its `spec`:
 [Displays](https://liken.sh/display/docs/reference/displays/) describes the resource.
 
 Now [put a window on a screen](https://liken.sh/display/docs/guides/claim/).
+
+## The API's certificates
+
+`display-api` is a signer for `PodCertificateRequest`s, with the
+signer name `display.liken.sh/api`. It keeps its CA in the `Secret`
+`display-api-ca`, and publishes the CA as a `ClusterTrustBundle` with
+the label `display.liken.sh/api-ca: "true"`. The signer signs these
+leaves:
+
+* **A capture pod.** The leaf names only the capture pod's node, as
+  `<node>.display-capture`. The signer takes the node from the
+  request, and the admission policy below allows that request only
+  from the kubelet of that node. `display-api` connects to a capture
+  pod by the pod's IP address with the TLS server name
+  `<node>.display-capture`, so the handshake with a capture pod of
+  another node fails.
+  The capture pod accepts a connection only from `display-api`'s
+  leaf.
+* **`display-api` itself.** Each replica reads the CA from the
+  `Secret` and signs its own leaf in memory, because the kubelet
+  cannot get a certificate for a pod from a signer that does not run
+  yet. The leaf names the `Service` `display-api` and `localhost`.
+  The replica serves it to each caller of the `Service` and presents
+  it to each capture pod. The signer denies a request from a pod of
+  `display-api`'s own `ServiceAccount` with the reason
+  `SignedInMemory`.
+* **A client pod.** A pod whose `ServiceAccount` is bound to the
+  `ClusterRole` `display-api-client` can get a leaf that names its
+  `ServiceAccount`, and call `display-api` with that leaf in place of
+  a token. The
+  [API reference](https://liken.sh/display/docs/reference/api/#leaf-of-a-signer) describes
+  how the API identifies it.
+
+The `ValidatingAdmissionPolicy` `display-api-certificate-requests`
+allows a request for the signer only from the kubelet of the node
+that the request names. Without it, a principal that may create
+`PodCertificateRequest`s could ask for the leaf of another node's
+capture pod.
+
+`display-api` accepts TLS 1.3 only, with the hybrid post-quantum key
+exchange groups only, and its CA signs with ML-DSA-87. These
+environment variables of the `display-api` `Deployment` change that:
+
+| Variable | Default | Values |
+|---|---|---|
+| `TLS_MIN_VERSION` | `1.3` | `1.3`, `1.2` |
+| `TLS_KEY_EXCHANGE_GROUPS` | `X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` | those, `x25519`, `secp256r1`, `secp384r1`, `secp521r1` |
+| `CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87`, `ECDSAP384` |
+| `CA_LIFETIME` | `2160h` (90 days) | at least 3 times `CERTIFICATE_LIFETIME` |
+| `CERTIFICATE_LIFETIME` | `168h` (7 days) | from `1h` to `2184h` |
+| `BUNDLE_PROPAGATION` | `10m` | the wait after a new CA is published and before it signs |
+
+Set `TLS_MIN_VERSION` and `TLS_KEY_EXCHANGE_GROUPS` to the same
+values on the `display-capture` `DaemonSet`, because `display-api` is
+the only client of the capture pods. When you change
+`CERTIFICATE_LIFETIME`, also change `maxExpirationSeconds` in the
+`podCertificate` volume of `capture.yaml` to the same time in
+seconds. The API server sets an absent `maxExpirationSeconds` to
+86400, so without the change each leaf lasts 24 hours.
+
+A `curl`, browser, or Prometheus with no ML-KEM fails its handshake,
+and `display_tls_handshake_failures_total` counts it. Add a classical
+group such as `x25519` to `TLS_KEY_EXCHANGE_GROUPS` for such a client.
+TLS 1.2 has no hybrid group, so `display-api` refuses to start with
+`TLS_MIN_VERSION=1.2` and no classical group. A `curl` whose OpenSSL
+is older than 3.5 cannot verify an ML-DSA chain, so set `CA_KEY_TYPE`
+to `ECDSAP384` for it. A change of `CA_KEY_TYPE` starts a rotation of
+the CA.
+
+Only the replica that holds the `Lease` `display-api-signer` mints
+the CA and signs requests. A replica that loses the `Lease`, for
+example while the API server is unreachable, stops signing and
+competes for the `Lease` again. It keeps serving, so the captures in
+progress continue. On a new cluster, no replica has a leaf
+until that replica has minted the CA, and `/readyz` of each replica
+answers 503 until then. To rotate the CA, delete the `Secret`
+`display-api-ca`.
+
+When the CA's key is compromised, set the annotation
+`display.liken.sh/compromised` on that `Secret`. `display-api` then
+mints a new CA and removes every old CA from the bundles. It deletes
+each capture pod that was created before the compromise, and the
+`DaemonSet` creates each one again with a leaf of the new CA. It also
+posts the `Event` `CACompromiseRestartPods` on the `Secret`, because
+a client pod in another namespace still has a leaf of the old CA.
+Delete each such pod. [Troubleshoot](https://liken.sh/display/docs/guides/troubleshoot/)
+lists each `Event` that the signer posts.
+
+A release of `display-operator` before the signer kept its CA in the
+`Secret` `display-api-tls` and the capture container's leaf in the
+`Secret` `display-capture-server`. The replica that holds the `Lease`
+deletes `display-capture-server`, and deletes `display-api-tls` when
+that `Secret` contains `ca.key`. It watches both `Secret`s and deletes
+each one again if it reappears.
+
+A `display-api-tls` that you supplied, such as one from cert-manager,
+has no `ca.key`, so `display-api` does not delete it. `display-api` no
+longer reads it, because the API signs its own leaf. Delete it when
+you no longer need it:
+
+    kubectl -n liken-system delete secret display-api-tls
+
+The older release published its CA in the `ConfigMap`
+`display-api-ca`. So the replica that holds the `Lease` also writes
+the signer's CAs into that `ConfigMap`, for a `kubectl liken display`
+plugin or a `media-api` of the older release. It writes the
+`ConfigMap` again when someone deletes or edits it.
 
 ## Keep the pods off nodes with no graphics card
 
@@ -305,8 +446,9 @@ images:
     newTag: 2026.09.03-007-dev-003-abcdef01
 ```
 
-The operator `DaemonSet` runs `display-operator` and `display-capture`,
-and the `display-api` `Deployment` runs `display-api`. Pin each of
+The operator `DaemonSet` runs `display-operator`, the
+`display-capture` `DaemonSet` runs `display-capture`, and the
+`display-api` `Deployment` runs `display-api`. Pin each of
 them to the same version, because an image that you don't pin stays on
 `:latest`.
 
@@ -332,14 +474,24 @@ published one:
 
     kubectl delete -n liken-system \
       -f https://liken.sh/display/deploy/api.yaml \
+      -f https://liken.sh/display/deploy/capture.yaml \
       -f https://liken.sh/display/deploy/rbac.yaml \
-      -f https://liken.sh/display/deploy/operator.yaml
+      -f https://liken.sh/display/deploy/operator.yaml \
+      -f https://liken.sh/display/deploy/admission-policy.yaml \
+      -f https://liken.sh/display/deploy/client-role.yaml
     kubectl delete -f https://liken.sh/display/deploy/api-authentication.yaml
     kubectl delete resourceslice <node>-display.liken.sh
 
-The API's `Secret`s and `ConfigMap` stay after you delete the
-`Deployment`. Delete `display-api-tls`, `display-capture-server`, and
-`display-api-ca` in `liken-system` by hand.
+The CA of the API stays after you delete the `Deployment`. Delete the
+`Secret` and the `ConfigMap` `display-api-ca` and the `Lease`
+`display-api-signer` in `liken-system`, and the CA's
+`ClusterTrustBundle`s:
+
+    kubectl -n liken-system delete secret,configmap display-api-ca
+    kubectl -n liken-system delete lease display-api-signer
+    kubectl delete clustertrustbundles \
+      --field-selector spec.signerName=display.liken.sh/api \
+      -l display.liken.sh/api-ca=true
 
 The operator never deletes its slice, because when a device leaves
 the slice while a claim still refers to it, the kubelet can't finish

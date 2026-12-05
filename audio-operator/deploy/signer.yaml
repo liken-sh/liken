@@ -1,0 +1,117 @@
+# audio-api signs PodCertificateRequests for the signer
+# audio.liken.sh/api. A capture pod gets a serving leaf for its node,
+# and any other pod whose ServiceAccount may use the signer gets a
+# client leaf that names its ServiceAccount.
+---
+# The admission rule for the requests that audio-api signs. A
+# PodCertificateRequest does not record who created it, and its spec
+# names the pod, the node, and the ServiceAccount that the request is
+# for. The signer checks the request against the pod. So without this
+# policy, a principal with create on podcertificaterequests could name
+# another node's capture pod and get a leaf with that node's name.
+#
+# The policy allows a request for the signer name audio.liken.sh/api
+# only from the kubelet of the node that the request names. A kubelet
+# authenticates as system:node:<nodeName>. A request for any other
+# signer name does not match.
+#
+# failurePolicy Fail refuses a request when the API server cannot
+# evaluate the policy. The kubelet then tries the mount again after a
+# backoff.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: audio-api-certificate-requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [podcertificaterequests]
+  matchConditions:
+    - name: audio-signer
+      expression: object.spec.signerName == 'audio.liken.sh/api'
+  validations:
+    - expression: request.userInfo.username == 'system:node:' + object.spec.nodeName
+      messageExpression: >-
+        'a PodCertificateRequest for the signer audio.liken.sh/api
+        is allowed only from the kubelet of the node it names, system:node:'
+        + object.spec.nodeName + ', and ' + request.userInfo.username
+        + ' sent it'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: audio-api-certificate-requests
+spec:
+  policyName: audio-api-certificate-requests
+  validationActions: [Deny]
+---
+# The admission rule for the ClusterTrustBundles that audio-api deletes.
+# The signer deletes the bundle of a CA that no pod presents any more.
+# A ClusterTrustBundle is cluster-scoped, and RBAC can name an object
+# only by its name, so audio-api's ClusterRole grants delete on every
+# bundle in the cluster. This policy lets audio-api delete only a bundle
+# of the signer audio.liken.sh/api with the label
+# audio.liken.sh/api-ca: "true", so a fault or a compromise of
+# audio-api cannot delete the CAs of another signer.
+#
+# The username names the namespace of the ServiceAccount, and a
+# kustomize namespace does not change a CEL expression. So the policy
+# matches the ServiceAccount audio-api in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: audio-api-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: audio-api
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:')
+        && request.userInfo.username.endsWith(':audio-api')
+  validations:
+    - expression: >-
+        has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'audio.liken.sh/api'
+        && has(oldObject.metadata.labels)
+        && 'audio.liken.sh/api-ca' in oldObject.metadata.labels
+        && oldObject.metadata.labels['audio.liken.sh/api-ca'] == 'true'
+      messageExpression: >-
+        'audio-api may delete only a ClusterTrustBundle of the signer
+        audio.liken.sh/api with the label audio.liken.sh/api-ca=true, and '
+        + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: audio-api-trust-bundles
+spec:
+  policyName: audio-api-trust-bundles
+  validationActions: [Deny]
+---
+# A pod whose ServiceAccount is bound to this ClusterRole gets a client
+# leaf from audio-api's signer. The leaf names the ServiceAccount, and
+# audio-api authorizes each request of that ServiceAccount with a
+# SubjectAccessReview, so the binding grants no access to sound by
+# itself. Bind audio-capture-viewer too, for the endpoints that the pod
+# may tap.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: audio-api-client
+rules:
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [audio.liken.sh/api]
+    verbs: [use]

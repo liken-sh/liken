@@ -14,7 +14,7 @@ any of these. You need the operator
 [`Display`](/docs/reference/displays/).
 
 `display-api`, a `Deployment` in `liken-system`, serves the captures.
-For each request, the capture container in the `display-operator` pod
+For each request, the capture pod of the `display-capture` `DaemonSet`
 on the screen's node reads frames from the compositor, and the API
 streams the result while it encodes it. Nothing is stored. The
 [API reference](/docs/reference/api/) has every route and parameter.
@@ -57,12 +57,30 @@ the CLI does not produce.
 
 You can authenticate with a client certificate or with a Bearer
 token. The API checks for a certificate first and then for a token,
-the same order as the Kubernetes API server.
+the same order as the Kubernetes API server. The API accepts a client
+certificate from these certificate authorities:
+
+* **The cluster's certificate authority**, which signs the client
+  certificate in your kubeconfig.
+* **`display-api`'s own signer, `display.liken.sh/api`**, which signs
+  a leaf for a pod whose `ServiceAccount` is bound to the
+  `ClusterRole` `display-api-client`.
+* **`media-operator`'s signer, `media.liken.sh/api`**, which signs the
+  leaf that `media-api` presents when it records the screen of a
+  `Player`.
 
 When you present a client certificate that the cluster's certificate
 authority signed, your user name is the certificate's common name and
 your groups are its organization values, the same as for `kubectl`.
 The TLS handshake fails for a certificate from any other authority.
+
+A leaf of a signer names a `ServiceAccount` in its URI, as
+`spiffe://display.liken.sh/ns/<namespace>/sa/<name>`. The API takes
+the same identity that the `ServiceAccount`'s token gives: the user
+`system:serviceaccount:<namespace>:<name>`, and the groups
+`system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and
+`system:authenticated`. So the RBAC bindings of the `ServiceAccount`
+apply.
 
 Without a certificate, send a Bearer token. The API sends a
 `TokenReview` for the audience `display-api`, and refuses the token
@@ -77,7 +95,9 @@ whether a `Display` exists.
 
 The operator ships a `ClusterRole` named `display-capture-viewer`
 and does not bind it to anyone. It grants `get` on `displays/screen`
-for the capture routes and `get` on `displays` for the info route. Read
+for the capture routes and `get` on `displays` for the info route. It
+also grants `get` and `list` on `clustertrustbundles`, so that
+`kubectl liken display` can read the API's certificate authority. Read
 your own subject from your kubeconfig:
 
     kubectl config view --raw --minify \
@@ -107,7 +127,7 @@ An application gets the permission through its `ServiceAccount`:
     kind: ServiceAccount
     metadata:
       name: display-viewer
-      namespace: liken-system
+      namespace: default
     ---
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
@@ -120,14 +140,14 @@ An application gets the permission through its `ServiceAccount`:
     subjects:
       - kind: ServiceAccount
         name: display-viewer
-        namespace: liken-system
+        namespace: default
 
 A role that grants `resources: ["*"]` on `display.liken.sh` already
 includes `displays/screen`, and so does `cluster-admin`, so every
 subject with one of those roles can see every screen. So can anyone
-with `pods/exec` in `liken-system`, because the containers of the
-`display-operator` pod share one process namespace, and a shell in
-that pod can reach the capture socket.
+with `pods/exec` in `liken-system`, because a shell in the
+`display-operator` pod or in a `display-capture` pod can reach the
+capture socket.
 
 Every request that returns bytes writes a `Captured` `Event` on the
 `Display`, with the message `<subject> captured the screen of <display> as <format>`.
@@ -135,10 +155,19 @@ Every request that returns bytes writes a `Captured` `Event` on the
 ## 2. Reach the API
 
 `display-api` is a `ClusterIP` `Service` at
-`https://display-api.liken-system.svc`. Its HTTPS certificate comes
-from its own certificate authority. The authority's certificate is in
-the `ConfigMap` `display-api-ca` in `liken-system`, under the key
-`ca.crt`.
+`https://display-api.liken-system.svc`. It serves HTTPS with a leaf
+of its own signer, `display.liken.sh/api`. The signer publishes its
+certificate authority as a `ClusterTrustBundle` with the label
+`display.liken.sh/api-ca: "true"`, and a pod in any namespace can
+mount it with a `clusterTrustBundle` projection.
+
+`display-api` accepts TLS 1.3 only, with the hybrid post-quantum key
+exchange groups only, and its certificate authority signs with
+ML-DSA-87. So your client needs OpenSSL 3.5 or later, or another TLS
+library that supports `X25519MLKEM768` and ML-DSA. A client without
+them fails the handshake.
+[The API's certificates](/docs/guides/install/#the-apis-certificates)
+in the install guide shows how to accept an older client.
 
 A port-forward works for a still but is too slow for an MJPEG stream,
 because it is one TCP connection through the API server. Read a stream
@@ -151,7 +180,7 @@ can mount:
       -o jsonpath='{.users[0].user.client-certificate-data}' | base64 -d > client.crt
     kubectl config view --raw --minify \
       -o jsonpath='{.users[0].user.client-key-data}' | base64 -d > client.key
-    kubectl -n liken-system create secret tls display-client \
+    kubectl -n default create secret tls display-client \
       --cert client.crt --key client.key
 
 Write the pod to `capture-pod.yaml`:
@@ -160,7 +189,7 @@ Write the pod to `capture-pod.yaml`:
     kind: Pod
     metadata:
       name: capture
-      namespace: liken-system
+      namespace: default
     spec:
       restartPolicy: Never
       containers:
@@ -176,22 +205,56 @@ Write the pod to `capture-pod.yaml`:
               readOnly: true
       volumes:
         - name: ca
-          configMap:
-            name: display-api-ca
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: display.liken.sh/api
+                  labelSelector:
+                    matchLabels: {display.liken.sh/api-ca: "true"}
+                  path: ca.crt
         - name: client
           secret:
             secretName: display-client
 
-The pod is in `liken-system` because a pod can mount a `ConfigMap` or
-a `Secret` only from its own namespace. It exits after an hour, so a
-pod that you forget to delete does not run forever.
+A pod can mount a `Secret` only from its own namespace, so the pod
+and the `Secret` are both in `default`. The kubelet writes `ca.crt`
+again when the certificate authority rotates. The pod exits after an
+hour, so a pod that you forget to delete does not run forever.
 
     kubectl apply -f capture-pod.yaml
-    kubectl -n liken-system wait --for=condition=Ready pod/capture --timeout 60s
+    kubectl -n default wait --for=condition=Ready pod/capture --timeout 60s
 
 An application needs no `Secret`. It runs as the `ServiceAccount`
-that you bound in step 1, mounts a token for the audience
-`display-api`, and sends it in an `Authorization: Bearer` header:
+that you bound in step 1, and presents a leaf of the signer
+`display.liken.sh/api`. Bind that `ServiceAccount` to the
+`ClusterRole` `display-api-client` too, so that the signer signs its
+leaf, and project the signer beside the certificate authority:
+
+    volumes:
+      - name: certificate
+        projected:
+          sources:
+            - podCertificate:
+                signerName: display.liken.sh/api
+                keyType: ECDSAP384
+                maxExpirationSeconds: 604800
+                credentialBundlePath: credentials.pem
+            - clusterTrustBundle:
+                signerName: display.liken.sh/api
+                labelSelector:
+                  matchLabels: {display.liken.sh/api-ca: "true"}
+                path: ca.crt
+
+The kubelet writes the key and the leaf into one file, and replaces it
+before the leaf expires, so pass the same file to `curl` as `--cert`
+and `--key`. `maxExpirationSeconds` is the `CERTIFICATE_LIFETIME` of
+`display-api`, 168 hours by default. The pod does not start until
+`display-api` has signed the leaf. When the signer refuses the
+request, the `PodCertificateRequest` ends `Denied`, and its reason
+`NotPermitted` says that the binding is missing.
+
+An application can also send a token in an `Authorization: Bearer`
+header. It mounts a token for the audience `display-api`:
 
     volumes:
       - name: token
@@ -207,8 +270,10 @@ the port-forward between `curl` and the API, so the API receives your
 client certificate:
 
     kubectl -n liken-system port-forward svc/display-api 8443:443 &
-    kubectl -n liken-system get configmap display-api-ca \
-      -o jsonpath='{.data.ca\.crt}' > display-api-ca.crt
+    kubectl get clustertrustbundles \
+      --field-selector spec.signerName=display.liken.sh/api \
+      -l display.liken.sh/api-ca=true \
+      -o jsonpath='{range .items[*]}{.spec.trustBundle}{end}' > display-api-ca.crt
     curl --cert client.crt --key client.key --cacert display-api-ca.crt \
       -o screen.png \
       https://localhost:8443/v1/display/displays/lg-hdr-wqhd-display/screen.png
@@ -226,35 +291,35 @@ reads.
 
 One frame as PNG:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/screen.png \
       https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display/screen.png
 
 One frame as JPEG, at quality 95:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/screen.jpg \
       'https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display/screen.jpg?quality=95'
 
 A ten second clip, as H.264 in fragmented MP4:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/clip.mp4 \
       'https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display/screen.mp4?t=,10'
 
 Three seconds of MJPEG, one JPEG part per frame:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/stream.mjpeg \
       'https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display/screen.mjpeg?t=,3'
 
 The top left quarter of a 1920x1080 screen, as PNG:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       -o /tmp/corner.png \
       'https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display/screen.png?xywh=0,0,960,540'
@@ -263,7 +328,7 @@ The top left quarter of a 1920x1080 screen, as PNG:
 
 | Parameter | What it does |
 | --- | --- |
-| `t=` | A W3C Media Fragments time range in seconds. Zero is the moment the capture container accepts the request. `t=,10` records ten seconds from now. `t=5,7` skips five seconds and then records two. `t=5` on a still waits five seconds and then takes one frame. A start time over 60 seconds returns 400, and so does an end time on a still. Without an end time, a clip or a stream runs until you close the connection. |
+| `t=` | A W3C Media Fragments time range in seconds. Zero is the moment the capture pod accepts the request. `t=,10` records ten seconds from now. `t=5,7` skips five seconds and then records two. `t=5` on a still waits five seconds and then takes one frame. A start time over 60 seconds returns 400, and so does an end time on a still. Without an end time, a clip or a stream runs until you close the connection. |
 | `xywh=` | A rectangle of the frame as `x,y,width,height`, in the frame's own physical pixels. `xywh=percent:0,0,50,50` is the same rectangle in percent. A region that extends past an edge is cut off at the edge of the screen. An origin at or past an edge returns 400. |
 | `width=`, `height=` | Scale the region down after the crop, and keep the aspect ratio. Setting both, or setting a value larger than the source, returns 400. |
 | `framerate=` | Frames per second of a clip or an MJPEG stream. The default is 15, and the maximum is the output's refresh rate. Returns 400 on a still. |
@@ -277,7 +342,7 @@ returns `image/png` when you send no `Accept` header.
 
 Copy a file out of the pod and read it with `ffprobe`:
 
-    kubectl -n liken-system cp capture:/tmp/clip.mp4 clip.mp4
+    kubectl -n default cp capture:/tmp/clip.mp4 clip.mp4
     ffprobe clip.mp4
 
 A clip is H.264 in `mov,mp4,m4a,3gp,3g2,mj2`, at the size of the
@@ -297,13 +362,13 @@ Every error is an `application/problem+json` document with `type`,
 `title`, `status`, `detail`, and `instance`. `curl` wrote it to the
 output file, so read that file:
 
-    kubectl -n liken-system exec capture -- cat /tmp/screen.png
+    kubectl -n default exec capture -- cat /tmp/screen.png
 
 | Status | What it means | What to do |
 | --- | --- | --- |
 | 401 | The request had no client certificate and no token, or the `TokenReview` refused the token | Check that the `Secret` has the certificate and key from the kubeconfig that you use, or create a token for the audience `display-api` |
 | 403 | The `SubjectAccessReview` denied the request | Bind `display-capture-viewer` to your subject, as step 1 shows. The `WWW-Authenticate` header names the scope that you need |
-| 503 | The `Display` has no node (`no-node`), its compositor is not serving (`compositor-down`), another capture already uses the output (`capture-busy`), or the capture container is missing or not ready (`upstream-failed`) | The response has `Retry-After: 5`. Wait five seconds and try again. `detail` quotes the error from its source |
+| 503 | The `Display` has no node (`no-node`), its compositor is not serving (`compositor-down`), another capture already uses the output (`capture-busy`), or the capture pod is missing or not ready (`upstream-failed`) | The response has `Retry-After: 5`. Wait five seconds and try again. `detail` quotes the error from its source |
 
 The info route works even when the screen is down. It returns the
 name, the node, and the size and refresh rate that the `Display`
@@ -311,14 +376,14 @@ reports. When the screen is down, it also returns `panel:
 disconnected`, `compositor: down`, or `sidecar: unreachable`, with the
 reason in `detail`:
 
-    kubectl -n liken-system exec capture -- curl -sS --fail-with-body \
+    kubectl -n default exec capture -- curl -sS --fail-with-body \
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       https://display-api.liken-system.svc/v1/display/displays/lg-hdr-wqhd-display
 
 ## 5. Clean up
 
-    kubectl -n liken-system delete pod capture
-    kubectl -n liken-system delete secret display-client
+    kubectl -n default delete pod capture
+    kubectl -n default delete secret display-client
     rm client.crt client.key
 
 The `ClusterRoleBinding` from step 1 keeps granting access until you

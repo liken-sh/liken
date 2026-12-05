@@ -66,14 +66,6 @@ rules:
   - apiGroups: [""]
     resources: [nodes]
     verbs: [get]
-  # The capture container verifies the bearer token that display-api
-  # sends with a `TokenReview` for the audience `display-capture`. The
-  # rule grants only this verb, because the built-in
-  # `system:auth-delegator` role also allows a `SubjectAccessReview`,
-  # which this pod never creates.
-  - apiGroups: [authentication.k8s.io]
-    resources: [tokenreviews]
-    verbs: [create]
   # The operator posts `Event`s about each `Display` (displayevents.go).
   # A `Display` is cluster-scoped, and the API server accepts an `Event`
   # about a cluster-scoped object only in `default` or `kube-system`, so

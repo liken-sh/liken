@@ -21,7 +21,7 @@ a `Source`, and what each error means.
 
 Streams the sound of a `Sink` or a `Source` as WAV, FLAC, or Ogg Opus.
 
-The path names the `Sink` or `Source` to tap. You choose the format with the extension of the path or with the `Accept` header, and a W3C Media Fragments `t=` query parameter limits the time span. Authenticate with a client certificate that the cluster's certificate authority signed, or with a `ServiceAccount` token that has the audience `audio-api`. A tap requires `get` on `sinks/audio` or `sources/audio` in the `audio.liken.sh` API group. The capture container on the node that has the `Sink` or `Source` records the sound, and nothing stores it.
+The path names the `Sink` or `Source` to tap. You choose the format with the extension of the path or with the `Accept` header, and a W3C Media Fragments `t=` query parameter limits the time span. Authenticate with a client certificate from the cluster's client CA, a pod's client certificate from the signer `audio.liken.sh/api` or `media.liken.sh/api`, or a `ServiceAccount` token that has the audience `audio-api`. A tap requires `get` on `sinks/audio` or `sources/audio` in the `audio.liken.sh` API group. The API accepts TLS 1.3 with the hybrid key exchange groups `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` unless its owner changes that. The capture pod on the node that has the `Sink` or `Source` records the sound, and nothing stores it.
 
 ## `GET` `/v1/audio` {data-method=GET}
 
@@ -178,9 +178,9 @@ The info document of the `Sink`: the node that a tap runs on, the rate and chann
 | 405 | `application/problem+json` | [problem](#problem) | The method is not GET, HEAD, or OPTIONS. |
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -214,9 +214,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 405 | `application/problem+json` | [problem](#problem) | The method is not GET, HEAD, or OPTIONS. |
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -258,7 +258,7 @@ Streams the sound that the speakers of the `Sink` are playing now, in the format
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -276,9 +276,9 @@ Streams the sound that the speakers of the `Sink` are playing now, in the format
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -301,7 +301,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -319,9 +319,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -366,7 +366,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as FLAC.
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -381,9 +381,9 @@ Streams the sound that the speakers of the `Sink` are playing now, as FLAC.
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -405,7 +405,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -420,9 +420,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -466,7 +466,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as Ogg Opus.
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -482,9 +482,9 @@ Streams the sound that the speakers of the `Sink` are playing now, as Ogg Opus.
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -506,7 +506,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -522,9 +522,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -568,7 +568,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as PCM in a R
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -583,9 +583,9 @@ Streams the sound that the speakers of the `Sink` are playing now, as PCM in a R
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -607,7 +607,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -622,9 +622,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -682,9 +682,9 @@ The info document of the `Source`: the node that a tap runs on, the rate and cha
 | 405 | `application/problem+json` | [problem](#problem) | The method is not GET, HEAD, or OPTIONS. |
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -718,9 +718,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 405 | `application/problem+json` | [problem](#problem) | The method is not GET, HEAD, or OPTIONS. |
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -762,7 +762,7 @@ Streams the sound that the microphone of the `Source` is capturing now, in the f
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -780,9 +780,9 @@ Streams the sound that the microphone of the `Source` is capturing now, in the f
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -805,7 +805,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -823,9 +823,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -870,7 +870,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as FLAC.
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -885,9 +885,9 @@ Streams the sound that the microphone of the `Source` is capturing now, as FLAC.
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -909,7 +909,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -924,9 +924,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -970,7 +970,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as Ogg O
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -986,9 +986,9 @@ Streams the sound that the microphone of the `Source` is capturing now, as Ogg O
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -1010,7 +1010,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 | `bitrate` | query | no | string | The Opus bitrate in kbit/s per channel, from 6 to 256. When the request has no `bitrate`, `opusenc` chooses one from the sample rate. A request for WAV or FLAC that has a `bitrate` gets a 400. |
 
 **Answers**
@@ -1026,9 +1026,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -1072,7 +1072,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as PCM i
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -1087,9 +1087,9 @@ Streams the sound that the microphone of the `Source` is capturing now, as PCM i
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -1111,7 +1111,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `name` | path | yes | string | The name of the `Sink` or `Source`. The operator builds the name from the hardware identity of the device. |
-| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400. |
+| `t` | query | no | string | The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400. |
 
 **Answers**
 
@@ -1126,9 +1126,9 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
-| 502 | `application/problem+json` | [problem](#problem) | The capture container returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`. |
-| 504 | `application/problem+json` | [problem](#problem) | The capture container sent no response headers within the header timeout. |
+| 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
 
@@ -1218,7 +1218,7 @@ Every route requires `mutualTLS`, or `bearerToken`, unless its own section state
 | Scheme | Type | Description |
 | --- | --- | --- |
 | `bearerToken` | HTTP bearer, JWT | A `ServiceAccount` token with the audience `audio-api`. This API validates it with a `TokenReview`. |
-| `mutualTLS` | Mutual TLS | A client certificate that the cluster's own certificate authority signed. The subject's common name is the user name and its organization values are the groups, as the Kubernetes API server reads a certificate. |
+| `mutualTLS` | Mutual TLS | A client certificate from one of these CAs. From the cluster's own client CA, the subject's common name is the user name and its organization values are the groups, as the Kubernetes API server reads a certificate. From the signer `audio.liken.sh/api` or `media.liken.sh/api`, which a pod gets from a `podCertificate` projection, the URI SAN `spiffe://<domain>/ns/<namespace>/sa/<name>` names a `ServiceAccount`. The user is `system:serviceaccount:<namespace>:<name>`, and the groups are `system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and `system:authenticated`, as for that `ServiceAccount`'s token. |
 
 ## The document itself
 

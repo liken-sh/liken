@@ -11,7 +11,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -22,6 +21,9 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podcertificates/podcertificatestest"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // clientAuthority is a test client CA, like the one the API server
@@ -65,11 +67,11 @@ func newClientAuthority(t *testing.T) *clientAuthority {
 
 func randomTestSerial(t *testing.T) *big.Int {
 	t.Helper()
-	serial, err := randomSerial()
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		t.Fatalf("drawing a certificate serial: %v", err)
 	}
-	return serial
+	return serial.Add(serial, big.NewInt(1))
 }
 
 // leaf signs a client certificate like a kubeconfig's: the user in the
@@ -98,6 +100,14 @@ func (a *clientAuthority) leaf(t *testing.T, user string, groups []string) tls.C
 		t.Fatalf("parsing the leaf certificate: %v", err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: certificate}
+}
+
+// trusted is a set of caller authorities whose cluster client CA is
+// this CA.
+func (a *clientAuthority) trusted() callerAuthorities {
+	authorities := callerAuthorities{cluster: &clientAnchors{}}
+	authorities.cluster.set([]*x509.Certificate{a.certificate})
+	return authorities
 }
 
 // verified returns the connection state that a TLS listener passes to
@@ -134,6 +144,7 @@ func TestAVerifiedClientCertificateIsTheCaller(t *testing.T) {
 	authority := newClientAuthority(t)
 	cluster := newTestCluster(t)
 	server := newTestAPI(t, cluster, newSidecarFixture(t))
+	server.authorities = authority.trusted()
 
 	resp := callOver(t, server, apiRoot+"/displays/HDMI-A-1/screen.png",
 		authority.verified(t, "admin", []string{"system:masters"}), nil)
@@ -154,10 +165,11 @@ func TestAVerifiedClientCertificateIsTheCaller(t *testing.T) {
 }
 
 func TestTheCapturedEventNamesTheCertificateUser(t *testing.T) {
-	authority := newClientAuthority(t)
 	synctest.Test(t, func(t *testing.T) {
+		authority := newClientAuthority(t)
 		cluster := newTestCluster(t)
 		server := newTestAPI(t, cluster, newPipedSidecar(t))
+		server.authorities = authority.trusted()
 
 		resp := callOver(t, server, apiRoot+"/displays/HDMI-A-1/screen.png",
 			authority.verified(t, "admin", []string{"system:masters"}), nil)
@@ -179,6 +191,7 @@ func TestAVerifiedCertificateTakesPrecedenceOverABearerToken(t *testing.T) {
 	authority := newClientAuthority(t)
 	cluster := newTestCluster(t)
 	server := newTestAPI(t, cluster, newSidecarFixture(t))
+	server.authorities = authority.trusted()
 
 	resp := callOver(t, server, apiRoot+"/displays/HDMI-A-1/screen.png",
 		authority.verified(t, "admin", []string{"system:masters"}),
@@ -218,6 +231,7 @@ func TestAnUnverifiedCertificateIsNotACaller(t *testing.T) {
 func TestACertificateWithNoCommonNameIsNotACaller(t *testing.T) {
 	authority := newClientAuthority(t)
 	server := newTestAPI(t, newTestCluster(t), newSidecarFixture(t))
+	server.authorities = authority.trusted()
 
 	resp := callOver(t, server, apiRoot+"/displays/HDMI-A-1/screen.png",
 		authority.verified(t, "", []string{"system:masters"}), http.Header{})
@@ -313,15 +327,19 @@ func TestTheClientAnchorsFollowTheConfigMap(t *testing.T) {
 func verifies(t *testing.T, anchors *clientAnchors, authority *clientAuthority) bool {
 	t.Helper()
 	leaf := authority.leaf(t, "admin", []string{"system:masters"})
+	pool := x509.NewCertPool()
+	for _, cert := range anchors.current() {
+		pool.AddCert(cert)
+	}
 	_, err := leaf.Leaf.Verify(x509.VerifyOptions{
-		Roots:     anchors.current(),
+		Roots:     pool,
 		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	})
 	return err == nil
 }
 
 // When the API cannot read the ConfigMap, load returns an error and
-// the pool stays empty.
+// the API trusts no CA of the cluster.
 func TestAnAbsentConfigMapLeavesNoAnchors(t *testing.T) {
 	published := newAuthenticationConfigMap(t, "")
 	published.absent = true
@@ -332,8 +350,8 @@ func TestAnAbsentConfigMapLeavesNoAnchors(t *testing.T) {
 	if err == nil {
 		t.Fatal("loading an absent ConfigMap returned no error")
 	}
-	if anchors.current() == nil {
-		t.Error("the pool is nil, want an empty pool, because a nil ClientCAs makes Go verify against the system root store")
+	if len(anchors.current()) != 0 {
+		t.Errorf("the anchors have %d CAs, want none", len(anchors.current()))
 	}
 }
 
@@ -375,39 +393,20 @@ func authenticationConfigMapHolding(caPEM string) ConfigMap {
 	}
 }
 
-// listenOver starts a TLS listener with apiTLSConfig. It returns the
-// listener's base URL and a pool that trusts its server certificate.
-func listenOver(t *testing.T, server *apiServer, anchors *clientAnchors) (base string, anchor *x509.CertPool) {
+// listenOver serves the API on a pipe listener with apiServerTLS. It
+// returns a function that builds a client that trusts the API's leaf
+// and presents the certificates given.
+func listenOver(t *testing.T, server *apiServer, authorities callerAuthorities) func(offered ...tls.Certificate) *http.Client {
 	t.Helper()
-	ca, err := mintAuthority(time.Now())
-	if err != nil {
-		t.Fatalf("minting the test authority: %v", err)
+	ca := podcertificatestest.NewCA(t, podcertificates.MLDSA87)
+	identity := testIdentity(t, ca)
+	server.authorities = authorities
+	pipe := newPipeListener(t)
+	pipe.serve(t, apiServerTLS(podtls.DefaultSettings(), identity, authorities), podtls.Observer{}, server)
+	return func(offered ...tls.Certificate) *http.Client {
+		// The client dials a pipe, and the API's leaf names localhost.
+		return pipe.client(&tls.Config{RootCAs: ca.Pool(), Certificates: offered, ServerName: "localhost"})
 	}
-	certPEM, keyPEM, err := ca.mintLeaf("localhost", []string{"localhost"}, time.Now())
-	if err != nil {
-		t.Fatalf("minting the server leaf: %v", err)
-	}
-	holder := &certificateHolder{}
-	if err := holder.set(certPEM, keyPEM, false); err != nil {
-		t.Fatalf("setting the server certificate: %v", err)
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listening on a local port: %v", err)
-	}
-	serving := &http.Server{
-		Handler:           server,
-		ReadHeaderTimeout: time.Second,
-		TLSConfig:         apiTLSConfig(holder, anchors),
-	}
-	go func() { _ = serving.ServeTLS(listener, "", "") }()
-	t.Cleanup(func() { _ = serving.Close() })
-
-	anchor = x509.NewCertPool()
-	if !anchor.AppendCertsFromPEM(ca.certPEM) {
-		t.Fatal("the test authority holds no certificate")
-	}
-	return "https://" + listener.Addr().String(), anchor
 }
 
 // The whole policy on a real connection: a leaf signed by the
@@ -415,70 +414,111 @@ func listenOver(t *testing.T, server *apiServer, anchors *clientAnchors) (base s
 // rejected before any route runs, and a Bearer token works on the same
 // listener.
 func TestTheListenerTrustsOnlyTheClusterAuthority(t *testing.T) {
-	authority, foreign := newClientAuthority(t), newClientAuthority(t)
-	cluster := newTestCluster(t)
-	anchors := &clientAnchors{}
-	anchors.set(poolOf(t, authority.certPEM))
-	base, anchor := listenOver(t, newTestAPI(t, cluster, newSidecarFixture(t)), anchors)
-	target := base + apiRoot + "/displays/HDMI-A-1/screen.png"
+	synctest.Test(t, func(t *testing.T) {
+		authority, foreign := newClientAuthority(t), newClientAuthority(t)
+		cluster := newTestCluster(t)
+		anchors := &clientAnchors{}
+		anchors.set([]*x509.Certificate{authority.certificate})
+		callerWith := listenOver(t, newTestAPI(t, cluster, newPipedSidecar(t)), callerAuthorities{cluster: anchors})
+		target := "https://display-api" + apiRoot + "/displays/HDMI-A-1/screen.png"
 
-	resp, err := callerWith(anchor, authority.leaf(t, "admin", []string{"system:masters"})).Get(target)
-	if err != nil {
-		t.Fatalf("the cluster's own certificate: %v", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("the cluster's own certificate responded with %d, want 200", resp.StatusCode)
-	}
-	// Without NextProtos in the configuration that GetConfigForClient
-	// returns, every connection would fall back to HTTP/1.1.
-	if resp.Proto != "HTTP/2.0" {
-		t.Errorf("the connection negotiated %s, want HTTP/2.0", resp.Proto)
-	}
-	if user := cluster.reviewed()[0].Spec.User; user != "admin" {
-		t.Errorf("the review named the user %q, want admin", user)
-	}
+		resp, err := callerWith(authority.leaf(t, "admin", []string{"system:masters"})).Get(target)
+		if err != nil {
+			t.Fatalf("the cluster's own certificate: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("the cluster's own certificate responded with %d, want 200", resp.StatusCode)
+		}
+		// Without NextProtos in the configuration that GetConfigForClient
+		// returns, every connection would fall back to HTTP/1.1.
+		if resp.Proto != "HTTP/2.0" {
+			t.Errorf("the connection negotiated %s, want HTTP/2.0", resp.Proto)
+		}
+		if user := cluster.reviewed()[0].Spec.User; user != "admin" {
+			t.Errorf("the review named the user %q, want admin", user)
+		}
 
-	if _, err := callerWith(anchor, foreign.leaf(t, "admin", nil)).Get(target); err == nil {
-		t.Error("a certificate from another authority reached a route")
-	}
+		if _, err := callerWith(foreign.leaf(t, "admin", nil)).Get(target); err == nil {
+			t.Error("a certificate from another authority reached a route")
+		}
 
-	request, err := http.NewRequest(http.MethodGet, target, nil)
-	if err != nil {
-		t.Fatalf("building the request: %v", err)
+		request, err := http.NewRequest(http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatalf("building the request: %v", err)
+		}
+		request.Header.Set("Authorization", "Bearer a-caller-token")
+		tokenResp, err := callerWith().Do(request)
+		if err != nil {
+			t.Fatalf("a Bearer token on the same listener: %v", err)
+		}
+		_ = tokenResp.Body.Close()
+		if tokenResp.StatusCode != http.StatusOK {
+			t.Errorf("the Bearer token responded with %d, want 200", tokenResp.StatusCode)
+		}
+	})
+}
+
+// A connection stays open after the handshake verified its leaf, so the
+// API checks the leaf against the CAs that it trusts at each request. A
+// leaf of a CA that a compromise dropped, or that has retired, then
+// names no one, whatever its subject says.
+func TestALeafNamesACallerOnlyWhileItsCAIsTrusted(t *testing.T) {
+	cases := []struct {
+		name      string
+		asCluster bool
+		asSigner  bool
+		caller    string
+	}{
+		{"the cluster's client CA", true, false, "mallory"},
+		{"a signer's CA, with no URI SAN", false, true, ""},
+		{"a CA that neither trusts any more", false, false, ""},
 	}
-	request.Header.Set("Authorization", "Bearer a-caller-token")
-	tokenResp, err := callerWith(anchor).Do(request)
-	if err != nil {
-		t.Fatalf("a Bearer token on the same listener: %v", err)
-	}
-	_ = tokenResp.Body.Close()
-	if tokenResp.StatusCode != http.StatusOK {
-		t.Errorf("the Bearer token responded with %d, want 200", tokenResp.StatusCode)
+	for _, row := range cases {
+		t.Run(row.name, func(t *testing.T) {
+			authority := newClientAuthority(t)
+			state := authority.verified(t, "mallory", []string{"system:masters"})
+			authorities := callerAuthorities{cluster: &clientAnchors{}, signers: []signerTrust{
+				{domain: signerDomain, certificates: func() []*x509.Certificate { return nil }},
+			}}
+			if row.asCluster {
+				authorities.cluster.set([]*x509.Certificate{authority.certificate})
+			}
+			if row.asSigner {
+				authorities.signers[0].certificates = func() []*x509.Certificate {
+					return []*x509.Certificate{authority.certificate}
+				}
+			}
+
+			who, named := authorities.certificateCaller(state)
+
+			if got := callerName(who, named); got != row.caller {
+				t.Errorf("the leaf names %q, want %q", got, row.caller)
+			}
+		})
 	}
 }
 
-func poolOf(t *testing.T, certPEM []byte) *x509.CertPool {
-	t.Helper()
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(certPEM) {
-		t.Fatal("the authority holds no certificate")
-	}
-	return pool
+// A leaf that expires while its connection is open names no one after
+// it expires.
+func TestALeafNamesNoCallerAfterItExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		authority := newClientAuthority(t)
+		state := authority.verified(t, "admin", nil)
+		authorities := callerAuthorities{cluster: &clientAnchors{}}
+		authorities.cluster.set([]*x509.Certificate{authority.certificate})
+
+		time.Sleep(25 * time.Hour)
+
+		if who, named := authorities.certificateCaller(state); named {
+			t.Errorf("the expired leaf names %s", who.Username)
+		}
+	})
 }
 
-func callerWith(anchor *x509.CertPool, offered ...tls.Certificate) *http.Client {
-	return &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			ForceAttemptHTTP2: true,
-			TLSClientConfig: &tls.Config{
-				RootCAs: anchor, Certificates: offered,
-				// The client dials 127.0.0.1 and the server
-				// certificate names localhost.
-				ServerName: "localhost",
-				MinVersion: tls.VersionTLS12,
-			},
-		},
+func callerName(who *caller, named bool) string {
+	if !named {
+		return ""
 	}
+	return who.Username
 }

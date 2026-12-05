@@ -6,11 +6,15 @@ package main
 // because the sidecars that it reads from already count them.
 
 import (
+	"crypto/tls"
 	"math"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // apiBuildInfoComponent is the component label of liken_build_info.
@@ -23,6 +27,11 @@ const (
 	upstreamAudio   = "audio"
 )
 
+// apiListener is the listener label of the handshake series. media-api
+// has one TLS listener. The display and audio operators count their
+// capture servers under the label capture.
+const apiListener = "api"
+
 type apiMetrics struct {
 	baseMetrics
 
@@ -32,7 +41,13 @@ type apiMetrics struct {
 	upstreamRequests  *prometheus.CounterVec
 	composeOffset     prometheus.Histogram
 	composeOffsetLast prometheus.Gauge
-	certificateExpiry prometheus.Gauge
+	certificateExpiry prometheus.GaugeFunc
+	handshakes        *prometheus.CounterVec
+	handshakeFailures *prometheus.CounterVec
+
+	// notAfter is the Unix time at which the leaf expires, or zero
+	// before media-api has signed one.
+	notAfter atomic.Int64
 }
 
 func newAPIMetrics(version string) *apiMetrics {
@@ -65,11 +80,27 @@ func newAPIMetrics(version string) *apiMetrics {
 			Name: "media_api_compose_offset_last_seconds",
 			Help: "The last correction, signed: a negative value means the audio headers arrived first.",
 		}),
-		certificateExpiry: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "media_api_certificate_expiry_seconds",
-			Help: "Seconds until the serving certificate expires.",
-		}),
+		handshakes: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "media_tls_handshakes_total",
+			Help: "TLS handshakes that completed, by listener and by the key exchange group that they negotiated.",
+		}, []string{"listener", "group"}),
+		handshakeFailures: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "media_tls_handshake_failures_total",
+			Help: "TLS handshakes that did not complete, such as one from a client that offers no group of the settings, by listener.",
+		}, []string{"listener"}),
 	}
+	// The gauge is read at each scrape, so it falls between the
+	// signings of the leaf with no timer.
+	m.certificateExpiry = prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "media_api_certificate_expiry_seconds",
+		Help: "Seconds until the leaf that media-api serves expires, or 0 before media-api has signed one.",
+	}, func() float64 {
+		notAfter := m.notAfter.Load()
+		if notAfter == 0 {
+			return 0
+		}
+		return time.Until(time.Unix(notAfter, 0)).Seconds()
+	})
 	base.registry.MustRegister(
 		m.requests,
 		m.requestSeconds,
@@ -78,6 +109,8 @@ func newAPIMetrics(version string) *apiMetrics {
 		m.composeOffset,
 		m.composeOffsetLast,
 		m.certificateExpiry,
+		m.handshakes,
+		m.handshakeFailures,
 	)
 	return m
 }
@@ -111,11 +144,30 @@ func (m *apiMetrics) observeOffset(seconds float64) {
 	m.composeOffsetLast.Set(seconds)
 }
 
-func (m *apiMetrics) observeExpiry(seconds float64) {
+// observeExpiry records when the leaf that media-api serves expires.
+func (m *apiMetrics) observeExpiry(notAfter time.Time) {
 	if m == nil {
 		return
 	}
-	m.certificateExpiry.Set(seconds)
+	m.notAfter.Store(notAfter.Unix())
+}
+
+// observeHandshake counts a handshake of the API listener by the group
+// that it negotiated.
+func (m *apiMetrics) observeHandshake(state tls.ConnectionState) {
+	if m == nil {
+		return
+	}
+	m.handshakes.WithLabelValues(apiListener, podtls.GroupName(state.CurveID)).Inc()
+}
+
+// observeHandshakeFailure counts a handshake of the API listener that
+// did not complete.
+func (m *apiMetrics) observeHandshakeFailure(error) {
+	if m == nil {
+		return
+	}
+	m.handshakeFailures.WithLabelValues(apiListener).Inc()
 }
 
 // trackStream increments the active streams gauge and returns the

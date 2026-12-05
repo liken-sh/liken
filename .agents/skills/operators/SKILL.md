@@ -1,6 +1,6 @@
 ---
 name: operators
-description: How the liken-sh operators keep their view of the cluster and their devices current. Covers the guards every Kubernetes watch loop needs, the scenarios a watch loop must pass in a test, status writes, conditions and the Events they post, timers, device traffic, the node label that keeps a device DaemonSet off a node, the replacement of a pod that the kubelet ended, the order of preference between Linux, Kubernetes, and code of the project's own, where an operator runs and where its workloads run, and the decision to watch through client-go, with references for the code of a watch and of a read from the cache. Use when writing or reviewing an operator's watch, informer, reconcile pass, read of a watched kind, status write, condition, Event, metric, backstop, timer, device polling, wait for a socket, replaced pod, device DaemonSet, RBAC, or deploy base. A new or changed condition, Event, or metric also changes the manual, so load the manuals skill with this one.
+description: How the liken-sh operators keep their view of the cluster and their devices current. Covers the guards every Kubernetes watch loop needs, the scenarios a watch loop must pass in a test, status writes, conditions and the Events they post, timers, device traffic, the node label that keeps a device DaemonSet off a node, the replacement of a pod that the kubelet ended, the order of preference between Linux, Kubernetes, and code of the project's own, where an operator runs and where its workloads run, and the decision to watch through client-go, with references for the code of a watch and of a read from the cache. Use when writing or reviewing an operator's watch, informer, reconcile pass, read of a watched kind, status write, condition, Event, metric, backstop, timer, device polling, wait for a socket, replaced pod, device DaemonSet, RBAC, deploy base, or signer of pod certificates. A new or changed condition, Event, or metric also changes the manual, so load the manuals skill with this one.
 ---
 
 # Writing and reviewing operators
@@ -38,6 +38,9 @@ watch, and check the watch against every guard and scenario here.
   stays off a node labeled none".
 - **RBAC, a deploy base, or the scope of a kind:** "An operator runs
   in liken-system and watches every namespace".
+- **A signer of pod certificates, a `podCertificate` or
+  `clusterTrustBundle` projection, or a server or client that uses a
+  pod's certificate:** `references/pod-certificates.md`.
 - **A metric:** "Metrics".
 - **Any change that a person sees:** "The manual changes with the
   code".
@@ -382,6 +385,14 @@ every operator has the same layout:
 
 Plan 15 of `observatory-operator` moved that operator to this layout
 and records the reasons.
+
+The RBAC of a signer of `PodCertificateRequest`s has rules that
+Kubernetes checks in its own way: `sign` and `attest` on `signers`,
+`delete` on cluster-scoped `ClusterTrustBundle`s that an admission
+policy limits, and a viewer role that a `ClusterRoleBinding` must
+grant. Read `references/pod-certificates.md` before you write or
+review those rules, a projection of a signer, or a certificate that
+pods use to authenticate to each other.
 
 ## Decision: every watch runs on client-go
 

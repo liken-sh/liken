@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,6 +121,26 @@ func (o *objectStore) remove(name string) {
 	o.notify("DELETED", stored)
 }
 
+// names returns the name of each object in the store, sorted.
+func (o *objectStore) names() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	names := make([]string, 0, len(o.objects))
+	for name := range o.objects {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// configMapData returns the data of a stored ConfigMap, or nil.
+func (o *objectStore) configMapData(name string) map[string]any {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	data, _ := o.objects[name]["data"].(map[string]any)
+	return data
+}
+
 // hangUp ends every open watch without an error, as the API server
 // does when a watch reaches its timeout.
 func (o *objectStore) hangUp() {
@@ -206,6 +227,17 @@ func (o *objectStore) serve(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"kind":"Status","code":404}`)
 	case r.Method == http.MethodGet && query.Get("watch") == "true":
 		o.stream(w, r)
+	case r.Method == http.MethodDelete && named:
+		o.mu.Lock()
+		_, there := o.objects[name]
+		o.mu.Unlock()
+		if !there {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"kind":"Status","code":404}`)
+			return
+		}
+		o.remove(name)
+		fmt.Fprint(w, `{"kind":"Status","status":"Success"}`)
 	case r.Method == http.MethodGet && named:
 		// Marshal under the lock, because remove and apply modify a
 		// stored object in place.

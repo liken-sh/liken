@@ -49,6 +49,10 @@ type fakeAPI struct {
 	// writes counts each write by its method and path.
 	writes map[string]int
 	uid    int
+	// bundlesChanged runs after each bundle that the API server creates
+	// or deletes, as the operator's watch of the bundles wakes the
+	// signer.
+	bundlesChanged func()
 }
 
 func newFakeAPI() *fakeAPI {
@@ -171,6 +175,7 @@ func (f *fakeAPI) serveBundle(w http.ResponseWriter, r *http.Request, parts []st
 		}
 		f.bundles[bundle.Name] = bundle
 		f.answer(w, &bundle)
+		f.notifyBundles()
 	case http.MethodDelete:
 		if _, found := f.bundles[parts[4]]; !found {
 			http.NotFound(w, r)
@@ -178,6 +183,13 @@ func (f *fakeAPI) serveBundle(w http.ResponseWriter, r *http.Request, parts []st
 		}
 		delete(f.bundles, parts[4])
 		f.answer(w, map[string]string{"kind": "Status"})
+		f.notifyBundles()
+	}
+}
+
+func (f *fakeAPI) notifyBundles() {
+	if f.bundlesChanged != nil {
+		f.bundlesChanged()
 	}
 }
 

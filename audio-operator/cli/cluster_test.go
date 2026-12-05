@@ -16,6 +16,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
@@ -97,15 +98,15 @@ func caPEM(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-func caConfigMap(data map[string]string) *corev1.ConfigMap {
-	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: trustConfigMap, Namespace: operatorNamespace},
-		Data:       data,
+func caBundle(name, signer, label, pemText string) *certificatesv1.ClusterTrustBundle {
+	return &certificatesv1.ClusterTrustBundle{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{label: "true"}},
+		Spec:       certificatesv1.ClusterTrustBundleSpec{SignerName: signer, TrustBundle: pemText},
 	}
 }
 
-func TestTrustAnchorReadsTheCA(t *testing.T) {
-	clientset := fake.NewSimpleClientset(caConfigMap(map[string]string{trustKey: caPEM(t)}))
+func TestTrustAnchorReadsTheSignersBundles(t *testing.T) {
+	clientset := fake.NewSimpleClientset(caBundle("audio.liken.sh:api:1", signerName, bundleLabel, caPEM(t)))
 	pool, err := trustAnchor(context.Background(), clientset)
 	if err != nil {
 		t.Fatalf("trustAnchor: %v", err)
@@ -115,14 +116,14 @@ func TestTrustAnchorReadsTheCA(t *testing.T) {
 	}
 }
 
-func TestTrustAnchorRejectsAnEmptyOrBadCA(t *testing.T) {
-	cases := map[string]map[string]string{
-		"missing key":       {"other": "x"},
-		"not a certificate": {trustKey: "not a certificate"},
+func TestTrustAnchorRefusesWhenNoBundleOfTheSignerHasACA(t *testing.T) {
+	cases := map[string]*certificatesv1.ClusterTrustBundle{
+		"another signer":    caBundle("display.liken.sh:api:1", "display.liken.sh/api", bundleLabel, caPEM(t)),
+		"not a certificate": caBundle("audio.liken.sh:api:1", signerName, bundleLabel, "not a certificate"),
 	}
-	for name, data := range cases {
+	for name, bundle := range cases {
 		t.Run(name, func(t *testing.T) {
-			clientset := fake.NewSimpleClientset(caConfigMap(data))
+			clientset := fake.NewSimpleClientset(bundle)
 			if _, err := trustAnchor(context.Background(), clientset); err == nil {
 				t.Fatal("trustAnchor returned no error")
 			}

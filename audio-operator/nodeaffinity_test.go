@@ -37,8 +37,17 @@ func daemonSetIn(t *testing.T, path string) *appsv1.DaemonSet {
 // scheduler ORs the terms of a node affinity, so a second term could let
 // the pod onto a labeled node. It ANDs the expressions in a term, so a
 // second expression could keep the pod off an unlabeled node.
+//
+// The capture DaemonSet has the same affinity, so a node that has a
+// Sink or a Source also has a capture pod.
 func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
-	daemonSet := daemonSetIn(t, "deploy/operator.yaml")
+	for _, manifest := range []string{"deploy/operator.yaml", "deploy/capture.yaml"} {
+		t.Run(manifest, func(t *testing.T) { staysOffANodeLabeledNone(t, manifest) })
+	}
+}
+
+func staysOffANodeLabeledNone(t *testing.T, manifest string) {
+	daemonSet := daemonSetIn(t, manifest)
 	affinity := daemonSet.Spec.Template.Spec.Affinity
 	if affinity == nil || affinity.NodeAffinity == nil ||
 		affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {

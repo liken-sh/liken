@@ -38,7 +38,11 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
+
+// bundlesPath is the API path of the ClusterTrustBundles.
+const bundlesPath = "/apis/certificates.k8s.io/v1/clustertrustbundles"
 
 // managedTrustBundle selects the bundles of the signer, which contain
 // the CA of every managed Broker's certificate.
@@ -213,7 +217,7 @@ func trustAnchors(certs []*x509.Certificate, configMap string) (string, *trustOu
 			anchors = append(anchors, cert)
 		}
 	}
-	return string(encodeCerts(anchors)), nil
+	return string(podcertificates.EncodeCertificates(anchors...)), nil
 }
 
 // writeBundle creates the bundle when the watch does not have it, and

@@ -12,11 +12,13 @@ objects it creates for them, writes those objects, and writes the
 status of each. It also starts and stops one connection for each
 external `Broker`, and one connection for each managed `Broker` that
 runs a bridge, which subscribes to the state that Mosquitto publishes
-for each bridge. Each connection reports back to the pass. The
-authority loop is the signer. It watches the `PodCertificateRequest`s
-for `mqtt.liken.sh/client`, the signer's `ClusterTrustBundle`s, and
-the CA's `Secret`. It signs or denies each request, and rotates the
-CA.
+for each bridge. Each connection reports back to the pass. The other
+loop is the signer, `kubernetes/podcertificates`, which reads the
+operator's watches of the `PodCertificateRequest`s for
+`mqtt.liken.sh/client`, the signer's `ClusterTrustBundle`s, and the
+CA's `Secret`. It signs or denies each request, rotates the CA, and
+replaces the CA when a person sets `mqtt.liken.sh/compromised` on the
+`Secret`. Kubernetes plan 01 describes the package.
 
 Each managed `Broker` runs as a `StatefulSet` with one replica, whose
 pod has two containers, and both run the upstream Mosquitto image: the `Broker`'s `spec.image`, or the
@@ -97,8 +99,10 @@ Plans 00 to 07 give the reasons for each choice.
   `apply.go` creates or updates each one with server-side apply.
   `stopPreviousPod` in `pass.go` deletes the old workload before the
   `StatefulSet` is written.
-- `signer.go` decides each request and signs it, and `authority.go`
-  is the loop that runs it. `ca.go` is the CA and its rotation.
+- `signer.go` configures `kubernetes/podcertificates` with this
+  signer's names, and decides who may get a certificate and which
+  DNS names it has. `identity.go` signs the operator's own
+  certificate in memory.
 - `external.go` keeps the connection to each external `Broker`, and
   `mqttwire.go` encodes the few MQTT packets it sends.
 - `bridges.go` decides each `Bridge` and writes its status,

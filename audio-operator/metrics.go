@@ -28,6 +28,15 @@ import (
 // connection open.
 const readHeaderTimeout = 30 * time.Second
 
+// keepAliveTimeout closes a kept-alive connection that carries no request.
+// The API and the capture pods check a client certificate against the
+// CAs that they trust at the handshake, so a connection that stays open
+// keeps a certificate that a CA rotation or a compromise has removed.
+// The API also reads the caller's CA again for each request, and the
+// capture pods do not. A tap in progress is not idle, so the timeout
+// ends no capture.
+const keepAliveTimeout = 2 * time.Minute
+
 // component is the value of the component label on liken_build_info.
 const component = "audio-operator"
 

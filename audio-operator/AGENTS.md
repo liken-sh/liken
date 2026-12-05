@@ -32,12 +32,23 @@ PipeWire directly.
 
 A capture request goes to the `audio-api` `Deployment`. `audio-api`
 checks authentication and authorization, reads `status.node` of the
-`Sink` or `Source`, and forwards the request to the `capture`
-container on that node. `capture` records from PipeWire's socket with
-`pw-record`, encodes the sound, and streams it back. `audio-api` posts
-a `Captured` `Event` on the `Sink` or `Source` for each capture
-request. Neither `audio-api` nor `capture` stores any
-sound.
+`Sink` or `Source`, and forwards the request to the pod of the
+`audio-capture` `DaemonSet` on that node. The capture pod records from
+PipeWire's socket with `pw-record`, encodes the sound, and streams it
+back. `audio-api` posts a `Captured` `Event` on the `Sink` or `Source`
+for each capture request. Neither `audio-api` nor the capture pod
+stores any sound.
+
+`audio-api` also runs the signer `audio.liken.sh/api` through
+`kubernetes/podcertificates`, in the leader of the `Lease`
+`audio-api-signer`. Each capture pod gets a serving leaf for
+`<node>.audio-capture` from a `podCertificate` projection, and the API
+checks that name when it dials the pod by its IP address, so one
+node's capture pod cannot answer for another node. The API signs its
+own leaf in memory, because its pod cannot project the signer that it
+runs. The hop between the API and a capture pod is mutual TLS, and
+carries no token. Kubernetes plan 01 in `kubernetes/plans/` has the
+design.
 
 ## Design
 

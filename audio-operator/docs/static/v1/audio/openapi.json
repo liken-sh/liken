@@ -4,7 +4,7 @@
     "title": "audio.liken.sh capture API",
     "version": "v1",
     "summary": "Streams the sound of a `Sink` or a `Source` as WAV, FLAC, or Ogg Opus.",
-    "description": "The path names the `Sink` or `Source` to tap. You choose the format with the extension of the path or with the `Accept` header, and a W3C Media Fragments `t=` query parameter limits the time span. Authenticate with a client certificate that the cluster's certificate authority signed, or with a `ServiceAccount` token that has the audience `audio-api`. A tap requires `get` on `sinks/audio` or `sources/audio` in the `audio.liken.sh` API group. The capture container on the node that has the `Sink` or `Source` records the sound, and nothing stores it."
+    "description": "The path names the `Sink` or `Source` to tap. You choose the format with the extension of the path or with the `Accept` header, and a W3C Media Fragments `t=` query parameter limits the time span. Authenticate with a client certificate from the cluster's client CA, a pod's client certificate from the signer `audio.liken.sh/api` or `media.liken.sh/api`, or a `ServiceAccount` token that has the audience `audio-api`. A tap requires `get` on `sinks/audio` or `sources/audio` in the `audio.liken.sh` API group. The API accepts TLS 1.3 with the hybrid key exchange groups `X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` unless its owner changes that. The capture pod on the node that has the `Sink` or `Source` records the sound, and nothing stores it."
   },
   "servers": [
     {
@@ -483,7 +483,7 @@
         "operationId": "getSinkAudio",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -609,7 +609,7 @@
         "operationId": "getSinkAudioHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -765,7 +765,7 @@
         "operationId": "getSinkAudioFlac",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -864,7 +864,7 @@
         "operationId": "getSinkAudioFlacHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -993,7 +993,7 @@
         "operationId": "getSinkAudioOpus",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1101,7 +1101,7 @@
         "operationId": "getSinkAudioOpusHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1239,7 +1239,7 @@
         "operationId": "getSinkAudioWav",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1338,7 +1338,7 @@
         "operationId": "getSinkAudioWavHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1649,7 +1649,7 @@
         "operationId": "getSourceAudio",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1775,7 +1775,7 @@
         "operationId": "getSourceAudioHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -1931,7 +1931,7 @@
         "operationId": "getSourceAudioFlac",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2030,7 +2030,7 @@
         "operationId": "getSourceAudioFlacHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2159,7 +2159,7 @@
         "operationId": "getSourceAudioOpus",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2267,7 +2267,7 @@
         "operationId": "getSourceAudioOpusHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2405,7 +2405,7 @@
         "operationId": "getSourceAudioWav",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2504,7 +2504,7 @@
         "operationId": "getSourceAudioWavHead",
         "parameters": [
           {
-            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture container accepts the request. A `begin` over 60 seconds gets a 400.",
+            "description": "The part of the capture to return, as a W3C Media Fragments time in NPT: `t=begin,end`, `t=begin`, or `t=,end`. The interval includes `begin` and excludes `end`. Zero is the moment that the capture pod accepts the request. A `begin` over 60 seconds gets a 400.",
             "in": "query",
             "name": "t",
             "required": false,
@@ -2751,7 +2751,7 @@
         "type": "http"
       },
       "mutualTLS": {
-        "description": "A client certificate that the cluster's own certificate authority signed. The subject's common name is the user name and its organization values are the groups, as the Kubernetes API server reads a certificate.",
+        "description": "A client certificate from one of these CAs. From the cluster's own client CA, the subject's common name is the user name and its organization values are the groups, as the Kubernetes API server reads a certificate. From the signer `audio.liken.sh/api` or `media.liken.sh/api`, which a pod gets from a `podCertificate` projection, the URI SAN `spiffe://\u003cdomain\u003e/ns/\u003cnamespace\u003e/sa/\u003cname\u003e` names a `ServiceAccount`. The user is `system:serviceaccount:\u003cnamespace\u003e:\u003cname\u003e`, and the groups are `system:serviceaccounts`, `system:serviceaccounts:\u003cnamespace\u003e`, and `system:authenticated`, as for that `ServiceAccount`'s token.",
         "type": "mutualTLS"
       }
     },
@@ -2774,7 +2774,7 @@
             }
           }
         },
-        "description": "The capture container returned a response that is not HTTP, or an error response that is not a problem document."
+        "description": "The capture pod returned a response that is not HTTP, or an error response that is not a problem document."
       },
       "badRequest": {
         "content": {
@@ -2804,7 +2804,7 @@
             }
           }
         },
-        "description": "The capture container sent no response headers within the header timeout."
+        "description": "The capture pod sent no response headers within the header timeout."
       },
       "methodNotAllowed": {
         "content": {
@@ -2857,7 +2857,7 @@
             }
           }
         },
-        "description": "The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture container, or the capture container is at its tap limit, refused the connection, has no certificate that this API trusts, or could not read the PipeWire graph, or PipeWire refused `pw-record`."
+        "description": "The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`."
       },
       "wrongTarget": {
         "content": {

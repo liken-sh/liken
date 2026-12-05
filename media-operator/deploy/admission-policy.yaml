@@ -1,0 +1,99 @@
+# The admission rule for the certificate requests that media-api
+# signs. A PodCertificateRequest does not record who created it, and its
+# spec names the pod, the node, and the ServiceAccount that the request
+# is for. The kubelet creates the request for each pod on its node, and
+# media-api checks the request against the pod. So without this
+# policy, a principal with create on podcertificaterequests could name
+# another node's pod and get a certificate with that pod's identity.
+#
+# The policy allows a request for the signer name media.liken.sh/api
+# only from the kubelet of the node that the request names. A kubelet
+# authenticates as system:node:<nodeName>, so the username shows which
+# node sent the request. A request for any other signer name does not
+# match, and this policy does not check it.
+#
+# failurePolicy Fail refuses a request when the API server cannot
+# evaluate the policy. A refused request makes the kubelet try the mount
+# again after a backoff, and an allowed request that should have been
+# refused gives a pod an identity that it does not have.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: media-api-certificate-requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [podcertificaterequests]
+  matchConditions:
+    - name: media-signer
+      expression: object.spec.signerName == 'media.liken.sh/api'
+  validations:
+    - expression: request.userInfo.username == 'system:node:' + object.spec.nodeName
+      messageExpression: >-
+        'a PodCertificateRequest for the signer media.liken.sh/api
+        is allowed only from the kubelet of the node it names, system:node:'
+        + object.spec.nodeName + ', and ' + request.userInfo.username
+        + ' sent it'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: media-api-certificate-requests
+spec:
+  policyName: media-api-certificate-requests
+  validationActions: [Deny]
+---
+# The admission rule for the ClusterTrustBundles that media-api
+# deletes. The signer deletes the bundle of a CA that no pod presents
+# any more. A ClusterTrustBundle is cluster-scoped, and RBAC can name an
+# object only by its name, so media-api's ClusterRole grants delete on
+# every bundle in the cluster. This policy lets media-api delete only a
+# bundle of the signer media.liken.sh/api with the label
+# media.liken.sh/api-ca: "true", so a fault or a compromise of media-api
+# cannot delete the CAs of another signer.
+#
+# The username names the namespace of the ServiceAccount, and a
+# kustomize namespace does not change a CEL expression. So the policy
+# matches the ServiceAccount media-api in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: media-api-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: media-api
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:')
+        && request.userInfo.username.endsWith(':media-api')
+  validations:
+    - expression: >-
+        has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'media.liken.sh/api'
+        && has(oldObject.metadata.labels)
+        && 'media.liken.sh/api-ca' in oldObject.metadata.labels
+        && oldObject.metadata.labels['media.liken.sh/api-ca'] == 'true'
+      messageExpression: >-
+        'media-api may delete only a ClusterTrustBundle of the signer
+        media.liken.sh/api with the label media.liken.sh/api-ca=true, and '
+        + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: media-api-trust-bundles
+spec:
+  policyName: media-api-trust-bundles
+  validationActions: [Deny]

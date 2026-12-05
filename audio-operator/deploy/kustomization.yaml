@@ -36,7 +36,9 @@ resources:
   - deviceclasses.yaml
   - rbac.yaml
   - operator.yaml
+  - capture.yaml
   - api.yaml
+  - signer.yaml
   - api-authentication.yaml
 
 labels:

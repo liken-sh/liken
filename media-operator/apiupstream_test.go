@@ -84,15 +84,16 @@ func TestTheHeaderDeadlineBoundsOnlyTheWaitForHeaders(t *testing.T) {
 
 // The listener sets a deadline for reading request headers and none for
 // the response, so a capture streams for as long as the caller reads.
+// An idle connection closes, so a client handshakes again after a pause.
 func TestThisApiBoundsTheRequestHeadersAndNotTheResponse(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
 
-		listener := fixture.server.listener(":8443")
+		listener := fixture.server.listener()
 
 		mustMatch(t, listener.ReadHeaderTimeout, serverReadHeaderTimeout)
 		mustMatch(t, listener.WriteTimeout, time.Duration(0))
-		mustMatch(t, listener.IdleTimeout, time.Duration(0))
+		mustMatch(t, listener.IdleTimeout, serverIdleTimeout)
 		mustMatch(t, listener.ReadTimeout, time.Duration(0))
 	})
 }

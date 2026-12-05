@@ -1,10 +1,18 @@
 # 01, Pod certificates for the operators' APIs
 
-Proposed on 2026-12-05. Nothing is built. This plan builds the
-capture-server item of part 2 and the capture-CA item of part 3 of
+Proposed on 2026-12-05. This plan builds the capture-server item of
+part 2 and the capture-CA item of part 3 of
 [root plan 96](../../plans/96-cryptography-after-the-2026-12-post-quantum-advisory.md).
 It also moves the signers of `mqtt-operator` and `library-operator`
 onto the package that it adds.
+
+Status on 2026-12-05: steps 1 to 3 of the build sequence and the
+skills of step 4 are built. The drills have not run, and this plan
+moves to `completed/` after them. The design below describes what was
+built, where the build changed it: the names of the capture leaves,
+the denial `SignedInMemory`, the `Lease` of each API's signer, the
+time that a rotation counts its wait from, the rule that names the
+caller of a client certificate, and the RBAC of the viewers.
 
 ## The problem
 
@@ -121,17 +129,21 @@ The operator also gives it these functions:
 - **Authorization.** The decision function can ask the package for a
   `SubjectAccessReview` for the verb `use` on the resource `signers`
   with the signer's name, for the pod's `ServiceAccount`.
-  `mqtt-operator` and the signers of this plan ask for it.
+  `mqtt-operator` and the signers of this plan ask for it. The review
+  names the pod's namespace, so a `RoleBinding` there grants the
+  signer as well as a `ClusterRoleBinding`.
   `library-operator` does not, because it authorizes a member by its
   label, its projection, and the store that its request names, and its
   members run as `ServiceAccount`s in the owners' namespaces.
 - **The reports.** Functions that the package calls after it issues a
   leaf, after it denies or fails a request, when the list of requests
   first succeeds, when the API server answers that it does not serve
-  the kind, after each request's outcome, and after each read of the
-  CA. `library-operator` records a member's certificate times and
-  refusals on its pod, reports `CertificatesUnavailable` in
-  `GossipSecured`, and counts its metrics through them. The
+  the kind or forbids the list, and after each read of the CA. The
+  report of a refusal receives no pod when the pod does not exist, and
+  when a pod of another UID replaced the pod that sent the request.
+  `library-operator` records a member's certificate times and refusals
+  on its pod, reports `CertificatesUnavailable` in `GossipSecured`, and
+  counts its metrics through them. The
   `kubernetes/` module gains no Prometheus dependency.
 - **The compromise.** A function that runs after a compromise, with
   the time that the compromise started.
@@ -142,9 +154,14 @@ The package does these things the same way for every signer:
   requests has succeeded once.
 - It denies a request when the pod is gone or being deleted, runs on
   another node, runs as another `ServiceAccount`, or has no
-  `podCertificate` source for the signer, and posts an `Event` on the
-  pod for each refusal, `WrongNode` included. It leaves the request
-  pending while the pod has no node.
+  `podCertificate` source for the signer. It posts an `Event` on the
+  pod for each refusal except `WrongNode`, which it logs. The kubelet
+  of another node sent a `WrongNode` request, so an `Event` would let a
+  compromised kubelet put a warning on any pod of any node, one for
+  each request. A `PodGone` refusal whose pod name now has a pod of
+  another UID is about the earlier pod, so the package logs it, posts
+  no `Event` on the pod that replaced it, and reports it with no pod.
+  It leaves the request pending while the pod has no node.
 - `Denied` and `Failed` are final, because the API server allows one
   status write and the kubelet does not ask again. So the package
   denies only a request whose pod the API server answered for, and
@@ -163,11 +180,15 @@ The package does these things the same way for every signer:
 - It signs a leaf in memory for a pod of the operator itself, which
   cannot project the signer: the kubelet would wait for a signature
   that only the running operator can make.
-  `mqtt-operator/identity.go` does this today.
+  `mqtt-operator/identity.go` does this today. `ReadAuthority` reads
+  the CA for such a leaf from the API server, and
+  `AuthorityFromSecret` from a copy of the `Secret` in a watch cache.
 - It reads the CA's `Secret` from the API server at each round, and
-  runs the CA and the signer only in the leader of the operator's
-  `election` `Lease`, because two signers would race on the `Secret`
-  and on each request's one status write.
+  runs the CA and the signer only in the leader of a `Lease`, because
+  two signers would race on the `Secret` and on each request's one
+  status write. For `mqtt-operator` and `library-operator` this is the
+  operator's `election` `Lease`. For the APIs of this plan it is the
+  signer's own `Lease`, which the table below names.
 
 The CA has this life, which is `mqtt-operator`'s today, with
 `library-operator`'s compromise procedure:
@@ -180,8 +201,13 @@ The CA has this life, which is `mqtt-operator`'s today, with
   publishes the new CA beside the old one, waits the bundle
   propagation time for the kubelets to write the new bundle into the
   pods, signs from the new CA, and removes the old CA from the bundles
-  when the last leaf it signed has expired. Each step is an annotation
-  on the `Secret`, so a restart continues the rotation.
+  when the last leaf it signed has expired. The wait counts from the
+  time that the signer first reads the new CA in a published bundle,
+  because a kubelet cannot write a bundle that the API server has not
+  accepted yet. Each step and each time is an annotation on the
+  `Secret`, under the operator's prefix: `step`, `published-at`,
+  `bundle-seen-at`, `retire-at`, `compromise-minted`, and
+  `compromise-started`. So a restart continues the rotation.
 - A change of the CA's key type in the settings starts a rotation, and
   so does the deletion of the `Secret`. After a deletion, the CAs that
   are still in the bundles stay trusted as retired CAs until their
@@ -249,9 +275,12 @@ deployment, `liken-system` by default.
 | Bundle label, value `"true"` | `display.liken.sh/api-ca` | `audio.liken.sh/api-ca` | `media.liken.sh/api-ca` |
 | Compromise annotation | `display.liken.sh/compromised` | `audio.liken.sh/compromised` | `media.liken.sh/compromised` |
 | Client `ClusterRole` | `display-api-client` | `audio-api-client` | `media-api-client` |
-| `ValidatingAdmissionPolicy` | `display-api-certificate-requests` | `audio-api-certificate-requests` | `media-api-certificate-requests` |
+| `ValidatingAdmissionPolicy` of the requests | `display-api-certificate-requests` | `audio-api-certificate-requests` | `media-api-certificate-requests` |
+| `ValidatingAdmissionPolicy` of the bundles | `display-api-trust-bundles` | `audio-api-trust-bundles` | `media-api-trust-bundles` |
+| Viewer `ClusterRole` | `display-capture-viewer` | `audio-capture-viewer` | `media-capture-viewer` |
 | Signer `Lease` in `<ns>` | `display-api-signer` | `audio-api-signer` | `media-api-signer` |
 | Capture `DaemonSet` and its `ServiceAccount` | `display-capture` | `audio-capture` | none |
+| DNS name of the capture leaf on a node | `<node>.display-capture` | `<node>.audio-capture` | none |
 | Capture ports | `capture` 9201, mutual TLS; `metrics` 9200, plain HTTP | the same | none |
 
 `mqtt-operator` and `library-operator` keep their signer names, their
@@ -275,9 +304,13 @@ as in `mqtt-operator`. A signer issues two kinds of leaf:
   `localhost`, and the same forms for `audio-api` and `media-api`.
   `localhost` is for a client of a port-forward, which the guides show
   as `curl https://localhost:8443`. A capture server's name is
-  `display-capture` or `audio-capture`, the `ServerName` that the API
-  dials a node's capture server with today, because the API reaches
-  each capture server by its pod IP and not through a `Service`.
+  `<node>.display-capture` or `<node>.audio-capture`, where `<node>` is
+  the `spec.nodeName` of its request. The API reaches each capture
+  server by its pod IP and not through a `Service`, and dials it with
+  the `ServerName` of the node that it means to reach. The signer
+  checks that the pod runs on the node that the request names, and the
+  admission policy allows the request only from that node's kubelet.
+  So a capture pod on one node cannot answer for another node.
 - **A client leaf** goes to any other pod whose `ServiceAccount` may
   `use` the signer, which a binding to the client `ClusterRole`
   grants. It has `ExtKeyUsageClientAuth` and no DNS name.
@@ -286,7 +319,22 @@ Each API signs its own leaf in memory, a serving leaf with both
 usages, because its pod would wait for a signature that only it can
 make. It does not wait for the `Lease` to sign it, because any replica
 can read the CA's `Secret`. On a new cluster, a replica waits until
-the leader has minted the CA.
+the leader has minted the CA. The signer denies a request from the
+API's own `ServiceAccount` with the reason `SignedInMemory`, whose
+message says to remove the projection, because a pod with that
+projection would never start.
+
+A replica that loses the signer's `Lease` stops only the signer, and
+competes for the `Lease` again. The API keeps serving with the leaf
+that it signed. The default of `kubernetes/election` exits the
+process, which would end each capture and stream that the replica
+serves, for example when the API server is unreachable for longer
+than the renewal deadline. The write guard of the signer's client
+refuses each write once the last renewal is older than the renewal
+deadline, so a signer that is still stopping cannot write after
+another replica takes the `Lease`. `media-api` runs the full build of
+`media-operator`'s program, because the pod build leaves out the
+leader election.
 
 Each projection sets `keyType: ECDSAP384` and `maxExpirationSeconds`
 to the leaf lifetime of the signer's setting. The API server sets an
@@ -307,8 +355,15 @@ has them: `get` on `pods` in every namespace, `get`, `list`, and
 `watch` on `podcertificaterequests`, `update` on
 `podcertificaterequests/status`, `sign` and `attest` on `signers` with
 the signer's name, and `get`, `list`, `watch`, `create`, `patch`, and
-`delete` on `clustertrustbundles`. Its `Role` in `<ns>` gains the CA's
-`Secret`, the `Lease`, and `delete` on the capture pods. Each API
+`delete` on `clustertrustbundles`. The API server accepts a bundle
+with a signer name only from a principal that may `attest` for it, so
+a create is limited to the API's own signer. RBAC limits a verb to an
+object only by its name, and a bundle is cluster-scoped, so the rule
+grants `delete` on every bundle. The `ValidatingAdmissionPolicy` of
+the bundles in the table lets the API's `ServiceAccount` delete only a
+bundle with its signer name and its label. Its `Role` in `<ns>`
+gains the CA's `Secret`, the `Lease`, and `delete` on the capture
+pods. Each API
 already has `system:auth-delegator`, which creates
 `subjectaccessreviews`. The signer keeps no watch of pods, so the
 memory limit of each API does not change for it.
@@ -390,9 +445,19 @@ Each API accepts these credentials on its public port, with
   `TokenReview`, as today. A person whose kubeconfig has no
   certificate uses this.
 
-The API checks which CA verified the chain, so a certificate from one
-CA is never read as another kind. The `SubjectAccessReview` after
-authentication does not change.
+The listener verifies a chain against every CA at once. For each
+request, the API then finds which pool, as it is now, contains the
+root of the chain: the client CA, or the current CAs of one signer. A
+connection stays open after its handshake, and in that time a CA can
+retire, or leave the bundles after a compromise. That pool chooses the
+mapping. A chain to the client CA is a person's certificate, and a
+chain to a signer's CA is a `ServiceAccount`'s leaf of that signer's
+domain. A chain to neither pool names nobody, and the request goes on
+to the bearer token. Each API server also sets an `IdleTimeout`, so an
+idle connection closes and its next request makes a new handshake. So
+a leaf of a retired or compromised CA is never read as a kubeconfig
+certificate, and a certificate of one CA is never read as another
+kind. The `SubjectAccessReview` after authentication does not change.
 
 ### The plugins and the pods of the guides
 
@@ -412,7 +477,12 @@ user in `system:authenticated` answers `no`. So each viewer
 `media-capture-viewer`, gains `get` and `list` on
 `clustertrustbundles`. A bundle contains only CA certificates, which
 are public. A rule's `resourceNames` does not apply to `list`, so the
-rule cannot name the bundles.
+rule cannot name the bundles. A bundle is cluster-scoped, so this rule
+takes effect only through a `ClusterRoleBinding`. A person whom a
+`RoleBinding` grants a viewer role in one namespace cannot read the
+bundles, and the plugins fail for that person. The guides of the
+plugins, `guides/screenshot.md`, `guides/listen.md`, and
+`guides/record.md`, say so.
 
 The pods in `display-operator`'s `guides/screenshot.md`,
 `audio-operator`'s `guides/listen.md`, and `media-operator`'s
@@ -510,19 +580,26 @@ the API signed in memory. `display_capture_ready` and
 
 These are removed: the code that mints the CAs and the leaves, the
 renewal timers, the self-signed leaves of the capture servers, the
-owner-supplied serving leaf of `display-api`, the `Secret`s
-`display-api-tls`, `audio-api-tls`, `media-api-tls`,
+owner-supplied serving leaves of `display-api` and `audio-api`, the
+`Secret`s `display-api-tls`, `audio-api-tls`, `media-api-tls`,
 `display-capture-server`, and `audio-capture-server`, the projected
 tokens between pods, the capture containers in the operators'
 `DaemonSet`s, and the rules that read and write these objects.
 
 The APIs created these `Secret`s at run time, so removing them from
-the manifests does not delete them. Each API deletes its old
-`Secret`s when it starts, and its `Role` names them with `delete`.
-`display-api` does not delete a `display-api-tls` that has no
-`ca.key`, because that `Secret` is a leaf that the owner brought, such
-as one from cert-manager. The install guide says that `display-api` no
-longer reads it, and that the owner can delete it.
+the manifests does not delete them. `audio-api` and `media-api` delete
+their old `Secret`s when they start. `display-api` watches its old
+`Secret`s from the replica that holds the signer's `Lease`, and
+deletes each one again when it reappears. Each API's `Role` names its
+old `Secret`s with `delete`.
+Neither `display-api` nor `audio-api` supports a serving leaf that the
+owner brings, such as one from cert-manager, because each API signs
+its own leaf from its signer. `display-api` does not delete a
+`display-api-tls` that has no `ca.key`, and `audio-api` does not
+delete an `audio-api-tls` that has no `ca.key`, because such a
+`Secret` is the owner's, and a controller of the owner would write it
+again. Each install guide says that the API no longer reads it, and
+that the owner can delete it.
 
 For one release, each API also writes the CA certificates of its
 signer's bundles into its `ConfigMap` `display-api-ca`,

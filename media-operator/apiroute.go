@@ -254,12 +254,12 @@ func (e *apiExchange) writeProblemDocument(document problemDocument) {
 }
 
 // authenticate identifies the caller the way the Kubernetes API server
-// does: by a client certificate that this listener verified, or else by
-// a bearer token that a TokenReview accepts. The 401 answers follow
-// RFC 6750 section 3, and a rejected token's error_description is the
-// TokenReview's message.
+// does: by a client certificate or a pod's leaf that this listener
+// verified, or else by a bearer token that a TokenReview accepts. The
+// 401 answers follow RFC 6750 section 3, and a rejected token's
+// error_description is the TokenReview's message.
 func (e *apiExchange) authenticate() (captureSubject, bool) {
-	if subject, named := certificateCaller(e.request.TLS); named {
+	if subject, named := e.server.certificateCaller(e.request.TLS); named {
 		e.subject = subject.User
 		return subject, true
 	}

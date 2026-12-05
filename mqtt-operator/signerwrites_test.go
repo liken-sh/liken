@@ -10,6 +10,8 @@ import (
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // A conflict or an error of the API server does not settle the request,
@@ -35,7 +37,7 @@ func TestTheSignerWritesARefusedStatusAgain(t *testing.T) {
 				}
 
 				w.api.refuse(http.MethodPut, requestsStore, 0)
-				time.Sleep(firstRetry * 4)
+				time.Sleep(podcertificates.FirstRetry * 4)
 				w.waitForIdle()
 				w.api.stored(t, requestsStore, request.Namespace, request.Name, &request)
 				issuedCertificate(t, w, request)
@@ -65,7 +67,7 @@ func TestTheSignerStopsWritingARequestThatIsGone(t *testing.T) {
 // After the eighth refused write the signer writes Failed, and the API
 // server can refuse that write too. The signer then waits as it does
 // after any other refused write, so a refusal that lasts several minutes
-// costs one write each longestRetry, and the request is issued when the
+// costs one write each podcertificates.LongestRetry, and the request is issued when the
 // API server accepts writes again.
 func TestTheSignerWaitsWhenTheAPIServerRefusesTheWriteOfFailed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -76,12 +78,12 @@ func TestTheSignerWaitsWhenTheAPIServerRefusesTheWriteOfFailed(t *testing.T) {
 
 		time.Sleep(5 * time.Minute)
 		w.waitForIdle()
-		if got := w.api.count(http.MethodPut, requestsStore); got > 2*triesToFail {
-			t.Errorf("in five minutes of refusals the signer wrote the request's status %d times, want at most %d", got, 2*triesToFail)
+		if got := w.api.count(http.MethodPut, requestsStore); got > 2*podcertificates.TriesToFail {
+			t.Errorf("in five minutes of refusals the signer wrote the request's status %d times, want at most %d", got, 2*podcertificates.TriesToFail)
 		}
 
 		w.api.refuse(http.MethodPut, requestsStore, 0)
-		time.Sleep(longestRetry)
+		time.Sleep(podcertificates.LongestRetry)
 		w.waitForIdle()
 		w.api.stored(t, requestsStore, request.Namespace, request.Name, &request)
 		if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeIssued {
@@ -100,7 +102,7 @@ func TestTheSignerWritesARefusedDenialAgain(t *testing.T) {
 		change  func(*corev1.Pod)
 		reason  string
 	}{
-		{"a pod with no certificate volume", true, func(p *corev1.Pod) { p.Spec.Volumes = nil }, denyNoProjection},
+		{"a pod with no certificate volume", true, func(p *corev1.Pod) { p.Spec.Volumes = nil }, podcertificates.DenyNoProjection},
 		{"a ServiceAccount that may not use the signer", false, func(*corev1.Pod) {}, denyNotPermitted},
 	}
 	for _, c := range cases {
@@ -115,7 +117,7 @@ func TestTheSignerWritesARefusedDenialAgain(t *testing.T) {
 				request = signedRequest(t, w, pod, request)
 
 				w.api.refuse(http.MethodPut, requestsStore, 0)
-				time.Sleep(firstRetry * 4)
+				time.Sleep(podcertificates.FirstRetry * 4)
 				w.waitForIdle()
 				w.api.stored(t, requestsStore, request.Namespace, request.Name, &request)
 				if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeDenied || got.Reason != c.reason {

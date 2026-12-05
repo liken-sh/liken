@@ -8,6 +8,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +18,17 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
+
+// randomTestSerial is a random serial for a test certificate.
+func randomTestSerial(t *testing.T) *big.Int {
+	t.Helper()
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	mustSucceed(t, err)
+	return serial
+}
 
 // clientAuthority signs client certificates the way the cluster's
 // client certificate authority does.
@@ -30,8 +42,7 @@ func newClientAuthority(t *testing.T) *clientAuthority {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	mustSucceed(t, err)
-	serial, err := serialNumber()
-	mustSucceed(t, err)
+	serial := randomTestSerial(t)
 	now := time.Now()
 	template := &x509.Certificate{
 		SerialNumber:          serial,
@@ -47,10 +58,19 @@ func newClientAuthority(t *testing.T) *clientAuthority {
 	certificate, err := x509.ParseCertificate(der)
 	mustSucceed(t, err)
 	return &clientAuthority{
-		certPEM:     encodePEM("CERTIFICATE", der),
+		certPEM:     pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
 		certificate: certificate,
 		key:         key,
 	}
+}
+
+// trustedClientAuthority returns a cluster client authority that the
+// server's anchors contain, as when the API server publishes it.
+func (f *apiFixture) trustedClientAuthority(t *testing.T) *clientAuthority {
+	t.Helper()
+	authority := newClientAuthority(t)
+	f.server.anchors.set(certificatePool([]*x509.Certificate{authority.certificate}))
+	return authority
 }
 
 // leaf returns a client certificate like one in a kubeconfig, with the
@@ -59,8 +79,7 @@ func (a *clientAuthority) leaf(t *testing.T, user string, groups []string) tls.C
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	mustSucceed(t, err)
-	serial, err := serialNumber()
-	mustSucceed(t, err)
+	serial := randomTestSerial(t)
 	now := time.Now()
 	template := &x509.Certificate{
 		SerialNumber: serial,
@@ -108,7 +127,7 @@ func (f *apiFixture) callOver(target string, state *tls.ConnectionState, header 
 func TestAVerifiedClientCertificateIsTheCaller(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 
 		recorder := fixture.callOver(playerPathFor(""),
 			authority.verified(t, "admin", []string{"system:masters"}), nil)
@@ -124,7 +143,7 @@ func TestTheCapturedEventNamesTheCertificateUser(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
 		fixture.server.ffmpeg = recordingFFmpeg(t, filepath.Join(t.TempDir(), "arguments"))
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 
 		recorder := fixture.callOver(playerPathFor("media.mp4"),
 			authority.verified(t, "admin", []string{"system:masters"}), nil)
@@ -140,7 +159,7 @@ func TestTheCapturedEventNamesTheCertificateUser(t *testing.T) {
 func TestTheCertificateComesBeforeTheToken(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 
 		recorder := fixture.callOver(playerPathFor(""),
 			authority.verified(t, "admin", []string{"system:masters"}),
@@ -157,7 +176,7 @@ func TestTheCertificateComesBeforeTheToken(t *testing.T) {
 func TestAnUnverifiedCertificateNamesNobody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 		offered := &tls.ConnectionState{
 			PeerCertificates: []*x509.Certificate{authority.leaf(t, "admin", []string{"system:masters"}).Leaf},
 		}
@@ -174,7 +193,7 @@ func TestAnUnverifiedCertificateNamesNobody(t *testing.T) {
 func TestACertificateWithNoCommonNameNamesNobody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 
 		recorder := fixture.callOver(playerPathFor(""),
 			authority.verified(t, "", []string{"system:masters"}), http.Header{})
@@ -202,7 +221,7 @@ func TestNoCertificateAndNoTokenIsRefused(t *testing.T) {
 func TestTheGrantCacheKeysOnTheCertificate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		authority := newClientAuthority(t)
+		authority := fixture.trustedClientAuthority(t)
 		state := authority.verified(t, "admin", []string{"system:masters"})
 
 		fixture.callOver(playerPathFor(""), state, nil)
@@ -386,32 +405,27 @@ func TestAConfigMapWithNoAuthorityIsReported(t *testing.T) {
 }
 
 // listenOver serves the API with the server's real TLS configuration
-// on a pipeListener, so the handshake runs inside the synctest bubble.
+// and listener on a pipeListener, so the handshake runs inside the
+// synctest bubble. The fixture's identity serves a leaf of the media
+// CA, and the returned pool trusts that CA. A server with no TLS
+// settings gets the defaults.
 func listenOver(t *testing.T, fixture *apiFixture) (base string, serverAnchor *x509.CertPool, dial dialFunc) {
 	t.Helper()
-	authority, err := mintAuthority(time.Now())
-	mustSucceed(t, err)
-	certPEM, keyPEM, err := authority.mintLeaf(time.Now(), "localhost")
-	mustSucceed(t, err)
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	mustSucceed(t, err)
-	fixture.server.setCertificate(&pair)
+	media := fixture.signMedia(t)
+	if fixture.server.tls.MinVersion == 0 {
+		fixture.server.tls = podtls.DefaultSettings()
+	}
 
 	socket := newPipeListener()
 	// No lock guards the fixture's log slice, so disable logging while
 	// the listener's goroutines serve requests.
 	fixture.server.log = nil
-	serving := &http.Server{
-		Handler:           fixture.server.handler(),
-		ReadHeaderTimeout: serverReadHeaderTimeout,
-		TLSConfig:         fixture.server.tlsConfig(),
-	}
-	go func() { _ = serving.ServeTLS(socket, "", "") }()
+	serving := fixture.server.listener()
+	listener := fixture.server.tlsListener(socket)
+	go func() { _ = serving.Serve(listener) }()
 	t.Cleanup(func() { _ = serving.Close() })
 
-	serverAnchor = x509.NewCertPool()
-	mustMatch(t, serverAnchor.AppendCertsFromPEM(authority.certPEM), true)
-	return "https://localhost", serverAnchor, socket.dial
+	return "https://localhost", media.Pool(), socket.dial
 }
 
 type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
@@ -426,7 +440,6 @@ func callerWith(dial dialFunc, anchor *x509.CertPool, offered ...tls.Certificate
 				RootCAs:      anchor,
 				Certificates: offered,
 				ServerName:   "localhost",
-				MinVersion:   tls.VersionTLS12,
 			},
 		},
 	}

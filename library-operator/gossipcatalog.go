@@ -28,7 +28,7 @@ const (
 const certificateWait = 2 * time.Minute
 
 // gossipAuthorityFacts are what the signer tells the pass. The process
-// builds them in gossipauthority.go, and a nil value means no signer
+// builds them in gossipsigner.go, and a nil value means no signer
 // runs, which the pass treats as a cluster that serves no
 // PodCertificateRequests.
 type gossipAuthorityFacts interface {

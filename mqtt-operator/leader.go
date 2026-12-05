@@ -82,11 +82,9 @@ func (p process) operate(stop context.Context) error {
 	client := p.client.WithWriteGuard(lead.MayWrite)
 	s := p.settings
 	recorder := events.New(context.Background(), client, component, events.Options{Instance: p.pod, Log: p.log})
-	a := newAuthority(client, recorder, s, p.namespace)
-	a.log = p.log
-	o := &operator{client: client, recorder: recorder, settings: s, log: p.log,
+	o := &operator{client: client, recorder: recorder, settings: s, log: p.log, namespace: p.namespace,
 		connector: newConnector(client, p.dial, nil)}
-	o.run(stop, p.watcher, a)
+	o.run(stop, p.watcher)
 	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
 	defer cancel()
 	if err := recorder.Shutdown(ctx); err != nil {

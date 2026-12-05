@@ -1,18 +1,18 @@
+//go:build !pod
+
 package main
 
 // The signer's metrics (plan 104). A request's series names no pod and
 // no namespace, because a refusal is rare and its Event names the pod.
 
-import "time"
+import (
+	"time"
 
-// The steps of a CA rotation (gossipca.go).
-const (
-	caSteady     = "Steady"
-	caPublishing = "Publishing"
-	caRetiring   = "Retiring"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
-var caSteps = []string{caSteady, caPublishing, caRetiring}
+// The steps of a CA rotation, each a value of the label step.
+var caSteps = []string{podcertificates.StepSteady, podcertificates.StepPublishing, podcertificates.StepRetiring}
 
 // The outcomes of a request.
 const (

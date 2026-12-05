@@ -135,10 +135,10 @@ patterns/speakers-1280x720.mkv: $(SPEAKER_FONT)
 # when this command lists any package.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
-# The sidecar containers, the player shim, and the api run the pod
-# build, the program built with the build tag pod. leader_pod.go gives
-# the reason for the tag. The api's watches need client-go's reflector,
-# dynamic client, and rest packages. This check fails when the pod build
+# The sidecar containers and the player shim run the pod build, the
+# program built with the build tag pod. leader_pod.go gives the reason
+# for the tag. Their watches need client-go's reflector, dynamic client,
+# and rest packages. This check fails when the pod build
 # also links the typed clientset, the informer factories, or leader
 # election, because they make the binary much larger in every playback
 # pod and every Remote's pod.

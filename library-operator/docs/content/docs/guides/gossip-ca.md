@@ -52,10 +52,15 @@ operator that restarts continues the rotation:
 1. **`Publishing`.** The operator mints a new CA into `next.crt` and
    `next.key`, publishes its bundle beside the old one, and posts
    `GossipCARotationStarted`. It records the time in
-   `library.liken.sh/gossip-ca-published-at`. The kubelet gives no
-   signal when it has written a pod's bundle, so the operator waits
-   `GOSSIP_BUNDLE_PROPAGATION`, 10 minutes by default, while each
-   kubelet writes the new CA into its pods.
+   `library.liken.sh/gossip-ca-published-at`. When the operator first
+   reads the new CA's bundle back from the API server, it records that
+   time in `library.liken.sh/gossip-ca-bundle-seen-at`. The kubelet
+   gives no signal when it has written a pod's bundle, so from that
+   time the operator waits `GOSSIP_BUNDLE_PROPAGATION`, 10 minutes by
+   default, while each kubelet writes the new CA into its pods. A
+   kubelet can write only a bundle that exists, so while the API server
+   refuses the new CA's bundle, the operator stays in this step and the
+   old CA signs.
 2. **`Retiring`.** The new CA signs each new certificate, and the
    operator posts `GossipCAIssuingFromNew`. The old CA's certificate
    moves to `retired.crt` and stays in its bundle, so a member still

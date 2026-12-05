@@ -1,22 +1,16 @@
 package main
 
-// These tests run the certificate keeper against an HTTP fake of the
-// API server, so the keeper sends the same requests it sends to a
-// cluster.
+// coreAPI is an HTTP fake of the API server's core group, so a test
+// sends the same requests that media-api sends to a cluster.
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // coreAPI is a fake of the core API that stores Secrets and ConfigMaps
@@ -81,6 +75,8 @@ func (a *coreAPI) handler() http.Handler {
 			a.write(w, r, kind, true)
 		case r.Method == http.MethodPut:
 			a.write(w, r, kind, false)
+		case r.Method == http.MethodDelete:
+			a.delete(w, kind+"/"+name)
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
@@ -258,6 +254,20 @@ func (a *coreAPI) write(w http.ResponseWriter, r *http.Request, kind string, cre
 	_, _ = w.Write(stored)
 }
 
+// delete removes an object, records the write, and sends the deletion
+// to every watch of it. The caller holds the lock.
+func (a *coreAPI) delete(w http.ResponseWriter, key string) {
+	body, found := a.objects[key]
+	if !found {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	a.writes = append(a.writes, http.MethodDelete+" "+key)
+	delete(a.objects, key)
+	a.publish(key, "DELETED", body)
+	_, _ = w.Write(body)
+}
+
 func changeType(existed bool) string {
 	if existed {
 		return "MODIFIED"
@@ -312,249 +322,4 @@ func (a *coreAPI) wrote() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return append([]string{}, a.writes...)
-}
-
-func verifies(pair *tls.Certificate, caPEM string, at time.Time) error {
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(caPEM)) {
-		return errors.New("ca.crt has no certificates")
-	}
-	leaf, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
-		return err
-	}
-	_, err = leaf.Verify(x509.VerifyOptions{DNSName: apiServiceDNSName, Roots: roots, CurrentTime: at})
-	return err
-}
-
-func publishedCA(t *testing.T, api *coreAPI) string {
-	t.Helper()
-	published := &ConfigMap{}
-	api.mustRead(t, "configmaps/"+apiCAConfigMapName, published)
-	return published.Data[apiCACertKey]
-}
-
-func TestCertificateKeeperMintsAndPublishesTheFirstPair(t *testing.T) {
-	api := newCoreAPI()
-	keeper := newCertificateKeeper(testAPIClient(t, api.handler()), "liken-system")
-
-	pair, err := keeper.ensure()
-	mustSucceed(t, err)
-
-	secret := &Secret{}
-	api.mustRead(t, "secrets/"+apiTLSSecretName, secret)
-	mustMatch(t, secret.Type, apiTLSSecretType)
-	mustMatch(t, string(derOf(t, secret.Data[apiTLSCertKey])), string(pair.Certificate[0]))
-	mustMatch(t, string(secret.Data[apiCACertKey]), publishedCA(t, api))
-	mustSucceed(t, verifies(pair, publishedCA(t, api), time.Now()))
-}
-
-func TestCertificateKeeperReadsThePublishedPair(t *testing.T) {
-	api := newCoreAPI()
-	client := testAPIClient(t, api.handler())
-
-	first, err := newCertificateKeeper(client, "liken-system").ensure()
-	mustSucceed(t, err)
-	minted := api.wrote()
-
-	second, err := newCertificateKeeper(client, "liken-system").ensure()
-	mustSucceed(t, err)
-
-	mustMatch(t, string(second.Certificate[0]), string(first.Certificate[0]))
-	mustMatchAll(t, api.wrote(), minted)
-}
-
-func TestCertificateKeeperReadsTheSecretAfterLosingACreateRace(t *testing.T) {
-	api := newCoreAPI()
-	client := testAPIClient(t, api.handler())
-
-	winner, err := newCertificateKeeper(client, "liken-system").ensure()
-	mustSucceed(t, err)
-	api.hide("secrets/" + apiTLSSecretName)
-
-	loser, err := newCertificateKeeper(client, "liken-system").ensure()
-	mustSucceed(t, err)
-
-	mustMatch(t, string(loser.Certificate[0]), string(winner.Certificate[0]))
-}
-
-func TestCertificateKeeperRenewsALeafNearExpiry(t *testing.T) {
-	cases := []struct {
-		name    string
-		age     time.Duration
-		renewed bool
-	}{
-		{name: "over a third of its life left", age: 100 * 24 * time.Hour, renewed: false},
-		{name: "under a third of its life left", age: 300 * 24 * time.Hour, renewed: true},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			api := newCoreAPI()
-			client := testAPIClient(t, api.handler())
-			minted := time.Now()
-
-			first := newCertificateKeeper(client, "liken-system")
-			first.now = func() time.Time { return minted }
-			before, err := first.ensure()
-			mustSucceed(t, err)
-
-			later := newCertificateKeeper(client, "liken-system")
-			later.now = func() time.Time { return minted.Add(each.age) }
-			after, err := later.ensure()
-			mustSucceed(t, err)
-
-			changed := string(after.Certificate[0]) != string(before.Certificate[0])
-			mustMatch(t, changed, each.renewed)
-			mustMatch(t, after.Leaf.NotAfter.After(before.Leaf.NotAfter), each.renewed)
-			mustSucceed(t, verifies(after, publishedCA(t, api), minted.Add(each.age)))
-		})
-	}
-}
-
-func TestExpirySecondsReturnsTheLeafsRemainingLife(t *testing.T) {
-	api := newCoreAPI()
-	keeper := newCertificateKeeper(testAPIClient(t, api.handler()), "liken-system")
-	minted := time.Now()
-	keeper.now = func() time.Time { return minted }
-	_, err := keeper.ensure()
-	mustSucceed(t, err)
-
-	gone := 100 * 24 * time.Hour
-	keeper.now = func() time.Time { return minted.Add(gone) }
-
-	want := (apiLeafLife - gone).Seconds()
-	if got := keeper.expirySeconds(); math.Abs(got-want) > 1 {
-		t.Errorf("expirySeconds is %v, want %v", got, want)
-	}
-}
-
-// An owner's Secret has no CA key, so the keeper serves its pair
-// unchanged even when the leaf is near expiry.
-func TestCertificateKeeperServesAnOwnersPairUnchanged(t *testing.T) {
-	minted := time.Now().Add(-300 * 24 * time.Hour)
-	api := newCoreAPI()
-	certPEM, keyPEM, caPEM := ownersPair(t, minted)
-	api.seed(t, "secrets/"+apiTLSSecretName, &Secret{
-		Metadata: ObjectMeta{Name: apiTLSSecretName, Namespace: "liken-system"},
-		Data: map[string][]byte{
-			apiTLSCertKey: certPEM,
-			apiTLSKeyKey:  keyPEM,
-			apiCACertKey:  caPEM,
-		},
-	})
-
-	pair, err := newCertificateKeeper(testAPIClient(t, api.handler()), "liken-system").ensure()
-	mustSucceed(t, err)
-
-	mustMatch(t, string(pair.Certificate[0]), string(derOf(t, certPEM)))
-	mustMatchAll(t, api.wrote(), []string{"POST configmaps/" + apiCAConfigMapName})
-}
-
-// ownersPair returns a leaf, its key, and the CA certificate, without
-// the CA key, as an owner's own tooling would write them.
-func ownersPair(t *testing.T, at time.Time) (certPEM, keyPEM, caPEM []byte) {
-	t.Helper()
-	ca, err := mintAuthority(at)
-	mustSucceed(t, err)
-	certPEM, keyPEM, err = ca.mintLeaf(at, apiServiceDNSName)
-	mustSucceed(t, err)
-	return certPEM, keyPEM, ca.certPEM
-}
-
-func derOf(t *testing.T, certPEM []byte) []byte {
-	t.Helper()
-	certificate, err := parseCertificate(certPEM)
-	mustSucceed(t, err)
-	return certificate.Raw
-}
-
-func TestCertificateKeeperErrorIncludesTheServersMessage(t *testing.T) {
-	cases := []string{
-		"GET secrets",
-		"POST secrets",
-		"GET configmaps",
-		"POST configmaps",
-	}
-	for _, failing := range cases {
-		t.Run(failing, func(t *testing.T) {
-			api := newCoreAPI()
-			keeper := newCertificateKeeper(testAPIClient(t, failsOn(api, failing)), "liken-system")
-			_, err := keeper.ensure()
-			mustFail(t, err)
-			if !strings.Contains(err.Error(), "the server said no") {
-				t.Errorf("the error is %q, want it to contain the server message", err)
-			}
-		})
-	}
-}
-
-// failsOn returns a 500 with a message for one method on one kind, and
-// passes every other request to the fake.
-func failsOn(api *coreAPI, failing string) http.Handler {
-	served := api.handler()
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		kind, _ := coreTarget(r.URL.Path)
-		if r.Method+" "+kind == failing {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = io.WriteString(w, "the server said no")
-			return
-		}
-		served.ServeHTTP(w, r)
-	})
-}
-
-func TestCertificateKeeperErrorIncludesAFailedUpdatesMessage(t *testing.T) {
-	api := newCoreAPI()
-	minted := time.Now()
-	first := newCertificateKeeper(testAPIClient(t, api.handler()), "liken-system")
-	first.now = func() time.Time { return minted }
-	_, err := first.ensure()
-	mustSucceed(t, err)
-
-	later := newCertificateKeeper(testAPIClient(t, failsOn(api, "PUT secrets")), "liken-system")
-	later.now = func() time.Time { return minted.Add(300 * 24 * time.Hour) }
-	_, err = later.ensure()
-	mustFail(t, err)
-	if !strings.Contains(err.Error(), "the server said no") {
-		t.Errorf("the error is %q, want it to contain the server message", err)
-	}
-}
-
-func TestCertificateKeeperRefusesAPairItCannotRead(t *testing.T) {
-	certPEM, keyPEM, caPEM := ownersPair(t, time.Now().Add(-300*24*time.Hour))
-	cases := []struct {
-		name string
-		data map[string][]byte
-	}{
-		{
-			name: "a certificate that is not a certificate",
-			data: map[string][]byte{apiTLSCertKey: []byte("nothing"), apiTLSKeyKey: keyPEM},
-		},
-		{
-			name: "a CA key that is not a key",
-			data: map[string][]byte{
-				apiTLSCertKey: certPEM,
-				apiTLSKeyKey:  keyPEM,
-				apiCACertKey:  caPEM,
-				apiCAKeyKey:   []byte("nothing"),
-			},
-		},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			api := newCoreAPI()
-			api.seed(t, "secrets/"+apiTLSSecretName, &Secret{
-				Metadata: ObjectMeta{Name: apiTLSSecretName, Namespace: "liken-system"},
-				Data:     each.data,
-			})
-			keeper := newCertificateKeeper(testAPIClient(t, api.handler()), "liken-system")
-			_, err := keeper.ensure()
-			mustFail(t, err)
-		})
-	}
-}
-
-func TestExpirySecondsReturnsZeroBeforeThePairIsLoaded(t *testing.T) {
-	keeper := newCertificateKeeper(testAPIClient(t, newCoreAPI().handler()), "liken-system")
-	mustMatch(t, keeper.expirySeconds(), float64(0))
 }

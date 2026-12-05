@@ -10,10 +10,10 @@ Three processes serve Prometheus metrics at `/metrics`, following
 `liken`'s [shared
 contract](https://github.com/liken-sh/liken/blob/main/plans/completed/65-prometheus-metrics.md).
 The `display-operator` container runs on each node and serves plain
-HTTP on port 9200. The `display-capture` container serves metrics on
-port 9201, the TLS port that it also uses for captures, and the
-metrics route needs no token. The `display-api` `Deployment` runs
-once for the cluster and serves plain HTTP on port 9200.
+HTTP on port 9200. The `display-capture` pod on each node serves plain
+HTTP on port 9200 too, and serves the captures on port 9201 with
+mutual TLS. The `display-api` `Deployment` runs once for the cluster
+and serves plain HTTP on port 9200.
 
 The base in `deploy` needs no Prometheus. If you run the
 prometheus-operator, add the `deploy/monitoring` component beside the
@@ -44,7 +44,7 @@ The `component` label is `display-operator`, `display-capture`, or
 | display-operator | `display_reconcile_duration_seconds{kind}` | histogram | how long one pass of the reconcile loop took |
 | display-operator | `display_reconcile_errors_total{kind}` | counter | how many passes of the reconcile loop returned an error |
 | display-operator | `display_watch_restarts_total{kind}` | counter | how many times the operator opened a watch again after the first one, for each kind |
-| display-capture | `display_capture_ready` | gauge | 1 while the container has the certificate that `display-api` verifies it by, 0 while it does not |
+| display-capture | `display_capture_ready` | gauge | 1 while the capture server can read the leaf that the kubelet wrote for it, 0 while it cannot |
 | display-capture | `display_capture_conversion{graph}` | gauge | 1 on the frame conversion that the node uses, `vaapi` or `software`, and 0 on the other |
 | display-capture | `display_captures_active{aspect}` | gauge | how many captures are running on the node now |
 | display-capture | `display_capture_bytes_total{aspect,format}`, `display_capture_seconds_total{aspect,format}` | counter | how many bytes the container encoded and sent, and how many seconds it streamed |
@@ -53,7 +53,9 @@ The `component` label is `display-operator`, `display-capture`, or
 | display-api | `display_api_requests_total{route,method,status}` | counter | how many requests the API served, by route template, method, and status |
 | display-api | `display_api_request_seconds{route}` | histogram | how long the API took to send the response headers |
 | display-api | `display_api_streams_active{aspect}` | gauge | how many capture responses the API is streaming now |
-| display-api | `display_api_certificate_expiry_seconds` | gauge | when the serving certificate expires, in seconds since the epoch |
+| display-api | `display_api_certificate_expiry_seconds` | gauge | when the leaf that the API signed for itself expires, in seconds since the epoch |
+| display-capture, display-api | `display_tls_handshakes_total{listener,group}` | counter | how many TLS handshakes completed, by listener, `capture` or `api`, and by the key exchange group that they negotiated, such as `X25519MLKEM768` |
+| display-capture, display-api | `display_tls_handshake_failures_total{listener}` | counter | how many TLS handshakes failed, by listener. A client with no hybrid post-quantum group fails here, as [the API's certificates](/docs/guides/install/#the-apis-certificates) describes |
 
 ## The card observation
 

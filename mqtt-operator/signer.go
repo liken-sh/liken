@@ -1,12 +1,13 @@
 package main
 
-// The signer of client certificates. The kubelet of a pod with a
-// podCertificate projection for mqtt.liken.sh/client makes the pod's key
-// and sends a PodCertificateRequest. The request names the pod, its UID,
-// its node, and its ServiceAccount. It does not record who created it,
-// so the admission policy (deploy/admission-policy.yaml) allows a request
-// for this signer only from the kubelet of the node it names, and the
-// signer checks the request against the pod that the API server serves.
+// The signer of client certificates, mqtt.liken.sh/client. The kubelet
+// of a pod with a podCertificate projection of the signer makes the
+// pod's key and sends a PodCertificateRequest. kubernetes/podcertificates
+// checks the request against the pod that the API server serves, signs
+// it, and runs the CA, its rotation, and its ClusterTrustBundles. This
+// file gives that package the names of this signer and the decision
+// that only this operator makes: whether the pod's ServiceAccount may
+// use the signer, and which DNS names its certificate has.
 //
 // A pod gets a certificate only when its ServiceAccount may use the
 // signer: the operator asks the API server with a SubjectAccessReview,
@@ -14,30 +15,40 @@ package main
 // decides it. The certificate names the pod's namespace and
 // ServiceAccount, and nothing else, so a broker's access rules can name
 // a client by its ServiceAccount.
-//
-// Denied and Failed are final: the API server allows one status write,
-// and the kubelet does not ask again. So the signer denies only a request
-// for a pod that it has read from the API server, and writes Failed only
-// after it reads the request again and finds it still pending.
 
 import (
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
+	"context"
+	"errors"
 	"fmt"
-	"net/url"
 	"time"
 
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
 // signerName is the signer that each projection names and the operator
 // signs for.
 const signerName = mqtt.SignerName
+
+// identityDomain is the host of the URI SAN of each certificate,
+// spiffe://mqtt.liken.sh/ns/<namespace>/sa/<serviceAccount>.
+const identityDomain = "mqtt.liken.sh"
+
+// The CA's Secret in the operator's namespace, and the annotations on
+// it. The annotations that record the CA's state start with
+// caAnnotationPrefix, such as mqtt.liken.sh/ca-step. A person sets
+// compromiseAnnotation when the CA's key is compromised.
+const (
+	caSecretName         = "mqtt-client-ca"
+	caAnnotationPrefix   = "mqtt.liken.sh/ca-"
+	compromiseAnnotation = "mqtt.liken.sh/compromised"
+)
 
 // The label that each ClusterTrustBundle of the signer carries, which
 // each trust projection selects on. A projection that names a signer
@@ -47,100 +58,61 @@ const (
 	bundleLabelValue = "true"
 )
 
-// The reasons a request is denied or failed.
-const (
-	denyPodGone             = "PodGone"
-	denyWrongNode           = "WrongNode"
-	denyWrongServiceAccount = "WrongServiceAccount"
-	denyNoProjection        = "NoProjection"
-	denyNotPermitted        = "NotPermitted"
-	failSigningFailed       = "SigningFailed"
-)
+// certificateReasonPrefix starts the reason of each Event that the
+// signer posts on a pod, MQTTCertificateDenied and MQTTCertificateFailed.
+// The CA's Events on its Secret have no prefix.
+const certificateReasonPrefix = "MQTT"
 
-// The Events the signer posts on the pod of a refused request.
-const (
-	reasonCertificateDenied = "MQTTCertificateDenied"
-	reasonCertificateFailed = "MQTTCertificateFailed"
-)
+// denyNotPermitted is the reason of a denial for a ServiceAccount that
+// may not use the signer.
+const denyNotPermitted = "NotPermitted"
 
-// identity is the URI SAN of a client's certificate.
-func identity(namespace, serviceAccount string) string {
-	return "spiffe://mqtt.liken.sh/ns/" + namespace + "/sa/" + serviceAccount
+// reasonCACompromiseRestartPods is the warning Event on the CA's Secret
+// after a compromise. The operator may not delete a client's pod, so a
+// person deletes each one that has a certificate of the compromised CA.
+const reasonCACompromiseRestartPods = "CACompromiseRestartPods"
+
+// newSigner configures kubernetes/podcertificates for this signer.
+// sources are the operator's own watches, which call the signer's Wake.
+func (o *operator) newSigner(sources podcertificates.Sources) *podcertificates.Signer {
+	return podcertificates.New(podcertificates.Config{
+		Client:                  o.client,
+		Recorder:                o.recorder,
+		Log:                     o.log,
+		Component:               component,
+		SignerName:              signerName,
+		Namespace:               o.namespace,
+		SecretName:              caSecretName,
+		CASubject:               "mqtt.liken.sh client CA",
+		BundleLabel:             bundleLabel,
+		BundleLabelValue:        bundleLabelValue,
+		AnnotationPrefix:        caAnnotationPrefix,
+		CompromiseAnnotation:    compromiseAnnotation,
+		CertificateReasonPrefix: certificateReasonPrefix,
+		Settings:                o.settings.certificates,
+		Sources:                 sources,
+		Decide:                  o.decide,
+		Compromised:             o.compromised,
+	})
 }
 
-// commonName is the subject of a client's certificate. Mosquitto names a
-// client on its mutual TLS listener by this name, in the form the API
-// server gives a ServiceAccount's user.
-func commonName(namespace, serviceAccount string) string {
-	return "system:serviceaccount:" + namespace + ":" + serviceAccount
-}
-
-// requestOutcome is what the signer decided from the pod alone.
-type requestOutcome struct {
-	// check is true when the pod qualifies, and the signer asks the API
-	// server whether its ServiceAccount may use the signer.
-	check bool
-	// wait is true when the pod is not bound to a node yet. The kubelet
-	// sends a request only for a pod on its node, so such a request
-	// stays pending.
-	wait bool
-	// reason and message are the denial's.
-	reason  string
-	message string
-}
-
-// decideRequest checks one request against the pod it names. A nil pod
-// is a pod the API server answered as absent.
-func decideRequest(request *certificatesv1.PodCertificateRequest, pod *corev1.Pod) requestOutcome {
-	deny := func(reason, message string) requestOutcome {
-		return requestOutcome{reason: reason, message: message}
+// decide answers a request whose pod passed the checks of every signer.
+func (o *operator) decide(ctx context.Context, request *certificatesv1.PodCertificateRequest, pod *corev1.Pod) podcertificates.Decision {
+	namespace, account := request.Namespace, request.Spec.ServiceAccountName
+	permitted, err := podcertificates.MayUse(ctx, o.client, signerName, namespace, account)
+	if err != nil {
+		return podcertificates.Retry(fmt.Errorf("asking whether the ServiceAccount may use the signer: %w", err))
 	}
-	if pod == nil || pod.UID != request.Spec.PodUID || pod.DeletionTimestamp != nil {
-		return deny(denyPodGone, fmt.Sprintf("the pod %s with uid %s does not exist or is being deleted",
-			request.Spec.PodName, request.Spec.PodUID))
+	if !permitted {
+		return podcertificates.Deny(denyNotPermitted, fmt.Sprintf(
+			"The ServiceAccount %s/%s may not use the signer %s. Bind it to the ClusterRole %s",
+			namespace, account, signerName, clientRoleName))
 	}
-	if pod.Spec.NodeName == "" {
-		return requestOutcome{wait: true}
+	names, err := o.serverNames(ctx, pod)
+	if err != nil {
+		return podcertificates.Retry(err)
 	}
-	if pod.Spec.NodeName != string(request.Spec.NodeName) {
-		return deny(denyWrongNode, fmt.Sprintf("the pod runs on node %q, and the request names node %q",
-			pod.Spec.NodeName, request.Spec.NodeName))
-	}
-	if podServiceAccount(pod) != request.Spec.ServiceAccountName {
-		return deny(denyWrongServiceAccount, fmt.Sprintf("the pod runs as the ServiceAccount %q, and the request names %q",
-			podServiceAccount(pod), request.Spec.ServiceAccountName))
-	}
-	if !projectsSigner(pod) {
-		return deny(denyNoProjection, "the pod has no podCertificate volume for the signer "+signerName)
-	}
-	return requestOutcome{check: true}
-}
-
-// podServiceAccount is the ServiceAccount a pod runs as. The API server
-// sets default when the pod names none.
-func podServiceAccount(pod *corev1.Pod) string {
-	if pod.Spec.ServiceAccountName == "" {
-		return "default"
-	}
-	return pod.Spec.ServiceAccountName
-}
-
-// projectsSigner reports whether the pod has a podCertificate projection
-// of this signer. The kubelet sends a request only for such a
-// projection, so a request for a pod without one came from somewhere
-// else.
-func projectsSigner(pod *corev1.Pod) bool {
-	for _, volume := range pod.Spec.Volumes {
-		if volume.Projected == nil {
-			continue
-		}
-		for _, source := range volume.Projected.Sources {
-			if source.PodCertificate != nil && source.PodCertificate.SignerName == signerName {
-				return true
-			}
-		}
-	}
-	return false
+	return podcertificates.Issue(podcertificates.ServiceAccountLeaf(identityDomain, namespace, account, names...))
 }
 
 // claimedBroker is the name of the Broker whose pod the pod says it
@@ -148,13 +120,18 @@ func projectsSigner(pod *corev1.Pod) bool {
 // ServiceAccount of the Broker's name. It is empty for any other pod. A
 // pod can set any label, so the signer gives the pod the broker's names
 // only after it checks that the ServiceAccount is the one that the
-// operator created for the Broker (authority.serverNames). Any
-// principal that can create a pod with that ServiceAccount in the
-// namespace could also read the namespace's Secrets, so the namespace
-// is the boundary of this trust, as it is for every ServiceAccount.
+// operator created for the Broker (serverNames). Any principal that can
+// create a pod with that ServiceAccount in the namespace could also
+// read the namespace's Secrets, so the namespace is the boundary of
+// this trust, as it is for every ServiceAccount.
 func claimedBroker(pod *corev1.Pod) string {
 	name := pod.Labels[brokerLabel]
-	if name == "" || podServiceAccount(pod) != name {
+	// The API server runs a pod that names no ServiceAccount as default.
+	account := pod.Spec.ServiceAccountName
+	if account == "" {
+		account = "default"
+	}
+	if name == "" || account != name {
 		return ""
 	}
 	return name
@@ -168,90 +145,57 @@ func brokerServerNames(namespace, name string) []string {
 	return []string{name, service, service + ".svc", service + ".svc.cluster.local"}
 }
 
-// issuedLeaf is a signed certificate and the times the status records.
-type issuedLeaf struct {
-	chain          string
-	der            []byte
-	notBefore      time.Time
-	beginRefreshAt time.Time
-	notAfter       time.Time
+// serverNames answers the DNS names of the pod's certificate: the
+// names of a managed Broker's Service for the Broker's own pod, and
+// none for any other pod. A pod is the broker's when it claims the
+// Broker (claimedBroker) and its ServiceAccount is the one that the
+// operator created for the Broker. A ServiceAccount of the same name
+// that a person created means that the Broker is NameInUse, and its
+// pods are not the broker's.
+//
+// The signer reads the ServiceAccount from the API server, as it reads
+// the pod. The watch of ServiceAccounts selects only the ones that the
+// operator created, it can be behind the operator's own create, and
+// after a refused watch it can lack one that exists. The kubelet keeps
+// a certificate until its beginRefreshAt, two thirds of its life, so a
+// broker's pod that got a certificate with no names from a stale store
+// would fail every client's check of its name for that time.
+func (o *operator) serverNames(ctx context.Context, pod *corev1.Pod) ([]string, error) {
+	name := claimedBroker(pod)
+	if name == "" {
+		return nil, nil
+	}
+	b, found := informer.Cached[broker](o.brokers.View, pod.Namespace+"/"+name)
+	if !found || !b.managed() {
+		return nil, nil
+	}
+	account, err := apiclient.Get[ownedObject](o.client.WithContext(ctx), serviceAccounts.collectionPath(pod.Namespace)+"/"+name)
+	if errors.Is(err, apiclient.ErrNotFound) {
+		// The operator creates the ServiceAccount again from the event
+		// of its deletion, so a later try finds it.
+		return nil, fmt.Errorf("the pod runs as the ServiceAccount %s of the Broker %s, and the ServiceAccount does not exist", name, name)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the ServiceAccount %s of the Broker %s: %w", name, name, err)
+	}
+	if !account.ownedBy(b) {
+		return nil, nil
+	}
+	return brokerServerNames(pod.Namespace, name), nil
 }
 
-// leafLifetime is the lesser of the setting and the request's maximum.
-func leafLifetime(request *certificatesv1.PodCertificateRequest, s settings) time.Duration {
-	lifetime := s.leafLifetime
-	if request.Spec.MaxExpirationSeconds != nil {
-		lifetime = min(lifetime, time.Duration(*request.Spec.MaxExpirationSeconds)*time.Second)
-	}
-	return lifetime
-}
-
-// signLeaf signs the key of the request's CSR for the pod's identity.
-func signLeaf(request *certificatesv1.PodCertificateRequest, dnsNames []string, ca *caPair, s settings, now time.Time) (issuedLeaf, error) {
-	csr, err := x509.ParseCertificateRequest(request.Spec.StubPKCS10Request)
-	if err != nil {
-		return issuedLeaf{}, fmt.Errorf("reading the request's CSR: %w", err)
-	}
-	return signCertificate(csr.PublicKey, request.Namespace, request.Spec.ServiceAccountName, dnsNames, leafLifetime(request, s), ca, now)
-}
-
-// signCertificate signs a key for the identity of a ServiceAccount. A
-// certificate with DNS names is a broker's, and has the server usage as
-// well. The signer returns the certificate alone, because each peer has
-// the CA from its bundle.
-func signCertificate(publicKey any, namespace, serviceAccount string, dnsNames []string, lifetime time.Duration, ca *caPair, now time.Time) (issuedLeaf, error) {
-	uri, err := url.Parse(identity(namespace, serviceAccount))
-	if err != nil {
-		return issuedLeaf{}, err
-	}
-	serial, err := randomSerial()
-	if err != nil {
-		return issuedLeaf{}, err
-	}
-	notBefore := now.Add(-clockSkew).Truncate(time.Second)
-	// A certificate ends no later than the CA that signs it, because a
-	// peer refuses a chain whose CA has expired.
-	notAfter := notBefore.Add(lifetime)
-	if notAfter.After(ca.cert.NotAfter) {
-		notAfter = ca.cert.NotAfter
-		lifetime = notAfter.Sub(notBefore)
-	}
-	usages := []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
-	if len(dnsNames) > 0 {
-		usages = append(usages, x509.ExtKeyUsageServerAuth)
-	}
-	template := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: commonName(namespace, serviceAccount)},
-		NotBefore:    notBefore,
-		NotAfter:     notAfter,
-		URIs:         []*url.URL{uri},
-		DNSNames:     dnsNames,
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  usages,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, publicKey, ca.key)
-	if err != nil {
-		return issuedLeaf{}, fmt.Errorf("signing the certificate: %w", err)
-	}
-	return issuedLeaf{
-		chain:          string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
-		der:            der,
-		notBefore:      notBefore,
-		beginRefreshAt: notBefore.Add(lifetime * 2 / 3),
-		notAfter:       notAfter,
-	}, nil
-}
-
-// requestSettled reports whether the request has its final condition.
-func requestSettled(request *certificatesv1.PodCertificateRequest) bool {
-	for _, condition := range request.Status.Conditions {
-		switch condition.Type {
-		case certificatesv1.PodCertificateRequestConditionTypeIssued,
-			certificatesv1.PodCertificateRequestConditionTypeDenied,
-			certificatesv1.PodCertificateRequestConditionTypeFailed:
-			return true
-		}
-	}
-	return false
+// compromised runs after a compromise, once the bundles contain only
+// the new CA. A client's pod keeps the certificate of the compromised
+// CA until the kubelet refreshes it, and every broker refuses that
+// certificate. The operator's ClusterRole reads pods and does not
+// delete them, because a client can be any pod in the cluster, so the
+// operator asks a person to delete them. Each managed Broker's pod is
+// replaced without a person, because its template names the bundles,
+// and they changed.
+func (o *operator) compromised(_ context.Context, secret events.ObjectReference, started time.Time) (string, error) {
+	o.recorder.Warning(secret, reasonCACompromiseRestartPods, fmt.Sprintf(
+		"Each pod that projects the signer %s and was created before %s has a certificate of the compromised CA, "+
+			"and each broker refuses it. Delete each such pod, so that its controller creates it again with a certificate of the new CA",
+		signerName, started.UTC().Format(time.RFC3339)))
+	return "", nil
 }

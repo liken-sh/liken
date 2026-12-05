@@ -75,9 +75,9 @@ const (
 	writeRetryDelay = 2 * time.Second
 )
 
-// main selects the program from its first argument. The operator's pod
-// and the audio-api Deployment run this one image, so every container
-// runs the same version:
+// main selects the program from its first argument. The operator's pod,
+// the audio-capture pods, and the audio-api Deployment run this one
+// image, so every container runs the same version:
 //
 //   - declare is the init container that writes the PipeWire drop-in
 //     that declares the card's nodes.
@@ -85,7 +85,8 @@ const (
 //     arguments of wireplumber go to WirePlumber.
 //   - endpoints-registered and graph-answers are exec probes of those
 //     containers. They run this binary, so the image needs no shell.
-//   - capture serves the taps that record a Sink or a Source.
+//   - capture is the audio-capture DaemonSet, which serves the taps
+//     that record a Sink or a Source.
 //   - api is the audio-api Deployment.
 //   - With no argument, it is the operator.
 func main() {

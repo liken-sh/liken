@@ -31,7 +31,7 @@ CONNECTOR = "headless"
 # The capture socket is an absolute WAYLAND_DISPLAY, which libwayland
 # reads as the socket's own path. It is outside XDG_RUNTIME_DIR on
 # purpose, because CDI delivers that directory to consumer pods.
-CAPTURE_DISPLAY = "/etc/weston/wayland-capture"
+CAPTURE_DISPLAY = "/var/run/display-capture/wayland-capture"
 
 # Two rectangles that do not overlap, so a screenshot says which
 # surface is where.

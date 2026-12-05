@@ -73,11 +73,14 @@ func newOpenAPI(server string) openAPIDocument {
 			Description: "The path names the `Sink` or `Source` to tap. You choose the format " +
 				"with the extension of the path or with the `Accept` header, and a W3C " +
 				"Media Fragments `t=` query parameter limits the time span. Authenticate " +
-				"with a client certificate that the cluster's certificate authority " +
-				"signed, or with a `ServiceAccount` token that has the audience " +
-				"`audio-api`. A tap requires `get` on `sinks/audio` or `sources/audio` " +
-				"in the `audio.liken.sh` API group. The capture container on the node that " +
-				"has the `Sink` or `Source` records the sound, and nothing stores it.",
+				"with a client certificate from the cluster's client CA, a pod's client " +
+				"certificate from the signer `audio.liken.sh/api` or `media.liken.sh/api`, " +
+				"or a `ServiceAccount` token that has the audience `audio-api`. A tap " +
+				"requires `get` on `sinks/audio` or `sources/audio` in the `audio.liken.sh` " +
+				"API group. The API accepts TLS 1.3 with the hybrid key exchange groups " +
+				"`X25519MLKEM768`, `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024` unless its " +
+				"owner changes that. The capture pod on the node that has the `Sink` or " +
+				"`Source` records the sound, and nothing stores it.",
 		},
 		Servers: []openAPIServer{{URL: server}},
 		Paths:   map[string]any{},
@@ -379,9 +382,15 @@ func openAPISecuritySchemes() map[string]any {
 	return map[string]any{
 		"mutualTLS": map[string]any{
 			"type": "mutualTLS",
-			"description": "A client certificate that the cluster's own certificate authority " +
-				"signed. The subject's common name is the user name and its organization " +
-				"values are the groups, as the Kubernetes API server reads a certificate.",
+			"description": "A client certificate from one of these CAs. From the cluster's " +
+				"own client CA, the subject's common name is the user name and its " +
+				"organization values are the groups, as the Kubernetes API server reads a " +
+				"certificate. From the signer `audio.liken.sh/api` or `media.liken.sh/api`, " +
+				"which a pod gets from a `podCertificate` projection, the URI SAN " +
+				"`spiffe://<domain>/ns/<namespace>/sa/<name>` names a `ServiceAccount`. The " +
+				"user is `system:serviceaccount:<namespace>:<name>`, and the groups are " +
+				"`system:serviceaccounts`, `system:serviceaccounts:<namespace>`, and " +
+				"`system:authenticated`, as for that `ServiceAccount`'s token.",
 		},
 		"bearerToken": map[string]any{
 			"type":         "http",
@@ -415,13 +424,14 @@ func openAPIResponses() map[string]any {
 		"away":        "The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device.",
 		"notModified": "`If-None-Match` matches the `ETag` of this document.",
 		"wrongTarget": "The tap connected to a node other than the one that the request asked for.",
-		"badGateway": "The capture container returned a response that is not HTTP, or an " +
+		"badGateway": "The capture pod returned a response that is not HTTP, or an " +
 			"error response that is not a problem document.",
 		"unavailable": "The API could not read the `Sink` or `Source` from the API server, " +
-			"the node has no Ready capture container, or the capture container is at its " +
-			"tap limit, refused the connection, has no certificate that this API trusts, " +
-			"or could not read the PipeWire graph, or PipeWire refused `pw-record`.",
-		"gatewayTimeout": "The capture container sent no response headers within the header timeout.",
+			"the node has no Ready capture pod, or the capture pod is at its tap limit, " +
+			"refused the connection or this API's leaf, has no leaf for its node that " +
+			"this API trusts, could not read the PipeWire graph, or PipeWire refused " +
+			"`pw-record`.",
+		"gatewayTimeout": "The capture pod sent no response headers within the header timeout.",
 	} {
 		answer := map[string]any{"description": described}
 		if !noBody[name] {

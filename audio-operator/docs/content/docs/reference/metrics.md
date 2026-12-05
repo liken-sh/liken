@@ -7,22 +7,24 @@ toc: true
 # Metrics
 
 The operator serves Prometheus metrics at `/metrics` from three
-containers, following `liken`'s
+workloads, following `liken`'s
 [shared metrics contract](https://github.com/liken-sh/liken/blob/main/plans/completed/65-prometheus-metrics.md).
 
-* The `operator` container runs on every node and serves plain HTTP on
-  port 9200.
-* The `capture` container runs on every node and serves HTTPS on port
-  9201, the same port as the taps. The `/metrics` route needs no
-  token.
+* The `operator` container of the `audio-operator` `DaemonSet` runs on
+  every node with a sound card and serves plain HTTP on port 9200.
+* The `capture` container of the `audio-capture` `DaemonSet` runs on
+  every node that is not labeled `audio.liken.sh/sound-card: none`,
+  which includes a node with no sound card, and serves plain HTTP on port 9200, which it names
+  `metrics`. Its taps are on port 9201, which requires the client
+  certificate of `audio-api`, so a scrape does not use that port.
 * The `audio-api` `Deployment` runs once for the cluster and serves
   plain HTTP on port 9200.
 
 The base installs without Prometheus. If your cluster runs the
 prometheus-operator, add the `deploy/monitoring` component beside the
-base. It has a `PodMonitor` for each port.
+base. It has a `PodMonitor` for each workload.
 
-Each container also sets `liken_build_info{component, version}` to 1.
+Each workload also sets `liken_build_info{component, version}` to 1.
 The `component` label is `audio-operator`, `audio-capture`, or
 `audio-api`.
 
@@ -36,14 +38,16 @@ The `component` label is `audio-operator`, `audio-capture`, or
 | audio-operator | `audio_reconcile_duration_seconds{kind}` | histogram | how long one reconcile pass of one `Sink` or `Source` took. The `kind` label is `Sink` or `Source` |
 | audio-operator | `audio_reconcile_errors_total{kind}` | counter | reconcile passes that ended in an error |
 | audio-operator | `audio_watch_restarts_total{kind}` | counter | watches of `Sink`s or `Source`s that the API server closed and the operator opened again |
-| audio-capture | `audio_capture_ready` | gauge | 1 while the container has a server certificate and can serve a tap |
+| audio-capture | `audio_capture_ready` | gauge | 1 while the capture pod can read the leaf that the kubelet wrote for it, and can serve a tap |
 | audio-capture | `audio_captures_active{aspect}` | gauge | taps running on the node now. The `aspect` label is `audio` |
 | audio-capture | `audio_capture_bytes_total{aspect,format}`, `audio_capture_seconds_total{aspect,format}` | counter | the bytes of sound that the taps sent, and the seconds that they kept streams open. The `format` label is `wav`, `flac`, or `opus` |
-| audio-capture | `audio_capture_failures_total{reason}` | counter | taps that failed. The `reason` label is `connect`, `target`, `wrong-target`, `encoder`, `limit`, or `certificate` |
+| audio-capture | `audio_capture_failures_total{reason}` | counter | taps that failed. The `reason` label is `connect`, `target`, `wrong-target`, `encoder`, `limit`, or `certificate`. `certificate` counts a read of the pod's leaf that failed |
 | audio-api | `audio_api_requests_total{route,method,status}` | counter | requests that the API served |
 | audio-api | `audio_api_request_seconds{route}` | histogram | time from the request to the response headers |
 | audio-api | `audio_api_streams_active{aspect}` | gauge | capture streams that the API is relaying now |
-| audio-api | `audio_api_certificate_expiry_seconds` | gauge | the time when the first certificate of the API expires, in seconds since the epoch |
+| audio-api | `audio_api_certificate_expiry_seconds` | gauge | the time when the leaf that the API signed for itself expires, in seconds since the epoch. The API signs a new leaf after two thirds of its lifetime |
+| audio-api, audio-capture | `audio_tls_handshakes_total{listener,group}` | counter | TLS handshakes that completed. The `listener` label is `api` for the API's public port and `capture` for a capture pod's port 9201. The `group` label is the negotiated key exchange group by its IANA name, such as `X25519MLKEM768` or `x25519` |
+| audio-api, audio-capture | `audio_tls_handshake_failures_total{listener}` | counter | TLS handshakes that did not complete, such as one from a client that offers no group of `TLS_KEY_EXCHANGE_GROUPS`, or a client certificate that the listener refuses |
 
 To add the monitoring component, reference it from your `kustomize`
 file:

@@ -47,6 +47,8 @@ func TestTheCARotationContinuesAfterARestart(t *testing.T) {
 	}{
 		{"a restart while the new CA is published", renew, 0, podcertificates.StepPublishing, 2, ""},
 		{"a restart that the propagation ends", renew, settings.BundlePropagation, podcertificates.StepRetiring, 2, "TestCAIssuingFromNew"},
+		{"a restart in the middle of the propagation", renew + settings.BundlePropagation/2, settings.BundlePropagation / 2,
+			podcertificates.StepRetiring, 2, "TestCAIssuingFromNew"},
 		{"a restart that the old leaves outlive", renew + settings.BundlePropagation, settings.LeafLifetime + time.Minute,
 			podcertificates.StepSteady, 1, "TestCARetired"},
 	}
@@ -404,6 +406,27 @@ func TestAReplicaSignsItsOwnLeafFromTheSecret(t *testing.T) {
 	})
 }
 
+// An operator that has the CA's Secret in its watch cache reads the
+// leader's CA from that copy.
+func TestAuthorityFromSecretReadsTheCopyOfTheSecret(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		leader, _ := w.signer.Authority()
+
+		authority, err := podcertificates.AuthorityFromSecret(w.api.secret(namespace, secretName), time.Hour)
+		if err != nil {
+			t.Fatalf("AuthorityFromSecret: %v", err)
+		}
+		if authority.Issuing.Serial() != leader.Issuing.Serial() || authority.LeafLifetime != time.Hour {
+			t.Errorf("AuthorityFromSecret read the CA %s with the leaf lifetime %s, want the leader's CA %s and 1h",
+				authority.Issuing.Serial(), authority.LeafLifetime, leader.Issuing.Serial())
+		}
+		if _, err := podcertificates.AuthorityFromSecret(&corev1.Secret{}, time.Hour); !errors.Is(err, podcertificates.ErrNoCA) {
+			t.Errorf("for a Secret with no CA, AuthorityFromSecret answered %v, want ErrNoCA", err)
+		}
+	})
+}
+
 // ReadAuthority answers ErrNoCA while a deleted Secret's new CA is only
 // published, and passes on an error of the API server.
 func TestReadAuthorityAnswersWhatTheSecretHas(t *testing.T) {
@@ -524,12 +547,43 @@ func TestTheNewCASignsOnlyAfterItsBundleIsPublished(t *testing.T) {
 		w.api.fault("POST /apis/certificates.k8s.io/v1/clustertrustbundles", 0)
 		time.Sleep(podcertificates.CARetryWait)
 		synctest.Wait()
-		// The watch of the bundles wakes the signer when the bundle
-		// arrives.
-		w.signer.Wake()
+		if got := w.api.secret(namespace, secretName).Annotations[annotationPrefix+"step"]; got != podcertificates.StepPublishing {
+			t.Errorf("as soon as the bundle is published, the step is %q, want Publishing until the kubelets have had %s to write it",
+				got, settings.BundlePropagation)
+		}
+
+		time.Sleep(settings.BundlePropagation)
 		synctest.Wait()
 		if got := w.api.secret(namespace, secretName).Annotations[annotationPrefix+"step"]; got != podcertificates.StepRetiring {
-			t.Errorf("after the bundle is published, the step is %q, want Retiring", got)
+			t.Errorf("%s after the bundle is published, the step is %q, want Retiring", settings.BundlePropagation, got)
+		}
+	})
+}
+
+// A Secret that records no time for the bundle, as an older signer
+// wrote it, waits the whole propagation from the time the signer first
+// reads the bundle.
+func TestAPublishingSecretWithNoBundleTimeWaitsTheWholePropagation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first := startWorld(t)
+		settings := first.config.Settings
+		time.Sleep(settings.CALifetime*2/3 + settings.BundlePropagation/2)
+		synctest.Wait()
+		first.stop()
+		first.api.editSecret(namespace, secretName, func(secret *corev1.Secret) {
+			delete(secret.Annotations, annotationPrefix+"bundle-seen-at")
+		})
+
+		w := restart(t, first, settings)
+		time.Sleep(settings.BundlePropagation / 2)
+		synctest.Wait()
+		if got := w.api.secret(namespace, secretName).Annotations[annotationPrefix+"step"]; got != podcertificates.StepPublishing {
+			t.Errorf("%s after the restart, the step is %q, want Publishing", settings.BundlePropagation/2, got)
+		}
+		time.Sleep(settings.BundlePropagation / 2)
+		synctest.Wait()
+		if got := w.api.secret(namespace, secretName).Annotations[annotationPrefix+"step"]; got != podcertificates.StepRetiring {
+			t.Errorf("%s after the restart, the step is %q, want Retiring", settings.BundlePropagation, got)
 		}
 	})
 }

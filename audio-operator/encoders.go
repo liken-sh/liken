@@ -85,7 +85,7 @@ func streamProperties(stream string, direction pwDirection) string {
 // makes it unique. It leaves out the endpoint's name, so pw-dump shows
 // which request a stream belongs to and not what it records.
 func streamName(requestID string) string {
-	return captureAudience + "-" + requestID
+	return captureServiceAccount + "-" + requestID
 }
 
 // encoderCommand returns the encoder command line that reads the raw

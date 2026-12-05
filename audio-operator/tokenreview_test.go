@@ -49,26 +49,26 @@ func (f *reviewServer) reviewer(audience string) *reviewer {
 func TestAReviewSendsTheAudienceAndReturnsTheReviewedUser(t *testing.T) {
 	fake := newReviewServer(t, tokenReviewStatus{
 		Authenticated: true,
-		Audiences:     []string{captureAudience},
+		Audiences:     []string{apiAudience},
 		User: tokenUserInfo{
-			Username: captureCaller,
+			Username: listenerUser,
 			UID:      "1f0e3dad-9990-4f65-8b2c-77b3f2a27c81",
 			Groups:   []string{"system:serviceaccounts", "system:serviceaccounts:liken-system"},
 			Extra:    map[string][]string{"authentication.kubernetes.io/pod-name": {"audio-api-0"}},
 		},
 	})
-	who, err := fake.reviewer(captureAudience).review("a.b.c")
+	who, err := fake.reviewer(apiAudience).review("a.b.c")
 	if err != nil {
 		t.Fatalf("reviewing: %v", err)
 	}
 	if fake.sent.Spec.Token != "a.b.c" {
 		t.Errorf("the review carried the token %q, want a.b.c", fake.sent.Spec.Token)
 	}
-	if len(fake.sent.Spec.Audiences) != 1 || fake.sent.Spec.Audiences[0] != captureAudience {
-		t.Errorf("the review requested the audiences %v, want only %s", fake.sent.Spec.Audiences, captureAudience)
+	if len(fake.sent.Spec.Audiences) != 1 || fake.sent.Spec.Audiences[0] != apiAudience {
+		t.Errorf("the review requested the audiences %v, want only %s", fake.sent.Spec.Audiences, apiAudience)
 	}
-	if who.Username != captureCaller {
-		t.Errorf("the caller is %q, want %s", who.Username, captureCaller)
+	if who.Username != listenerUser {
+		t.Errorf("the caller is %q, want %s", who.Username, listenerUser)
 	}
 	if who.UID == "" || len(who.Groups) != 2 || len(who.Extra) != 1 {
 		t.Errorf("the caller is %+v, want the UID, both groups, and the extra field that a SubjectAccessReview copies", who)
@@ -249,3 +249,6 @@ func tokenExpiringAt(at time.Time) string {
 	payload, _ := json.Marshal(map[string]any{"exp": at.Unix()})
 	return "header." + base64.RawURLEncoding.EncodeToString(payload) + ".signature"
 }
+
+// listenerUser is a ServiceAccount whose token a caller sends.
+const listenerUser = "system:serviceaccount:default:listener"

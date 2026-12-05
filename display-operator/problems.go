@@ -128,7 +128,7 @@ var problemTitles = map[string]string{
 	problemNoNode:         "The screen cannot be reached",
 	problemNotAcceptable:  "No representation of this screen is acceptable",
 	problemCaptureBusy:    "The output is already being captured",
-	problemUpstreamFailed: "The capture sidecar returned an error",
+	problemUpstreamFailed: "The display-capture pod returned an error",
 	problemAway:           "The screen is away",
 	problemCaptureDenied:  "The compositor denied the capture",
 	problemCompositorDown: "The compositor is not serving this screen",

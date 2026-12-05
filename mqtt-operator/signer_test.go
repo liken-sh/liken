@@ -15,6 +15,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
 )
 
 // clientPod is a pod on node-1 that runs as the ServiceAccount and
@@ -136,9 +138,9 @@ func TestTheSignerDeniesAServiceAccountThatMayNotUseIt(t *testing.T) {
 		// The message is the text that kubectl describe shows, so it is
 		// checked whole.
 		want := "The certificate request request-stranger-0 for the signer mqtt.liken.sh/client: NotPermitted: " +
-			"the ServiceAccount media/stranger may not use the signer mqtt.liken.sh/client; bind it to the ClusterRole mqtt-client"
-		if got := w.api.recorded.About("Pod", "stranger-0"); len(got) != 1 || got[0].Reason != reasonCertificateDenied || got[0].Message != want {
-			t.Errorf("the pod's Events are %+v, want one %s with the message %q", got, reasonCertificateDenied, want)
+			"The ServiceAccount media/stranger may not use the signer mqtt.liken.sh/client. Bind it to the ClusterRole mqtt-client"
+		if got := w.api.recorded.About("Pod", "stranger-0"); len(got) != 1 || got[0].Reason != "MQTTCertificateDenied" || got[0].Message != want {
+			t.Errorf("the pod's Events are %+v, want one MQTTCertificateDenied with the message %q", got, want)
 		}
 	})
 }
@@ -153,19 +155,19 @@ func TestTheSignerDeniesARequestThatDoesNotMatchThePod(t *testing.T) {
 		reason string
 		events int
 	}{
-		{"a later pod of the same name", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.UID = "uid-a-later-pod" }, denyPodGone, 1},
-		{"a pod that does not exist", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.PodName = "player-1" }, denyPodGone, 0},
+		{"a later pod of the same name", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.UID = "uid-a-later-pod" }, podcertificates.DenyPodGone, 0},
+		{"a pod that does not exist", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.PodName = "player-1" }, podcertificates.DenyPodGone, 0},
 		{"a pod that is being deleted", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) {
 			p.DeletionTimestamp = &metav1.Time{Time: time.Now()}
-		}, denyPodGone, 1},
-		{"another node", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.NodeName = "node-2" }, denyWrongNode, 0},
+		}, podcertificates.DenyPodGone, 1},
+		{"another node", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) { r.Spec.NodeName = "node-2" }, podcertificates.DenyWrongNode, 0},
 		{"another ServiceAccount", func(_ *corev1.Pod, r *certificatesv1.PodCertificateRequest) {
 			r.Spec.ServiceAccountName = "bus"
-		}, denyWrongServiceAccount, 1},
-		{"a pod with no certificate volume", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.Spec.Volumes = nil }, denyNoProjection, 1},
+		}, podcertificates.DenyWrongServiceAccount, 1},
+		{"a pod with no certificate volume", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) { p.Spec.Volumes = nil }, podcertificates.DenyNoProjection, 1},
 		{"a pod with the certificate of another signer", func(p *corev1.Pod, _ *certificatesv1.PodCertificateRequest) {
 			p.Spec.Volumes[0].Projected.Sources[0].PodCertificate.SignerName = "example.com/other"
-		}, denyNoProjection, 1},
+		}, podcertificates.DenyNoProjection, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -179,7 +181,7 @@ func TestTheSignerDeniesARequestThatDoesNotMatchThePod(t *testing.T) {
 					t.Errorf("the request has the condition %+v, want Denied %s", got, c.reason)
 				}
 				if got := w.api.recorded.About("Pod", "player-0"); len(got) != c.events {
-					t.Errorf("the pod's Events are %+v, want %d %s", got, c.events, reasonCertificateDenied)
+					t.Errorf("the pod's Events are %+v, want %d MQTTCertificateDenied", got, c.events)
 				}
 			})
 		})
@@ -203,8 +205,8 @@ func TestAPodWithNoServiceAccountNameGetsTheCertificateOfDefault(t *testing.T) {
 
 // A request that the signer cannot answer, because the API server
 // refuses each SubjectAccessReview, stays pending through 8 tries, and
-// then fails. The backoff from firstRetry doubles, so the eighth try is
-// about two minutes after the first.
+// then fails. The backoff from podcertificates.FirstRetry doubles, so
+// the eighth try is about two minutes after the first.
 func TestTheSignerFailsARequestAfterEightTries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
@@ -218,11 +220,11 @@ func TestTheSignerFailsARequestAfterEightTries(t *testing.T) {
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
 		w.api.stored(t, requestsStore, request.Namespace, request.Name, &request)
-		if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeFailed || got.Reason != failSigningFailed {
-			t.Errorf("the request has the condition %+v, want Failed %s", got, failSigningFailed)
+		if got := conditionOfRequest(request); got.Type != certificatesv1.PodCertificateRequestConditionTypeFailed || got.Reason != podcertificates.FailSigningFailed {
+			t.Errorf("the request has the condition %+v, want Failed %s", got, podcertificates.FailSigningFailed)
 		}
-		if got := w.api.recorded.About("Pod", "player-0"); len(got) != 1 || got[0].Reason != reasonCertificateFailed {
-			t.Errorf("the pod's Events are %+v, want one %s", got, reasonCertificateFailed)
+		if got := w.api.recorded.About("Pod", "player-0"); len(got) != 1 || got[0].Reason != "MQTTCertificateFailed" {
+			t.Errorf("the pod's Events are %+v, want one MQTTCertificateFailed", got)
 		}
 	})
 }
@@ -281,12 +283,8 @@ func TestTheOperatorMintsOneCAAndPublishesIt(t *testing.T) {
 		if len(bundles) != 1 {
 			t.Fatalf("the operator published %d bundles, want 1", len(bundles))
 		}
-		state, err := decodeCAState(secret.Data, secret.Annotations)
-		if err != nil {
-			t.Fatalf("decoding the CA: %v", err)
-		}
-		if got := caKeyType(state.issuing.cert); got != caKeyECDSAP384 {
-			t.Errorf("the CA's key type is %s, want %s", got, caKeyECDSAP384)
+		if got := keyTypeOf(issuingCA(t, w)); got != podcertificates.ECDSAP384 {
+			t.Errorf("the CA's key type is %s, want %s", got, podcertificates.ECDSAP384)
 		}
 		// A second copy of the operator reads the same CA.
 		w.stop()

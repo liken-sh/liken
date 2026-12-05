@@ -17,10 +17,11 @@ spec:
   selector:
     matchLabels:
       app: media-api
-  # Recreate keeps an update from running two pods at once. Two pods
-  # would each create a CA and a serving certificate at first start and
-  # race to write them. Each composed stream is an ffmpeg child of the
-  # pod that serves it, so a second replica could not take one over.
+  # Recreate keeps an update from running two pods at once. Each
+  # composed stream is an ffmpeg child of the pod that serves it, so a
+  # second replica could not take one over. The signer runs only in the
+  # pod that holds the Lease media-api-signer, so a second pod would
+  # wait for the Lease and sign nothing.
   strategy:
     type: Recreate
   template:
@@ -35,8 +36,9 @@ spec:
           # composed stream is an ffmpeg mux and the operator's image is
           # a static binary on scratch with no ffmpeg in it.
           image: ghcr.io/liken-sh/media-operator-api:latest
-          # api is another role of the operator's program, built with
-          # the pod build tag.
+          # api is another role of the operator's program. The image has
+          # the full build, because the signer runs behind a leader
+          # election, which the pod build leaves out.
           args: [api]
           env:
             # The HTTPS listener. The API serves TLS because every
@@ -61,10 +63,38 @@ spec:
             # capture-busy problem and a Retry-After header.
             - name: MEDIA_API_MAX_COMPOSITIONS
               value: "4"
+            # The TLS versions and key exchange groups that the listener
+            # accepts and the calls to display-api and audio-api offer.
+            # The defaults accept TLS 1.3 and the hybrid post-quantum
+            # groups only. An owner whose curl, browser, or Prometheus
+            # has no ML-KEM adds a classical group, such as x25519.
+            - name: TLS_MIN_VERSION
+              value: "1.3"
+            - name: TLS_KEY_EXCHANGE_GROUPS
+              value: X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024
+            # The signer media.liken.sh/api. CA_KEY_TYPE is ML-DSA-87 or
+            # ECDSAP384, and a change starts a rotation of the CA. An
+            # owner whose curl, browser, or Prometheus cannot verify an
+            # ML-DSA chain sets ECDSAP384. The CA renews at two thirds of
+            # CA_LIFETIME. CERTIFICATE_LIFETIME is the longest leaf, from
+            # 1h to 2184h, and each projection of the signer sets its
+            # maxExpirationSeconds to it. BUNDLE_PROPAGATION is how long
+            # the signer waits after it publishes a new CA before it
+            # signs from it, so that the kubelets have written the new
+            # bundle into the pods.
+            - name: CA_KEY_TYPE
+              value: ML-DSA-87
+            - name: CA_LIFETIME
+              value: 2160h
+            - name: CERTIFICATE_LIFETIME
+              value: 168h
+            - name: BUNDLE_PROPAGATION
+              value: 10m
             # The API reads its own pod for the image tag of the
             # container named api, which is the release it runs.
-            # liken_build_info reports that release. The namespace
-            # is also where the TLS Secret and the CA ConfigMaps are.
+            # liken_build_info reports that release. The pod's name is
+            # its identity in the Lease media-api-signer. The namespace
+            # is where the CA's Secret and the Lease are.
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -73,22 +103,22 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-          # One projected token for each sibling. Each sibling API
-          # reviews the audience that it is named for and refuses a
-          # token minted for another, so one token cannot call both. The
-          # kubelet rewrites each file before its 10-minute lifetime
-          # ends, and the API reads the file on every call.
+          # The CAs of display-api and audio-api, which the API checks
+          # their leaves against when it calls them. The API reads each
+          # file at each call.
           volumeMounts:
-            - name: sibling-tokens
-              mountPath: /var/run/secrets/liken.sh
+            - name: sibling-cas
+              mountPath: /var/run/liken.sh/sibling-cas
               readOnly: true
           ports:
             - name: https
               containerPort: 8443
             - name: metrics
               containerPort: 9200
-          # /readyz returns 503 until startup has loaded the TLS pair and
-          # sent one TokenReview that the API server answered, and then
+          # The listener starts once the API has signed its own leaf,
+          # which on a new cluster waits until the signer has minted the
+          # CA. /readyz then returns 503 until startup has sent one
+          # TokenReview that the API server answered, and then
           # 200 for the life of the process. A probe does not call the
           # API server, so a later TokenReview failure shows in a metric
           # and a log line and does not remove the pod from the Service.
@@ -117,18 +147,31 @@ spec:
               memory: 32Mi
             limits:
               memory: 256Mi
+      # The bundles of the display and audio signers. Each projection is
+      # optional, so the API starts on a cluster with no display-operator
+      # or no audio-operator, and only the calls to the missing API
+      # fail. The kubelet writes the file again when a CA of the signer
+      # changes. The API's own leaf comes from no projection, because
+      # the kubelet would wait for a signature that only the running API
+      # can make.
       volumes:
-        - name: sibling-tokens
+        - name: sibling-cas
           projected:
             sources:
-              - serviceAccountToken:
-                  audience: display-api
-                  expirationSeconds: 600
-                  path: display-api/token
-              - serviceAccountToken:
-                  audience: audio-api
-                  expirationSeconds: 600
-                  path: audio-api/token
+              - clusterTrustBundle:
+                  signerName: display.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      display.liken.sh/api-ca: "true"
+                  path: display-api.pem
+                  optional: true
+              - clusterTrustBundle:
+                  signerName: audio.liken.sh/api
+                  labelSelector:
+                    matchLabels:
+                      audio.liken.sh/api-ca: "true"
+                  path: audio-api.pem
+                  optional: true
 ---
 # The Service that clients use to reach the API. Port 443 is the port
 # that a caller gives to a port-forward, and the port that a sibling's
@@ -145,9 +188,10 @@ spec:
       port: 443
       targetPort: https
 ---
-# The API's own identity. It calls the siblings under this
-# ServiceAccount for a composed stream. A redirect carries no
-# credentials, so the client follows it with its own token.
+# The API's own identity. Its leaf names this ServiceAccount, and the
+# siblings read it from the leaf when the API calls them for a composed
+# stream. A redirect carries no credentials, so the client follows it
+# with its own token or certificate.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -155,7 +199,8 @@ metadata:
 ---
 # system:auth-delegator is the built-in ClusterRole for a server that
 # creates a TokenReview and a SubjectAccessReview, which this API does
-# for every request.
+# for every request, and which the signer sends to ask whether a pod's
+# ServiceAccount may use it.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -196,6 +241,34 @@ rules:
   - apiGroups: [audio.liken.sh]
     resources: [sinks/audio]
     verbs: [get]
+  # The signer reads each pod that a request names, in any namespace.
+  # It keeps no watch of pods.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get]
+  # The requests for the signer media.liken.sh/api, which the signer
+  # watches, and the status of each, which it writes once.
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests]
+    verbs: [get, list, watch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests/status]
+    verbs: [update]
+  # The API server accepts a status write to a request only from a
+  # principal that may sign for the request's signer name, and a
+  # ClusterTrustBundle with a signer name only from a principal that may
+  # attest for that name. The resourceNames limit both verbs to this
+  # API's own signer.
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [media.liken.sh/api]
+    verbs: [sign, attest]
+  # The ClusterTrustBundles that publish the CA's certificate, one for
+  # each CA that a pod may still present. Such a bundle is named by its
+  # CA's serial and never changes.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list, watch, create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -210,56 +283,53 @@ subjects:
     name: media-api
     namespace: liken-system
 ---
-# The grants in liken-system. Each of the three APIs has its own CA. This
-# API's serving key and certificate are in the Secret media-api-tls and
-# its CA certificate is in the ConfigMap media-api-ca, and the siblings
-# publish theirs the same way. The API never overwrites a pair that
-# exists, so an owner with a CA replaces both objects and the API
-# serves what it finds.
+# The grants in liken-system. The CA of the signer media.liken.sh/api
+# is in the Secret media-api-ca. The API never reads the Secrets of the
+# display and audio APIs, because it reads their CAs from the projected
+# bundles.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: media-api
 rules:
-  # The CA ConfigMaps of this API and of the two siblings, watched so
-  # that a CA rotation reaches the next connection without a restart.
-  # resourceNames works for list and watch here, because each request
-  # selects one ConfigMap with the field selector metadata.name, and
-  # RBAC reads the name from that selector. client-go's reflector reads
-  # each ConfigMap with a streaming list, which is a watch, and falls
-  # back to a list when the API server refuses one.
+  # The CA's Secret, which the signer creates, rotates, and watches, and
+  # which each replica watches to sign its own leaf. resourceNames works
+  # for list and watch here, because each request selects the Secret
+  # with the field selector metadata.name, and RBAC reads the name from
+  # that selector.
   - apiGroups: [""]
-    resources: [configmaps]
-    resourceNames: [display-api-ca, audio-api-ca, media-api-ca]
-    verbs: [list, watch]
-  # create has no resourceNames, because RBAC cannot read a name from
-  # a create request. When another pod created the object first, the
-  # API reads that object.
-  - apiGroups: [""]
-    resources: [configmaps, secrets]
-    verbs: [create]
-  # The update is the first step of a rotation: it appends the new CA
-  # to ca.crt, and the API switches the serving certificate only after
-  # every client has read it. The get checks whether the ConfigMap
-  # exists before the API creates it.
-  - apiGroups: [""]
-    resources: [configmaps]
+    resources: [secrets]
     resourceNames: [media-api-ca]
-    verbs: [get, update]
-  # The serving key and certificate, which the API replaces when less
-  # than a third of the certificate's lifetime remains. The watch lets
-  # the API serve a pair that an owner or another pod wrote without a
-  # restart, and the API lists the Secret again after a 410 Gone.
+    verbs: [get, list, watch, update]
+  # create has no resourceNames, because RBAC cannot read a name from a
+  # create request.
+  - apiGroups: [""]
+    resources: [secrets, configmaps]
+    verbs: [create]
+  # The Secret media-api-tls is the CA and the serving leaf that the
+  # release before the signer minted. The API deletes it at start when
+  # it has ca.key, and leaves a pair that the owner brought.
   - apiGroups: [""]
     resources: [secrets]
     resourceNames: [media-api-tls]
-    verbs: [get, list, update, watch]
-  # No resourceNames, because a Deployment generates its pod names, so
-  # they are unknown when this file is written. The API reads only its
-  # own pod, for the tag of its own image.
+    verbs: [get, delete]
+  # The ConfigMap media-api-ca, which the signer keeps equal to its CAs
+  # for the plugin and the media-api of the release before. The signer
+  # watches it to write it again when someone deletes or edits it. The
+  # release after this one deletes it.
   - apiGroups: [""]
-    resources: [pods]
-    verbs: [get]
+    resources: [configmaps]
+    resourceNames: [media-api-ca]
+    verbs: [get, list, watch, update]
+  # The Lease that only one replica holds, and only that replica runs
+  # the signer.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [media-api-signer]
+    verbs: [get, update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -297,3 +367,28 @@ rules:
   - apiGroups: [media.liken.sh]
     resources: [players]
     verbs: [get]
+  # The plugin reads the CAs of media-api's signer from its
+  # ClusterTrustBundles. The API server's own binding of
+  # system:cluster-trust-bundle-discovery covers only the group
+  # system:serviceaccounts, so a person who authenticates with a
+  # kubeconfig needs this rule. A bundle contains only CA certificates,
+  # which are public. resourceNames does not apply to list, so the rule
+  # cannot name the bundles.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [get, list]
+---
+# The role that lets a pod's ServiceAccount use the signer
+# media.liken.sh/api. A pod whose ServiceAccount is bound to it can
+# project the signer and call media-api with its leaf, in place of a
+# token. A RoleBinding in the pod's namespace or a ClusterRoleBinding
+# grants it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: media-api-client
+rules:
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [media.liken.sh/api]
+    verbs: [use]

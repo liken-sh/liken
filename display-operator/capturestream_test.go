@@ -140,7 +140,7 @@ func TestAStillReachesTheBodyCropped(t *testing.T) {
 	defer func() { ffmpegProgram = held }()
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.png?xywh=1,1,2,2", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png?xywh=1,1,2,2")
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("the capture responded with %d: %s", resp.StatusCode, body(t, resp))
@@ -169,7 +169,7 @@ func TestADeniedCaptureReturnsWestonsMessageAsDetail(t *testing.T) {
 	server.socketPath = weston.path
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.png", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png")
 
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("a denied capture responded with %d, want 500", resp.StatusCode)
@@ -198,7 +198,7 @@ func TestTheSidecarReportsTheScreenMode(t *testing.T) {
 	server := newCaptureFixture(t)
 	server.socketPath = weston.path
 
-	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1", "the-api-token")
+	resp := askSidecar(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1")
 
 	var info screenInfo
 	if err := json.Unmarshal([]byte(body(t, resp)), &info); err != nil {
@@ -224,7 +224,7 @@ func TestAClipEndsAtItsTEnd(t *testing.T) {
 	defer func() { ffmpegProgram = held }()
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.mp4?t=,0.1&framerate=30", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.mp4?t=,0.1&framerate=30")
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("the clip responded with %d: %s", resp.StatusCode, body(t, resp))
@@ -323,7 +323,7 @@ func TestAnEncoderThatCannotStartIsAFailure(t *testing.T) {
 	defer func() { ffmpegProgram = held }()
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.png", "the-api-token")
+		apiRoot+"/displays/HDMI-A-1/screen.png")
 
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("an encoder that could not start responded with %d, want 500", resp.StatusCode)

@@ -1,0 +1,25 @@
+# The ClusterRole that lets a ServiceAccount's pods get a client leaf
+# from the signer display.liken.sh/api. A pod with a podCertificate
+# projection of that signer presents the leaf to display-api in place
+# of a token, and display-api names the caller by its ServiceAccount.
+# The signer issues the leaf only when a SubjectAccessReview shows that
+# the pod's ServiceAccount may use the signer in the pod's namespace.
+#
+# Bind it to a ServiceAccount with a RoleBinding in that ServiceAccount's
+# namespace:
+#
+#   kubectl create rolebinding kiosk-display-api \
+#     --namespace kiosk --clusterrole display-api-client \
+#     --serviceaccount kiosk:viewer
+#
+# The leaf only names the caller. What the caller may capture is still
+# what RBAC grants, such as display-capture-viewer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: display-api-client
+rules:
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [display.liken.sh/api]
+    verbs: [use]

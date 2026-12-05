@@ -101,9 +101,9 @@ func streamCapture(ctx context.Context, client *http.Client, base, token string,
 }
 
 // captureClient returns the HTTPS client for the capture request. It
-// trusts only the operator's CA. It dials a forwarded local port, so it
-// sets the API Service's DNS name as the TLS server name to match the
-// operator's certificate.
+// trusts only the CAs of the signer media.liken.sh/api. It dials a
+// forwarded local port, so it sets the API Service's DNS name as the
+// TLS server name to match media-api's leaf.
 func captureClient(anchor *x509.CertPool, certificate func(*tls.CertificateRequestInfo) (*tls.Certificate, error)) *http.Client {
 	config := &tls.Config{
 		RootCAs:    anchor,

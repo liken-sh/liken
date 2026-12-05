@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install audio-operator on a liken cluster and confirm it publishes every physical audio output as a device. Use when a cluster has no audio devices yet, when running a development build, or when removing the operator."
+description: "Install audio-operator on a liken cluster and confirm it publishes every physical audio output as a device, set the TLS and CA settings of audio-api, and read the Events of its signer. Use when a cluster has no audio devices yet, when a pod with a podCertificate volume of audio.liken.sh/api waits in ContainerCreating or has a CertificateDenied or CertificateFailed Event, when the CA must be rotated or its key is compromised, when running a development build, or when removing the operator."
 ---
 
 # Install the operator
@@ -28,8 +28,15 @@ You need:
   [`DeviceClasses`](https://kubernetes.io/docs/reference/kubernetes-api/resource/device-class-v1/)
   for your workloads yourself, and the base creates cluster-scoped
   objects too: its
-  `ClusterRole`s and `ClusterRoleBinding`s, and the
-  `CustomResourceDefinitions` for `Sink` and `Source`.
+  `ClusterRole`s and `ClusterRoleBinding`s, the
+  `CustomResourceDefinitions` for `Sink` and `Source`, and the
+  `ValidatingAdmissionPolicies` of the signer.
+* Kubernetes 1.37 or later, which serves `PodCertificateRequest` and
+  `ClusterTrustBundle` in `certificates.k8s.io/v1`. `audio-api` signs
+  the certificates of the capture pods and of its own clients through
+  these APIs. On an older cluster, no capture pod gets a certificate,
+  so the capture pods do not start and no tap works. The rest of the
+  operator works without them.
 
 ## 1. Check that the card publishes
 
@@ -119,7 +126,9 @@ do not need a clone. Apply these files:
       -f https://liken.sh/audio/deploy/deviceclasses.yaml \
       -f https://liken.sh/audio/deploy/rbac.yaml \
       -f https://liken.sh/audio/deploy/operator.yaml \
-      -f https://liken.sh/audio/deploy/api.yaml
+      -f https://liken.sh/audio/deploy/capture.yaml \
+      -f https://liken.sh/audio/deploy/api.yaml \
+      -f https://liken.sh/audio/deploy/signer.yaml
 
 `audio-api` needs a `RoleBinding` in `kube-system`, and `-n` would make
 `kubectl` refuse it. So that binding is in a separate file,
@@ -135,8 +144,24 @@ endpoint that it publishes. The [`Sink`](/docs/reference/sinks/) and
 
 `api.yaml` has `audio-api`: one `Deployment` and one `Service` for
 the whole cluster, with the RBAC that the API needs. The
-[listen guide](/docs/guides/listen/) depends on it. If your cluster
-needs no capture API, you can leave this file out.
+[listen guide](/docs/guides/listen/) depends on it.
+
+`capture.yaml` has the `audio-capture` `DaemonSet`, which has the
+same node affinity as the operator's `DaemonSet`. A capture pod
+records from PipeWire and streams the sound to `audio-api`. The
+kubelet gets a certificate for each capture pod from `audio-api`'s
+signer, `audio.liken.sh/api`, and starts the pod only when it has
+the certificate. So a capture pod stays in `ContainerCreating` until
+`audio-api` runs, and the operator's own pod does not wait for it.
+
+`signer.yaml` has the cluster-scoped objects of the signer: the
+`ValidatingAdmissionPolicies` `audio-api-certificate-requests` and
+`audio-api-trust-bundles` with their bindings, and the `ClusterRole`
+`audio-api-client`.
+[The API's certificates](#the-apis-certificates) describes them.
+
+If your cluster needs no capture API, leave out `capture.yaml`,
+`api.yaml`, `signer.yaml`, and `api-authentication.yaml`.
 
 The `-n` flag puts the `ServiceAccount` and the `DaemonSet` in
 `liken-system`, the namespace that every `liken` cluster has. The
@@ -179,7 +204,9 @@ accepts a raw YAML URL as a resource:
       - https://liken.sh/audio/deploy/deviceclasses.yaml
       - https://liken.sh/audio/deploy/rbac.yaml
       - https://liken.sh/audio/deploy/operator.yaml
+      - https://liken.sh/audio/deploy/capture.yaml
       - https://liken.sh/audio/deploy/api.yaml
+      - https://liken.sh/audio/deploy/signer.yaml
       - https://liken.sh/audio/deploy/api-authentication.yaml
 
 The transformer sets `liken-system` only on objects that have no
@@ -197,8 +224,9 @@ The operator runs as a `DaemonSet`, so a pod starts on every node, and
 no manifest names the machine with the speakers. Each pod claims every
 audio controller on its own node. On a node with no sound card, the
 claim matches no device, and the pod stays `Pending`, which costs
-nothing. A node labeled `audio.liken.sh/sound-card: none` gets no pod,
-as
+nothing. The `audio-capture` pod on that node does run, with a
+memory request of 16 MiB and no sound to record. A node labeled
+`audio.liken.sh/sound-card: none` gets neither pod, as
 [Keep the pods off nodes with no sound card](#keep-the-pods-off-nodes-with-no-sound-card)
 describes.
 
@@ -208,10 +236,11 @@ Every container of the pod runs the same image. The `declare` init
 container writes the PipeWire sink declarations. PipeWire and
 WirePlumber run as sidecars. Every container drops all capabilities,
 and the `pipewire` container adds `SYS_NICE` back, so PipeWire can run
-the thread that writes to the card at realtime priority. The `operator` container publishes what
-they report, and the `capture` container serves the taps that
-`audio-api` forwards to. On the machine with the card, the operator's
-log shows the slice that it wrote:
+the thread that writes to the card at realtime priority. The
+`operator` container publishes what they report. The capture pod of
+the `audio-capture` `DaemonSet` runs beside it on the same node, and
+serves the taps that `audio-api` forwards to. On the machine with the
+card, the operator's log shows the slice that it wrote:
 
     kubectl -n liken-system logs ds/audio-operator
     audio.liken.sh: operating the audio controller on kitchen
@@ -284,14 +313,204 @@ with no monitor is.
 Now [play sound to an output](/docs/guides/claim/), or
 [set an endpoint's volume and controls](/docs/guides/rest/).
 
+## The API's certificates
+
+`audio-api` is a signer for `PodCertificateRequest`s, with the signer
+name `audio.liken.sh/api`. It keeps its CA in the `Secret`
+`audio-api-ca`, and publishes the CA as a `ClusterTrustBundle` with
+the label `audio.liken.sh/api-ca: "true"`. The signer signs these
+leaves:
+
+* **A capture pod.** The leaf names the capture pod's node, as
+  `<node>.audio-capture`. `audio-api` connects to a capture pod by
+  the pod's IP address and checks the leaf for the name of that node,
+  so a capture pod on one node cannot answer for another node.
+* **`audio-api` itself.** Each replica reads the CA from the `Secret`
+  and signs its own leaf in memory, because the kubelet cannot get a
+  certificate for a pod from a signer that does not run yet. The leaf
+  names the `Service` `audio-api` and `localhost`. The replica serves
+  it to each caller of the `Service` and presents it to each capture
+  pod.
+* **A client pod.** A pod whose `ServiceAccount` is bound to the
+  `ClusterRole` `audio-api-client` can get a leaf that names its
+  `ServiceAccount`, and call `audio-api` with that leaf in place of a
+  token. The [listen guide](/docs/guides/listen/#2-reach-the-api)
+  shows the pod.
+
+The `ValidatingAdmissionPolicy` `audio-api-certificate-requests`
+allows a request for the signer only from the kubelet of the node
+that the request names. Without it, a principal that may create
+`PodCertificateRequest`s could ask for the leaf of another node's
+capture pod. The `ValidatingAdmissionPolicy` `audio-api-trust-bundles`
+lets `audio-api` delete only a `ClusterTrustBundle` of its own
+signer, because its `ClusterRole` grants `delete` on every bundle.
+
+`audio-api` accepts TLS 1.3 only, with the hybrid post-quantum key
+exchange groups only, and its CA signs with ML-DSA-87. These
+environment variables of the `audio-api` `Deployment` change that:
+
+| Variable | Default | Values |
+|---|---|---|
+| `TLS_MIN_VERSION` | `1.3` | `1.3`, `1.2` |
+| `TLS_KEY_EXCHANGE_GROUPS` | `X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` | those, `x25519`, `secp256r1`, `secp384r1`, `secp521r1` |
+| `CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87`, `ECDSAP384` |
+| `CA_LIFETIME` | `2160h` (90 days) | at least 3 times `CERTIFICATE_LIFETIME` |
+| `CERTIFICATE_LIFETIME` | `168h` (7 days) | from `1h` to `2184h` |
+| `BUNDLE_PROPAGATION` | `10m` | the wait after a new CA is published and before it signs |
+
+Set `TLS_MIN_VERSION` and `TLS_KEY_EXCHANGE_GROUPS` to the same
+values on the `audio-capture` `DaemonSet`. When you change
+`CERTIFICATE_LIFETIME`, also change `maxExpirationSeconds` in the
+`podCertificate` volume of `capture.yaml` to the same time in seconds.
+The API server sets an absent `maxExpirationSeconds` to 86400, so
+without the change each leaf lasts 24 hours.
+
+A `curl`, browser, or Prometheus with no ML-KEM fails its handshake,
+and `audio_tls_handshake_failures_total` counts it. Add a classical
+group such as `x25519` to `TLS_KEY_EXCHANGE_GROUPS` for such a client.
+TLS 1.2 has no hybrid group, so `audio-api` refuses to start with
+`TLS_MIN_VERSION=1.2` and no classical group. A `curl` whose OpenSSL
+is older than 3.5 cannot verify an ML-DSA chain, so set `CA_KEY_TYPE`
+to `ECDSAP384` for it. A change of `CA_KEY_TYPE` starts a rotation of
+the CA.
+
+Only the replica that holds the `Lease` `audio-api-signer` mints the
+CA and signs requests. On a new cluster, no replica has a leaf until
+that replica has minted the CA, and `/readyz` of each replica answers
+503 until then. To rotate the CA, delete the `Secret` `audio-api-ca`.
+
+When the CA's key is compromised, set the annotation
+`audio.liken.sh/compromised` on that `Secret`. `audio-api` then mints
+a new CA and removes every old CA from the bundles. It deletes each
+capture pod that was created before the compromise, and the
+`DaemonSet` creates each one again with a leaf of the new CA. It also
+posts the `Event` `CACompromiseRestartPods` on the `Secret`, because
+a client pod in another namespace still has a leaf of the old CA.
+Delete each such pod.
+
+A release of `audio-operator` before the signer kept its CA in the
+`Secret` `audio-api-tls` and the capture pods' leaf in the `Secret`
+`audio-capture-server`. When `audio-api` starts, it deletes
+`audio-capture-server`, and deletes `audio-api-tls` when that `Secret`
+contains `ca.key`. That release published its CA in the `ConfigMap`
+`audio-api-ca`, so the replica that holds the `Lease` also writes the
+signer's CAs into that `ConfigMap` for a `kubectl liken audio` plugin
+or a `media-api` of the older release. It writes the `ConfigMap` again
+when you delete or edit it.
+
+`audio-api` no longer serves a certificate that you bring. An
+`audio-api-tls` `Secret` with no `ca.key`, such as one that
+cert-manager writes, is a certificate of your own. `audio-api` leaves
+that `Secret` in place and does not read it, because it serves only
+the leaf that it signs from its signer's CA. Delete the `Secret`, and
+delete the cert-manager `Certificate` that writes it:
+
+    kubectl -n liken-system delete secret audio-api-tls
+
+## A pod waits for its leaf of audio.liken.sh/api
+
+A pod with a `podCertificate` volume of `audio.liken.sh/api` stays in
+`ContainerCreating` until the kubelet has written its leaf. A capture
+pod waits the same way. When it waits, look at the pod's `Event`s:
+
+    kubectl -n <namespace> describe pod <pod>
+
+When `audio-api` refuses the leaf, it posts a `Warning` `Event` on the
+pod with the reason `CertificateDenied` or `CertificateFailed`. The
+message names the request, the reason of the refusal, and the detail.
+
+The kubelet posts its own `Warning` `Event` on the pod too, with the
+reason `Denied` or `Failed`. Its message starts with the reason of the
+refusal, followed by `%!(EXTRA string=` and the kubelet's text. The
+kubelet passes the reason to a format function as the format, in
+`pkg/kubelet/podcertificate/podcertificatemanager.go` of Kubernetes,
+so the text is garbled. The `Event` of `audio-api` has the same reason
+and detail.
+
+A refusal is final. The kubelet does not request the leaf again, so
+the pod waits until you delete it. Correct the cause, and then delete
+the pod. Its `Deployment`, `DaemonSet`, or other controller creates a
+new pod, and the kubelet requests a new leaf for it.
+
+The reasons of `CertificateDenied`:
+
+* **`NotPermitted`**: the pod's `ServiceAccount` may not use the
+  signer, because it has no binding to the `ClusterRole`
+  `audio-api-client`. Create one, as the
+  [listen guide](/docs/guides/listen/#2-reach-the-api) shows.
+* **`SignedInMemory`**: the pod runs as the `ServiceAccount`
+  `audio-api`. `audio-api` signs its own leaf in memory, so remove the
+  pod's `podCertificate` projection of `audio.liken.sh/api`.
+* **`WrongServiceAccount`**: the pod runs as another `ServiceAccount`
+  than the request names.
+* **`NoProjection`**: the pod has no `podCertificate` volume for the
+  signer `audio.liken.sh/api`.
+* **`PodGone`**: the pod that the request names does not exist, has
+  another UID, or is being deleted.
+* **`WrongNode`**: the pod runs on another node than the request
+  names. `audio-api` writes a line to its log and posts no `Event` for
+  this reason, because the request came from another node, and the
+  pod's own leaf is not affected.
+
+`CertificateFailed` has the reason `SigningFailed`. `audio-api` tried
+to sign the leaf 8 times and failed each time, for example because it
+could not read the pod from the API server. Its message has the last
+error, and the log of `audio-api` has a line for each try.
+
+## The CA of audio.liken.sh/api
+
+`audio-api` posts an `Event` on the `Secret` `audio-api-ca` in
+`liken-system` for each step of the CA:
+
+    kubectl -n liken-system get events \
+      --field-selector involvedObject.kind=Secret,involvedObject.name=audio-api-ca
+
+* **`CAMinted`**: `audio-api` made the first CA.
+* **`CARotationStarted`**: `audio-api` published a new CA beside the
+  old one. It waits for `BUNDLE_PROPAGATION` before it signs from the
+  new CA, and the wait starts when its watch first shows the new CA's
+  `ClusterTrustBundle`.
+* **`CAIssuingFromNew`**: `audio-api` signs from the new CA. The
+  message gives the time when the old CAs leave the bundles.
+* **`CARetired`**: `audio-api` removed the old CAs from the bundles,
+  because each leaf they signed has expired.
+* **`CACompromiseHandled`**: a `Warning`. `audio-api` replaced every
+  CA after you set the annotation `audio.liken.sh/compromised`, as
+  [The API's certificates](#the-apis-certificates) describes.
+* **`CACompromiseRestartPods`**: a `Warning`. The message gives the
+  time when `audio-api` replaced the CA. `audio-api` has already
+  deleted each capture pod created before that time. Each other pod
+  that projects the signer and was created before that time still has
+  a leaf of the compromised CA, and you delete each one.
+
+The API server deletes an `Event` an hour after it was posted. The
+`Secret`'s annotations show the CA's state at any time:
+
+* **`audio.liken.sh/ca-step`**: the step of a rotation, `Steady`,
+  `Publishing`, or `Retiring`.
+* **`audio.liken.sh/ca-published-at`**: when `audio-api` made the new
+  CA and started to publish it.
+* **`audio.liken.sh/ca-bundle-seen-at`**: when the watch of
+  `audio-api` first showed the new CA's bundle. `audio-api` signs from
+  the new CA `BUNDLE_PROPAGATION` after this time.
+* **`audio.liken.sh/ca-retire-at`**: when the old CAs leave the
+  bundles.
+* **`audio.liken.sh/ca-compromise-minted`** and
+  **`audio.liken.sh/ca-compromise-started`**: the serial of the CA that
+  replaced a compromised CA, and when the replacement started.
+  `audio-api` removes both when it has handled the compromise.
+
 ## Keep the pods off nodes with no sound card
 
-The `DaemonSet` starts a pod on every node. On a node with no sound
-card, the claim matches no device, and the pod stays `Pending`. To
-start no pod on such a node, label the node
+The `audio-operator` and `audio-capture` `DaemonSets` start a pod on
+every node. No label marks a node that has a sound card, because the
+operator's claim finds the card through DRA. On a node with no sound
+card, the claim matches no device, and the operator's pod stays
+`Pending`. The capture pod on that node runs, but it has no sound to
+record. To start neither pod on such a node, label the node
 `audio.liken.sh/sound-card: none`.
 
-The `DaemonSet` in the base has this node affinity, so you need no
+Both `DaemonSets` in the base have this node affinity, so you need no
 patch:
 
 ```yaml
@@ -308,7 +527,7 @@ affinity:
 `NotIn` matches a node whose label has a different value, and it also
 matches a node that has no such label. The Kubernetes page on
 [set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)
-describes this rule. So the `DaemonSet` starts a pod on every node
+describes this rule. So each `DaemonSet` starts a pod on every node
 that has no label, and starts none on a node labeled `none`. When a
 label changes, the
 [`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
@@ -346,9 +565,11 @@ Node again. To run the pod on that node again, remove the label:
 
     kubectl label node node-1 audio.liken.sh/sound-card-
 
-If you patch this `DaemonSet` with a node affinity of your own, your
+If you patch either `DaemonSet` with a node affinity of your own, your
 list of terms replaces the list in the base, including the `none`
-term. Copy the `none` requirement into each term of your patch.
+term. Copy the `none` requirement into each term of your patch, and
+give both `DaemonSets` the same affinity, so that each node with a
+`Sink` or `Source` has a capture pod.
 
 ## Pin a release
 
@@ -413,13 +634,21 @@ published one:
     kubectl delete -n liken-system \
       -f https://liken.sh/audio/deploy/rbac.yaml \
       -f https://liken.sh/audio/deploy/operator.yaml \
-      -f https://liken.sh/audio/deploy/api.yaml
+      -f https://liken.sh/audio/deploy/capture.yaml \
+      -f https://liken.sh/audio/deploy/api.yaml \
+      -f https://liken.sh/audio/deploy/signer.yaml
     kubectl delete -f https://liken.sh/audio/deploy/api-authentication.yaml
     kubectl delete resourceslice <node>-audio.liken.sh
 
-The `Secret`s and the `ConfigMap` of the API stay after the
-`Deployment` is deleted. Delete `audio-api-tls`, `audio-capture-server`,
-and `audio-api-ca` in `liken-system` by hand.
+The CA of the API stays after the `Deployment` is deleted. Delete the
+`Secret` and the `ConfigMap` `audio-api-ca`, and the `Lease`
+`audio-api-signer`, in `liken-system`, and the CA's
+`ClusterTrustBundle`s:
+
+    kubectl -n liken-system delete secret,configmap audio-api-ca
+    kubectl -n liken-system delete lease audio-api-signer
+    kubectl delete clustertrustbundles -l audio.liken.sh/api-ca=true \
+        --field-selector spec.signerName=audio.liken.sh/api
 
 The `DeviceClasses` also stay: `sound-card` from the base, and the
 classes that you created for consumers. Delete them when no other

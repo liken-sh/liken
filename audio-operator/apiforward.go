@@ -1,18 +1,18 @@
 package main
 
-// The request from the API to the capture container on one node. The
+// The request from the API to the capture pod on one node. The
 // caller's request to the API is the public leg, and the API's request
-// to the container is the private leg.
+// to the capture pod is the private leg.
 //
-// The API authenticates with a ServiceAccount token that the kubelet
-// projects for the audience audio-capture. It reads the token file on
-// every request, because the kubelet rewrites the file when it
-// refreshes the token.
-//
-// The API dials the pod's IP address and verifies the container's
-// certificate for the name audio-capture against the API's own CA, so
-// another process that listens on that address cannot pass as the
-// container.
+// The private leg is mutual TLS. The API presents the leaf that it
+// signed in memory (apiidentity.go), and the capture pod accepts only a
+// leaf that names the ServiceAccount audio-api (capturetls.go). The
+// API dials the pod's IP address, and checks the pod's leaf against
+// the CAs of its own signer for the name <node>.audio-capture of the
+// node that it meant to reach. The signer writes that name only into
+// the leaf of a capture pod on that node, so neither another process
+// at that address nor the capture pod of another node can pass as the
+// pod.
 
 import (
 	"context"
@@ -23,25 +23,20 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/podcertificates"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
-// capturePort is the containerPort named capture in the operator's
-// DaemonSet.
+// capturePort is the containerPort named capture in the DaemonSet
+// audio-capture.
 const capturePort = 9201
 
-const captureTokenVariable = "CAPTURE_TOKEN_FILE"
-
-// captureTokenFile is the mount path of the projected token in
-// deploy/api.yaml.
-const captureTokenFile = "/var/run/secrets/audio.liken.sh/capture/token"
-
-// headerTimeout is how long the container has to send its response
+// headerTimeout is how long the capture pod has to send its response
 // headers, and forward adds the tap's begin offset to it. idleTimeout
 // is how long a body may send nothing before the API ends it. A body
 // that keeps sending has no limit, because an open-ended tap runs until
@@ -57,113 +52,74 @@ const (
 // forward picks the error by how far the request got, not by the error's
 // text, because Go's transport reports a server that writes garbage and
 // closes as a malformed response, a peek failure, or an unexpected EOF,
-// depending on when the close arrives. A connection that was never made
-// and a certificate that the API's CA did not sign are ErrCaptureRefused,
-// because the container is still starting or has no certificate yet, and
-// both clear on their own.
+// depending on when the close arrives. A connection that was never made,
+// a handshake that either side refused, and a leaf that the API does not
+// trust are ErrCaptureRefused, because a pod that is still starting or
+// that has a leaf of a CA from before a rotation clears on its own.
 var (
-	ErrCaptureRefused   = errors.New("the capture container refused the connection")
-	ErrCaptureMalformed = errors.New("the API cannot read the capture container's response")
-	ErrCaptureTimeout   = errors.New("the capture container sent no headers in time")
+	ErrCaptureRefused   = errors.New("the capture pod refused the connection")
+	ErrCaptureMalformed = errors.New("the API cannot read the capture pod's response")
+	ErrCaptureTimeout   = errors.New("the capture pod sent no headers in time")
 )
 
 type forwarder struct {
-	// anchor returns the PEM of the CA that signs the container's
-	// certificate. transport calls it on each request, because the API
-	// mints a new CA when the old one is missing or expiring.
-	anchor func() []byte
+	settings podtls.Settings
+	identity *apiIdentity
 
-	tokenFile string
-
-	// A test sets scheme, address, and dial to point the forwarder at an
-	// httptest server. address replaces the pod's IP and port.
+	// A test sets scheme, address, and dial to point the forwarder at a
+	// fake. address replaces the pod's IP and port. client, when a test
+	// sets it, replaces the client of every node.
 	port    int
 	scheme  string
 	address string
 	dial    func(ctx context.Context, network, address string) (net.Conn, error)
+	client  *http.Client
 
-	mu       sync.Mutex
-	clientCA string
-	client   *http.Client
+	mu      sync.Mutex
+	clients map[string]*http.Client
 }
 
-func newForwarder(anchor func() []byte) *forwarder {
-	file := os.Getenv(captureTokenVariable)
-	if file == "" {
-		file = captureTokenFile
-	}
-	return &forwarder{anchor: anchor, tokenFile: file, port: capturePort}
+func newForwarder(settings podtls.Settings, identity *apiIdentity) *forwarder {
+	return &forwarder{settings: settings, identity: identity, port: capturePort, clients: map[string]*http.Client{}}
 }
 
-// transport returns the HTTP client for the current CA and builds a new
-// one when the CA changes. Each client keeps its connection pool, so
-// taps on the same node reuse a connection and its TLS handshake.
-func (f *forwarder) transport() (*http.Client, error) {
-	f.mu.Lock()
-	cached := f.client
-	clientCA := f.clientCA
-	f.mu.Unlock()
-	if f.anchor == nil {
-		if cached == nil {
-			return nil, ErrNoCertificate
-		}
-		return cached, nil
-	}
-	anchor := string(f.anchor())
-	if anchor == "" {
-		return nil, ErrNoCertificate
-	}
-	if cached != nil && clientCA == anchor {
-		return cached, nil
+// transport answers the HTTP client of a node. Each node has its own
+// client, because each client checks the leaf for the node's own name.
+// A client keeps its connection pool, so taps on the same node reuse a
+// connection and its TLS handshake. The client reads the API's leaf and
+// CAs at each handshake, so a rotation needs no new client.
+func (f *forwarder) transport(node string) *http.Client {
+	if f.client != nil {
+		return f.client
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// Another request can build the client while this one reads the
-	// anchor without the lock.
-	if f.client != nil && f.clientCA == anchor {
-		return f.client, nil
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(anchor)) {
-		return nil, errors.New("the capture CA's PEM contains no certificates")
+	if client, found := f.clients[node]; found {
+		return client
 	}
 	dial := f.dial
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	}
-	f.client = &http.Client{
+	client := &http.Client{
 		Transport: &http.Transport{
-			DialContext: dial,
-			TLSClientConfig: &tls.Config{
-				RootCAs: roots,
-				// The API dials an IP address, and the container's
-				// certificate is for the name audio-capture.
-				ServerName: captureAudience,
-				MinVersion: tls.VersionTLS12,
-			},
+			DialContext:     dial,
+			TLSClientConfig: f.settings.ClientConfig(f.identity.certificate, f.identity.pool, captureServerName(node)),
 			// The client has no whole-request timeout, because a tap
 			// streams for as long as the caller reads it.
 			IdleConnTimeout: 60 * time.Second,
 		},
 	}
-	f.clientCA = anchor
-	return f.client, nil
+	f.clients[node] = client
+	return client
 }
 
-// forward sends a GET to the container on pod and returns its response.
-// The caller closes the response body, which also cancels the request's
+// forward sends a GET to the capture pod and returns its response. The
+// caller closes the response body, which also cancels the request's
 // context.
 func (f *forwarder) forward(ctx context.Context, pod capturePod,
 	path, rawQuery string, begin time.Duration) (*http.Response, error) {
-	client, err := f.transport()
-	if err != nil {
-		return nil, err
-	}
-	token, err := os.ReadFile(f.tokenFile)
-	if err != nil {
-		return nil, fmt.Errorf("reading the capture token: %w", err)
-	}
-
+	client := f.transport(pod.Node)
 	target := f.origin(pod) + path
 	if rawQuery != "" {
 		target += "?" + rawQuery
@@ -172,13 +128,12 @@ func (f *forwarder) forward(ctx context.Context, pod capturePod,
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
 
 	// A deadline on the request context would also cut off the body, so
 	// a timer cancels the request when the headers are late, and forward
 	// stops the timer when client.Do returns. The timeout includes begin
 	// so that a tap with a begin offset is not cut off before the
-	// container responds.
+	// capture pod responds.
 	headers, cancel := context.WithCancel(ctx)
 	bound := headerTimeout + begin
 	deadline := time.AfterFunc(bound, cancel)
@@ -203,7 +158,7 @@ func (f *forwarder) forward(ctx context.Context, pod capturePod,
 	return response, nil
 }
 
-// reachable reports whether the connection to the container was made.
+// reachable reports whether the connection to the capture pod was made.
 // Go reports a failed dial as a net.OpError with Op "dial". The errno
 // values are what the kernel returns when nothing listens on the port,
 // when the node is gone, and when the pod network is not up.
@@ -221,20 +176,27 @@ func reachable(err error) bool {
 	return true
 }
 
-// trusted reports whether the container's certificate chains to the
-// API's CA. A listener that does not speak TLS is untrusted.
-//
-// Until the Secret audio-capture-server reaches the container, the
-// container serves a self-signed certificate. That clears when the API
-// mints the certificate and the kubelet updates the volume, so forward
-// returns ErrCaptureRefused, a 503 with Retry-After, and not a 502.
+// trusted reports whether the handshake with the capture pod completed.
+// It is false for a leaf that the API's CAs did not sign or that names
+// another node, for an alert from a capture pod that refused the API's
+// leaf, for a listener that does not speak TLS, and while the API has
+// no leaf or no CA of its own.
 func trusted(err error) bool {
-	var unverified *tls.CertificateVerificationError
-	if errors.As(err, &unverified) {
+	var (
+		unverified *tls.CertificateVerificationError
+		authority  x509.UnknownAuthorityError
+		hostname   x509.HostnameError
+		invalid    x509.CertificateInvalidError
+		alert      tls.AlertError
+		record     tls.RecordHeaderError
+	)
+	switch {
+	case errors.As(err, &unverified), errors.As(err, &authority), errors.As(err, &hostname),
+		errors.As(err, &invalid), errors.As(err, &alert), errors.As(err, &record),
+		errors.Is(err, podcertificates.ErrNoCA):
 		return false
 	}
-	var record tls.RecordHeaderError
-	return !errors.As(err, &record)
+	return true
 }
 
 func (f *forwarder) origin(pod capturePod) string {

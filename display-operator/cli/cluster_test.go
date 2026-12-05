@@ -16,8 +16,10 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 )
@@ -97,32 +99,47 @@ func caPEM(t *testing.T) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-func caConfigMap(data map[string]string) *corev1.ConfigMap {
-	return &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: trustConfigMap, Namespace: operatorNamespace},
-		Data:       data,
+func caBundle(name, signer, trust string) *certificatesv1.ClusterTrustBundle {
+	return &certificatesv1.ClusterTrustBundle{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{bundleLabel: "true"}},
+		Spec:       certificatesv1.ClusterTrustBundleSpec{SignerName: signer, TrustBundle: trust},
 	}
 }
 
-func TestTrustAnchorReadsTheCA(t *testing.T) {
-	clientset := fake.NewSimpleClientset(caConfigMap(map[string]string{trustKey: caPEM(t)}))
+func TestTrustAnchorReadsTheCAsOfTheSigner(t *testing.T) {
+	ours, theirs := caPEM(t), caPEM(t)
+	clientset := fake.NewSimpleClientset(
+		caBundle("display.liken.sh:api:1", signerName, ours),
+		caBundle("media.liken.sh:api:2", "media.liken.sh/api", theirs))
+
 	pool, err := trustAnchor(context.Background(), clientset)
+
 	if err != nil {
 		t.Fatalf("trustAnchor: %v", err)
 	}
-	if pool == nil {
-		t.Fatal("trustAnchor returned a nil pool")
+	if !pool.Equal(poolOfPEM(t, ours)) {
+		t.Error("the pool is not the CA of display.liken.sh/api alone")
 	}
 }
 
-func TestTrustAnchorRejectsAnEmptyOrBadCA(t *testing.T) {
-	cases := map[string]map[string]string{
-		"missing key":       {"other": "x"},
-		"not a certificate": {trustKey: "not a certificate"},
+func poolOfPEM(t *testing.T, bundle string) *x509.CertPool {
+	t.Helper()
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(bundle)) {
+		t.Fatal("the bundle has no certificate")
 	}
-	for name, data := range cases {
+	return pool
+}
+
+func TestTrustAnchorRejectsAnAbsentOrBadCA(t *testing.T) {
+	cases := map[string][]runtime.Object{
+		"no bundle":                nil,
+		"not a certificate":        {caBundle("display.liken.sh:api:1", signerName, "not a certificate")},
+		"only another signer's CA": {caBundle("media.liken.sh:api:2", "media.liken.sh/api", caPEM(t))},
+	}
+	for name, objects := range cases {
 		t.Run(name, func(t *testing.T) {
-			clientset := fake.NewSimpleClientset(caConfigMap(data))
+			clientset := fake.NewSimpleClientset(objects...)
 			if _, err := trustAnchor(context.Background(), clientset); err == nil {
 				t.Fatal("trustAnchor returned no error")
 			}

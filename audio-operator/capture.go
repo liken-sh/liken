@@ -1,19 +1,19 @@
 package main
 
-// The capture container runs this binary in capture mode, in the
-// operator's pod. For each tap, it finds the PipeWire node, records the
-// requested span with pw-record, encodes it, and streams it to the
-// audio API. The API relays the status, headers, and body unchanged,
-// and adds only the Vary, Content-Location, Link, and
-// Content-Disposition headers. So each 400, 404, 500, and 503 is
+// The capture pods of the DaemonSet audio-capture run this binary in
+// capture mode, one on each node. For each tap, the pod finds the
+// PipeWire node, records the requested span with pw-record, encodes it,
+// and streams it to the audio API. The API relays the status, headers,
+// and body unchanged, and adds only the Vary, Content-Location, Link,
+// and Content-Disposition headers. So each 400, 404, 500, and 503 is
 // written here, and its detail carries the text of the error behind
 // it: the query parser's, pw-dump's, or pw-record's.
 //
-// The container listens on port 9201, which the DaemonSet names
-// capture, because the operator's own metrics use port 9200 and two
-// containers of a pod cannot share a port. The tap routes, /healthz,
-// /readyz, and /metrics share that TLS port, and only the tap routes
-// need a token.
+// The pod serves the taps on port 9201, which the DaemonSet names
+// capture, with mutual TLS (capturetls.go). It serves /metrics,
+// /healthz, and /readyz on port 9200, which it names metrics, over
+// plain HTTP, because the kubelet and Prometheus have no client
+// certificate, and these routes give out no sound.
 //
 // A tap route here always ends in a format extension, because the API
 // negotiates the format before it forwards a request.
@@ -29,11 +29,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 const (
 	captureAddressVariable = "CAPTURE_ADDRESS"
+	captureMetricsVariable = "METRICS_ADDRESS"
 	captureTapsVariable    = "CAPTURE_TAPS"
 )
 
@@ -44,14 +45,12 @@ const (
 // the monitor ports on its own.
 const defaultCaptureTaps = 4
 
-// retryAfterSeconds is the Retry-After value of every 503, in this
-// container and in the audio API.
+// retryAfterSeconds is the Retry-After value of every 503, in the
+// capture pods and in the audio API.
 const retryAfterSeconds = "5"
 
 type captureServer struct {
 	version  string
-	leaf     *leaf
-	review   *reviewer
 	readings *captureMetrics
 	taps     chan struct{}
 
@@ -64,53 +63,66 @@ type captureServer struct {
 	// now gives the time that a request arrives. The begin and end
 	// offsets of the span count from that time.
 	now func() time.Time
+
+	// ready answers /readyz. capture reads the leaf for each probe, and
+	// a test reads audio_capture_ready.
+	ready func() bool
 }
 
 func capture() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	client, err := apiclient.InCluster(apiclient.InClusterOptions{})
+	settings, err := podtls.ReadSettings(os.Getenv)
 	if err != nil {
-		fatal("reading the in-cluster config: %v", err)
+		fatal("reading the TLS settings: %v", err)
 	}
+	readings := newCaptureMetrics(version)
+	server := newCaptureServer(readings, captureTapLimit())
+	credentials, probe := credentialsReporting(
+		podtls.CredentialFile(environmentOr(captureCredentialsVariable, captureCredentialsFile)), readings)
+	trust := podtls.TrustFiles(environmentOr(captureTrustVariable, captureTrustFile))
+	server.ready = probe
+	// The first read sets audio_capture_ready before the first probe.
+	server.ready()
 
-	directory := os.Getenv(captureTLSDirVariable)
-	if directory == "" {
-		directory = captureTLSDir
+	metrics, err := net.Listen("tcp", environmentOr(captureMetricsVariable, ":9200"))
+	if err != nil {
+		fatal("listening for metrics: %v", err)
 	}
-	server := newCaptureServer(newCaptureMetrics(version), newLeaf(directory),
-		newReviewer(client, captureAudience), captureTapLimit())
+	go server.serveMetrics(ctx, metrics)
 
-	go server.leaf.watch(ctx.Done(), server.readings, func(err error) {
-		fmt.Fprintf(os.Stderr, "%s\n", err)
-	})
-
-	address := os.Getenv(captureAddressVariable)
-	if address == "" {
-		address = ":9201"
-	}
-	listener, err := net.Listen("tcp", address)
+	address := environmentOr(captureAddressVariable, ":9201")
+	inner, err := net.Listen("tcp", address)
 	if err != nil {
 		fatal("listening for captures on %s: %v", address, err)
 	}
-	fmt.Printf("%s: serving captures on %s\n", DriverName, listener.Addr())
+	fmt.Printf("%s: serving captures on %s and metrics on %s\n", DriverName, inner.Addr(), metrics.Addr())
+	config := captureTLSConfig(settings, credentials, trust, podNamespace())
+	listener := podtls.Listen(inner, config, readings.handshakes(listenerCapture))
 	if err := server.serve(ctx, listener); err != nil {
 		fatal("the capture listener stopped: %v", err)
 	}
 }
 
-func newCaptureServer(readings *captureMetrics, tlsLeaf *leaf, review *reviewer, taps int) *captureServer {
+// environmentOr answers the variable, or fallback when it is empty.
+func environmentOr(variable, fallback string) string {
+	if value := os.Getenv(variable); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func newCaptureServer(readings *captureMetrics, taps int) *captureServer {
 	return &captureServer{
 		version:  version,
-		leaf:     tlsLeaf,
-		review:   review,
 		readings: readings,
 		taps:     make(chan struct{}, taps),
 		graph:    dumpGraph,
 		start:    startTap,
 		now:      time.Now,
 		log:      func(line string) { fmt.Println(line) },
+		ready:    readings.isReady,
 	}
 }
 
@@ -126,44 +138,61 @@ func captureTapLimit() int {
 	return defaultCaptureTaps
 }
 
-// The leaf supplies the certificate on every TLS handshake, so a
-// certificate that the API mints after this container starts is served
-// without a restart. Until the certificate files exist, the leaf
-// serves a self-signed certificate. The API does not trust it, and
-// returns a 503 that gives the reason to its caller.
+// serve serves the taps on listener, whose connections have completed
+// their handshakes, until ctx ends.
 func (s *captureServer) serve(ctx context.Context, listener net.Listener) error {
 	serving := &http.Server{
 		Handler:           s.handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
-		TLSConfig:         s.leaf.tlsConfig(),
+		IdleTimeout:       keepAliveTimeout,
 	}
 	go func() {
 		<-ctx.Done()
 		_ = serving.Close()
 	}()
-	if err := serving.ServeTLS(listener, "", ""); err != nil && ctx.Err() == nil {
+	if err := serving.Serve(listener); err != nil && ctx.Err() == nil {
 		return err
 	}
 	return nil
 }
 
-// ServeMux sends a request to its most specific pattern, so /metrics,
-// /healthz, and /readyz go to their own handlers, and a scrape or a
-// probe never reaches the token check in handleRequest.
+// serveMetrics serves the probes and the metrics until ctx ends.
+func (s *captureServer) serveMetrics(ctx context.Context, listener net.Listener) {
+	serving := &http.Server{
+		Handler:           s.metricsHandler(),
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       keepAliveTimeout,
+	}
+	go func() {
+		<-ctx.Done()
+		_ = serving.Close()
+	}()
+	if err := serving.Serve(listener); err != nil && ctx.Err() == nil {
+		fmt.Fprintf(os.Stderr, "the metrics listener stopped: %v\n", err)
+	}
+}
+
+// handler serves the taps.
 func (s *captureServer) handler() http.Handler {
+	return http.HandlerFunc(s.handleRequest)
+}
+
+// metricsHandler serves /metrics, /healthz, and /readyz. /readyz
+// answers 503 while the pod cannot read its leaf, which audio_capture_ready
+// also shows.
+func (s *captureServer) metricsHandler() http.Handler {
 	served := http.NewServeMux()
 	served.Handle("/metrics", captureRegistryHandler(s.readings))
 	served.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writePlain(w, http.StatusOK, "ok")
 	})
 	served.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-		if !s.leaf.loaded() {
-			writePlain(w, http.StatusServiceUnavailable, ErrNoCertificate.Error())
+		if !s.ready() {
+			writePlain(w, http.StatusServiceUnavailable, "the capture pod cannot read its leaf")
 			return
 		}
 		writePlain(w, http.StatusOK, "ok")
 	})
-	served.HandleFunc("/", s.handleRequest)
 	return served
 }
 
@@ -173,8 +202,9 @@ func writePlain(w http.ResponseWriter, status int, text string) {
 	_, _ = fmt.Fprintln(w, text)
 }
 
-// handleRequest checks the route, the method, the token, and the query
-// in the order that the API checks them. It reads the PipeWire graph
+// handleRequest checks the route, the method, and the query in the
+// order that the API checks them. The handshake has already checked
+// that audio-api sent the request. It reads the PipeWire graph
 // only after those checks, because the read runs pw-dump.
 func (s *captureServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 	at := s.now()
@@ -184,7 +214,7 @@ func (s *captureServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 		// The no-node problem type means a missing endpoint, so a path
 		// that is no route gets the blank type.
 		s.refuse(w, r, http.StatusNotFound, problemBlank, id,
-			fmt.Sprintf("this container serves no route at %s", r.URL.Path))
+			fmt.Sprintf("this capture pod serves no route at %s", r.URL.Path))
 		return
 	}
 	if !allowsMethod(r.Method) {
@@ -198,13 +228,6 @@ func (s *captureServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if reason, ok := s.authenticate(r); !ok {
-		w.Header().Set("WWW-Authenticate", reason)
-		s.refuse(w, r, http.StatusUnauthorized, problemBlank, id,
-			"the capture container accepts only the audio-api ServiceAccount")
-		return
-	}
-
 	query, err := parseCaptureQuery(route, r.URL.RawQuery)
 	if err != nil {
 		s.refuse(w, r, http.StatusBadRequest, problemBlank, id, err.Error())
@@ -275,9 +298,9 @@ func (s *captureServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 	}, at)
 }
 
-// serves reports whether this container handles the route. A tap route
+// serves reports whether this capture pod handles the route. A tap route
 // must have a format extension, because the API always forwards one.
-// The info route is served here because only this container reads the
+// The info route is served here because only the capture pod reads the
 // PipeWire graph, which gives the rate and the channel count.
 func (s *captureServer) serves(route apiRoute) bool {
 	if route.Kind == routeInfo {
@@ -294,35 +317,13 @@ type captureFormatDocument struct {
 	Channels int    `json:"channels"`
 }
 
-// authenticate sends the bearer token to a TokenReview. It returns true
-// when the token belongs to the audio-api ServiceAccount, and otherwise
-// false with the WWW-Authenticate challenge to send. It does no
-// authorization, because the API authorized the caller before it
-// forwarded the request.
-func (s *captureServer) authenticate(r *http.Request) (string, bool) {
-	token, found := bearerToken(r.Header.Get("Authorization"))
-	if !found {
-		return `Bearer realm="` + captureAudience + `"`, false
-	}
-	who, err := s.review.review(token)
-	if err != nil {
-		return `Bearer realm="` + captureAudience + `", error="invalid_token", ` +
-			`error_description="` + quoted(err.Error()) + `"`, false
-	}
-	if who.Username != captureCaller {
-		return `Bearer realm="` + captureAudience + `", error="invalid_token", ` +
-			`error_description="` + quoted(who.Username+" is not "+captureCaller) + `"`, false
-	}
-	return "", true
-}
-
 // refuse writes an RFC 9457 problem document with the status.
 func (s *captureServer) refuse(w http.ResponseWriter, r *http.Request,
 	status int, kind, id, detail string) {
 	writeProblem(w, r.Method, newProblem(kind, status, detail, instanceOf(r.URL.Path, id)))
 }
 
-// allowsMethod reports whether the routes of this container and of the
+// allowsMethod reports whether the routes of the capture pod and of the
 // audio API accept the method.
 func allowsMethod(method string) bool {
 	switch method {

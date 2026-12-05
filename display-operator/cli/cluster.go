@@ -1,8 +1,8 @@
 package main
 
 // This file reads what the CLI needs from the cluster before it
-// connects to the capture API: the operator's version, the operator's
-// CA certificate, a Ready pod of the display-api Deployment, and the
+// connects to the capture API: the operator's version, the CAs of
+// display-api's signer, a Ready pod of the display-api Deployment, and the
 // caller's bearer token or client certificate.
 
 import (
@@ -37,10 +37,10 @@ const (
 
 	apiContainerPort = 8443
 
-	// The ConfigMap where the operator publishes its CA certificate,
-	// and the key of the PEM in it.
-	trustConfigMap = "display-api-ca"
-	trustKey       = "ca.crt"
+	// display-api publishes the CAs of its signer in the
+	// ClusterTrustBundles of this signer name, with this label.
+	signerName  = "display.liken.sh/api"
+	bundleLabel = "display.liken.sh/api-ca"
 )
 
 var pluginSelector = pluginLabel + "=" + pluginDomain
@@ -102,20 +102,28 @@ func imageTag(image string) string {
 	return image[colon+1:]
 }
 
-// trustAnchor returns a pool with the operator's CA certificate, which
-// the capture client verifies the server against.
+// trustAnchor returns a pool with the CAs of display-api's signer, which
+// the capture client verifies the API's leaf against. During a rotation
+// of the CA, the bundles have both CAs. The API server checks the field
+// selector, and the loop checks the signer name again, so a bundle of
+// another signer never reaches the pool.
 func trustAnchor(ctx context.Context, clientset kubernetes.Interface) (*x509.CertPool, error) {
-	configmap, err := clientset.CoreV1().ConfigMaps(operatorNamespace).Get(ctx, trustConfigMap, metav1.GetOptions{})
+	bundles, err := clientset.CertificatesV1().ClusterTrustBundles().List(ctx, metav1.ListOptions{
+		FieldSelector: "spec.signerName=" + signerName,
+		LabelSelector: bundleLabel + "=true",
+	})
 	if err != nil {
-		return nil, err
-	}
-	anchor := configmap.Data[trustKey]
-	if anchor == "" {
-		return nil, fmt.Errorf("the ConfigMap %s has no key %s", trustConfigMap, trustKey)
+		return nil, fmt.Errorf("listing the ClusterTrustBundles of %s, which the ClusterRole display-capture-viewer allows: %w", signerName, err)
 	}
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM([]byte(anchor)) {
-		return nil, fmt.Errorf("the ConfigMap %s has no PEM certificate in key %s", trustConfigMap, trustKey)
+	added := false
+	for _, bundle := range bundles.Items {
+		if bundle.Spec.SignerName == signerName {
+			added = pool.AppendCertsFromPEM([]byte(bundle.Spec.TrustBundle)) || added
+		}
+	}
+	if !added {
+		return nil, fmt.Errorf("no ClusterTrustBundle of the signer %s has a CA certificate; display-api publishes one when it starts", signerName)
 	}
 	return pool, nil
 }

@@ -370,7 +370,7 @@ func renderStatefulSet(b *broker, meta metav1.ObjectMeta, settings settings, con
 		}
 		claims = append(claims, claim)
 	}
-	expiration := int32(settings.leafLifetime.Seconds())
+	expiration := settings.certificates.MaxExpirationSeconds()
 	trustedNames := slices.Sorted(slices.Values(trusted))
 	return &appsv1.StatefulSet{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},

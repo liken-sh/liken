@@ -10,12 +10,12 @@ import (
 )
 
 // The pass waits until every watch has read its collection, including
-// the watches that only the authority acts on. So when one of those is
+// the watches that only the signer acts on. So when one of those is
 // the last to read, its first read starts the pass. A copy of the
 // operator that starts after an earlier copy has made the CA then
 // writes a Broker created while no copy ran, with no later change to
 // any object.
-func TestThePassRunsWhenTheLastWatchToReadIsTheAuthoritys(t *testing.T) {
+func TestThePassRunsWhenTheLastWatchToReadIsTheSigners(t *testing.T) {
 	cases := []struct {
 		name          string
 		resource      string

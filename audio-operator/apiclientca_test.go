@@ -11,9 +11,9 @@ import (
 	"encoding/pem"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
 // clientAuthority is a test CA in place of the client CA that the API
@@ -64,7 +65,7 @@ func newClientAuthority(t *testing.T) *clientAuthority {
 
 func testSerial(t *testing.T) *big.Int {
 	t.Helper()
-	serial, err := newSerial()
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		t.Fatalf("making a serial number: %v", err)
 	}
@@ -73,7 +74,9 @@ func testSerial(t *testing.T) *big.Int {
 
 // leaf puts user in the subject's common name and groups in its
 // organization values, as a kubeconfig's client certificate does.
-func (a *clientAuthority) leaf(t *testing.T, user string, groups []string) tls.Certificate {
+// leaf signs a client certificate for the user and groups, with each
+// URI as a URI SAN.
+func (a *clientAuthority) leaf(t *testing.T, user string, groups []string, uris ...string) tls.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -87,6 +90,13 @@ func (a *clientAuthority) leaf(t *testing.T, user string, groups []string) tls.C
 		NotAfter:     now.Add(24 * time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	for _, uri := range uris {
+		parsed, err := url.Parse(uri)
+		if err != nil {
+			t.Fatalf("parsing the URI SAN %s: %v", uri, err)
+		}
+		template.URIs = append(template.URIs, parsed)
 	}
 	body, err := x509.CreateCertificate(rand.Reader, template, a.certificate, key.Public(), a.key)
 	if err != nil {
@@ -131,6 +141,7 @@ func TestAVerifiedClientCertificateIsTheCaller(t *testing.T) {
 	harness := newAPIHarness(t)
 	harness.addSink("kitchen", "node-1", drillPipeWireNode)
 	authority := newClientAuthority(t)
+	harness.trustsCluster(authority)
 
 	answer := harness.callOver(t, tapRoute,
 		authority.verified(t, "admin", []string{"system:masters"}), http.Header{})
@@ -156,6 +167,7 @@ func TestTheCapturedEventNamesTheCertificatesUser(t *testing.T) {
 		harness := newAPIHarness(t)
 		harness.addSink("kitchen", "node-1", drillPipeWireNode)
 		authority := newClientAuthority(t)
+		harness.trustsCluster(authority)
 
 		answer := harness.callOver(t, tapRoute,
 			authority.verified(t, "admin", []string{"system:masters"}), http.Header{})
@@ -176,6 +188,7 @@ func TestTheCertificateComesBeforeTheToken(t *testing.T) {
 	harness := newAPIHarness(t)
 	harness.addSink("kitchen", "node-1", drillPipeWireNode)
 	authority := newClientAuthority(t)
+	harness.trustsCluster(authority)
 
 	answer := harness.callOver(t, tapRoute,
 		authority.verified(t, "admin", []string{"system:masters"}),
@@ -197,6 +210,7 @@ func TestAnUnverifiedCertificateNamesNobody(t *testing.T) {
 	harness := newAPIHarness(t)
 	harness.addSink("kitchen", "node-1", drillPipeWireNode)
 	authority := newClientAuthority(t)
+	harness.trustsCluster(authority)
 	offered := &tls.ConnectionState{
 		PeerCertificates: []*x509.Certificate{
 			authority.leaf(t, "admin", []string{"system:masters"}).Leaf,
@@ -219,6 +233,7 @@ func TestAnUnverifiedCertificateNamesNobody(t *testing.T) {
 func TestACertificateWithNoCommonNameNamesNobody(t *testing.T) {
 	harness := newAPIHarness(t)
 	authority := newClientAuthority(t)
+	harness.trustsCluster(authority)
 
 	answer := harness.callOver(t, tapRoute,
 		authority.verified(t, "", []string{"system:masters"}), http.Header{})
@@ -312,14 +327,18 @@ func TestTheClientAnchorsFollowTheConfigMap(t *testing.T) {
 func verifiesAgainst(t *testing.T, anchors *clientAnchors, authority *clientAuthority) bool {
 	t.Helper()
 	leaf := authority.leaf(t, "admin", []string{"system:masters"})
+	roots := x509.NewCertPool()
+	for _, cert := range anchors.current() {
+		roots.AddCert(cert)
+	}
 	_, err := leaf.Leaf.Verify(x509.VerifyOptions{
-		Roots:     anchors.current(),
+		Roots:     roots,
 		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	})
 	return err == nil
 }
 
-func TestAConfigMapTheAPICannotReadLeavesAnEmptyPool(t *testing.T) {
+func TestAConfigMapTheAPICannotReadLeavesNoCA(t *testing.T) {
 	published := newAuthenticationConfigMap(t, "")
 	published.absent = true
 	anchors := &clientAnchors{}
@@ -329,118 +348,60 @@ func TestAConfigMapTheAPICannotReadLeavesAnEmptyPool(t *testing.T) {
 	if err == nil {
 		t.Fatal("loading an absent ConfigMap returned no error, want one")
 	}
-	if anchors.current() == nil {
-		t.Error("the pool is nil, so a handshake would verify against the system's own roots")
+	if len(anchors.current()) != 0 {
+		t.Errorf("the API trusts %d CAs after a failed load, want none", len(anchors.current()))
 	}
 }
 
-// listenOver starts a TLS listener with apiTLSConfig, so a test goes
-// through the same client certificate checks as a real caller. It
-// returns the listener's base URL and a pool that trusts its leaf.
-func (h *apiHarness) listenOver(t *testing.T, anchors *clientAnchors) (string, *x509.CertPool) {
-	t.Helper()
-	signer, err := mintAuthority(time.Now())
-	if err != nil {
-		t.Fatalf("minting the listener's authority: %v", err)
-	}
-	pair, err := signer.mintLeaf("localhost", []string{"localhost"}, time.Now())
-	if err != nil {
-		t.Fatalf("minting the listener's leaf: %v", err)
-	}
-	leaf, err := tls.X509KeyPair(pair.Certificate, pair.Key)
-	if err != nil {
-		t.Fatalf("loading the listener's key pair: %v", err)
-	}
-	served := &servedLeaf{}
-	served.set(leaf)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("opening the listener: %v", err)
-	}
-	serving := &http.Server{
-		Handler:           h.server,
-		ReadHeaderTimeout: time.Second,
-		TLSConfig:         apiTLSConfig(served, anchors),
-	}
-	go func() { _ = serving.ServeTLS(listener, "", "") }()
-	t.Cleanup(func() { _ = serving.Close() })
-
-	anchor := x509.NewCertPool()
-	if !anchor.AppendCertsFromPEM(signer.Pair.Certificate) {
-		t.Fatal("the test authority's PEM contains no certificate")
-	}
-	return "https://" + listener.Addr().String(), anchor
+// trustsCluster makes the API trust the authority as the cluster's
+// client CA.
+func (h *apiHarness) trustsCluster(authority *clientAuthority) {
+	h.server.anchors.set([]*x509.Certificate{authority.certificate})
 }
 
 func TestTheListenerTakesTheClusterAuthorityAlone(t *testing.T) {
-	harness := newAPIHarness(t)
-	harness.addSink("kitchen", "node-1", drillPipeWireNode)
-	authority, foreign := newClientAuthority(t), newClientAuthority(t)
-	anchors := &clientAnchors{}
-	anchors.set(poolOf(t, authority.certPEM))
-	base, anchor := harness.listenOver(t, anchors)
-	target := base + tapRoute
+	synctest.Test(t, func(t *testing.T) {
+		harness := newAPIHarness(t)
+		harness.addSink("kitchen", "node-1", drillPipeWireNode)
+		authority, foreign := newClientAuthority(t), newClientAuthority(t)
+		harness.trustsCluster(authority)
+		listener := harness.listen(t, podtls.DefaultSettings())
 
-	answer, err := callerWith(anchor, authority.leaf(t, "admin", []string{"system:masters"})).Get(target)
-	if err != nil {
-		t.Fatalf("calling with the cluster's own certificate: %v", err)
-	}
-	_, _ = io.Copy(io.Discard, answer.Body)
-	_ = answer.Body.Close()
-	if answer.StatusCode != http.StatusOK {
-		t.Errorf("the request with the cluster's own certificate returned %s, want 200", answer.Status)
-	}
-	// Without NextProtos in the configuration of each handshake, every
-	// caller would negotiate HTTP/1.1, and no other check would fail.
-	if answer.Proto != "HTTP/2.0" {
-		t.Errorf("the connection negotiated %s, want HTTP/2.0", answer.Proto)
-	}
-	if user := harness.cluster.reviewed()[0].Spec.User; user != "admin" {
-		t.Errorf("the review named the user %q, want admin", user)
-	}
+		answer, err := listener.caller(authority.leaf(t, "admin", []string{"system:masters"})).Get(listener.base + tapRoute)
+		if err != nil {
+			t.Fatalf("calling with the cluster's own certificate: %v", err)
+		}
+		_, _ = io.Copy(io.Discard, answer.Body)
+		_ = answer.Body.Close()
+		if answer.StatusCode != http.StatusOK {
+			t.Errorf("the request with the cluster's own certificate returned %s, want 200", answer.Status)
+		}
+		// Without NextProtos in the configuration of each handshake, every
+		// caller would negotiate HTTP/1.1, and no other check would fail.
+		if answer.Proto != "HTTP/2.0" {
+			t.Errorf("the connection negotiated %s, want HTTP/2.0", answer.Proto)
+		}
+		if user := harness.cluster.reviewed()[0].Spec.User; user != "admin" {
+			t.Errorf("the review named the user %q, want admin", user)
+		}
 
-	if _, err := callerWith(anchor, foreign.leaf(t, "admin", nil)).Get(target); err == nil {
-		t.Error("a certificate from another authority reached a route")
-	}
+		if _, err := listener.caller(foreign.leaf(t, "admin", nil)).Get(listener.base + tapRoute); err == nil {
+			t.Error("a certificate from another authority reached a route")
+		}
 
-	request, err := http.NewRequest(http.MethodGet, target, nil)
-	if err != nil {
-		t.Fatalf("building the Bearer token request: %v", err)
-	}
-	request.Header.Set("Authorization", "Bearer a.b.c")
-	tokenAnswer, err := callerWith(anchor).Do(request)
-	if err != nil {
-		t.Fatalf("calling with a Bearer token on the same listener: %v", err)
-	}
-	_, _ = io.Copy(io.Discard, tokenAnswer.Body)
-	_ = tokenAnswer.Body.Close()
-	if tokenAnswer.StatusCode != http.StatusOK {
-		t.Errorf("the request with a Bearer token returned %s, want 200", tokenAnswer.Status)
-	}
-}
-
-func poolOf(t *testing.T, certPEM []byte) *x509.CertPool {
-	t.Helper()
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(certPEM) {
-		t.Fatal("the authority's PEM contains no certificate")
-	}
-	return pool
-}
-
-func callerWith(anchor *x509.CertPool, offered ...tls.Certificate) *http.Client {
-	return &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			ForceAttemptHTTP2: true,
-			TLSClientConfig: &tls.Config{
-				RootCAs:      anchor,
-				Certificates: offered,
-				// The client dials 127.0.0.1 and the listener's leaf
-				// names only localhost.
-				ServerName: "localhost",
-				MinVersion: tls.VersionTLS12,
-			},
-		},
-	}
+		request, err := http.NewRequest(http.MethodGet, listener.base+tapRoute, nil)
+		if err != nil {
+			t.Fatalf("building the Bearer token request: %v", err)
+		}
+		request.Header.Set("Authorization", "Bearer a.b.c")
+		tokenAnswer, err := listener.caller().Do(request)
+		if err != nil {
+			t.Fatalf("calling with a Bearer token on the same listener: %v", err)
+		}
+		_, _ = io.Copy(io.Discard, tokenAnswer.Body)
+		_ = tokenAnswer.Body.Close()
+		if tokenAnswer.StatusCode != http.StatusOK {
+			t.Errorf("the request with a Bearer token returned %s, want 200", tokenAnswer.Status)
+		}
+	})
 }
