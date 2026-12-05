@@ -40,6 +40,18 @@ Kubernetes project maintains.
 - **`endedpods`** has the rule for a pod that the kubelet ended. The
   rule sets how long the operator waits before it creates the next
   pod. The count of earlier ended pods is stored in an annotation.
+- **`podcertificates`** signs the `PodCertificateRequest`s of one
+  signer name, and runs the CA that it signs from: the CA's `Secret`,
+  its `ClusterTrustBundle`s, its rotation, and the procedure after a
+  compromise. The operator decides what each leaf names.
+  **`podcertificates/podcertificatestest`** gives a test a CA, the
+  files that the kubelet writes for a pod, and the requests that it
+  sends.
+- **`podtls`** builds the TLS configuration of a program that serves
+  or connects with a pod certificate. It reads the kubelet's files at
+  each handshake, accepts TLS 1.3 and the hybrid post-quantum groups by
+  default, and reports the group of each handshake. It uses no package
+  from `k8s.io`.
 - **`apiservertest`** runs a fake API server for a test, over in-memory
   connections, so the test can run on the fake clock of
   `testing/synctest`.

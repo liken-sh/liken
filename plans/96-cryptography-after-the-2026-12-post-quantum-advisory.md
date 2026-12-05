@@ -106,7 +106,7 @@ none of them needs a change.
 | MQTT bus | `media-operator/deploy/bus.yaml` | Plaintext, `allow_anonymous true`. `rumqttc` is built without TLS | Any pod can read and send presses, plays, progress |
 | `corrosion` gossip | `library-operator/corrosion/*.toml`, the `corrosion` fork | `plaintext = true`: no encryption, no peer authentication, and an unkeyed checksum. The only check is a public `u16` cluster ID | Any pod can read the catalog and each person's playback position, pull the whole database with one sync request, and write rows as any actor |
 | Capture APIs of display, audio, media | each operator's `apitls.go` or `certs.go` | Go 1.27 TLS, minimum 1.2. Each operator mints a P-256 CA for ten years | Screen, sound, and microphone over port-forward |
-| the media display's `ureq`, `corrosion` | `Cargo.toml` of each | rustls 0.23.46 with `ring`: X25519, P-256, P-384 only | No hybrid on any Rust client |
+| `transect`, the media display's `ureq`, `corrosion` | `Cargo.toml` of each | rustls 0.23.46 with `ring`: X25519, P-256, P-384 only | No hybrid on any Rust client |
 | Flux deploy key | `liken/cluster-operator/flux.go` | Ed25519 | Write access to the fleet's repository |
 | Release signatures | `liken/releases/sign.sh`, `ci/sign.go`, `liken/verify/` | cosign keyless: P-256 leaf, P-384 Fulcio, P-256 and Ed25519 logs. Machines check only the catalog's SHA-256 | Forgery of a release that people verify |
 | Boot chain | `liken/init/bootentries.go`, `liken/kernel/` | No Secure Boot, no verity, no TPM. Module signatures are RSA and not enforced | Anyone who can write a disk replaces the kernel |
@@ -175,7 +175,7 @@ This part comes first, for the reason in "The problem".
 
 - Each Rust crate moves from rustls's `ring` provider to `aws-lc-rs`
   with its `prefer-post-quantum` feature, which offers X25519MLKEM768
-  first: the media display and `corrosion`. In
+  first: `transect`, the media display, and `corrosion`. In
   `corrosion`, quinn moves to its `rustls-aws-lc-rs` feature, and
   `main` installs the provider, because rustls cannot choose between
   two providers on its own. `aws-lc-rs` builds C and assembly, as
@@ -186,18 +186,26 @@ This part comes first, for the reason in "The problem".
   designs.
 
   Status on 2026-12-04: this item is built. `corrosion` moved with
-  `library-operator` plan 104, and the media display
-  moved in b64abdd9c. No other workspace in the
+  `library-operator` plan 104, and `transect` and the media display
+  moved in 0792269bd and b64abdd9c. No other workspace in the
   repository builds rustls with TLS.
+
+  Status on 2026-12-05: `transect` was removed from the repository in
+  499cd6076. Its mentions in this plan record the repository as it was
+  before the removal.
 - The capture servers of `display-operator`, `audio-operator`, and
   `media-operator` accept TLS 1.3 and the hybrid groups only, by
   default, and report the negotiated group in a metric. An owner whose
   Prometheus, browser, or `curl` has no ML-KEM adds a classical group
   in the operator's settings.
+  [`kubernetes` plan 01](../kubernetes/plans/01-pod-certificates-for-the-operators-apis.md)
+  has the design, with mutual TLS on each hop between their pods.
 - `liken` renders `tls-min-version` and `tls-curve-preferences` for
   the API server, and `tlsCurvePreferences` for the kubelet, from a
   `Cluster` field whose default is TLS 1.3 and the hybrid groups. This
-  default ships after the Rust clients can negotiate a hybrid. The flag
+  default ships after `transect` can negotiate a hybrid. `transect`
+  negotiated a hybrid from 0792269bd, and was removed from the
+  repository on 2026-12-05, so this default no longer waits for it. The flag
   takes the numeric group IDs, and Go ignores their order, so the
   field chooses a set, not a preference. Whether k3s's listener on
   port 6443 honors these flags is checked on the `lab` fleet with
@@ -225,6 +233,9 @@ This part comes first, for the reason in "The problem".
   ML-DSA cannot connect, so the operator's settings let the owner
   choose P-384. Deleting the CA's `Secret` rotates it under the
   current setting.
+  [`kubernetes` plan 01](../kubernetes/plans/01-pod-certificates-for-the-operators-apis.md)
+  designs this CA as a `PodCertificateRequest` signer for each of these
+  operators, with its `ClusterTrustBundle`.
 - The Flux deploy key uses ECDSA P-384 by default, as a field of the
   `flux` feature, because SSH has no post-quantum signature yet and
   forges accept P-384. Deleting the key's `Secret` mints a new one.
