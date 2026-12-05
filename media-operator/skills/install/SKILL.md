@@ -276,6 +276,14 @@ is older than 3.5 cannot verify an ML-DSA chain, so set `CA_KEY_TYPE`
 to `ECDSAP384` for it. A change of `CA_KEY_TYPE` starts a rotation of
 the CA.
 
+`curl`, Python, and other clients that use OpenSSL cannot present a
+pod's leaf from an ML-DSA CA to `media-api`, even with OpenSSL 3.5 or
+newer. Go 1.27 leaves ML-DSA out of the `signature_algorithms_cert`
+list of its `CertificateRequest` on purpose
+([go.dev/issue/82536](https://go.dev/issue/82536)), so the client
+sends no certificate and `media-api` answers 401. Set `CA_KEY_TYPE` to
+`ECDSAP384` for such a client, or have it send a bearer token.
+
 On a new cluster, `media-api` listens only after the replica that
 holds the `Lease` `media-api-signer` has minted the CA. Until then,
 its log says that it waits for the CA. When `media-api` cannot renew the

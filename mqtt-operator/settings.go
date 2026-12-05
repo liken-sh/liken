@@ -29,7 +29,10 @@ type settings struct {
 // signature_algorithms, and OpenSSL refuses to present a chain that the
 // client did not offer, so a Go client cannot connect to a broker whose
 // certificate an ML-DSA CA signed. Go clients connect to these brokers,
-// so the default is P-384.
+// so the default is P-384. The mirror problem is Go 1.27 leaving ML-DSA
+// out of the signature_algorithms_cert list of a CertificateRequest,
+// which stops an OpenSSL client from presenting an ML-DSA leaf to a Go
+// server; see https://go.dev/issue/82536.
 func defaultCertificateSettings() podcertificates.Settings {
 	s := podcertificates.DefaultSettings()
 	s.CAKeyType = podcertificates.ECDSAP384

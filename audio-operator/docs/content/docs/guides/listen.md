@@ -256,15 +256,29 @@ project the signer beside the certificate authority:
                 path: ca.crt
 
 The kubelet writes the key and the leaf into one file, and replaces it
-before the leaf expires, so pass the same file to `curl` as `--cert`
-and `--key`. `maxExpirationSeconds` is the `CERTIFICATE_LIFETIME` of
+before the leaf expires. A Go client loads that file as its client
+certificate. `maxExpirationSeconds` is the `CERTIFICATE_LIFETIME` of
 `audio-api`, 168 hours by default. The pod does not start until
 `audio-api` has signed the leaf. When the signer refuses the request,
 the `PodCertificateRequest` ends `Denied`, and its reason
 `NotPermitted` says that the binding is missing.
 
-An application can also send a token in an `Authorization: Bearer`
-header. It mounts a token for the audience `audio-api`:
+`audio-api` signs its CA with ML-DSA-87 by default, and that CA
+signs the leaf of a pod. Go 1.27 leaves ML-DSA out of the
+`signature_algorithms_cert` list of a `CertificateRequest` on purpose,
+to work around non-compliant middleboxes
+([go.dev/issue/82536](https://go.dev/issue/82536)). RFC 8446 section
+4.4.2.3 requires a client to send only a chain whose signatures the
+server listed, so a client that uses OpenSSL, such as `curl` or Python,
+sends an empty `Certificate` message, and `audio-api` answers 401. A Go
+client does not check the list, so it can present the leaf. A client
+that is not written in Go authenticates with a bearer token instead.
+To make the leaf work for every client, set `CA_KEY_TYPE` of `audio-api`
+to `ECDSAP384`. The signer then starts a rotation to a CA of that
+type, and it signs the leaf of each pod.
+
+An application sends a token in an `Authorization: Bearer` header.
+It mounts a token for the audience `audio-api`:
 
     volumes:
       - name: token
@@ -274,6 +288,13 @@ header. It mounts a token for the audience `audio-api`:
                 audience: audio-api
                 expirationSeconds: 3600
                 path: token
+
+`curl` in the pod reads the token from that file:
+
+    curl --cacert /ca/ca.crt \
+      -H "Authorization: Bearer $(cat /token/token)" \
+      -o /tmp/speaker.wav \
+      'https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0/audio.wav?t=0,5'
 
 ## 3. Record from an endpoint
 

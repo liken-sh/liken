@@ -45,6 +45,15 @@ var DefaultVariables = Variables{
 
 // DefaultSettings sign from an ML-DSA-87 CA that lasts 90 days, and
 // issue leaves of 7 days.
+//
+// A leaf from an ML-DSA CA cannot authenticate a client that uses
+// OpenSSL when the server is a Go program. Go 1.27 leaves ML-DSA out of
+// the signature_algorithms_cert list of a CertificateRequest, to work
+// around non-compliant middleboxes, and RFC 8446 section 4.4.2.3
+// requires the client to send only a chain whose signatures the server
+// listed, so OpenSSL sends no certificate. Go 1.28 is expected to drop
+// the extension. See https://go.dev/issue/82536. An operator whose
+// clients use OpenSSL sets ECDSAP384.
 func DefaultSettings() Settings {
 	return Settings{
 		CAKeyType:         MLDSA87,

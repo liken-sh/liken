@@ -248,11 +248,44 @@ the signer:
                 credentialBundlePath: credentialbundle.pem
 
 The kubelet writes the key and the leaf into one file, and replaces it
-before the leaf expires, so pass the same file to `curl` as
-`--cert` and `--key`. `display-api` and `audio-api` also accept this
-leaf, so it follows a redirect too. `maxExpirationSeconds` is the
+before the leaf expires. A Go client loads that file as its client
+certificate, and `display-api` and `audio-api` also accept the leaf,
+so the client can follow a redirect too. `maxExpirationSeconds` is the
 `CERTIFICATE_LIFETIME` of `media-api`, 168 hours by default. The pod
 does not start until `media-api` has signed the leaf.
+
+`media-api` signs its CA with ML-DSA-87 by default, and that CA signs
+the leaf of a pod. Go 1.27 leaves ML-DSA out of the
+`signature_algorithms_cert` list of a `CertificateRequest` on purpose,
+to work around non-compliant middleboxes
+([go.dev/issue/82536](https://go.dev/issue/82536)). RFC 8446 section
+4.4.2.3 requires a client to send only a chain whose signatures the
+server listed, so a client that uses OpenSSL, such as `curl` or
+Python, sends an empty `Certificate` message, and `media-api` answers
+401. A Go client does not check the list, so it can present the leaf.
+A client that is not written in Go authenticates with a bearer token
+instead. To make the leaf work for every client, set `CA_KEY_TYPE` of
+`media-api` to `ECDSAP384`. The signer then starts a rotation to a CA
+of that type, and it signs the leaf of each pod.
+
+`curl` sends a token in an `Authorization: Bearer` header. Mount a
+token for the audience `media-api`:
+
+    volumes:
+      - name: token
+        projected:
+          sources:
+            - serviceAccountToken:
+                audience: media-api
+                expirationSeconds: 3600
+                path: token
+
+Then `curl` in the pod reads the token from that file:
+
+    curl --cacert /tmp/ca.crt \
+      -H "Authorization: Bearer $(cat /token/token)" \
+      -o /tmp/living-room.mp4 \
+      'https://media-api.liken-system.svc/v1/media/namespaces/media/players/living-room/media.mp4?t=0,10'
 
 Follow a redirect in two steps, not with `curl -L`. `curl` 8.22.0
 sends no client certificate and no `Authorization` header after a

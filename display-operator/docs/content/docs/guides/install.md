@@ -323,6 +323,14 @@ is older than 3.5 cannot verify an ML-DSA chain, so set `CA_KEY_TYPE`
 to `ECDSAP384` for it. A change of `CA_KEY_TYPE` starts a rotation of
 the CA.
 
+`curl`, Python, and other clients that use OpenSSL cannot present a
+pod's leaf from an ML-DSA CA to `display-api`, even with OpenSSL 3.5 or
+newer. Go 1.27 leaves ML-DSA out of the `signature_algorithms_cert`
+list of its `CertificateRequest` on purpose
+([go.dev/issue/82536](https://go.dev/issue/82536)), so the client
+sends no certificate and `display-api` answers 401. Set `CA_KEY_TYPE` to
+`ECDSAP384` for such a client, or have it send a bearer token.
+
 Only the replica that holds the `Lease` `display-api-signer` mints
 the CA and signs requests. A replica that loses the `Lease`, for
 example while the API server is unreachable, stops signing and
