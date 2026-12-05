@@ -151,6 +151,9 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if selected := a.refusals[r.Method+" "+rt.resource+"?"+r.URL.Query().Get("fieldSelector")]; selected != 0 {
 		refusal = selected
 	}
+	if watch := a.refusals["WATCH "+rt.resource]; watch != 0 && r.URL.Query().Get("watch") == "true" {
+		refusal = watch
+	}
 	a.mu.Unlock()
 	if refusal != 0 {
 		w.WriteHeader(refusal)
@@ -504,6 +507,13 @@ func (a *fakeAPI) refuse(method, resource string, status int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.refusals[method+" "+resource] = status
+}
+
+// refuseWatches answers each later watch of the resource with the HTTP
+// status, and serves its lists, as an API server whose watches fail
+// while its reads work.
+func (a *fakeAPI) refuseWatches(resource string, status int) {
+	a.refuse("WATCH", resource, status)
 }
 
 // openWatches answers how many watches of a resource with a field

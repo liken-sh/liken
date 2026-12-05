@@ -109,11 +109,6 @@ func TestABrokersDeploymentFromAnEarlierReleaseTakesTheCurrentProbe(t *testing.T
 		writeAsAnEarlierRelease(t, w, deployments.collectionPath("media"), deployment)
 
 		w.start(t)
-		// A change to another kind wakes a pass over every Broker, so
-		// the test does not depend on when the first pass of the new
-		// copy of the operator runs.
-		w.api.put(configMapsStore, corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Namespace: "media",
-			Labels: map[string]string{managedByLabel: managedByValue}}})
 		w.waitForIdle()
 
 		var healed appsv1.Deployment

@@ -50,8 +50,11 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 	o.states = newStateConnector(o.connector.dial, a.clientIdentity)
 	o.states.changed = passWake
 	o.configMaps = newConfigMapWatches(watcher, passWake)
+	// A collection is not synced after a refused watch, so the loops
+	// skip each wake until the API server accepts a watch again.
+	// Recovered then wakes them the same way as the first read.
 	options := func(handler cache.ResourceEventHandler, synced func()) informer.Options {
-		return informer.Options{Handler: handler, Synced: synced, UnreadyOnWatchError: true}
+		return informer.Options{Handler: handler, Synced: synced, Recovered: synced, UnreadyOnWatchError: true}
 	}
 
 	brokers := informer.Start(ctx, watcher, informer.Source{Resource: brokersResource},
@@ -87,10 +90,15 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		appliedOptions(anyChange(passWake), passWake))
 	o.caBundles = caBundles.View()
 	collections = append(collections, caBundles)
+	// Only the authority acts on a change to the requests or to the
+	// CA's Secret. The first read of each also wakes the pass, because
+	// the pass waits until every watch in collections has read its
+	// collection, and no other event wakes the pass when one of these
+	// is the last to read.
 	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
-		options(anyChange(authorityWake), authorityWake))
+		options(anyChange(authorityWake), func() { passWake(); authorityWake() }))
 	secret := informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: a.namespace, Name: caSecretName, What: "the CA's Secret"},
-		func(*corev1.Secret) { authorityWake() }, authorityWake)
+		func(*corev1.Secret) { authorityWake() }, func() { passWake(); authorityWake() })
 	collections = append(collections, bundles, requests, secret)
 
 	a.requests = func() []certificatesv1.PodCertificateRequest {
