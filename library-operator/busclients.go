@@ -156,8 +156,7 @@ func applyBus(spec *PodSpec, broker brokerState) {
 		Sources: []VolumeProjection{{PodCertificate: &PodCertificateProjection{
 			SignerName:           mqttClientSigner,
 			KeyType:              mqttClientKeyType,
-			CertificateChainPath: "tls.crt",
-			KeyPath:              "tls.key",
+			CredentialBundlePath: brokerCredentialsFile,
 		}}},
 	}})
 	if broker.trust != nil {

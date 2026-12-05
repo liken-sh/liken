@@ -145,12 +145,12 @@ spec:
             - name: metrics
               containerPort: 9200
               protocol: TCP
-          # The operator's own certificate for the broker, at the
-          # paths that every client of the broker reads. The kubelet
-          # renews it, and the operator reads the files again at each
-          # connection. The operator reads the broker's CA through the
-          # API server, so that it follows a change of the Broker's
-          # status.trustBundle without a restart.
+          # The operator's own key and certificate for the broker, in
+          # one credential bundle at the path that every client of the
+          # broker reads. The kubelet renews it, and the operator reads
+          # the bundle again at each connection. The operator reads the
+          # broker's CA through the API server, so that it follows a
+          # change of the Broker's status.trustBundle without a restart.
           volumeMounts:
             - name: mqtt-certificate
               mountPath: /var/run/mqtt/certificate
@@ -173,8 +173,7 @@ spec:
               - podCertificate:
                   signerName: mqtt.liken.sh/client
                   keyType: ECDSAP384
-                  certificateChainPath: tls.crt
-                  keyPath: tls.key
+                  credentialBundlePath: credentialbundle.pem
 ---
 # The one address every Library's webhook is reached at. The path
 # names the Library, so one Service serves every Library in the cluster,

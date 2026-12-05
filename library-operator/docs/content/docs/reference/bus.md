@@ -25,15 +25,21 @@ finds the `Broker`'s `status.address` in `LIBRARY_BUS_ADDRESS`, or in
 `mqtts://` address, the pod also has these files, and your program can
 read the same ones in a pod of its own:
 
-* `/var/run/mqtt/certificate/tls.crt` and `tls.key`, the client
-  certificate that the kubelet requests from the signer
-  `mqtt.liken.sh/client` and renews. Read the files again at each
-  connection, because a renewal replaces them.
+* `/var/run/mqtt/certificate/credentialbundle.pem`, the client's key
+  and certificate, which the kubelet requests from the signer
+  `mqtt.liken.sh/client` and renews. The file is the `podCertificate`
+  projection's credential bundle: a `PRIVATE KEY` block, then the
+  `CERTIFICATE` blocks of the chain. Read the file again at each
+  connection, because a renewal replaces it with a new key. The key
+  and the certificate are in one file so that one read gets a key and
+  the certificate issued for it.
 * `/var/run/mqtt/trust/ca.crt`, the CA of the broker's certificate,
   from the `ClusterTrustBundle` that the `Broker`'s
-  `status.trustBundle` selects. A `Broker` with no trust bundle has no
-  such file, and the client checks the broker against the CAs of its
-  image.
+  `status.trustBundle` selects. A `Broker` with no trust bundle gives
+  the pod no `/var/run/mqtt/trust` directory, and the client checks the
+  broker against the CAs of its image. When the directory exists, the
+  client trusts only the CA in it, and a `ca.crt` that it cannot read
+  fails the connection.
 
 The pod runs as the `ServiceAccount` `library-client`, which may use
 the signer through a `RoleBinding` to `mqtt-operator`'s `ClusterRole`

@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -87,17 +88,22 @@ func (a *brokerAuthority) issue(t *testing.T, commonName string, names ...string
 	return pair, certificatePEM, keyPEM
 }
 
-// clientFiles writes a client's certificate, key, and CA where a pod's
-// projected volumes would put them, under a directory of the test.
+// clientFiles writes a client's credential bundle and the broker's CA
+// where a pod's projected volumes would put them, under a directory of
+// the test.
 type clientFiles struct {
-	certificate, key, trust string
+	credentials, trustDir, trust string
 }
 
 func writeClientFiles(t *testing.T, authority *brokerAuthority, commonName string) clientFiles {
 	t.Helper()
 	dir := t.TempDir()
-	files := clientFiles{certificate: filepath.Join(dir, "tls.crt"), key: filepath.Join(dir, "tls.key"),
-		trust: filepath.Join(dir, "ca.crt")}
+	trustDir := filepath.Join(dir, "trust")
+	if err := os.Mkdir(trustDir, 0o700); err != nil {
+		t.Fatalf("making the trust volume: %v", err)
+	}
+	files := clientFiles{credentials: filepath.Join(dir, "credentialbundle.pem"), trustDir: trustDir,
+		trust: filepath.Join(trustDir, "ca.crt")}
 	files.renew(t, authority, commonName)
 	if err := os.WriteFile(files.trust, authority.pem, 0o600); err != nil {
 		t.Fatalf("writing the CA: %v", err)
@@ -105,21 +111,24 @@ func writeClientFiles(t *testing.T, authority *brokerAuthority, commonName strin
 	return files
 }
 
-// renew writes a new certificate and key, the way the kubelet does.
+// renew writes a new key and certificate into the bundle.
 func (f clientFiles) renew(t *testing.T, authority *brokerAuthority, commonName string) {
 	t.Helper()
-	_, certificate, key := authority.issue(t, commonName)
-	if err := os.WriteFile(f.certificate, certificate, 0o600); err != nil {
-		t.Fatalf("writing the certificate: %v", err)
-	}
-	if err := os.WriteFile(f.key, key, 0o600); err != nil {
-		t.Fatalf("writing the key: %v", err)
+	if err := os.WriteFile(f.credentials, authority.bundle(t, commonName), 0o600); err != nil {
+		t.Fatalf("writing the credential bundle: %v", err)
 	}
 }
 
+// bundle issues a certificate and answers the credential bundle that the
+// kubelet writes for it: the key, then the chain.
+func (a *brokerAuthority) bundle(t *testing.T, commonName string) []byte {
+	t.Helper()
+	_, certificate, key := a.issue(t, commonName)
+	return append(key, certificate...)
+}
+
 func (f clientFiles) dialer(address string, network func(context.Context, string) (net.Conn, error)) brokerDialer {
-	return brokerDialer{address: address, certificate: f.certificate, key: f.key,
-		roots: trustFileRoots(f.trust), network: network}
+	return brokerDialer{address: address, credentials: f.credentials, roots: trustDirRoots(f.trustDir), network: network}
 }
 
 // tlsBroker accepts TLS on the far end of each pipe that a client dials,
@@ -318,33 +327,34 @@ func TestAClientRefusesAnAddressThatIsNotABrokerURL(t *testing.T) {
 	}
 }
 
-// A pod with no CA file trusts the CAs of its image, and a CA file with no
-// certificate in it is an error that names the file.
-func TestTheTrustFileOfAPod(t *testing.T) {
-	dir := t.TempDir()
-	missing, err := trustFileRoots(filepath.Join(dir, "absent"))(t.Context())
+// A pod with no trust volume trusts the CAs of its image. A pod with a
+// trust volume trusts only the CA in it, so a volume with no ca.crt, or a
+// ca.crt with no certificate, is an error that names the file.
+func TestTheTrustVolumeOfAPod(t *testing.T) {
+	missing, err := trustDirRoots(filepath.Join(t.TempDir(), "trust"))(t.Context())
 	if missing != nil || err != nil {
-		t.Errorf("roots = %v, %v with no file, want none, which is the image's CAs", missing, err)
+		t.Errorf("roots = %v, %v with no trust volume, want none, which is the image's CAs", missing, err)
 	}
-	empty := filepath.Join(dir, "ca.crt")
-	if err := os.WriteFile(empty, []byte("not a certificate"), 0o600); err != nil {
+	empty := t.TempDir()
+	if _, err := trustDirRoots(empty)(t.Context()); err == nil || !strings.Contains(err.Error(), "ca.crt") {
+		t.Errorf("err = %v with a trust volume and no ca.crt, want an error that names ca.crt", err)
+	}
+	unreadable := t.TempDir()
+	if err := os.WriteFile(filepath.Join(unreadable, "ca.crt"), []byte("not a certificate"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trustFileRoots(empty)(t.Context()); err == nil || !strings.Contains(err.Error(), empty) {
-		t.Errorf("err = %v, want it to name %s", err, empty)
-	}
-	if _, err := trustFileRoots(dir)(t.Context()); err == nil {
-		t.Error("reading a directory as the CA file answered no error")
+	if _, err := trustDirRoots(unreadable)(t.Context()); err == nil || !strings.Contains(err.Error(), unreadable) {
+		t.Errorf("err = %v, want it to name the file in %s", err, unreadable)
 	}
 }
 
-// A client whose certificate file is missing ends the handshake with an
+// A client whose credential bundle is missing ends the handshake with an
 // error that says so.
 func TestAClientWithNoCertificateFileSaysSo(t *testing.T) {
 	authority := newBrokerAuthority(t)
 	broker := newTLSBroker(t, authority, "bus.liken-system.svc")
 	files := writeClientFiles(t, authority, "system:serviceaccount:house:library-client")
-	os.Remove(files.certificate)
+	os.Remove(files.credentials)
 
 	_, err := files.dialer("mqtts://bus.liken-system.svc", broker.network).dial(t.Context())
 
@@ -353,10 +363,98 @@ func TestAClientWithNoCertificateFileSaysSo(t *testing.T) {
 	}
 }
 
-// The paths in a pod are the fixed paths of plan 03.
+// A pod reads its key and certificate from the credential bundle at the
+// path that the media-screen crate reads too.
 func TestAPodsDialerReadsTheFixedPaths(t *testing.T) {
 	dialer := podBrokerDialer("mqtts://bus.liken-system.svc")
-	if dialer.certificate != "/var/run/mqtt/certificate/tls.crt" || dialer.key != "/var/run/mqtt/certificate/tls.key" {
-		t.Errorf("the pod reads %s and %s, want the fixed paths", dialer.certificate, dialer.key)
+	if dialer.credentials != "/var/run/mqtt/certificate/credentialbundle.pem" {
+		t.Errorf("the pod reads %s, want the fixed path of the credential bundle", dialer.credentials)
 	}
+}
+
+// kubeletVolume writes files the way the kubelet's atomic writer does:
+// each version in a directory of its own, a symlink ..data to the
+// current version, and a symlink for each file to its name under
+// ..data. The kubelet renames a new ..data over the old one, so one
+// open of a file sees one version. The volume removes each version two
+// versions after it was current, so a read that resolved ..data just
+// before a swap still finds its file.
+type kubeletVolume struct {
+	dir     string
+	version int
+}
+
+func newKubeletVolume(t *testing.T, name string, contents []byte) *kubeletVolume {
+	t.Helper()
+	volume := &kubeletVolume{dir: t.TempDir()}
+	volume.write(t, name, contents)
+	if err := os.Symlink(filepath.Join("..data", name), filepath.Join(volume.dir, name)); err != nil {
+		t.Fatalf("linking %s: %v", name, err)
+	}
+	return volume
+}
+
+// write puts a new version of the file in place with one rename.
+func (v *kubeletVolume) write(t *testing.T, name string, contents []byte) {
+	t.Helper()
+	v.version++
+	version := fmt.Sprintf("..version-%d", v.version)
+	if err := os.Mkdir(filepath.Join(v.dir, version), 0o700); err != nil {
+		t.Errorf("making a version: %v", err)
+		return
+	}
+	if err := os.WriteFile(filepath.Join(v.dir, version, name), contents, 0o600); err != nil {
+		t.Errorf("writing a version: %v", err)
+		return
+	}
+	next := filepath.Join(v.dir, "..data_tmp")
+	if err := os.Symlink(version, next); err != nil {
+		t.Errorf("linking a version: %v", err)
+		return
+	}
+	if err := os.Rename(next, filepath.Join(v.dir, "..data")); err != nil {
+		t.Errorf("swapping in a version: %v", err)
+	}
+	os.RemoveAll(filepath.Join(v.dir, fmt.Sprintf("..version-%d", v.version-2)))
+}
+
+// The kubelet renews the certificate with a new key while the client
+// dials. Each handshake presents a key and the certificate that was
+// issued for it, so the broker accepts every one.
+func TestAClientReadsAMatchingKeyAndCertificateWhileTheKubeletRenewsThem(t *testing.T) {
+	authority := newBrokerAuthority(t)
+	broker := newTLSBroker(t, authority, "bus.liken-system.svc")
+	files := writeClientFiles(t, authority, "system:serviceaccount:house:library-client")
+	bundles := make([][]byte, 8)
+	for index := range bundles {
+		bundles[index] = authority.bundle(t, "system:serviceaccount:house:library-client")
+	}
+	volume := newKubeletVolume(t, "credentialbundle.pem", bundles[0])
+	files.credentials = filepath.Join(volume.dir, "credentialbundle.pem")
+	dialer := files.dialer("mqtts://bus.liken-system.svc", broker.network)
+	stop, renewed := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(renewed)
+		for index := 1; ; index++ {
+			select {
+			case <-stop:
+				return
+			default:
+				volume.write(t, "credentialbundle.pem", bundles[index%len(bundles)])
+			}
+		}
+	}()
+
+	// The broker's channels hold 8 handshakes, so the test dials fewer.
+	for range 6 {
+		conn, err := dialer.dial(t.Context())
+		if err != nil {
+			t.Errorf("dialing the broker while the kubelet renews the certificate: %v", err)
+			continue
+		}
+		conn.Close()
+		<-broker.clients
+	}
+	close(stop)
+	<-renewed
 }

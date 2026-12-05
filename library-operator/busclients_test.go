@@ -94,8 +94,8 @@ func TestEveryClientOfAnMQTTSBrokerGetsItsCertificateTheCAAndItsAccount(t *testi
 		certificate := volumes[brokerCertificateVolume].Projected
 		if certificate == nil || !reflect.DeepEqual(*certificate.Sources[0].PodCertificate, PodCertificateProjection{
 			SignerName: "mqtt.liken.sh/client", KeyType: "ECDSAP384",
-			CertificateChainPath: "tls.crt", KeyPath: "tls.key"}) {
-			t.Errorf("%s has the certificate volume %+v, want the client signer's", name, certificate)
+			CredentialBundlePath: "credentialbundle.pem"}) {
+			t.Errorf("%s has the certificate volume %+v, want the client signer's, in one credential bundle", name, certificate)
 		}
 		trust := volumes[brokerTrustVolume].Projected
 		if trust == nil || !reflect.DeepEqual(trust.Sources[0].ClusterTrustBundle, state.trust) {

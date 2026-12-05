@@ -145,7 +145,7 @@ func TestTheOperatorReadsTheBrokersCAThroughTheAPIServer(t *testing.T) {
 			broker := newTLSBroker(t, authority, "bus.liken-system.svc")
 			files := writeClientFiles(t, authority, "system:serviceaccount:liken-system:library-operator")
 			os.Remove(files.trust)
-			operator.brokerDialer = brokerDialer{certificate: files.certificate, key: files.key, network: broker.network}
+			operator.brokerDialer = brokerDialer{credentials: files.credentials, network: broker.network}
 
 			conn, err := operator.dialBroker(t.Context())
 

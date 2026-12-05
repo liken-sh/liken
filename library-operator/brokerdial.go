@@ -8,7 +8,7 @@ package main
 // mqtt.liken.sh/client and writes into the pod's projected volume.
 //
 // The kubelet renews the certificate and the CA can rotate while a client
-// runs, so the client reads the certificate and its key again at each
+// runs, so the client reads its key and certificate again at each
 // handshake, and the CA again at each connection. Each pod reads the same
 // fixed paths, which the operator mounts.
 
@@ -22,17 +22,28 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 )
 
-// The paths of a client's certificate, its key, and the broker's CA, in
-// each pod that connects over mqtts://.
+// The paths of a client's key and certificate, and of the broker's CA, in
+// each pod that connects over mqtts://. The media-screen crate of the
+// media browser reads the same paths.
+//
+// The podCertificate projection writes the key and the certificate chain
+// into one file, at its credentialBundlePath: a PRIVATE KEY block, then
+// the CERTIFICATE blocks of the chain. The kubelet makes a new key for
+// each renewal and swaps the whole volume at once. A client that read the
+// key and the certificate from two files could read one from before a
+// swap and the other from after it, and present a pair that does not
+// match. One read of the bundle returns a key and the certificate that
+// was issued for it.
 const (
-	brokerCertificateDir = "/var/run/mqtt/certificate"
-	brokerTrustDir       = "/var/run/mqtt/trust"
-	brokerCertificate    = brokerCertificateDir + "/tls.crt"
-	brokerKey            = brokerCertificateDir + "/tls.key"
-	brokerTrust          = brokerTrustDir + "/ca.crt"
+	brokerCertificateDir  = "/var/run/mqtt/certificate"
+	brokerTrustDir        = "/var/run/mqtt/trust"
+	brokerCredentialsFile = "credentialbundle.pem"
+	brokerCredentials     = brokerCertificateDir + "/" + brokerCredentialsFile
+	brokerTrustFile       = "ca.crt"
 )
 
 // The ports of a URL that names none: 1883 for MQTT, and 8883 for MQTT
@@ -97,8 +108,8 @@ const busHandshakeTimeout = 30 * time.Second
 // mqtts://.
 type brokerDialer struct {
 	address string
-	// The files of the client's certificate and its key.
-	certificate, key string
+	// The credential bundle of the client's key and certificate.
+	credentials string
 	// roots answers the CAs that the broker's certificate must chain to.
 	// A nil pool is the CAs of the image, for an external broker that
 	// names no CA.
@@ -112,8 +123,7 @@ type brokerDialer struct {
 // from the file that the kubelet writes from the broker's
 // ClusterTrustBundle.
 func podBrokerDialer(address string) brokerDialer {
-	return brokerDialer{address: address, certificate: brokerCertificate, key: brokerKey,
-		roots: trustFileRoots(brokerTrust)}
+	return brokerDialer{address: address, credentials: brokerCredentials, roots: trustDirRoots(brokerTrustDir)}
 }
 
 func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
@@ -146,11 +156,7 @@ func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
 		RootCAs:    roots,
 		MinVersion: tls.VersionTLS12,
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			certificate, err := tls.LoadX509KeyPair(d.certificate, d.key)
-			if err != nil {
-				return nil, fmt.Errorf("reading the client certificate: %w", err)
-			}
-			return &certificate, nil
+			return readCredentials(d.credentials)
 		},
 	})
 	handshake, cancel := context.WithTimeout(ctx, busHandshakeTimeout)
@@ -162,15 +168,37 @@ func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
 	return secured, nil
 }
 
-// trustFileRoots reads the CA file at each connection. A pod has no file
-// when the broker's status names no trust bundle, and then the client
-// checks the broker against the CAs of its image.
-func trustFileRoots(path string) func(context.Context) (*x509.CertPool, error) {
+// readCredentials reads the key and the certificate chain from one
+// credential bundle. tls.X509KeyPair takes the certificates from the
+// blocks of its first argument and the key from its second, and skips
+// the other blocks, so it reads the one bundle twice. It also refuses a
+// key that does not belong to the certificate.
+func readCredentials(path string) (*tls.Certificate, error) {
+	bundle, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading the client certificate: %w", err)
+	}
+	certificate, err := tls.X509KeyPair(bundle, bundle)
+	if err != nil {
+		return nil, fmt.Errorf("reading the client certificate %s: %w", path, err)
+	}
+	return &certificate, nil
+}
+
+// trustDirRoots reads the CA file in the trust volume at each connection.
+// A pod has no trust volume when the broker's status names no trust
+// bundle, and then the client checks the broker against the CAs of its
+// image. The choice depends on the volume's directory, and not on the
+// file. A pod with a trust volume never trusts the CAs of its image: a
+// read that finds no file in the volume is an error, and the client dials
+// again after its wait.
+func trustDirRoots(dir string) func(context.Context) (*x509.CertPool, error) {
 	return func(context.Context) (*x509.CertPool, error) {
-		encoded, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
+		path := filepath.Join(dir, brokerTrustFile)
+		encoded, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
