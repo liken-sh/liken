@@ -279,11 +279,23 @@ func (r *reader) matchingNodes() []openNode {
 			fmt.Fprintf(r.log, "remote: the kernel refused the event mask of %s, so the pod reads every event type the node reports: %v\n",
 				node.label(), err)
 		}
-		node.file = os.NewFile(uintptr(descriptor), path)
+		node.file = nodeFile(descriptor, path)
 		nodes = append(nodes, node)
 	}
 	r.logScan(lines)
 	return nodes
+}
+
+// nodeFile wraps the descriptor of an open event node in a file that
+// Go's poller reads. A read(2) of a blocking descriptor does not end when
+// another goroutine closes the file, so a stopping pod would wait for the
+// next press, or for the kubelet's SIGKILL. evdev supports poll(2), so
+// with O_NONBLOCK os.NewFile registers the descriptor with the poller,
+// and Close ends a Read that waits.
+func nodeFile(descriptor int, path string) *os.File {
+	// Setting a flag on a descriptor that is open cannot fail.
+	_ = syscall.SetNonblock(descriptor, true)
+	return os.NewFile(uintptr(descriptor), path)
 }
 
 // restrictNode limits the node to the event types the pod publishes. In

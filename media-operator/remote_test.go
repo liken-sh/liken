@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestPublishableKeepsOnlyBindableEvents(t *testing.T) {
@@ -244,4 +247,42 @@ func TestAStoppingPodLogsNoDisconnect(t *testing.T) {
 
 		mustLogOnce(t, &log, "remote: controller connected on event3")
 	})
+}
+
+// The kubelet stops a Remote's pod with SIGTERM, and the reader then
+// closes its nodes to end their reads. An event node is a character
+// device that the reader opens with open(2), and a read(2) of a blocking
+// descriptor does not end when another thread closes it. The reader then
+// waited for the next press, or for the kubelet's SIGKILL at the end of
+// the grace period. This test runs outside a synctest bubble, because a
+// goroutine in read(2) is not durably blocked, and a bubble's clock would
+// not move.
+func TestAStoppingReaderEndsTheReadOfANodeOpenedBlocking(t *testing.T) {
+	r, broker := testReader(t)
+	r.log = io.Discard
+	var pipe [2]int
+	mustSucceed(t, syscall.Pipe2(pipe[:], syscall.O_CLOEXEC))
+	read := nodeFile(pipe[0], "/dev/input/event3")
+	write := os.NewFile(uintptr(pipe[1]), "pipe")
+	t.Cleanup(func() { write.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		r.readAndPublish(ctx, []openNode{{file: read, path: "/dev/input/event3", name: "pad"}})
+	}()
+	// The published press shows that the reader read the node, and is
+	// in its next read.
+	_, err := write.Write(eventBytes(inputEvent{Type: evKey, Code: 0x130, Value: 1}))
+	mustSucceed(t, err)
+	waitForPublish(t, broker.pubs)
+
+	cancel()
+
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader still read the node 5 s after its context ended")
+	}
 }
