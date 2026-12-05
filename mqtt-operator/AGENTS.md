@@ -19,7 +19,8 @@ the CA's `Secret`. It signs or denies each request, and rotates the
 CA.
 
 Each managed `Broker` runs as a pod with two containers, and both run
-the upstream Mosquitto image. `mosquitto` copies `bridges.conf` from
+the upstream Mosquitto image: the `Broker`'s `spec.image`, or the
+operator's `MOSQUITTO_IMAGE` when it has none (plan 06). `mosquitto` copies `bridges.conf` from
 the `Secret` `<broker>-bridges` into a memory volume, and then runs
 Mosquitto, which reads the copy. `reloader` runs a script in the
 image's BusyBox shell, from `reloader.go`. The script watches the
@@ -74,7 +75,7 @@ Every `Bridge` of a `Broker` is one connection in `bridges.conf`, and
 each connection name contains a digest of its settings, so on SIGHUP
 Mosquitto replaces only a bridge whose settings changed. A name that
 leaves the file is never written again, because Mosquitto keeps the
-retained state of a removed connection. Plans 00 to 05 give the
+retained state of a removed connection. Plans 00 to 06 give the
 reasons for each choice.
 
 ## Finding things

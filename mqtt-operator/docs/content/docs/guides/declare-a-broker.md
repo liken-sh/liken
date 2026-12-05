@@ -1,7 +1,7 @@
 ---
 title: Declare a broker
 weight: 20
-description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, or memory, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
+description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, memory, or Mosquitto image, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
 ---
 
 # Declare a broker
@@ -72,6 +72,7 @@ spec:
       memory: 16Mi
     limits:
       memory: 64Mi
+  image: eclipse-mosquitto:2.1.4-alpine
 ```
 
 * **`port`** is the port of the mutual TLS listener, on the pod and on
@@ -100,6 +101,17 @@ spec:
   The default requests 10m of CPU and 16Mi of memory, and limits memory
   to 64Mi. There is no CPU limit by default, because a throttled
   broker delays every message.
+* **`image`** is the image of both containers of the broker's pod,
+  `mosquitto` and `reloader`. With no `image`, the pod runs the
+  operator's `MOSQUITTO_IMAGE` setting, and a change of that setting
+  moves every `Broker` that has no `image`. Set `image` to keep one
+  broker on a Mosquitto release, or to try a new release on one
+  broker first. The `reloader` container runs a script in the image's
+  shell, so the image must have Mosquitto at `/usr/sbin/mosquitto`, a
+  shell at `/bin/sh`, and the BusyBox programs `inotifyd` and `pidof`.
+  The `-alpine` tags of `eclipse-mosquitto` have each of them. In an
+  image without `inotifyd`, the reloader exits at each start, and
+  `Available` stays `False` with the reason `DeploymentUnavailable`.
 
 A change to a setting replaces the broker's pod. The clients
 disconnect and connect again, and the broker's retained messages are
@@ -196,7 +208,7 @@ To let the operator run a broker that you described as external, edit
 the same `Broker`: remove `spec.external`, and add the settings of a
 managed broker if you need any. The resource definition refuses a
 `Broker` that has `spec.external` together with `port`,
-`plaintextPort`, `tls`, or `resources`, so remove `spec.external` in
+`plaintextPort`, `tls`, `resources`, or `image`, so remove `spec.external` in
 the same edit. It also refuses the edit when the `Broker`'s name has a
 `.`, which an external `Broker` can have and a managed one cannot.
 Declare a new `Broker` with a name that a managed broker can have.

@@ -91,6 +91,11 @@ posts an `Event` on the `Broker` each time the condition changes.
   The broker's own pod gets a certificate from the signer too, so a
   pod that waits in `ContainerCreating` has the same causes as in
   [A pod waits for its certificate](#a-pod-waits-for-its-certificate).
+  When the `reloader` container restarts again and again, read its
+  log with `--previous`. An image in `spec.image` or
+  `MOSQUITTO_IMAGE` without BusyBox's `inotifyd` stops the reloader
+  at each start, with the line `inotifyd did not watch`. Use an `-alpine` tag of
+  `eclipse-mosquitto`.
 * **`NameInUse`**: an object with the `Broker`'s name is in the
   namespace, and the operator did not create it. The message names the
   kind, and the `Broker` has no `status.address` until the object is

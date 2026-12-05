@@ -158,6 +158,9 @@ func TestTheCRDAcceptsOnlyBrokersTheOperatorCanRun(t *testing.T) {
 		{"an external broker with a plaintext port", map[string]any{"external": external, "plaintextPort": 1883}, true},
 		{"an external broker with TLS settings", map[string]any{"external": external, "tls": map[string]any{"minimumVersion": "1.3"}}, true},
 		{"an external broker with resources", map[string]any{"external": external, "resources": map[string]any{}}, true},
+		{"a managed broker with an image", map[string]any{"image": "eclipse-mosquitto:2.1.4-alpine"}, false},
+		{"an external broker with an image", map[string]any{"external": external, "image": "eclipse-mosquitto:2.1.4-alpine"}, true},
+		{"an empty image", map[string]any{"image": ""}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

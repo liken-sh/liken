@@ -129,7 +129,7 @@ its log names the variable. Change a setting with a patch of the
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `MOSQUITTO_IMAGE` | `eclipse-mosquitto:2.1.4-alpine` | The image that each managed broker runs. Its OpenSSL must be 3.5 or newer to offer the post-quantum hybrid key exchange. |
+| `MOSQUITTO_IMAGE` | `eclipse-mosquitto:2.1.4-alpine` | The image that each managed broker runs, unless its `Broker` sets `spec.image`. Its OpenSSL must be 3.5 or newer to offer the post-quantum hybrid key exchange. |
 | `CA_KEY_TYPE` | `ECDSAP384` | The key type of the CA: `ECDSAP384` or `ML-DSA-87`. A change starts a rotation to a CA of the new type. |
 | `CA_LIFETIME` | `2160h` | The lifetime of the CA. The operator starts a rotation at two thirds of it. It must be at least 3 times `CERTIFICATE_LIFETIME`. |
 | `CERTIFICATE_LIFETIME` | `168h` | The longest lifetime of a pod's certificate. The API server accepts from `1h` to `2184h`. |
@@ -222,7 +222,8 @@ A new operator image does not replace the brokers' pods, so the
 brokers' clients stay connected and keep their retained messages. A
 broker's pod is replaced when a release changes what the pod runs:
 the Mosquitto image in `MOSQUITTO_IMAGE`, Mosquitto's configuration,
-or the reloader's script.
+or the reloader's script. A change of `MOSQUITTO_IMAGE` does not
+replace the pod of a `Broker` that sets `spec.image`.
 
 ## Remove the operator
 

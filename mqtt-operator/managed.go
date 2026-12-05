@@ -261,6 +261,12 @@ func reloaderResources() corev1.ResourceRequirements {
 }
 
 func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, config *corev1.ConfigMap, trusted []string) *appsv1.Deployment {
+	// Both containers run one image, because the reloader is a script
+	// for the BusyBox shell of the Mosquitto image (reloader.go).
+	image := settings.mosquittoImage
+	if b.Spec.Image != "" {
+		image = b.Spec.Image
+	}
 	resources := defaultBrokerResources()
 	if b.Spec.Resources != nil {
 		resources = *b.Spec.Resources
@@ -317,7 +323,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 					Containers: []corev1.Container{
 						{
 							Name:  mosquittoContainer,
-							Image: settings.mosquittoImage,
+							Image: image,
 							// The image's entrypoint starts as root to change
 							// the owner of its directories, which fails when
 							// the container drops every capability, so the
@@ -345,7 +351,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 						},
 						{
 							Name:  reloaderContainer,
-							Image: settings.mosquittoImage,
+							Image: image,
 							// The kubelet writes a renewed certificate into
 							// one directory and a changed Secret of bridges
 							// into the other. The reloader copies the

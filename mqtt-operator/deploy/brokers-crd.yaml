@@ -92,11 +92,11 @@ spec:
                 - rule: >-
                     !has(self.external) || (!has(self.port) &&
                     !has(self.plaintextPort) && !has(self.tls) &&
-                    !has(self.resources))
+                    !has(self.resources) && !has(self.image))
                   message: >-
                     spec.external describes a broker that mqtt-operator
                     does not run, so it cannot have port, plaintextPort,
-                    tls, or resources
+                    tls, resources, or image
                 - rule: >-
                     !has(self.plaintextPort) || self.plaintextPort !=
                     (has(self.port) ? self.port : 8883)
@@ -172,6 +172,21 @@ spec:
                       additionalProperties:
                         anyOf: [{type: integer}, {type: string}]
                         x-kubernetes-int-or-string: true
+                image:
+                  type: string
+                  minLength: 1
+                  description: >-
+                    The image that both containers of the broker's pod
+                    run, `mosquitto` and `reloader`. When it is not set,
+                    they run the image in the operator's
+                    `MOSQUITTO_IMAGE` setting, so a change of that
+                    setting moves every `Broker` that has no `image`.
+                    The image must have Mosquitto at
+                    `/usr/sbin/mosquitto`, a shell at `/bin/sh`, and the
+                    BusyBox programs `inotifyd` and `pidof`, which the
+                    reloader's script runs. The `-alpine` tags of
+                    `eclipse-mosquitto` have each of them. A change
+                    replaces the broker's pod.
                 external:
                   type: object
                   description: >-

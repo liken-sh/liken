@@ -52,6 +52,7 @@ type brokerSpec struct {
 	PlaintextPort *int32                       `json:"plaintextPort,omitempty"`
 	TLS           *brokerTLS                   `json:"tls,omitempty"`
 	Resources     *corev1.ResourceRequirements `json:"resources,omitempty"`
+	Image         string                       `json:"image,omitempty"`
 	External      *externalBroker              `json:"external,omitempty"`
 }
 
