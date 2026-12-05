@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -355,19 +354,12 @@ func holdsCondition(conditions []EndpointCondition, want EndpointCondition) bool
 	return false
 }
 
-// This test reads a real card, so it runs only on a machine where card
-// 0 opens, and it writes nothing to the card.
-//
 // A pass writes controls through the device it opened for the read, so
 // the device must stay open after read returns. A device closed at the
 // end of the read would fail every control write that the same pass
 // planned.
 func TestTheCardStaysOpenForTheLengthOfAPass(t *testing.T) {
-	sndDir = "/dev/snd"
-	t.Cleanup(func() { sndDir = "/dev/snd" })
-	if _, err := os.Stat(sndDir + "/controlC0"); err != nil {
-		t.Skip("this machine has no card 0 to read")
-	}
+	fakeCards(t, map[int][]*fakeElement{0: analogCard()})
 	control := newEndpointControl(nil, objectCache{}, "liken-1", nil, nil, nil)
 	endpoints := []alsaEndpoint{{Card: 0, PCM: 0, DeviceName: "the local card"}}
 
@@ -375,15 +367,12 @@ func TestTheCardStaysOpenForTheLengthOfAPass(t *testing.T) {
 	defer closeCards(cards)
 	device := cards[0]
 	if device == nil {
-		t.Skip("card 0 does not open for this user")
+		t.Fatal("card 0 did not open")
 	}
 
 	readings := control.read(cards, endpoints, nil, pwGraph{}, nil)
 	if len(readings) != 1 || readings[0].card != device {
 		t.Fatalf("the reading carries %+v, want the open device", readings[0].card)
-	}
-	if len(device.controls) == 0 {
-		t.Skip("card 0 declares no writable control")
 	}
 	if _, err := device.readElement(device.controls[0]); err != nil {
 		t.Errorf("reading a control after the read of the pass: %v, want the card still open", err)

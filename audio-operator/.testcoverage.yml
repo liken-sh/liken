@@ -10,13 +10,10 @@
 # block once. Go 1.27.1 and earlier count a block once for each row
 # that comments split it into (golang/go#80974), and measure higher.
 #
-# The number is what CI measures, not what a developer's machine
-# measures. The mixer and control-event tests read a real card where
-# one answers, and CI has none, so a machine with a sound card
-# measures about two points higher. To measure what CI measures,
-# skip the three tests that read card 0:
-#
-#   go test -race -covermode=atomic -skip 'TestWatchControlsOnTheLocalCard|TestMixerReadsTheLocalCard|TestTheCardStaysOpenForTheLengthOfAPass' -coverprofile=coverage.out ./...
+# No test reads a real sound card. The tests of the mixer and of the
+# control events answer the control ioctls from a card in memory
+# (fakecard_test.go), so a workstation with a sound card measures the
+# same number as CI.
 
 profile: coverage.out
 

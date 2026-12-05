@@ -118,26 +118,40 @@ func TestReadControlEventsEndsWithTheContext(t *testing.T) {
 	}
 }
 
-// The test runs the subscribe ioctl and the non-blocking read on a real
-// card, so it runs only on a machine that has card 0.
-func TestWatchControlsOnTheLocalCard(t *testing.T) {
-	sndDir = "/dev/snd"
-	t.Cleanup(func() { sndDir = "/dev/snd" })
-	if _, err := os.Stat(sndDir + "/controlC0"); err != nil {
-		t.Skip("this machine has no card 0 to watch")
-	}
-
+// A subscriber reads the event that a write to a control queues, and
+// the channel closes when the context ends.
+func TestWatchControlsReadsTheEventOfAWrite(t *testing.T) {
+	fakeCards(t, map[int][]*fakeElement{0: analogCard()})
 	ctx, cancel := context.WithCancel(t.Context())
 	events, err := watchControls(ctx, 0)
 	if err != nil {
-		t.Skipf("card 0 does not subscribe for this user: %v", err)
+		t.Fatalf("subscribing to card 0: %v", err)
+	}
+	card, err := openMixer(0)
+	if err != nil {
+		t.Fatalf("opening card 0: %v", err)
+	}
+	defer card.Close()
+
+	if err := card.writeControl("Master Playback Volume", "30"); err != nil {
+		t.Fatalf("writing the volume: %v", err)
+	}
+	event := <-events
+	if event.Name != "Master Playback Volume" || !event.valueChanged() {
+		t.Errorf("the event is %v, want a value change of Master Playback Volume", event)
 	}
 
 	cancel()
-	select {
-	case <-events:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the channel stayed open five seconds after the context ended")
+	for range events {
+	}
+}
+
+// A card whose control node is gone, such as a USB card that was
+// unplugged, fails to subscribe.
+func TestWatchControlsFailsForACardWithNoControlNode(t *testing.T) {
+	fakeCards(t, map[int][]*fakeElement{0: analogCard()})
+	if _, err := watchControls(t.Context(), 1); err == nil {
+		t.Error("card 1 subscribed with no control node, want an error")
 	}
 }
 

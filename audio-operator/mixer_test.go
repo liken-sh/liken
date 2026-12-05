@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/binary"
-	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"unsafe"
@@ -264,38 +264,67 @@ func TestTheCardRefusesWhatItDoesNotDeclare(t *testing.T) {
 	}
 }
 
-// TestMixerReadsTheLocalCard runs only on a machine where card 0 opens.
-// It reads every writable control of the card and writes none.
-func TestMixerReadsTheLocalCard(t *testing.T) {
-	sndDir = "/dev/snd"
-	t.Cleanup(func() { sndDir = "/dev/snd" })
-	if _, err := os.Stat(sndDir + "/controlC0"); err != nil {
-		t.Skip("this machine has no card 0 to read")
-	}
-
+// The mixer lists the controls that a spec can write, with their dB
+// range, and the jacks. It skips an inactive element, a read-only
+// element that is not a jack, an element of a type that the API cannot
+// show, and an element that the card fails to describe.
+func TestTheMixerListsTheWritableControlsAndTheJacks(t *testing.T) {
+	fakeCards(t, map[int][]*fakeElement{0: analogCard()})
 	card, err := openMixer(0)
 	if err != nil {
-		t.Skipf("card 0 does not open for this user: %v", err)
+		t.Fatalf("opening card 0: %v", err)
 	}
 	defer card.Close()
 
-	if len(card.controls) == 0 {
-		t.Fatal("card 0 declares no writable control, and every card declares some")
+	want := []control{
+		{NumID: 1, Interface: ctlElemIfaceMixer, Name: "Master Playback Volume",
+			Capability: controlCapability{Type: capabilityInteger, Min: pointerTo(int64(0)), Max: pointerTo(int64(87)),
+				MinDecibels: "-65.25", MaxDecibels: "0", Channels: 1}},
+		{NumID: 2, Interface: ctlElemIfaceMixer, Name: "Master Playback Switch",
+			Capability: controlCapability{Type: capabilityBoolean, Channels: 1}},
+		{NumID: 3, Interface: ctlElemIfaceMixer, Name: "Auto-Mute Mode",
+			Capability: controlCapability{Type: capabilityEnumerated, Values: []string{"Disabled", "Enabled"}, Channels: 1}},
 	}
-	for _, c := range card.controls {
-		value, err := card.readControl(c.Name)
-		if err != nil {
-			t.Errorf("reading %q: %v", c.Name, err)
-			continue
-		}
-		if value == "" {
-			t.Errorf("%q reads as an empty string, want its value", c.Name)
-		}
+	if !reflect.DeepEqual(card.controls, want) {
+		t.Errorf("the controls are\n%+v\nwant\n%+v", card.controls, want)
 	}
-	if _, err := card.jackStates(); err != nil {
-		t.Errorf("reading the jacks: %v", err)
+	jacks, err := card.jackStates()
+	if err != nil {
+		t.Fatalf("reading the jacks: %v", err)
 	}
-	if _, err := card.readControl("No Such Control"); err == nil {
-		t.Error("a control the card does not declare read without an error, want an error")
+	if want := map[string]bool{"Headphone Jack": true}; !reflect.DeepEqual(jacks, want) {
+		t.Errorf("the jacks read %v, want %v", jacks, want)
+	}
+}
+
+// A value written to a control reads back as written.
+func TestTheMixerReadsWhatItWrites(t *testing.T) {
+	cases := []struct {
+		control       string
+		before, write string
+	}{
+		{"Master Playback Volume", "60", "30"},
+		{"Master Playback Switch", controlOn, controlOff},
+		{"Auto-Mute Mode", "Enabled", "Disabled"},
+	}
+	for _, c := range cases {
+		t.Run(c.control, func(t *testing.T) {
+			fakeCards(t, map[int][]*fakeElement{0: analogCard()})
+			card, err := openMixer(0)
+			if err != nil {
+				t.Fatalf("opening card 0: %v", err)
+			}
+			defer card.Close()
+
+			if got, err := card.readControl(c.control); err != nil || got != c.before {
+				t.Errorf("before the write, %q reads %q (%v), want %q", c.control, got, err, c.before)
+			}
+			if err := card.writeControl(c.control, c.write); err != nil {
+				t.Fatalf("writing %q: %v", c.write, err)
+			}
+			if got, err := card.readControl(c.control); err != nil || got != c.write {
+				t.Errorf("after the write, %q reads %q (%v), want %q", c.control, got, err, c.write)
+			}
+		})
 	}
 }

@@ -356,8 +356,25 @@ func readBytesElement(control *os.File, id ctlElemID) ([]byte, error) {
 	return raw, nil
 }
 
-func ioctl(file *os.File, request uintptr, argument unsafe.Pointer) error {
-	_, _, errno := unix.Syscall(unix.SYS_IOCTL, file.Fd(), request, uintptr(argument))
+// ioctl makes one ioctl on a card's control device. It is a variable so
+// that a test can answer the control ioctls from a card in memory
+// (fakecard_test.go), because a CI runner has no sound card.
+//
+// It reaches the descriptor through SyscallConn and not File.Fd,
+// because Fd switches the descriptor to blocking mode and removes it
+// from the runtime's poller. A read of control events on that
+// descriptor would then block a thread that Close cannot interrupt.
+var ioctl = func(file *os.File, request uintptr, argument unsafe.Pointer) error {
+	raw, err := file.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var errno unix.Errno
+	if err := raw.Control(func(descriptor uintptr) {
+		_, _, errno = unix.Syscall(unix.SYS_IOCTL, descriptor, request, uintptr(argument))
+	}); err != nil {
+		return err
+	}
 	if errno != 0 {
 		return errno
 	}

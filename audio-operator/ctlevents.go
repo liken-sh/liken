@@ -109,24 +109,21 @@ func watchControls(ctx context.Context, card int) (<-chan controlEvent, error) {
 // subscribeControlEvents opens a card's control device and subscribes
 // to its events.
 //
-// The ioctl runs on the raw descriptor, before the os.File exists,
-// because File.Fd switches the descriptor to blocking mode and removes
-// it from the runtime's poller. A read on it would then block a thread
-// that Close cannot interrupt. Opened with O_NONBLOCK, the descriptor
-// stays in the poller, so Close ends a read that is waiting.
+// The descriptor is opened with O_NONBLOCK, so os.NewFile puts it in
+// the runtime's poller, and Close ends a read that is waiting. ioctl
+// keeps the descriptor in the poller.
 func subscribeControlEvents(path string) (*os.File, error) {
 	descriptor, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
+	device := os.NewFile(uintptr(descriptor), path)
 	subscribe := int32(1)
-	_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(descriptor),
-		ctlIoctlSubscribeEvents, uintptr(unsafe.Pointer(&subscribe)))
-	if errno != 0 {
-		unix.Close(descriptor)
-		return nil, errno
+	if err := ioctl(device, ctlIoctlSubscribeEvents, unsafe.Pointer(&subscribe)); err != nil {
+		device.Close()
+		return nil, err
 	}
-	return os.NewFile(uintptr(descriptor), path), nil
+	return device, nil
 }
 
 // readControlEvents reads records from an open control device and sends

@@ -38,11 +38,6 @@ test's own code.
 - `tokenreview_test.go`, `authorize_test.go`, and
   `apiclientca_test.go` start their fake API servers with
   `httptest.NewServer`, not with `kubernetes/apiservertest`.
-- `mixer_test.go`: `TestMixerReadsTheLocalCard` opens
-  `/dev/snd/controlC0` on the machine that runs the test
-  (`mixer_test.go:272`). It skips
-  when the file is missing or does not open, so it passes on CI and
-  tests the hardware of a workstation.
 
 ## What would confirm it
 
@@ -57,6 +52,3 @@ real processes, so a test in a bubble needs a seam where the code
 starts a process, such as a function field that returns a fake
 command. The metrics listener and the fake API servers can move to
 `kubernetes/apiservertest`, whose connections work inside a bubble.
-`TestMixerReadsTheLocalCard` either moves to the hardware proof on the
-`lab` fleet or is deleted, because the fixtures of `mixer_test.go`
-already test the parser.
