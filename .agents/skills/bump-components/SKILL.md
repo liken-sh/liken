@@ -161,6 +161,12 @@ These bumps need more care:
   `k3s did not apply these manifests`. Compare `manifests/` between
   the two k3s tags, and add each such file to `controllerManifests` in
   `liken/cluster/features.go`. `liken` milestone 101 has the detail.
+- **A k3s bump can close an open problem.** Search the open problems
+  that wait for a k3s change with
+  `git grep -l -i k3s -- ':(glob)**/plans/open-problems/**'`, and test
+  each one again on the new k3s. For example,
+  `liken/plans/open-problems/the-cluster-ports-accept-classical-key-exchange.md`
+  waits for the k3s supervisor to take `tls-curve-preferences`.
 - **A kernel bump.** Before you take one, search the repository for
   items tied to the current kernel, such as a workaround that should
   be tested again on the next kernel. Search the open problems with

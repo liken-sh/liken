@@ -214,6 +214,16 @@ This part comes first, for the reason in "The problem".
   port 6443 honors these flags is checked on the `lab` fleet with
   `openssl s_client -groups`.
 
+  Status on 2026-12-05: this item waits for a later k3s. The `lab`
+  probe with k3s v1.37.3+k3s1 found that every listener already
+  negotiates X25519MLKEM768 with a client that offers it, so the field
+  would only refuse classical clients. The kubelet and the listeners
+  on 127.0.0.1 follow the flags. The k3s supervisor on port 6443 takes
+  only the minimum version, and etcd has no setting for groups. The
+  maintainer accepted the gap until k3s can close it.
+  [The cluster's ports accept a classical key exchange](../liken/plans/open-problems/the-cluster-ports-accept-classical-key-exchange.md)
+  has the probe and the design to check at each k3s bump.
+
 ### 3. The keys that `liken` mints
 
 - `liken mint` takes the algorithm of the cluster identity as a
