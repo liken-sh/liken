@@ -68,3 +68,47 @@ func TestTheLocalBrokerBecomingAvailableWakesTheConnection(t *testing.T) {
 		}
 	})
 }
+
+// setAvailable writes the number of available pods into the status of
+// the Deployment bus, as the Deployment controller does.
+func setAvailable(t *testing.T, w *world, replicas int) {
+	t.Helper()
+	var deployment map[string]any
+	w.api.stored(t, deploymentsStore, "media", "bus", &deployment)
+	deployment["status"] = map[string]any{"availableReplicas": replicas}
+	w.api.put(deploymentsStore, deployment)
+	w.waitForIdle()
+}
+
+// After the CA's Secret is deleted, the operator has no certificate to
+// connect with until the new CA signs, so a connection that closed in
+// that time backs off. The new CA's first signature changes the
+// broker's pod template, which replaces the pod. The replaced pod
+// becoming available wakes the connection, so the CA's return needs no
+// wake of its own.
+func TestTheBrokersPodReplacedWhenTheNewCASignsWakesTheConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, local := bridgeWorld(t)
+		local.publish(stateTopic(connectionName(t, w)), "1")
+		setAvailable(t, w, 1)
+		before := trustedOf(t, w)
+		w.api.remove(secretsStore, operatorNamespace, caSecretName)
+		w.waitForIdle()
+		local.drop()
+		time.Sleep(w.settings.bundlePropagation)
+		w.waitForIdle()
+		if trustedOf(t, w) == before {
+			t.Fatalf("the broker's pod template trusts %q after the new CA signs, want the new bundle too", before)
+		}
+
+		// The Deployment controller replaces the pod, and the new pod
+		// trusts the new CA.
+		setAvailable(t, w, 0)
+		replaced := startLocalBroker(t, w)
+		replaced.publish(stateTopic(connectionName(t, w)), "1")
+		setAvailable(t, w, 1)
+		if c := connectedOf(t, w); c.Status != conditions.True || c.Reason != reasonConnected {
+			t.Errorf("a second after the replaced pod became available, Connected is %s %s %q, want True %s", c.Status, c.Reason, c.Message, reasonConnected)
+		}
+	})
+}
