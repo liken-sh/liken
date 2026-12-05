@@ -70,8 +70,6 @@ it is for and links to its manual on [liken.sh](https://liken.sh/).
   volume, read-only or writeable.
 - [`per-node-csi-driver/`](per-node-csi-driver/) gives a pod a
   directory that stays on the node where the pod runs.
-- [`transect/`](transect/) serves a live, read-only map of a cluster:
-  its layers, how its parts relate, and their health.
 
 ## What the components build on
 

@@ -20,11 +20,7 @@ the screen and the monitor id of the screen, which an entry of the
 whether the receiver is before the panel or after it.
 
 So a reader of the status cannot tell the two rooms apart, and neither
-can a program. `transect` draws the signal path of a `Player` from
-`media-operator/transect/kinds.yaml`, with one wire from the machine to
-the display through the receiver that carries picture and sound. On
-2026-11-21 it drew that path for a room of the second kind, with the
-picture going through an amplifier that has no video input.
+can a program.
 [Plan 43](43-the-level-follows-the-sound.md) is about the same fact
 for another reader: which device carries the unit's sound.
 
@@ -36,8 +32,7 @@ for another reader: which device carries the unit's sound.
   passes no video.
 - Does `status.receiver` keep its meaning, with a second field for a
   receiver that takes its sound from the panel, or does it gain a
-  field that says which it is? With a second field, the knowledge of a
-  `Player` has a role for each, and `transect` needs no rule that
-  depends on a value.
+  field that says which it is? With a second field, no reader needs a
+  rule that depends on a value.
 - What the power and the input of such a receiver follow, and whether
   plan 43's rule for the level already covers it.

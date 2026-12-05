@@ -80,12 +80,3 @@ operator reads nothing from `library-operator`.
 - `wire.go` and `media-screen/src/wiring.rs` declare the same
   environment variables, so a change to one needs the same change in
   the other.
-- `transect/` contains the kind knowledge that `transect` reads for the
-  `Player` and the `Remote`, in `kinds.yaml`. The `Remote` states its
-  shape, the library's `handheld`, and the `Player`'s roles take the
-  shape of each part's kind unless a role states one. The `Player`'s
-  roles are stated once, and its elevations, the room and the signal
-  path, place them. The signal path's wires follow `status.receiver`,
-  and the `Remote` is as healthy as its `Peripheral`. A change to a
-  condition, a printer column, or a status field that the file names
-  also changes the file.

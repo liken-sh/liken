@@ -168,7 +168,6 @@ group "default" {
     "media-operator-cli",
     "people-operator",
     "per-node-csi-driver",
-    "transect",
   ]
 }
 
@@ -1411,31 +1410,6 @@ target "per-node-csi-driver" {
   tags       = ["ghcr.io/liken-sh/per-node-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "per-node-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "transect" {
-  description = "transect, which serves a live, read-only map of a Kubernetes cluster: its layers, the relationships between its parts, and their health."
-  context    = "transect"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "brand" = "brand"
-    "builder" = "vulkan"
-    "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
-    "golang" = "docker-image://golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
-    "manifest" = "toolchains/manifest"
-    "notices" = "notices"
-    "rust" = "docker-image://rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8"
-    "toolchains" = "toolchains"
-    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
-  }
-  args = {
-    VERSION = VERSION
-    SNAPSHOT = "20261128"
-  }
-  tags       = ["ghcr.io/liken-sh/transect:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/transect:buildcache"]
-  cache-to   = CACHE_WRITE == "transect" ? ["type=registry,ref=ghcr.io/liken-sh/transect:buildcache,mode=max,ignore-error=true"] : []
 }
 
 # CI runs this target before the image's build, to copy the

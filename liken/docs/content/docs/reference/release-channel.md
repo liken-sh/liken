@@ -181,9 +181,7 @@ Some components of the repository have tests and no manual of their
 own, so this site also serves their reports for the current main:
 [kubernetes](/coverage/kubernetes.html), the Go module that the
 operators share, [media-screen](/coverage/media-screen.html), the
-Rust crate that the screen clients share, and
-[transect](/coverage/transect.html), the server of a live, read-only
-map of a cluster.
+Rust crate that the screen clients share.
 
 ## The index pages
 

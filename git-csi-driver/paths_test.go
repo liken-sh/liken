@@ -14,10 +14,10 @@ func TestParsePathsAccepts(t *testing.T) {
 		value string
 		want  []string
 	}{
-		{name: "the comma form", value: "media-operator/transect,audio-operator/transect",
-			want: []string{"audio-operator/transect", "media-operator/transect"}},
-		{name: "the block scalar form", value: "media-operator/transect\naudio-operator/transect\n",
-			want: []string{"audio-operator/transect", "media-operator/transect"}},
+		{name: "the comma form", value: "media-operator/deploy,audio-operator/deploy",
+			want: []string{"audio-operator/deploy", "media-operator/deploy"}},
+		{name: "the block scalar form", value: "media-operator/deploy\naudio-operator/deploy\n",
+			want: []string{"audio-operator/deploy", "media-operator/deploy"}},
 		{name: "commas and newlines mixed", value: "a, b\nc",
 			want: []string{"a", "b", "c"}},
 		{name: "spaces around an entry", value: "  a/b  ,\t c  ",

@@ -74,9 +74,6 @@ and its `package.toml` for its jobs and its outputs.
   `CSIDriver` and a node `DaemonSet`. It also has a `smoke/` script
   and a `lab/` of drills.
 - **A Rust crate with no output**: `media-screen`.
-- **A Rust server with an image and a `deploy/`**: `transect`, which
-  has no manual. Its binary links glibc, so a closure script copies
-  the binary and its libraries onto `scratch`.
 - **A component that no one sibling matches**, such as a CSI driver
   in Rust: take the crate's files from the Rust sibling, and the
   `deploy/`, the `smoke/`, and the manual from the sibling that runs
@@ -138,7 +135,7 @@ before it wrote.
    `people-operator/deploy_test.go` does.
 4. **The `Dockerfile`.** Load the `images` skill first. Also load the
    `pins` skill when the image or the tree includes a file from
-   outside the repository, such as the checked-in htmx of `transect`.
+   outside the repository.
    Copy the sibling's `.dockerignore` when it has one, and list in it
    each file that no build reads, as `bluetooth-operator/.dockerignore`
    does. The section "The recipe of a pinned component" of the
@@ -156,7 +153,7 @@ before it wrote.
 
    Run `make -C docs generate` and `make -C docs skills`. Result: the
    reference pages and `skills/`, which are committed. A component with
-   no manual, such as `transect` or `media-screen`, has no `docs/` and
+   no manual, such as `media-screen`, has no `docs/` and
    no `[docs]` table. Its `README.md` tells a person what they need to
    run it.
 6. **`package.toml`.** Input: the sibling's file. Result: a file that
@@ -252,7 +249,7 @@ The search does not find these:
 
 - **`SECURITY.md`**, section "What is in scope". Its first paragraph
   says that `liken`'s own code is in scope, and lists the init, the
-  `liken` CLI, the operators that run on a machine, `transect`, the
+  `liken` CLI, the operators that run on a machine, the
   build, and the release workflow. Add the name of a component that
   runs on its own and is in none of these groups. A library, such as
   a crate that only other components link, needs no entry. Its code

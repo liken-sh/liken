@@ -40,7 +40,7 @@ as the build context `builder`, for these scripts:
   program loads, and writes the notices and the dpkg records of the
   packages they came from. It also deletes from a tree each file that
   the base image below it already contains. The bases, `astrometry`,
-  `git-csi-driver`, `audio-operator`, and `transect` use it.
+  `git-csi-driver`, and `audio-operator` use it.
   `indi/closure.sh` is a copy of it. The inference closures of
   `library-operator` use their own `inference-closure.sh`.
 - `snapshot.sh` configures apt to install from one day of

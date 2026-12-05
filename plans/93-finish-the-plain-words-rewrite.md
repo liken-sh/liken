@@ -23,7 +23,7 @@ the CRD descriptions, and the manual of these components:
 `display-operator`, `per-node-csi-driver`, `people-operator`,
 `brand`, `firmware-operator`, `kubernetes`, `ci`, `git-csi-driver`,
 `media-screen`, `astrophotography-operator`, `observatory-operator`,
-`media-operator`, `transect`, and, inside `liken`, `init`,
+`media-operator`, and, inside `liken`, `init`,
 `machine-operator`, `machine`, and `cluster-operator`.
 
 For the rest of `liken`, the rewrite covered only the text that a
@@ -130,9 +130,6 @@ Each one is an open problem of its component:
   comments that the rewrite did not reach.
 - [`equipment-operator`](../equipment-operator/plans/open-problems/log-lines-that-join-two-statements.md):
   log lines that join two statements.
-- `transect`: exported names and page copy. No document lists them,
-  so a survey of the crates' exported names and of the page
-  templates is the first step.
 
 ## Instructions, plans, and other repositories
 
