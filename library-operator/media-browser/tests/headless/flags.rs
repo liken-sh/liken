@@ -127,7 +127,7 @@ fn a_browser_wired_to_a_broker_that_is_down_still_draws() {
         &[
             // A port on loopback that nothing listens on, so every
             // session the reader opens fails and it waits to try again.
-            ("MEDIA_BUS_ADDRESS", "127.0.0.1:1"),
+            ("MEDIA_BUS_ADDRESS", "mqtt://127.0.0.1:1"),
             ("MEDIA_PLAYER_NAME", "den"),
             (
                 "MEDIA_PLAYER_STATUS_TOPIC",

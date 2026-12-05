@@ -151,7 +151,7 @@ func (r *titlesPlaceRun) place(ctx context.Context) error {
 	}
 	placed.At = run.Finished
 	result := titlesPlacing{Kind: titlesKindEnd, Job: r.job, titlesPlaced: placed}
-	return publishTitlesResult(ctx, r.dial, r.job+"-place", titlesPlaceTopic(r.base, r.namespace, r.name), result)
+	return publishTitlesResult(ctx, r.dial, busClientID(titlesPlaceMode, r.namespace, r.job), titlesPlaceTopic(r.base, r.namespace, r.name), result)
 }
 
 // One reading as the catalog lists it: the video's path under the root, and

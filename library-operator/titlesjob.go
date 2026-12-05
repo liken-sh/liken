@@ -89,9 +89,9 @@ func foldTitlesResult[T comparable](desk *titlesResults[T], topic, namespace, na
 }
 
 // Publishes one result retained, so an operator that restarts reads the last
-// result of each Library back from the broker. The client name is the Job's
-// own with a suffix, so the session does not take over another session of
-// the same Job.
+// result of each Library back from the broker. The client identifier names
+// the container's role and the Job, so the session does not take over
+// another session of the same Job.
 func publishTitlesResult(ctx context.Context, dial func(context.Context) (net.Conn, error), client, topic string,
 	result any) error {
 	payload, err := json.Marshal(result)

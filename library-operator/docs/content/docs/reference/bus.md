@@ -63,11 +63,37 @@ When a client cannot connect, its container writes a line with the
 reason. It writes another line when the reason changes, and one when
 it connects again, but no line for a retry with the same reason:
 
-    library.liken.sh: the MQTT client "library-operator" cannot connect to the broker, and tries again: reading the CONNACK: remote error: tls: unknown certificate authority
-    library.liken.sh: the MQTT client "library-operator" connected to the broker again
+    library.liken.sh: the MQTT client "report/media/media" cannot connect to the broker, and tries again: reading the CONNACK: remote error: tls: unknown certificate authority
+    library.liken.sh: the MQTT client "report/media/media" connected to the broker again
 
 Under TLS 1.3, a broker sends its refusal of a client certificate after
 the handshake, so the reason is the read of the `CONNACK`.
+
+One broker serves every namespace, so each client's MQTT client
+identifier contains its role, the namespace, and the name of the
+object that it serves, joined with slashes. No Kubernetes name
+contains a slash, so two objects of one name in two namespaces never
+share an identifier. The broker's log shows these identifiers:
+
+| Client | Identifier |
+| --- | --- |
+| The operator | `operator/<namespace>/library-operator`, and `operator/<namespace>/library-operator-sweep` for the session that clears work lists |
+| The reporter of the namespace's catalog | `report/<namespace>/<catalog>`, and `report/<namespace>/<catalog>-retained` for the session that reads a retained report |
+| The progress recorder | `progress/<namespace>/<catalog>` |
+| The Jellyfin pod | `jellyfin/<namespace>/<catalog>` |
+| The Jellyfin backfill `Job` | `jellyfin-backfill/<namespace>/<catalog>` |
+| A library `Job`'s close container | `close/<namespace>/<job>-<fact>` |
+| A fact worker's pod | `worker/<namespace>/<job>-<fact>-<index>` |
+| The end-titles `Job`s | `titles-fit/<namespace>/<job>` and `titles-place/<namespace>/<job>` |
+| The media browser | `media-browser/<namespace>/<pod>`, with the namespace from `POD_NAMESPACE`, which the screen pod sets from the downward API |
+
+The operator's identifier names its `Deployment` and not its pod, so
+every copy of the operator connects under one identifier, and the
+Lease decides which copy holds the session. When two clients connect
+with one identifier, the broker closes the older session and publishes
+its will, and the two clients take the session from each other again
+and again. A program of your own that connects to the bus uses an
+identifier of the same form, with a role of its own.
 
 Of the copies of the stores, only the first connects: the first copy of
 the catalog runs the reporter, and the first copy of the progress store

@@ -107,6 +107,7 @@ func TestCatalogPodRunsTheReporterBesideTheAgent(t *testing.T) {
 	}
 	want := map[string]string{
 		libraryNamespaceVariable: "house",
+		catalogNameVariable:      "house",
 		busAddressVariable:       testBusAddress,
 		topicBaseVariable:        defaultTopicBase,
 		catalogAPIVariable:       defaultCatalogAPI,

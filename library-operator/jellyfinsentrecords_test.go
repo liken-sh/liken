@@ -22,7 +22,7 @@ func jellyfinRoleOnABroker(t *testing.T, fake *fakeJellyfin, broker *retainBroke
 	role := newJellyfinOn("house", defaultTopicBase, defaultMediaTopicBase, "127.0.0.1:0",
 		standJellyfinServer(t, fake), newJellyfinClock().now, nil, nil)
 	role.index.prime(t.Context())
-	role.joinBus("pipe")
+	role.joinBus("pipe", "house")
 	role.bus.dial = broker.dial
 	role.subscribe()
 	running, stop := context.WithCancel(t.Context())

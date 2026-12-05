@@ -105,6 +105,12 @@ const (
 	mediaRemoteFocusTopicsVariable  = "MEDIA_REMOTE_FOCUS_TOPICS"
 )
 
+// The media-screen crate puts the pod's namespace in the browser's MQTT
+// client identifier, because one broker serves every namespace
+// (busClientID). The kubelet sets it from the downward API, and the crate
+// stops the browser when it has a broker and no namespace.
+const podNamespaceVariable = "POD_NAMESPACE"
+
 // The two windows the browser runs itself, in seconds. They are always
 // set beside the bus block, because the crate holds the timers and an
 // absent variable is not a policy a client can read. Zero on the fade
@@ -399,6 +405,9 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 	if wiring := idle.Bus; wiring != nil {
 		environment = append(environment,
 			EnvVar{Name: mediaBusAddressVariable, Value: bus.address},
+			EnvVar{Name: podNamespaceVariable, ValueFrom: &EnvVarSource{
+				FieldRef: &ObjectFieldSelector{FieldPath: podNamespaceFieldPath},
+			}},
 			// The Player's own object name, which is what every focus
 			// mark holds. A client that reads no name matches no mark
 			// and answers no press.

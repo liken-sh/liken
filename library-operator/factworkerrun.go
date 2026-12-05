@@ -204,7 +204,7 @@ func (w *factWorkerRun) holdOnLastTry(ctx context.Context, item workItem, folder
 func (w *factWorkerRun) readItem(ctx context.Context) (workItem, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, workItemTimeout)
 	defer cancel()
-	session, err := openBusSession(ctx, w.dial, w.writer.job)
+	session, err := openBusSession(ctx, w.dial, busClientID(workerMode, w.list.namespace, w.writer.job))
 	if err != nil {
 		return workItem{}, false, err
 	}

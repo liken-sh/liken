@@ -132,6 +132,7 @@ func jellyfinEnv(catalog *NamespaceCatalog, busAddress, topicBase, mediaBase str
 	jellyfin := catalog.Spec.Jellyfin
 	return []EnvVar{
 		{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
+		{Name: catalogNameVariable, Value: catalog.Metadata.Name},
 		{Name: busAddressVariable, Value: busAddress},
 		{Name: topicBaseVariable, Value: topicBase},
 		{Name: mediaTopicBaseVariable, Value: mediaBase},

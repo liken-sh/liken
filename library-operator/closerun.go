@@ -195,12 +195,12 @@ func (r *closeRun) publishWorkList(ctx context.Context, fact string) error {
 	items = listed
 	ctx, cancel := context.WithTimeout(ctx, r.handoffTimeout)
 	defer cancel()
-	session, err := openBusSession(ctx, r.dial, r.job+"-"+fact)
+	namespace, name, _ := strings.Cut(r.library, "/")
+	session, err := openBusSession(ctx, r.dial, busClientID(closeMode, namespace, r.job+"-"+fact))
 	if err != nil {
 		return err
 	}
 	defer session.close()
-	namespace, name, _ := strings.Cut(r.library, "/")
 	list := workList{namespace: namespace, library: name, fact: fact, run: r.job}
 	if err := publishWorkList(session, r.base, list, items); err != nil {
 		return err

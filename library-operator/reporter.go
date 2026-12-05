@@ -143,17 +143,18 @@ func newReporter(log io.Writer) *reporter {
 		verdictClient: &http.Client{Timeout: verdictReadTimeout},
 	}
 	endpoint := busEndpointOf(os.Getenv(busAddressVariable), base)
+	clientID := busClientID(reportMode, namespace, os.Getenv(catalogNameVariable))
 	report.retained = func(ctx context.Context, topic string) ([]byte, bool, error) {
 		ctx, cancel := context.WithTimeout(ctx, workItemTimeout)
 		defer cancel()
-		session, err := openBusSession(ctx, endpoint.dial, "catalog-"+namespace+"-retained")
+		session, err := openBusSession(ctx, endpoint.dial, clientID+"-retained")
 		if err != nil {
 			return nil, false, err
 		}
 		defer session.close()
 		return session.readRetained(topic)
 	}
-	report.bus = newBus(os.Getenv(busAddressVariable), "catalog-"+namespace,
+	report.bus = newBus(os.Getenv(busAddressVariable), clientID,
 		&busWill{Topic: report.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		report.onConnect, report.handleBusMessage)
 	return report

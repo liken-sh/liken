@@ -277,6 +277,10 @@ type operator struct {
 	logMutex sync.Mutex
 }
 
+// operatorDeployment is the name of the operator's Deployment in
+// deploy/operator.yaml, which the operator's MQTT client identifier names.
+const operatorDeployment = "library-operator"
+
 // NewOperator builds the operator and the two things it listens
 // through: the desk that holds each Library's newest report, and the
 // bus subscriptions that fill it. The subscriptions are remembered
@@ -328,7 +332,12 @@ func newOperator(client *apiclient.Client, stamped images,
 	// The operator names no will, because no message of its own says
 	// that it is gone: its retained marks stay true while it restarts.
 	// Each connect wakes the pass, which publishes those marks again.
-	library.bus = newBus("", "library-operator", nil, library.onBusConnect, library.handleBusMessage)
+	//
+	// The client identifier names the Deployment and not the pod, so
+	// every copy of the operator connects under one identifier, and the
+	// Lease decides which copy holds the session.
+	library.bus = newBus("", busClientID("operator", namespace, operatorDeployment), nil,
+		library.onBusConnect, library.handleBusMessage)
 	library.bus.target = library.brokerTarget
 	library.bus.dial = library.dialBroker
 	library.bus.Subscribe(libraryStatusFilter(topicBase))

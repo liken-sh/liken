@@ -103,6 +103,12 @@ func catalogPodContainers(catalog *NamespaceCatalog, index, copies int, scannerI
 	return []Container{agent}, containers
 }
 
+// catalogNameVariable names the namespace's Catalog to each container that
+// serves it and connects to the broker: the reporter, the progress role,
+// and the Jellyfin role and backfill. Each one puts the name in its MQTT
+// client identifier (busClientID).
+const catalogNameVariable = "LIBRARY_CATALOG_NAME"
+
 // The container that confirms a Job's run against this copy. It runs
 // this operator's own image in its confirm role, it reads the agent beside
 // it over loopback, and it learns the pod it speaks for from the downward
@@ -137,6 +143,7 @@ func reporterSidecar(catalog *NamespaceCatalog, image, busAddress, topicBase str
 		Command: []string{podBinary, reportMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
+			{Name: catalogNameVariable, Value: catalog.Metadata.Name},
 			{Name: busAddressVariable, Value: busAddress},
 			{Name: topicBaseVariable, Value: topicBase},
 			{Name: catalogAPIVariable, Value: defaultCatalogAPI},

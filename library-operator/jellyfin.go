@@ -95,15 +95,16 @@ func newJellyfin(log io.Writer) *jellyfin {
 		time.Now, nil, log)
 	fmt.Fprintf(log, "library.liken.sh: carrying the progress of %s to %s\n", namespace, address)
 
-	role.joinBus(os.Getenv(busAddressVariable))
+	role.joinBus(os.Getenv(busAddressVariable), os.Getenv(catalogNameVariable))
 	return role
 }
 
 // joinBus builds the role's client of the broker at the address, and
 // publishes through it. Each connect publishes the records of the sent
 // marks again (jellyfinmarks.go says why).
-func (j *jellyfin) joinBus(address string) {
-	j.bus = newBus(address, "jellyfin-"+j.namespace, nil, func(*Bus) { j.marks.republish() }, j.onMessage)
+func (j *jellyfin) joinBus(address, catalog string) {
+	j.bus = newBus(address, busClientID(jellyfinMode, j.namespace, catalog), nil,
+		func(*Bus) { j.marks.republish() }, j.onMessage)
 	j.publish = func(topic string, payload []byte, retained bool) { j.bus.Publish(topic, payload, retained) }
 	j.publishWait = j.bus.PublishWait
 	j.marks.publish = j.bus.Publish

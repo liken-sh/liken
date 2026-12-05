@@ -95,7 +95,7 @@ func newProgress(log io.Writer) *progress {
 	role.copies, _ = strconv.Atoi(os.Getenv(progressCopiesVariable))
 	fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
 
-	role.bus = newBus(os.Getenv(busAddressVariable), "progress-"+namespace,
+	role.bus = newBus(os.Getenv(busAddressVariable), busClientID(progressMode, namespace, os.Getenv(catalogNameVariable)),
 		&busWill{Topic: role.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		role.onConnect, role.onMessage)
 	return role

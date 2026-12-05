@@ -122,6 +122,21 @@ type Bus struct {
 	packetID uint16
 }
 
+// busClientID is the MQTT client identifier of a client of this
+// operator: its role, the namespace, and the name of the object that it
+// serves, joined with slashes, as in report/media/media. One broker
+// serves every namespace. When two clients connect with one identifier,
+// the broker closes the older session (MQTT 3.1.1 section 3.1.4), so the
+// two take the session from each other, and the broker publishes the
+// will of each at every takeover. A name is unique only in its
+// namespace, so the identifier contains both. No Kubernetes name
+// contains a slash, so the parts cannot run together the way den-tv and
+// left, or den and tv-left, do with a hyphen. Every client of the bus,
+// in every component, follows this form.
+func busClientID(role, namespace, name string) string {
+	return role + "/" + namespace + "/" + name
+}
+
 // busTarget is a broker address that can change while a client runs.
 // current answers the address, which is empty while the Broker has none,
 // and a channel that closes at the next change.

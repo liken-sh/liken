@@ -124,7 +124,8 @@ func newJellyfinBackfill(log io.Writer) *jellyfinBackfill {
 	// nothing goes out until the handshake is done.
 	ready, once := make(chan struct{}), sync.Once{}
 	backfill.ready = ready
-	backfill.bus = newBus(os.Getenv(busAddressVariable), "jellyfin-backfill-"+namespace, nil,
+	backfill.bus = newBus(os.Getenv(busAddressVariable),
+		busClientID(jellyfinBackfillMode, namespace, os.Getenv(catalogNameVariable)), nil,
 		func(*Bus) { once.Do(func() { close(ready) }) }, nil)
 	backfill.publish = backfill.bus.PublishWait
 	return backfill

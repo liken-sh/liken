@@ -804,9 +804,11 @@ func TestScreenPodBrowserTakesTheBusThePlayerPublishes(t *testing.T) {
 	environment := browserEnvironment(denScreenOnTheBus())
 
 	want := map[string]string{
-		windowGraceVariable:        windowGraceSeconds,
-		metricsAddressVariable:     ":9200",
-		mediaBusAddressVariable:    testBusAddress,
+		windowGraceVariable:     windowGraceSeconds,
+		metricsAddressVariable:  ":9200",
+		mediaBusAddressVariable: testBusAddress,
+		// The kubelet sets it from the downward API, so it has no value.
+		podNamespaceVariable:       "",
 		mediaPlayerNameVariable:    "den",
 		mediaStatusTopicVariable:   "liken/media/players/house/den/status",
 		mediaVolumeTopicVariable:   "liken/media/players/house/den/volume",
@@ -830,6 +832,22 @@ func TestScreenPodBrowserTakesTheBusThePlayerPublishes(t *testing.T) {
 	}
 	if len(environment) != len(want) {
 		t.Errorf("env = %v, want %d variables", environment, len(want))
+	}
+}
+
+// The media-screen crate puts the pod's namespace in the browser's client
+// identifier, because one broker serves every namespace, and it stops the
+// browser when it has a broker and no namespace.
+func TestScreenPodGivesTheBrowserItsNamespaceFromTheDownwardAPI(t *testing.T) {
+	pod := testScreenPod(denScreenOnTheBus(), houseLibraries())
+
+	browser := pod.Spec.Containers[slices.IndexFunc(pod.Spec.Containers, func(container Container) bool {
+		return container.Name == browserContainer
+	})]
+	index := slices.IndexFunc(browser.Env, func(variable EnvVar) bool { return variable.Name == "POD_NAMESPACE" })
+	if index < 0 || browser.Env[index].ValueFrom == nil || browser.Env[index].ValueFrom.FieldRef == nil ||
+		browser.Env[index].ValueFrom.FieldRef.FieldPath != "metadata.namespace" {
+		t.Errorf("the browser's environment is %+v, want POD_NAMESPACE from metadata.namespace", browser.Env)
 	}
 }
 

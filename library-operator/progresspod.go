@@ -196,6 +196,7 @@ func progressRole(catalog *NamespaceCatalog, copies int, image, busAddress, topi
 		Command: []string{podBinary, progressMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
+			{Name: catalogNameVariable, Value: catalog.Metadata.Name},
 			{Name: progressCopiesVariable, Value: strconv.Itoa(copies)},
 			{Name: busAddressVariable, Value: busAddress},
 			{Name: topicBaseVariable, Value: topicBase},

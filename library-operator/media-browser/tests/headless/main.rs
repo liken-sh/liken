@@ -94,6 +94,9 @@ fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Ru
         quoted(&text(&ready_path)),
         CAP.as_secs() * 20
     );
+    // The pod sets POD_NAMESPACE from the downward API, and the reader puts
+    // it in its MQTT client identifier, so every run here sets it too.
+    line.push_str("POD_NAMESPACE=house ");
     for (name, value) in environment {
         line.push_str(&format!("{name}={} ", quoted(value)));
     }

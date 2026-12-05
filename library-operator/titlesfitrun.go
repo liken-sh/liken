@@ -350,7 +350,7 @@ func (r *titlesFitRun) train(ctx context.Context, labels []titlesLabel, out stri
 // The result, retained, so an operator that restarts reads the last fit of
 // each Library back from the broker.
 func (r *titlesFitRun) publish(ctx context.Context, fit titlesFit) error {
-	return publishTitlesResult(ctx, r.dial, r.job+"-fit", titlesFitTopic(r.base, r.namespace, r.name), fit)
+	return publishTitlesResult(ctx, r.dial, busClientID(titlesFitMode, r.namespace, r.job), titlesFitTopic(r.base, r.namespace, r.name), fit)
 }
 
 // One line of this run, with every path in an error made opaque, the rule

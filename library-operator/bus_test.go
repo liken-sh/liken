@@ -460,3 +460,48 @@ func TestBusDialsItsAddressOverTCP(t *testing.T) {
 		t.Errorf("payload = %q, want %q", got.payload, availabilityOnline)
 	}
 }
+
+// One broker serves every namespace, and a Kubernetes name can contain a
+// hyphen. An identifier that joined the namespace and the name with a
+// hyphen gave the Catalog left in den-tv and the Catalog tv-left in den
+// one identifier, and the broker closes the older session when a second
+// client connects with it. No Kubernetes name contains a slash.
+func TestAClientIdentifierKeepsTheNamespaceAndTheNameApart(t *testing.T) {
+	cases := []struct{ namespace, name, want string }{
+		{"den-tv", "left", "report/den-tv/left"},
+		{"den", "tv-left", "report/den/tv-left"},
+	}
+	for _, c := range cases {
+		if got := busClientID(reportMode, c.namespace, c.name); got != c.want {
+			t.Errorf("busClientID(%q, %q) = %q, want %q", c.namespace, c.name, got, c.want)
+		}
+	}
+}
+
+// Each long-lived client connects with its role, its namespace, and the
+// name of the namespace's Catalog, which it reads from its environment.
+// The operator's client names its own namespace and Deployment.
+func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
+	cases := []struct {
+		name  string
+		build func() *Bus
+		want  string
+	}{
+		{"the reporter", func() *Bus { return newReporter(io.Discard).bus }, "report/den-tv/left"},
+		{"the progress role", func() *Bus { return newProgress(io.Discard).bus }, "progress/den-tv/left"},
+		{"the Jellyfin role", func() *Bus { return newJellyfin(io.Discard).bus }, "jellyfin/den-tv/left"},
+		{"the Jellyfin backfill", func() *Bus { return newJellyfinBackfill(io.Discard).bus }, "jellyfin-backfill/den-tv/left"},
+		{"the operator", func() *Bus {
+			return newOperator(nil, images{}, testBrokerName, defaultTopicBase, "liken-system", "").bus
+		}, "operator/liken-system/library-operator"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(libraryNamespaceVariable, "den-tv")
+			t.Setenv(catalogNameVariable, "left")
+			if got := c.build().clientID; got != c.want {
+				t.Errorf("the client identifier is %q, want %q", got, c.want)
+			}
+		})
+	}
+}

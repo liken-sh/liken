@@ -70,7 +70,7 @@ func (o *operator) sweepWorkLists(ctx context.Context, libraries []Library, jobs
 	}
 	ctx, cancel := context.WithTimeout(ctx, workListClearTimeout)
 	defer cancel()
-	session, err := openBusSession(ctx, o.bus.dial, "library-operator-sweep")
+	session, err := openBusSession(ctx, o.bus.dial, o.bus.clientID+"-sweep")
 	if err != nil {
 		o.logf("could not clear %s from the bus: %v", counted(len(stale), "work list"), err)
 		return

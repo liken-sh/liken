@@ -45,6 +45,9 @@ const jobIndexFailureCountFieldPath = "metadata.annotations['" + jobIndexFailure
 // its row by it, because the row says which copy holds the versions.
 const podNameFieldPath = "metadata.name"
 
+// podNamespaceFieldPath is the downward API's path of the pod's namespace.
+const podNamespaceFieldPath = "metadata.namespace"
+
 // One run of one worker. The operator writes the spec and reads
 // the status, which is the count of pods in each state.
 type Job struct {
