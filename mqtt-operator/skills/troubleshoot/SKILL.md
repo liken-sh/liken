@@ -203,7 +203,11 @@ the bridge's settings gives it a new name.
   the error of each one.
 * **`Disconnected`**: Mosquitto reports the connection closed after
   it was open. Mosquitto does not publish the reason, so read its log,
-  as below.
+  as below. A remote broker can stop answering and leave the
+  connection open, such as when its node loses power. The bridge sends
+  it a `PINGREQ` after 20 seconds with no packet, and closes the
+  connection when no answer comes in 20 more seconds. So the condition
+  changes 20 to 40 seconds after the remote broker's last packet.
 * **`StateUnavailable`**, with the status `Unknown`: the operator's
   own connection to the local broker is closed, so it cannot read the
   state. The message has the error. The bridge can still copy

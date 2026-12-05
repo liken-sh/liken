@@ -111,6 +111,7 @@ func TestABridgeToAManagedBrokerIsWrittenIntoTheLocalBrokersSecret(t *testing.T)
 			"remote_clientid media.home-assistant.uid-medi",
 			"bridge_protocol_version mqttv50",
 			"notifications_local_only true",
+			"keepalive_interval 20",
 			"bridge_cafile /mosquitto/trust/ca.crt",
 			"bridge_certfile /mosquitto/certificate/tls.crt",
 			"bridge_keyfile /mosquitto/certificate/tls.key",

@@ -128,6 +128,18 @@ func renderBridge(b *bridge, remote remoteEnd, localID string, written writtenCo
 		// The operator reads the state on the local end, and the remote
 		// end is often a broker that the operator does not run.
 		"notifications_local_only true",
+		// A remote end that stops answering, such as a broker on a node
+		// that lost power, sends no FIN and no RST. The bridge sends a
+		// PINGREQ after keepalive_interval seconds with no packet, and
+		// closes the connection when the PINGRESP has not come after as
+		// many seconds again (mosquitto__check_keepalive in
+		// lib/util_mosq.c). So the bridge publishes 0 between one and two
+		// intervals after the remote end's last packet: 20 to 40 seconds
+		// here, and 60 to 120 with Mosquitto's default of 60. The bus
+		// clients of media-operator and library-operator close after 45
+		// seconds with no packet, so the Bridge reads Disconnected about
+		// as soon as they do.
+		"keepalive_interval 20",
 	}
 	files := map[string][]byte{}
 	if address.Scheme == "mqtts" {
