@@ -74,6 +74,19 @@ const (
 // as unreachable.
 const handshakeTimeout = 30 * time.Second
 
+// connectTimeout bounds the TCP connect, inside handshakeTimeout. A
+// broker that is alive answers a SYN within milliseconds. A SYN to an
+// address where nothing answers, such as a node that lost power, or a
+// broker's pod that was replaced while kube-proxy still sends its
+// Service's traffic to the old pod, gets no answer. The kernel retries
+// it for about two minutes before the connect fails. Linux sends the
+// SYN again 1 and 3 seconds after the first one, so in 5 seconds the
+// operator sends three SYNs, and a link that loses two of them still
+// connects. After the limit, the operator waits before the next try.
+// The next dial has a new source port, so kube-proxy picks its endpoint
+// from the Service's current endpoints.
+const connectTimeout = 5 * time.Second
+
 // reachability is what the operator last learned about an external
 // Broker.
 type reachability struct {
@@ -87,6 +100,14 @@ type reachability struct {
 // dialFunc opens a TCP connection. Tests give each dial one end of a
 // net.Pipe.
 type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
+
+// connect opens a TCP connection to the address, and gives up after
+// connectTimeout.
+func (d dialFunc) connect(ctx context.Context, address string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	return d(ctx, "tcp", address)
+}
 
 // connector keeps one connection to each external Broker.
 type connector struct {
@@ -293,7 +314,7 @@ func (c *connector) open(ctx context.Context, b *broker) (*session, reachability
 	}
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	conn, err := c.dial(ctx, "tcp", net.JoinHostPort(address.Hostname(), port))
+	conn, err := c.dial.connect(ctx, net.JoinHostPort(address.Hostname(), port))
 	if err != nil {
 		return refused(reasonUnreachable, "Dialing %s: %v", external.Address, err)
 	}

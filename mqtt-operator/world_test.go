@@ -49,6 +49,10 @@ type pipeNetwork struct {
 	mu      sync.Mutex
 	brokers map[string]func(net.Conn)
 	dials   map[string]int
+	// unanswered counts the next dials to each address that get no
+	// answer, as a SYN to the address of a deleted pod gets none. Such
+	// a dial returns only when its context ends.
+	unanswered map[string]int
 }
 
 func (n *pipeNetwork) listen(address string, serve func(net.Conn)) {
@@ -57,11 +61,26 @@ func (n *pipeNetwork) listen(address string, serve func(net.Conn)) {
 	n.brokers[address] = serve
 }
 
+// answerNone makes the next dial to the address get no answer.
+func (n *pipeNetwork) answerNone(address string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.unanswered[address]++
+}
+
 func (n *pipeNetwork) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	n.mu.Lock()
 	serve, found := n.brokers[address]
 	n.dials[address]++
+	unanswered := n.unanswered[address] > 0
+	if unanswered {
+		n.unanswered[address]--
+	}
 	n.mu.Unlock()
+	if unanswered {
+		<-ctx.Done()
+		return nil, &net.OpError{Op: "dial", Net: network, Err: ctx.Err()}
+	}
 	if !found {
 		return nil, &net.OpError{Op: "dial", Net: network, Err: syscall.ECONNREFUSED}
 	}
@@ -102,7 +121,7 @@ func startWorld(t *testing.T) *world {
 // newWorld builds the fakes and the settings, and starts no operator, so
 // a test can change the settings before it calls start.
 func newWorld(t *testing.T) *world {
-	return &world{api: startFakeAPI(t), network: &pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}},
+	return &world{api: startFakeAPI(t), network: &pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}, unanswered: map[string]int{}},
 		settings: testSettings()}
 }
 

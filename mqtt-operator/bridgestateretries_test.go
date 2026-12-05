@@ -112,3 +112,48 @@ func TestTheBrokersPodReplacedWhenTheNewCASignsWakesTheConnection(t *testing.T) 
 		}
 	})
 }
+
+// When the local broker's pod is replaced, the operator's first dial
+// can go out before kube-proxy removes the old pod's endpoint. The SYN
+// then goes to an address where nothing answers, and the kernel retries
+// it for about two minutes. The operator gives up on such a dial, and
+// its next dial reaches the new pod.
+func TestADialToALocalBrokerThatNeverAnswersGivesWayToTheNextDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, local := bridgeWorld(t)
+		local.publish(stateTopic(connectionName(t, w)), "1")
+		w.waitForIdle()
+
+		w.network.answerNone("bus.media.svc:8883")
+		local.drop()
+		time.Sleep(9 * time.Second)
+		w.waitForIdle()
+		if c := connectedOf(t, w); c.Status != conditions.True || c.Reason != reasonConnected {
+			t.Errorf("10 seconds after the broker closed the session, with no answer to the first dial, Connected is %s %s %q, want True %s",
+				c.Status, c.Reason, c.Message, reasonConnected)
+		}
+	})
+}
+
+// The Deployment of the local Broker can become available while a dial
+// to the old pod's address waits for an answer. The wake waits in its
+// channel until that dial gives up, and then the operator dials again
+// at once.
+func TestTheLocalBrokerBecomingAvailableDuringADialThatGetsNoAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, local := bridgeWorld(t)
+		local.publish(stateTopic(connectionName(t, w)), "1")
+		w.waitForIdle()
+		w.network.answerNone("bus.media.svc:8883")
+		local.drop()
+		w.waitForIdle()
+
+		setAvailable(t, w, 1)
+		time.Sleep(4 * time.Second)
+		w.waitForIdle()
+		if c := connectedOf(t, w); c.Status != conditions.True || c.Reason != reasonConnected {
+			t.Errorf("6 seconds after the Deployment bus became available, during a dial that got no answer, Connected is %s %s %q, want True %s",
+				c.Status, c.Reason, c.Message, reasonConnected)
+		}
+	})
+}

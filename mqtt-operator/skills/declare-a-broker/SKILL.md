@@ -161,7 +161,12 @@ TLS 1.2 or newer and Go's default key exchange groups, which put the
 post-quantum hybrid first. When the connection fails, the operator
 connects again after a wait that starts at 1 second and doubles up to
 5 minutes while the broker refuses it. A connection that stayed open
-for a second starts the wait from 1 second again. It reads the `Secret` and the `ConfigMap` each time it
+for a second starts the wait from 1 second again. The operator gives
+up on a TCP connect after 5 seconds, and on the TLS handshake and the
+`CONNACK` after 30 seconds. A broker that is alive answers the connect
+in milliseconds, and an address where nothing answers, such as a
+machine that lost power, does not hold the operator for longer than
+the limit. It reads the `Secret` and the `ConfigMap` each time it
 connects, so a changed `Secret` applies at the next connection.
 
 The connection's client identifier is

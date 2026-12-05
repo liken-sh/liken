@@ -141,3 +141,21 @@ func TestTheOperatorConnectsAgainSoonAfterASessionWithAnExternalBroker(t *testin
 		}
 	})
 }
+
+// A SYN to an address where nothing answers gets no answer, and the
+// kernel retries it for about two minutes. The operator gives up on such
+// a dial, and its next dial reaches the broker.
+func TestADialToAnExternalBrokerThatNeverAnswersGivesWayToTheNextDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.network.listen("broker.example:1883", (&fakeMQTT{}).serve)
+		w.network.answerNone("broker.example:1883")
+		w.putBroker(externalBrokerAt("house", "mqtt://broker.example:1883"))
+		time.Sleep(6 * time.Second)
+		w.waitForIdle()
+		if c := conditionOf(t, w.broker(t, "media", "house"), conditionReachable); c.Status != conditions.True {
+			t.Errorf("7 seconds after the Broker was created, with no answer to the first dial, Reachable is %s %s %q, want True",
+				c.Status, c.Reason, c.Message)
+		}
+	})
+}

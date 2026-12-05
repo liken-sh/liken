@@ -187,7 +187,11 @@ func (c *stateConnector) update(key, address string, change func(*stateReport)) 
 // after a wait when the connection fails, until ctx ends. The wait
 // doubles from firstWait to longestWait while the tries fail, and it
 // starts from firstWait again after a session that stayed open, or when
-// wake ends it.
+// wake ends it. A wake that arrives during a try stays in its channel,
+// so the next try starts as soon as that one fails. A try that dials
+// the address of the deleted pod gets no answer, and connectTimeout
+// ends it within 5 seconds, so the wake does not cancel the try. A
+// cancel would also end a try that the new pod was about to answer.
 func (c *stateConnector) keep(ctx context.Context, key, address string, wake <-chan struct{}) {
 	wait := firstWait
 	for ctx.Err() == nil {
@@ -263,7 +267,7 @@ func (c *stateConnector) open(ctx context.Context, address string) (*stateSessio
 	}
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	conn, err := c.dial(ctx, "tcp", parsed.Host)
+	conn, err := c.dial.connect(ctx, parsed.Host)
 	if err != nil {
 		return nil, fmt.Errorf("dialing %s: %w", address, err)
 	}

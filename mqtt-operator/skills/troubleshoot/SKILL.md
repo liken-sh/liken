@@ -128,7 +128,10 @@ stayed open for a second starts the wait from 1 second again.
   its key contains no PEM certificate.
 * **`Unreachable`**: the operator could not open a TCP connection, the
   broker did not answer the `CONNECT` within 30 seconds, or an open
-  connection closed. The message has the network error.
+  connection closed. The message has the network error. A message
+  that ends in `i/o timeout` after `dial tcp` means that nothing
+  answered the TCP connect within 5 seconds: the address is wrong, a
+  firewall drops the packets, or the broker's machine is down.
 * **`TLSHandshakeRefused`**: the TLS handshake failed. The usual causes
   are a CA that did not sign the broker's certificate, a certificate
   without the host name of the address, and a broker that refuses the
@@ -207,7 +210,11 @@ the bridge's settings gives it a new name.
   messages. Check that the local `Broker` is `Available`. The operator
   tries again after a wait that grows to 5 minutes while the broker
   refuses it, and at once when the local `Broker`'s `Deployment` has
-  an available pod again.
+  an available pod again. When the broker's pod is replaced, a dial
+  can go to the old pod's address before kube-proxy removes it, and
+  nothing answers. The operator gives up on that dial after 5 seconds
+  and dials again, so `StateUnavailable` can last that long after the
+  new pod is available.
 * **`LocalNotManaged`**: `spec.local.brokerName` names a `Broker`
   that does not exist or that is external.
 * **`RemoteUnavailable`**: the remote `Broker` does not exist, or it has
