@@ -138,7 +138,11 @@ spec:
   namespace with the CA that signed the broker's certificate, in PEM.
   The key is `ca.crt` unless `key` names another. With no
   `certificateAuthority`, the operator checks the broker's certificate
-  against the CAs of its image.
+  against the CAs of its image. Each certificate in the key must be a
+  CA, because the operator publishes them in a `ClusterTrustBundle`,
+  and the API server accepts only CAs there. A broker's self-signed
+  certificate is not a CA unless it was made with the basic constraint
+  `CA:TRUE`.
 
 Create the `Secret` and the `ConfigMap` in the same namespace:
 

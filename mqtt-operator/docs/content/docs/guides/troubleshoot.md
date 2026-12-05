@@ -149,6 +149,13 @@ changes:
   in the `Broker`'s namespace, or its key contains no PEM certificate.
   A bundle that the operator published earlier stays, with its last
   CA, and the condition stays `Published` while it does.
+* **`NotACertificateAuthority`**: a certificate in the `ConfigMap` is
+  not a CA, and the API server accepts only CAs in a
+  `ClusterTrustBundle`. The message gives the certificate's subject.
+  The usual cause is a broker's self-signed certificate. Put the CA
+  that signed the broker's certificate in the `ConfigMap`. The
+  operator writes no bundle. A CA that is in the `ConfigMap` twice is
+  not a fault, and the bundle has it once.
 * **`NameTooLong`**: the bundle's name is longer than the 253
   characters that the API server accepts. Rename the `Broker` or its
   namespace.

@@ -23,6 +23,7 @@ package main
 // its label and a name that it could have written.
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,9 +66,10 @@ const conditionTrustPublished = "CertificateAuthorityPublished"
 // WriteRefused, and CertificateAuthorityUnavailable have the meaning
 // they have in Available and Reachable.
 const (
-	reasonPublished   = "Published"
-	reasonPublishing  = "Publishing"
-	reasonNameTooLong = "NameTooLong"
+	reasonPublished                = "Published"
+	reasonPublishing               = "Publishing"
+	reasonNameTooLong              = "NameTooLong"
+	reasonNotACertificateAuthority = "NotACertificateAuthority"
 )
 
 // trustOutcome is the CertificateAuthorityPublished condition that a
@@ -142,7 +144,12 @@ func (o *operator) publishExternalCAs(brokers map[string]*broker) (map[string]tr
 			outcomes[key] = trustOutcome{conditions.False, reasonCertificateAuthorityUnavailable,
 				upperFirst(err.Error()) + withoutAddress}
 		default:
-			err := o.writeBundle(b, name, string(ca), stored)
+			anchors, refused := trustAnchors(ca, configMap)
+			if refused != nil {
+				outcomes[key] = *refused
+				continue
+			}
+			err := o.writeBundle(b, name, anchors, stored)
 			switch {
 			case err == nil:
 				outcomes[key] = published
@@ -173,6 +180,40 @@ func (o *operator) publishExternalCAs(brokers map[string]*broker) (map[string]tr
 		}
 	}
 	return outcomes, errors.Join(failures...)
+}
+
+// trustAnchors answers the CAs of an external Broker as the
+// spec.trustBundle of its ClusterTrustBundle. The API server refuses a
+// bundle with a certificate that is not a CA, or with one certificate
+// twice (validateTrustBundle in k8s.io/kubernetes
+// pkg/apis/certificates/validation). Go and OpenSSL accept both as
+// trust anchors, so the operator's own connection to the broker and a
+// Bridge's file can use a CA that a bundle cannot have.
+//
+// A CA listed twice, as in a chain that someone wrote into the
+// ConfigMap twice, adds nothing to the CAs that a client trusts, so
+// trustAnchors keeps its first copy. A certificate that is not a CA,
+// such as a broker's self-signed certificate, is the anchor that a
+// client needs, and a bundle without it would make each client refuse
+// the broker. So trustAnchors refuses the whole CA and names the
+// certificate, and the operator writes no bundle.
+//
+// The API server also refuses a bundle of more than 1 MiB. The data of
+// the ConfigMap has the same limit, so only a ConfigMap at that limit
+// can reach it, and the API server's answer then sets WriteRefused.
+func trustAnchors(certs []*x509.Certificate, configMap string) (string, *trustOutcome) {
+	var anchors []*x509.Certificate
+	for _, cert := range certs {
+		if !cert.IsCA || !cert.BasicConstraintsValid {
+			return "", &trustOutcome{conditions.False, reasonNotACertificateAuthority, fmt.Sprintf(
+				"The certificate with the subject %q in the ConfigMap %s is not a CA, and a ClusterTrustBundle can contain only CAs; put the CA that signed the broker's certificate in the ConfigMap"+withoutAddress,
+				cert.Subject.String(), configMap)}
+		}
+		if !slices.ContainsFunc(anchors, cert.Equal) {
+			anchors = append(anchors, cert)
+		}
+	}
+	return string(encodeCerts(anchors)), nil
 }
 
 // writeBundle creates the bundle when the watch does not have it, and

@@ -48,11 +48,11 @@ A broker that `mqtt-operator` does not run, such as one that Home Assistant alre
 | --- | --- | --- | --- |
 | <span id="specexternal--address"></span>`address` | string | yes | The broker's address, as `mqtt://host:port` for a connection with no TLS, or `mqtts://host:port` for TLS. When the port is not given, it is 1883 for `mqtt` and 8883 for `mqtts`. Pattern: `^mqtts?://[^/?#\s]+$`. |
 | <span id="specexternal--credentialssecretname"></span>`credentialsSecretName` | string | no | The `Secret` in the `Broker`'s namespace with the credentials the operator connects with. Each key is optional: `username` and `password`, and `tls.crt` and `tls.key` for a client certificate. The `Secret` must have the label `mqtt.liken.sh/broker` with this `Broker`'s name as its value, because the operator can read every `Secret` and a person who may create a `Broker` may not. The operator reads the `Secret` each time it connects. |
-| <span id="specexternal--certificateauthority"></span>`certificateAuthority` | [object](#specexternalcertificateauthority) | no | The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. When it is not set, the operator checks the certificate against the CAs of its image. |
+| <span id="specexternal--certificateauthority"></span>`certificateAuthority` | [object](#specexternalcertificateauthority) | no | The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. Each certificate in it must be a CA, because the operator publishes them in a `ClusterTrustBundle`. When it is not set, the operator checks the certificate against the CAs of its image. |
 
 #### spec.external.certificateAuthority
 
-The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. When it is not set, the operator checks the certificate against the CAs of its image.
+The `ConfigMap` in the `Broker`'s namespace with the CA that signed the broker's certificate. Each certificate in it must be a CA, because the operator publishes them in a `ClusterTrustBundle`. When it is not set, the operator checks the certificate against the CAs of its image.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

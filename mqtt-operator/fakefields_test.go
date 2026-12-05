@@ -76,7 +76,13 @@ var probeHandlers = []string{"exec", "httpGet", "tcpSocket", "grpc"}
 // validate refuses a Deployment whose container has a probe with more
 // than one handler, as the API server's validation does. Two managers
 // that each own a different handler of one probe produce such an object.
+// It refuses a ClusterTrustBundle as fakebundles_test.go describes.
 func validate(object map[string]any) error {
+	if object["kind"] == "ClusterTrustBundle" {
+		spec, _ := object["spec"].(map[string]any)
+		bundle, _ := spec["trustBundle"].(string)
+		return validateTrustBundle(bundle)
+	}
 	if object["kind"] != "Deployment" {
 		return nil
 	}

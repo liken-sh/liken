@@ -7,6 +7,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"reflect"
@@ -145,7 +146,7 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 				return refused(reasonCertificateAuthorityUnavailable, "The ConfigMap that the Broker %s names in spec.external.certificateAuthority: %v",
 					remote.Name, err)
 			}
-			end.caPEM = ca
+			end.caPEM = encodeCerts(ca)
 		}
 	}
 	rendered, err := renderBridge(b, end, o.localClientID(b))
@@ -217,8 +218,8 @@ func (o *operator) cachedCredentials(b *broker) (credentials, error) {
 }
 
 // externalCA answers the CA certificates that an external Broker names,
-// in PEM, and whether the watch of its ConfigMap has read it yet.
-func (o *operator) externalCA(b *broker) ([]byte, bool, error) {
+// and whether the watch of its ConfigMap has read it yet.
+func (o *operator) externalCA(b *broker) ([]*x509.Certificate, bool, error) {
 	named := b.Spec.External.CertificateAuthority
 	configMap, known := o.configMaps.read(b.Namespace + "/" + named.ConfigMapName)
 	if !known {
@@ -235,7 +236,7 @@ func (o *operator) externalCA(b *broker) ([]byte, bool, error) {
 	if err != nil || len(certs) == 0 {
 		return nil, true, fmt.Errorf("the key %s of the ConfigMap %s contains no PEM certificate", key, named.ConfigMapName)
 	}
-	return encodeCerts(certs), true, nil
+	return certs, true, nil
 }
 
 // namedConfigMaps is the CA ConfigMap of each external Broker, as

@@ -186,9 +186,12 @@ spec:
                       type: object
                       description: >-
                         The `ConfigMap` in the `Broker`'s namespace with
-                        the CA that signed the broker's certificate. When
-                        it is not set, the operator checks the
-                        certificate against the CAs of its image.
+                        the CA that signed the broker's certificate. Each
+                        certificate in it must be a CA, because the
+                        operator publishes them in a
+                        `ClusterTrustBundle`. When it is not set, the
+                        operator checks the certificate against the CAs
+                        of its image.
                       required: [configMapName]
                       properties:
                         configMapName:
