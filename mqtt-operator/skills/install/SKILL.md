@@ -31,10 +31,10 @@ start two copies that act at the same time. To see which pod leads,
 run `kubectl -n liken-system get lease mqtt-operator`.
 
 The operator runs a Mosquitto `Deployment` for each managed `Broker`,
-in the `Broker`'s namespace. Each broker's pod also runs a container
-from the operator's own image, `ghcr.io/liken-sh/mqtt-operator`, that
-tells Mosquitto to read its certificate and its bridges again when
-they change.
+in the `Broker`'s namespace. Each broker's pod also runs a second
+container, `reloader`, from the same Mosquitto image. It tells
+Mosquitto to read its certificate and its bridges again when they
+change.
 
 ## The files
 
@@ -218,9 +218,11 @@ images:
     newTag: <version>
 ```
 
-The operator's image also runs the reloader in each broker's pod, so
-this entry sets the image of both. The operator reads its image from
-its own pod, so a new operator image also replaces each broker's pod.
+A new operator image does not replace the brokers' pods, so the
+brokers' clients stay connected and keep their retained messages. A
+broker's pod is replaced when a release changes what the pod runs:
+the Mosquitto image in `MOSQUITTO_IMAGE`, Mosquitto's configuration,
+or the reloader's script.
 
 ## Remove the operator
 

@@ -51,8 +51,8 @@ rules:
     resources: [clusterroles]
     resourceNames: [mqtt-client]
     verbs: [bind]
-  # The signer reads each pod that a request names, and the operator
-  # reads its own pod for its image. No watch has the pods.
+  # The signer reads each pod that a request names. No watch has the
+  # pods.
   - apiGroups: [""]
     resources: [pods]
     verbs: [get]

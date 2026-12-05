@@ -267,9 +267,13 @@ signal it sends:
 
 A line such as `sent SIGHUP to mosquitto (pid 7) because the kubelet
 wrote a new version of /mosquitto/certificate` shows a reload. The
-directory `/mosquitto/bridges` contains the bridges. A line that starts
-with `found no mosquitto process to signal` means that Mosquitto was
-not running when the files changed.
+directory `/mosquitto/bridges` contains the bridges. The reloader also
+sends one `SIGHUP` each time its container starts, because the kubelet
+can write a file while no reloader watches. A line that starts with
+`found no mosquitto process to signal` means that Mosquitto was not
+running when the files changed. A line that starts with
+`inotifyd stopped watching` means that the reloader exited, and the
+kubelet starts its container again.
 
 ## The CA
 

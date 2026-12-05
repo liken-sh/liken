@@ -5,6 +5,10 @@ fleet has not run. A run of `eclipse-mosquitto:2.1.4-alpine` in Docker
 checked the configuration that the operator writes, and "As built"
 below records what it showed and where the design changed.
 
+On 2026-12-04 the reloader became a script in the Mosquitto image,
+and plan 01 records why. The sections below describe the reloader
+in the operator's image, as it was built for this plan.
+
 [Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates. This plan builds the
 `Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects

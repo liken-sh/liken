@@ -282,8 +282,8 @@ func TestTheBrokersPodMountsItsBridges(t *testing.T) {
 				t.Errorf("the container %s mounts %+v, want bridges at /mosquitto/bridges", container.Name, container.VolumeMounts)
 			}
 		}
-		if got := strings.Join(pod.Containers[1].Args, " "); got != "reload /mosquitto/certificate /mosquitto/bridges" {
-			t.Errorf("the reloader's arguments are %q, want both directories", got)
+		if got := strings.Join(pod.Containers[1].Command[4:], " "); got != "/mosquitto/certificate /mosquitto/bridges" {
+			t.Errorf("the reloader watches %q, want both directories", got)
 		}
 		if got := config.Data[mosquittoConfigFile]; !strings.HasSuffix(got, "\ninclude_dir /mosquitto/bridges\n") {
 			t.Errorf("mosquitto.conf is\n%s\nwant it to end with include_dir /mosquitto/bridges", got)

@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 
@@ -28,15 +30,15 @@ const (
 	anotherCopy = "mqtt-operator-1_0a0b0c0d"
 )
 
-// startProcess runs the operator as operatorPod until the test ends,
-// and returns a function that stops it and answers what operate
-// returned.
-func startProcess(t *testing.T, api *fakeAPI, lease *electiontest.Server) func() error {
+// startProcess runs the operator as operatorPod, from the image, until
+// the test ends, and returns a function that stops it and answers what
+// operate returned.
+func startProcess(t *testing.T, api *fakeAPI, lease *electiontest.Server, image string) func() error {
 	t.Helper()
 	api.put(podsStore, corev1.Pod{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"},
 		ObjectMeta: metav1.ObjectMeta{Name: operatorPod, Namespace: operatorNamespace},
-		Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: operatorContainer, Image: operatorImage}}},
+		Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "operator", Image: image}}},
 	})
 	watcher, err := dynamic.NewForConfig(api.server.Config())
 	if err != nil {
@@ -44,14 +46,12 @@ func startProcess(t *testing.T, api *fakeAPI, lease *electiontest.Server) func()
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	s := testSettings()
-	s.operatorImage = ""
 	p := process{
 		client:    apiclient.New(apiservertest.Host, api.server.Client(), "").WithWaitContext(ctx),
 		watcher:   watcher,
 		lease:     lease.Config(t),
 		dial:      (&pipeNetwork{brokers: map[string]func(net.Conn){}, dials: map[string]int{}}).dial,
-		settings:  s,
+		settings:  testSettings(),
 		pod:       operatorPod,
 		namespace: operatorNamespace,
 		report:    func(line string) { t.Log(line) },
@@ -77,7 +77,7 @@ func TestAWaitingCopyWritesNothingAndLeavesTheLease(t *testing.T) {
 		api := startFakeAPI(t)
 		lease := electiontest.New(leaseName, operatorNamespace)
 		lease.HoldAs(anotherCopy)
-		stop := startProcess(t, api, lease)
+		stop := startProcess(t, api, lease, "ghcr.io/liken-sh/mqtt-operator:2026.12.04-001")
 		time.Sleep(20 * time.Second)
 		synctest.Wait()
 
@@ -93,34 +93,59 @@ func TestAWaitingCopyWritesNothingAndLeavesTheLease(t *testing.T) {
 	})
 }
 
-func TestTheLeaderRunsBrokersWithItsOwnImageAndReleasesTheLease(t *testing.T) {
+// leadOnce runs a copy of the operator from the image until it has
+// written the Deployment of the Broker bus, stops it, and answers the
+// pod template of that Deployment.
+func leadOnce(t *testing.T, api *fakeAPI, lease *electiontest.Server, image string) corev1.PodTemplateSpec {
+	t.Helper()
+	stop := startProcess(t, api, lease, image)
+	time.Sleep(time.Second)
+	synctest.Wait()
+	b := managedBroker("bus")
+	b.APIVersion, b.Kind = brokerAPIVersion, brokerKind
+	api.put(brokersStore, b)
+	time.Sleep(time.Second)
+	synctest.Wait()
+
+	if !strings.HasPrefix(lease.Holder(), operatorPod+"_") {
+		t.Errorf("the Lease names %q, want the copy from %s", lease.Holder(), image)
+	}
+	var deployment appsv1.Deployment
+	if !api.stored(t, deploymentsStore, "media", "bus", &deployment) {
+		t.Fatalf("the copy from %s wrote no Deployment for the Broker bus", image)
+	}
+	if err := stop(); err != nil {
+		t.Errorf("the copy from %s returned %v, want nil", image, err)
+	}
+	if got := lease.Holder(); got != "" {
+		t.Errorf("the Lease names %q after the shutdown of the copy from %s, want no holder", got, image)
+	}
+	return deployment.Spec.Template
+}
+
+// toJSON answers the value as indented JSON, for a failure message.
+func toJSON(t *testing.T, value any) string {
+	t.Helper()
+	body, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		t.Fatalf("encoding %T: %v", value, err)
+	}
+	return string(body)
+}
+
+// The Deployment of a Broker has one replica and the Recreate strategy,
+// so each change to its pod template stops the broker, and its clients
+// lose the retained messages. A new release of the operator must not
+// change the template, so a release does not stop every broker.
+func TestANewReleaseOfTheOperatorKeepsEachBrokersPod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		api := startFakeAPI(t)
 		lease := electiontest.New(leaseName, operatorNamespace)
-		stop := startProcess(t, api, lease)
-		time.Sleep(time.Second)
-		synctest.Wait()
-		b := managedBroker("bus")
-		b.APIVersion, b.Kind = brokerAPIVersion, brokerKind
-		api.put(brokersStore, b)
-		time.Sleep(time.Second)
-		synctest.Wait()
+		before := leadOnce(t, api, lease, "ghcr.io/liken-sh/mqtt-operator:2026.12.01-001")
+		after := leadOnce(t, api, lease, "ghcr.io/liken-sh/mqtt-operator:2026.12.04-001")
 
-		if !strings.HasPrefix(lease.Holder(), operatorPod+"_") {
-			t.Errorf("the Lease names %q, want this process", lease.Holder())
-		}
-		var deployment appsv1.Deployment
-		if !api.stored(t, deploymentsStore, "media", "bus", &deployment) {
-			t.Fatalf("the leader wrote no Deployment for the Broker bus")
-		}
-		if got := deployment.Spec.Template.Spec.Containers[1].Image; got != operatorImage {
-			t.Errorf("the reloader runs %s, want the operator's own image %s", got, operatorImage)
-		}
-		if err := stop(); err != nil {
-			t.Errorf("the process returned %v, want nil", err)
-		}
-		if got := lease.Holder(); got != "" {
-			t.Errorf("the Lease names %q after the shutdown, want no holder", got)
+		if !equality.Semantic.DeepEqual(before, after) {
+			t.Errorf("the new release changed the broker's pod template from\n%s\nto\n%s", toJSON(t, before), toJSON(t, after))
 		}
 	})
 }

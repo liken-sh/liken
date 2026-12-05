@@ -123,9 +123,10 @@ disconnect and connect again.
 The kubelet renews a pod's certificate at two thirds of its lifetime,
 and writes the new files into the same volume. Mosquitto reads a new
 certificate and key when it gets `SIGHUP`, and not on its own. So
-each broker's pod has a second container, `reloader`, which watches
-the certificate's directory with inotify and sends `SIGHUP` to
-Mosquitto each time the kubelet writes a renewed certificate.
+each broker's pod has a second container, `reloader`, which runs a
+script in the Mosquitto image's shell. The script watches the
+certificate's directory with inotify and sends `SIGHUP` to Mosquitto
+each time the kubelet writes a renewed certificate.
 
 A client must also read its certificate again after the kubelet
 renews it. [Connect a client](/docs/guides/connect-a-client/#read-the-files-again)

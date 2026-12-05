@@ -39,7 +39,6 @@ const (
 
 const (
 	operatorNamespace = "liken-system"
-	operatorImage     = "ghcr.io/liken-sh/mqtt-operator:test"
 	mosquittoImage    = "registry.example/mosquitto:test"
 )
 
@@ -88,7 +87,7 @@ type world struct {
 
 func testSettings() settings {
 	s := defaultSettings()
-	s.mosquittoImage, s.operatorImage = mosquittoImage, operatorImage
+	s.mosquittoImage = mosquittoImage
 	return s
 }
 

@@ -45,13 +45,10 @@ type settings struct {
 	leafLifetime      time.Duration
 	bundlePropagation time.Duration
 	mosquittoImage    string
-	// operatorImage is the image of the operator's own pod, which runs
-	// the reloader in each broker's pod.
-	operatorImage string
 }
 
 // defaultSettings are the values of a Deployment that sets none, except
-// the images, which the Deployment and the operator's pod name.
+// the Mosquitto image, which the Deployment names.
 func defaultSettings() settings {
 	return settings{
 		caKeyType:         caKeyECDSAP384,

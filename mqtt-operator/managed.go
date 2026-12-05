@@ -77,8 +77,7 @@ type brokerObjects struct {
 }
 
 // renderBroker builds the objects of a managed Broker. settings names
-// the Mosquitto image and the operator's own image, which runs the
-// reloader. trusted is the names of the signer's ClusterTrustBundles,
+// the Mosquitto image, which runs Mosquitto and the reloader. trusted is the names of the signer's ClusterTrustBundles,
 // and bridges is the files of the Broker's Bridges.
 func renderBroker(b *broker, settings settings, trusted []string, bridges map[string][]byte) (brokerObjects, error) {
 	if err := checkTLS(b); err != nil {
@@ -327,12 +326,12 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 						},
 						{
 							Name:  reloaderContainer,
-							Image: settings.operatorImage,
+							Image: settings.mosquittoImage,
 							// The kubelet writes a renewed certificate into
 							// one directory and a changed Secret of bridges
 							// into the other, and Mosquitto reads both again
-							// on SIGHUP.
-							Args:            []string{reloadCommand, certificateDir, bridgesDir},
+							// on SIGHUP (reloader.go).
+							Command:         []string{"/bin/sh", "-c", reloaderScript, reloaderContainer, certificateDir, bridgesDir},
 							Resources:       reloaderResources(),
 							SecurityContext: restricted,
 							VolumeMounts:    []corev1.VolumeMount{certificateMount, bridgesMount},

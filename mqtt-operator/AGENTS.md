@@ -18,14 +18,26 @@ for `mqtt.liken.sh/client`, the signer's `ClusterTrustBundle`s, and
 the CA's `Secret`. It signs or denies each request, and rotates the
 CA.
 
-Each managed `Broker` runs as a pod with two containers. `mosquitto`
-runs the upstream Mosquitto image. `reloader` runs the operator's own
-image as `mqtt-operator reload`. It watches the projected certificate
-and the `Secret` `<broker>-bridges` with inotify, and sends Mosquitto
-a SIGHUP after each change, because Mosquitto reads its certificate
-and its bridges again only on that signal.
-The pod shares its process namespace so the reloader can see
-Mosquitto.
+Each managed `Broker` runs as a pod with two containers, and both run
+the upstream Mosquitto image. `mosquitto` runs Mosquitto. `reloader`
+runs a script in the image's BusyBox shell, from `reloader.go`. The
+script watches the projected certificate and the `Secret`
+`<broker>-bridges` with BusyBox `inotifyd`, and sends Mosquitto a
+SIGHUP after each change, because Mosquitto reads its certificate and
+its bridges again only on that signal. The pod shares its process
+namespace so the reloader can see Mosquitto.
+
+The broker's pod template contains nothing that changes with the
+operator's release, because each change to the template stops the
+broker and its clients lose every retained message. So the reloader
+does not run the operator's image, and
+`TestANewReleaseOfTheOperatorKeepsEachBrokersPod` fails when the
+template depends on the operator's image. A change to the script
+changes the template, so it replaces each broker's pod once. Docker
+tests the script, because the Go tests start no container: run it
+in `eclipse-mosquitto` beside Mosquitto, in one process namespace,
+and write each volume the way the kubelet does, with a rename of
+`..data`.
 
 ## Design
 

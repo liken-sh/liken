@@ -1,10 +1,6 @@
 // mqtt-operator runs a Mosquitto broker for each managed Broker, keeps a
 // connection to each external Broker, and signs the certificates that
 // client pods present to the brokers.
-//
-// The same binary runs in each broker's pod as the reloader:
-// `mqtt-operator reload <directory>` signals Mosquitto when the kubelet
-// writes a renewed certificate (reload.go).
 package main
 
 import (
@@ -38,8 +34,6 @@ func main() {
 		case "--version":
 			fmt.Println("mqtt-operator", version)
 			return
-		case reloadCommand:
-			os.Exit(runReload(os.Stderr, os.Args[2:]))
 		}
 	}
 	if err := operate(); err != nil {

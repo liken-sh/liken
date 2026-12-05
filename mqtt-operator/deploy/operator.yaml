@@ -31,16 +31,12 @@ spec:
       # and then releases the Lease.
       terminationGracePeriodSeconds: 60
       containers:
-        # The operator reads this image from its own pod and runs the
-        # reloader of each broker's pod with it, so this tag sets the
-        # image of both.
         - name: operator
           image: ghcr.io/liken-sh/mqtt-operator:latest
           env:
-            # The operator reads its own pod for the image, uses the
-            # pod name as its identity in the Lease, and keeps the CA's
-            # Secret and the Lease in its own namespace. It exits when
-            # either variable is unset.
+            # The operator uses the pod name as its identity in the
+            # Lease, and keeps the CA's Secret and the Lease in its own
+            # namespace. It exits when either variable is unset.
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -49,7 +45,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The image that each managed Broker runs. The
+            # The image that each managed Broker runs, for Mosquitto
+            # and for the reloader beside it. The
             # `eclipse-mosquitto` entry of toolchains/images.toml.
             # Mosquitto 2.1 publishes only the Alpine variant.
             - name: MOSQUITTO_IMAGE

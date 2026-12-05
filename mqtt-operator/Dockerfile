@@ -1,6 +1,5 @@
 # The image has one static Go binary, its license notices, and a CA
-# bundle, with no shell, no libc, and no tools. The same binary is the
-# operator and the reloader that runs in each broker's pod.
+# bundle, with no shell, no libc, and no tools.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through.

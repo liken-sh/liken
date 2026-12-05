@@ -32,17 +32,17 @@ func documents(t *testing.T, file string) [][]byte {
 	return out
 }
 
-// The operator finds its image in its own pod by container name, and
-// reads its settings from environment variables. The Deployment must
-// define all of them, with values that readSettings accepts.
+// The operator reads its settings from environment variables. The
+// Deployment must define all of them, with values that readSettings
+// accepts.
 func TestTheDeploymentSetsWhatTheOperatorReads(t *testing.T) {
 	var deployment appsv1.Deployment
 	if err := yaml.Unmarshal(documents(t, "operator.yaml")[0], &deployment); err != nil {
 		t.Fatalf("decoding deploy/operator.yaml: %v", err)
 	}
 	containers := deployment.Spec.Template.Spec.Containers
-	if len(containers) != 1 || containers[0].Name != operatorContainer {
-		t.Fatalf("containers = %+v, want one named %s", containers, operatorContainer)
+	if len(containers) != 1 {
+		t.Fatalf("containers = %+v, want one", containers)
 	}
 	values := map[string]string{}
 	var names []string

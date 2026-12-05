@@ -5,6 +5,19 @@ fleet has not run, so no real kubelet has requested a certificate from
 this signer yet. "As built" below records the design as built and the
 evidence for it.
 
+On 2026-12-04 the reloader moved out of the operator's image. It is
+now a script for the BusyBox shell of the Mosquitto image, in
+`reloader.go`, so a new release of the operator no longer changes the
+broker's pod template and no longer replaces each broker's pod. The
+script sends one SIGHUP each time it starts, in place of the
+comparison of `..data` with the time of Mosquitto's process. That
+comparison read the time of Mosquitto's directory in `/proc`, and a
+new reloader container mounts a new `/proc`, whose directories take
+the time of their first read. The script also sends a SIGHUP when the
+kubelet adds or removes the link of a file, because the kubelet
+creates the link of a new bridge's file after it renames `..data`.
+The sections below describe the reloader as it was first built.
+
 [`00-design.md`](../00-design.md) is the design of the component. This plan
 builds the first version: the `Broker` kind, managed and external, and
 the certificates of its clients. [Plan 02](02-bridges.md)

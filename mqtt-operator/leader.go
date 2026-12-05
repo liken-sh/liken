@@ -17,7 +17,6 @@ import (
 	"io"
 	"net"
 
-	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 
@@ -32,10 +31,6 @@ const leaseName = "mqtt-operator"
 
 // component names the operator in the Events it posts.
 const component = "mqtt-operator"
-
-// operatorContainer is the container of the operator's own pod, whose
-// image runs the reloader in each broker's pod.
-const operatorContainer = "operator"
 
 // process is one running copy of the operator.
 type process struct {
@@ -86,12 +81,6 @@ func (p process) operate(stop context.Context) error {
 	}
 	client := p.client.WithWriteGuard(lead.MayWrite)
 	s := p.settings
-	if s.operatorImage, err = ownImage(client, p.namespace, p.pod); err != nil {
-		// This copy has written nothing, so another copy can take the
-		// Lease now.
-		lead.StepDown()
-		return err
-	}
 	recorder := events.New(context.Background(), client, component, events.Options{Instance: p.pod, Log: p.log})
 	a := newAuthority(client, recorder, s, p.namespace)
 	a.log = p.log
@@ -105,19 +94,4 @@ func (p process) operate(stop context.Context) error {
 	}
 	lead.StepDown()
 	return nil
-}
-
-// ownImage reads the image of the operator's container from its own
-// pod, so each broker runs the reloader of the same release.
-func ownImage(client *apiclient.Client, namespace, name string) (string, error) {
-	own, err := apiclient.Get[corev1.Pod](client, podPath(namespace, name))
-	if err != nil {
-		return "", fmt.Errorf("reading the operator's own pod %s/%s: %w", namespace, name, err)
-	}
-	for _, c := range own.Spec.Containers {
-		if c.Name == operatorContainer {
-			return c.Image, nil
-		}
-	}
-	return "", fmt.Errorf("the pod %s/%s has no container named %s", namespace, name, operatorContainer)
 }
