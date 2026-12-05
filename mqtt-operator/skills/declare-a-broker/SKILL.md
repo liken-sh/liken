@@ -173,6 +173,43 @@ To start with an empty volume, or to free the space, delete the claim:
 
     kubectl -n media delete pvc data-bus-0
 
+To move a broker that you ran yourself under the operator, with its
+retained messages, create the claim `data-<name>-0` before you create
+the `Broker`, and copy the old broker's `mosquitto.db` into it. The
+`StatefulSet` mounts a claim that already has its name.
+
+### Reach a broker from outside the cluster
+
+The operator's `Service` for a broker has a cluster address only.
+When devices outside the cluster connect, such as a sensor on the
+network that publishes to the plaintext port, create a `Service` of
+your own that selects the broker's pod by its label
+`mqtt.liken.sh/broker`, and give it the type, the address, and the
+annotations that your network needs:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: house-mqtt
+  namespace: home
+spec:
+  type: LoadBalancer
+  selector:
+    mqtt.liken.sh/broker: house
+  ports:
+    - name: mqtt
+      port: 1883
+      targetPort: mqtt
+```
+
+Every pod of a broker has the label `mqtt.liken.sh/broker` with the
+`Broker`'s name as its value. The container ports are named `mqtts`
+and `mqtt`, the second only when `plaintextPort` is set. The operator
+does not change or delete a `Service` that it did not create. When
+the namespace has a `NetworkPolicy` that denies ingress, allow the
+port from the addresses that connect.
+
 ## An external broker
 
 An external `Broker` describes a broker that the operator does not
