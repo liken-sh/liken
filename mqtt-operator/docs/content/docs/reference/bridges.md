@@ -8,7 +8,7 @@ toc: true
 
 # `Bridge`
 
-A `Bridge` connects a managed `Broker`, the local end, to a second `Broker`, the remote end, and copies the topics that it names between them. Mosquitto's own bridge does the copying, in the pod of the local end. The words "local" and "remote" are Mosquitto's.
+A `Bridge` connects a managed `Broker`, the local end, to a second `Broker`, the remote end, and copies the topics that it names between them. Mosquitto's own bridge does the copying, in the pod of the local end. The words "local" and "remote" are Mosquitto's. The name of a `Bridge` has at most 246 characters.
 
 ## spec
 

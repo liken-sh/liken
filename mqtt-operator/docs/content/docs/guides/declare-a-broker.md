@@ -35,7 +35,10 @@ Apply it, and watch it become available:
     bus    mqtts://bus.media.svc:8883    True                    40s
 
 The operator creates these objects in the `Broker`'s namespace, each
-named after the `Broker` and owned by it:
+named after the `Broker` and owned by it. So the name of a managed
+`Broker` can contain only lowercase letters, digits, and `-`, with at
+most 63 characters, because the name of a `Service` has these limits.
+The resource definition refuses another name.
 
 * a `ServiceAccount`, which the broker's pod runs as;
 * a `RoleBinding` of that `ServiceAccount` to the `ClusterRole`
@@ -179,7 +182,9 @@ the same `Broker`: remove `spec.external`, and add the settings of a
 managed broker if you need any. The resource definition refuses a
 `Broker` that has `spec.external` together with `port`,
 `plaintextPort`, `tls`, or `resources`, so remove `spec.external` in
-the same edit.
+the same edit. It also refuses the edit when the `Broker`'s name has a
+`.`, which an external `Broker` can have and a managed one cannot.
+Declare a new `Broker` with a name that a managed broker can have.
 
     kubectl -n home patch broker house --type json \
       -p '[{"op": "remove", "path": "/spec/external"}]'

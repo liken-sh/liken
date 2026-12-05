@@ -69,6 +69,11 @@ type remoteEnd struct {
 // bridge's client on the local broker.
 const localClientIDSetting = "local_clientid"
 
+// maxBridgeNameLength is the longest name of a Bridge whose keys
+// <name>.conf and <name>-ca.crt fit in the 253 characters of a key of a
+// Secret. The CRD refuses a longer name too.
+const maxBridgeNameLength = 253 - len("-ca.crt")
+
 // bridgeFiles are the files of one Bridge in the Secret, and the name
 // of its connection.
 type bridgeFiles struct {
@@ -81,6 +86,13 @@ type bridgeFiles struct {
 // would break a line of the file, which the CRD refuses too, for an API
 // server that skipped the CRD's validation.
 func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, error) {
+	// The API server refuses a Secret with a key of more than 253
+	// characters, and every Bridge of the local Broker has its files in
+	// one Secret. So one long key would stop the files of each of them.
+	if len(b.Name) > maxBridgeNameLength {
+		return bridgeFiles{}, fmt.Errorf("the Bridge's name has %d characters, and its files in the Secret %s-bridges need a name of at most %d, because a key of a Secret has at most 253 characters; create the Bridge again with a shorter name",
+			len(b.Name), b.Spec.Local.BrokerName, maxBridgeNameLength)
+	}
 	address, err := url.Parse(remote.address)
 	if err != nil || (address.Scheme != "mqtt" && address.Scheme != "mqtts") || !plainValue(address.Host, "") {
 		return bridgeFiles{}, fmt.Errorf("the remote Broker's address is %q, which is not mqtt://host:port or mqtts://host:port", remote.address)

@@ -8,7 +8,7 @@ toc: true
 
 # `Broker`
 
-A `Broker` is one MQTT broker. A `Broker` with no `spec.external` is managed: `mqtt-operator` runs Mosquitto for it in the `Broker`'s namespace, with a listener that requires a client certificate from the signer `mqtt.liken.sh/client`. A `Broker` with `spec.external` names a broker that `mqtt-operator` does not run.
+A `Broker` is one MQTT broker. A `Broker` with no `spec.external` is managed: `mqtt-operator` runs Mosquitto for it in the `Broker`'s namespace, with a listener that requires a client certificate from the signer `mqtt.liken.sh/client`. A `Broker` with `spec.external` names a broker that `mqtt-operator` does not run. The name of a `Broker` has at most 63 characters, and the name of a managed `Broker` has no `.`, because it is the name of the broker's `Service`.
 
 ## spec
 

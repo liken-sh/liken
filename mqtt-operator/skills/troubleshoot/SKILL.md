@@ -213,10 +213,11 @@ these messages.
   `ConfigMap` or its key does not exist, or the key contains no PEM
   certificate.
 * **`SettingRefused`**: a value of the `Bridge` cannot go into
-  Mosquitto's configuration, or a topic that copies `In` or `Both` has
-  a local topic under `$SYS`. The resource definition refuses such a
-  value, so this reason shows only for an object that was written
-  past its validation. The message names the field.
+  Mosquitto's configuration, a topic that copies `In` or `Both` has
+  a local topic under `$SYS`, or the `Bridge`'s name has more than 246
+  characters. The resource definition refuses each of these, so this
+  reason shows only for an object that was written past its
+  validation. The message names the field.
 
 For each reason from `LocalNotManaged` to `SettingRefused`, the
 operator removes the bridge from Mosquitto's configuration until you

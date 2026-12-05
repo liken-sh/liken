@@ -48,7 +48,30 @@ spec:
             for it in the `Broker`'s namespace, with a listener that
             requires a client certificate from the signer
             `mqtt.liken.sh/client`. A `Broker` with `spec.external`
-            names a broker that `mqtt-operator` does not run.
+            names a broker that `mqtt-operator` does not run. The name
+            of a `Broker` has at most 63 characters, and the name of a
+            managed `Broker` has no `.`, because it is the name of the
+            broker's `Service`.
+          # The operator names the objects of a Broker after it, so the
+          # API server must accept the name in each of them. The label
+          # mqtt.liken.sh/broker on each object has the name as its
+          # value, and a label value has at most 63 characters. A
+          # managed Broker's Service has the name, and Kubernetes 1.37
+          # accepts a DNS-1123 label as the name of a Service, which can
+          # start with a digit (KEP-5311, RelaxedServiceNameValidation).
+          x-kubernetes-validations:
+            - rule: size(self.metadata.name) <= 63
+              message: >-
+                metadata.name must have at most 63 characters, because it
+                is the value of the label mqtt.liken.sh/broker on the
+                objects of the Broker
+            - rule: >-
+                (has(self.spec) && has(self.spec.external)) ||
+                self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+              message: >-
+                metadata.name of a managed Broker must contain only
+                lowercase letters, digits, and '-', because it is the name
+                of the broker's Service
           properties:
             apiVersion:
               type: string

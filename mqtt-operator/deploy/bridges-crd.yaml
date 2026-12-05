@@ -46,7 +46,19 @@ spec:
             second `Broker`, the remote end, and copies the topics that
             it names between them. Mosquitto's own bridge does the
             copying, in the pod of the local end. The words "local" and
-            "remote" are Mosquitto's.
+            "remote" are Mosquitto's. The name of a `Bridge` has at most
+            246 characters.
+          # The operator writes the files of each Bridge into the Secret
+          # <local broker>-bridges, under the keys <name>.conf and
+          # <name>-ca.crt. The API server refuses a key of more than 253
+          # characters, and it would refuse the whole Secret, with the
+          # files of every Bridge of the local Broker.
+          x-kubernetes-validations:
+            - rule: size(self.metadata.name) <= 246
+              message: >-
+                metadata.name must have at most 246 characters, because
+                the operator writes the key <name>-ca.crt into a Secret,
+                and a key of a Secret has at most 253 characters
           required: [spec]
           properties:
             apiVersion:
