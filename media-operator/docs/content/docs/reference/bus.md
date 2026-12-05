@@ -35,7 +35,10 @@ operator creates with a `RoleBinding` to the `ClusterRole`
 `mqtt-client`. The kubelet writes the pod's certificate from the signer
 `mqtt.liken.sh/client` into `/var/run/mqtt/certificate/tls.crt` and
 `tls.key`, and the CA that the `Broker`'s `status.trustBundle` selects
-into `/var/run/mqtt/trust/ca.crt`. The clients accept TLS 1.2 and 1.3,
+into `/var/run/mqtt/trust/ca.crt`. A pod whose `Broker` is external
+and names no CA gets no trust volume, and its clients check the broker
+against the CAs of their image. A client in a pod with a trust volume
+trusts only the CA in it. The clients accept TLS 1.2 and 1.3,
 and Go's TLS and the screens' rustls both offer the hybrid key exchange
 `X25519MLKEM768` first.
 

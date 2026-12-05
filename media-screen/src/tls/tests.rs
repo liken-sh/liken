@@ -93,7 +93,8 @@ impl Scratch {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
-        std::fs::create_dir_all(&path).expect("making the test's directory");
+        // The CA is in a directory of its own, as the trust volume is.
+        std::fs::create_dir_all(path.join("trust")).expect("making the test's directory");
         Self { path }
     }
 
@@ -101,7 +102,7 @@ impl Scratch {
         Files {
             certificate: self.path.join("tls.crt"),
             key: self.path.join("tls.key"),
-            authority: self.path.join("ca.crt"),
+            authority: self.path.join("trust").join("ca.crt"),
         }
     }
 }
@@ -541,11 +542,13 @@ fn verify(authority: &Authority, leaf: &Leaf) -> Result<ServerCertVerified, rust
     )
 }
 
+/// A pod has no trust volume when its `Broker` is external and names no CA.
 #[test]
-fn a_broker_with_no_ca_file_is_checked_against_the_mozilla_roots() {
+fn a_broker_with_no_trust_volume_is_checked_against_the_mozilla_roots() {
     let world = world();
     let files = world.scratch.files();
-    std::fs::remove_file(&files.authority).expect("deleting the CA file");
+    let trust = files.authority.parent().expect("the CA file's directory");
+    std::fs::remove_dir_all(trust).expect("deleting the trust directory");
 
     let result = verify(&authority(&files), &world.broker);
 
@@ -556,6 +559,31 @@ fn a_broker_with_no_ca_file_is_checked_against_the_mozilla_roots() {
         Some(rustls::Error::InvalidCertificate(
             rustls::CertificateError::UnknownIssuer
         ))
+    );
+}
+
+/// A pod with a trust volume trusts only the CA in it. A read that finds
+/// no file there refuses the broker, and the client connects again after
+/// its wait, so it never falls back to the Mozilla roots.
+#[test]
+fn a_missing_ca_file_in_the_trust_volume_refuses_the_broker() {
+    let world = world();
+    let files = world.scratch.files();
+    std::fs::remove_file(&files.authority).expect("deleting the CA file");
+
+    let result = verify(&authority(&files), &world.broker);
+
+    let Err(rustls::Error::General(message)) = result else {
+        panic!(
+            "verifying with no CA file in the trust volume gave {result:?}, want a General error"
+        );
+    };
+    assert!(
+        message.starts_with(&format!(
+            "reading the broker's CA {}: ",
+            files.authority.display()
+        )),
+        "the message is {message:?}"
     );
 }
 

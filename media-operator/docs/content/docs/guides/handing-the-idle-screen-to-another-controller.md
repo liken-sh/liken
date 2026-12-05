@@ -209,15 +209,18 @@ Set these variables on your container. Each value comes from
 `status.idle`:
 
 * `MEDIA_BUS_ADDRESS`, from `bus.address`. The `media-screen` crate
-  reads an `mqtts://` or `mqtt://` URL, and reads a value with no
-  scheme, such as `bus.liken-system.svc:1883`, as plaintext. For an
-  `mqtts://` URL, the crate presents the certificate and key at
-  `/var/run/mqtt/certificate/tls.crt` and
+  reads an `mqtts://` or `mqtt://` URL. It refuses a value with no
+  scheme, such as `bus.liken-system.svc:1883`, and the screen then runs
+  with no bus. For an `mqtts://` URL, the crate presents the
+  certificate and key at `/var/run/mqtt/certificate/tls.crt` and
   `/var/run/mqtt/certificate/tls.key`, and checks the broker's
-  certificate against the CA at `/var/run/mqtt/trust/ca.crt`. When
-  that CA file does not exist, the crate checks the broker against the
-  Mozilla roots. The crate reads the files again at each connection,
-  so a renewed certificate takes effect when the client reconnects.
+  certificate against the CA at `/var/run/mqtt/trust/ca.crt`. When the
+  pod has no trust volume, because the directory `/var/run/mqtt/trust`
+  does not exist, the crate checks the broker against the Mozilla
+  roots. When the directory exists and the file does not, the crate
+  refuses the broker and connects again after its wait. The crate reads
+  the files again at each connection, so a renewed certificate takes
+  effect when the client reconnects.
 * `MEDIA_PLAYER_NAME`, the `Player`'s `metadata.name`. Do not use the
   friendly name. Every focus message holds this value, so a client that
   sets it wrong acts on no press.

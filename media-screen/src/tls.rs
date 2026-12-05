@@ -31,7 +31,10 @@ pub const KEY_FILE: &str = "/var/run/mqtt/certificate/tls.key";
 /// The CA of the broker's certificate, which the kubelet writes from the
 /// `clusterTrustBundle` projection. A broker with no CA of its own in the
 /// `Broker`'s status gets no trust volume, and the client then checks the
-/// broker against the Mozilla roots of `webpki-roots`.
+/// broker against the Mozilla roots of `webpki-roots`. The choice depends
+/// on the volume's directory, and not on the file, so a read that finds no
+/// file in a mounted volume refuses the broker, and the client connects
+/// again after its wait.
 pub const AUTHORITY_FILE: &str = "/var/run/mqtt/trust/ca.crt";
 
 /// Where the client reads its TLS files. A test points it at files of its
@@ -158,7 +161,7 @@ struct Authority {
 
 impl Authority {
     /// A WebPKI verifier with the roots in the CA file, or with the Mozilla
-    /// roots when the file does not exist.
+    /// roots when the pod has no trust volume.
     fn verifier(&self) -> Result<Arc<WebPkiServerVerifier>, rustls::Error> {
         let path = self.path.display();
         let roots = match std::fs::read(&self.path) {
@@ -177,9 +180,17 @@ impl Authority {
                 }
                 roots
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => RootCertStore {
-                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-            },
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && self.path.parent().is_some_and(|trust| {
+                        std::fs::metadata(trust)
+                            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+                    }) =>
+            {
+                RootCertStore {
+                    roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+                }
+            }
             Err(error) => {
                 return Err(rustls::Error::General(format!(
                     "reading the broker's CA {path}: {error}"

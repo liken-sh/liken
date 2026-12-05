@@ -535,12 +535,21 @@ func TestParseBusAddressRefusesAValueThatIsNotABusURL(t *testing.T) {
 	}
 }
 
-// A pod with no CA file checks the broker against the CAs of its image,
-// which a nil pool means to crypto/tls.
-func TestNoCAFileMeansTheCAsOfTheImage(t *testing.T) {
-	pool, err := fileRoots(filepath.Join(t.TempDir(), "ca.crt"))()
+// A pod has no trust volume when its Broker is external and names no CA,
+// and it checks the broker against the CAs of its image, which a nil
+// pool means to crypto/tls.
+func TestNoTrustVolumeMeansTheCAsOfTheImage(t *testing.T) {
+	pool, err := fileRoots(filepath.Join(t.TempDir(), "trust", "ca.crt"))()
 	mustSucceed(t, err)
 	mustMatch(t, pool == nil, true)
+}
+
+// A pod with a trust volume trusts only the CA in it. A read that finds
+// no file there fails, and the client dials again after its wait, so it
+// never falls back to the CAs of its image.
+func TestAMissingCAFileInTheTrustVolumeIsAnError(t *testing.T) {
+	_, err := fileRoots(filepath.Join(t.TempDir(), "ca.crt"))()
+	mustFail(t, err)
 }
 
 func TestACAFileWithNoCertificateIsRefused(t *testing.T) {
