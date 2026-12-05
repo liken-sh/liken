@@ -32,15 +32,17 @@ The operator reads the `Broker`'s `status.address`, such as
 creates in `MEDIA_BUS_ADDRESS`. For an `mqtts://` address, each pod runs
 as the `ServiceAccount` `media-client` of its namespace, which the
 operator creates with a `RoleBinding` to the `ClusterRole`
-`mqtt-client`. The kubelet writes the pod's certificate from the signer
-`mqtt.liken.sh/client` into `/var/run/mqtt/certificate/tls.crt` and
-`tls.key`, and the CA that the `Broker`'s `status.trustBundle` selects
-into `/var/run/mqtt/trust/ca.crt`. A pod whose `Broker` is external
-and names no CA gets no trust volume, and its clients check the broker
-against the CAs of their image. A client in a pod with a trust volume
-trusts only the CA in it. The clients accept TLS 1.2 and 1.3,
-and Go's TLS and the screens' rustls both offer the hybrid key exchange
-`X25519MLKEM768` first.
+`mqtt-client`. The kubelet writes the pod's key and its certificate
+from the signer `mqtt.liken.sh/client` into one file,
+`/var/run/mqtt/certificate/credentialbundle.pem`, so a client that
+reads the file during a renewal gets a key and the certificate issued
+for it. The kubelet writes the CA that the `Broker`'s
+`status.trustBundle` selects into `/var/run/mqtt/trust/ca.crt`. A pod
+whose `Broker` is external and names no CA gets no trust volume, and
+its clients check the broker against the CAs of their image. A client
+in a pod with a trust volume trusts only the CA in it. The clients
+accept TLS 1.2 and 1.3, and Go's TLS and the screens' rustls both
+offer the hybrid key exchange `X25519MLKEM768` first.
 
 While the `Broker` does not exist or has no address, the operator's own
 client connects to nothing, and the operator creates no pod that

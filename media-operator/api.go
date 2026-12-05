@@ -1045,12 +1045,12 @@ type VolumeProjection struct {
 }
 
 // The kubelet makes the key, asks the signer for the certificate, and
-// renews it before it expires.
+// renews it before it expires. It writes the key and the chain into the
+// one file at credentialBundlePath (busaddress.go).
 type PodCertificateProjection struct {
 	SignerName           string `json:"signerName"`
 	KeyType              string `json:"keyType"`
-	CertificateChainPath string `json:"certificateChainPath,omitempty"`
-	KeyPath              string `json:"keyPath,omitempty"`
+	CredentialBundlePath string `json:"credentialBundlePath,omitempty"`
 }
 
 // The fields that select the bundles are copied from the `Broker`'s

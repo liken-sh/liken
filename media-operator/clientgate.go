@@ -65,8 +65,7 @@ func (c busClient) connect(spec *PodSpec, container *Container) {
 		Projected: &ProjectedVolumeSource{Sources: []VolumeProjection{{PodCertificate: &PodCertificateProjection{
 			SignerName:           mqtt.SignerName,
 			KeyType:              clientKeyType,
-			CertificateChainPath: "tls.crt",
-			KeyPath:              "tls.key",
+			CredentialBundlePath: credentialBundleName,
 		}}}},
 	})
 	container.VolumeMounts = append(container.VolumeMounts,

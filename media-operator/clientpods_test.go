@@ -176,8 +176,7 @@ func TestAClientPodOfAManagedBrokerGetsACertificateAndTheCA(t *testing.T) {
 			mustMatch(t, *certificate, PodCertificateProjection{
 				SignerName:           "mqtt.liken.sh/client",
 				KeyType:              "ECDSAP384",
-				CertificateChainPath: "tls.crt",
-				KeyPath:              "tls.key",
+				CredentialBundlePath: "credentialbundle.pem",
 			})
 			trust := podVolume(pod, trustVolumeName).Projected.Sources[0].ClusterTrustBundle
 			mustMatch(t, trust.SignerName, "mqtt.liken.sh/client")

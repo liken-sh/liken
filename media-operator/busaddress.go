@@ -5,7 +5,7 @@ package main
 // of mqtt-operator has an mqtts:// address and asks each client for a
 // certificate from the signer mqtt.liken.sh/client.
 //
-// A client reads its certificate and key at each handshake, and its CA
+// A client reads its key and certificate at each handshake, and its CA
 // at each connection, because the kubelet renews the certificate and the
 // CA rotates while the client runs. The client keeps no TLS session
 // between connections, so each handshake presents the current
@@ -27,11 +27,18 @@ import (
 // podCertificate volume at certificateDirectory and the
 // clusterTrustBundle volume at trustDirectory. The paths are fixed, so
 // every client of the bus, in any image, reads the same files.
+//
+// The podCertificate projection writes the key and the certificate
+// chain into one file, at its credentialBundlePath. The kubelet makes a
+// new key for each renewal and swaps the whole volume at once, so a
+// client that read the key and the certificate from two files could
+// read one from before a swap and the other from after it. One read of
+// the bundle returns a key and the certificate that was issued for it.
 const (
 	certificateDirectory = "/var/run/mqtt/certificate"
 	trustDirectory       = "/var/run/mqtt/trust"
-	certificateFile      = certificateDirectory + "/tls.crt"
-	keyFile              = certificateDirectory + "/tls.key"
+	credentialBundleName = "credentialbundle.pem"
+	credentialBundleFile = certificateDirectory + "/" + credentialBundleName
 	trustFile            = trustDirectory + "/ca.crt"
 )
 
@@ -65,7 +72,7 @@ var errBusAddress = errors.New("the bus address is not an mqtt:// or mqtts:// UR
 // and trusts the CA in trustFile, or the CAs of the image when the pod
 // has no trust volume.
 func parseBusAddress(address string) (*busTarget, error) {
-	return parseBusAddressWith(address, filePair(certificateFile, keyFile), fileRoots(trustFile))
+	return parseBusAddressWith(address, fileBundle(credentialBundleFile), fileRoots(trustFile))
 }
 
 // parseBusAddressWith is parseBusAddress with the readers of the
@@ -118,13 +125,22 @@ func (t *busTLS) config() (*tls.Config, error) {
 	}, nil
 }
 
-// filePair returns the reader of the certificate and the key that the
-// kubelet wrote. A broker that asks for no certificate never calls it.
-func filePair(certificate, key string) func() (*tls.Certificate, error) {
+// fileBundle returns the reader of the credential bundle that the
+// kubelet wrote: a PRIVATE KEY block and then the CERTIFICATE blocks of
+// the chain. tls.X509KeyPair takes the certificates from the blocks of
+// its first argument and the key from its second, and skips the other
+// blocks, so it reads the one bundle twice. It also refuses a key that
+// does not belong to the certificate. A broker that asks for no
+// certificate never calls the reader.
+func fileBundle(path string) func() (*tls.Certificate, error) {
 	return func() (*tls.Certificate, error) {
-		pair, err := tls.LoadX509KeyPair(certificate, key)
+		bundle, err := os.ReadFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("reading the client certificate: %w", err)
+		}
+		pair, err := tls.X509KeyPair(bundle, bundle)
+		if err != nil {
+			return nil, fmt.Errorf("reading the client certificate %s: %w", path, err)
 		}
 		return &pair, nil
 	}

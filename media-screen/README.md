@@ -37,9 +37,9 @@ name on both screens.
   then runs with no bus.
 - `tls` connects to an `mqtts://` broker with rustls on the `aws-lc-rs`
   provider, which offers the hybrid key exchange X25519MLKEM768 first.
-  The client presents the pod's certificate from
-  `/var/run/mqtt/certificate/tls.crt` and `tls.key`, and checks the
-  broker against the CA in `/var/run/mqtt/trust/ca.crt`. It reads these
+  The client presents the pod's key and certificate from the credential
+  bundle `/var/run/mqtt/certificate/credentialbundle.pem`, and checks
+  the broker against the CA in `/var/run/mqtt/trust/ca.crt`. It reads these
   files again at each connection, because the kubelet renews the
   certificate while the client runs.
 - `volume`, `panel`, and `status` define the payloads of the volume,

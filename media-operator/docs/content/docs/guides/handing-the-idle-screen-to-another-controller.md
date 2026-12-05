@@ -145,8 +145,7 @@ and run the pod as a `ServiceAccount` that may use the signer.
               - podCertificate:
                   signerName: mqtt.liken.sh/client
                   keyType: ECDSAP384
-                  certificateChainPath: tls.crt
-                  keyPath: tls.key
+                  credentialBundlePath: credentialbundle.pem
         - name: mqtt-trust
           projected:
             sources:
@@ -211,10 +210,13 @@ Set these variables on your container. Each value comes from
 * `MEDIA_BUS_ADDRESS`, from `bus.address`. The `media-screen` crate
   reads an `mqtts://` or `mqtt://` URL. It refuses a value with no
   scheme, such as `bus.liken-system.svc:1883`, and the screen then runs
-  with no bus. For an `mqtts://` URL, the crate presents the
-  certificate and key at `/var/run/mqtt/certificate/tls.crt` and
-  `/var/run/mqtt/certificate/tls.key`, and checks the broker's
-  certificate against the CA at `/var/run/mqtt/trust/ca.crt`. When the
+  with no bus. For an `mqtts://` URL, the crate presents the key and
+  certificate in the credential bundle at
+  `/var/run/mqtt/certificate/credentialbundle.pem`, and checks the
+  broker's certificate against the CA at `/var/run/mqtt/trust/ca.crt`.
+  The bundle has the key and the certificate in one file, so one read
+  gets a key and the certificate that was issued for it, even while the
+  kubelet renews them. When the
   pod has no trust volume, because the directory `/var/run/mqtt/trust`
   does not exist, the crate checks the broker against the Mozilla
   roots. When the directory exists and the file does not, the crate

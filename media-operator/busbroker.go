@@ -91,7 +91,7 @@ func (o *operator) readBusState() busState {
 		state.unavailable = fmt.Sprintf("The Broker %s has no status.address yet", o.broker)
 		return state
 	}
-	target, err := parseBusAddressWith(broker.Status.Address, filePair(certificateFile, keyFile), o.trustRoots(broker.Status.TrustBundle))
+	target, err := parseBusAddressWith(broker.Status.Address, fileBundle(credentialBundleFile), o.trustRoots(broker.Status.TrustBundle))
 	if err != nil {
 		state.unavailable = fmt.Sprintf("The status.address of the Broker %s: %v", o.broker, err)
 		return state

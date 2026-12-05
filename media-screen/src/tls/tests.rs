@@ -100,8 +100,7 @@ impl Scratch {
 
     fn files(&self) -> Files {
         Files {
-            certificate: self.path.join("tls.crt"),
-            key: self.path.join("tls.key"),
+            bundle: self.path.join("credentialbundle.pem"),
             authority: self.path.join("trust").join("ca.crt"),
         }
     }
@@ -118,10 +117,15 @@ fn write(path: &Path, contents: &str) {
         .unwrap_or_else(|error| panic!("writing {}: {error}", path.display()));
 }
 
-/// Writes the client's certificate and key as the kubelet writes them.
+/// Writes the client's key and certificate as the kubelet writes them.
 fn present(files: &Files, leaf: &Leaf) {
-    write(&files.certificate, &leaf.pem);
-    write(&files.key, &leaf.key.serialize_pem());
+    write(&files.bundle, &bundle(leaf));
+}
+
+/// A credential bundle: the key as a PKCS #8 `PRIVATE KEY` block, then the
+/// certificate.
+fn bundle(leaf: &Leaf) -> String {
+    format!("{}{}", leaf.key.serialize_pem(), leaf.pem)
 }
 
 fn provider() -> Arc<CryptoProvider> {
@@ -304,7 +308,7 @@ fn an_mqtts_client_presents_its_certificate_and_offers_the_hybrid_first() {
     assert_eq!(
         handshake.client_certificate.as_ref(),
         Some(&world.client.der),
-        "the broker received a client certificate other than the one in tls.crt"
+        "the broker received a client certificate other than the one in the credential bundle"
     );
 }
 
@@ -393,8 +397,7 @@ fn every_connection_offers_the_post_quantum_hybrid_first() {
 
 fn identity(files: &Files) -> Identity {
     Identity {
-        certificate: files.certificate.clone(),
-        key: files.key.clone(),
+        bundle: files.bundle.clone(),
         provider: provider(),
     }
 }
@@ -407,18 +410,18 @@ fn authority(files: &Files) -> Authority {
 }
 
 #[test]
-fn an_identity_with_no_certificate_file_presents_none() {
+fn an_identity_with_no_bundle_presents_none() {
     let scratch = Scratch::new();
     let files = scratch.files();
 
     let error = identity(&files)
         .load()
-        .expect_err("loading a missing certificate");
+        .expect_err("loading a missing bundle");
 
     assert!(
         error.starts_with(&format!(
-            "reading the client certificate {}: ",
-            files.certificate.display()
+            "reading the credential bundle {}: ",
+            files.bundle.display()
         )),
         "the error is {error:?}"
     );
@@ -426,34 +429,39 @@ fn an_identity_with_no_certificate_file_presents_none() {
 }
 
 #[test]
-fn an_identity_with_no_key_file_says_which_file_is_missing() {
+fn a_bundle_with_no_key_presents_none() {
     let world = world();
     let files = world.scratch.files();
-    std::fs::remove_file(&files.key).expect("deleting the key");
+    write(&files.bundle, &world.client.pem);
 
-    let error = identity(&files).load().expect_err("loading a missing key");
+    let error = identity(&files)
+        .load()
+        .expect_err("loading a bundle with no key");
 
     assert!(
-        error.starts_with(&format!("reading the client key {}: ", files.key.display())),
+        error.starts_with(&format!(
+            "reading the key of the credential bundle {}: ",
+            files.bundle.display()
+        )),
         "the error is {error:?}"
     );
 }
 
 #[test]
-fn a_certificate_file_with_no_certificate_presents_none() {
+fn a_bundle_with_no_certificate_presents_none() {
     let world = world();
     let files = world.scratch.files();
-    write(&files.certificate, "");
+    write(&files.bundle, &world.client.key.serialize_pem());
 
     let error = identity(&files)
         .load()
-        .expect_err("loading an empty certificate file");
+        .expect_err("loading a bundle with no certificate");
 
     assert_eq!(
         error,
         format!(
-            "the client certificate {} contains no certificate",
-            files.certificate.display()
+            "the credential bundle {} contains no certificate",
+            files.bundle.display()
         )
     );
 }
@@ -462,67 +470,54 @@ fn a_certificate_file_with_no_certificate_presents_none() {
 const DAMAGED_PEM: &str = "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n";
 
 #[test]
-fn a_damaged_certificate_file_presents_none() {
+fn a_bundle_with_a_damaged_certificate_presents_none() {
     let world = world();
     let files = world.scratch.files();
-    write(&files.certificate, DAMAGED_PEM);
+    write(
+        &files.bundle,
+        &format!("{}{DAMAGED_PEM}", world.client.key.serialize_pem()),
+    );
 
     let error = identity(&files)
         .load()
-        .expect_err("loading a damaged certificate file");
+        .expect_err("loading a bundle with a damaged certificate");
 
     assert!(
         error.starts_with(&format!(
-            "reading the client certificate {}: ",
-            files.certificate.display()
+            "reading the certificates of the credential bundle {}: ",
+            files.bundle.display()
         )),
         "the error is {error:?}"
     );
 }
 
 #[test]
-fn a_key_file_with_no_key_presents_none() {
+fn a_bundle_with_the_key_of_another_certificate_presents_none() {
     let world = world();
     let files = world.scratch.files();
-    write(&files.key, &world.client.pem);
-
-    let error = identity(&files)
-        .load()
-        .expect_err("loading a key file that has a certificate");
-
-    assert!(
-        error.starts_with(&format!("reading the client key {}: ", files.key.display())),
-        "the error is {error:?}"
-    );
-}
-
-#[test]
-fn a_key_of_another_certificate_presents_none() {
-    let world = world();
-    let files = world.scratch.files();
-    // The kubelet replaces both files at once, so a reader sees a key from
-    // another certificate only when something else wrote the files.
     let other = world
         .ca
         .issue(&["screen"], ExtendedKeyUsagePurpose::ClientAuth);
-    write(&files.key, &other.key.serialize_pem());
+    write(
+        &files.bundle,
+        &format!("{}{}", other.key.serialize_pem(), world.client.pem),
+    );
 
     let error = identity(&files)
         .load()
-        .expect_err("loading a key of another certificate");
+        .expect_err("loading a bundle with the key of another certificate");
 
     assert!(
         error.starts_with(&format!(
-            "the client key {} is not the key of the certificate {}: ",
-            files.key.display(),
-            files.certificate.display()
+            "the key in the credential bundle {} is not the key of its certificate: ",
+            files.bundle.display()
         )),
         "the error is {error:?}"
     );
 }
 
 #[test]
-fn an_identity_with_both_files_presents_the_certificate() {
+fn an_identity_with_a_bundle_presents_the_certificate() {
     let world = world();
 
     let key = identity(&world.scratch.files())
@@ -530,6 +525,50 @@ fn an_identity_with_both_files_presents_the_certificate() {
         .expect("resolving the certificate");
 
     assert_eq!(key.cert, std::slice::from_ref(&world.client.der));
+}
+
+/// Writes a bundle into a new directory of the volume and points `..data`
+/// at it, as the kubelet's atomic writer does.
+fn swap_in(volume: &Path, directory: &str, leaf: &Leaf) {
+    std::fs::create_dir(volume.join(directory)).expect("making the new directory");
+    write(
+        &volume.join(directory).join("credentialbundle.pem"),
+        &bundle(leaf),
+    );
+    std::os::unix::fs::symlink(directory, volume.join("..data_tmp")).expect("linking ..data_tmp");
+    std::fs::rename(volume.join("..data_tmp"), volume.join("..data")).expect("swapping ..data");
+}
+
+/// The kubelet writes a projected volume as a directory of files behind the
+/// symbolic link `..data`, and renews the files by pointing `..data` at a
+/// new directory. One read of the bundle returns the pair from one side of
+/// the swap.
+#[test]
+fn an_identity_reads_the_bundle_that_the_kubelet_swapped_in() {
+    let world = world();
+    let volume = world.scratch.path.join("certificate");
+    std::fs::create_dir(&volume).expect("making the volume");
+    swap_in(&volume, "..first", &world.client);
+    std::os::unix::fs::symlink(
+        "..data/credentialbundle.pem",
+        volume.join("credentialbundle.pem"),
+    )
+    .expect("linking the bundle");
+    let reader = Identity {
+        bundle: volume.join("credentialbundle.pem"),
+        provider: provider(),
+    };
+    let first = reader.load().expect("loading the first bundle");
+
+    let renewed = world
+        .ca
+        .issue(&["screen"], ExtendedKeyUsagePurpose::ClientAuth);
+    swap_in(&volume, "..renewed", &renewed);
+    std::fs::remove_dir_all(volume.join("..first")).expect("deleting the first directory");
+    let second = reader.load().expect("loading the renewed bundle");
+
+    assert_eq!(first.cert, std::slice::from_ref(&world.client.der));
+    assert_eq!(second.cert, std::slice::from_ref(&renewed.der));
 }
 
 fn verify(authority: &Authority, leaf: &Leaf) -> Result<ServerCertVerified, rustls::Error> {
@@ -659,8 +698,7 @@ fn the_mounted_files_are_at_the_paths_of_the_volumes() {
     assert_eq!(
         Files::mounted(),
         Files {
-            certificate: "/var/run/mqtt/certificate/tls.crt".into(),
-            key: "/var/run/mqtt/certificate/tls.key".into(),
+            bundle: "/var/run/mqtt/certificate/credentialbundle.pem".into(),
             authority: "/var/run/mqtt/trust/ca.crt".into(),
         }
     );

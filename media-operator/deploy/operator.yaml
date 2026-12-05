@@ -115,5 +115,6 @@ spec:
               - podCertificate:
                   signerName: mqtt.liken.sh/client
                   keyType: ECDSAP384
-                  certificateChainPath: tls.crt
-                  keyPath: tls.key
+                  # The key and the chain in one file, so one read
+                  # gets a key and the certificate issued for it.
+                  credentialBundlePath: credentialbundle.pem

@@ -7,9 +7,9 @@
 //!
 //! rumqttc keeps one `ClientConfig` for every connection that it makes. The
 //! kubelet renews the pod's certificate, and the broker's CA can rotate,
-//! while the client runs. So the certificate resolver reads the certificate
-//! and key files at each handshake, and the verifier reads the CA file at
-//! each handshake. A reconnection after a renewal then uses the new files.
+//! while the client runs. So the certificate resolver reads the credential
+//! bundle at each handshake, and the verifier reads the CA file at each
+//! handshake. A reconnection after a renewal then uses the new files.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,10 +23,14 @@ use rustls::sign::CertifiedKey;
 use rustls::{ClientConfig, RootCertStore};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 
-/// The pod's certificate chain and its key, which the kubelet writes from
-/// the `podCertificate` projection.
-pub const CERTIFICATE_FILE: &str = "/var/run/mqtt/certificate/tls.crt";
-pub const KEY_FILE: &str = "/var/run/mqtt/certificate/tls.key";
+/// The pod's key and certificate chain in one file, which the kubelet
+/// writes at the `podCertificate` projection's `credentialBundlePath`: a
+/// `PRIVATE KEY` block, then the `CERTIFICATE` blocks of the chain. The
+/// kubelet makes a new key for each renewal and swaps the whole volume at
+/// once. A client that read the key and the certificate from two files
+/// could read one from before a swap and the other from after it, and one
+/// read of the bundle returns a key and the certificate issued for it.
+pub const CREDENTIAL_BUNDLE_FILE: &str = "/var/run/mqtt/certificate/credentialbundle.pem";
 
 /// The CA of the broker's certificate, which the kubelet writes from the
 /// `clusterTrustBundle` projection. A broker with no CA of its own in the
@@ -41,8 +45,7 @@ pub const AUTHORITY_FILE: &str = "/var/run/mqtt/trust/ca.crt";
 /// own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Files {
-    pub certificate: PathBuf,
-    pub key: PathBuf,
+    pub bundle: PathBuf,
     pub authority: PathBuf,
 }
 
@@ -50,8 +53,7 @@ impl Files {
     /// The paths where the operators mount the volumes.
     pub(crate) fn mounted() -> Self {
         Self {
-            certificate: CERTIFICATE_FILE.into(),
-            key: KEY_FILE.into(),
+            bundle: CREDENTIAL_BUNDLE_FILE.into(),
             authority: AUTHORITY_FILE.into(),
         }
     }
@@ -69,8 +71,7 @@ pub(crate) fn client_config(files: &Files) -> ClientConfig {
         provider: Arc::clone(&provider),
     };
     let identity = Identity {
-        certificate: files.certificate.clone(),
-        key: files.key.clone(),
+        bundle: files.bundle.clone(),
         provider: Arc::clone(&provider),
     };
     let mut config = ClientConfig::builder_with_provider(provider)
@@ -90,41 +91,39 @@ pub(crate) fn client_config(files: &Files) -> ClientConfig {
     config
 }
 
-/// Reads the pod's certificate and key at each handshake.
+/// Reads the pod's credential bundle at each handshake.
 #[derive(Debug)]
 struct Identity {
-    certificate: PathBuf,
-    key: PathBuf,
+    bundle: PathBuf,
     provider: Arc<CryptoProvider>,
 }
 
 impl Identity {
     fn load(&self) -> Result<Arc<CertifiedKey>, String> {
-        let certificate = self.certificate.display();
-        let key = self.key.display();
-        let chain = std::fs::read(&self.certificate)
-            .map_err(|error| format!("reading the client certificate {certificate}: {error}"))?;
-        let chain = CertificateDer::pem_slice_iter(&chain)
+        let path = self.bundle.display();
+        let bundle = std::fs::read(&self.bundle)
+            .map_err(|error| format!("reading the credential bundle {path}: {error}"))?;
+        // Each reader skips the PEM blocks of the other kind.
+        let chain = CertificateDer::pem_slice_iter(&bundle)
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| format!("reading the client certificate {certificate}: {error}"))?;
+            .map_err(|error| {
+                format!("reading the certificates of the credential bundle {path}: {error}")
+            })?;
         if chain.is_empty() {
             return Err(format!(
-                "the client certificate {certificate} contains no certificate"
+                "the credential bundle {path} contains no certificate"
             ));
         }
-        let private = std::fs::read(&self.key)
-            .map_err(|error| format!("reading the client key {key}: {error}"))?;
-        let private = PrivateKeyDer::from_pem_slice(&private)
-            .map_err(|error| format!("reading the client key {key}: {error}"))?;
+        let private = PrivateKeyDer::from_pem_slice(&bundle)
+            .map_err(|error| format!("reading the key of the credential bundle {path}: {error}"))?;
         // `from_der` also checks that the key belongs to the certificate, so
-        // a reader that finds one file renewed and the other not presents
-        // nothing, and the broker refuses the connection. The client then
-        // connects again after its wait, and reads both files again.
+        // a bundle that something other than the kubelet wrote with a key of
+        // another certificate presents nothing.
         CertifiedKey::from_der(chain, private, &self.provider)
             .map(Arc::new)
             .map_err(|error| {
                 format!(
-                    "the client key {key} is not the key of the certificate {certificate}: {error}"
+                    "the key in the credential bundle {path} is not the key of its certificate: {error}"
                 )
             })
     }

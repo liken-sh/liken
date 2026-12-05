@@ -93,25 +93,40 @@ func (a *busAuthority) issue(t *testing.T, name string, server bool) (certificat
 
 // clientFiles are the files that the kubelet writes into a client pod.
 type clientFiles struct {
-	certificate, key, trust string
+	bundle, trust string
 }
 
 func newClientFiles(t *testing.T) clientFiles {
 	directory := t.TempDir()
 	return clientFiles{
-		certificate: filepath.Join(directory, "tls.crt"),
-		key:         filepath.Join(directory, "tls.key"),
-		trust:       filepath.Join(directory, "ca.crt"),
+		bundle: filepath.Join(directory, "credentialbundle.pem"),
+		trust:  filepath.Join(directory, "ca.crt"),
 	}
 }
 
-// writeClient writes a new client certificate signed by authority, as
-// the kubelet does when it renews one.
+// writeClient writes a new credential bundle with a certificate signed
+// by authority, as the kubelet does when it renews one.
 func (f clientFiles) writeClient(t *testing.T, authority *busAuthority, name string) {
 	t.Helper()
+	mustWrite(t, f.bundle, credentialBundle(t, authority, name))
+}
+
+// credentialBundle is the file that a podCertificate projection's
+// credentialBundlePath names: the key as a PKCS #8 PRIVATE KEY block,
+// and then the certificate chain.
+func credentialBundle(t *testing.T, authority *busAuthority, name string) []byte {
+	t.Helper()
 	certificate, key := authority.issue(t, name, false)
-	mustWrite(t, f.certificate, certificate)
-	mustWrite(t, f.key, key)
+	block, _ := pem.Decode(key)
+	parsed, err := x509.ParseECPrivateKey(block.Bytes)
+	if err != nil {
+		t.Fatalf("reading the key: %v", err)
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(parsed)
+	if err != nil {
+		t.Fatalf("encoding the key: %v", err)
+	}
+	return append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), certificate...)
 }
 
 func mustWrite(t *testing.T, path string, data []byte) {
@@ -260,7 +275,7 @@ func runBus(t *testing.T, bus *Bus) {
 // filesTarget parses address with the readers of files.
 func filesTarget(t *testing.T, address string, files clientFiles) *busTarget {
 	t.Helper()
-	target, err := parseBusAddressWith(address, filePair(files.certificate, files.key), fileRoots(files.trust))
+	target, err := parseBusAddressWith(address, fileBundle(files.bundle), fileRoots(files.trust))
 	if err != nil {
 		t.Fatalf("parsing %s: %v", address, err)
 	}
@@ -557,4 +572,54 @@ func TestACAFileWithNoCertificateIsRefused(t *testing.T) {
 	mustWrite(t, path, []byte("not a certificate"))
 	_, err := fileRoots(path)()
 	mustFail(t, err)
+}
+
+// The kubelet writes a projected volume as a directory of files behind
+// the symbolic link ..data, and it renews the files by pointing ..data at
+// a new directory. A credential bundle has the key and the certificate
+// in one file, so one read returns a pair from one side of the swap.
+func TestTheClientReadsTheBundleThatTheKubeletSwappedIn(t *testing.T) {
+	authority, volume := newBusAuthority(t), t.TempDir()
+	write := func(directory string, name string) {
+		mustSucceed(t, os.Mkdir(filepath.Join(volume, directory), 0o755))
+		mustWrite(t, filepath.Join(volume, directory, "credentialbundle.pem"), credentialBundle(t, authority, name))
+		mustSucceed(t, os.Symlink(directory, filepath.Join(volume, "..data_tmp")))
+		mustSucceed(t, os.Rename(filepath.Join(volume, "..data_tmp"), filepath.Join(volume, "..data")))
+	}
+	write("..first", "first")
+	mustSucceed(t, os.Symlink("..data/credentialbundle.pem", filepath.Join(volume, "credentialbundle.pem")))
+	read := fileBundle(filepath.Join(volume, "credentialbundle.pem"))
+	first, err := read()
+	mustSucceed(t, err)
+
+	write("..renewed", "renewed")
+	mustSucceed(t, os.RemoveAll(filepath.Join(volume, "..first")))
+	renewed, err := read()
+	mustSucceed(t, err)
+
+	mustMatch(t, first.Leaf.Subject.CommonName, "first")
+	mustMatch(t, renewed.Leaf.Subject.CommonName, "renewed")
+}
+
+// A bundle with a certificate and no key, or a key and no certificate,
+// presents nothing, and the broker that asked for a certificate refuses
+// the connection.
+func TestABundleWithoutTheKeyOrTheCertificateIsRefused(t *testing.T) {
+	authority := newBusAuthority(t)
+	certificate, key := authority.issue(t, "client", false)
+	for _, each := range []struct {
+		name     string
+		contents []byte
+	}{
+		{"only the certificate", certificate},
+		{"only the key", key},
+		{"an empty file", nil},
+	} {
+		t.Run(each.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "credentialbundle.pem")
+			mustWrite(t, path, each.contents)
+			_, err := fileBundle(path)()
+			mustFail(t, err)
+		})
+	}
 }
