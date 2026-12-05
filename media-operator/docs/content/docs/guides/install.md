@@ -290,10 +290,13 @@ lines of its own too:
     media.liken.sh: holding Lease liken-system/media-operator as media-operator-7d9f8b6c5d-x2k4p_1a2b3c4d
     media.liken.sh: operating 0 plays and 0 remotes over the Broker liken-system/bus
     media.liken.sh: dialing mqtts://bus.liken-system.svc:8883, the address of the Broker liken-system/bus
+    bus: connected to mqtts://bus.liken-system.svc:8883 as "media-operator"
 
-When the `Broker` has no address yet, the last line says so in place
-of the address, and the operator creates no pod that connects to the
-bus until it has one.
+When the `Broker` has no address yet, the dialing line says so in
+place of the address, and the operator creates no pod that connects to
+the bus until it has one. When the operator cannot connect, the last
+line gives the cause in place of `connected`, as
+[the media bus](/docs/reference/bus/#the-broker) describes.
 
 A copy that logs `waiting for Lease liken-system/media-operator` is a
 second copy. It takes over when the holder releases the `Lease` at

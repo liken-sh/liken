@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -326,41 +327,58 @@ func TestNewBusDialsTheAddressOverTCP(t *testing.T) {
 	}
 }
 
-// While the broker is down, the first dial is immediate and each later
-// wait doubles until it reaches busMaxBackoff.
+// downBus starts a client whose every dial fails, and returns the time
+// of each dial.
+func downBus(t *testing.T) <-chan time.Time {
+	t.Helper()
+	dials := make(chan time.Time, 16)
+	bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+	bus.log = io.Discard
+	bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
+		select {
+		case dials <- time.Now():
+		case <-ctx.Done():
+		}
+		return nil, errors.New("the broker is down")
+	}
+	runBus(t, bus)
+	return dials
+}
+
+// While the broker is down, the first dial is immediate, and each later
+// wait is between half and all of a backoff that doubles until it
+// reaches busMaxBackoff.
 func TestTheBackoffGrowsToItsCeilingWhileTheBrokerIsDown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		waits := make(chan time.Duration, 16)
-		last := time.Now()
+		began := time.Now()
+		dials := downBus(t)
 
-		bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
-		bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
-			waits <- time.Since(last)
-			last = time.Now()
-			return nil, errors.New("the broker is down")
-		}
-
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		stopped := make(chan struct{})
-		go func() {
-			defer close(stopped)
-			bus.Run(ctx)
-		}()
-
-		want := []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second,
-			16 * time.Second, busMaxBackoff, busMaxBackoff}
-		for dial, wait := range want {
-			if waited := <-waits; waited != wait {
-				t.Errorf("dial %d came %v after the one before, want %v", dial+1, waited, wait)
+		mustMatch(t, (<-dials).Sub(began), time.Duration(0))
+		last := began
+		for dial, backoff := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second,
+			16 * time.Second, busMaxBackoff, busMaxBackoff} {
+			at := <-dials
+			if waited := at.Sub(last); waited < backoff/2 || waited > backoff {
+				t.Errorf("dial %d came %v after the one before, want between %v and %v", dial+2, waited, backoff/2, backoff)
 			}
+			last = at
 		}
-		cancel()
+	})
+}
 
-		select {
-		case <-stopped:
-		case <-time.After(busTestTimeout):
-			t.Fatal("Run did not return when its context ended")
+// Every client loses its connection when a broker restarts. The waits
+// are random, so the clients do not all dial the broker again at the
+// same moment.
+func TestTwoClientsOfADownBrokerDialAtDifferentTimes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first, second := downBus(t), downBus(t)
+		<-first
+		<-second
+
+		one, other := <-first, <-second
+
+		if one.Equal(other) {
+			t.Errorf("both clients dialed again at %v, want different times", one)
 		}
 	})
 }

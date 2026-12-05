@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -186,10 +187,59 @@ func startTLSBus(t *testing.T, target *busTarget, broker *tlsBroker) (*Bus, <-ch
 			far.Close()
 		})
 		go broker.accept(far)
-		return near, nil
+		return newBufferedConn(t, near), nil
 	}
 	runBus(t, bus)
 	return bus, dialed, connected
+}
+
+// bufferedConn returns from each Write at once and delivers the bytes
+// from a goroutine, as a TCP send buffer does. A bare net.Pipe blocks
+// each Write until the peer reads it. A TLS 1.3 broker that refuses the
+// client's certificate writes its alert while the client writes its
+// CONNECT, and over a bare pipe both writes would wait forever.
+type bufferedConn struct {
+	net.Conn
+	writes chan []byte
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newBufferedConn(t *testing.T, conn net.Conn) *bufferedConn {
+	buffered := &bufferedConn{Conn: conn, writes: make(chan []byte, 64), closed: make(chan struct{})}
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		for {
+			select {
+			case data := <-buffered.writes:
+				if _, err := conn.Write(data); err != nil {
+					return
+				}
+			case <-buffered.closed:
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		buffered.Close()
+		<-sent
+	})
+	return buffered
+}
+
+func (c *bufferedConn) Write(data []byte) (int, error) {
+	select {
+	case c.writes <- append([]byte(nil), data...):
+		return len(data), nil
+	case <-c.closed:
+		return 0, net.ErrClosed
+	}
+}
+
+func (c *bufferedConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
 }
 
 // runBus runs the client until the test ends.

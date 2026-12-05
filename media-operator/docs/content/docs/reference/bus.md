@@ -48,6 +48,32 @@ the operator connects to the new address, and replaces each `Remote`'s
 pod and each idle pod. A playback pod keeps the old values until its run
 ends.
 
+Each client sends a `PINGREQ` when it has written nothing, or read
+nothing, for 15 seconds. When the broker sends no packet for 45
+seconds, one and a half times the keepalive of 30 seconds, the client
+closes the connection and connects again. So a client finds a broker
+on a node that lost power within a minute, and not when TCP gives up
+after about 15 minutes. After a failed attempt, a client waits a
+random time between half of its backoff and all of it before the next
+one. The backoff starts at 1 second and doubles up to 30 seconds, and
+the random part spreads out the clients that lost the broker at the
+same moment.
+
+The Go clients, in the operator, a `Remote`'s pod, and a playback
+pod's `command` container, write a line to the pod's log when they
+connect, and when an attempt or a session fails:
+
+    bus: connected to mqtts://bus.liken-system.svc:8883 as "media-operator"
+    bus: connecting to mqtts://bus.liken-system.svc:8883, and the client tries again until it connects: waiting for the CONNACK: remote error: tls: unknown certificate authority
+
+A client logs a failure only when its cause differs from the last
+failure that it logged, so a broker that refuses each attempt for the
+same cause writes one line, and not one at each retry. With TLS 1.3,
+a broker that refuses the client's certificate sends its alert after
+the handshake, so the line says `waiting for the CONNACK` and the
+alert, such as `tls: unknown certificate authority` or
+`tls: certificate required`.
+
 The managed broker accepts only a client with a certificate from the
 signer. Your own program connects in one of two ways:
 
