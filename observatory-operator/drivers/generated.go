@@ -6,7 +6,7 @@ package drivers
 const Tag = "20261204-1"
 
 // WestonTag is the tag of the weston image, <version>-<revision> from weston/package.toml.
-const WestonTag = "20261128-1"
+const WestonTag = "20261128-2"
 
 // families maps each third-party driver to the family of the image
 // that holds it, and to "" when no image holds it.
