@@ -1,8 +1,9 @@
 # 05, Bridge state across reloads and restarts
 
-Proposed on 2026-12-04. Nothing is built.
+Proposed and built on 2026-12-04. The drill has not run again on
+`liken-1` with the operator that this plan builds.
 
-[Plan 02](completed/02-bridges.md) sets a `Bridge`'s `Connected`
+[Plan 02](02-bridges.md) sets a `Bridge`'s `Connected`
 condition from the state that Mosquitto in the local end's pod
 publishes for the bridge's connection. A fault-injection drill on the
 physical testbed `liken-1` on 2026-12-04 found four cases where the
@@ -128,4 +129,4 @@ restart of the operator posts no `Event` for a `Bridge` that is
 messages arrive a second after the SUBACK. The connection tries again
 within 3 seconds after a session of a minute, and within 2 seconds
 after the local `Deployment` becomes available. The drill on `liken-1`
-runs the cases again on the physical machine.
+will run the cases again on the physical machine.

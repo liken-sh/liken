@@ -85,6 +85,9 @@ func (o *operator) pass() error {
 	trusted := o.trustedBundles()
 	signs := o.caSigns(trusted)
 	var external []*broker
+	// available names each managed Broker whose Deployment has an
+	// available pod, for the connections to the local Brokers.
+	available := map[string]bool{}
 	var failures []error
 	trusts, err := o.publishExternalCAs(byKey)
 	if err != nil {
@@ -103,6 +106,8 @@ func (o *operator) pass() error {
 			if err != nil {
 				failures = append(failures, err)
 			}
+			c, _ := conditions.Find(next.Conditions, conditionAvailable)
+			available[key] = c.Status == conditions.True
 		} else {
 			external = append(external, b)
 			if err := o.removeManaged(b); err != nil {
@@ -116,7 +121,7 @@ func (o *operator) pass() error {
 		}
 	}
 	o.connector.follow(o.ctx, external)
-	o.states.follow(o.ctx, plan.locals)
+	o.states.follow(o.ctx, plan.locals, available)
 	if err := o.writeBridgeStatuses(bridges, plan); err != nil {
 		failures = append(failures, err)
 	}

@@ -82,7 +82,18 @@ type stateConnection struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	report  stateReport
+	// available is whether the Broker's Deployment had an available pod
+	// at the last pass.
+	available bool
+	// wake ends the wait before the next try.
+	wake chan struct{}
 }
+
+// stableSession is how long a session stays open before the wait after
+// it starts again from firstWait. A broker that closes each session at
+// once gets the growing wait of a broker that refuses, as the operators
+// skill asks of a watch that closes within a second.
+const stableSession = time.Second
 
 func newStateConnector(dial dialFunc, identity func(time.Time) (tls.Certificate, *x509.CertPool, error)) *stateConnector {
 	return &stateConnector{clientID: stateClientIDPrefix + rand.Text(), dial: dial, identity: identity,
@@ -91,13 +102,20 @@ func newStateConnector(dial dialFunc, identity func(time.Time) (tls.Certificate,
 
 // follow starts a connection to each local Broker that has none at its
 // address, and stops each connection whose Broker runs no bridge now.
-// It returns after each stopped goroutine has returned.
-func (c *stateConnector) follow(ctx context.Context, locals map[string]*broker) {
+// It returns after each stopped goroutine has returned. available names
+// each local Broker whose Deployment has an available pod. When one
+// becomes available, its connection tries again at once, because the
+// broker that refused the last try is likely back.
+func (c *stateConnector) follow(ctx context.Context, locals map[string]*broker, available map[string]bool) {
 	c.mutex.Lock()
 	var stopped []*stateConnection
 	for key, running := range c.running {
 		b, keep := locals[key]
 		if keep && string(b.UID) == running.uid && addressOf(b) == running.address {
+			if available[key] && !running.available {
+				poke(running.wake)
+			}
+			running.available = available[key]
 			continue
 		}
 		running.cancel()
@@ -109,11 +127,12 @@ func (c *stateConnector) follow(ctx context.Context, locals map[string]*broker) 
 			continue
 		}
 		connectionCtx, cancel := context.WithCancel(ctx)
-		started := &stateConnection{uid: string(b.UID), address: addressOf(b), cancel: cancel, done: make(chan struct{})}
+		started := &stateConnection{uid: string(b.UID), address: addressOf(b), cancel: cancel, done: make(chan struct{}),
+			available: available[key], wake: make(chan struct{}, 1)}
 		c.running[key] = started
 		go func() {
 			defer close(started.done)
-			c.keep(connectionCtx, key, started.address)
+			c.keep(connectionCtx, key, started.address, started.wake)
 		}()
 	}
 	c.mutex.Unlock()
@@ -124,7 +143,7 @@ func (c *stateConnector) follow(ctx context.Context, locals map[string]*broker) 
 
 // stop ends every connection and waits for its goroutine.
 func (c *stateConnector) stop() {
-	c.follow(context.Background(), nil)
+	c.follow(context.Background(), nil, nil)
 }
 
 // report answers the last report of a local Broker. A Broker with no
@@ -165,11 +184,13 @@ func (c *stateConnector) update(key, address string, change func(*stateReport)) 
 }
 
 // keep connects to the local Broker, subscribes, and connects again
-// after a wait when the connection fails, until ctx ends.
-func (c *stateConnector) keep(ctx context.Context, key, address string) {
+// after a wait when the connection fails, until ctx ends. The wait
+// doubles from firstWait to longestWait while the tries fail, and it
+// starts from firstWait again after a session that stayed open, or when
+// wake ends it.
+func (c *stateConnector) keep(ctx context.Context, key, address string, wake <-chan struct{}) {
 	wait := firstWait
 	for ctx.Err() == nil {
-		opened := time.Now()
 		session, err := c.open(ctx, address)
 		if err != nil {
 			c.update(key, address, func(r *stateReport) {
@@ -186,6 +207,7 @@ func (c *stateConnector) keep(ctx context.Context, key, address string) {
 					record(r, retained)
 				}
 			})
+			opened := time.Now()
 			err := session.hold(ctx, func(p packet) {
 				c.update(key, address, func(r *stateReport) { record(r, p) })
 			})
@@ -195,7 +217,7 @@ func (c *stateConnector) keep(ctx context.Context, key, address string) {
 			c.update(key, address, func(r *stateReport) {
 				*r = stateReport{attempted: true, message: fmt.Sprintf("the connection to %s closed: %v", address, err)}
 			})
-			if time.Since(opened) > longestWait {
+			if time.Since(opened) >= stableSession {
 				wait = firstWait
 			}
 		}
@@ -203,8 +225,10 @@ func (c *stateConnector) keep(ctx context.Context, key, address string) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+			wait = min(wait*2, longestWait)
+		case <-wake:
+			wait = firstWait
 		}
-		wait = min(wait*2, longestWait)
 	}
 }
 

@@ -203,7 +203,10 @@ the bridge's settings gives it a new name.
 * **`StateUnavailable`**, with the status `Unknown`: the operator's
   own connection to the local broker is closed, so it cannot read the
   state. The message has the error. The bridge can still copy
-  messages. Check that the local `Broker` is `Available`.
+  messages. Check that the local `Broker` is `Available`. The operator
+  tries again after a wait that grows to 5 minutes while the broker
+  refuses it, and at once when the local `Broker`'s `Deployment` has
+  an available pod again.
 * **`LocalNotManaged`**: `spec.local.brokerName` names a `Broker`
   that does not exist or that is external.
 * **`RemoteUnavailable`**: the remote `Broker` does not exist, or it has
