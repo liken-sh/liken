@@ -65,6 +65,9 @@ package main
 //     copy, which is a file and not a link, so the read does not fail
 //     that way.
 //
+// TODO: Remove the copy and the restart when a Mosquitto release fixes
+// bridge__reload(). They are a workaround for its faults (plan 04).
+//
 // BusyBox inotifyd watches each directory for a rename into it (y), and
 // writes one line for each event: the letters of the event, the
 // directory, and the name of the file. The script acts on the rename of

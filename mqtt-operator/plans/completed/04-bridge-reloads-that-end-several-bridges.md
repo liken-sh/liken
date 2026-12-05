@@ -6,6 +6,8 @@ fixes them. A fix for upstream is written and not yet sent. The drill
 on the `lab` fleet has not run. A review on the same day found faults
 in the scripts of the broker's pod and in this plan's account of a
 restart, and "Corrections on 2026-12-04" at the end records them.
+On 2026-12-05 the maintainer decided to keep the workaround and not
+to send the fix upstream now. This plan does not include the fix.
 
 [Plan 02](02-bridges.md) gives each `Bridge` a connection whose name
 ends with a digest of its settings, and the `reloader` sends Mosquitto

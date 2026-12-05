@@ -323,6 +323,10 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							// the container drops every capability, so the
 							// pod runs mosquitto directly, after a copy of
 							// its bridges (reloader.go).
+							//
+							// TODO: Run mosquitto with no copy when a
+							// Mosquitto release fixes bridge__reload(). The
+							// copy is a workaround for its faults (plan 04).
 							Command: []string{"/bin/sh", "-c", kubeletEscaped(mosquittoScript)},
 							Env:     []corev1.EnvVar{{Name: "OPENSSL_CONF", Value: configDir + "/" + opensslConfigFile}},
 							Ports:   ports,
@@ -382,6 +386,10 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 						// never on the node's disk. A Secret has at most
 						// 1 MiB, and during a copy the directory has the
 						// copy and the next one.
+						//
+						// TODO: Remove this volume when a Mosquitto
+						// release fixes bridge__reload(). The copy is a
+						// workaround for its faults (plan 04).
 						{Name: "loaded", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
 							Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("2Mi")),
 						}}},
