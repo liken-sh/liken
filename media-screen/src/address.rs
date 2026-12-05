@@ -1,8 +1,9 @@
 //! The broker address in `MEDIA_BUS_ADDRESS`. It is an `mqtts://` URL for a
 //! broker that takes TLS, and an `mqtt://` URL for one in plaintext. A value
-//! with no scheme, such as `bus.liken-system.svc:1883`, is a plaintext
-//! address, so a pod whose operator sets the address in that form still
-//! connects.
+//! with no scheme, such as `bus.liken-system.svc:1883`, is refused, as the
+//! Go clients of `media-operator` and `library-operator` refuse it. Read as
+//! plaintext, it would make a screen connect in plaintext where every other
+//! client of the bus refuses to connect.
 
 use std::fmt;
 
@@ -38,6 +39,7 @@ pub struct AddressError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Problem {
+    NoScheme,
     Scheme(String),
     NoHost,
     Port(String),
@@ -54,6 +56,10 @@ impl fmt::Display for AddressError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "the bus address {:?} ", self.address)?;
         match &self.problem {
+            Problem::NoScheme => write!(
+                f,
+                "has no scheme, and a bus address is an mqtt:// or mqtts:// URL"
+            ),
             Problem::Scheme(scheme) => write!(
                 f,
                 "has the scheme {scheme:?}, and a bus address is an mqtt:// or mqtts:// URL"
@@ -114,7 +120,7 @@ impl Address {
             return Err(fail(Problem::Fragment));
         }
         let Some((scheme, rest)) = text.split_once("://") else {
-            return legacy(text).map_err(fail);
+            return Err(fail(Problem::NoScheme));
         };
         let scheme = match scheme.to_ascii_lowercase().as_str() {
             "mqtt" => Scheme::Mqtt,
@@ -142,24 +148,6 @@ impl Address {
         .map_err(fail)?;
         Ok(Self { scheme, host, port })
     }
-}
-
-/// A value with no scheme, as `host`, `host:port`, or `[ipv6]:port`. An
-/// IPv6 address with no brackets is the whole host, with the default port,
-/// because its last colon cannot be told apart from a port.
-fn legacy(text: &str) -> Result<Address, Problem> {
-    let (host, port) = if text.starts_with('[') {
-        bracketed(text, MQTT_PORT)?
-    } else if text.matches(':').count() > 1 {
-        (text.to_string(), MQTT_PORT)
-    } else {
-        host_and_port(text, MQTT_PORT)?
-    };
-    Ok(Address {
-        scheme: Scheme::Mqtt,
-        host,
-        port,
-    })
 }
 
 /// An IPv6 address in brackets, with an optional `:port` after them.

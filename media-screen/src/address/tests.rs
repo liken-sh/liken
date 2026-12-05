@@ -53,23 +53,24 @@ fn a_url_with_no_port_uses_the_default_port_of_its_scheme() {
     }
 }
 
+/// Plan 03 of `mqtt-operator` makes the bus address a URL, and the Go
+/// clients of `media-operator` and `library-operator` refuse a value with
+/// no scheme. A screen that read such a value as plaintext would connect
+/// in plaintext where the other clients refuse to connect.
 #[test]
-fn an_address_with_no_scheme_is_plaintext() {
-    let cases = [
-        ("broker", "broker", 1883),
-        (" broker:1884 ", "broker", 1884),
-        ("[::1]:1884", "::1", 1884),
-        (" [fd00::1]:1884 ", "fd00::1", 1884),
-        ("[::1]", "::1", 1883),
-        // An IPv6 address with no brackets is the whole host, because its
-        // last colon cannot be told apart from a port.
-        ("::1", "::1", 1883),
-        ("fd00::1", "fd00::1", 1883),
-    ];
-    for (text, host, port) in cases {
+fn an_address_with_no_scheme_is_refused() {
+    for text in [
+        "broker",
+        " bus.liken-system.svc:1883 ",
+        "[::1]:1884",
+        "fd00::1",
+    ] {
+        let error = Address::parse(text).expect_err(text);
         assert_eq!(
-            Address::parse(text),
-            Ok(address(Scheme::Mqtt, host, port)),
+            error.to_string(),
+            format!(
+                "the bus address {text:?} has no scheme, and a bus address is an mqtt:// or mqtts:// URL"
+            ),
             "Address::parse({text:?})"
         );
     }
@@ -91,20 +92,20 @@ fn an_address_that_cannot_be_dialed_says_what_is_wrong_with_it() {
             r#"the bus address "mqtts://[]:8883" has no host"#,
         ),
         (
-            "broker:soon",
-            r#"the bus address "broker:soon" has the port "soon", which is not a number from 1 to 65535"#,
+            "mqtt://broker:soon",
+            r#"the bus address "mqtt://broker:soon" has the port "soon", which is not a number from 1 to 65535"#,
         ),
         (
             "mqtt://broker:0",
             r#"the bus address "mqtt://broker:0" has the port "0", which is not a number from 1 to 65535"#,
         ),
         (
-            "[::1]1883",
-            r#"the bus address "[::1]1883" has "1883" after the IPv6 address, where only a colon and a port can follow"#,
+            "mqtt://[::1]1883",
+            r#"the bus address "mqtt://[::1]1883" has "1883" after the IPv6 address, where only a colon and a port can follow"#,
         ),
         (
-            "[::1]:soon",
-            r#"the bus address "[::1]:soon" has the port "soon", which is not a number from 1 to 65535"#,
+            "mqtt://[::1]:soon",
+            r#"the bus address "mqtt://[::1]:soon" has the port "soon", which is not a number from 1 to 65535"#,
         ),
         (
             "mqtts://broker:8883/media",
@@ -127,8 +128,8 @@ fn an_address_that_cannot_be_dialed_says_what_is_wrong_with_it() {
             r#"the bus address "mqtts://screen:secret@broker" names a user, and the screen sends no user name or password to a broker"#,
         ),
         (
-            "[::1",
-            r#"the bus address "[::1" opens an IPv6 address with [ and does not close it"#,
+            "mqtt://[::1",
+            r#"the bus address "mqtt://[::1" opens an IPv6 address with [ and does not close it"#,
         ),
         (
             "mqtts://fd00::1:8883",

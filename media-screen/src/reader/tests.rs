@@ -37,7 +37,7 @@ const FOCUS: &str = "liken/media/remotes/default/remote-1/focus";
 
 fn wiring() -> Wiring {
     Wiring {
-        bus_address: "127.0.0.1:1883".into(),
+        bus_address: "mqtt://127.0.0.1:1883".into(),
         player_name: "player-1".into(),
         status_topic: STATUS.into(),
         panel_topic: PANEL.into(),
@@ -129,7 +129,7 @@ fn a_client_with_no_broker_and_a_client_with_no_topics_open_no_reader() {
     assert!(
         Reader::open(
             &Wiring {
-                bus_address: "127.0.0.1:1883".into(),
+                bus_address: "mqtt://127.0.0.1:1883".into(),
                 ..Wiring::default()
             },
             "idle-screen",
@@ -145,7 +145,7 @@ fn a_client_with_only_topics_of_its_own_opens_a_reader() {
     // subscription. Nothing listens on port 1, so the session fails.
     let reader = Reader::open(
         &Wiring {
-            bus_address: "127.0.0.1:1".into(),
+            bus_address: "mqtt://127.0.0.1:1".into(),
             ..Wiring::default()
         },
         "media-screen-test",
@@ -176,7 +176,7 @@ fn opening_a_reader_marks_the_bus_not_yet_connected() {
     let reader = with_local_recorder(&recorder, || {
         Reader::open(
             &Wiring {
-                bus_address: "127.0.0.1:1".into(),
+                bus_address: "mqtt://127.0.0.1:1".into(),
                 ..wiring()
             },
             "media-screen-test",
@@ -523,7 +523,7 @@ fn a_reader_accepts_a_waker_and_ends_with_the_client() {
     // while the broker is down.
     let reader = Reader::open(
         &Wiring {
-            bus_address: "127.0.0.1:1".into(),
+            bus_address: "mqtt://127.0.0.1:1".into(),
             ..wiring()
         },
         "media-screen-test",
@@ -594,7 +594,7 @@ fn a_session_subscribes_to_the_clients_own_topics() {
 
     let reader = Reader::open(
         &Wiring {
-            bus_address: format!("127.0.0.1:{port}"),
+            bus_address: format!("mqtt://127.0.0.1:{port}"),
             ..wiring()
         },
         "media-screen-test",
@@ -633,7 +633,7 @@ fn a_clients_own_publish_goes_out_on_the_readers_connection() {
 
     let reader = Reader::open(
         &Wiring {
-            bus_address: format!("127.0.0.1:{port}"),
+            bus_address: format!("mqtt://127.0.0.1:{port}"),
             ..wiring()
         },
         "media-screen-test",
@@ -686,6 +686,15 @@ fn an_mqtt_url_connects_in_plaintext() {
 }
 
 #[test]
-fn an_address_with_no_scheme_connects_in_plaintext() {
-    subscribes_in_plaintext("127.0.0.1");
+fn an_address_with_no_scheme_opens_no_reader() {
+    let reader = Reader::open(
+        &Wiring {
+            bus_address: "127.0.0.1:1883".into(),
+            ..wiring()
+        },
+        "media-screen-test",
+        &[],
+    );
+
+    assert!(reader.is_none());
 }

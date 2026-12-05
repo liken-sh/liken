@@ -32,8 +32,9 @@ name on both screens.
   wakes.
 - `wiring` reads the environment variables that `media-operator` sets.
 - `address` reads the broker address in `MEDIA_BUS_ADDRESS`, an
-  `mqtts://` or `mqtt://` URL. A value with no scheme, such as
-  `bus.liken-system.svc:1883`, connects in plaintext.
+  `mqtts://` or `mqtt://` URL. It refuses a value with no scheme, such
+  as `bus.liken-system.svc:1883`, as the Go clients do, and the screen
+  then runs with no bus.
 - `tls` connects to an `mqtts://` broker with rustls on the `aws-lc-rs`
   provider, which offers the hybrid key exchange X25519MLKEM768 first.
   The client presents the pod's certificate from

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 /// The broker's address, as an `mqtts://` or `mqtt://` URL, such as
 /// `mqtts://bus.liken-system.svc:8883`. A value with no scheme, such as
-/// `bus.liken-system.svc:1883`, is plaintext. [`crate::address`] has the
+/// `bus.liken-system.svc:1883`, is refused. [`crate::address`] has the
 /// rules and the default ports.
 pub const BUS_ADDRESS: &str = "MEDIA_BUS_ADDRESS";
 
