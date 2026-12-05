@@ -109,6 +109,14 @@ type watchServer struct {
 	// testWatcher sets server.
 	server *apiservertest.Server
 
+	// noStreaming makes the server refuse each streaming list with a
+	// 400, as an API server without the WatchList feature does, so the
+	// reflector reads the collection with a plain list. When
+	// watchGate is not nil, each plain watch waits for it to close
+	// before the server accepts the watch.
+	noStreaming bool
+	watchGate   chan struct{}
+
 	mu        sync.Mutex
 	failure   int
 	failures  int
@@ -176,6 +184,19 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if failure > 0 {
 		s.fail(w, failure)
 		return
+	}
+
+	if query.Get("sendInitialEvents") == "true" && s.noStreaming {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"BadRequest","code":400}`)
+		return
+	}
+	if query.Get("sendInitialEvents") != "true" && s.watchGate != nil {
+		select {
+		case <-s.watchGate:
+		case <-r.Context().Done():
+			return
+		}
 	}
 
 	s.mu.Lock()

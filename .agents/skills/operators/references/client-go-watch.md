@@ -116,7 +116,16 @@ writes and another writer also changes.
   informer's first read does. Then the watch also wakes the pass once
   when the informer has synced, so that an edit between the two reads
   is not lost. Set `Options.Synced` to wake the pass. `Start` runs it
-  once, after the first read is in the store. Wait on
+  once, after the first read is in the store and the API server has
+  answered the watch that follows it. When the API server refused
+  that watch, `Collection.Synced` is false, and `Options.Recovered`
+  runs once the API server accepts a watch, so set it to wake the
+  pass too. A
+  pass that waits until several collections are synced needs the
+  `Synced` of each one to wake it, even a collection that only
+  another loop acts on. When no object changes, the `Synced` of the
+  last collection to sync is the only event that starts the first
+  pass. Wait on
   `Collection.Done` before you close a channel that a handler or
   `Synced` sends on.
 - **Filter the operator's own status writes.** `UpdateFunc` receives

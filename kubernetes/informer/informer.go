@@ -89,11 +89,23 @@ type Options struct {
 	Handler cache.ResourceEventHandler
 
 	// Synced runs once, after the first read of the collection is
-	// in the store and the handler has received each object of it.
-	// A pass that runs before then reads the API server, and an
-	// object that changes between that pass's read and the watch's
-	// first read produces no update event. So Synced should start a
-	// pass again.
+	// in the store, the handler has received each object of it, and
+	// the API server has answered the watch that follows the read. A
+	// pass that runs before then reads the API server, and an object
+	// that changes between that pass's read and the watch's first
+	// read produces no update event. So Synced should start a pass
+	// again.
+	//
+	// After a plain list, the reflector opens the watch only after
+	// the store has the list. Synced waits for that watch, so
+	// Collection.Synced already shows whether the API server accepted
+	// it. Otherwise a caller that skips its pass while
+	// Collection.Synced is false would skip the pass that Synced
+	// starts, and no other event would start one while no object
+	// changes. When the API server refuses the watch, Synced runs
+	// with Collection.Synced false, so a caller that reads the API
+	// server in place of the store can start. Recovered runs when
+	// the API server later accepts a watch.
 	Synced func()
 
 	// Reopened runs each time the API server accepts a watch after
@@ -179,6 +191,14 @@ type Collection struct {
 
 	unreadyOnWatchError bool
 
+	// answered closes when the API server first answers a watch
+	// that follows a read of the collection: it accepts any watch,
+	// or refuses one that is not a streaming list. A refused
+	// streaming list is not counted, because the reflector then
+	// lists the collection and opens another watch.
+	answered     chan struct{}
+	answeredOnce sync.Once
+
 	// absent is true while the last list failed with an error that
 	// Options.Absent matched, so the store is empty because the
 	// cluster does not serve the kind.
@@ -199,6 +219,11 @@ func (c *Collection) noteWatch(err error) {
 	}
 }
 
+// noteAnswer closes c.answered the first time it runs.
+func (c *Collection) noteAnswer() {
+	c.answeredOnce.Do(func() { close(c.answered) })
+}
+
 // Start opens the watch and returns at once. The watch runs until the
 // context ends. Done closes after the informer has stopped and the last
 // Handler and Synced calls have returned, so a caller can close a
@@ -208,7 +233,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 	if source.Namespace != "" {
 		collection = client.Resource(source.Resource).Namespace(source.Namespace)
 	}
-	c := &Collection{done: make(chan struct{}), unreadyOnWatchError: options.UnreadyOnWatchError}
+	c := &Collection{done: make(chan struct{}), answered: make(chan struct{}), unreadyOnWatchError: options.UnreadyOnWatchError}
 	scope := func(list *metav1.ListOptions) {
 		list.LabelSelector = source.LabelSelector
 		list.FieldSelector = source.FieldSelector
@@ -244,11 +269,15 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				// accept this watch, so it does not
 				// count toward Reopened.
 				c.noteWatch(nil)
+				c.noteAnswer()
 				accepted()
 				return quiet, nil
 			}
 			stream, err := collection.Watch(ctx, list)
 			c.noteWatch(err)
+			if err == nil || list.SendInitialEvents == nil {
+				c.noteAnswer()
+			}
 			if err != nil {
 				failed.Store(true)
 			} else {
@@ -286,11 +315,14 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		var group sync.WaitGroup
 		if options.Synced != nil {
 			group.Go(func() {
-				select {
-				case <-c.controller.HasSyncedChecker().Done():
-					options.Synced()
-				case <-ctx.Done():
+				for _, ready := range []<-chan struct{}{c.controller.HasSyncedChecker().Done(), c.answered} {
+					select {
+					case <-ready:
+					case <-ctx.Done():
+						return
+					}
 				}
+				options.Synced()
 			})
 		}
 		c.controller.RunWithContext(ctx)

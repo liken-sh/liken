@@ -163,24 +163,62 @@ func TestAWatchAcceptedAfterAnOutageCallsRecoveredOnce(t *testing.T) {
 	})
 }
 
+// When the API server refuses a streaming list, the reflector reads the
+// collection with a plain list and opens the watch after it. Synced
+// runs only after the API server answers that watch. A caller that
+// skips its pass while Collection.Synced is false gets no other event
+// that starts the pass when the collection changes no object.
+func TestSyncedRunsAfterTheWatchThatFollowsAPlainList(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})
+		server.noStreaming = true
+		server.watchGate = make(chan struct{})
+		var synced atomic.Int64
+		c := Start(t.Context(), testWatcher(t, server), Source{Resource: thingResource}, Options{
+			Synced: func() { synced.Add(1) },
+		})
+		synctest.Wait()
+		if !c.controller.HasSynced() || c.Synced() || synced.Load() != 0 {
+			t.Fatalf("before the API server accepts the watch, the first read is stored: %v, Synced() = %v, Synced ran %d times; want true, false, 0",
+				c.controller.HasSynced(), c.Synced(), synced.Load())
+		}
+
+		close(server.watchGate)
+		synctest.Wait()
+		if !c.Synced() || synced.Load() != 1 {
+			t.Errorf("after the API server accepts the watch, Synced() = %v and Synced ran %d times, want true and 1", c.Synced(), synced.Load())
+		}
+	})
+}
+
 // A store whose watch the API server forbids stores the list but is not
-// Synced, because no watch keeps the list current.
+// Synced, because no watch keeps the list current. Synced runs once the
+// watch is refused, so a caller can read the API server in its place,
+// and Recovered runs when the API server accepts a watch.
 func TestACollectionWithAForbiddenWatchIsNotSynced(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})
 		client := testWatcher(t, server)
 		server.failing(http.StatusForbidden)
-		c := Start(t.Context(), client, Source{Resource: thingResource}, Options{})
+		var synced, recovered atomic.Int64
+		c := Start(t.Context(), client, Source{Resource: thingResource}, Options{
+			Synced:    func() { synced.Add(1) },
+			Recovered: func() { recovered.Add(1) },
+		})
 		synctest.Wait()
 
 		if _, cached := Cached[thing](c.View(), "a"); !c.controller.HasSynced() || c.Synced() || c.View().Ready() || cached {
 			t.Error("while the API server forbids the watch, Synced or Ready is true or the store has a, want none of them")
 		}
+		if synced.Load() != 1 || recovered.Load() != 0 {
+			t.Errorf("while the API server forbids the watch, Synced ran %d times and Recovered %d times, want 1 and 0", synced.Load(), recovered.Load())
+		}
 		server.failing(0)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if !c.Synced() {
-			t.Error("Synced is false a minute after the API server accepts the watch, want true")
+		if !c.Synced() || synced.Load() != 1 || recovered.Load() != 1 {
+			t.Errorf("a minute after the API server accepts the watch, Synced() = %v, Synced ran %d times, and Recovered %d times; want true, 1, and 1",
+				c.Synced(), synced.Load(), recovered.Load())
 		}
 	})
 }
