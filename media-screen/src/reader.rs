@@ -26,8 +26,10 @@ use crate::tls::Files;
 use crate::wiring::{self, Wiring};
 
 mod alarm;
+mod connection_log;
 
 use alarm::Alarm;
+use connection_log::ConnectionLog;
 
 /// The same keepalive as `busKeepalive` in `media-operator/bus.go`.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -288,6 +290,7 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Option<()> {
 /// through the rules, and only the moments they produce reach the client.
 fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, ConnectionError>>) {
     let mut backoff = RECONNECT_MIN;
+    let mut log = ConnectionLog::default();
     for event in events {
         let Some(screen) = threads.screen() else {
             return;
@@ -296,6 +299,9 @@ fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, Connection
             Ok(Event::Incoming(Packet::ConnAck(_))) => {
                 crate::metrics::bus_connected(true);
                 backoff = RECONNECT_MIN;
+                if let Some(line) = log.connected() {
+                    eprintln!("media-screen: {line}");
+                }
                 run_rule(&screen, &threads.alarm, |screen| {
                     let effects = screen.connected();
                     // QoS 0, as `media-operator/bus.go` uses. A message lost
@@ -328,7 +334,9 @@ fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, Connection
                 crate::metrics::bus_connected(false);
                 // The iterator reconnects when the loop requests the next
                 // event, so the thread waits out the backoff first.
-                eprintln!("media-screen: bus connection: {error}");
+                if let Some(line) = log.failed(&error.to_string()) {
+                    eprintln!("media-screen: {line}");
+                }
                 std::thread::sleep(jitter(backoff));
                 backoff = next_backoff(backoff);
                 Vec::new()

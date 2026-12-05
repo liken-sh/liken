@@ -111,6 +111,14 @@ the handshake, so the line says `waiting for the CONNACK` and the
 alert, such as `tls: unknown certificate authority` or
 `tls: certificate required`.
 
+A screen's client, from the `media-screen` crate, writes a line when an
+attempt fails for a reason other than the last one logged, when a
+session ends, and when it connects again after a failure:
+
+    media-screen: the client cannot connect to the broker, and tries again: Network timeout
+    media-screen: the connection to the broker ended, and the client connects again: Network timeout
+    media-screen: the client connected to the broker again
+
 The managed broker accepts only a client with a certificate from the
 signer. Your own program connects in one of two ways:
 

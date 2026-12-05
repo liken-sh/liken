@@ -76,6 +76,13 @@ it connects again, but no line for a retry with the same reason:
 Under TLS 1.3, a broker sends its refusal of a client certificate after
 the handshake, so the reason is the read of the `CONNACK`.
 
+The media browser's client, from the `media-screen` crate, writes its
+lines by the same rule, and writes one when a session ends:
+
+    media-screen: the client cannot connect to the broker, and tries again: Network timeout
+    media-screen: the connection to the broker ended, and the client connects again: Network timeout
+    media-screen: the client connected to the broker again
+
 One broker serves every namespace, so each client's MQTT client
 identifier contains its role, the namespace, and the name of the
 object that it serves, joined with slashes. No Kubernetes name
