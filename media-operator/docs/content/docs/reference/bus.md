@@ -53,6 +53,24 @@ the operator connects to the new address, and replaces each `Remote`'s
 pod and each idle pod. A playback pod keeps the old values until its run
 ends.
 
+One broker serves every namespace, so each client's MQTT client
+identifier contains the namespace and the name of the object that its
+pod serves, joined with slashes. No Kubernetes name contains a slash,
+so two objects of one name in two namespaces never share an
+identifier. The broker's log shows these identifiers:
+
+| Client | Identifier |
+| --- | --- |
+| The operator | `media-operator` |
+| A `Remote`'s pod | `remote/<namespace>/<remote>` |
+| A playback pod's `command` container | `play/<namespace>/<play>` |
+
+When two clients connect with one identifier, the broker closes the
+older session and publishes its will, and the two clients take the
+session from each other again and again. A program of your own that
+connects to the bus uses an identifier of the same form, with a role
+of its own.
+
 Each client sends a `PINGREQ` when it has written nothing, or read
 nothing, for 15 seconds. When the broker sends no packet for 45
 seconds, one and a half times the keepalive of 30 seconds, the client

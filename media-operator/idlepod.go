@@ -212,8 +212,13 @@ func buildIdlePod(
 	}
 	container.Ports = []ContainerPort{{Name: metricsPortName, ContainerPort: idleMetricsPort}}
 
+	// The client puts the namespace in its client identifier, because
+	// one broker serves every namespace (busClientID).
 	container.Env = append(container.Env,
 		EnvVar{Name: busAddressVariable, Value: bus.address},
+		EnvVar{Name: podNamespaceVariable, ValueFrom: &EnvVarSource{
+			FieldRef: &ObjectFieldSelector{FieldPath: "metadata.namespace"},
+		}},
 		EnvVar{Name: playerStatusTopicVariable, Value: playerStatusTopic(topicBase, namespace, name)})
 	if topic := idleVolumeTopic(player, topicBase); topic != "" {
 		container.Env = append(container.Env,

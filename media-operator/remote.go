@@ -137,7 +137,7 @@ func runReader() {
 	// retained message. The Bus reconnects with backoff, so a broker
 	// restart loses events while the broker is down but does not stop
 	// the reader.
-	r.bus = newBus(target, "remote-"+namespace+"-"+name,
+	r.bus = newBus(target, busClientID("remote", namespace, name),
 		&busWill{Topic: r.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		r.onConnect, r.handle)
 	// The keys topic is retained, so the current table arrives as soon

@@ -136,6 +136,21 @@ func newBus(target *busTarget, clientID string, will *busWill, onConnect func(*B
 	return bus
 }
 
+// busClientID returns the MQTT client identifier of a pod's client:
+// the role, the namespace, and the name of the object that the pod
+// serves, joined with slashes, as in remote/den/tv-left. One broker
+// serves every namespace, and when two clients connect with one
+// identifier, the broker closes the older session (MQTT 3.1.1 section
+// 3.1.4), so the two take the session from each other and the broker
+// publishes the will of each at every takeover. A name is unique only in
+// its namespace, so the identifier contains both. No Kubernetes name
+// contains a slash, so the parts cannot run together, as den-tv and left
+// would with a hyphen. Every client of the bus, in every component,
+// follows this form.
+func busClientID(role, namespace, name string) string {
+	return role + "/" + namespace + "/" + name
+}
+
 // busHandshakeTimeout bounds the TLS handshake, so a peer that accepts
 // the connection and sends nothing does not hold the dial.
 const busHandshakeTimeout = 30 * time.Second

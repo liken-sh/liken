@@ -210,7 +210,7 @@ func runCommand() {
 	// The bus has its own context and not runCtx, so the connection stays
 	// open for the closing publishes after SIGTERM cancels runCtx.
 	busCtx, stopBus := context.WithCancel(context.Background())
-	cmd.bus = newBus(target, "play-"+namespace+"-"+name, cmd.will(), cmd.onConnect, cmd.handle)
+	cmd.bus = newBus(target, busClientID("play", namespace, name), cmd.will(), cmd.onConnect, cmd.handle)
 	cmd.bus.retainedHandler = cmd.handleRetained
 	// The Bus subscribes again after every reconnect.
 	cmd.bus.Subscribe(cmd.commandsTopic)

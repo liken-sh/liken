@@ -454,3 +454,20 @@ func waitForTopic(t *testing.T, topics <-chan string) string {
 		return ""
 	}
 }
+
+// One broker serves every namespace, and a Kubernetes name can contain a
+// hyphen. A client identifier that joined the namespace and the name
+// with a hyphen gave a Remote left in den-tv and a Remote tv-left in den
+// one identifier, and the broker closed each one's session when the
+// other connected. No Kubernetes name contains a slash.
+func TestAClientIdentifierKeepsTheNamespaceAndTheNameApart(t *testing.T) {
+	cases := []struct {
+		namespace, name, want string
+	}{
+		{"den-tv", "left", "remote/den-tv/left"},
+		{"den", "tv-left", "remote/den/tv-left"},
+	}
+	for _, c := range cases {
+		mustMatch(t, busClientID("remote", c.namespace, c.name), c.want)
+	}
+}

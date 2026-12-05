@@ -134,6 +134,8 @@ func TestBuildIdlePodRunsTheIdleImage(t *testing.T) {
 		idlePlayerNameVariable:       "theater",
 		idlePlayerComponentsVariable: "display-output",
 		busAddressVariable:           testBusAddress,
+		// The kubelet sets it from the downward API, so it has no value.
+		podNamespaceVariable:         "",
 		playerStatusTopicVariable:    playerStatusTopic(testTopicBase, "house", "theater"),
 		playerNameVariable:           "theater",
 		playerCommandsTopicVariable:  playerCommandsTopic(testTopicBase, "house", "theater"),
@@ -696,4 +698,20 @@ func TestReconcileIdleReadsTheRetiredPodOnceWhenNoneStands(t *testing.T) {
 		}
 	}
 	mustMatch(t, reads, 1)
+}
+
+// One broker serves every namespace, and the idle client puts the pod's
+// namespace in its client identifier, so two Players of one name in two
+// namespaces do not take over each other's session.
+func TestTheIdlePodGetsItsNamespaceFromTheDownwardAPI(t *testing.T) {
+	pod := plainIdlePod(playerWithDisplay(), buildIdleClaim(playerWithDisplay(), "display-draw"), testBus, testTopicBase, "")
+
+	var found *EnvVar
+	for index, variable := range pod.Spec.Containers[0].Env {
+		if variable.Name == podNamespaceVariable {
+			found = &pod.Spec.Containers[0].Env[index]
+		}
+	}
+	mustMatch(t, found != nil, true)
+	mustMatch(t, *found.ValueFrom.FieldRef, ObjectFieldSelector{FieldPath: "metadata.namespace"})
 }
