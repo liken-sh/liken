@@ -104,6 +104,19 @@ package main
 // When inotifyd stops, the script stops with an error, and the kubelet
 // starts the container again. The pod shares one process namespace, so
 // pidof finds Mosquitto's process in the other container.
+//
+// When the kubelet stops the container, such as when the pod is
+// deleted, it sends SIGTERM to the container's first process, the
+// script's shell, and to no other process. Without a trap, the shell
+// ends on the signal, the container exits with 143, and the pod of a
+// deleted broker ends in the phase Failed. So the shell traps SIGTERM,
+// sends SIGTERM to the subshell that reads inotifyd's lines, waits for
+// it, and exits 0. The subshell's own trap ends inotifyd and exits 0.
+// The shell runs the pipeline in the background and waits for it with
+// the wait builtin, because a shell runs a trap only after a foreground
+// pipeline ends, and the signal interrupts wait at once. The wait in the
+// trap writes nothing, because BusyBox ash reports "Terminated" there
+// for inotifyd.
 
 import "strings"
 
@@ -196,6 +209,7 @@ bridges=$2
 loaded=$3
 
 sh -c 'echo $$; exec inotifyd - "$@"' inotifyd "$certificate:y" "$bridges:y" | {
+	trap 'kill "$inotifyd" 2>/dev/null; exit 0' TERM
 	read -r inotifyd
 	tries=0
 	until [ "$(cat "/proc/$inotifyd"/fdinfo/* 2>/dev/null | grep -c '^inotify wd:')" -ge 2 ]; do
@@ -222,7 +236,10 @@ sh -c 'echo $$; exec inotifyd - "$@"' inotifyd "$certificate:y" "$bridges:y" | {
 	done
 	echo "reloader: inotifyd stopped watching $certificate and $bridges"
 	exit 1
-}
+} &
+watcher=$!
+trap 'kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null; echo "reloader: stopped watching $certificate and $bridges, because the container received SIGTERM"; exit 0' TERM
+wait "$watcher"
 `
 
 // kubeletEscaped returns an argument of a container's command that the

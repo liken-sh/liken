@@ -311,7 +311,11 @@ write a file while no reloader watches. A line that starts with
 was not running when the files changed, and Mosquitto reads the new
 files when the kubelet starts it. A line that starts with
 `inotifyd stopped watching` means that the reloader exited, and the
-kubelet starts its container again.
+kubelet starts its container again. The line `stopped watching
+/mosquitto/certificate and /mosquitto/bridges, because the container
+received SIGTERM` shows that the kubelet stopped the container, such
+as when the pod is deleted. The reloader then exits 0, as Mosquitto
+does, so a deleted broker's pod does not end in the phase `Failed`.
 
 A line such as `stopped mosquitto (pid 7), and the kubelet starts it
 again, because the kubelet wrote a new version of /mosquitto/bridges,
