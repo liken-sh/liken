@@ -331,7 +331,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							// one directory and a changed Secret of bridges
 							// into the other, and Mosquitto reads both again
 							// on SIGHUP (reloader.go).
-							Command:         []string{"/bin/sh", "-c", reloaderScript, reloaderContainer, certificateDir, bridgesDir},
+							Command:         []string{"/bin/sh", "-c", kubeletEscaped(reloaderScript), reloaderContainer, certificateDir, bridgesDir},
 							Resources:       reloaderResources(),
 							SecurityContext: restricted,
 							VolumeMounts:    []corev1.VolumeMount{certificateMount, bridgesMount},

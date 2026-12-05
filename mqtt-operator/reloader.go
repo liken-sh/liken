@@ -52,8 +52,11 @@ package main
 // starts the container again. The pod shares one process namespace, so
 // pidof finds Mosquitto's process in the other container.
 
+import "strings"
+
 // reloaderScript is the command of the reloader container. Its
-// arguments are the directories to watch.
+// arguments are the directories to watch. SIGHUP is signal 1, so its
+// bit in the SigCgt mask is the lowest one.
 const reloaderScript = `hangup() {
 	pids=$(pidof mosquitto)
 	if [ -z "$pids" ]; then
@@ -67,7 +70,7 @@ ready() {
 	[ "$(cat "/proc/$1"/fdinfo/* 2>/dev/null | grep -c '^inotify wd:')" -ge $watches ] || return 1
 	for pid in $(pidof mosquitto); do
 		caught=$(sed -n 's/^SigCgt:\t//p' "/proc/$pid/status")
-		[ $((0x$caught & 2)) -ne 0 ] || return 1
+		[ $((0x$caught & 1)) -ne 0 ] || return 1
 	done
 }
 
@@ -103,3 +106,11 @@ sh -c 'echo $$; exec inotifyd - "$@"' inotifyd "$@" | {
 	exit 1
 }
 `
+
+// kubeletEscaped returns an argument of a container's command that the
+// kubelet expands back to s. The kubelet turns "$$" into "$" and
+// "$(NAME)" into a variable's value, so each "$" of s is doubled, or
+// the script's "$$", which is the shell's own PID, would run as "$".
+func kubeletEscaped(s string) string {
+	return strings.ReplaceAll(s, "$", "$$")
+}
