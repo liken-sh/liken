@@ -280,8 +280,9 @@ reads a copy of its `bridges.conf` in `/mosquitto/loaded`, which the
 reloader replaces before each `SIGHUP`. The reloader also sends one
 `SIGHUP` each time its container starts, because the kubelet can
 write a file while no reloader watches. A line that starts with
-`found no mosquitto process to signal` means that Mosquitto was not
-running when the files changed. A line that starts with
+`found no mosquitto process within 5 seconds` means that Mosquitto
+was not running when the files changed, and Mosquitto reads the new
+files when the kubelet starts it. A line that starts with
 `inotifyd stopped watching` means that the reloader exited, and the
 kubelet starts its container again.
 
@@ -293,6 +294,13 @@ reload, and the `RESTARTS` column of the broker's pod counts it.
 says which changes restart Mosquitto. The reloader also stops
 Mosquitto when Mosquitto does not handle `SIGHUP` within 5 seconds of
 a change, and its line says so.
+
+A broker's pod that started with a `Secret` of bridges from an
+earlier release of the operator has no `bridges.conf` at first.
+Mosquitto's container then writes `found no
+/mosquitto/bridges/bridges.conf, so Mosquitto starts with no bridge`,
+and the reloader loads the bridges when the kubelet writes the
+operator's new `Secret`.
 
 ## The CA
 

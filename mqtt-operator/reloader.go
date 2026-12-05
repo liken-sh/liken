@@ -26,7 +26,10 @@ package main
 // end in .conf, so Mosquitto never reads half a file. The copy is the
 // file that Mosquitto read last, or reads at its next start or SIGHUP.
 // So the reloader compares it with the Secret's bridges.conf to learn
-// which bridges a SIGHUP would end.
+// which bridges a SIGHUP would end. The reloader reads the Secret's
+// file once, into the new copy, and compares that new copy. The kubelet
+// can write another version between two reads, and a count from one
+// read would then decide for the text of another.
 //
 // The copy and the restart below work around two faults of
 // bridge__reload() in src/bridge.c of Mosquitto 2.1.4. When a Mosquitto
@@ -40,14 +43,15 @@ package main
 //     changes it stops Mosquitto with a segmentation fault. A bridge
 //     ends when its connection name leaves the file, and the name
 //     changes with each change of the Bridge (bridgeconfig.go). So when
-//     the Secret's file lacks two or more connections of the copy, the
-//     reloader stops Mosquitto with SIGTERM in place of a SIGHUP. The
-//     kubelet starts the container again, and Mosquitto reads the new
-//     file as it starts. Clients lose their connections and the
-//     broker's retained messages while Mosquitto restarts. The operator
-//     cannot make this decision, because the kubelet writes only the
-//     newest version of the Secret at each sync of the pod. Two writes
-//     that each rename one bridge can reach Mosquitto as one change.
+//     the new copy lacks two or more connections of the current copy,
+//     the reloader stops Mosquitto with SIGTERM in place of a SIGHUP.
+//     The kubelet starts the container again, and Mosquitto reads the
+//     new file as it starts. Clients lose their connections and the
+//     broker's retained messages while Mosquitto restarts. The
+//     operator cannot make this decision, because the kubelet writes
+//     only the newest version of the Secret at each sync of the pod.
+//     Two writes that each rename one bridge can reach Mosquitto as one
+//     change.
 //   - A SIGHUP whose read of the configuration fails still runs
 //     bridge__reload(), which stops Mosquitto with a segmentation fault
 //     when a bridge runs. When the kubelet removes a key of a Secret, it
@@ -62,27 +66,35 @@ package main
 // ..data and ignores each other name. The link of each file that
 // Mosquitto reads through these volumes, bridges.conf, tls.crt, and
 // tls.key, exists from the pod's start, because the Secret always has
-// bridges.conf, so no change of a link needs a SIGHUP. The file of an
-// external remote end's CA is a link that can change after the rename,
-// but Mosquitto reads it only when the bridge connects, and it tries
-// again after a failed connection. When the kernel's queue of events
-// overflows, inotifyd writes a line with the letter o, because events
-// were lost, and the script loads the bridges then too. A SIGHUP that
-// changes nothing costs Mosquitto one read of its files, and Mosquitto
-// keeps each bridge whose settings did not change.
+// bridges.conf, so no change of a link needs a SIGHUP. A Secret that an
+// earlier release of the operator wrote has no bridges.conf. Mosquitto
+// then starts with no bridge, and the kubelet adds the link when it
+// writes the operator's new Secret, with a rename of ..data. The file
+// of an external remote end's CA is a link that can change after the
+// rename, but Mosquitto reads it only when the bridge connects, and it
+// tries again after a failed connection. When the kernel's queue of
+// events overflows, inotifyd writes a line with the letter o, because
+// events were lost, and the script loads the bridges then too. A SIGHUP
+// that changes nothing costs Mosquitto one read of its files, and
+// Mosquitto keeps each bridge whose settings did not change.
 //
 // The script opens the watches first, and then loads the bridges once,
 // so a change that the kubelet made while no reloader watched reaches
 // Mosquitto. That happens when the pod starts and when the kubelet
-// starts the reloader's container again. The script waits for that
-// load until inotifyd has a watch on each directory. Before each
-// SIGHUP, it waits until each mosquitto process catches SIGHUP, because
-// a SIGHUP before Mosquitto sets its handler stops the process, such as
-// right after the kubelet starts Mosquitto again. Neither one has an
-// event to wait on, so the script reads inotifyd's file descriptors and
+// starts the reloader's container again. The script waits for that load
+// until inotifyd has a watch on each directory. Before each SIGHUP, it
+// waits until a mosquitto process runs and each one catches SIGHUP,
+// because a SIGHUP before Mosquitto sets its handler stops the process,
+// such as right after the kubelet starts Mosquitto again. It signals
+// the processes that it checked. A second pidof could find a process
+// that the kubelet started after the check. Neither wait has an event
+// to wait on, so the script reads inotifyd's file descriptors and
 // Mosquitto's SigCgt mask in /proc every 10 ms. Both are ready in a few
 // milliseconds. After 5 seconds, the reloader stops with an error, or
-// it stops Mosquitto, which then reads every file as it starts.
+// it stops Mosquitto, which then reads every file as it starts. When no
+// mosquitto process runs after 5 seconds, such as while the kubelet
+// waits before it starts Mosquitto again, the reloader sends nothing,
+// because Mosquitto reads every file when it starts.
 //
 // When inotifyd stops, the script stops with an error, and the kubelet
 // starts the container again. The pod shares one process namespace, so
@@ -96,8 +108,15 @@ const loadedDir = "/mosquitto/loaded"
 
 // mosquittoScript is the command of Mosquitto's container. It copies
 // bridges.conf, and then runs Mosquitto in the shell's process, so the
-// kubelet's SIGTERM reaches Mosquitto.
-const mosquittoScript = "cp " + bridgesDir + "/" + bridgesFile + " " + loadedDir + "/.bridges.conf.mosquitto" +
+// kubelet's SIGTERM reaches Mosquitto. A Secret of bridges that an
+// earlier release of the operator wrote has no bridges.conf, and the
+// pod can start with it before the operator writes the Secret again.
+// Mosquitto then starts with an empty copy and no bridge, and the
+// reloader loads bridges.conf when the kubelet writes it.
+const mosquittoScript = "if [ -e " + bridgesDir + "/" + bridgesFile + " ]" +
+	"; then cp " + bridgesDir + "/" + bridgesFile + " " + loadedDir + "/.bridges.conf.mosquitto" +
+	"; else echo \"mosquitto: found no " + bridgesDir + "/" + bridgesFile + ", so Mosquitto starts with no bridge\"" +
+	" && : > " + loadedDir + "/.bridges.conf.mosquitto; fi" +
 	" && mv -f " + loadedDir + "/.bridges.conf.mosquitto " + loadedDir + "/" + bridgesFile +
 	" && exec /usr/sbin/mosquitto -c " + configDir + "/" + mosquittoConfigFile
 
@@ -106,7 +125,9 @@ const mosquittoScript = "cp " + bridgesDir + "/" + bridgesFile + " " + loadedDir
 // Secret of bridges, and loadedDir. SIGHUP is signal 1, so its bit in
 // the SigCgt mask is the lowest one.
 const reloaderScript = `catches_hup() {
-	for pid in $(pidof mosquitto); do
+	pids=$(pidof mosquitto)
+	[ -n "$pids" ] || return 1
+	for pid in $pids; do
 		caught=$(sed -n 's/^SigCgt:\t//p' "/proc/$pid/status" 2>/dev/null)
 		[ -n "$caught" ] && [ $((0x$caught & 1)) -ne 0 ] || return 1
 	done
@@ -126,16 +147,15 @@ hangup() {
 	until catches_hup; do
 		tries=$((tries + 1))
 		if [ $tries -ge 500 ]; then
-			stop "Mosquitto did not handle SIGHUP within 5 seconds after $1"
+			if [ -z "$pids" ]; then
+				echo "reloader: found no mosquitto process within 5 seconds after $1, so Mosquitto reads every file when the kubelet starts it"
+			else
+				stop "Mosquitto did not handle SIGHUP within 5 seconds after $1"
+			fi
 			return
 		fi
 		sleep 0.01
 	done
-	pids=$(pidof mosquitto)
-	if [ -z "$pids" ]; then
-		echo "reloader: found no mosquitto process to signal after $1"
-		return
-	fi
 	kill -HUP $pids && echo "reloader: sent SIGHUP to mosquitto (pid $pids) because $1"
 }
 
@@ -144,7 +164,12 @@ connections() {
 }
 
 load() {
-	next=" $(connections "$bridges/bridges.conf" | tr '\n' ' ') "
+	if ! cp "$bridges/bridges.conf" "$loaded/.bridges.conf.reloader"; then
+		echo "reloader: cannot copy $bridges/bridges.conf, so Mosquitto keeps the bridges of $loaded/bridges.conf"
+		hangup "$1"
+		return
+	fi
+	next=" $(connections "$loaded/.bridges.conf.reloader" | tr '\n' ' ') "
 	gone=0
 	for name in $(connections "$loaded/bridges.conf"); do
 		case $next in
@@ -153,11 +178,11 @@ load() {
 		esac
 	done
 	if [ $gone -ge 2 ]; then
+		rm -f "$loaded/.bridges.conf.reloader"
 		stop "$1, and a SIGHUP would end $gone bridges"
 		return
 	fi
-	cp "$bridges/bridges.conf" "$loaded/.bridges.conf.reloader" &&
-		mv -f "$loaded/.bridges.conf.reloader" "$loaded/bridges.conf"
+	mv -f "$loaded/.bridges.conf.reloader" "$loaded/bridges.conf"
 	hangup "$1"
 }
 

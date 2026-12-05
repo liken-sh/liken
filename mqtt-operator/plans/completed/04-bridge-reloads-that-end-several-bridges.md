@@ -3,7 +3,9 @@
 Proposed and built on 2026-12-04. It works around two faults of
 Mosquitto 2.1.4, and the workaround goes when a Mosquitto release
 fixes them. A fix for upstream is written and not yet sent. The drill
-on the `lab` fleet has not run.
+on the `lab` fleet has not run. A review on the same day found faults
+in the scripts of the broker's pod, and "Corrections on 2026-12-04"
+at the end records them.
 
 [Plan 02](02-bridges.md) gives each `Bridge` a connection whose name
 ends with a digest of its settings, and the `reloader` sends Mosquitto
@@ -177,3 +179,43 @@ Mosquitto publishes the local `0` only as it starts a connection, in
 `bridge__connect_step1()`. The operator reads only the topic of the
 current connection name, so the old topic changes no condition. A
 restart of Mosquitto clears it.
+
+## Corrections on 2026-12-04
+
+A review found faults in the reloader's script and in the command of
+Mosquitto's container, and the commit that added this section fixed
+them:
+
+- **A `SIGHUP` could reach a Mosquitto with no handler.** The check
+  for a handler passed when `pidof` found no process, and the signal
+  went to the processes of a second `pidof`. When the kubelet started
+  Mosquitto between the two, the `SIGHUP` ended it. In
+  `eclipse-mosquitto:2.1.4-alpine`, with Mosquitto started between
+  the two calls of `pidof`, the `SIGHUP` ended Mosquitto in each of 3
+  runs. The reloader now waits until a process runs and each one
+  catches `SIGHUP`, and signals the processes that it checked. With
+  that change, Mosquitto kept running in each of 3 runs.
+- **The reloader counted the connections of one read of
+  `bridges.conf` and copied a second read.** A write of the kubelet
+  between the two reads gave Mosquitto a version that the reloader
+  did not count. A run that swapped `..data` between the reads sent a
+  `SIGHUP` that ended two bridges. The reloader now copies the file
+  first and counts the connections of the copy, and the same run
+  stopped Mosquitto in place of the `SIGHUP`.
+- **Mosquitto's container stopped when the `Secret` had no
+  `bridges.conf`.** A broker's pod can start with a `Secret` that an
+  earlier release wrote, which has a key for each `Bridge` and no
+  `bridges.conf`. The command of Mosquitto's container stopped with
+  `cp: can't stat '/mosquitto/bridges/bridges.conf'`, and the kubelet
+  would start it again until the operator wrote the new `Secret`.
+  Mosquitto's container now starts Mosquitto with an empty copy and no
+  bridge. When the kubelet writes the operator's new `Secret`, the
+  reloader loads it on the rename of `..data`.
+
+The drill above ran again with the fixed scripts, as the kubelet
+expands them, from a `Secret` with the key `b1.conf` and no
+`bridges.conf`. Mosquitto started with no bridge. The write of
+`bridges.conf` with three bridges got one `SIGHUP`, and each bridge
+connected and copied its topic. Each step of the table above then gave
+the same result as before, and Mosquitto's log had no error and no
+failed read, with 6 reloads and 3 starts.

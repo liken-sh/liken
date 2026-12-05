@@ -81,7 +81,10 @@ func TestABrokerWithNoBridgeHasAnEmptyBridgesFile(t *testing.T) {
 // Mosquitto reads its bridges from a copy of bridges.conf in a memory
 // volume of the pod, which it makes as it starts and which the
 // reloader replaces before each SIGHUP. So Mosquitto never reads the
-// kubelet's links in the Secret's volume.
+// kubelet's links in the Secret's volume. A Secret that an earlier
+// release of the operator wrote has no bridges.conf, and Mosquitto
+// then starts with an empty copy, so the pod runs until the operator
+// writes the Secret again.
 func TestMosquittoReadsACopyOfTheBridgesFile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
@@ -109,11 +112,14 @@ func TestMosquittoReadsACopyOfTheBridgesFile(t *testing.T) {
 			t.Errorf("mosquitto.conf is\n%s\nwant it to end with include_dir /mosquitto/loaded", got)
 		}
 		mosquitto := pod.Containers[0]
-		wantCommand := "cp /mosquitto/bridges/bridges.conf /mosquitto/loaded/.bridges.conf.mosquitto" +
+		wantCommand := "if [ -e /mosquitto/bridges/bridges.conf ]" +
+			"; then cp /mosquitto/bridges/bridges.conf /mosquitto/loaded/.bridges.conf.mosquitto" +
+			"; else echo \"mosquitto: found no /mosquitto/bridges/bridges.conf, so Mosquitto starts with no bridge\"" +
+			" && : > /mosquitto/loaded/.bridges.conf.mosquitto; fi" +
 			" && mv -f /mosquitto/loaded/.bridges.conf.mosquitto /mosquitto/loaded/bridges.conf" +
 			" && exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf"
 		if got := fmt.Sprint(mosquitto.Command); got != fmt.Sprint([]string{"/bin/sh", "-c", wantCommand}) {
-			t.Errorf("Mosquitto's command is %s, want a copy of bridges.conf and then Mosquitto", got)
+			t.Errorf("Mosquitto's command is %s, want a copy of bridges.conf, or an empty copy when the Secret has none, and then Mosquitto", got)
 		}
 		if got := strings.Join(pod.Containers[1].Command[4:], " "); got != "/mosquitto/certificate /mosquitto/bridges /mosquitto/loaded" {
 			t.Errorf("the reloader's arguments are %q, want the certificate's directory, the Secret's, and the copy's", got)
