@@ -383,6 +383,39 @@ func TestReapCollectsAChildThatExitedBeforeTheReaperStarted(t *testing.T) {
 	}
 }
 
+// A zero WaitStatus reads as "status 0", so a status that the reaper
+// lost or overwrote would look like a clean exit. Each child here ends
+// some other way, and the console line must say how.
+func TestReapReportsHowAChildEnded(t *testing.T) {
+	cases := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{"a nonzero exit", "exit 3", "status 3"},
+		{"a signal", "kill -TERM $$", "signal terminated"},
+	}
+	reapForTest(t)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("sh", "-c", tc.script)
+			if err := deaths.start(cmd); err != nil {
+				t.Fatalf("starting the child: %v", err)
+			}
+			got := make(chan unix.WaitStatus, 1)
+			go func() { got <- deaths.await(cmd.Process.Pid) }()
+			select {
+			case status := <-got:
+				if desc := describeExit(status); desc != tc.want {
+					t.Errorf("init describes the child's end as %q, want %q", desc, tc.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the reaper did not collect the child within 5 seconds, want it collected")
+			}
+		})
+	}
+}
+
 func TestRunWithinReturnsTheOutputOfACommandThatFinishes(t *testing.T) {
 	reapForTest(t)
 	out, ok := runWithin(10*time.Second, "echo", "node-1   Ready")

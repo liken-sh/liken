@@ -292,9 +292,10 @@ func superviseK3s(role api.Role, reboot <-chan machine.RebootIntent,
 		}
 
 		// A k3s that ran for more than a minute resets the backoff to one
-		// second. Otherwise the backoff doubles up to 32 seconds, so a
-		// k3s with a broken configuration still retries about twice a
-		// minute.
+		// second. Otherwise the backoff doubles up to 32 seconds.
+		// withJitter adds up to half of the backoff to each wait, so at
+		// the cap init waits 32 to 48 seconds, and a k3s with a broken
+		// configuration still starts again more than once a minute.
 		if time.Since(started) > time.Minute {
 			backoff = time.Second
 		} else if backoff < 30*time.Second {
