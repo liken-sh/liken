@@ -220,7 +220,7 @@ catalog pod holds every row the `Job` wrote.
 |---|---|---|
 | `titles` | integer | How many titles the catalog holds for this library. |
 | `unidentified` | integer | How many folders the last walk could not identify. |
-| `lastWalk` | RFC 3339 time | When the scan run last finished. |
+| `lastWalk` | RFC 3339 time | When the scan run last finished. The catalog keeps one run for each worker, so while a walk runs, this is the zero time, `0001-01-01T00:00:00Z`, and the `Library`'s `status.lastWalk` keeps the finish of the walk before. |
 | `lastChange` | RFC 3339 time | When the counts last moved. A report that counts the same rows as the one before carries the same time. A reporter that has just started takes `lastWalk`. |
 | `items` | integer | The item rows the catalog holds for this library after the last walk pruned. |
 | `files` | integer | The file rows the catalog holds for this library after the last walk pruned. |

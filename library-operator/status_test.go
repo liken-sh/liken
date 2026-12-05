@@ -90,6 +90,24 @@ func TestDeriveStatusWithNoReportKeepsTheLastWalk(t *testing.T) {
 	}
 }
 
+// The catalog keeps one runs row for each worker, and a walk that starts
+// writes its start over the last walk's row, with no finish. So the
+// report of a running walk has no lastWalk, and the status keeps the
+// finish of the last walk until the new one finishes.
+func TestDeriveStatusKeepsTheLastWalkWhileAWalkRuns(t *testing.T) {
+	library := studioMovies()
+	library.Status = walkedStatus(testNow.Add(-time.Hour))
+	seen := scanning()
+	seen.report = &libraryReport{Titles: 412, Walking: true,
+		Runs: []libraryRun{{Worker: workerScan, Job: "movies-walk-2", Started: testNow}}}
+
+	status := deriveLibraryStatus(library, seen, testNow)
+
+	if !status.LastWalk.Equal(library.Status.LastWalk) {
+		t.Errorf("lastWalk = %v, want the last finished walk at %v", status.LastWalk, library.Status.LastWalk)
+	}
+}
+
 // the address is reported on the condition the schedule is written on:
 // the storage is bound, and the namespace holds one Catalog. It does
 // not wait on the catalog pod, so a roll of that pod leaves it in

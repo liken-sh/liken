@@ -97,7 +97,13 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 		status.Items = latest.Items
 		status.Files = latest.Files
 		status.RemovedLastSweep = latest.RemovedLastSweep
-		status.LastWalk = latest.LastWalk
+		// The catalog keeps one runs row for each worker, and a walk
+		// that starts writes over the last walk's finish. So the report
+		// of a running walk has no lastWalk, and the status keeps the
+		// finish of the walk before it.
+		if !latest.Walking {
+			status.LastWalk = latest.LastWalk
+		}
 		status.LastChange = latest.LastChange
 		status.Runs = statusRuns(latest.Runs)
 		// The gap counts and the two identity counts are the reporter's own,
