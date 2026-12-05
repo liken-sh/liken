@@ -201,6 +201,16 @@ spec:
                     `<namespace>.<name>.<first 8 characters of the UID>`.
                     It does not change for the life of the `Bridge`, so
                     an external broker's access rules can name it.
+                connection:
+                  type: string
+                  description: >-
+                    The name of the bridge's connection in the
+                    configuration of Mosquitto in the local end's pod.
+                    Mosquitto publishes the connection's state on
+                    `$SYS/broker/bridges/<connection>/state`, and logs
+                    each attempt to connect with this name. A change to
+                    the bridge's settings gives it a new name, one that
+                    the local end has not run before.
                 conditions:
                   type: array
                   description: >-

@@ -135,7 +135,7 @@ func TestEachKeyOfABridgeIsOneTheAPIServerAccepts(t *testing.T) {
 			}
 			b := bridge{Spec: bridgeSpec{Topics: []bridgeTopic{{Pattern: "#"}}}}
 			b.Name, b.Namespace = c.name, "media"
-			rendered, err := renderBridge(&b, remoteEnd{address: "mqtts://broker.example:8883", caPEM: []byte(newTestCA(t).pem)}, "local-id")
+			rendered, err := renderBridge(&b, remoteEnd{address: "mqtts://broker.example:8883", caPEM: []byte(newTestCA(t).pem)}, "local-id", writtenConnection{})
 			if (err == nil) != c.wantAccept {
 				t.Errorf("the operator returns the error %v for a Bridge name of %d characters, want it written: %v", err, len(c.name), c.wantAccept)
 			}

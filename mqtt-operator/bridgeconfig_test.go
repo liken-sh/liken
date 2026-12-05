@@ -79,7 +79,7 @@ func bridgeConnection(t *testing.T, w *world, name string) string {
 }
 
 // digestPattern matches the digest in a connection name.
-var digestPattern = regexp.MustCompile(`home-assistant-[0-9a-f]{16}`)
+var digestPattern = regexp.MustCompile(`home-assistant-[0-9a-f]{16}(?:-[0-9a-f]{8})?`)
 
 // randomPattern matches the random end of a local client identifier.
 var randomPattern = regexp.MustCompile(`(local_clientid \S+\.)[A-Z2-7]{26}\n`)
@@ -248,6 +248,32 @@ func TestABridgesConnectionNameChangesOnlyWithItsSettings(t *testing.T) {
 	})
 }
 
+// A connection name with no digest of a version at its end, as an
+// earlier release of the operator wrote it, stays while the settings
+// stay. So an upgrade of the operator does not replace each bridge.
+func TestABridgeKeepsAConnectionNameOfAnEarlierRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.putBroker(externalBrokerAt("house", "mqtt://broker.example"))
+		w.putBridge(bridgeTo("house", ""))
+		w.waitForIdle()
+		named := connectionName(t, w)
+		earlier := named[:len("home-assistant-")+16]
+		secret := bridgesSecret(t, w, "media", "bus")
+		secret.Data[bridgesFile] = []byte(strings.ReplaceAll(string(secret.Data[bridgesFile]), named, earlier))
+		w.api.put(secretsStore, secret)
+		w.waitForIdle()
+
+		if got := connectionName(t, w); got != earlier {
+			t.Errorf("the connection is %s, want the name %s that bridges.conf contained", got, earlier)
+		}
+		if got := w.bridge(t, "media", "home-assistant").Status.Connection; got != earlier {
+			t.Errorf("status.connection is %q, want %s", got, earlier)
+		}
+	})
+}
+
 // The kubelet writes a changed Secret into the running pod, and the
 // reloader sends Mosquitto a SIGHUP, so a changed Bridge does not
 // replace the broker's pod.
@@ -312,7 +338,7 @@ func TestABridgesConnectionNameCoversTheCredentialsSecretAndNotThePassword(t *te
 		t.Helper()
 		end := remoteEnd{address: "mqtts://broker.example:8883",
 			credentials: credentials{username: "liken", password: password, version: version}}
-		rendered, err := renderBridge(new(bridgeTo("house", "")), end, "local.media.home-assistant.uid-medi.random")
+		rendered, err := renderBridge(new(bridgeTo("house", "")), end, "local.media.home-assistant.uid-medi.random", writtenConnection{})
 		if err != nil {
 			t.Fatalf("renderBridge: %v", err)
 		}
@@ -405,7 +431,7 @@ func TestABridgesLocalClientHasAnIdentifierThatNoOtherClientKnows(t *testing.T) 
 func TestABridgesConnectionNameDoesNotDependOnItsLocalClientIdentifier(t *testing.T) {
 	name := func(localID string) string {
 		t.Helper()
-		rendered, err := renderBridge(new(bridgeTo("house", "")), remoteEnd{address: "mqtt://broker.example"}, localID)
+		rendered, err := renderBridge(new(bridgeTo("house", "")), remoteEnd{address: "mqtt://broker.example"}, localID, writtenConnection{})
 		if err != nil {
 			t.Fatalf("renderBridge: %v", err)
 		}

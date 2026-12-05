@@ -59,9 +59,12 @@ type bridgeTopic struct {
 }
 
 type bridgeStatus struct {
-	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
-	ClientID           string      `json:"clientID,omitempty"`
-	Conditions         []condition `json:"conditions,omitempty"`
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
+	ClientID           string `json:"clientID,omitempty"`
+	// Connection is the bridge's connection name in Mosquitto's
+	// configuration, which the Connected condition is about.
+	Connection string      `json:"connection,omitempty"`
+	Conditions []condition `json:"conditions,omitempty"`
 }
 
 // The directions of a topic, in the API's words.

@@ -71,9 +71,11 @@ publishes the new CA, waits for the kubelets to write it into each
 pod, signs from it, and retires the old CA after the last certificate
 it signed expires. A change to a `Bridge` does not replace the pod.
 Every `Bridge` of a `Broker` is one connection in `bridges.conf`, and
-each connection name ends with a digest of its settings, so on SIGHUP
-Mosquitto replaces only a bridge whose settings changed. Plans 00 to
-04 give the reasons for each choice.
+each connection name contains a digest of its settings, so on SIGHUP
+Mosquitto replaces only a bridge whose settings changed. A name that
+leaves the file is never written again, because Mosquitto keeps the
+retained state of a removed connection. Plans 00 to 05 give the
+reasons for each choice.
 
 ## Finding things
 

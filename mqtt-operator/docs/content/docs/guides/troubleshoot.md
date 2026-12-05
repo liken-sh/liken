@@ -181,18 +181,24 @@ changes:
 posts an `Event` on the `Bridge` each time the condition changes.
 
 The operator reads the state of each bridge from Mosquitto in the
-local broker's pod. Mosquitto publishes `1` when the bridge's
-connection opens and `0` when it closes, and the operator keeps a
-connection to each managed `Broker` that runs a bridge, to receive
-these messages.
+local broker's pod. Mosquitto publishes `0` when an attempt to connect
+starts, `1` when the connection opens, and `0` when it closes. The
+operator keeps a connection to each managed `Broker` that runs a
+bridge, to receive these messages. The `Bridge`'s `status.connection`
+is the name of the bridge's connection in Mosquitto, and the state is
+on the topic `$SYS/broker/bridges/<connection>/state`. Each change to
+the bridge's settings gives it a new name.
 
 * **`Connected`**: Mosquitto reports the bridge's connection open.
-* **`Connecting`**, with the status `Unknown`: Mosquitto has reported
-  nothing yet for the bridge's current settings. A new or changed
-  bridge waits for Mosquitto's reconnection backoff before it
-  connects, so this lasts some seconds.
-* **`Disconnected`**: Mosquitto reports the connection closed.
-  Mosquitto does not publish the reason, so read its log, as below.
+* **`Connecting`**, with the status `Unknown`: Mosquitto has not
+  reported the connection open since the bridge's current settings
+  were written. A new or changed bridge waits for Mosquitto's
+  reconnection backoff before it connects, so this lasts some seconds.
+  When it lasts longer, each attempt fails, and Mosquitto's log has
+  the error of each one.
+* **`Disconnected`**: Mosquitto reports the connection closed after
+  it was open. Mosquitto does not publish the reason, so read its log,
+  as below.
 * **`StateUnavailable`**, with the status `Unknown`: the operator's
   own connection to the local broker is closed, so it cannot read the
   state. The message has the error. The bridge can still copy

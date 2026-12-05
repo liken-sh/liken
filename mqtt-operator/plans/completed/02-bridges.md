@@ -20,6 +20,12 @@ this plan. The drill of plan 04 also showed that a renamed bridge's
 old state topic keeps its retained `1` in Mosquitto 2.1.4, and not
 the `0` that "The state topic names the connection" below records.
 
+On 2026-12-04 [plan 05](../05-bridge-state-across-reloads-and-restarts.md)
+ended each new connection name with a digest of the `Secret`'s
+`resourceVersion` too, so that no name comes back with the retained
+`1` of an earlier connection. It also reads a `0` before the first
+`1` as `Connecting`.
+
 [Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates. This plan builds the
 `Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects

@@ -164,7 +164,12 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 			end.caPEM = encodeCerts(ca)
 		}
 	}
-	rendered, err := renderBridge(b, end, o.localClientID(b))
+	secret, found := o.bridgesSecret(b)
+	written := writtenConnection{}
+	if found {
+		written = writtenConnectionOf(b, secret.Data[bridgesFile], secret.ResourceVersion)
+	}
+	rendered, err := renderBridge(b, end, o.localClientID(b), written)
 	if err != nil {
 		return refused(reasonSettingRefused, "%s", upperFirst(err.Error()))
 	}
@@ -183,8 +188,7 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 // starts with it.
 func (o *operator) localClientID(b *bridge) string {
 	prefix := "local." + bridgeClientID(b) + "."
-	secret, found := informer.Cached[corev1.Secret](o.owned[secrets.resource.Resource],
-		b.Namespace+"/"+b.Spec.Local.BrokerName+"-bridges")
+	secret, found := o.bridgesSecret(b)
 	if found {
 		for line := range strings.SplitSeq(string(secret.Data[bridgesFile]), "\n") {
 			id, isID := strings.CutPrefix(line, localClientIDSetting+" ")
@@ -194,6 +198,12 @@ func (o *operator) localClientID(b *bridge) string {
 		}
 	}
 	return prefix + rand.Text()
+}
+
+// bridgesSecret reads the Secret <broker>-bridges of the Bridge's local
+// Broker from the watch.
+func (o *operator) bridgesSecret(b *bridge) (*corev1.Secret, bool) {
+	return informer.Cached[corev1.Secret](o.owned[secrets.resource.Resource], b.Namespace+"/"+b.Spec.Local.BrokerName+"-bridges")
 }
 
 // addressOf is the address that the pass writes in a Broker's
@@ -281,6 +291,7 @@ func (o *operator) writeBridgeStatuses(bridges []bridge, plan bridgePlan) error 
 		next := bridgeStatus{
 			ObservedGeneration: b.Generation,
 			ClientID:           bridgeClientID(b),
+			Connection:         outcome.connection,
 			Conditions:         slices.Clone(b.Status.Conditions),
 		}
 		conditions.Set(&next.Conditions, o.connectedCondition(b, outcome))
@@ -302,20 +313,38 @@ func (o *operator) connectedCondition(b *bridge, outcome bridgeOutcome) conditio
 	local := b.Namespace + "/" + b.Spec.Local.BrokerName
 	logs := fmt.Sprintf("kubectl logs --namespace %s deployment/%s --container %s", b.Namespace, b.Spec.Local.BrokerName, mosquittoContainer)
 	report := o.states.report(local)
+	state := report.states[outcome.connection]
+	// The condition that the status contains is about this connection
+	// when the status names it. The connection name of new settings is
+	// one that Mosquitto has not run (bridgeconfig.go), so a condition
+	// about another name says nothing about this one.
+	stored, found := conditions.Find(b.Status.Conditions, conditionConnected)
+	stored.ObservedGeneration = b.Generation
+	same := found && b.Status.Connection == outcome.connection
 	switch {
+	case !report.attempted && same:
+		// The operator has not read Mosquitto's state since it started.
+		// The condition stays until the retained state arrives, so a
+		// restart of the operator posts no Event for a bridge whose
+		// state did not change.
+		return stored
 	case report.attempted && !report.open:
 		c.Status, c.Reason = conditions.Unknown, reasonStateUnavailable
 		c.Message = fmt.Sprintf("The operator's connection to the Broker %s, which reports the bridge's state, is closed: %s", local, report.message)
-	case report.states[outcome.connection] == "1":
+	case state.payload == "1":
 		c.Status, c.Reason = conditions.True, reasonConnected
 		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s reports the connection %s to %s open", local, outcome.connection, outcome.address)
-	case report.states[outcome.connection] == "0":
+	case state.payload == "0" && (state.opened || same && (stored.Reason == reasonConnected || stored.Reason == reasonDisconnected)):
+		// Mosquitto publishes 0 as each attempt to connect starts. So a 0
+		// is a closed connection only after the connection opened: in
+		// this session, or before a restart of the operator, when the
+		// condition said Connected or Disconnected.
 		c.Status, c.Reason = conditions.False, reasonDisconnected
 		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s reports the connection %s to %s closed; its log gives the reason: %s",
 			local, outcome.connection, outcome.address, logs)
 	default:
 		c.Status, c.Reason = conditions.Unknown, reasonConnecting
-		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s has reported nothing yet for the connection %s to %s; its log shows each try: %s",
+		c.Message = fmt.Sprintf("Mosquitto in the pod of the Broker %s has not reported the connection %s to %s open yet; its log shows each try: %s",
 			local, outcome.connection, outcome.address, logs)
 	}
 	return c

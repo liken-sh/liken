@@ -53,6 +53,7 @@ The topics that the bridge copies. Each entry becomes one `topic` line of Mosqui
 | --- | --- | --- | --- |
 | <span id="status--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` that the operator last acted on. |
 | <span id="status--clientid"></span>`clientID` | string | no | The client identifier that the bridge sends to the remote end, as `<namespace>.<name>.<first 8 characters of the UID>`. It does not change for the life of the `Bridge`, so an external broker's access rules can name it. |
+| <span id="status--connection"></span>`connection` | string | no | The name of the bridge's connection in the configuration of Mosquitto in the local end's pod. Mosquitto publishes the connection's state on `$SYS/broker/bridges/<connection>/state`, and logs each attempt to connect with this name. A change to the bridge's settings gives it a new name, one that the local end has not run before. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Connected`: `True` while Mosquitto in the local end's pod reports the bridge's connection open. |
 
 ### status.conditions[]

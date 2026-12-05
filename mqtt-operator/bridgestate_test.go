@@ -58,6 +58,10 @@ type fakeLocalBroker struct {
 	// retainedFirst sends the retained messages before the SUBACK,
 	// which MQTT 3.1.1 allows.
 	retainedFirst bool
+	// retainedLate is the wait between the SUBACK and the retained
+	// messages, as on a network that delivers them in a later segment.
+	// The broker reads the next packet after them, as Mosquitto does.
+	retainedLate time.Duration
 }
 
 // startLocalBroker serves the Broker bus in media at its Service's
@@ -83,10 +87,20 @@ func startLocalBroker(t *testing.T, w *world) *fakeLocalBroker {
 	return f
 }
 
+// publishPacket is a PUBLISH of QoS 0 to a subscription that exists,
+// which MQTT sends with the retain flag clear.
 func publishPacket(topic, payload string) []byte {
 	body := append(binary.BigEndian.AppendUint16(nil, uint16(len(topic))), topic...)
 	body = append(body, payload...)
-	return append(append([]byte{packetPublish<<4 | 0x01}, remainingLength(len(body))...), body...)
+	return append(append([]byte{packetPublish << 4}, remainingLength(len(body))...), body...)
+}
+
+// retainedPacket is a retained message that a new subscription
+// delivers, with the retain flag set.
+func retainedPacket(topic, payload string) []byte {
+	packet := publishPacket(topic, payload)
+	packet[0] |= 0x01
+	return packet
 }
 
 // publish retains a state message and sends it to the operator's
@@ -142,8 +156,9 @@ func (f *fakeLocalBroker) serve(conn net.Conn) {
 	if !f.retainedFirst {
 		_, _ = secured.Write([]byte{packetSuback << 4, 3, 0, 1, 0})
 	}
+	time.Sleep(f.retainedLate)
 	for topic, payload := range f.retained {
-		_, _ = secured.Write(publishPacket(topic, payload))
+		_, _ = secured.Write(retainedPacket(topic, payload))
 	}
 	if f.retainedFirst {
 		_, _ = secured.Write([]byte{packetSuback << 4, 3, 0, 1, 0})

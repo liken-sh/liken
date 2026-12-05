@@ -9,11 +9,21 @@ package main
 // Mosquitto applies a bridge's settings on SIGHUP only when the
 // bridge's connection name is new: it stops each bridge whose name is
 // gone, starts each new name, and leaves each other bridge connected
-// with its old settings. So the connection name ends with a digest of
+// with its old settings. So the connection name contains a digest of
 // the file, and a changed Bridge gets a new name. An unchanged bridge
 // keeps its name and its connection through each reload, such as the
 // one after each renewal of the broker's certificate. Plan 02 records
 // the run of two brokers that showed this.
+//
+// A name that leaves the file is never written again. Mosquitto 2.1.4
+// keeps the retained state of a connection that a reload removed, and
+// that state is often 1. A Bridge that went back to earlier settings
+// would get the earlier name, and the operator would read the old 1
+// as the state of settings that Mosquitto has not loaded yet. So a new
+// name ends with a digest of the Secret's resourceVersion too, which
+// is different at each write of the Secret. A name that the file
+// already contains with the same settings stays, so the operator
+// reads the name from the file at each pass (plan 05).
 //
 // The connection name is public. It is in the topic of the bridge's
 // state, which every client of the broker can read, and in the
@@ -28,6 +38,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -91,7 +102,7 @@ type bridgeFiles struct {
 // client on the local broker has the identifier localID. It refuses a
 // value that would break a line of the file, which the CRD refuses too,
 // for an API server that skipped the CRD's validation.
-func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, error) {
+func renderBridge(b *bridge, remote remoteEnd, localID string, written writtenConnection) (bridgeFiles, error) {
 	// The API server refuses a Secret with a key of more than 253
 	// characters, and every Bridge of the local Broker has its files in
 	// one Secret. So one long key would stop the files of each of them.
@@ -164,14 +175,57 @@ func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, err
 		digested = append(digested, line)
 	}
 	sum := sha256.Sum256([]byte(strings.Join(digested, "\n")))
-	connection := b.Name + "-" + hex.EncodeToString(sum[:8])
+	connection := written.keep(b.Name + "-" + hex.EncodeToString(sum[:8]))
 	text := []byte(strings.Join(append([]string{
-		fmt.Sprintf("# mqtt-operator writes this connection for the Bridge %s/%s.", b.Namespace, b.Name),
+		fmt.Sprintf(connectionComment, b.Namespace, b.Name),
 		"connection " + connection,
 		"notification_topic " + stateTopic(connection),
 	}, body...), "\n") + "\n")
 	return bridgeFiles{connection: connection, text: text, files: files}, nil
 }
+
+// connectionComment is the first line of each Bridge's connection in
+// bridges.conf, with the Bridge's namespace and name.
+const connectionComment = "# mqtt-operator writes this connection for the Bridge %s/%s."
+
+// writtenConnection is what the Secret of the local Broker contains for
+// one Bridge when a pass starts.
+type writtenConnection struct {
+	// name is the Bridge's connection name in bridges.conf, or "" when
+	// the file has no connection for the Bridge.
+	name string
+	// version is the Secret's resourceVersion.
+	version string
+}
+
+// writtenConnectionOf finds a Bridge's connection in bridges.conf by the
+// comment that starts it.
+func writtenConnectionOf(b *bridge, file []byte, version string) writtenConnection {
+	lines := strings.Split(string(file), "\n")
+	for index, line := range lines[:max(len(lines)-1, 0)] {
+		if line == fmt.Sprintf(connectionComment, b.Namespace, b.Name) {
+			name, _ := strings.CutPrefix(lines[index+1], "connection ")
+			return writtenConnection{name: name, version: version}
+		}
+	}
+	return writtenConnection{version: version}
+}
+
+// keep answers the connection name of the settings whose digest ends
+// base. The name in the file stays when it is base, or base with the
+// digest of a version after it. Otherwise the name is new, and it ends
+// with the digest of the Secret's version, so it differs from each name
+// that the file contained before.
+func (w writtenConnection) keep(base string) string {
+	if suffix, found := strings.CutPrefix(w.name, base); found && (suffix == "" || versionSuffix.MatchString(suffix)) {
+		return w.name
+	}
+	sum := sha256.Sum256([]byte(w.version))
+	return base + "-" + hex.EncodeToString(sum[:4])
+}
+
+// versionSuffix matches the end of a connection name that keep adds.
+var versionSuffix = regexp.MustCompile(`^-[0-9a-f]{8}$`)
 
 // topicLine is Mosquitto's topic line for one entry:
 // topic <pattern> <direction> <qos> <local prefix> <remote prefix>,

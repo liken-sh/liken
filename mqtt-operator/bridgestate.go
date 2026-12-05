@@ -2,13 +2,13 @@ package main
 
 // The operator's connection to each managed Broker that runs a bridge.
 // Mosquitto publishes the state of each bridge as a retained message on
-// the topic that the bridge's notification_topic names: 1 when its
-// connection opens, and 0 when it closes. The operator subscribes to
-// $SYS/broker/bridges/+/state. The message is retained, so the
-// subscription delivers the current state of each bridge first, and
-// then each change. The operator does not read the state on a timer.
-// Its timers are the clocks of external.go: the keep alive, and the
-// wait before the next try after a failure.
+// the topic that the bridge's notification_topic names: 0 when an
+// attempt to connect starts, 1 when the connection opens, and 0 when it
+// closes. The operator subscribes to $SYS/broker/bridges/+/state. The
+// message is retained, so the subscription delivers the current state
+// of each bridge first, and then each change. The operator does not
+// read the state on a timer. Its timers are the clocks of external.go:
+// the keep alive, and the wait before the next try after a failure.
 
 import (
 	"bufio"
@@ -36,12 +36,23 @@ const stateClientIDPrefix = "mqtt-operator-"
 type stateReport struct {
 	// attempted is true after the first try to connect finished.
 	attempted bool
-	open      bool
+	// open is true after the session delivered every retained state.
+	open bool
 	// message says why the connection is closed.
 	message string
-	// states is the last payload on the state topic of each
-	// connection, by the connection's name.
-	states map[string]string
+	// states is the state of each connection that Mosquitto reported in
+	// this session, by the connection's name.
+	states map[string]bridgeState
+}
+
+// bridgeState is what Mosquitto reported for one connection.
+type bridgeState struct {
+	// payload is the last payload on the connection's state topic.
+	payload string
+	// opened is true after the payload 1 arrived in this session. A 0
+	// before it is an attempt to connect, and a 0 after it is a closed
+	// connection.
+	opened bool
 }
 
 // stateConnector keeps one connection to each local Broker.
@@ -136,7 +147,7 @@ func (c *stateConnector) update(key, address string, change func(*stateReport)) 
 	changed := false
 	if found && running.address == address {
 		next := running.report
-		next.states = make(map[string]string, len(running.report.states))
+		next.states = make(map[string]bridgeState, len(running.report.states))
 		for connection, state := range running.report.states {
 			next.states[connection] = state
 		}
@@ -166,24 +177,18 @@ func (c *stateConnector) keep(ctx context.Context, key, address string) {
 			})
 		} else {
 			// A new session receives every retained state again, so the
-			// states of the last session are dropped.
-			c.update(key, address, func(r *stateReport) { *r = stateReport{attempted: true, open: true} })
-			deliver := func(p packet) {
-				if p.kind != packetPublish {
-					return
+			// states of the last session are dropped. The retained
+			// states go into the report in one update, so no pass reads
+			// a session that has delivered only some of them.
+			c.update(key, address, func(r *stateReport) {
+				*r = stateReport{attempted: true, open: true, states: map[string]bridgeState{}}
+				for _, retained := range session.retained {
+					record(r, retained)
 				}
-				topic, payload, err := publishOf(p)
-				connection, found := strings.CutPrefix(topic, stateTopicPrefix)
-				connection, isState := strings.CutSuffix(connection, "/state")
-				if err != nil || !found || !isState {
-					return
-				}
-				c.update(key, address, func(r *stateReport) { r.states[connection] = string(payload) })
-			}
-			for _, early := range session.early {
-				deliver(early)
-			}
-			err := session.hold(ctx, deliver)
+			})
+			err := session.hold(ctx, func(p packet) {
+				c.update(key, address, func(r *stateReport) { record(r, p) })
+			})
 			if ctx.Err() != nil {
 				return
 			}
@@ -201,6 +206,24 @@ func (c *stateConnector) keep(ctx context.Context, key, address string) {
 		}
 		wait = min(wait*2, longestWait)
 	}
+}
+
+// record adds a state message to a report, and ignores each other
+// packet.
+func record(r *stateReport, p packet) {
+	if p.kind != packetPublish {
+		return
+	}
+	topic, payload, err := publishOf(p)
+	connection, found := strings.CutPrefix(topic, stateTopicPrefix)
+	connection, isState := strings.CutSuffix(connection, "/state")
+	if err != nil || !found || !isState {
+		return
+	}
+	state := r.states[connection]
+	state.payload = string(payload)
+	state.opened = state.opened || state.payload == "1"
+	r.states[connection] = state
 }
 
 // open connects with the operator's certificate, sends CONNECT, and
@@ -239,17 +262,28 @@ func (c *stateConnector) open(ctx context.Context, address string) (*stateSessio
 	return s, nil
 }
 
-// stateSession is a session that subscribed, with the packets that
-// arrived before the SUBACK.
+// stateSession is a session that subscribed, with the retained state
+// messages that the subscription delivered.
 type stateSession struct {
 	*session
-	early []packet
+	retained []packet
 }
 
-// subscribe sends CONNECT and SUBSCRIBE, reads their answers, and
-// clears the deadline of the handshake. A broker can send a retained
-// message before the SUBACK, so subscribe keeps each PUBLISH that
-// arrives first.
+// subscribe sends CONNECT, SUBSCRIBE, and PINGREQ, reads their answers,
+// and clears the deadline of the handshake.
+//
+// MQTT marks no end of the retained messages of a subscription, and a
+// pass that reads the report before they all arrive writes Connecting
+// for each bridge, and then Connected again. Mosquitto 2.1.4 handles the
+// packets of a client in order. handle__subscribe in
+// src/handle_subscribe.c writes the SUBACK, and when the socket takes
+// the SUBACK whole, it writes the retained messages before it returns.
+// So the PINGRESP that answers the PINGREQ after the SUBSCRIBE arrives
+// after the last retained message. When the socket's buffer is full,
+// Mosquitto writes the retained messages later, and the pass can read
+// the session before them. MQTT 3.1.1 also lets a broker send a
+// retained message before the SUBACK, so each PUBLISH up to the
+// PINGRESP counts.
 func subscribe(conn net.Conn, clientID string) (*stateSession, error) {
 	s := &stateSession{session: &session{conn: conn, reader: bufio.NewReader(conn)}}
 	if _, err := conn.Write(connectPacket(clientID, "", "", uint16(keepAlive/time.Second))); err != nil {
@@ -262,20 +296,26 @@ func subscribe(conn net.Conn, clientID string) (*stateSession, error) {
 	if err := connackRefusal(answer); err != nil {
 		return nil, err
 	}
-	if _, err := conn.Write(subscribePacket(stateFilter)); err != nil {
+	if _, err := conn.Write(append(subscribePacket(stateFilter), pingPacket...)); err != nil {
 		return nil, err
 	}
+	subscribed := false
 	for {
 		if answer, err = readPacket(s.reader); err != nil {
 			return nil, err
 		}
-		if answer.kind != packetPublish {
-			break
+		switch {
+		case answer.kind == packetPublish:
+			s.retained = append(s.retained, answer)
+		case answer.kind == packetPingresp && subscribed:
+			return s, conn.SetDeadline(time.Time{})
+		case answer.kind == packetPingresp:
+			return nil, fmt.Errorf("the broker answered the PINGREQ before the SUBSCRIBE")
+		default:
+			if err := subackRefusal(answer); err != nil {
+				return nil, err
+			}
+			subscribed = true
 		}
-		s.early = append(s.early, answer)
 	}
-	if err := subackRefusal(answer); err != nil {
-		return nil, err
-	}
-	return s, conn.SetDeadline(time.Time{})
 }
