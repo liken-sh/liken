@@ -1,11 +1,12 @@
 package main
 
-// The part of a pass that handles Bridges. It decides the files of each
-// Bridge from the Brokers at both ends, collects them by local Broker
-// for the Secret <broker>-bridges, and writes each Bridge's status from
-// what Mosquitto reports on the local end.
+// The part of a pass that handles Bridges. It decides the connection and
+// the files of each Bridge from the Brokers at both ends, collects them
+// by local Broker for the Secret <broker>-bridges, and writes each
+// Bridge's status from what Mosquitto reports on the local end.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/x509"
 	"errors"
@@ -27,9 +28,12 @@ type bridgeOutcome struct {
 	// Bridge. Both are empty when it wrote one.
 	reason  string
 	message string
-	// connection is the bridge's connection name in its file.
+	// connection is the bridge's connection name.
 	connection string
-	// files are the Bridge's files in the Secret of its local Broker.
+	// text is the connection in bridges.conf.
+	text []byte
+	// files are the Bridge's other files in the Secret of its local
+	// Broker.
 	files map[string][]byte
 	// address is the remote end's address.
 	address string
@@ -73,8 +77,13 @@ func (o *operator) planBridges(brokers map[string]*broker, bridges []bridge) bri
 		}
 	}
 	refuseLoops(bridges, brokers, plan.outcomes)
-	for index := range bridges {
-		b := &bridges[index]
+	// The connections are in the order of the Bridges' names, so the
+	// file and its digest do not depend on the order of the watch's
+	// list.
+	written := slices.SortedFunc(slices.Values(bridges), func(a, b bridge) int { return strings.Compare(a.Name, b.Name) })
+	connections := map[string][][]byte{}
+	for index := range written {
+		b := &written[index]
 		outcome, found := plan.outcomes[b.Namespace+"/"+b.Name]
 		if !found || outcome.reason != "" || outcome.unknown {
 			continue
@@ -86,6 +95,12 @@ func (o *operator) planBridges(brokers map[string]*broker, bridges []bridge) bri
 		for name, content := range outcome.files {
 			plan.files[localKey][name] = content
 		}
+		connections[localKey] = append(connections[localKey], outcome.text)
+	}
+	// A blank line separates the connections, so a person who reads the
+	// file sees where each one starts.
+	for localKey, texts := range connections {
+		plan.files[localKey][bridgesFile] = bytes.Join(texts, []byte("\n"))
 	}
 	return plan
 }
@@ -153,7 +168,7 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 	if err != nil {
 		return refused(reasonSettingRefused, "%s", upperFirst(err.Error()))
 	}
-	return bridgeOutcome{connection: rendered.connection, files: rendered.files, address: address}
+	return bridgeOutcome{connection: rendered.connection, text: rendered.text, files: rendered.files, address: address}
 }
 
 // localClientID answers the identifier of the bridge's client on the
@@ -162,14 +177,16 @@ func (o *operator) planBridge(b *bridge, brokers map[string]*broker) bridgeOutco
 // local.<remote_clientid>, is in the Bridge's status, where a client of
 // the broker can read it. So the identifier ends with 128 random bits.
 // The Secret of the local Broker is where it is kept: the operator
-// reads it from the Bridge's file there, and makes a new one only for
-// a Bridge whose file does not have it yet.
+// reads it from bridges.conf there, and makes a new one only for a
+// Bridge whose connection does not have it yet. The prefix names the
+// Bridge's namespace, name, and UID, so no other connection's line
+// starts with it.
 func (o *operator) localClientID(b *bridge) string {
 	prefix := "local." + bridgeClientID(b) + "."
 	secret, found := informer.Cached[corev1.Secret](o.owned[secrets.resource.Resource],
 		b.Namespace+"/"+b.Spec.Local.BrokerName+"-bridges")
 	if found {
-		for line := range strings.SplitSeq(string(secret.Data[b.Name+".conf"]), "\n") {
+		for line := range strings.SplitSeq(string(secret.Data[bridgesFile]), "\n") {
 			id, isID := strings.CutPrefix(line, localClientIDSetting+" ")
 			if random, ours := strings.CutPrefix(id, prefix); isID && ours && len(random) == len(rand.Text()) && plainValue(id, "+#/") {
 				return id

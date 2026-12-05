@@ -19,13 +19,17 @@ the CA's `Secret`. It signs or denies each request, and rotates the
 CA.
 
 Each managed `Broker` runs as a pod with two containers, and both run
-the upstream Mosquitto image. `mosquitto` runs Mosquitto. `reloader`
-runs a script in the image's BusyBox shell, from `reloader.go`. The
-script watches the projected certificate and the `Secret`
-`<broker>-bridges` with BusyBox `inotifyd`, and sends Mosquitto a
-SIGHUP after each change, because Mosquitto reads its certificate and
-its bridges again only on that signal. The pod shares its process
-namespace so the reloader can see Mosquitto.
+the upstream Mosquitto image. `mosquitto` copies `bridges.conf` from
+the `Secret` `<broker>-bridges` into a memory volume, and then runs
+Mosquitto, which reads the copy. `reloader` runs a script in the
+image's BusyBox shell, from `reloader.go`. The script watches the
+projected certificate and the `Secret` with BusyBox `inotifyd`. After
+each change, it replaces the copy and sends Mosquitto a SIGHUP,
+because Mosquitto reads its certificate and its bridges again only on
+that signal. When the change would end two or more bridges, it stops
+Mosquitto instead, and the kubelet starts the container again,
+because Mosquitto 2.1.4 skips one of them on a SIGHUP (plan 04). The
+pod shares its process namespace so the reloader can see Mosquitto.
 
 The broker's pod template contains nothing that changes with the
 operator's release, because each change to the template stops the
@@ -35,9 +39,11 @@ does not run the operator's image, and
 template depends on the operator's image. A change to the script
 changes the template, so it replaces each broker's pod once. Docker
 tests the script, because the Go tests start no container: run it
-in `eclipse-mosquitto` beside Mosquitto, in one process namespace,
-and write each volume the way the kubelet does, with a rename of
-`..data`.
+in `eclipse-mosquitto` beside Mosquitto, in one process namespace
+that a third container holds, as the pod's pause container does.
+Write each volume the way the kubelet does, with a rename of
+`..data`, and give Mosquitto's container Docker's `--restart always`
+in place of the kubelet's restart. Plan 04 describes the drill.
 
 ## Design
 
@@ -61,9 +67,10 @@ template, and a change to that set replaces the pod. A CA rotation
 publishes the new CA, waits for the kubelets to write it into each
 pod, signs from it, and retires the old CA after the last certificate
 it signed expires. A change to a `Bridge` does not replace the pod.
-Each bridge's connection name ends with a digest of its settings, so
-on SIGHUP Mosquitto replaces only a bridge whose settings changed.
-Plans 00, 01, and 02 give the reasons for each choice.
+Every `Bridge` of a `Broker` is one connection in `bridges.conf`, and
+each connection name ends with a digest of its settings, so on SIGHUP
+Mosquitto replaces only a bridge whose settings changed. Plans 00 to
+04 give the reasons for each choice.
 
 ## Finding things
 
@@ -74,7 +81,7 @@ Plans 00, 01, and 02 give the reasons for each choice.
 - `external.go` keeps the connection to each external `Broker`, and
   `mqttwire.go` encodes the few MQTT packets it sends.
 - `bridges.go` decides each `Bridge` and writes its status,
-  `bridgeconfig.go` writes its file for Mosquitto, and
+  `bridgeconfig.go` writes its connection for Mosquitto, and
   `bridgestate.go` reads its state from the local broker.
   `cawatch.go` watches the CA `ConfigMap`s that external `Broker`s
   name, and `trustbundle.go` publishes those CAs and writes

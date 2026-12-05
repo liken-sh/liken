@@ -275,13 +275,24 @@ signal it sends:
 
 A line such as `sent SIGHUP to mosquitto (pid 7) because the kubelet
 wrote a new version of /mosquitto/certificate` shows a reload. The
-directory `/mosquitto/bridges` contains the bridges. The reloader also
-sends one `SIGHUP` each time its container starts, because the kubelet
-can write a file while no reloader watches. A line that starts with
+directory `/mosquitto/bridges` contains the `Secret`, and Mosquitto
+reads a copy of its `bridges.conf` in `/mosquitto/loaded`, which the
+reloader replaces before each `SIGHUP`. The reloader also sends one
+`SIGHUP` each time its container starts, because the kubelet can
+write a file while no reloader watches. A line that starts with
 `found no mosquitto process to signal` means that Mosquitto was not
 running when the files changed. A line that starts with
 `inotifyd stopped watching` means that the reloader exited, and the
 kubelet starts its container again.
+
+A line such as `stopped mosquitto (pid 7), and the kubelet starts it
+again, because the kubelet wrote a new version of /mosquitto/bridges,
+and a SIGHUP would end 2 bridges` shows a restart in place of a
+reload, and the `RESTARTS` column of the broker's pod counts it.
+[Change a bridge](/docs/guides/bridge-two-brokers/#change-a-bridge)
+says which changes restart Mosquitto. The reloader also stops
+Mosquitto when Mosquitto does not handle `SIGHUP` within 5 seconds of
+a change, and its line says so.
 
 ## The CA
 

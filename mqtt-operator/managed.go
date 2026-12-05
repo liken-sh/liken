@@ -12,13 +12,16 @@ package main
 // new certificate and key on SIGHUP, so the reloader container sends one
 // when the kubelet writes a renewed certificate. Mosquitto reads its CA
 // file only at start, so a change to the set of trusted CAs replaces the
-// pod: the template carries the names of the bundles.
+// pod: the template carries the names of the bundles. The reloader also
+// copies the bridges that Mosquitto reads, and restarts Mosquitto when
+// a SIGHUP would end more than one bridge (reloader.go).
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -114,8 +117,14 @@ func renderBroker(b *broker, settings settings, trusted []string, bridges map[st
 	}
 	bridgesMeta := meta()
 	bridgesMeta.Name = secrets.name(b)
+	// bridges.conf exists also when the Broker has no Bridge, because
+	// Mosquitto's container copies it as it starts (reloader.go).
+	bridges = maps.Clone(bridges)
 	if bridges == nil {
 		bridges = map[string][]byte{}
+	}
+	if _, found := bridges[bridgesFile]; !found {
+		bridges[bridgesFile] = []byte{}
 	}
 	objects.bridges = &corev1.Secret{
 		TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}, ObjectMeta: bridgesMeta,
@@ -190,9 +199,11 @@ func mosquittoConfig(b *broker) string {
 	if b.Spec.PlaintextPort != nil {
 		lines = append(lines, "", fmt.Sprintf("listener %d", *b.Spec.PlaintextPort))
 	}
-	// Mosquitto reads each file of the directory that ends in .conf,
-	// one for each Bridge, at start and again on each SIGHUP.
-	lines = append(lines, "", "include_dir "+bridgesDir)
+	// Mosquitto reads each file of the directory whose name ends in
+	// .conf, at start and again on each SIGHUP. Mosquitto has no
+	// setting that includes one file, and the only such file in the
+	// directory is the copy of bridges.conf (reloader.go).
+	lines = append(lines, "", "include_dir "+loadedDir)
 	return strings.Join(lines, "\n") + "\n"
 }
 
@@ -264,6 +275,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 	}
 	certificateMount := corev1.VolumeMount{Name: "certificate", MountPath: certificateDir, ReadOnly: true}
 	bridgesMount := corev1.VolumeMount{Name: "bridges", MountPath: bridgesDir, ReadOnly: true}
+	loadedMount := corev1.VolumeMount{Name: "loaded", MountPath: loadedDir}
 	expiration := int32(settings.leafLifetime.Seconds())
 	trustedNames := slices.Sorted(slices.Values(trusted))
 	return &appsv1.Deployment{
@@ -308,8 +320,9 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							// The image's entrypoint starts as root to change
 							// the owner of its directories, which fails when
 							// the container drops every capability, so the
-							// pod runs mosquitto directly.
-							Command: []string{"/usr/sbin/mosquitto", "-c", configDir + "/" + mosquittoConfigFile},
+							// pod runs mosquitto directly, after a copy of
+							// its bridges (reloader.go).
+							Command: []string{"/bin/sh", "-c", kubeletEscaped(mosquittoScript)},
 							Env:     []corev1.EnvVar{{Name: "OPENSSL_CONF", Value: configDir + "/" + opensslConfigFile}},
 							Ports:   ports,
 							ReadinessProbe: &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
@@ -322,6 +335,7 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 								certificateMount,
 								{Name: "trust", MountPath: trustDir, ReadOnly: true},
 								bridgesMount,
+								loadedMount,
 							},
 						},
 						{
@@ -329,12 +343,15 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 							Image: settings.mosquittoImage,
 							// The kubelet writes a renewed certificate into
 							// one directory and a changed Secret of bridges
-							// into the other, and Mosquitto reads both again
-							// on SIGHUP (reloader.go).
-							Command:         []string{"/bin/sh", "-c", kubeletEscaped(reloaderScript), reloaderContainer, certificateDir, bridgesDir},
+							// into the other. The reloader copies the
+							// bridges into the third, and Mosquitto reads
+							// the certificate and the copy again on SIGHUP
+							// (reloader.go).
+							Command: []string{"/bin/sh", "-c", kubeletEscaped(reloaderScript), reloaderContainer,
+								certificateDir, bridgesDir, loadedDir},
 							Resources:       reloaderResources(),
 							SecurityContext: restricted,
-							VolumeMounts:    []corev1.VolumeMount{certificateMount, bridgesMount},
+							VolumeMounts:    []corev1.VolumeMount{certificateMount, bridgesMount, loadedMount},
 						},
 					},
 					Volumes: []corev1.Volume{
@@ -357,6 +374,15 @@ func renderDeployment(b *broker, meta metav1.ObjectMeta, settings settings, conf
 						// kubelet writes the change.
 						{Name: "bridges", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
 							SecretName: secrets.name(b), DefaultMode: new(int32(0o440)),
+						}}},
+						// The copy of bridges.conf that Mosquitto reads.
+						// It contains the passwords of the Secret, so it
+						// is in memory, as the Secret's volume is, and
+						// never on the node's disk. A Secret has at most
+						// 1 MiB, and during a copy the directory has the
+						// copy and the next one.
+						{Name: "loaded", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
+							Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("2Mi")),
 						}}},
 						{Name: "trust", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
 							Sources: []corev1.VolumeProjection{{ClusterTrustBundle: &corev1.ClusterTrustBundleProjection{

@@ -1,8 +1,8 @@
 package main
 
-// The configuration that the operator writes for each Bridge: one file
-// for each Bridge in the Secret <broker>-bridges of the local end, which
-// the broker's pod mounts and Mosquitto reads through include_dir.
+// The configuration that the operator writes for each Bridge: one
+// connection for each Bridge in bridges.conf of the Secret
+// <broker>-bridges of the local end, which the broker's pod mounts.
 
 import (
 	"regexp"
@@ -64,6 +64,20 @@ func bridgesSecret(t *testing.T, w *world, namespace, broker string) corev1.Secr
 	return secret
 }
 
+// bridgeConnection answers the connection of the Bridge media/<name> in
+// the bridges.conf of the Broker bus, or "" when the file has none. A
+// blank line separates the connections.
+func bridgeConnection(t *testing.T, w *world, name string) string {
+	t.Helper()
+	file := string(bridgesSecret(t, w, "media", "bus").Data[bridgesFile])
+	for connection := range strings.SplitSeq(file, "\n\n") {
+		if strings.HasPrefix(connection, "# mqtt-operator writes this connection for the Bridge media/"+name+".\n") {
+			return strings.TrimSuffix(connection, "\n") + "\n"
+		}
+	}
+	return ""
+}
+
 // digestPattern matches the digest in a connection name.
 var digestPattern = regexp.MustCompile(`home-assistant-[0-9a-f]{16}`)
 
@@ -90,7 +104,7 @@ func TestABridgeToAManagedBrokerIsWrittenIntoTheLocalBrokersSecret(t *testing.T)
 
 		secret := bridgesSecret(t, w, "media", "bus")
 		want := strings.Join([]string{
-			"# mqtt-operator writes this file for the Bridge media/home-assistant.",
+			"# mqtt-operator writes this connection for the Bridge media/home-assistant.",
 			"connection home-assistant-<digest>",
 			"notification_topic $SYS/broker/bridges/home-assistant-<digest>/state",
 			"address lights.home.svc:8883",
@@ -104,8 +118,8 @@ func TestABridgeToAManagedBrokerIsWrittenIntoTheLocalBrokersSecret(t *testing.T)
 			"topic players/+/+/status out 0 liken/media/ liken/media/",
 			`topic plays/+/+/commands in 1 "" liken/media/`,
 		}, "\n") + "\n"
-		if got := withoutDigest(string(secret.Data["home-assistant.conf"])); got != want {
-			t.Errorf("home-assistant.conf is\n%s\nwant\n%s", got, want)
+		if got := withoutDigest(bridgeConnection(t, w, "home-assistant")); got != want {
+			t.Errorf("the connection of home-assistant is\n%s\nwant\n%s", got, want)
 		}
 		if len(secret.OwnerReferences) != 1 || secret.OwnerReferences[0].Kind != brokerKind || secret.OwnerReferences[0].Name != "bus" {
 			t.Errorf("the Secret's owners are %+v, want the Broker bus", secret.OwnerReferences)
@@ -138,7 +152,7 @@ func TestABridgeToAnExternalBrokerCarriesItsCAAndCredentials(t *testing.T) {
 		w.waitForIdle()
 
 		secret := bridgesSecret(t, w, "media", "bus")
-		file := string(secret.Data["home-assistant.conf"])
+		file := bridgeConnection(t, w, "home-assistant")
 		for _, line := range []string{
 			"address broker.example:8883",
 			"bridge_cafile /mosquitto/bridges/home-assistant-ca.crt",
@@ -148,7 +162,7 @@ func TestABridgeToAnExternalBrokerCarriesItsCAAndCredentials(t *testing.T) {
 			"remote_password s3cret",
 		} {
 			if !containsLine(file, line) {
-				t.Errorf("home-assistant.conf is\n%s\nwant the line %q", file, line)
+				t.Errorf("the connection of home-assistant is\n%s\nwant the line %q", file, line)
 			}
 		}
 		if got := string(secret.Data["home-assistant-ca.crt"]); got != ca.pem {
@@ -178,15 +192,15 @@ func TestTheTLSOfABridgeFollowsTheRemoteAddress(t *testing.T) {
 				w.putBroker(managedBroker("bus"))
 				w.putBridge(bridgeTo("house", ""))
 				w.waitForIdle()
-				file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"])
+				file := bridgeConnection(t, w, "home-assistant")
 				for _, line := range c.want {
 					if !containsLine(file, line) {
-						t.Errorf("home-assistant.conf is\n%s\nwant the line %q", file, line)
+						t.Errorf("the connection of home-assistant is\n%s\nwant the line %q", file, line)
 					}
 				}
 				for _, setting := range c.without {
 					if strings.Contains(file, setting) {
-						t.Errorf("home-assistant.conf is\n%s\nwant no %s", file, setting)
+						t.Errorf("the connection of home-assistant is\n%s\nwant no %s", file, setting)
 					}
 				}
 			})
@@ -194,11 +208,11 @@ func TestTheTLSOfABridgeFollowsTheRemoteAddress(t *testing.T) {
 	}
 }
 
-// connectionName answers the name of the bridge's connection in its
-// file.
+// connectionName answers the name of the bridge's connection in
+// bridges.conf.
 func connectionName(t *testing.T, w *world) string {
 	t.Helper()
-	file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"])
+	file := bridgeConnection(t, w, "home-assistant")
 	return digestPattern.FindString(file)
 }
 
@@ -251,18 +265,18 @@ func TestABridgeChangesNeitherTheBrokersPodTemplateNorItsConfiguration(t *testin
 			t.Errorf("the pod template's %s changed from %q to %q when a Bridge was added", configHashAnnotation,
 				before.Spec.Template.Annotations[configHashAnnotation], after.Spec.Template.Annotations[configHashAnnotation])
 		}
-		if bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"] == nil {
-			t.Errorf("the Secret bus-bridges has no home-assistant.conf")
+		if bridgeConnection(t, w, "home-assistant") == "" {
+			t.Errorf("bridges.conf of the Secret bus-bridges has no connection for home-assistant")
 		}
 	})
 }
 
-// The broker's pod reads the Secret at /mosquitto/bridges, and the
-// reloader watches that directory as well as the certificate's.
+// The broker's pod mounts the Secret at /mosquitto/bridges in each
+// container.
 func TestTheBrokersPodMountsItsBridges(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
-		deployment, _, config := storedBroker(t, w, managedBroker("bus"))
+		deployment, _, _ := storedBroker(t, w, managedBroker("bus"))
 		pod := deployment.Spec.Template.Spec
 		var source *corev1.SecretVolumeSource
 		for _, volume := range pod.Volumes {
@@ -282,17 +296,9 @@ func TestTheBrokersPodMountsItsBridges(t *testing.T) {
 				t.Errorf("the container %s mounts %+v, want bridges at /mosquitto/bridges", container.Name, container.VolumeMounts)
 			}
 		}
-		if got := strings.Join(pod.Containers[1].Command[4:], " "); got != "/mosquitto/certificate /mosquitto/bridges" {
-			t.Errorf("the reloader watches %q, want both directories", got)
-		}
-		if got := config.Data[mosquittoConfigFile]; !strings.HasSuffix(got, "\ninclude_dir /mosquitto/bridges\n") {
-			t.Errorf("mosquitto.conf is\n%s\nwant it to end with include_dir /mosquitto/bridges", got)
-		}
 		// A Broker with no Bridge still gets the Secret, so its pod can
 		// start.
-		if secret := bridgesSecret(t, w, "media", "bus"); len(secret.Data) != 0 {
-			t.Errorf("the Secret of a Broker with no Bridge has %d files, want none", len(secret.Data))
-		}
+		bridgesSecret(t, w, "media", "bus")
 	})
 }
 
@@ -310,8 +316,8 @@ func TestABridgesConnectionNameCoversTheCredentialsSecretAndNotThePassword(t *te
 		if err != nil {
 			t.Fatalf("renderBridge: %v", err)
 		}
-		if !strings.Contains(string(rendered.files["home-assistant.conf"]), "\nremote_password "+password+"\n") {
-			t.Fatalf("home-assistant.conf is\n%s\nwant the line remote_password %s", rendered.files["home-assistant.conf"], password)
+		if !strings.Contains(string(rendered.text), "\nremote_password "+password+"\n") {
+			t.Fatalf("the connection is\n%s\nwant the line remote_password %s", rendered.text, password)
 		}
 		return rendered.connection
 	}
@@ -338,23 +344,24 @@ func TestAChangedCredentialsSecretRenamesTheBridgesConnection(t *testing.T) {
 
 		w.api.put(secretsStore, houseCredentials("house", map[string][]byte{"username": []byte("liken"), "password": []byte("hunter2")}))
 		w.waitForIdle()
-		file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"])
+		file := bridgeConnection(t, w, "home-assistant")
 		if got := connectionName(t, w); got == first || !containsLine(file, "remote_password hunter2") {
-			t.Errorf("after the password changed, home-assistant.conf is\n%s\nwant remote_password hunter2 under a connection other than %s", file, first)
+			t.Errorf("after the password changed, the connection of home-assistant is\n%s\nwant remote_password hunter2 under a connection other than %s", file, first)
 		}
 	})
 }
 
-// localClientID answers the local_clientid line of a Bridge's file.
+// localClientID answers the local_clientid line of a Bridge's
+// connection.
 func localClientID(t *testing.T, w *world, name string) string {
 	t.Helper()
-	file := string(bridgesSecret(t, w, "media", "bus").Data[name+".conf"])
+	file := bridgeConnection(t, w, name)
 	for line := range strings.SplitSeq(file, "\n") {
 		if id, found := strings.CutPrefix(line, "local_clientid "); found {
 			return id
 		}
 	}
-	t.Fatalf("%s.conf is\n%s\nwant a local_clientid line", name, file)
+	t.Fatalf("the connection of %s is\n%s\nwant a local_clientid line", name, file)
 	return ""
 }
 

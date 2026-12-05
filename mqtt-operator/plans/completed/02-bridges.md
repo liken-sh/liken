@@ -9,6 +9,17 @@ On 2026-12-04 the reloader became a script in the Mosquitto image,
 and plan 01 records why. The sections below describe the reloader
 in the operator's image, as it was built for this plan.
 
+On 2026-12-04 [plan 04](04-bridge-reloads-that-end-several-bridges.md)
+moved every `Bridge` of a `Broker` into one key, `bridges.conf`, of
+the `Secret`, and Mosquitto now reads a copy of that file. When one
+change would end two or more bridges, the reloader restarts Mosquitto
+in place of a SIGHUP, because Mosquitto 2.1.4 skips one of them. The
+sections below describe one file `<bridge>.conf` for each `Bridge`,
+read through `include_dir /mosquitto/bridges`, as it was built for
+this plan. The drill of plan 04 also showed that a renamed bridge's
+old state topic keeps its retained `1` in Mosquitto 2.1.4, and not
+the `0` that "The state topic names the connection" below records.
+
 [Plan 01](01-brokers-and-client-certificates.md) builds the
 `Broker` kind and its client certificates. This plan builds the
 `Bridge` kind. [Plan 03](03-liken-s-clients-on-a-broker.md) connects
@@ -128,7 +139,8 @@ the bridge's `notification_topic`: `1` when the connection opens and
 `0` when it closes. The operator sets that topic to
 `$SYS/broker/bridges/<connection name>/state`, so the topic names
 the configuration that the message is about. The topic of the last
-configuration keeps its retained `0`, and the operator ignores it. The operator keeps one MQTT connection
+configuration keeps its last retained state, which is `1` in
+Mosquitto 2.1.4, and the operator ignores it. The operator keeps one MQTT connection
 to each managed `Broker` that has at least one `Bridge`, and
 subscribes to `$SYS/broker/bridges/+/state`. The message is
 retained, so the subscription delivers the current state first, and

@@ -28,9 +28,9 @@ the `Broker`, so Kubernetes deletes them when you delete the `Broker`:
   the signer;
 * a `ConfigMap` with `mosquitto.conf` and `openssl.cnf`;
 * a `Service`;
-* a `Secret` `<name>-bridges` with the settings of each `Bridge`
-  whose local end is this `Broker`, which can contain the password of
-  a remote broker;
+* a `Secret` `<name>-bridges` whose file `bridges.conf` has the
+  settings of each `Bridge` whose local end is this `Broker`, which
+  can contain the password of a remote broker;
 * a `Deployment` with one replica.
 
 The broker listens with mutual TLS. It presents a certificate that the
@@ -88,7 +88,11 @@ A `Bridge` copies topics from a managed `Broker` to a second `Broker`,
 in either direction. Mosquitto's own bridge runs in the managed
 broker's pod. A change to a `Bridge` does not replace the pod: the
 `reloader` container tells Mosquitto to read the changed bridges, and
-the broker's clients stay connected.
+the broker's clients stay connected. When one change ends two or
+more bridges, the reloader restarts Mosquitto instead, because
+Mosquitto 2.1.4 skips one of them when it reads its bridges again.
+[Change a bridge](/docs/guides/bridge-two-brokers/#change-a-bridge)
+says when that happens.
 [Bridge two brokers](/docs/guides/bridge-two-brokers/) shows how.
 
 `status.trustBundle` selects the CA of the broker's certificate for a

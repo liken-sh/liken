@@ -7,6 +7,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -110,7 +111,7 @@ func TestTheLaterOfTwoBridgesThatCopyTheSameTopicsBackIsRefused(t *testing.T) {
 				got := connectedOfBridge(t, w, "home")
 				var secret corev1.Secret
 				w.api.stored(t, secretsStore, "home", "bus-bridges", &secret)
-				written := secret.Data["weather.conf"] != nil
+				written := strings.Contains(string(secret.Data[bridgesFile]), "for the Bridge home/weather.\n")
 				var reasons []string
 				for _, event := range w.api.recorded.About(bridgeKind, "weather") {
 					reasons = append(reasons, event.Reason)

@@ -48,8 +48,8 @@ spec:
             copying, in the pod of the local end. The words "local" and
             "remote" are Mosquitto's. The name of a `Bridge` has at most
             246 characters.
-          # The operator writes the files of each Bridge into the Secret
-          # <local broker>-bridges, under the keys <name>.conf and
+          # The operator writes the CA of a Bridge's external remote end
+          # into the Secret <local broker>-bridges, under the key
           # <name>-ca.crt. The API server refuses a key of more than 253
           # characters, and it would refuse the whole Secret, with the
           # files of every Bridge of the local Broker.

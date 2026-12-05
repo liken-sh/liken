@@ -167,6 +167,28 @@ new connection opens, which takes some seconds.
 A change to the remote `Broker`, its credentials `Secret`, or its CA
 `ConfigMap` changes the bridge the same way.
 
+Mosquitto 2.1.4 skips one bridge when it reads its bridges again and
+two or more of them end. The skipped bridge keeps its old settings,
+and a later change to it stops Mosquitto. So when one change ends two
+or more bridges, the reloader stops Mosquitto, and the kubelet starts
+its container again with the new settings. Every client of the
+broker disconnects while Mosquitto restarts, and the broker loses its
+retained messages until each client connects again and publishes
+them. A bridge ends when its settings change and when you delete its
+`Bridge`, so these changes restart Mosquitto:
+
+* a change to a credentials `Secret`, a CA `ConfigMap`, or the
+  address of a remote `Broker` that two or more `Bridge`s use;
+* a change to two or more `Bridge`s of one local `Broker` close
+  together in time, because the kubelet writes the changed `Secret`
+  into the pod only at its next sync of the pod, and one write can
+  contain both changes;
+* a new release of the operator that changes the settings that it
+  writes for every `Bridge`.
+
+To change several bridges with no restart, change one `Bridge` at a
+time, and wait for its `Connected` condition before the next one.
+
 ## The topics of `liken`'s media
 
 A cluster can move `liken`'s media clients off a broker that it also

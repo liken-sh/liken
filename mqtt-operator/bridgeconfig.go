@@ -1,9 +1,9 @@
 package main
 
-// The file that configures one Bridge in Mosquitto. The operator writes
-// each Bridge of a local Broker into the Secret <broker>-bridges, as
-// <bridge>.conf, and the broker's pod reads the directory with
-// include_dir. It is a Secret because the file can contain the remote
+// The connection that configures one Bridge in Mosquitto. The operator
+// writes every Bridge of a local Broker into one file, bridges.conf, in
+// the Secret <broker>-bridges. Mosquitto reads a copy of that file
+// (reloader.go). It is a Secret because the file can contain the remote
 // end's password.
 //
 // Mosquitto applies a bridge's settings on SIGHUP only when the
@@ -34,6 +34,9 @@ import (
 
 // The directory of the broker's pod where the Secret's files are.
 const bridgesDir = "/mosquitto/bridges"
+
+// bridgesFile is the key of the Secret that contains every connection.
+const bridgesFile = "bridges.conf"
 
 // stateTopicPrefix is the start of the topic of each bridge's state
 // message. Mosquitto publishes 1 on the topic when the bridge's
@@ -69,22 +72,25 @@ type remoteEnd struct {
 // bridge's client on the local broker.
 const localClientIDSetting = "local_clientid"
 
-// maxBridgeNameLength is the longest name of a Bridge whose keys
-// <name>.conf and <name>-ca.crt fit in the 253 characters of a key of a
-// Secret. The CRD refuses a longer name too.
+// maxBridgeNameLength is the longest name of a Bridge whose key
+// <name>-ca.crt fits in the 253 characters of a key of a Secret. The
+// CRD refuses a longer name too.
 const maxBridgeNameLength = 253 - len("-ca.crt")
 
-// bridgeFiles are the files of one Bridge in the Secret, and the name
-// of its connection.
+// bridgeFiles are what one Bridge adds to the Secret: its connection in
+// bridges.conf, with the connection's name, and its other files.
 type bridgeFiles struct {
 	connection string
-	files      map[string][]byte
+	text       []byte
+	// files are the Bridge's files beside bridges.conf, such as the CA
+	// of an external remote end.
+	files map[string][]byte
 }
 
-// renderBridge writes the files of one Bridge, whose client on the
-// local broker has the identifier localID. It refuses a value that
-// would break a line of the file, which the CRD refuses too, for an API
-// server that skipped the CRD's validation.
+// renderBridge writes the connection and the files of one Bridge, whose
+// client on the local broker has the identifier localID. It refuses a
+// value that would break a line of the file, which the CRD refuses too,
+// for an API server that skipped the CRD's validation.
 func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, error) {
 	// The API server refuses a Secret with a key of more than 253
 	// characters, and every Bridge of the local Broker has its files in
@@ -159,12 +165,12 @@ func renderBridge(b *bridge, remote remoteEnd, localID string) (bridgeFiles, err
 	}
 	sum := sha256.Sum256([]byte(strings.Join(digested, "\n")))
 	connection := b.Name + "-" + hex.EncodeToString(sum[:8])
-	files[b.Name+".conf"] = []byte(strings.Join(append([]string{
-		fmt.Sprintf("# mqtt-operator writes this file for the Bridge %s/%s.", b.Namespace, b.Name),
+	text := []byte(strings.Join(append([]string{
+		fmt.Sprintf("# mqtt-operator writes this connection for the Bridge %s/%s.", b.Namespace, b.Name),
 		"connection " + connection,
 		"notification_topic " + stateTopic(connection),
 	}, body...), "\n") + "\n")
-	return bridgeFiles{connection: connection, files: files}, nil
+	return bridgeFiles{connection: connection, text: text, files: files}, nil
 }
 
 // topicLine is Mosquitto's topic line for one entry:

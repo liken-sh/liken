@@ -86,8 +86,9 @@ func TestABridgeThatTheOperatorCannotWriteSaysWhy(t *testing.T) {
 					t.Errorf("Connected is %s %s %q, want False %s", got.Status, got.Reason, got.Message, c.want)
 				}
 				var secret corev1.Secret
-				if w.api.stored(t, secretsStore, "media", "bus-bridges", &secret) && len(secret.Data) != 0 {
-					t.Errorf("the Secret bus-bridges has the files %v, want none for a Bridge that is %s", keysOf(secret.Data), c.want)
+				if w.api.stored(t, secretsStore, "media", "bus-bridges", &secret) && (len(secret.Data) > 1 || len(secret.Data[bridgesFile]) != 0) {
+					t.Errorf("the Secret bus-bridges has the files %v and the connections\n%s\nwant none for a Bridge that is %s",
+						keysOf(secret.Data), secret.Data[bridgesFile], c.want)
 				}
 			})
 		})
@@ -131,8 +132,8 @@ func TestABridgeIsWrittenWhenItsCredentialsSecretGetsItsLabel(t *testing.T) {
 		secret.Labels = map[string]string{brokerLabel: "house"}
 		w.api.put(secretsStore, secret)
 		w.waitForIdle()
-		if file := string(bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"]); !containsLine(file, "remote_password s3cret") {
-			t.Errorf("after the label, home-assistant.conf is\n%s\nwant the password", file)
+		if file := bridgeConnection(t, w, "home-assistant"); !containsLine(file, "remote_password s3cret") {
+			t.Errorf("after the label, the connection of home-assistant is\n%s\nwant the password", file)
 		}
 	})
 }
@@ -159,8 +160,9 @@ func TestANewCAInTheConfigMapReachesTheBridge(t *testing.T) {
 }
 
 // Until the watch of a CA ConfigMap has read it, the operator does not
-// know the file of its Bridge. A Secret written without that file would
-// stop the bridge that Mosquitto runs, so the operator writes nothing.
+// know the connection of its Bridge. A Secret written without that
+// connection would stop the bridge that Mosquitto runs, so the operator
+// writes nothing.
 func TestTheOperatorKeepsABridgeWhoseCAItHasNotReadYet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
@@ -174,15 +176,15 @@ func TestTheOperatorKeepsABridgeWhoseCAItHasNotReadYet(t *testing.T) {
 		lights.Name = "lights"
 		w.putBridge(lights)
 		w.waitForIdle()
-		if _, found := bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"]; !found {
-			t.Fatalf("the Secret bus-bridges has no home-assistant.conf before the restart")
+		if bridgeConnection(t, w, "home-assistant") == "" {
+			t.Fatalf("bridges.conf of the Secret bus-bridges has no connection for home-assistant before the restart")
 		}
 
 		w.stop()
 		w.api.refuseSelected("GET", configMapsStore, "metadata.name=broker-ca", http.StatusInternalServerError)
 		w.start(t)
-		if _, found := bridgesSecret(t, w, "media", "bus").Data["home-assistant.conf"]; !found {
-			t.Errorf("after a restart that cannot read the ConfigMap broker-ca, the Secret bus-bridges lost home-assistant.conf")
+		if bridgeConnection(t, w, "home-assistant") == "" {
+			t.Errorf("after a restart that cannot read the ConfigMap broker-ca, bridges.conf of the Secret bus-bridges lost the connection of home-assistant")
 		}
 	})
 }
