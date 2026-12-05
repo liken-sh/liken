@@ -174,7 +174,18 @@ or more bridges, the reloader stops Mosquitto, and the kubelet starts
 its container again with the new settings. Every client of the
 broker disconnects while Mosquitto restarts, and the broker loses its
 retained messages until each client connects again and publishes
-them. A bridge ends when its settings change and when you delete its
+them.
+
+The kubelet starts Mosquitto again at once after the first restart.
+When Mosquitto stops again less than 10 minutes after the kubelet
+started it, the kubelet waits before it starts Mosquitto: 10 seconds
+the first time, and twice as long after each later stop, up to 5
+minutes. During that wait, the broker's pod shows `CrashLoopBackOff`,
+the kubelet posts a `BackOff` `Event` on the pod, and the broker has
+no clients. So several restarts close together can stop the broker
+for minutes.
+
+A bridge ends when its settings change and when you delete its
 `Bridge`, so these changes restart Mosquitto:
 
 * a change to a credentials `Secret`, a CA `ConfigMap`, or the

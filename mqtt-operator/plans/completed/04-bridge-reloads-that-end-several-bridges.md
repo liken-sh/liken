@@ -4,8 +4,8 @@ Proposed and built on 2026-12-04. It works around two faults of
 Mosquitto 2.1.4, and the workaround goes when a Mosquitto release
 fixes them. A fix for upstream is written and not yet sent. The drill
 on the `lab` fleet has not run. A review on the same day found faults
-in the scripts of the broker's pod, and "Corrections on 2026-12-04"
-at the end records them.
+in the scripts of the broker's pod and in this plan's account of a
+restart, and "Corrections on 2026-12-04" at the end records them.
 
 [Plan 02](02-bridges.md) gives each `Bridge` a connection whose name
 ends with a digest of its settings, and the `reloader` sends Mosquitto
@@ -182,9 +182,48 @@ restart of Mosquitto clears it.
 
 ## Corrections on 2026-12-04
 
-A review found faults in the reloader's script and in the command of
-Mosquitto's container, and the commit that added this section fixed
-them:
+A restart can stop the broker for much longer than the time that
+Mosquitto takes to start. "A restart when a SIGHUP would end more
+than one bridge" above, and the commit that built this plan, describe
+only that time. The kubelet backs off the restarts of a container.
+The first restart after the reloader's `SIGTERM` is immediate. When
+the container stops again less than 10 minutes after the kubelet
+started it, the kubelet waits 10 seconds from the stop before it
+starts the container. Each later stop in that time doubles the wait,
+to 20, 40, 80, and 160 seconds, and then 300 seconds for each stop
+after that. During the wait, the container's state is `Waiting` with
+the reason `CrashLoopBackOff`, the kubelet posts a `BackOff` `Event`,
+and the broker has no clients. The source of Kubernetes v1.37.3, the
+version of `liken/k3s/VERSION`, shows this:
+
+- `pkg/kubelet/kuberuntime/kuberuntime_manager.go`, `doBackOff()`,
+  checks the time since the container's `FinishedAt` against the
+  current back-off, and returns `ErrCrashLoopBackOff` with a
+  `BackOff` `Event` while that time is shorter. Otherwise it calls
+  `Next()` and the container starts.
+- `Next()` and `IsInBackOffSince()` in
+  `k8s.io/client-go/util/flowcontrol/backoff.go` v0.37.2 start a
+  container's back-off at the initial value, double it at each later
+  call, and limit it to the maximum. The kubelet's maximum jitter is
+  0.
+- `pkg/kubelet/kubelet.go` makes the back-off with
+  `newCrashLoopBackOff()`, from `initialCrashLoopBackOff` (10 seconds)
+  and `MaxCrashLoopBackOff` (300 seconds). Its `HasExpiredFunc` resets
+  a container's back-off when the stop comes more than 600 seconds
+  after the kubelet last started the container.
+- `pkg/features/kube_features.go` has `ReduceDefaultCrashLoopBackOffDecay`
+  as alpha and off by default, so the 1-second start and the
+  60-second maximum of that gate do not apply. It has
+  `KubeletCrashLoopBackOffMax` as beta and on, and
+  `pkg/kubelet/apis/config/v1beta1/defaults.go` sets its
+  `maxContainerRestartPeriod` to 300 seconds when the kubelet's
+  configuration does not set it. `liken` sets neither.
+
+The reloader's comment and the manual's guide to changing a bridge
+describe the back-off.
+
+The same review found faults in the reloader's script and in the
+command of Mosquitto's container, and they are fixed:
 
 - **A `SIGHUP` could reach a Mosquitto with no handler.** The check
   for a handler passed when `pidof` found no process, and the signal

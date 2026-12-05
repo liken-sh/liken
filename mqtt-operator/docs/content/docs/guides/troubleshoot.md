@@ -295,6 +295,12 @@ says which changes restart Mosquitto. The reloader also stops
 Mosquitto when Mosquitto does not handle `SIGHUP` within 5 seconds of
 a change, and its line says so.
 
+When Mosquitto stops again less than 10 minutes after the kubelet
+started it, the kubelet waits before it starts Mosquitto, from 10
+seconds up to 5 minutes. The broker's pod then shows
+`CrashLoopBackOff`, and `kubectl describe pod` shows `BackOff`
+`Event`s. The broker has no clients until the wait ends.
+
 A broker's pod that started with a `Secret` of bridges from an
 earlier release of the operator has no `bridges.conf` at first.
 Mosquitto's container then writes `found no

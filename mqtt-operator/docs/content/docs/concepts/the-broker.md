@@ -91,6 +91,8 @@ broker's pod. A change to a `Bridge` does not replace the pod: the
 the broker's clients stay connected. When one change ends two or
 more bridges, the reloader restarts Mosquitto instead, because
 Mosquitto 2.1.4 skips one of them when it reads its bridges again.
+Each restart disconnects every client, and the kubelet waits up to 5
+minutes before a restart that follows another one within 10 minutes.
 [Change a bridge](/docs/guides/bridge-two-brokers/#change-a-bridge)
 says when that happens.
 [Bridge two brokers](/docs/guides/bridge-two-brokers/) shows how.

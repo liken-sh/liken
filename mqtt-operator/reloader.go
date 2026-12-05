@@ -47,11 +47,16 @@ package main
 //     the reloader stops Mosquitto with SIGTERM in place of a SIGHUP.
 //     The kubelet starts the container again, and Mosquitto reads the
 //     new file as it starts. Clients lose their connections and the
-//     broker's retained messages while Mosquitto restarts. The
-//     operator cannot make this decision, because the kubelet writes
-//     only the newest version of the Secret at each sync of the pod.
-//     Two writes that each rename one bridge can reach Mosquitto as one
-//     change.
+//     broker's retained messages while Mosquitto restarts. The kubelet
+//     starts the container again at once after the first stop. When
+//     Mosquitto stops again less than 10 minutes after the kubelet
+//     started it, the kubelet waits before the next start: 10 seconds,
+//     then twice as long after each later stop, up to 5 minutes. The
+//     pod shows CrashLoopBackOff during that wait, and clients have no
+//     broker. The operator cannot make this decision, because the
+//     kubelet writes only the newest version of the Secret at each sync
+//     of the pod. Two writes that each rename one bridge can reach
+//     Mosquitto as one change.
 //   - A SIGHUP whose read of the configuration fails still runs
 //     bridge__reload(), which stops Mosquitto with a segmentation fault
 //     when a bridge runs. When the kubelet removes a key of a Secret, it
