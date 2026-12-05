@@ -71,16 +71,19 @@ session from each other again and again. A program of your own that
 connects to the bus uses an identifier of the same form, with a role
 of its own.
 
-Each client sends a `PINGREQ` when it has written nothing, or read
-nothing, for 15 seconds. When the broker sends no packet for 45
-seconds, one and a half times the keepalive of 30 seconds, the client
-closes the connection and connects again. So a client finds a broker
-on a node that lost power within a minute, and not when TCP gives up
-after about 15 minutes. After a failed attempt, a client waits a
-random time between half of its backoff and all of it before the next
-one. The backoff starts at 1 second and doubles up to 30 seconds, and
-the random part spreads out the clients that lost the broker at the
-same moment.
+Every client sends a keepalive of 30 seconds, and closes its
+connection and connects again when the broker stops answering. A Go
+client sends a `PINGREQ` when it has written nothing, or read nothing,
+for 15 seconds, and gives up when the broker sends no packet for 45
+seconds, one and a half times the keepalive. A screen's client, from
+the `media-screen` crate, sends a `PINGREQ` every 30 seconds, and gives
+up when the `PINGRESP` has not arrived by the next one. So a client
+finds a broker on a node that lost power within a minute, and not when
+TCP gives up after about 15 minutes. After a failed attempt, a client
+waits a random time between half of its backoff and all of it before
+the next one. The backoff starts at 1 second and doubles up to 30
+seconds, and the random part spreads out the clients that lost the
+broker at the same moment.
 
 The Go clients, in the operator, a `Remote`'s pod, and a playback
 pod's `command` container, write a line to the pod's log when they

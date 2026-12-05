@@ -41,10 +41,11 @@ const KEEPALIVE: Duration = Duration::from_secs(30);
 const MAX_PACKET_SIZE: usize = 256 * 1024;
 
 /// After a failed session, the reader thread waits before it reconnects, so
-/// a broker that is down is not redialed in a tight loop. The wait starts at
-/// `RECONNECT_MIN`, doubles on each failure up to `RECONNECT_MAX`, and
-/// resets when a session connects. `media-operator/bus.go` uses the same
-/// limits.
+/// a broker that is down is not redialed in a tight loop. The backoff starts
+/// at `RECONNECT_MIN`, doubles on each failure up to `RECONNECT_MAX`, and
+/// resets when a session connects, and [`jitter`] picks each wait from it.
+/// rumqttc reconnects at the next poll with no wait of its own.
+/// `media-operator/bus.go` uses the same limits.
 const RECONNECT_MIN: Duration = Duration::from_secs(1);
 const RECONNECT_MAX: Duration = Duration::from_secs(30);
 
@@ -312,7 +313,7 @@ fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, Connection
                 // The iterator reconnects when the loop requests the next
                 // event, so the thread waits out the backoff first.
                 eprintln!("media-screen: bus connection: {error}");
-                std::thread::sleep(backoff);
+                std::thread::sleep(jitter(backoff));
                 backoff = next_backoff(backoff);
                 Vec::new()
             }
@@ -361,6 +362,24 @@ fn clock(threads: &Threads) {
 
 fn next_backoff(backoff: Duration) -> Duration {
     (backoff * 2).min(RECONNECT_MAX)
+}
+
+/// Returns a random wait between half of `backoff` and all of it. When a
+/// broker restarts, every screen loses its connection at the same moment,
+/// and without the random part each one would connect again at the same
+/// moment after each wait. The lower half stays, so a broker that is down
+/// still gets at most one connection for each half backoff from a screen.
+///
+/// The standard library's `RandomState` reads its keys from the operating
+/// system's random source once in each thread, and changes them for each
+/// new `RandomState`. So the hash of the time differs between processes and
+/// between calls, and the crate needs no random number crate for a wait.
+fn jitter(backoff: Duration) -> Duration {
+    use std::hash::{BuildHasher, RandomState};
+    let half = backoff / 2;
+    let spread = (backoff - half).as_nanos() as u64;
+    let random = RandomState::new().hash_one(Instant::now());
+    half + Duration::from_nanos(random % (spread + 1))
 }
 
 /// Runs `rule` under the lock, and logs the lines it produced before the

@@ -366,6 +366,28 @@ fn the_reconnect_wait_doubles_up_to_the_ceiling() {
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30].map(Duration::from_secs));
 }
 
+/// Every screen loses its connection when the broker restarts. Each wait
+/// is random, between half the backoff and all of it, so the screens do
+/// not all connect again at the same moment.
+#[test]
+fn each_reconnect_wait_is_a_random_part_of_the_backoff() {
+    for backoff in [RECONNECT_MIN, Duration::from_secs(8), RECONNECT_MAX] {
+        let waits: Vec<Duration> = (0..20).map(|_| jitter(backoff)).collect();
+
+        assert!(
+            waits
+                .iter()
+                .all(|wait| *wait >= backoff / 2 && *wait <= backoff),
+            "the waits for a backoff of {backoff:?} are {waits:?}, want each between half of it and all of it"
+        );
+        assert!(
+            waits.iter().any(|wait| *wait != waits[0]),
+            "the waits for a backoff of {backoff:?} are all {:?}, want random waits",
+            waits[0]
+        );
+    }
+}
+
 fn spawn_clock(threads: &Threads) -> std::thread::JoinHandle<()> {
     let running = threads.clone();
     std::thread::spawn(move || clock(&running))
