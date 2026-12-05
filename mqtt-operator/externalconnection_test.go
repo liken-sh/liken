@@ -118,3 +118,26 @@ func movedTo(b broker, namespace string) broker {
 	b.Namespace = namespace
 	return b
 }
+
+// A session that opened shows that the broker is back, so the next try
+// after the session closes waits the first wait, not the longest one.
+func TestTheOperatorConnectsAgainSoonAfterASessionWithAnExternalBroker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.network.listen("broker.example:1883", func(conn net.Conn) { conn.Close() })
+		w.putBroker(externalBrokerAt("house", "mqtt://broker.example:1883"))
+		time.Sleep(4 * longestWait)
+		connected := make(chan net.Conn, 2)
+		w.network.listen("broker.example:1883", (&fakeMQTT{connected: connected}).serve)
+		time.Sleep(longestWait)
+		w.waitForIdle()
+		time.Sleep(time.Minute)
+
+		(<-connected).Close()
+		time.Sleep(2 * firstWait)
+		w.waitForIdle()
+		if c := conditionOf(t, w.broker(t, "media", "house"), conditionReachable); c.Status != conditions.True {
+			t.Errorf("3 seconds after the broker closed a session of a minute, Reachable is %s %s %q, want True", c.Status, c.Reason, c.Message)
+		}
+	})
+}

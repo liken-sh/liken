@@ -160,7 +160,8 @@ the connection open, with an MQTT keep alive of 60 seconds. It offers
 TLS 1.2 or newer and Go's default key exchange groups, which put the
 post-quantum hybrid first. When the connection fails, the operator
 connects again after a wait that starts at 1 second and doubles up to
-5 minutes. It reads the `Secret` and the `ConfigMap` each time it
+5 minutes while the broker refuses it. A connection that stayed open
+for a second starts the wait from 1 second again. It reads the `Secret` and the `ConfigMap` each time it
 connects, so a changed `Secret` applies at the next connection.
 
 The connection's client identifier is

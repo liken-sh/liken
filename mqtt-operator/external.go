@@ -63,7 +63,7 @@ const keepAlive = 60 * time.Second
 
 // The wait before the next try after a failure: it starts at firstWait,
 // doubles to longestWait, and starts again after a connection that
-// stayed open for longer than longestWait.
+// stayed open for stableSession (bridgestate.go).
 const (
 	firstWait   = time.Second
 	longestWait = 5 * time.Minute
@@ -188,18 +188,18 @@ func (c *connector) record(key string, generation int64, report reachability) {
 func (c *connector) keep(ctx context.Context, key string, b *broker) {
 	wait := firstWait
 	for ctx.Err() == nil {
-		opened := time.Now()
 		session, report := c.open(ctx, b)
 		report.generation = b.Generation
 		c.record(key, b.Generation, report)
 		if session != nil {
+			opened := time.Now()
 			err := session.hold(ctx, nil)
 			if ctx.Err() != nil {
 				return
 			}
 			c.record(key, b.Generation, reachability{generation: b.Generation, reason: reasonUnreachable,
 				message: fmt.Sprintf("The connection to %s closed: %v", b.Spec.External.Address, err)})
-			if time.Since(opened) > longestWait {
+			if time.Since(opened) >= stableSession {
 				wait = firstWait
 			}
 		}

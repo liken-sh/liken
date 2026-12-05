@@ -110,7 +110,8 @@ Mosquitto's log is in the broker's pod:
 The `Reachable` condition of an external `Broker` shows whether the
 operator's connection to it is open. When the connection fails, the
 operator connects again after a wait that starts at 1 second and
-doubles up to 5 minutes.
+doubles up to 5 minutes while the broker refuses it. A connection that
+stayed open for a second starts the wait from 1 second again.
 
 * **`Connecting`**, with the status `Unknown`: the operator has not
   finished its first connection to this generation of the `Broker`.
