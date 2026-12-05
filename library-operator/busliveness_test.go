@@ -189,6 +189,45 @@ func TestBusGivesUpOnABrokerThatSendsNoCONNACK(t *testing.T) {
 	})
 }
 
+// The operator gives the bus a few seconds to end when it steps down
+// from the Lease or shuts down. A client that waits for a CONNACK when
+// its context ends stops waiting at once, and does not hold the
+// operator for the rest of busHandshakeTimeout.
+func TestBusStopsWaitingForTheCONNACKWhenItsContextEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		near, far := net.Pipe()
+		t.Cleanup(func() {
+			near.Close()
+			far.Close()
+		})
+		// The broker reads the CONNECT and sends nothing.
+		go io.Copy(io.Discard, far)
+		dialed := make(chan struct{})
+		bus := newBus("pipe", "operator/liken-system/library-operator", nil, nil, nil)
+		bus.log = io.Discard
+		bus.dial = func(context.Context) (net.Conn, error) {
+			close(dialed)
+			return near, nil
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			bus.Run(ctx)
+			close(done)
+		}()
+		<-dialed
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+
+		select {
+		case <-done:
+		default:
+			t.Fatal("Run was still waiting for the CONNACK after its context ended")
+		}
+	})
+}
+
 // A broker that stays down writes one line for each reason, and not one
 // line for each retry. The local port of a connection changes at each
 // retry, so it is not part of the reason. When the client connects

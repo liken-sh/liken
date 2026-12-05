@@ -283,19 +283,19 @@ func (b *Bus) runSession(parent context.Context) (connected bool, ended error) {
 		return false, unlessEnded(parent, err)
 	}
 	defer conn.Close()
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	// The wait for the CONNACK and the reader each block in Read until
+	// the broker writes, the connection closes, or the read deadline
+	// passes. Closing the connection when the session ends unblocks
+	// them, so a Lease handover or a shutdown does not wait for the
+	// rest of busHandshakeTimeout.
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	reader, err := b.connect(conn)
 	if err != nil {
 		return false, unlessEnded(parent, err)
 	}
 	b.reportConnected()
-
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
-	// The reader blocks in Read until the broker writes, the connection
-	// closes, or the read deadline passes. Closing the connection when
-	// the session ends is what unblocks a reader that waits on the
-	// broker.
-	defer context.AfterFunc(ctx, func() { conn.Close() })()
 
 	out := make(chan []byte, busQueueDepth)
 	b.mutex.Lock()

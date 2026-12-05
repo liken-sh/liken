@@ -98,10 +98,10 @@ func parseBrokerURL(value string) (brokerURL, error) {
 	return brokerURL{secure: parsed.Scheme == "mqtts", host: host, hostPort: net.JoinHostPort(host, port)}, nil
 }
 
-// busHandshakeTimeout bounds the TLS handshake and the wait for the
-// CONNACK. A peer that accepts the TCP connection and then sends nothing
-// would otherwise hold a pod's dial until the pod ends, because a pod's
-// context ends only at shutdown.
+// busHandshakeTimeout bounds the TCP dial, the TLS handshake, and the
+// wait for the CONNACK. A peer that accepts the TCP connection and then
+// sends nothing would otherwise hold a pod's dial until the pod ends,
+// because a pod's context ends only at shutdown.
 const busHandshakeTimeout = 30 * time.Second
 
 // brokerDialer opens one connection to a broker, with TLS when its URL is
@@ -134,7 +134,9 @@ func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
 	network := d.network
 	if network == nil {
 		network = func(ctx context.Context, address string) (net.Conn, error) {
-			dialer := &net.Dialer{}
+			// A SYN to a node that lost power gets no answer, and the
+			// kernel retries it for about two minutes before it gives up.
+			dialer := &net.Dialer{Timeout: busHandshakeTimeout}
 			return dialer.DialContext(ctx, "tcp", address)
 		}
 	}
