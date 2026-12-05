@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot gossip certificates
 weight: 95
-description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, or when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS."
+description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS, or when the library-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator."
 ---
 
 # Troubleshoot gossip certificates
@@ -141,3 +141,41 @@ does, and a `Job`'s pod runs to its end, 2 hours at most for a library
 `Job`. When the condition stays, follow
 [upgrading from an operator without mutual
 TLS](/docs/guides/catalog/#upgrading-from-an-operator-without-mutual-tls).
+
+## The operator waits for its bus certificate
+
+The `library-operator` pod has a `podCertificate` volume,
+`mqtt-certificate`, and mqtt-operator signs the certificate in it, not
+`library-operator`. The kubelet starts none of the pod's containers
+until it has written the certificate. So when mqtt-operator is not
+running, each new `library-operator` pod stays in `ContainerCreating`,
+also a pod that replaces one after a node restart or an upgrade. A pod
+that already runs keeps its certificate and its connection to the bus.
+The pods that the operator creates with a connection to the bus have
+the same volume, and they wait the same way.
+
+The kubelet posts a `FailedMount` `Event` on the waiting pod with the
+message `credential bundle is not issued yet`, and the
+`PodCertificateRequest` of the pod stays pending:
+
+    kubectl -n liken-system describe pod -l app=library-operator
+    kubectl -n liken-system get podcertificaterequests
+
+Start mqtt-operator again. It signs the pending request, and the
+kubelet tries the mount again after a wait of up to 2 minutes. The
+API server deletes a request 15 minutes after it was created, and
+the kubelet then creates a new request for the pod, so a pod also
+starts after a long stop of mqtt-operator. You do not need to delete
+the pod.
+
+When mqtt-operator refuses the certificate, the request ends `Denied`
+or `Failed`, and the pod has a `Warning` `Event` with the reason
+`MQTTCertificateDenied` or `MQTTCertificateFailed`. A refusal is final
+for that pod, because the kubelet does not request the certificate
+again. Correct the cause that the `Event` gives, and then delete the
+pod, so its `Deployment` creates a new pod with a new request:
+
+    kubectl -n liken-system delete pod -l app=library-operator
+
+[mqtt-operator's troubleshooting guide](https://liken.sh/mqtt/docs/guides/troubleshoot/#a-pod-waits-for-its-certificate)
+gives each reason of a refusal.
