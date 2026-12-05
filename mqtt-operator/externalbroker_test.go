@@ -37,6 +37,34 @@ type fakeMQTT struct {
 	// silent makes the broker read each PINGREQ and answer none, as a
 	// broker that hangs does.
 	silent bool
+
+	// sessions is the open connection of each client identifier. A
+	// CONNECT with the identifier of an open connection closes that
+	// connection, as Mosquitto does (MQTT 3.1.1 section 3.1.4).
+	mu        sync.Mutex
+	sessions  map[string]net.Conn
+	takeovers int
+}
+
+// takeOver records the connection as the session of its identifier,
+// and closes the connection that had it.
+func (f *fakeMQTT) takeOver(id string, conn net.Conn) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sessions == nil {
+		f.sessions = map[string]net.Conn{}
+	}
+	if older, open := f.sessions[id]; open {
+		f.takeovers++
+		older.Close()
+	}
+	f.sessions[id] = conn
+}
+
+func (f *fakeMQTT) takeoverCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.takeovers
 }
 
 func (f *fakeMQTT) serve(conn net.Conn) {
@@ -63,6 +91,7 @@ func (f *fakeMQTT) serve(conn net.Conn) {
 		conn.Close()
 		return
 	}
+	f.takeOver(clientIDOf(connect.body), conn)
 	if f.connected != nil {
 		f.connected <- conn
 	}
@@ -115,6 +144,12 @@ func (c *queuedConn) Write(b []byte) (int, error) {
 	default:
 	}
 	return len(b), nil
+}
+
+// clientIDOf reads the client identifier from a CONNECT body.
+func clientIDOf(body []byte) string {
+	length := int(binary.BigEndian.Uint16(body[10:]))
+	return string(body[12 : 12+length])
 }
 
 // credentialsOf reads username:password from a CONNECT body.

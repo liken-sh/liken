@@ -74,3 +74,47 @@ func TestTheOperatorDialsARefusingBrokerWithAGrowingWait(t *testing.T) {
 		}
 	})
 }
+
+// Mosquitto closes a client's connection when another client connects
+// with its identifier. So two external Brokers that describe one broker
+// connect with different identifiers, or each connection closes the
+// other's without end.
+func TestTwoExternalBrokersOfOneBrokerKeepTheirConnections(t *testing.T) {
+	cases := []struct {
+		name  string
+		first broker
+		other broker
+	}{
+		{"names that share their first nine characters", externalBrokerAt("faultdrill-ext", "mqtt://broker.example:1883"),
+			externalBrokerAt("faultdrill-ext2", "mqtt://broker.example:1883")},
+		{"one name in two namespaces", externalBrokerAt("house", "mqtt://broker.example:1883"),
+			movedTo(externalBrokerAt("house", "mqtt://broker.example:1883"), "home")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				remote := &fakeMQTT{}
+				w.network.listen("broker.example:1883", remote.serve)
+				w.putBroker(c.first)
+				w.putBroker(c.other)
+				time.Sleep(10 * time.Minute)
+				w.waitForIdle()
+
+				if got := remote.takeoverCount(); got != 0 {
+					t.Errorf("the broker closed %d connections for a second connection with the same client identifier, want 0", got)
+				}
+				for _, b := range []broker{c.first, c.other} {
+					if got := conditionOf(t, w.broker(t, b.Namespace, b.Name), conditionReachable); got.Status != conditions.True {
+						t.Errorf("Reachable of %s/%s is %s %s %q, want True", b.Namespace, b.Name, got.Status, got.Reason, got.Message)
+					}
+				}
+			})
+		})
+	}
+}
+
+func movedTo(b broker, namespace string) broker {
+	b.Namespace = namespace
+	return b
+}

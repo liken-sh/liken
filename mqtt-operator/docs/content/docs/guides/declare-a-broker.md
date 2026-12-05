@@ -161,6 +161,14 @@ connects again after a wait that starts at 1 second and doubles up to
 5 minutes. It reads the `Secret` and the `ConfigMap` each time it
 connects, so a changed `Secret` applies at the next connection.
 
+The connection's client identifier is
+`mqtt-operator/<namespace>/<name>/<first 8 characters of the UID>`,
+such as `mqtt-operator/home/house/1f2e3d4c`. The broker's log names
+the connection by it, and the broker's access rules can name it. Each
+external `Broker` has its own identifier. So two `Broker`s that
+describe one broker, in one cluster or in two, do not close each
+other's connection.
+
 `Reachable` is `True` while the connection is open. With `-o wide`,
 the `TLS` column shows the key exchange group that the connection
 negotiated:

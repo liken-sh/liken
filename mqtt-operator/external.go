@@ -338,15 +338,23 @@ func (c *connector) open(ctx context.Context, b *broker) (*session, reachability
 	return &session{conn: conn, reader: reader}, reachability{reachable: true, reason: reasonConnected, message: message, tls: negotiated}
 }
 
-// clientID names the operator's connection in the broker's log. Section
-// 3.1.3.1 lets a broker refuse an identifier longer than 23 bytes, so
-// the name is cut to that length.
+// clientID is the client identifier of the operator's connection to an
+// external Broker, as in mqtt-operator/home/house/1f2e3d4c. A broker
+// closes a client's connection when another client connects with its
+// identifier (MQTT 3.1.1 section 3.1.4). Two external Brokers can
+// describe one broker, in one namespace or in two, and so can the
+// Brokers of two clusters. So the identifier has the namespace, the
+// name, and the start of the UID, like the identifier of a Bridge
+// (bridgeClientID), and no two of these connections take each other's
+// session. Section 3.1.3.1 lets a broker refuse an identifier longer
+// than 23 bytes. Mosquitto accepts one of up to 65535 bytes, and each
+// Bridge to an external broker already sends one longer than 23.
 func clientID(b *broker) string {
-	id := "mqtt-operator-" + b.Name
-	if len(id) > 23 {
-		id = id[:23]
+	uid := string(b.UID)
+	if len(uid) > 8 {
+		uid = uid[:8]
 	}
-	return id
+	return "mqtt-operator/" + b.Namespace + "/" + b.Name + "/" + uid
 }
 
 // credentials are what the Secret of an external Broker gives.
