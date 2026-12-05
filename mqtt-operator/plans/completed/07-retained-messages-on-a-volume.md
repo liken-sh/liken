@@ -1,8 +1,21 @@
 # 07, Retained messages on a volume
 
-Proposed and built on 2026-12-05. No drill has run on a cluster. The
+Proposed and built on 2026-12-05. The liken-1 drill is in the next paragraph. The
 Docker drills below ran on a workstation with
 `eclipse-mosquitto:2.1.4-alpine`.
+
+A drill on liken-1 on 2026-12-05 ran this design on two `Broker`s.
+Adding `storage` to a running broker stopped it for about 5 seconds.
+Retained messages survived a pod delete, a SIGTERM, and the reloader's
+restart, and a SIGKILL lost only the messages published after the last
+autosave. One statement below was wrong: a renamed bridge does not
+leave a session, because the operator keeps a Bridge's
+`local_clientid` across renames (`localClientID` in `bridges.go`), so
+the session continues under the new connection name. A session stays
+only when a deleted Bridge leaves the file across a restart. In the
+drill, deleting two Bridges in one change restored 10 queued messages
+on each of two later restarts. `persistent_client_expiration` is for
+that case.
 
 A managed `Broker` keeps its retained messages in memory only, because
 its `mosquitto.conf` says `persistence false`. Each time the broker's

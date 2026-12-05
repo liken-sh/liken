@@ -214,10 +214,12 @@ func mosquittoConfig(b *broker) string {
 			"autosave_interval 60",
 			// Mosquitto saves the session of each bridge, and never
 			// expires the session of a bridge that is in the file. A
-			// bridge whose connection left the file while Mosquitto was
-			// stopped, such as after the reloader's restart, keeps its
-			// session in the file, and the session queues the messages of
-			// its topics. This setting expires such a session, and any
+			// renamed bridge keeps its local client ID, and so its
+			// session (bridges.go). A bridge that left the file while
+			// Mosquitto was stopped, such as a Bridge deleted in a change
+			// that the reloader applies with a restart, keeps its session
+			// in the file, and the session queues the messages of its
+			// topics. This setting expires such a session, and any
 			// client's persistent session, a week after it was last
 			// connected (plan 07).
 			"persistent_client_expiration 7d",

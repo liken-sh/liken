@@ -140,8 +140,12 @@ another node:
     kubectl -n <namespace> delete pod <broker>-0 --force --grace-period=0
 
 When the node is off for good, you can instead add the taint
-`node.kubernetes.io/out-of-service` to it, and Kubernetes deletes its
-pods. A `Broker` with `spec.storage` starts on another node only when
+`node.kubernetes.io/out-of-service` with the effect `NoExecute` to it,
+and Kubernetes deletes its pods:
+
+    kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+
+Kubernetes acts on the taint only with that effect. A `Broker` with `spec.storage` starts on another node only when
 its volume can be attached there. A volume on the node's own disk
 cannot, and the broker waits for the node.
 
@@ -257,8 +261,9 @@ the bridge's settings gives it a new name.
   an available pod again. When the broker's pod is replaced, a dial
   can go to the old pod's address before kube-proxy removes it, and
   nothing answers. The operator gives up on that dial after 5 seconds
-  and dials again, so `StateUnavailable` can last that long after the
-  new pod is available.
+  and dials again, then completes the TLS handshake and reads the
+  state, so `StateUnavailable` can last several seconds after the new
+  pod is available.
 * **`LocalNotManaged`**: `spec.local.brokerName` names a `Broker`
   that does not exist or that is external.
 * **`RemoteUnavailable`**: the remote `Broker` does not exist, or it has
