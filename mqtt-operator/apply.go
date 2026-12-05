@@ -117,10 +117,18 @@ func (k ownedKind) collectionPath(namespace string) string {
 }
 
 // ownedObject is the part of a stored object that the operator reads.
-// The status is a Deployment's, and other kinds have none.
+// The pod template and the status are a Deployment's, and other kinds
+// have none.
 type ownedObject struct {
 	metav1.ObjectMeta `json:"metadata"`
-	Status            struct {
+	Spec              struct {
+		Template struct {
+			Metadata struct {
+				Annotations map[string]string `json:"annotations,omitempty"`
+			} `json:"metadata"`
+		} `json:"template"`
+	} `json:"spec,omitzero"`
+	Status struct {
 		ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 		AvailableReplicas  int32 `json:"availableReplicas,omitempty"`
 	} `json:"status,omitzero"`

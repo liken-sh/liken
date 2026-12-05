@@ -90,16 +90,20 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface, a *author
 		appliedOptions(anyChange(passWake), passWake))
 	o.caBundles = caBundles.View()
 	collections = append(collections, caBundles)
-	// Only the authority acts on a change to the requests or to the
-	// CA's Secret. The first read of each also wakes the pass, because
-	// the pass waits until every watch in collections has read its
-	// collection, and no other event wakes the pass when one of these
-	// is the last to read.
+	// Only the authority acts on a change to the requests. The first
+	// read also wakes the pass, because the pass waits until every
+	// watch in collections has read its collection, and no other event
+	// wakes the pass when this one is the last to read. A change to the
+	// CA's Secret wakes both, because the pass keeps each broker's pod
+	// while no CA signs (pass.go).
 	requests := informer.Start(ctx, watcher, informer.Source{Resource: requestsResource, FieldSelector: signerSelector},
 		options(anyChange(authorityWake), func() { passWake(); authorityWake() }))
 	secret := informer.WatchOne(ctx, watcher, informer.One{Resource: secretsResource, Namespace: a.namespace, Name: caSecretName, What: "the CA's Secret"},
-		func(*corev1.Secret) { authorityWake() }, func() { passWake(); authorityWake() })
+		func(*corev1.Secret) { passWake(); authorityWake() }, func() { passWake(); authorityWake() })
 	collections = append(collections, bundles, requests, secret)
+	o.caSecret = func() (*corev1.Secret, bool) {
+		return informer.Cached[corev1.Secret](secret.View(), a.namespace+"/"+caSecretName)
+	}
 
 	a.requests = func() []certificatesv1.PodCertificateRequest {
 		return informer.CachedList[certificatesv1.PodCertificateRequest](requests.View())

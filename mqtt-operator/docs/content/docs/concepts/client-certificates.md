@@ -118,6 +118,13 @@ replaces a broker's pod each time the set of bundles changes, which is
 at step 1 and at step 4 of a rotation. The clients of the broker
 disconnect and connect again.
 
+When you delete the `Secret`, the old CA's key is deleted with it, and
+no CA signs until the new CA has waited for `BUNDLE_PROPAGATION`. A
+broker's new pod could not get its certificate in that time. So the
+operator keeps each broker's pod while no CA signs, and replaces it
+when the new CA signs. The old pod's certificate stays valid until it
+expires.
+
 ## Renewal of a certificate
 
 The kubelet renews a pod's certificate at two thirds of its lifetime,

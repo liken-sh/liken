@@ -330,7 +330,10 @@ The API server deletes an `Event` an hour after it was posted. The
 show the step of a rotation at any time.
 
 Each managed broker's pod is replaced when a rotation starts and when
-it ends, because Mosquitto reads its CA file only at start.
+it ends, because Mosquitto reads its CA file only at start. After you
+delete the `Secret`, the pod is replaced when the new CA signs, after
+`BUNDLE_PROPAGATION`, because no CA can sign the new pod's certificate
+before then.
 [Client certificates](/docs/concepts/client-certificates/#rotation-of-the-ca)
 describes each step.
 
@@ -349,4 +352,6 @@ The operator rotates the CA on its own at two thirds of
   and keeps the old CAs in the bundles until every certificate they
   signed has expired. So a deleted `Secret` does not stop the
   certificates that the old CA signed: they stay valid until they
-  expire.
+  expire. The old CA's key is gone, so no pod gets a new certificate
+  until the new CA signs, after `BUNDLE_PROPAGATION`. A pod that
+  starts in that time waits in `ContainerCreating`.

@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // bundleNames answers the names of the published bundles, sorted.
@@ -113,6 +114,85 @@ func TestADeletedCASecretStartsARotationThatKeepsTheOldBundle(t *testing.T) {
 			t.Errorf("after the Secret was deleted the bundles are %v, want the old one and a new one", got)
 		}
 	})
+}
+
+// A deleted Secret takes the CA's key with it, so no CA signs until the
+// new one has waited out the propagation. A broker's pod replaced in
+// that time would wait for its certificate until the new CA signs. So
+// the broker keeps its pod, and the pod is replaced when the new CA
+// signs, and gets its certificate at once.
+func TestADeletedCASecretKeepsEachBrokersPodUntilTheNewCASigns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.putBroker(managedBroker("bus"))
+		w.waitForIdle()
+		before := trustedOf(t, w)
+		w.api.remove(secretsStore, operatorNamespace, caSecretName)
+		w.waitForIdle()
+		if got := trustedOf(t, w); got != before {
+			t.Errorf("while no CA signs, the broker's pod trusts %q, want %q, so the pod was kept", got, before)
+		}
+
+		time.Sleep(w.settings.bundlePropagation)
+		w.waitForIdle()
+		published := bundleNames(w)
+		if got := trustedOf(t, w); got != strings.Join(published, ",") {
+			t.Errorf("after the new CA signs, the broker's pod trusts %q, want every bundle %v", got, published)
+		}
+		pod := clientPod("media", "bus-1", "bus")
+		pod.Labels = map[string]string{brokerLabel: "bus"}
+		issuedCertificate(t, w, signedRequest(t, w, pod, requestFor(t, pod)))
+	})
+}
+
+// caSecretOf encodes the state into the CA's Secret.
+func caSecretOf(t *testing.T, state caState) *corev1.Secret {
+	t.Helper()
+	data, annotations, err := state.encode(nil)
+	if err != nil {
+		t.Fatalf("encoding the CA: %v", err)
+	}
+	return &corev1.Secret{Data: data, ObjectMeta: metav1.ObjectMeta{Annotations: annotations}}
+}
+
+// The pass reads the CA's Secret and the bundles from two watches, and
+// either can be behind the other.
+func TestACASignsOnlyWhileTheCachedSecretNamesAnIssuingCAForEachBundle(t *testing.T) {
+	s := testSettings()
+	mint := func() *caPair {
+		ca, err := mintCA(s.caKeyType, s.caLifetime, time.Now())
+		if err != nil {
+			t.Fatalf("minting a CA: %v", err)
+		}
+		return ca
+	}
+	old, next := mint(), mint()
+	oldBundle, nextBundle := bundleName(old.serial()), bundleName(next.serial())
+	cases := []struct {
+		name    string
+		secret  *caState
+		bundles []string
+		signs   bool
+	}{
+		{"the Secret has the issuing CA of every bundle", &caState{step: caSteady, issuing: old}, []string{oldBundle}, true},
+		{"the Secret has a next CA beside the issuing one", &caState{step: caPublishing, issuing: old, next: next}, []string{nextBundle, oldBundle}, true},
+		{"the Secret is absent", nil, []string{oldBundle}, false},
+		{"the Secret has no issuing CA", &caState{step: caPublishing, next: next, retired: []*x509.Certificate{old.cert}}, []string{nextBundle, oldBundle}, false},
+		{"a bundle names a CA that the cached Secret does not", &caState{step: caSteady, issuing: old}, []string{nextBundle, oldBundle}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			o := &operator{caSecret: func() (*corev1.Secret, bool) {
+				if c.secret == nil {
+					return nil, false
+				}
+				return caSecretOf(t, *c.secret), true
+			}}
+			if got := o.caSigns(c.bundles); got != c.signs {
+				t.Errorf("caSigns is %t, want %t", got, c.signs)
+			}
+		})
+	}
 }
 
 // Each CA is published in its own ClusterTrustBundle. The API server

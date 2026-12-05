@@ -63,7 +63,10 @@ until its refresh.
 
 Mosquitto reads its CA file only at start. So the operator records
 the names of the trusted bundles in an annotation of the pod
-template, and a change to that set replaces the pod. A CA rotation
+template, and a change to that set replaces the pod. While no CA
+signs, such as after a person deleted the CA's `Secret`, the template
+keeps the names it has, because a new pod could not get its
+certificate. A CA rotation
 publishes the new CA, waits for the kubelets to write it into each
 pod, signs from it, and retires the old CA after the last certificate
 it signed expires. A change to a `Bridge` does not replace the pod.

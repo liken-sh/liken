@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	certificatesv1 "k8s.io/api/certificates/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -64,6 +65,8 @@ type operator struct {
 	// caBundles are the ClusterTrustBundles that the operator publishes
 	// for the CAs of external Brokers (trustbundle.go).
 	caBundles informer.View
+	// caSecret answers the CA's Secret from its watch.
+	caSecret func() (*corev1.Secret, bool)
 }
 
 // pass brings every Broker to its spec once. It returns an error when a
@@ -80,6 +83,7 @@ func (o *operator) pass() error {
 	bridges := informer.CachedList[bridge](o.bridges.View)
 	plan := o.planBridges(byKey, bridges)
 	trusted := o.trustedBundles()
+	signs := o.caSigns(trusted)
 	var external []*broker
 	var failures []error
 	trusts, err := o.publishExternalCAs(byKey)
@@ -95,7 +99,7 @@ func (o *operator) pass() error {
 		var next brokerStatus
 		if b.managed() {
 			var err error
-			next, err = o.runManaged(b, trusted, plan.files[key], !plan.incomplete[key])
+			next, err = o.runManaged(b, o.podTrust(b, trusted, signs), plan.files[key], !plan.incomplete[key])
 			if err != nil {
 				failures = append(failures, err)
 			}
@@ -131,6 +135,63 @@ func (o *operator) trustedBundles() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// caSigns reports whether a CA signs certificates now, from the watch
+// of the CA's Secret. No CA signs while the Secret is absent, while it
+// has no issuing CA, and while it cannot be read. A deleted Secret
+// takes the old CA's key with it, so the new CA signs only after it has
+// waited out the bundle propagation (ca.go).
+//
+// The Secret and the bundles come from two watches, and either one can
+// be behind the other. The authority writes the Secret before it
+// publishes a bundle. So a bundle of a CA that the cached Secret does
+// not name means that the Secret's watch is behind, and caSigns answers
+// false until it catches up.
+func (o *operator) caSigns(trusted []string) bool {
+	secret, found := o.caSecret()
+	if !found {
+		return false
+	}
+	state, err := decodeCAState(secret.Data, secret.Annotations)
+	if err != nil || state.issuing == nil {
+		return false
+	}
+	named := map[string]bool{}
+	for _, cert := range state.trusted() {
+		named[bundleName(cert.SerialNumber.Text(16))] = true
+	}
+	for _, name := range trusted {
+		if !named[name] {
+			return false
+		}
+	}
+	return true
+}
+
+// podTrust answers the bundle names that the broker's pod template
+// carries. A change to them replaces the broker's pod, and the new pod
+// waits in ContainerCreating until the signer issues its certificate.
+// So while no CA signs, a broker that has a Deployment keeps the names
+// of its template, and its running pod keeps serving with the
+// certificate that it has. The pod is replaced when a CA signs again,
+// and the new pod gets its certificate at once.
+func (o *operator) podTrust(b *broker, trusted []string, signs bool) []string {
+	if signs {
+		return trusted
+	}
+	deployment := o.stored(deployments, b.Namespace, b.Name)
+	if deployment == nil || !deployment.ownedBy(b) {
+		return trusted
+	}
+	held, found := deployment.Spec.Template.Metadata.Annotations[trustedAnnotation]
+	if !found {
+		return trusted
+	}
+	if held == "" {
+		return nil
+	}
+	return strings.Split(held, ",")
 }
 
 // stored answers the object of a kind that the operator created with the

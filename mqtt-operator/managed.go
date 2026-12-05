@@ -12,7 +12,8 @@ package main
 // new certificate and key on SIGHUP, so the reloader container sends one
 // when the kubelet writes a renewed certificate. Mosquitto reads its CA
 // file only at start, so a change to the set of trusted CAs replaces the
-// pod: the template carries the names of the bundles. The reloader also
+// pod: the template carries the names of the bundles, except while no
+// CA signs (podTrust in pass.go). The reloader also
 // copies the bridges that Mosquitto reads, and restarts Mosquitto when
 // a SIGHUP would end more than one bridge (reloader.go).
 
