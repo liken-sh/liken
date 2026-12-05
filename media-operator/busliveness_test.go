@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -143,4 +144,49 @@ func TestTheClientLogsABrokerThatRefusesItsCertificate(t *testing.T) {
 	mustMatch(t, string(written),
 		"bus: connecting to mqtts://bus.example:8883, and the client tries again until it connects: "+
 			"waiting for the CONNACK: remote error: tls: unknown certificate authority\n")
+}
+
+// When the broker's pod is replaced, the client's first dial can go out
+// before kube-proxy drops the old pod's endpoint. The SYN then goes to
+// an address where nothing answers, and the kernel retries it for about
+// two minutes. The client gives up on such a dial, and its next dial,
+// on a new source port, reaches the new pod.
+func TestADialToAnEndpointThatNeverAnswersGivesWayToTheNextDial(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		oldNear, oldFar := net.Pipe()
+		newNear, newFar := net.Pipe()
+		t.Cleanup(func() {
+			for _, conn := range []net.Conn{oldNear, oldFar, newNear, newFar} {
+				conn.Close()
+			}
+		})
+		oldBroker := newFakeBroker(oldFar)
+		newFakeBroker(newFar)
+
+		var dials atomic.Int32
+		connected := make(chan *Bus, 2)
+		bus := newBus(pipeTarget, "media-operator", nil, func(b *Bus) { connected <- b }, nil)
+		bus.log = io.Discard
+		bus.network = func(ctx context.Context, _ string) (net.Conn, error) {
+			switch dials.Add(1) {
+			case 1:
+				return oldNear, nil
+			case 2:
+				<-ctx.Done()
+				return nil, ctx.Err()
+			default:
+				return newNear, nil
+			}
+		}
+		runBus(t, bus)
+		waitForConnect(t, connected)
+
+		oldBroker.conn.Close()
+
+		select {
+		case <-connected:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the client had not connected 10 s after the broker's pod went away, because it still waited on a dial to the old pod")
+		}
+	})
 }

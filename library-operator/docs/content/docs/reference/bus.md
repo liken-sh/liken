@@ -52,9 +52,13 @@ with the same Go client. A client that keeps its connection open
 dials again when the connection ends. After a failed attempt it waits a second, and the wait
 doubles after each failure up to 30 seconds. A random part shortens
 each wait by up to half, so the clients of a cluster do not all dial
-at the same moment after the broker restarts. The TCP dial, the TLS
-handshake, and the wait for the `CONNACK` each have a limit of 30
-seconds. When the operator loses its Lease or shuts down while its
+at the same moment after the broker restarts. The TCP connect has a
+limit of 5 seconds, and the TLS handshake and the wait for the
+`CONNACK` each have a limit of 30 seconds. A broker pod that is alive
+answers the connect in milliseconds. When the broker's pod is
+replaced, a dial can go to the old pod's address before kube-proxy
+removes it, and no answer comes. The limit ends that dial, and the
+next dial goes to the new pod. When the operator loses its Lease or shuts down while its
 client waits for a `CONNACK`, the client closes the connection at
 once. A client
 sends a `PINGREQ` when it has read nothing from the broker for 15

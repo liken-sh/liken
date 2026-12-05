@@ -86,6 +86,13 @@ the next one. The backoff starts at 1 second and doubles up to 30
 seconds, and the random part spreads out the clients that lost the
 broker at the same moment.
 
+A Go client gives up on a TCP connect after 5 seconds, and on a TLS
+handshake after 30 seconds. A broker pod that is alive answers the
+connect in milliseconds. When the broker's pod is replaced, a dial can
+go to the old pod's address before kube-proxy removes it, and no
+answer comes. The limit ends that dial, and the next dial goes to the
+new pod.
+
 The Go clients, in the operator, a `Remote`'s pod, and a playback
 pod's `command` container, write a line to the pod's log when they
 connect, and when an attempt or a session fails:

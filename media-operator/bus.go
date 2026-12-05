@@ -127,10 +127,7 @@ func newBus(target *busTarget, clientID string, will *busWill, onConnect func(*B
 		retargeted: make(chan struct{}),
 	}
 	bus.network = func(ctx context.Context, address string) (net.Conn, error) {
-		// A SYN to a node that lost power gets no answer, and the
-		// kernel retries it for about two minutes before it gives up.
-		dialer := &net.Dialer{Timeout: busHandshakeTimeout}
-		return dialer.DialContext(ctx, "tcp", address)
+		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	}
 	bus.dial = bus.dialTarget
 	return bus
@@ -155,6 +152,20 @@ func busClientID(role, namespace, name string) string {
 // the connection and sends nothing does not hold the dial.
 const busHandshakeTimeout = 30 * time.Second
 
+// busConnectTimeout bounds the TCP connect, apart from the TLS
+// handshake. A broker pod that is alive answers a SYN within
+// milliseconds. A SYN to an address where nothing answers, such as a
+// node that lost power, or a broker pod that was replaced while
+// kube-proxy still sends its Service's traffic to the old pod, gets no
+// answer, and the kernel retries it for about two minutes before the
+// connect fails. Linux sends the SYN again 1 and 3 seconds after the
+// first one, so in 5 seconds the client sends three SYNs, and a link
+// that loses two of them still connects. After the limit, the client
+// waits its backoff and dials again. The new dial has a new source
+// port, so kube-proxy picks its endpoint from the Service's current
+// endpoints.
+const busConnectTimeout = 5 * time.Second
+
 // dialTarget opens a TCP connection to the target, and a TLS session
 // over it for mqtts://.
 func (b *Bus) dialTarget(ctx context.Context, target *busTarget) (net.Conn, error) {
@@ -165,7 +176,9 @@ func (b *Bus) dialTarget(ctx context.Context, target *busTarget) (net.Conn, erro
 			return nil, err
 		}
 	}
-	conn, err := b.network(ctx, target.dial)
+	connect, cancel := context.WithTimeout(ctx, busConnectTimeout)
+	conn, err := b.network(connect, target.dial)
+	cancel()
 	if err != nil || config == nil {
 		return conn, err
 	}

@@ -98,11 +98,25 @@ func parseBrokerURL(value string) (brokerURL, error) {
 	return brokerURL{secure: parsed.Scheme == "mqtts", host: host, hostPort: net.JoinHostPort(host, port)}, nil
 }
 
-// busHandshakeTimeout bounds the TCP dial, the TLS handshake, and the
-// wait for the CONNACK. A peer that accepts the TCP connection and then
-// sends nothing would otherwise hold a pod's dial until the pod ends,
-// because a pod's context ends only at shutdown.
+// busHandshakeTimeout bounds the TLS handshake and the wait for the
+// CONNACK. A peer that accepts the TCP connection and then sends nothing
+// would otherwise hold a pod's dial until the pod ends, because a pod's
+// context ends only at shutdown.
 const busHandshakeTimeout = 30 * time.Second
+
+// busConnectTimeout bounds the TCP connect, apart from the TLS
+// handshake. A broker pod that is alive answers a SYN within
+// milliseconds. A SYN to an address where nothing answers, such as a
+// node that lost power, or a broker pod that was replaced while
+// kube-proxy still sends its Service's traffic to the old pod, gets no
+// answer, and the kernel retries it for about two minutes before the
+// connect fails. Linux sends the SYN again 1 and 3 seconds after the
+// first one, so in 5 seconds the client sends three SYNs, and a link
+// that loses two of them still connects. After the limit, the client
+// waits its backoff and dials again. The new dial has a new source
+// port, so kube-proxy picks its endpoint from the Service's current
+// endpoints.
+const busConnectTimeout = 5 * time.Second
 
 // brokerDialer opens one connection to a broker, with TLS when its URL is
 // mqtts://.
@@ -134,13 +148,12 @@ func (d brokerDialer) dial(ctx context.Context) (net.Conn, error) {
 	network := d.network
 	if network == nil {
 		network = func(ctx context.Context, address string) (net.Conn, error) {
-			// A SYN to a node that lost power gets no answer, and the
-			// kernel retries it for about two minutes before it gives up.
-			dialer := &net.Dialer{Timeout: busHandshakeTimeout}
-			return dialer.DialContext(ctx, "tcp", address)
+			return (&net.Dialer{}).DialContext(ctx, "tcp", address)
 		}
 	}
-	conn, err := network(ctx, target.hostPort)
+	connect, cancel := context.WithTimeout(ctx, busConnectTimeout)
+	conn, err := network(connect, target.hostPort)
+	cancel()
 	if err != nil || !target.secure {
 		return conn, err
 	}
