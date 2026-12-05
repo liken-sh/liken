@@ -55,7 +55,7 @@ func TestEachObjectOfAManagedBrokerHasANameTheAPIServerAccepts(t *testing.T) {
 	}{
 		{"a name of letters", "bus"},
 		{"a name that starts with a digit", "1bus"},
-		{"a name with a dot", "mqtt.home"},
+		{"a name with a dot", "mqtt.example"},
 		{"a name of 63 characters", strings.Repeat("b", 63)},
 		{"a name of 64 characters", strings.Repeat("b", 64)},
 	}
@@ -80,17 +80,17 @@ func TestEachObjectOfAManagedBrokerHasANameTheAPIServerAccepts(t *testing.T) {
 // host name does. Its ClusterTrustBundle has the label
 // mqtt.liken.sh/broker, so its name has at most 63 characters too.
 func TestTheCRDAcceptsADotOnlyInTheNameOfAnExternalBroker(t *testing.T) {
-	external := map[string]any{"external": map[string]any{"address": "mqtts://mqtt.home:8883"}}
+	external := map[string]any{"external": map[string]any{"address": "mqtts://mqtt.example:8883"}}
 	cases := []struct {
 		description string
 		name        string
 		spec        map[string]any
 		wantErr     bool
 	}{
-		{"an external Broker with a dot", "mqtt.home", external, false},
+		{"an external Broker with a dot", "mqtt.example", external, false},
 		{"an external Broker of 64 characters", strings.Repeat("b", 64), external, true},
-		{"a managed Broker with a dot", "mqtt.home", map[string]any{}, true},
-		{"a Broker with no spec and a dot", "mqtt.home", nil, true},
+		{"a managed Broker with a dot", "mqtt.example", map[string]any{}, true},
+		{"a Broker with no spec and a dot", "mqtt.example", nil, true},
 	}
 	for _, c := range cases {
 		t.Run(c.description, func(t *testing.T) {
