@@ -93,11 +93,11 @@ spec:
                     !has(self.external) || (!has(self.port) &&
                     !has(self.plaintextPort) && !has(self.tls) &&
                     !has(self.resources) && !has(self.image) &&
-                    !has(self.storage))
+                    !has(self.priorityClassName) && !has(self.storage))
                   message: >-
                     spec.external describes a broker that mqtt-operator
                     does not run, so it cannot have port, plaintextPort,
-                    tls, resources, image, or storage
+                    tls, resources, image, priorityClassName, or storage
                 - rule: >-
                     !has(self.plaintextPort) || self.plaintextPort !=
                     (has(self.port) ? self.port : 8883)
@@ -188,6 +188,18 @@ spec:
                     reloader's script runs. The `-alpine` tags of
                     `eclipse-mosquitto` have each of them. A change
                     replaces the broker's pod.
+                priorityClassName:
+                  type: string
+                  minLength: 1
+                  description: >-
+                    The `PriorityClass` of the broker's pod. A broker
+                    that many clients depend on can run with a higher
+                    priority, so that the scheduler does not preempt
+                    its pod to make room for a pod of lower priority.
+                    The `PriorityClass` must exist, or the API server
+                    refuses the pod. When it is not set, the pod has
+                    the cluster's default priority. A change replaces
+                    the broker's pod.
                 storage:
                   type: object
                   required: [size]

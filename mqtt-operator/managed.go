@@ -404,6 +404,9 @@ func renderStatefulSet(b *broker, meta metav1.ObjectMeta, settings settings, con
 				Spec: corev1.PodSpec{
 					ServiceAccountName:           b.Name,
 					AutomountServiceAccountToken: new(false),
+					// With no class, the pod takes the cluster's default
+					// priority, as any pod does.
+					PriorityClassName: b.Spec.PriorityClassName,
 					// The reloader signals Mosquitto's process, so the
 					// containers share one process namespace. Both run as
 					// the mosquitto user, which may signal its own process

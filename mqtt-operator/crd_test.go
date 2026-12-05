@@ -169,6 +169,9 @@ func TestTheCRDAcceptsOnlyBrokersTheOperatorCanRun(t *testing.T) {
 		{"a negative size", map[string]any{"storage": map[string]any{"size": "-1Gi"}}, true},
 		{"an empty class", map[string]any{"storage": map[string]any{"size": "1Gi", "storageClassName": ""}}, true},
 		{"an external broker with storage", map[string]any{"external": external, "storage": map[string]any{"size": "1Gi"}}, true},
+		{"a managed broker with a priority class", map[string]any{"priorityClassName": "infrastructure"}, false},
+		{"an external broker with a priority class", map[string]any{"external": external, "priorityClassName": "infrastructure"}, true},
+		{"an empty priority class", map[string]any{"priorityClassName": ""}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -146,9 +146,8 @@ the address of the managed broker, so a client that reads its address
 from `status.address` connects to the new broker, and nothing that
 names the `Broker` changes. The resource definition refuses a `Broker`
 that has `spec.external` together with a field of a managed broker:
-`port`, `plaintextPort`, `tls`, `resources`, `image`, or `storage`. It
-also refuses a
-managed `Broker` whose name has a `.`, because the name of the
+`port`, `plaintextPort`, `tls`, `resources`, `image`,
+`priorityClassName`, or `storage`. It also refuses a managed `Broker` whose name has a `.`, because the name of the
 broker's `Service` cannot have one, so an external `Broker` with a `.`
 in its name cannot move under the operator.
 

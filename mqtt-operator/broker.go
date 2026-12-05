@@ -48,13 +48,14 @@ type brokerSpec struct {
 	// and the operator fills in its default, because a default in the
 	// CRD would set the field on an external Broker too, and the CEL rule
 	// refuses that.
-	Port          *int32                       `json:"port,omitempty"`
-	PlaintextPort *int32                       `json:"plaintextPort,omitempty"`
-	TLS           *brokerTLS                   `json:"tls,omitempty"`
-	Resources     *corev1.ResourceRequirements `json:"resources,omitempty"`
-	Image         string                       `json:"image,omitempty"`
-	Storage       *brokerStorage               `json:"storage,omitempty"`
-	External      *externalBroker              `json:"external,omitempty"`
+	Port              *int32                       `json:"port,omitempty"`
+	PlaintextPort     *int32                       `json:"plaintextPort,omitempty"`
+	TLS               *brokerTLS                   `json:"tls,omitempty"`
+	Resources         *corev1.ResourceRequirements `json:"resources,omitempty"`
+	Image             string                       `json:"image,omitempty"`
+	PriorityClassName string                       `json:"priorityClassName,omitempty"`
+	Storage           *brokerStorage               `json:"storage,omitempty"`
+	External          *externalBroker              `json:"external,omitempty"`
 }
 
 // brokerStorage is the volume of a managed broker's retained messages.

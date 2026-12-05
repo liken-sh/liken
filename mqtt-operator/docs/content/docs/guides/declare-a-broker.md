@@ -1,7 +1,7 @@
 ---
 title: Declare a broker
 weight: 20
-description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, memory, or Mosquitto image, when a broker's retained messages must survive a restart and need a volume, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
+description: "Declare a Broker: a managed Mosquitto broker with mutual TLS that mqtt-operator runs in a namespace, or an external broker that the operator connects to and reports on. Use when a namespace or a domain needs its own MQTT broker, when a device needs a plaintext listener, when changing a broker's port, TLS version, key exchange groups, memory, Mosquitto image, or priority class, when a broker's retained messages must survive a restart and need a volume, when describing an existing broker such as the one Home Assistant uses, or when moving an external broker under the operator."
 ---
 
 # Declare a broker
@@ -73,6 +73,7 @@ spec:
     limits:
       memory: 64Mi
   image: eclipse-mosquitto:2.1.4-alpine
+  priorityClassName: infrastructure
   storage:
     size: 1Gi
     storageClassName: fast
@@ -115,6 +116,11 @@ spec:
   The `-alpine` tags of `eclipse-mosquitto` have each of them. In an
   image without `inotifyd`, the reloader exits at each start, and
   `Available` stays `False` with the reason `StatefulSetUnavailable`.
+* **`priorityClassName`** is the `PriorityClass` of the broker's pod.
+  A broker that many clients depend on can run with a higher priority,
+  so that the scheduler does not preempt its pod to make room for a pod
+  of lower priority. The `PriorityClass` must exist, or the API server
+  refuses the pod and the broker does not start.
 * **`storage`** gives the broker a volume for its retained messages,
   as [Keep retained messages on a volume](#keep-retained-messages-on-a-volume)
   shows.
@@ -300,7 +306,8 @@ To let the operator run a broker that you described as external, edit
 the same `Broker`: remove `spec.external`, and add the settings of a
 managed broker if you need any. The resource definition refuses a
 `Broker` that has `spec.external` together with `port`,
-`plaintextPort`, `tls`, `resources`, `image`, or `storage`, so remove
+`plaintextPort`, `tls`, `resources`, `image`, `priorityClassName`, or
+`storage`, so remove
 `spec.external` in the same edit. It also refuses the edit when the `Broker`'s name has a
 `.`, which an external `Broker` can have and a managed one cannot.
 Declare a new `Broker` with a name that a managed broker can have.
