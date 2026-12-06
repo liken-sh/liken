@@ -33,9 +33,9 @@
 # --bump first checks CHECKSUMS.gpg, the archive's detached signature
 # of the file, against the key in kernel-ppa.asc. The bump stops when
 # the signature is missing, does not verify, or was made by any other
-# key. The key belongs to Launchpad's "Ubuntu Kernel PPA" team
-# (https://launchpad.net/~kernel-ppa), which lists it among the
-# team's OpenPGP keys, and Canonical's mainline builds sign with it.
+# key. The key is RSA-2048 and belongs to Launchpad's "Ubuntu Kernel
+# PPA" team (https://launchpad.net/~kernel-ppa), which lists it among
+# the team's OpenPGP keys, and Canonical's mainline builds sign with it.
 # Its fingerprint is pinned below as `signer`. A new key is a change
 # that a person makes by hand, after checking the team's page.
 #

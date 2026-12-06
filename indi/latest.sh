@@ -136,9 +136,10 @@ bump_needed indi "$pinned" "$latest" || exit 0
 # verifies each file's signature before it pins the digest of the same
 # bytes: Ubuntu's suites against Ubuntu's archive key in trust/keys,
 # and each PPA against the key beside this script that the Dockerfile
-# gives apt. Launchpad signs a PPA's InRelease with the PPA's current
-# key and with the key it used before, so --signer names the current
-# key, the fingerprint that Launchpad's API reports for the PPA.
+# gives apt. Both are RSA-4096. Launchpad signs a PPA's InRelease
+# with the PPA's current key and with the key it used before, so
+# --signer names the current key, the fingerprint that Launchpad's API
+# reports for the PPA.
 stamp="${latest}T000000Z"
 pin_inrelease() {
     local url="$1" name="$2"
