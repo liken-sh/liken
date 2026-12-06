@@ -74,8 +74,11 @@ jobs:
           LINODE_PROPAGATION_TIMEOUT: "300"
           LINODE_POLLING_INTERVAL: "15"
         run: |
+          # P-384, the curve that root plan 96 gives a key that other
+          # software verifies.
           for attempt in 1 2 3; do
             if ./lego run --accept-tos --email c@guid.foo \
+              --key-type EC384 \
               --dns linode --domains releases.liken.sh; then
               exit 0
             fi
