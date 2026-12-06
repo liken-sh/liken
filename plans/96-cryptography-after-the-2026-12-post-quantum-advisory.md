@@ -1,6 +1,7 @@
 # 96, Cryptography after the 2026-12 post-quantum advisory
 
-Proposed on 2026-12-03. Nothing is built.
+Proposed on 2026-12-03. Parts 1 to 3 are partly built, and part 5 is
+built but for the `ci` check.
 
 ## The problem
 
@@ -110,7 +111,7 @@ none of them needs a change.
 | Flux deploy key | `liken/cluster-operator/flux.go` | Ed25519 | Write access to the fleet's repository |
 | Release signatures | `liken/releases/sign.sh`, `ci/sign.go`, `liken/verify/` | cosign keyless: P-256 leaf, P-384 Fulcio, P-256 and Ed25519 logs. Machines check only the catalog's SHA-256 | Forgery of a release that people verify |
 | Boot chain | `liken/init/bootentries.go`, `liken/kernel/` | No Secure Boot, no verity, no TPM. Module signatures are RSA and not enforced | Anyone who can write a disk replaces the kernel |
-| Upstream signatures at bump time | `trust/keys/`, each `latest.sh` | OpenPGP, mostly RSA-4096. The kernel PPA key is RSA-2048 | Forged input at the next bump |
+| Upstream signatures at bump time | `trust/keys/`, each `latest.sh` | OpenPGP, mostly RSA-4096. The kernel PPA key is RSA-2048 and mpv's is Ed25519 | Forged input at the next bump |
 | Release channel certificate | `.github/workflows/releases-cert.yaml` | lego, P-384 since 2026-12-06 | The job holds the storage token and the TLS key |
 
 The Go clients already offer a hybrid by default. Every Go module
@@ -293,8 +294,9 @@ This part comes first, for the reason in "The problem".
 
 Status on 2026-12-06: the channel's certificate is P-384, from the
 `--key-type EC384` of the `lego run`, and the next run of the workflow
-proves it. The record of each key's algorithm and the `ci` check are
-not built.
+proves it. `trust/keys/README.md` and the comment of each script that
+reads a key beside it name that key's algorithm and size. The `ci`
+check is not built.
 
 ## Alternatives set aside
 

@@ -7,8 +7,8 @@ reads stays beside that script.
 
 ## kernel.org's checksum autosigner
 
-`kernel-org-autosigner.asc` is the key of `Kernel.org checksum
-autosigner <autosigner@kernel.org>`, fingerprint
+`kernel-org-autosigner.asc` is the RSA-4096 key of `Kernel.org
+checksum autosigner <autosigner@kernel.org>`, fingerprint
 `B886 8C80 BA62 A1FF FAF5 FDA9 632D 3A06 589D A6B1`.
 
 kernel.org's autosigner is a system off the network that hashes every
@@ -40,8 +40,8 @@ bumps call it:
 
 ## Ubuntu's archive signing key
 
-`ubuntu-archive.asc` is the key of `Ubuntu Archive Automatic Signing
-Key (2018) <ftpmaster@ubuntu.com>`, fingerprint
+`ubuntu-archive.asc` is the RSA-4096 key of `Ubuntu Archive
+Automatic Signing Key (2018) <ftpmaster@ubuntu.com>`, fingerprint
 `F6EC B376 2474 EDA9 D21B 7022 8719 20D1 991B C93C`.
 
 Ubuntu signs no package. Its archive signs the `InRelease` file of
@@ -70,11 +70,12 @@ the file's digest in `indi/snapshot.sha256`.
 
 ## Debian's archive signing keys
 
-`debian-archive.asc` holds the keys of `Debian Archive Automatic
-Signing Key (12/bookworm) <ftpmaster@debian.org>`, fingerprint
-`B8B8 0B5B 623E AB6A D877 5C45 B7C5 D7D6 3509 47F8`, and `Debian
-Archive Automatic Signing Key (13/trixie) <ftpmaster@debian.org>`,
-fingerprint `04B5 4C3C DCA7 9751 B16B C6B5 2256 29DF 75B1 88BD`.
+`debian-archive.asc` holds the RSA-4096 keys of `Debian Archive
+Automatic Signing Key (12/bookworm) <ftpmaster@debian.org>`,
+fingerprint `B8B8 0B5B 623E AB6A D877 5C45 B7C5 D7D6 3509 47F8`,
+and `Debian Archive Automatic Signing Key (13/trixie)
+<ftpmaster@debian.org>`, fingerprint
+`04B5 4C3C DCA7 9751 B16B C6B5 2256 29DF 75B1 88BD`.
 
 Debian signs the `InRelease` file of each suite, and signs no
 package. Debian signs each suite with the archive keys of more than
