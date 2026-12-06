@@ -435,6 +435,13 @@ type LibraryArt struct {
 	Claim string `json:"claim,omitempty"`
 }
 
+// LibraryRequests is the CPU and memory a pod asks for, summed over its
+// containers.
+type LibraryRequests struct {
+	CPU    string `json:"cpu,omitempty"`
+	Memory string `json:"memory,omitempty"`
+}
+
 // LibraryStatus is what the operator reports on a Library: the volume
 // the claim resolved to, the scanner's report, the pod that runs the
 // scanner, and the conditions.
@@ -481,6 +488,12 @@ type LibraryStatus struct {
 	// operator, the address a person gives to Radarr, Sonarr, or
 	// Jellyfin.
 	Webhook string `json:"webhook,omitempty"`
+	// PodRequests is the CPU and memory the pod of this Library's newest
+	// Job asks for, summed over its containers. A request is what the
+	// scheduler places a pod by, and a Job's pod holds a dozen containers,
+	// so this is the number a person reads after changing
+	// spec.containers.
+	PodRequests *LibraryRequests `json:"podRequests,omitempty"`
 	// Sources is one entry per name in spec.sources, in spec order, and
 	// SourcesSummary is the count of the ready ones against the count named,
 	// in the form 6/6, which the SOURCES printer column reads.

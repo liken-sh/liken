@@ -582,3 +582,27 @@ func TestWriteLibraryStatusWritesOnlyASourceThatChanged(t *testing.T) {
 		t.Errorf("status writes = %d, want two", got)
 	}
 }
+
+// The status reports the request of the pod of the newest Job, so a person
+// who changes spec.containers reads the number the scheduler will place the
+// next pod by.
+func TestTheStatusReportsTheNewestJobsRequests(t *testing.T) {
+	library := studioMovies()
+	older := testEnrichJob(library, "")
+	older.Metadata.CreationTimestamp = testNow.Add(-time.Hour)
+	newer := testEnrichJob(library, "")
+	newer.Metadata.CreationTimestamp = testNow
+
+	// The walk pod of a Library with no source: the scan, the probe, the
+	// arrival, the close, and the agent beside them.
+	requests := podRequestsOf([]Job{*newer, *older})
+	if requests == nil {
+		t.Fatal("the status reports no request with two Jobs")
+	}
+	if requests.CPU != "50m" || requests.Memory != "192Mi" {
+		t.Errorf("the pod asks for %s and %s, want 50m and 192Mi", requests.CPU, requests.Memory)
+	}
+	if podRequestsOf(nil) != nil {
+		t.Error("a Library with no Job reports a request")
+	}
+}

@@ -6,14 +6,14 @@ package main
 
 import (
 	"maps"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/google/cel-go/cel"
-	"github.com/google/cel-go/common/types"
-	"github.com/google/cel-go/common/types/ref"
-	"k8s.io/apimachinery/pkg/api/resource"
+	celibrary "k8s.io/apiserver/pkg/cel/library"
 )
 
 // The resources of one container of a pod, and a failure where the pod
@@ -161,61 +161,59 @@ func TestALimitWithNoRoomTakesNoSoftLimit(t *testing.T) {
 	}
 }
 
-// A Library's numbers reach every Job it starts, not only its own pod: the
-// heavy workers, the two Jobs of the end-titles model, and the cleanup Job
-// of a deleted Library.
-func TestALibrarysNumbersReachEveryJobItStarts(t *testing.T) {
-	for _, family := range []struct {
-		container  string
-		set        func(*LibraryContainers, ContainerResources)
-		containers func(*Library) []Container
-	}{
-		{factTrickplay,
-			func(c *LibraryContainers, r ContainerResources) { c.Trickplay = r },
-			func(l *Library) []Container {
-				return factWorkerPod(l, trickplayWorker, testJobImages, testJobBus, "", libraryRun{}).Spec.Containers
-			}},
-		{factAppearances,
-			func(c *LibraryContainers, r ContainerResources) { c.Appearances = r },
-			func(l *Library) []Container {
-				return factWorkerPod(l, appearancesWorker, testJobImages, testJobBus, "", libraryRun{}).Spec.Containers
-			}},
-		{factTitles,
-			func(c *LibraryContainers, r ContainerResources) { c.Titles = r },
-			func(l *Library) []Container {
-				return factWorkerPod(l, titlesWorker, testJobImages, testJobBus, "", libraryRun{}).Spec.Containers
-			}},
-		{titlesFitMode,
-			func(c *LibraryContainers, r ContainerResources) { c.TitlesFit = r },
-			func(l *Library) []Container {
-				return buildTitlesFitJob(l, testJobImages, testJobBus, titlesMarked{}, testNow).Spec.Template.Spec.Containers
-			}},
-		{titlesPlaceMode,
-			func(c *LibraryContainers, r ContainerResources) { c.TitlesPlace = r },
-			func(l *Library) []Container {
-				return buildTitlesPlaceJob(l, testJobImages, testJobBus, nil, syncTarget{}, testNow,
-					titlesReadings{}, testNow).Spec.Template.Spec.Containers
-			}},
-		{cleanupContainer,
-			func(c *LibraryContainers, r ContainerResources) { c.Cleanup = r },
-			func(l *Library) []Container {
-				return buildCleanupJob(l, testScannerImage, testCorrosionImage).Spec.Template.Spec.Containers
-			}},
-	} {
-		t.Run(family.container, func(t *testing.T) {
-			library := studioMovies()
-			family.set(&library.Spec.Containers, ContainerResources{
-				Requests: ContainerRequests{CPU: "20m", Memory: "48Mi"},
-				Limits:   ContainerLimits{Memory: "96Mi"},
-			})
-			resources := resourcesOf(t, family.containers(library), family.container)
-			if resources.Requests["cpu"] != "20m" || resources.Requests["memory"] != "48Mi" {
-				t.Errorf("the container asks for %v, want 20m and 48Mi", resources.Requests)
+// A Library's numbers reach every container of every Job it starts, each
+// from its own field of spec.containers. Every field names a different
+// limit here, and the fields are found by the JSON name that is the
+// container's name, so a row that reads another row's field, a container
+// with no field, and a field no container reads all fail.
+func TestALibrarysNumbersReachEveryContainerOfEveryJob(t *testing.T) {
+	library := studioMovies()
+	library.Spec.Trailers.Enabled = true
+	want := map[string]string{}
+	fields := reflect.ValueOf(&library.Spec.Containers).Elem()
+	for at := range fields.NumField() {
+		field := fields.Type().Field(at)
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		limit := strconv.Itoa(100+at) + "Mi"
+		want[name] = limit
+		fields.Field(at).FieldByName("Limits").FieldByName("Memory").SetString(limit)
+	}
+
+	pods := map[string][]Container{
+		"walk": testWalkContainers(library),
+		"trickplay": factWorkerPod(library, trickplayWorker, testJobImages, testJobBus, "",
+			libraryRun{}).Spec.Containers,
+		"appearances": factWorkerPod(library, appearancesWorker, testJobImages, testJobBus, "",
+			libraryRun{}).Spec.Containers,
+		"titles": factWorkerPod(library, titlesWorker, testJobImages, testJobBus, "",
+			libraryRun{}).Spec.Containers,
+		"titles-fit": buildTitlesFitJob(library, testJobImages, testJobBus, titlesMarked{},
+			testNow).Spec.Template.Spec.Containers,
+		"titles-place": buildTitlesPlaceJob(library, testJobImages, testJobBus, nil, syncTarget{},
+			testNow, titlesReadings{}, testNow).Spec.Template.Spec.Containers,
+		"cleanup": buildCleanupJob(library, testScannerImage,
+			testCorrosionImage).Spec.Template.Spec.Containers,
+	}
+
+	seen := map[string]bool{}
+	for job, containers := range pods {
+		for _, container := range containers {
+			limit, named := want[container.Name]
+			if !named {
+				t.Errorf("the %s pod holds a container %q with no field in spec.containers", job, container.Name)
+				continue
 			}
-			if got := resources.Limits["memory"]; got != "96Mi" {
-				t.Errorf("the container may take %q, want 96Mi", got)
+			seen[container.Name] = true
+			if got := container.Resources.Limits["memory"]; got != limit {
+				t.Errorf("the %s of the %s Job may take %q, want the %q its field names",
+					container.Name, job, got, limit)
 			}
-		})
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("spec.containers names %q, and no Job of this Library runs it", name)
+		}
 	}
 }
 
@@ -227,7 +225,7 @@ func TestTheCRDNamesEveryContainerTheOperatorRuns(t *testing.T) {
 		"spec", "properties", "containers", "properties").(map[string]any)
 
 	named := slices.Sorted(maps.Keys(properties))
-	built := slices.Sorted(maps.Keys(containerDefaults))
+	built := slices.Sorted(maps.Keys(containerRows))
 	if !slices.Equal(named, built) {
 		t.Errorf("the CRD names %v, want the containers the operator builds: %v", named, built)
 	}
@@ -235,26 +233,33 @@ func TestTheCRDNamesEveryContainerTheOperatorRuns(t *testing.T) {
 
 // A container's field in the CRD states the numbers the build uses, so a
 // person who runs kubectl explain reads them without opening the
-// operator's source. The sentence holds the table's numbers, so a
-// measurement that moves fails here until the description moves with it.
+// operator's source. The sentence ends the description and holds the
+// table's numbers, so a measurement that moves, or a sentence spliced into
+// the middle of another, fails here.
 func TestTheCRDSaysTheBuildsNumbers(t *testing.T) {
 	properties := schemaField(t, librarySchema(t), "schema", "openAPIV3Schema", "properties",
 		"spec", "properties", "containers", "properties").(map[string]any)
 
-	for name, numbers := range containerDefaults {
+	for name, row := range containerRows {
+		numbers := row.numbers
 		description, _ := properties[name].(map[string]any)["description"].(string)
-		want := "asks for " + numbers.cpu + " of CPU and " + numbers.memory +
-			" of memory, and its limit is " + numbers.limit
-		if !strings.Contains(description, want) {
-			t.Errorf("the %s field does not say %q: %s", name, want, description)
+		want := "Unset, the build asks for a CPU request of " + numbers.cpu +
+			", a memory request of " + numbers.memory + ", and a memory limit of " + numbers.limit + "."
+		if !strings.HasSuffix(strings.TrimSpace(description), want) {
+			t.Errorf("the %s field does not end with %q: %s", name, want, description)
+		}
+		if len(description) <= len(want) {
+			t.Errorf("the %s field says nothing but its numbers: %s", name, description)
 		}
 	}
 }
 
-// The CRD refuses a memory request above its memory limit on every
-// container. Kubernetes refuses such a pod, and a Library would then fail
-// every Job it starts with the reason in the Job's events.
-func TestEveryContainerRefusesARequestAboveItsLimit(t *testing.T) {
+// Every container's rules refuse a memory request above its memory limit,
+// counting the build's number where the person names only one side, and
+// refuse text that is no Kubernetes quantity. Kubernetes refuses such a
+// pod, and a Library would then fail every Job it starts with the reason in
+// the Job's events.
+func TestEveryContainerHoldsARequestUnderItsLimit(t *testing.T) {
 	properties := schemaField(t, librarySchema(t), "schema", "openAPIV3Schema", "properties",
 		"spec", "properties", "containers", "properties").(map[string]any)
 
@@ -268,37 +273,68 @@ func TestEveryContainerRefusesARequestAboveItsLimit(t *testing.T) {
 				}
 			}
 			rules, _ := container["x-kubernetes-validations"].([]any)
-			if len(rules) != 1 {
-				t.Fatalf("rules = %+v, want the one that holds a request under its limit", rules)
+			if len(rules) != 2 {
+				t.Fatalf("rules = %+v, want the quantity rule and the one that holds a request under its limit", rules)
 			}
-			rule := rules[0].(map[string]any)["rule"].(string)
+			quantityRule := ruleOf(t, rules[0])
+			limitRule := ruleOf(t, rules[1])
+			numbers := containerRows[name].numbers
 
-			if allows(t, rule, "1Gi", "512Mi") {
-				t.Errorf("the rule %q allows a request of 1Gi over a limit of 512Mi", rule)
+			// A request with no limit named is held under the build's limit.
+			if allows(t, limitRule, containerWith("64Gi", "")) {
+				t.Errorf("the rule %q allows a request of 64Gi with no limit named, over the build's %s", limitRule, numbers.limit)
 			}
-			if !allows(t, rule, "512Mi", "1Gi") {
-				t.Errorf("the rule %q refuses a request of 512Mi under a limit of 1Gi", rule)
+			// A limit with no request named is held over the build's request.
+			if allows(t, limitRule, containerWith("", "1Mi")) {
+				t.Errorf("the rule %q allows a limit of 1Mi under the build's request of %s", limitRule, numbers.memory)
 			}
-			if !allows(t, rule, "1Gi", "1Gi") {
-				t.Errorf("the rule %q refuses a request of 1Gi at a limit of 1Gi", rule)
+			if !allows(t, limitRule, containerWith(numbers.memory, numbers.limit)) {
+				t.Errorf("the rule %q refuses the build's own pair of %s and %s", limitRule, numbers.memory, numbers.limit)
 			}
-			if !allows(t, rule, "", "") {
-				t.Errorf("the rule %q refuses a container that names neither", rule)
+			if allows(t, limitRule, containerWith("1Gi", "512Mi")) {
+				t.Errorf("the rule %q allows a request of 1Gi over a limit of 512Mi", limitRule)
 			}
-			if !allows(t, rule, "1Gi", "") {
-				t.Errorf("the rule %q refuses a request with no limit named", rule)
+			if !allows(t, limitRule, containerWith("512Mi", "1Gi")) {
+				t.Errorf("the rule %q refuses a request of 512Mi under a limit of 1Gi", limitRule)
+			}
+			if !allows(t, limitRule, containerWith("", "")) {
+				t.Errorf("the rule %q refuses a container that names neither", limitRule)
+			}
+
+			if allows(t, quantityRule, containerWithCPU("10x", "32Mi")) {
+				t.Errorf("the rule %q allows a CPU of 10x", quantityRule)
+			}
+			if allows(t, quantityRule, containerWithCPU("10m", "1gb")) {
+				t.Errorf("the rule %q allows a memory of 1gb", quantityRule)
+			}
+			if !allows(t, quantityRule, containerWithCPU("10m", "32Mi")) {
+				t.Errorf("the rule %q refuses a CPU of 10m and a memory of 32Mi", quantityRule)
+			}
+			if !allows(t, quantityRule, containerWithCPU("", "")) {
+				t.Errorf("the rule %q refuses a container that names neither", quantityRule)
 			}
 		})
 	}
 }
 
-// allows evaluates one of the CRD's rules over a container that asks for
-// request and may take limit, either of which may be empty.
-func allows(t *testing.T, rule, request, limit string) bool {
+// The rule of one x-kubernetes-validations entry.
+func ruleOf(t *testing.T, entry any) string {
 	t.Helper()
-	env, err := cel.NewEnv(cel.Variable("self", cel.DynType),
-		cel.Function("quantity", cel.Overload("quantity_string", []*cel.Type{cel.StringType},
-			cel.IntType, cel.UnaryBinding(quantityOf))))
+	rule, ok := entry.(map[string]any)["rule"].(string)
+	if !ok || rule == "" {
+		t.Fatalf("the entry %+v holds no rule", entry)
+	}
+	return rule
+}
+
+// allows evaluates one of the CRD's rules over the container it is given,
+// with the quantity functions the API server compiles them against. The
+// test asks Kubernetes' own library, so a rule that the API server refuses
+// fails here too: quantity() returns a kubernetes.Quantity, which compares
+// by isGreaterThan and not by <=.
+func allows(t *testing.T, rule string, container map[string]any) bool {
+	t.Helper()
+	env, err := cel.NewEnv(cel.Variable("self", cel.DynType), celibrary.Quantity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,29 +346,15 @@ func allows(t *testing.T, rule, request, limit string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := program.Eval(map[string]any{"self": containerWith(request, limit)})
+	out, _, err := program.Eval(map[string]any{"self": container})
 	if err != nil {
 		t.Fatalf("evaluating %q: %v", rule, err)
 	}
 	return out.Value() == true
 }
 
-// quantityOf is the API server's quantity() function, which reads the text
-// of a Kubernetes quantity as its count of bytes.
-func quantityOf(value ref.Val) ref.Val {
-	text, ok := value.Value().(string)
-	if !ok {
-		return types.NewErr("quantity: %v is no string", value)
-	}
-	amount, err := resource.ParseQuantity(text)
-	if err != nil {
-		return types.NewErr("quantity: %v", err)
-	}
-	return types.Int(amount.Value())
-}
-
-// The self a rule reads: a container with the request and the limit that
-// are named, and the fields that are not named left out.
+// The self a rule reads: a container that asks for request and may take
+// limit, and the fields that are not named left out.
 func containerWith(request, limit string) map[string]any {
 	container := map[string]any{}
 	if request != "" {
@@ -342,6 +364,21 @@ func containerWith(request, limit string) map[string]any {
 		container["limits"] = map[string]any{"memory": limit}
 	}
 	return container
+}
+
+// The self the quantity rule reads, with the CPU named as well.
+func containerWithCPU(cpu, memory string) map[string]any {
+	requests := map[string]any{}
+	if cpu != "" {
+		requests["cpu"] = cpu
+	}
+	if memory != "" {
+		requests["memory"] = memory
+	}
+	if len(requests) == 0 {
+		return map[string]any{}
+	}
+	return map[string]any{"requests": requests}
 }
 
 // The soft limit is written in the units the Go runtime reads, which end in

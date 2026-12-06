@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot gossip certificates
 weight: 95
-description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS, or when the library-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator."
+description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS, when the library-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator, or when a container of a Job ended for memory with the reason OOMKilled and exit code 137."
 ---
 
 # Troubleshoot gossip certificates
@@ -146,6 +146,41 @@ does, and a `Job`'s pod runs to its end, 2 hours at most for a library
 `Job`. When the condition stays, follow
 [upgrading from an operator without mutual
 TLS](/docs/guides/catalog/#upgrading-from-an-operator-without-mutual-tls).
+
+## A container of a Job killed for memory
+
+The kernel ends one container of a pod that passes its memory limit,
+and the pod's other containers keep running. A `Job` of a walk or a
+phase fails with that container, and `Ready` reports `JobFailed` and
+names the `Job`. The container's state names the reason:
+
+    kubectl -n media get pods
+    kubectl -n media get pod <pod> -o jsonpath='{range .status.containerStatuses[*]}{.name}{": "}{.state.terminated.reason}{"\n"}{end}'
+    kubectl -n media describe pod <pod>
+
+`describe` shows that container as `Terminated`, with `Reason:
+OOMKilled` and `Exit Code: 137`. A container that restarted shows the
+same reason in its last state. The agent is an init container, so a pod
+whose agent ended shows it in `.status.initContainerStatuses` instead.
+
+Raise the memory limit of the container that ended, under its name in
+`spec.containers`. A `probe` that ended gets
+`spec.containers.probe.limits.memory`:
+
+    spec:
+      containers:
+        probe:
+          limits:
+            memory: 1Gi
+
+Raise the request beside the limit when the container holds that much
+memory all the time, because the scheduler places the pod by its
+request. A `Job` keeps the pod template it was created with, so delete
+the `Job` of a walk or a phase, and the next pass creates the `Job` that
+is due from the `Library` with the new numbers. [Running on a small
+machine](/docs/guides/small-machines/#change-the-numbers-of-a-container)
+gives the numbers of each container and how to apply a change to a
+worker.
 
 ## The operator waits for its bus certificate
 

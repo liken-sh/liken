@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/memo"
@@ -63,6 +65,38 @@ type libraryObservation struct {
 	copiesHeldUntil time.Time
 }
 
+// podRequestsOf sums the requests of the pod of the newest Job of a
+// Library, and is nil while the Library has no Job. A Job that fills gaps
+// runs fewer containers than a walk, so the sum follows the Job that
+// started last.
+//
+// The agent of a Job is a native sidecar, an init container that the
+// kubelet counts in the pod's requests, so both lists count here.
+func podRequestsOf(jobs []Job) *LibraryRequests {
+	var newest *Job
+	for at := range jobs {
+		job := &jobs[at]
+		if newest == nil || job.Metadata.CreationTimestamp.After(newest.Metadata.CreationTimestamp) {
+			newest = job
+		}
+	}
+	if newest == nil {
+		return nil
+	}
+	cpu, memory := resource.Quantity{}, resource.Quantity{}
+	for _, container := range slices.Concat(newest.Spec.Template.Spec.InitContainers,
+		newest.Spec.Template.Spec.Containers) {
+		for name, sum := range map[string]*resource.Quantity{"cpu": &cpu, "memory": &memory} {
+			amount, err := resource.ParseQuantity(container.Resources.Requests[name])
+			if err != nil {
+				continue
+			}
+			sum.Add(amount)
+		}
+	}
+	return &LibraryRequests{CPU: cpu.String(), Memory: memory.String()}
+}
+
 // deriveLibraryStatus builds the whole status of one Library from one
 // pass's observation and nothing else. A nil report is one the reporter
 // has said nothing about yet.
@@ -71,6 +105,7 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 		Volume:         seen.bound.volume,
 		Sources:        seen.resolved,
 		SourcesSummary: sourcesSummary(seen.resolved),
+		PodRequests:    podRequestsOf(seen.jobs),
 	}
 
 	// The webhook address names the operator's own Service and this

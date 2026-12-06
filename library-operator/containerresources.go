@@ -37,29 +37,74 @@ type containerNumbers struct {
 	limit  string
 }
 
-// containerDefaults is the number of every container a Library's Jobs
-// run, by the container's name in the pod. A name that is not here is a
-// container that this operator does not build.
-var containerDefaults = map[string]containerNumbers{
-	scannerContainer:          {scannerCPURequest, scannerMemoryRequest, walkMemoryLimit},
-	factProbe:                 {scannerCPURequest, scannerMemoryRequest, probeMemoryLimit},
-	arrivalContainerName:      {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	factIdentity:              {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	nfoContainerName:          {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	artContainerName:          {scannerCPURequest, scannerMemoryRequest, artMemoryLimit},
-	trailerContainerName:      {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	marksContainerName:        {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	contributorsContainerName: {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	trailerFileContainerName:  {scannerCPURequest, scannerMemoryRequest, trailersMemoryLimit},
-	closeMode:                 {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
-	catalogContainer:          {catalogCPURequest, catalogMemoryRequest, libraryJobAgentMemoryLimit},
-	cleanupContainer:          {scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+// A container's row: the build's numbers, and the field of
+// spec.containers that carries this container's own numbers. The two live
+// in one row, so a container cannot be added to the table without the
+// field that changes it, or the other way round.
+type containerRow struct {
+	numbers containerNumbers
+	named   func(LibraryContainers) ContainerResources
+}
 
-	factTrickplay:   {trickplayCPURequest, scannerMemoryRequest, trickplayMemoryLimit},
-	factAppearances: {appearancesCPURequest, scannerMemoryRequest, appearancesMemoryLimit},
-	factTitles:      {titlesCPURequest, scannerMemoryRequest, titlesMemoryLimit},
-	titlesFitMode:   {titlesFitCPURequest, scannerMemoryRequest, titlesFitMemoryLimit},
-	titlesPlaceMode: {titlesPlaceCPURequest, scannerMemoryRequest, titlesPlaceMemoryLimit},
+// containerRows is the number of every container a Library's Jobs run, by
+// the container's name in the pod. A name that is not here is a container
+// that this operator does not build.
+var containerRows = map[string]containerRow{
+	scannerContainer: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, walkMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Scan }},
+	factProbe: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, probeMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Probe }},
+	arrivalContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Arrival }},
+	factIdentity: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Identity }},
+	nfoContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.NFO }},
+	artContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, artMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Art }},
+	trailerContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Trailer }},
+	marksContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Marks }},
+	contributorsContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Contributors }},
+	trailerFileContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, trailersMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.TrailerFiles }},
+	closeMode: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Close }},
+	catalogContainer: {
+		containerNumbers{catalogCPURequest, catalogMemoryRequest, libraryJobAgentMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Catalog }},
+	cleanupContainer: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Cleanup }},
+
+	factTrickplay: {
+		containerNumbers{trickplayCPURequest, scannerMemoryRequest, trickplayMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Trickplay }},
+	factAppearances: {
+		containerNumbers{appearancesCPURequest, scannerMemoryRequest, appearancesMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Appearances }},
+	factTitles: {
+		containerNumbers{titlesCPURequest, scannerMemoryRequest, titlesMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Titles }},
+	titlesFitMode: {
+		containerNumbers{titlesFitCPURequest, scannerMemoryRequest, titlesFitMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.TitlesFit }},
+	titlesPlaceMode: {
+		containerNumbers{titlesPlaceCPURequest, scannerMemoryRequest, titlesPlaceMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.TitlesPlace }},
 }
 
 // ContainerResources is one container's share, as a Library names it. A
@@ -109,60 +154,17 @@ type LibraryContainers struct {
 	TitlesPlace  ContainerResources `json:"titles-place,omitzero"`
 }
 
-// of is the Library's numbers for one container, by the container's name.
-func (c LibraryContainers) of(name string) ContainerResources {
-	switch name {
-	case scannerContainer:
-		return c.Scan
-	case factProbe:
-		return c.Probe
-	case arrivalContainerName:
-		return c.Arrival
-	case factIdentity:
-		return c.Identity
-	case nfoContainerName:
-		return c.NFO
-	case artContainerName:
-		return c.Art
-	case trailerContainerName:
-		return c.Trailer
-	case marksContainerName:
-		return c.Marks
-	case contributorsContainerName:
-		return c.Contributors
-	case trailerFileContainerName:
-		return c.TrailerFiles
-	case closeMode:
-		return c.Close
-	case catalogContainer:
-		return c.Catalog
-	case cleanupContainer:
-		return c.Cleanup
-	case factTrickplay:
-		return c.Trickplay
-	case factAppearances:
-		return c.Appearances
-	case factTitles:
-		return c.Titles
-	case titlesFitMode:
-		return c.TitlesFit
-	case titlesPlaceMode:
-		return c.TitlesPlace
-	}
-	return ContainerResources{}
-}
-
 // containerResources is what one container of this Library's Jobs asks for
 // and may take: the Library's own numbers where it names them, and the
 // build's where it does not.
 func (s LibrarySpec) containerResources(name string) ResourceRequirements {
-	numbers, known := containerDefaults[name]
+	row, known := containerRows[name]
 	if !known {
 		// Only a name this program builds reaches here, so a miss is a
 		// fault in the program and not in a Library.
 		panic("library-operator: no default resources for container " + name)
 	}
-	named := s.Containers.of(name)
+	numbers, named := row.numbers, row.named(s.Containers)
 	return ResourceRequirements{
 		Requests: map[string]string{
 			"cpu":    firstNumber(named.Requests.CPU, numbers.cpu),

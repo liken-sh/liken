@@ -89,3 +89,28 @@ No drill has run on a cluster. A change reaches the next Job the
 operator starts, because a running Job keeps its pod template. The
 drill is to apply a Library with one container lowered and read the
 pod of its next Job.
+
+Status on 2026-12-06: an adversarial review of the first build found
+three faults in the design as proposed, and the build changed for them.
+The CRD's rule compared only the numbers a person names, so a request
+of `1Gi` on `nfo`, whose limit stays the build's `64Mi`, was accepted
+and the pod was then refused at admission — the failure the rule exists
+to prevent. Each rule now compares the effective pair, with the build's
+numbers as literals in the rule, and a second rule refuses text that is
+not a Kubernetes quantity. The claim in "Alternatives set aside" that
+the struct refuses a misspelled container name is wrong: the API server
+prunes a field it does not know, and `kubectl` warns about it, but
+nothing refuses it. And `status.podRequests` now reports the request of
+the pod of the Library's newest Job, because the overrides alone did not
+tell a person what the scheduler would place.
+
+What this leaves open. A heavy worker whose pod is unschedulable or
+refused writes no condition and no `Event`, because the fault the
+operator reports covers only the Jobs that read the catalog
+(`libraryjobfault.go`), so the worker's gap grows with nothing to see.
+The soft limit follows the memory limit for `scan` and `close` alone,
+as it did by hand before; the other Go containers take none, and no
+measurement yet says what giving them one would do. The containers of
+the Catalog's own copies, of the progress store, of a screen, and of the
+Jellyfin pod are still constants of the build, and a person who wants to
+lower one of those has no field for it.

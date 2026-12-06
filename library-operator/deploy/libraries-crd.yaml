@@ -544,18 +544,35 @@ spec:
                     scan:
                       type: object
                       description: >-
-                        The walk of the volume. Its limit is wide because a
-                        walk reads eight title folders at once and holds each
-                        one whole, so eight long series set its peak.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi.
+                        The walk of the volume. Its limit is wide because
+                        a walk reads eight title folders at once and holds
+                        each one whole, so eight long series set its peak.
+                        Unset, the build asks for a CPU request of 10m, a
+                        memory request of 32Mi, and a memory limit of
+                        128Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '128Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 128Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -563,9 +580,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -573,23 +592,40 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 128Mi."
                     probe:
                       type: object
                       description: >-
-                        Measures each video's active area with `ffmpeg` and
-                        `ffprobe`, which hold a decoded frame. Its limit is
-                        wide because a 3840x2160 HEVC frame needs more than
-                        256Mi.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi.
+                        Measures each video's active area with `ffmpeg`
+                        and `ffprobe`, which hold a decoded frame. Its
+                        limit is wide because a 3840x2160 HEVC frame needs
+                        more than 256Mi. Unset, the build asks for a CPU
+                        request of 10m, a memory request of 32Mi, and a
+                        memory limit of 512Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '512Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 512Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -597,9 +633,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -607,18 +645,34 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 512Mi."
                     arrival:
                       type: object
-                      description: "Records the files that arrived. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      description: "Records the files that arrived. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi."
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -626,9 +680,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -636,18 +692,34 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     identity:
                       type: object
-                      description: "Matches each title to a provider's id. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      description: "Matches each title to a provider's id. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi."
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -655,9 +727,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -665,20 +739,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     nfo:
                       type: object
                       description: >-
                         Asks the providers and writes the `.nfo` files.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        Unset, the build asks for a CPU request of 10m, a
+                        memory request of 32Mi, and a memory limit of
+                        64Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -686,9 +778,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -696,18 +790,34 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     art:
                       type: object
-                      description: "Holds an image while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi."
+                      description: "Holds an image while it writes it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 256Mi."
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '256Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 256Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -715,9 +825,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -725,18 +837,34 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 256Mi."
                     trailer:
                       type: object
-                      description: "Asks the providers for trailer links. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      description: "Asks the providers for trailer links. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi."
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -744,9 +872,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -754,21 +884,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     marks:
                       type: object
                       description: >-
                         Reads the marks for where the end titles and the
-                        intro start.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        intro start. Unset, the build asks for a CPU
+                        request of 10m, a memory request of 32Mi, and a
+                        memory limit of 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -776,9 +923,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -786,18 +935,34 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     contributors:
                       type: object
-                      description: "Writes the credited people. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      description: "Writes the credited people. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi."
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -805,9 +970,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -815,21 +982,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     trailer-files:
                       type: object
                       description: >-
-                        Downloads one trailer file beside each title and holds
-                        it while it writes it.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
+                        Downloads one trailer file beside each title and
+                        holds it while it writes it. Unset, the build asks
+                        for a CPU request of 10m, a memory request of
+                        32Mi, and a memory limit of 256Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '256Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 256Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -837,9 +1021,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -847,21 +1033,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 256Mi."
                     close:
                       type: object
                       description: >-
-                        Writes the walk's webhook document one title at a time
-                        and posts it.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        Writes the walk's webhook document one title at a
+                        time and posts it. Unset, the build asks for a CPU
+                        request of 10m, a memory request of 32Mi, and a
+                        memory limit of 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -869,9 +1072,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -879,23 +1084,40 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     catalog:
                       type: object
                       description: >-
-                        The Corrosion agent of the library's `Job`. Its limit
-                        is wide because the first sync onto an empty per-node
-                        claim receives changesets faster than SQLite applies
-                        them.
-                        Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi.
+                        The Corrosion agent of the library's `Job`. Its
+                        limit is wide because the first sync onto an empty
+                        per-node claim receives changesets faster than
+                        SQLite applies them. Unset, the build asks for a
+                        CPU request of 10m, a memory request of 64Mi, and
+                        a memory limit of 1Gi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '64Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '1Gi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 1Gi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -903,9 +1125,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 64Mi."
                         limits:
                           type: object
@@ -913,21 +1137,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 1Gi."
                     cleanup:
                       type: object
                       description: >-
-                        Sweeps a deleted library's rows out of the namespace's
-                        catalog.
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        Sweeps a deleted library's rows out of the
+                        namespace's catalog. Unset, the build asks for a
+                        CPU request of 10m, a memory request of 32Mi, and
+                        a memory limit of 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '64Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 64Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -935,9 +1176,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 10m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -945,22 +1188,40 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 64Mi."
                     trickplay:
                       type: object
                       description: >-
-                        Decodes each video to build the scrub bar's sheets. Its
-                        CPU request is wide because `ffmpeg` starts a decoder
-                        thread for each core of the node.
-                        Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi.
+                        Decodes each video to build the scrub bar's
+                        sheets. Its CPU request is wide because `ffmpeg`
+                        starts a decoder thread for each core of the node.
+                        Unset, the build asks for a CPU request of 500m, a
+                        memory request of 32Mi, and a memory limit of
+                        768Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '768Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 768Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -968,9 +1229,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 500m."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -978,21 +1241,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 768Mi."
                     appearances:
                       type: object
                       description: >-
                         Decodes every frame of a feature and runs the face
-                        models.
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
+                        models. Unset, the build asks for a CPU request of
+                        1, a memory request of 32Mi, and a memory limit of
+                        1536Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '1536Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 1536Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -1000,9 +1280,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 1."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -1010,21 +1292,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 1536Mi."
                     titles:
                       type: object
                       description: >-
-                        Reads the text on screen in the last minutes of each
-                        video.
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
+                        Reads the text on screen in the last minutes of
+                        each video. Unset, the build asks for a CPU
+                        request of 1, a memory request of 32Mi, and a
+                        memory limit of 1536Mi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '1536Mi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 1536Mi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -1032,9 +1331,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 1."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -1042,22 +1343,39 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 1536Mi."
                     titles-fit:
                       type: object
                       description: >-
-                        Fits the model that places end titles. It holds every
-                        marked second of the library in memory, so its memory
-                        grows with the library.
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi.
+                        Fits the model that places end titles. It holds
+                        every marked second of the library in memory, so
+                        its memory grows with the library. Unset, the
+                        build asks for a CPU request of 1, a memory
+                        request of 32Mi, and a memory limit of 4Gi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '4Gi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 4Gi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -1065,9 +1383,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 1."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -1075,20 +1395,38 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 4Gi."
                     titles-place:
                       type: object
                       description: >-
-                        Places the end titles of each video from that model.
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi.
+                        Places the end titles of each video from that
+                        model. Unset, the build asks for a CPU request of
+                        1, a memory request of 32Mi, and a memory limit of
+                        1Gi.
                       x-kubernetes-validations:
                         - rule: >-
-                            !has(self.requests) || !has(self.requests.memory) ||
-                            !has(self.limits) || !has(self.limits.memory) ||
-                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '1Gi' :
+                            self.limits.memory))
                           message: >-
                             A container's memory request must not exceed its
-                            memory limit.
+                            memory limit, which is 1Gi unless the container
+                            names one.
                       properties:
                         requests:
                           type: object
@@ -1096,9 +1434,11 @@ spec:
                           properties:
                             cpu:
                               type: string
+                              minLength: 1
                               description: "The CPU request, such as 1."
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory request, such as 32Mi."
                         limits:
                           type: object
@@ -1106,6 +1446,7 @@ spec:
                           properties:
                             memory:
                               type: string
+                              minLength: 1
                               description: "The memory limit, such as 1Gi."
             status:
               type: object
@@ -1361,6 +1702,24 @@ spec:
                 webhook:
                   type: string
                   description: "The address you give to Radarr, Sonarr, or Jellyfin so that an import rescans that one folder at once; it names the operator's own Service and this Library, so it holds for the life of the Library, and it is reported once the storage is bound and the namespace holds one Catalog."
+                podRequests:
+                  type: object
+                  description: >-
+                    The CPU and memory the pod of this library's newest
+                    `Job` asks for, summed over its containers. A request
+                    is what the scheduler places a pod by, and the pod of a
+                    `Job` holds a dozen containers, so this is the number to
+                    read after a change to `spec.containers`. A `Job` that
+                    fills gaps runs fewer containers than a walk, so the sum
+                    follows the `Job` that started last.
+                  properties:
+                    cpu:
+                      type: string
+                      description: "The CPU the pod asks for, such as 120m."
+                    memory:
+                      type: string
+                      description: "The memory the pod asks for, such as 416Mi."
+
                 conditions:
                   type: array
                   description: >-
