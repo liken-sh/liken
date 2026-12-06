@@ -183,28 +183,28 @@ The CPU and memory of each container that the `Job`s of this library run, under 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="speccontainers--scan"></span>`scan` | [object](#speccontainersscan) | no | The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi. one whole, so eight long series set its peak. |
-| <span id="speccontainers--probe"></span>`probe` | [object](#speccontainersprobe) | no | Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi. 256Mi. |
+| <span id="speccontainers--scan"></span>`scan` | [object](#speccontainersscan) | no | The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each one whole, so eight long series set its peak. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi. |
+| <span id="speccontainers--probe"></span>`probe` | [object](#speccontainersprobe) | no | Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than 256Mi. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi. |
 | <span id="speccontainers--arrival"></span>`arrival` | [object](#speccontainersarrival) | no | Records the files that arrived. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
 | <span id="speccontainers--identity"></span>`identity` | [object](#speccontainersidentity) | no | Matches each title to a provider's id. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
-| <span id="speccontainers--nfo"></span>`nfo` | [object](#speccontainersnfo) | no | Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. Asks the providers and writes the `.nfo` files. |
+| <span id="speccontainers--nfo"></span>`nfo` | [object](#speccontainersnfo) | no | Asks the providers and writes the `.nfo` files. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
 | <span id="speccontainers--art"></span>`art` | [object](#speccontainersart) | no | Holds an image while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. |
 | <span id="speccontainers--trailer"></span>`trailer` | [object](#speccontainerstrailer) | no | Asks the providers for trailer links. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
-| <span id="speccontainers--marks"></span>`marks` | [object](#speccontainersmarks) | no | Reads the marks for where the end titles and the Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. intro start. |
+| <span id="speccontainers--marks"></span>`marks` | [object](#speccontainersmarks) | no | Reads the marks for where the end titles and the intro start. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
 | <span id="speccontainers--contributors"></span>`contributors` | [object](#speccontainerscontributors) | no | Writes the credited people. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
-| <span id="speccontainers--trailer-files"></span>`trailer-files` | [object](#speccontainerstrailer-files) | no | Downloads one trailer file beside each title and holds Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. it while it writes it. |
-| <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. and posts it. |
-| <span id="speccontainers--catalog"></span>`catalog` | [object](#speccontainerscatalog) | no | The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi. them. |
-| <span id="speccontainers--cleanup"></span>`cleanup` | [object](#speccontainerscleanup) | no | Sweeps a deleted library's rows out of the namespace's Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. catalog. |
-| <span id="speccontainers--trickplay"></span>`trickplay` | [object](#speccontainerstrickplay) | no | Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi. thread for each core of the node. |
-| <span id="speccontainers--appearances"></span>`appearances` | [object](#speccontainersappearances) | no | Decodes every frame of a feature and runs the face Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. models. |
-| <span id="speccontainers--titles"></span>`titles` | [object](#speccontainerstitles) | no | Reads the text on screen in the last minutes of each Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. video. |
-| <span id="speccontainers--titles-fit"></span>`titles-fit` | [object](#speccontainerstitles-fit) | no | Fits the model that places end titles. It holds every marked second of the library in memory, so its memory Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi. grows with the library. |
-| <span id="speccontainers--titles-place"></span>`titles-place` | [object](#speccontainerstitles-place) | no | Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi. Places the end titles of each video from that model. |
+| <span id="speccontainers--trailer-files"></span>`trailer-files` | [object](#speccontainerstrailer-files) | no | Downloads one trailer file beside each title and holds it while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. |
+| <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time and posts it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--catalog"></span>`catalog` | [object](#speccontainerscatalog) | no | The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies them. Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi. |
+| <span id="speccontainers--cleanup"></span>`cleanup` | [object](#speccontainerscleanup) | no | Sweeps a deleted library's rows out of the namespace's catalog. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--trickplay"></span>`trickplay` | [object](#speccontainerstrickplay) | no | Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder thread for each core of the node. Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi. |
+| <span id="speccontainers--appearances"></span>`appearances` | [object](#speccontainersappearances) | no | Decodes every frame of a feature and runs the face models. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. |
+| <span id="speccontainers--titles"></span>`titles` | [object](#speccontainerstitles) | no | Reads the text on screen in the last minutes of each video. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. |
+| <span id="speccontainers--titles-fit"></span>`titles-fit` | [object](#speccontainerstitles-fit) | no | Fits the model that places end titles. It holds every marked second of the library in memory, so its memory grows with the library. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi. |
+| <span id="speccontainers--titles-place"></span>`titles-place` | [object](#speccontainerstitles-place) | no | Places the end titles of each video from that model. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi. |
 
 #### spec.containers.scan
 
-The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi. one whole, so eight long series set its peak.
+The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each one whole, so eight long series set its peak. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -230,7 +230,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.probe
 
-Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi. 256Mi.
+Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than 256Mi. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -308,7 +308,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.nfo
 
-Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. Asks the providers and writes the `.nfo` files.
+Asks the providers and writes the `.nfo` files. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -386,7 +386,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.marks
 
-Reads the marks for where the end titles and the Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. intro start.
+Reads the marks for where the end titles and the intro start. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -438,7 +438,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.trailer-files
 
-Downloads one trailer file beside each title and holds Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. it while it writes it.
+Downloads one trailer file beside each title and holds it while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -464,7 +464,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.close
 
-Writes the walk's webhook document one title at a time Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. and posts it.
+Writes the walk's webhook document one title at a time and posts it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -490,7 +490,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.catalog
 
-The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi. them.
+The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies them. Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -516,7 +516,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.cleanup
 
-Sweeps a deleted library's rows out of the namespace's Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. catalog.
+Sweeps a deleted library's rows out of the namespace's catalog. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -542,7 +542,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.trickplay
 
-Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi. thread for each core of the node.
+Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder thread for each core of the node. Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -568,7 +568,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.appearances
 
-Decodes every frame of a feature and runs the face Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. models.
+Decodes every frame of a feature and runs the face models. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -594,7 +594,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.titles
 
-Reads the text on screen in the last minutes of each Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. video.
+Reads the text on screen in the last minutes of each video. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -620,7 +620,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.titles-fit
 
-Fits the model that places end titles. It holds every marked second of the library in memory, so its memory Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi. grows with the library.
+Fits the model that places end titles. It holds every marked second of the library in memory, so its memory grows with the library. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -646,7 +646,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.titles-place
 
-Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi. Places the end titles of each video from that model.
+Places the end titles of each video from that model. Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

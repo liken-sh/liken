@@ -546,8 +546,8 @@ spec:
                       description: >-
                         The walk of the volume. Its limit is wide because a
                         walk reads eight title folders at once and holds each
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi.
                         one whole, so eight long series set its peak.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -580,8 +580,8 @@ spec:
                         Measures each video's active area with `ffmpeg` and
                         `ffprobe`, which hold a decoded frame. Its limit is
                         wide because a 3840x2160 HEVC frame needs more than
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi.
                         256Mi.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -669,8 +669,8 @@ spec:
                     nfo:
                       type: object
                       description: >-
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                         Asks the providers and writes the `.nfo` files.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -759,8 +759,8 @@ spec:
                       type: object
                       description: >-
                         Reads the marks for where the end titles and the
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                         intro start.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -820,8 +820,8 @@ spec:
                       type: object
                       description: >-
                         Downloads one trailer file beside each title and holds
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
                         it while it writes it.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -852,8 +852,8 @@ spec:
                       type: object
                       description: >-
                         Writes the walk's webhook document one title at a time
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                         and posts it.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -886,8 +886,8 @@ spec:
                         The Corrosion agent of the library's `Job`. Its limit
                         is wide because the first sync onto an empty per-node
                         claim receives changesets faster than SQLite applies
-                        Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi.
                         them.
+                        Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -918,8 +918,8 @@ spec:
                       type: object
                       description: >-
                         Sweeps a deleted library's rows out of the namespace's
-                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                         catalog.
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -951,8 +951,8 @@ spec:
                       description: >-
                         Decodes each video to build the scrub bar's sheets. Its
                         CPU request is wide because `ffmpeg` starts a decoder
-                        Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi.
                         thread for each core of the node.
+                        Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -983,8 +983,8 @@ spec:
                       type: object
                       description: >-
                         Decodes every frame of a feature and runs the face
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
                         models.
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -1015,8 +1015,8 @@ spec:
                       type: object
                       description: >-
                         Reads the text on screen in the last minutes of each
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
                         video.
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -1048,8 +1048,8 @@ spec:
                       description: >-
                         Fits the model that places end titles. It holds every
                         marked second of the library in memory, so its memory
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi.
                         grows with the library.
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
@@ -1079,8 +1079,8 @@ spec:
                     titles-place:
                       type: object
                       description: >-
-                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi.
                         Places the end titles of each video from that model.
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi.
                       x-kubernetes-validations:
                         - rule: >-
                             !has(self.requests) || !has(self.requests.memory) ||
