@@ -527,6 +527,586 @@ spec:
                             type: string
                             default: token
                             description: "The key inside the `Secret`."
+                containers:
+                  type: object
+                  description: >-
+                    The CPU and memory of each container that the `Job`s of
+                    this library run, under the name the container has in the
+                    pod. A field you leave out keeps the number the
+                    operator's build uses, so a `Library` that names none
+                    builds the pods it builds today. The request is what the
+                    scheduler places the pod by, and the limit is the ceiling
+                    the kernel ends the container at. The soft limit of a Go
+                    container follows its memory limit, 32Mi under it. There
+                    is no `limits.cpu`, because a CPU limit only throttles a
+                    decode.
+                  properties:
+                    scan:
+                      type: object
+                      description: >-
+                        The walk of the volume. Its limit is wide because a
+                        walk reads eight title folders at once and holds each
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi.
+                        one whole, so eight long series set its peak.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 128Mi."
+                    probe:
+                      type: object
+                      description: >-
+                        Measures each video's active area with `ffmpeg` and
+                        `ffprobe`, which hold a decoded frame. Its limit is
+                        wide because a 3840x2160 HEVC frame needs more than
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi.
+                        256Mi.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 512Mi."
+                    arrival:
+                      type: object
+                      description: "Records the files that arrived. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    identity:
+                      type: object
+                      description: "Matches each title to a provider's id. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    nfo:
+                      type: object
+                      description: >-
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        Asks the providers and writes the `.nfo` files.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    art:
+                      type: object
+                      description: "Holds an image while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi."
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 256Mi."
+                    trailer:
+                      type: object
+                      description: "Asks the providers for trailer links. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    marks:
+                      type: object
+                      description: >-
+                        Reads the marks for where the end titles and the
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        intro start.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    contributors:
+                      type: object
+                      description: "Writes the credited people. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi."
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    trailer-files:
+                      type: object
+                      description: >-
+                        Downloads one trailer file beside each title and holds
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
+                        it while it writes it.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 256Mi."
+                    close:
+                      type: object
+                      description: >-
+                        Writes the walk's webhook document one title at a time
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        and posts it.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    catalog:
+                      type: object
+                      description: >-
+                        The Corrosion agent of the library's `Job`. Its limit
+                        is wide because the first sync onto an empty per-node
+                        claim receives changesets faster than SQLite applies
+                        Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi.
+                        them.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 64Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 1Gi."
+                    cleanup:
+                      type: object
+                      description: >-
+                        Sweeps a deleted library's rows out of the namespace's
+                        Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+                        catalog.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 64Mi."
+                    trickplay:
+                      type: object
+                      description: >-
+                        Decodes each video to build the scrub bar's sheets. Its
+                        CPU request is wide because `ffmpeg` starts a decoder
+                        Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi.
+                        thread for each core of the node.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 500m."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 768Mi."
+                    appearances:
+                      type: object
+                      description: >-
+                        Decodes every frame of a feature and runs the face
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
+                        models.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 1."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 1536Mi."
+                    titles:
+                      type: object
+                      description: >-
+                        Reads the text on screen in the last minutes of each
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi.
+                        video.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 1."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 1536Mi."
+                    titles-fit:
+                      type: object
+                      description: >-
+                        Fits the model that places end titles. It holds every
+                        marked second of the library in memory, so its memory
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi.
+                        grows with the library.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 1."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 4Gi."
+                    titles-place:
+                      type: object
+                      description: >-
+                        Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi.
+                        Places the end titles of each video from that model.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            !has(self.requests) || !has(self.requests.memory) ||
+                            !has(self.limits) || !has(self.limits.memory) ||
+                            quantity(self.requests.memory) <= quantity(self.limits.memory)
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              description: "The CPU request, such as 1."
+                            memory:
+                              type: string
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              description: "The memory limit, such as 1Gi."
             status:
               type: object
               description: >-

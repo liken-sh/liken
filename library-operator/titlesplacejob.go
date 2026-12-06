@@ -103,7 +103,7 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 		Readings      int       `json:"readings"`
 		NewestReading time.Time `json:"newestReading,omitzero"`
 	}{model, counts.Readings, counts.NewestReading})
-	agent := libraryJobAgent(images.corrosion)
+	agent := libraryJobAgent(library, images.corrosion)
 	env := []EnvVar{
 		{Name: catalogAPIVariable, Value: defaultCatalogAPI},
 		{Name: syncActorVariable, Value: sync.actor},
@@ -124,9 +124,6 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 		env:         append(env, bus.env()...),
 		readOnly:    true,
 		agent:       &agent,
-		resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": titlesPlaceCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": titlesPlaceMemoryLimit},
-		},
+		resources:   library.Spec.containerResources(titlesPlaceMode),
 	}, created)
 }

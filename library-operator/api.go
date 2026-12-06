@@ -233,6 +233,11 @@ type LibrarySpec struct {
 	// The addresses a walk Job posts to after it adds or replaces a video,
 	// with every title it changed (webhookpost.go).
 	Webhooks []LibraryWebhook `json:"webhooks,omitempty"`
+
+	// The resources of each container this Library's Jobs run, by the
+	// container's name in the pod. A field the Library leaves out keeps
+	// the number the operator's build uses (containerresources.go).
+	Containers LibraryContainers `json:"containers,omitzero"`
 }
 
 // One address a Library posts its walks to, and the Secret key the request

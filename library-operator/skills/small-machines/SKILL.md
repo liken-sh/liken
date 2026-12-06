@@ -1,6 +1,6 @@
 ---
 name: small-machines
-description: "The memory each library-operator pod takes on a one-gigabyte screen machine, and the settings that lower it. Use when a screen pod is evicted or killed for memory, or when sizing a small node."
+description: "The memory each library-operator pod takes on a one-gigabyte screen machine, and the `spec.containers` fields that lower it. Use when a screen pod is evicted or killed for memory, when a `Job` of a `Library` fails on memory, or when sizing a small node."
 ---
 
 This skill is the guide at https://liken.sh/library/docs/guides/small-machines/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -67,65 +67,103 @@ happens once:
       screens:
         storageClassName: local-path
 
-## The worker pods
+## The containers of a Job
 
 A `Library` runs one `Job` at a time, and every container of that `Job`
 is a regular container that runs at the same time as the others, beside
-one catalog agent. Kubernetes schedules the pod on the sum of their
-requests:
+one catalog agent. The containers share one pod, so Kubernetes places
+the pod by the sum of their requests.
+
+Each container is a field of `spec.containers`, named after the
+container. A field holds the container's `requests.cpu`,
+`requests.memory`, and `limits.memory`, and a field you leave out keeps
+the number the operator's build uses, so a `Library` that names no
+container builds the pod below. There is no `limits.cpu`, because a CPU
+limit only throttles a decode.
 
 | Container | Memory request | Memory limit | CPU request |
 |---|---|---|---|
-| the catalog agent | `64Mi` | `1Gi` | `10m` |
+| `catalog` | `64Mi` | `1Gi` | `10m` |
 | `scan`, in a walk | `32Mi` | `128Mi` | `10m` |
 | `probe` | `32Mi` | `512Mi` | `10m` |
 | `art` | `32Mi` | `256Mi` | `10m` |
 | `trailer-files`, when enabled | `32Mi` | `256Mi` | `10m` |
-| every other phase, and `close` | `32Mi` | `64Mi` | `10m` |
+| `arrival` | `32Mi` | `64Mi` | `10m` |
+| `identity` | `32Mi` | `64Mi` | `10m` |
+| `nfo` | `32Mi` | `64Mi` | `10m` |
+| `trailer` | `32Mi` | `64Mi` | `10m` |
+| `marks` | `32Mi` | `64Mi` | `10m` |
+| `contributors` | `32Mi` | `64Mi` | `10m` |
+| `close` | `32Mi` | `64Mi` | `10m` |
 
 A walk of a `Library` whose sources serve every phase runs eleven
 containers beside the agent, so the pod requests about `416Mi`. A `Job`
 that fills gaps runs only the phases with work, and requests less.
 
+The requests are small because the containers idle between walks. A
+request is what the scheduler places the pod by, and a limit is the
+ceiling the kernel kills the container at. Raise a request to what a
+walk really uses, and the scheduler keeps that much memory for the pod,
+so a node that runs several libraries is not overpacked. A change
+reaches the next `Job` the operator starts, because a `Job` that is
+already running keeps its pod template. The CRD refuses a memory
+request above the memory limit of the same container.
+
 The `close` container writes a walk's webhook document to the phases
 volume one title at a time, and one episode at a time within a series,
 and posts the file. So a walk that adds hundreds of titles fits in its
-limit.
+limit. The `cleanup` container, which sweeps the rows of a deleted
+`Library`, has the numbers of `close`.
 
-The trickplay worker, when enabled, is a pod of its own with one
-container and no agent. It requests `32Mi` of memory and `500m` of CPU,
-and its limit is `768Mi`, because `ffmpeg` starts one decoder thread for
-each core of the node, and a 4K file decoded on a node with many cores
-needs more than `512Mi`. It runs beside the `Library`'s `Job`, so a
-node that takes both holds the sum of the two. The appearances worker
-is a pod of the same kind. It requests `32Mi` of memory and one core
-of CPU, and its limit is `1536Mi`, because the largest measured run held
-740 MB in the tool and `ffmpeg` together, for a 4K file decoded in
-software. The titles worker is a pod of the same kind too, with a
-limit of `1536Mi` and a request of one core of CPU. The workers of
-one `Library` can run at the same time.
+## The worker pods
+
+A worker is a pod of its own, with one container and no agent, and it
+runs beside the `Library`'s `Job`, so a node that takes both holds the
+sum of the two. The workers of one `Library` can run at the same time.
 A worker with `parallelism` above 1 runs that many such pods, and two
 of them can share a node, so a node can hold the limit more than once.
+The workers' containers are fields of `spec.containers` too:
 
-The probe and trickplay limits are wide because `ffmpeg` and `ffprobe`
-hold a decoded stream. To measure a video's active area, the probe runs
-`ffmpeg` once for each of 8 sampled frames, one run at a time, and each
-run decodes one frame on one thread. The decoder of one frame of a
-3840x2160 HEVC video allocates its reference frames, so the probe's
-limit leaves room for a 4K frame beside the probe itself. Plan 102 in
+| Container | Memory request | Memory limit | CPU request |
+|---|---|---|---|
+| `trickplay`, when enabled | `32Mi` | `768Mi` | `500m` |
+| `appearances`, when enabled | `32Mi` | `1536Mi` | `1` |
+| `titles`, when enabled | `32Mi` | `1536Mi` | `1` |
+| `titles-fit` | `32Mi` | `4Gi` | `1` |
+| `titles-place` | `32Mi` | `1Gi` | `1` |
+
+`titles-fit` and `titles-place` are the two `Job`s of the end-titles
+model.
+
+The trickplay limit is wide because `ffmpeg` starts one decoder thread
+for each core of the node, and a 4K file decoded on a node with many
+cores needs more than `512Mi`. The appearances limit is wide because
+the largest measured run held 740 MB in the tool and `ffmpeg` together,
+for a 4K file decoded in software. The titles worker has the same limit
+and request as the appearances worker.
+
+The probe limit is wide because `ffmpeg` and `ffprobe` hold a decoded
+stream. To measure a video's active area, the probe runs `ffmpeg` once
+for each of 8 sampled frames, one run at a time, and each run decodes
+one frame on one thread. The decoder of one frame of a 3840x2160 HEVC
+video allocates its reference frames, so the probe's limit leaves room
+for a 4K frame beside the probe itself. Plan 102 in
 `library-operator/plans/completed/` records the measurement. The art limit is wide because the art container holds an
 image while it writes it. The `scan` limit is wide because the walk reads
 eight title folders at once and holds each whole, so eight long series
 set its peak. A walk of a dozen synthetic series of 3,000 episodes each
-peaked at `87Mi`. The `scan` container sets `GOMEMLIMIT` to `96MiB`, so
-the Go runtime collects its garbage before the kernel's limit.
+peaked at `87Mi`. The `scan` container sets `GOMEMLIMIT` to `96MiB`,
+`32Mi` under its limit, so the Go runtime collects its garbage before
+the kernel's limit. The soft limit follows the memory limit you set:
+`scan` and `close` keep it `32Mi` under their limit, and the operator
+leaves it unset when the limit is too small to leave that room.
 
-The agent of a `Job` has a higher limit than the agent of a screen.
-The catalog claim of a `Job` is on the node, so the first `Job` of a
-`Library` on each node syncs the whole namespace onto an empty claim.
-Without the queue limit above, a first sync on a larger catalog
-exceeded `1Gi`, and the `Job` failed when the kernel killed its agent.
-The request stays at `64Mi`, because the scheduler places
+The `catalog` container of a `Job` has a higher limit than the agent of
+a screen. The catalog claim of a `Job` is on the node, so the first
+`Job` of a `Library` on each node syncs the whole namespace onto an
+empty claim. Without the queue limit above, a first sync on a larger
+catalog exceeded `1Gi`, and the `Job` failed when the kernel killed its
+agent. The request stays at `64Mi`, because the scheduler places
 the pod by its request. A `Job` tolerates no taint, so it does not run
 on a screen machine that carries the `media.liken.sh/player` taint.
 
@@ -142,15 +180,32 @@ measured yet.
 
 ## What to turn down
 
+* **Lower a worker's limit.** `spec.containers` sets the limit of each
+  worker, and the appearances and titles workers default to `1536Mi`,
+  which is more than a one-gigabyte machine holds. When a container
+  passes its limit, the kernel ends that container, and the rest of the
+  node keeps its memory:
+
+        spec:
+          containers:
+            appearances:
+              limits:
+                memory: 768Mi
+            titles:
+              limits:
+                memory: 768Mi
+
+  A limit below what the decode needs ends the container in the middle
+  of the work, and the `Job` fails.
+* **Leave `spec.appearances.enabled` off** when the machine cannot hold
+  the work at all. The first pass decodes every frame of every feature,
+  and its limit of `1536Mi` is more than a one-gigabyte machine holds.
+* **Leave `spec.titles.enabled` off** when the machine cannot hold the
+  work at all. Its worker has the same limit of `1536Mi`.
 * **Leave `spec.trickplay.enabled` off**, its default. The first pass
   reads every video end to end, hours of CPU on any library. Where it
   is on, `spec.trickplay.gpuResourceClaimTemplate` moves the decode
   onto the GPU.
-* **Leave `spec.appearances.enabled` off**, its default. The first
-  pass decodes every frame of every feature, and its limit of
-  `1536Mi` is more than a one-gigabyte machine holds.
-* **Leave `spec.titles.enabled` off**, its default. Its worker has
-  the same limit of `1536Mi`.
 * **Walk less often.** `spec.scan.schedule` defaults to once an hour.
   A webhook covers imports between walks:
 
@@ -169,7 +224,6 @@ measured yet.
 * **Refresh one fact at a time.** Each name in `spec.refresh` reopens
   every title for that fact, and a `Job` fills it before the next.
 
-The agent's `512Mi` limit, the `1Gi` limit of a `Job`'s agent, and the
-`emptyDir` cache's `640Mi` cap are constants of the operator's build,
-not fields. The art claim's size
+The numbers of a screen pod are not fields. The `emptyDir` cache's
+`640Mi` cap is a constant of the operator's build. The art claim's size
 is a field, `spec.screens.artCache.size`.

@@ -26,8 +26,9 @@ type factWorker struct {
 	enabled func(library *Library) bool
 	// The image the container runs.
 	image func(images jobImages) string
-	// What the container asks for and the memory it may take.
-	resources func() ResourceRequirements
+	// What the container asks for and the memory it may take, which a
+	// Library changes in spec.containers.
+	resources func(library *Library) ResourceRequirements
 	// The ResourceClaimTemplate the pod claims its GPU from, and empty where
 	// the Library names none (gpuclaim.go).
 	gpuClaimTemplate func(library *Library) string

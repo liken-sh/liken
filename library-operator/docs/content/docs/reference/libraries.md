@@ -66,6 +66,7 @@ The storage this library covers, the kind of media it holds, and the settings fo
 | <span id="spec--refresh"></span>`refresh` | map[string]string | no | One time per refresh target. A key named for a fact, by the names status.gaps uses, makes that fact ask again: an attempt whose time is before the refresh does not count, so the title needs the fact again although its file and its rows are there, the fact asks a provider again, and it rewrites its own files and rows in place. The key scan asks for one full walk of the library, and a walk that starts at or after the time answers it. Nothing is deleted, and a target this map does not name is untouched. A time that has not come yet waits, and the work runs once when it arrives. |
 | <span id="spec--retry"></span>`retry` | map[string]string | no | One time per fact, by the names status.gaps uses. An attempt of that fact whose time is before the retry and whose result is not found does not count, so each title the fact missed or failed on needs the fact again, and the fact asks for it again. An attempt that found its answer still counts, so the retry does not reopen the titles the fact answered, and their files and rows stay. Use it after a fault that made a fact miss titles is fixed. Nothing is deleted, and a fact this map does not name is untouched. A time that has not come yet waits, and the work runs once when it arrives. |
 | <span id="spec--webhooks"></span>`webhooks` | [\[\]object](#specwebhooks) | no | The addresses that a walk `Job` of this library posts to after it adds or replaces a video. The `Job`'s close container sends one `POST` to each address, with one JSON document that lists every movie or series the walk changed and the catalog's rows of each one. It sends the request after a catalog pod holds those rows, so each title in the document is ready to play. A walk that changes no video sends nothing, and so does the first walk of a `Library`, which catalogs what the volume already held. The webhooks guide describes the document. |
+| <span id="spec--containers"></span>`containers` | [object](#speccontainers) | no | The CPU and memory of each container that the `Job`s of this library run, under the name the container has in the pod. A field you leave out keeps the number the operator's build uses, so a `Library` that names none builds the pods it builds today. The request is what the scheduler places the pod by, and the limit is the ceiling the kernel ends the container at. The soft limit of a Go container follows its memory limit, 32Mi under it. There is no `limits.cpu`, because a CPU limit only throttles a decode. |
 
 ### spec.storage
 
@@ -175,6 +176,499 @@ The key of a `Secret` in this namespace whose value the request carries as `Auth
 | --- | --- | --- | --- |
 | <span id="specwebhookssecretref--name"></span>`name` | string | yes | The name of the `Secret`. |
 | <span id="specwebhookssecretref--key"></span>`key` | string | no | The key inside the `Secret`. Default: `token`. |
+
+### spec.containers
+
+The CPU and memory of each container that the `Job`s of this library run, under the name the container has in the pod. A field you leave out keeps the number the operator's build uses, so a `Library` that names none builds the pods it builds today. The request is what the scheduler places the pod by, and the limit is the ceiling the kernel ends the container at. The soft limit of a Go container follows its memory limit, 32Mi under it. There is no `limits.cpu`, because a CPU limit only throttles a decode.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainers--scan"></span>`scan` | [object](#speccontainersscan) | no | The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi. one whole, so eight long series set its peak. |
+| <span id="speccontainers--probe"></span>`probe` | [object](#speccontainersprobe) | no | Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi. 256Mi. |
+| <span id="speccontainers--arrival"></span>`arrival` | [object](#speccontainersarrival) | no | Records the files that arrived. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--identity"></span>`identity` | [object](#speccontainersidentity) | no | Matches each title to a provider's id. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--nfo"></span>`nfo` | [object](#speccontainersnfo) | no | Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. Asks the providers and writes the `.nfo` files. |
+| <span id="speccontainers--art"></span>`art` | [object](#speccontainersart) | no | Holds an image while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. |
+| <span id="speccontainers--trailer"></span>`trailer` | [object](#speccontainerstrailer) | no | Asks the providers for trailer links. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--marks"></span>`marks` | [object](#speccontainersmarks) | no | Reads the marks for where the end titles and the Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. intro start. |
+| <span id="speccontainers--contributors"></span>`contributors` | [object](#speccontainerscontributors) | no | Writes the credited people. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. |
+| <span id="speccontainers--trailer-files"></span>`trailer-files` | [object](#speccontainerstrailer-files) | no | Downloads one trailer file beside each title and holds Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. it while it writes it. |
+| <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. and posts it. |
+| <span id="speccontainers--catalog"></span>`catalog` | [object](#speccontainerscatalog) | no | The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi. them. |
+| <span id="speccontainers--cleanup"></span>`cleanup` | [object](#speccontainerscleanup) | no | Sweeps a deleted library's rows out of the namespace's Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. catalog. |
+| <span id="speccontainers--trickplay"></span>`trickplay` | [object](#speccontainerstrickplay) | no | Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi. thread for each core of the node. |
+| <span id="speccontainers--appearances"></span>`appearances` | [object](#speccontainersappearances) | no | Decodes every frame of a feature and runs the face Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. models. |
+| <span id="speccontainers--titles"></span>`titles` | [object](#speccontainerstitles) | no | Reads the text on screen in the last minutes of each Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. video. |
+| <span id="speccontainers--titles-fit"></span>`titles-fit` | [object](#speccontainerstitles-fit) | no | Fits the model that places end titles. It holds every marked second of the library in memory, so its memory Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi. grows with the library. |
+| <span id="speccontainers--titles-place"></span>`titles-place` | [object](#speccontainerstitles-place) | no | Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi. Places the end titles of each video from that model. |
+
+#### spec.containers.scan
+
+The walk of the volume. Its limit is wide because a walk reads eight title folders at once and holds each Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 128Mi. one whole, so eight long series set its peak.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersscan--requests"></span>`requests` | [object](#speccontainersscanrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersscan--limits"></span>`limits` | [object](#speccontainersscanlimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.scan.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersscanrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersscanrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.scan.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersscanlimits--memory"></span>`memory` | string | no | The memory limit, such as 128Mi. |
+
+#### spec.containers.probe
+
+Measures each video's active area with `ffmpeg` and `ffprobe`, which hold a decoded frame. Its limit is wide because a 3840x2160 HEVC frame needs more than Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 512Mi. 256Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersprobe--requests"></span>`requests` | [object](#speccontainersproberequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersprobe--limits"></span>`limits` | [object](#speccontainersprobelimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.probe.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersproberequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersproberequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.probe.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersprobelimits--memory"></span>`memory` | string | no | The memory limit, such as 512Mi. |
+
+#### spec.containers.arrival
+
+Records the files that arrived. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersarrival--requests"></span>`requests` | [object](#speccontainersarrivalrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersarrival--limits"></span>`limits` | [object](#speccontainersarrivallimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.arrival.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersarrivalrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersarrivalrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.arrival.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersarrivallimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.identity
+
+Matches each title to a provider's id. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersidentity--requests"></span>`requests` | [object](#speccontainersidentityrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersidentity--limits"></span>`limits` | [object](#speccontainersidentitylimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.identity.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersidentityrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersidentityrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.identity.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersidentitylimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.nfo
+
+Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. Asks the providers and writes the `.nfo` files.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersnfo--requests"></span>`requests` | [object](#speccontainersnforequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersnfo--limits"></span>`limits` | [object](#speccontainersnfolimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.nfo.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersnforequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersnforequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.nfo.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersnfolimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.art
+
+Holds an image while it writes it. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersart--requests"></span>`requests` | [object](#speccontainersartrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersart--limits"></span>`limits` | [object](#speccontainersartlimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.art.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersartrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersartrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.art.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersartlimits--memory"></span>`memory` | string | no | The memory limit, such as 256Mi. |
+
+#### spec.containers.trailer
+
+Asks the providers for trailer links. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailer--requests"></span>`requests` | [object](#speccontainerstrailerrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstrailer--limits"></span>`limits` | [object](#speccontainerstrailerlimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.trailer.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailerrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerstrailerrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.trailer.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailerlimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.marks
+
+Reads the marks for where the end titles and the Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. intro start.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersmarks--requests"></span>`requests` | [object](#speccontainersmarksrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersmarks--limits"></span>`limits` | [object](#speccontainersmarkslimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.marks.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersmarksrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersmarksrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.marks.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersmarkslimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.contributors
+
+Writes the credited people. Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscontributors--requests"></span>`requests` | [object](#speccontainerscontributorsrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerscontributors--limits"></span>`limits` | [object](#speccontainerscontributorslimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.contributors.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscontributorsrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerscontributorsrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.contributors.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscontributorslimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.trailer-files
+
+Downloads one trailer file beside each title and holds Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 256Mi. it while it writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailer-files--requests"></span>`requests` | [object](#speccontainerstrailer-filesrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstrailer-files--limits"></span>`limits` | [object](#speccontainerstrailer-fileslimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.trailer-files.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailer-filesrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerstrailer-filesrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.trailer-files.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrailer-fileslimits--memory"></span>`memory` | string | no | The memory limit, such as 256Mi. |
+
+#### spec.containers.close
+
+Writes the walk's webhook document one title at a time Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. and posts it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersclose--requests"></span>`requests` | [object](#speccontainerscloserequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersclose--limits"></span>`limits` | [object](#speccontainerscloselimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.close.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscloserequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerscloserequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.close.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscloselimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.catalog
+
+The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies Unset, the build asks for 10m of CPU and 64Mi of memory, and its limit is 1Gi. them.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscatalog--requests"></span>`requests` | [object](#speccontainerscatalogrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerscatalog--limits"></span>`limits` | [object](#speccontainerscataloglimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.catalog.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscatalogrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerscatalogrequests--memory"></span>`memory` | string | no | The memory request, such as 64Mi. |
+
+#### spec.containers.catalog.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscataloglimits--memory"></span>`memory` | string | no | The memory limit, such as 1Gi. |
+
+#### spec.containers.cleanup
+
+Sweeps a deleted library's rows out of the namespace's Unset, the build asks for 10m of CPU and 32Mi of memory, and its limit is 64Mi. catalog.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscleanup--requests"></span>`requests` | [object](#speccontainerscleanuprequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerscleanup--limits"></span>`limits` | [object](#speccontainerscleanuplimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.cleanup.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscleanuprequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerscleanuprequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.cleanup.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscleanuplimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.trickplay
+
+Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder Unset, the build asks for 500m of CPU and 32Mi of memory, and its limit is 768Mi. thread for each core of the node.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrickplay--requests"></span>`requests` | [object](#speccontainerstrickplayrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstrickplay--limits"></span>`limits` | [object](#speccontainerstrickplaylimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.trickplay.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrickplayrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 500m. |
+| <span id="speccontainerstrickplayrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.trickplay.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstrickplaylimits--memory"></span>`memory` | string | no | The memory limit, such as 768Mi. |
+
+#### spec.containers.appearances
+
+Decodes every frame of a feature and runs the face Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. models.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersappearances--requests"></span>`requests` | [object](#speccontainersappearancesrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersappearances--limits"></span>`limits` | [object](#speccontainersappearanceslimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.appearances.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersappearancesrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 1. |
+| <span id="speccontainersappearancesrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.appearances.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersappearanceslimits--memory"></span>`memory` | string | no | The memory limit, such as 1536Mi. |
+
+#### spec.containers.titles
+
+Reads the text on screen in the last minutes of each Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1536Mi. video.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles--requests"></span>`requests` | [object](#speccontainerstitlesrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstitles--limits"></span>`limits` | [object](#speccontainerstitleslimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.titles.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitlesrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 1. |
+| <span id="speccontainerstitlesrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.titles.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitleslimits--memory"></span>`memory` | string | no | The memory limit, such as 1536Mi. |
+
+#### spec.containers.titles-fit
+
+Fits the model that places end titles. It holds every marked second of the library in memory, so its memory Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 4Gi. grows with the library.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-fit--requests"></span>`requests` | [object](#speccontainerstitles-fitrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstitles-fit--limits"></span>`limits` | [object](#speccontainerstitles-fitlimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.titles-fit.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-fitrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 1. |
+| <span id="speccontainerstitles-fitrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.titles-fit.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-fitlimits--memory"></span>`memory` | string | no | The memory limit, such as 4Gi. |
+
+#### spec.containers.titles-place
+
+Unset, the build asks for 1 of CPU and 32Mi of memory, and its limit is 1Gi. Places the end titles of each video from that model.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-place--requests"></span>`requests` | [object](#speccontainerstitles-placerequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerstitles-place--limits"></span>`limits` | [object](#speccontainerstitles-placelimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.titles-place.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-placerequests--cpu"></span>`cpu` | string | no | The CPU request, such as 1. |
+| <span id="speccontainerstitles-placerequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.titles-place.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerstitles-placelimits--memory"></span>`memory` | string | no | The memory limit, such as 1Gi. |
 
 ## status
 

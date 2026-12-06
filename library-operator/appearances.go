@@ -50,11 +50,8 @@ var appearancesWorker = factWorker{
 	fact:    factAppearances,
 	enabled: func(library *Library) bool { return library.Spec.Appearances.Enabled },
 	image:   func(images jobImages) string { return images.appearances },
-	resources: func() ResourceRequirements {
-		return ResourceRequirements{
-			Requests: map[string]string{"cpu": appearancesCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": appearancesMemoryLimit},
-		}
+	resources: func(library *Library) ResourceRequirements {
+		return library.Spec.containerResources(factAppearances)
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Appearances.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Appearances.Parallelism) },

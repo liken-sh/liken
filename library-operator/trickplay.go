@@ -36,11 +36,8 @@ var trickplayWorker = factWorker{
 	fact:    factTrickplay,
 	enabled: func(library *Library) bool { return library.Spec.Trickplay.Enabled },
 	image:   func(images jobImages) string { return images.ffmpeg },
-	resources: func() ResourceRequirements {
-		return ResourceRequirements{
-			Requests: map[string]string{"cpu": trickplayCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": trickplayMemoryLimit},
-		}
+	resources: func(library *Library) ResourceRequirements {
+		return library.Spec.containerResources(factTrickplay)
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Trickplay.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Trickplay.Parallelism) },

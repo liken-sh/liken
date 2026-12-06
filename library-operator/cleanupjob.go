@@ -64,10 +64,7 @@ func cleanupSidecar(library *Library, image string) Container {
 				FieldRef: &ObjectFieldSelector{FieldPath: jobNameFieldPath},
 			}},
 		},
-		Resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": scannerCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": scannerMemoryLimit},
-		},
+		Resources:       library.Spec.containerResources(cleanupContainer),
 		SecurityContext: unprivileged(),
 	}
 }

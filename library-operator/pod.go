@@ -138,22 +138,19 @@ const scannerGracePeriod = 90
 // that first sync on a home cluster filled the queue and exceeded 1Gi.
 // A restart continues from the state.db on the claim, but a phase that
 // is reading from the agent's API when the agent is killed fails, and
-// so does the Job. The request
-// stays the same, because the request is what the scheduler places the
-// pod by. A Library's Job tolerates no taint, so it does not run on a
-// small screen node that carries the playerTaintKey taint.
+// so does the Job. The request stays small, because the request is what
+// the scheduler places the pod by. A Library's Job tolerates no taint, so
+// it does not run on a small screen node that carries the playerTaintKey
+// taint.
+//
+// A Library changes any of these numbers in spec.containers, and
+// containerresources.go holds the table they come from.
 const (
 	scannerCPURequest    = "10m"
 	scannerMemoryRequest = "32Mi"
 	scannerMemoryLimit   = "64Mi"
 
-	walkMemoryLimit   = "128Mi"
-	walkGoMemoryLimit = "96MiB"
-
-	// The close container of a library Job has the scanner's limit, and
-	// builds the whole document a walk posts to its webhooks. Its soft
-	// limit sits 32Mi under that limit, for the reasons below.
-	closeGoMemoryLimit = "32MiB"
+	walkMemoryLimit = "128Mi"
 
 	catalogCPURequest    = "10m"
 	catalogMemoryRequest = "64Mi"
@@ -163,7 +160,9 @@ const (
 )
 
 // The scan container of a walk has a limit of its own, because what it
-// holds grows with the longest series on the volume. The walk reads eight
+// holds grows with the longest series on the volume, and the close
+// container of a library Job has the scanner's limit, because it builds
+// the whole document a walk posts to its webhooks. The walk reads eight
 // title folders at once (walkWorkers), and a worker holds the rows of its
 // whole folder: for a series, every episode, file, and stream under it.
 // The collector then holds one write batch and the last folder it took.
@@ -216,7 +215,7 @@ func workerPodTemplate(library *Library, worker string, container Container, cor
 			TerminationGracePeriodSeconds: &grace,
 			AutomountServiceAccountToken:  &noToken,
 			InitContainers: []Container{
-				libraryJobAgent(corrosionImage),
+				libraryJobAgent(library, corrosionImage),
 			},
 			Containers: []Container{container},
 			Volumes: []Volume{
@@ -268,30 +267,28 @@ func scannerSidecar(library *Library, paths []string, image string) Container {
 	if settings := library.Spec.settings(); settings != nil && settings.Image != "" {
 		image = settings.Image
 	}
+	resources := library.Spec.containerResources(scannerContainer)
+	env := []EnvVar{
+		{Name: libraryNamespaceVariable, Value: library.Metadata.Namespace},
+		{Name: libraryNameVariable, Value: library.Metadata.Name},
+		{Name: libraryKindVariable, Value: library.Spec.Kind},
+		{Name: libraryRootVariable, Value: library.Spec.Storage.Root},
+		{Name: catalogAPIVariable, Value: defaultCatalogAPI},
+		{Name: libraryIgnoreVariable, Value: ignoreValue(library)},
+		{Name: libraryArtVariable, Value: artPathOf(library)},
+		{Name: scanPathVariable, Value: single},
+		{Name: scanPathsVariable, Value: scanPathsValue(paths)},
+		{Name: jobNameVariable, ValueFrom: &EnvVarSource{
+			FieldRef: &ObjectFieldSelector{FieldPath: jobNameFieldPath},
+		}},
+	}
 	return Container{
-		Name:    scannerContainer,
-		Image:   image,
-		Command: []string{podBinary, scanMode},
-		Env: []EnvVar{
-			{Name: libraryNamespaceVariable, Value: library.Metadata.Namespace},
-			{Name: libraryNameVariable, Value: library.Metadata.Name},
-			{Name: libraryKindVariable, Value: library.Spec.Kind},
-			{Name: libraryRootVariable, Value: library.Spec.Storage.Root},
-			{Name: catalogAPIVariable, Value: defaultCatalogAPI},
-			{Name: libraryIgnoreVariable, Value: ignoreValue(library)},
-			{Name: libraryArtVariable, Value: artPathOf(library)},
-			{Name: scanPathVariable, Value: single},
-			{Name: scanPathsVariable, Value: scanPathsValue(paths)},
-			{Name: jobNameVariable, ValueFrom: &EnvVarSource{
-				FieldRef: &ObjectFieldSelector{FieldPath: jobNameFieldPath},
-			}},
-			{Name: goMemoryLimitVariable, Value: walkGoMemoryLimit},
-		},
-		VolumeMounts: scannerMounts(library),
-		Resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": scannerCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": walkMemoryLimit},
-		},
+		Name:            scannerContainer,
+		Image:           image,
+		Command:         []string{podBinary, scanMode},
+		Env:             withGoMemoryLimit(env, resources),
+		VolumeMounts:    scannerMounts(library),
+		Resources:       resources,
 		SecurityContext: unprivileged(),
 	}
 }
@@ -350,9 +347,9 @@ func catalogSidecar(image string) Container {
 // libraryJobAgent is the catalog agent of a Library's Job: the same
 // native sidecar, with the higher memory limit a first sync on an
 // empty claim needs.
-func libraryJobAgent(image string) Container {
+func libraryJobAgent(library *Library, image string) Container {
 	agent := catalogSidecar(image)
-	agent.Resources.Limits = map[string]string{"memory": libraryJobAgentMemoryLimit}
+	agent.Resources = library.Spec.containerResources(catalogContainer)
 	return agent
 }
 

@@ -270,7 +270,7 @@ func factWorkerPod(library *Library, worker factWorker, images jobImages, bus bu
 		Command:         []string{podBinary, workerMode},
 		Env:             append(env, bus.env()...),
 		VolumeMounts:    []VolumeMount{{Name: phaseVolumeOf(library), MountPath: libraryMountPath}},
-		Resources:       worker.resources(),
+		Resources:       worker.resources(library),
 		SecurityContext: unprivileged(),
 	}
 	labels := workerLabels(library.Metadata.Name, worker.fact)

@@ -210,9 +210,6 @@ func buildTitlesFitJob(library *Library, images jobImages, bus busEndpoint, mark
 		annotations: map[string]string{titlesMarkedAnnotation: strconv.Itoa(marked.Videos)},
 		scratch:     titlesFitScratch,
 		env:         bus.env(),
-		resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": titlesFitCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": titlesFitMemoryLimit},
-		},
+		resources:   library.Spec.containerResources(titlesFitMode),
 	}, created)
 }

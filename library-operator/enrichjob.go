@@ -155,7 +155,7 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 			phaseNeedsOf(phase.name, included), images))
 	}
 	closing := enrichContainer(library, closeMode, closeMode, plan.paths, images.operator)
-	closing.Env = append(closing.Env, EnvVar{Name: goMemoryLimitVariable, Value: closeGoMemoryLimit})
+	closing.Env = withGoMemoryLimit(closing.Env, closing.Resources)
 	withPhaseEnv(&closing, plan, included)
 	if len(plan.subtitleLanguages) > 0 {
 		closing.Env = append(closing.Env, EnvVar{Name: librarySubtitleLanguagesVariable,
@@ -175,7 +175,7 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 		RestartPolicy:                 "Never",
 		TerminationGracePeriodSeconds: &grace,
 		AutomountServiceAccountToken:  &noToken,
-		InitContainers:                []Container{libraryJobAgent(images.corrosion)},
+		InitContainers:                []Container{libraryJobAgent(library, images.corrosion)},
 		Containers:                    containers,
 		Volumes:                       libraryJobVolumes(library, providers, included),
 	}
@@ -270,16 +270,8 @@ func phaseContainer(library *Library, providers providerSet, languages []string,
 		image = images.ffmpeg
 	}
 	container := factsContainer(library, phase.name, phase.served, plan.paths, image)
-	switch phase.name {
-	case factProbe:
-		container.Resources.Limits = map[string]string{"memory": probeMemoryLimit}
-	case artContainerName:
-		// The art container holds an image while it writes it.
-		container.Resources.Limits = map[string]string{"memory": artMemoryLimit}
-	case trailerFileContainerName:
-		container.Resources.Limits = map[string]string{"memory": trailersMemoryLimit}
-	case nfoContainerName:
-		// The nfo container alone mounts the cache of the IMDb dataset files.
+	// The nfo container alone mounts the cache of the IMDb dataset files.
+	if phase.name == nfoContainerName {
 		mountDatasetsCache(library, providers, &container)
 	}
 	// The source order, the keys, and the languages travel in one
@@ -339,10 +331,7 @@ func enrichContainer(library *Library, name, role string, paths []string, image 
 		VolumeMounts: []VolumeMount{
 			{Name: phaseVolumeOf(library), MountPath: libraryMountPath},
 		},
-		Resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": scannerCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": scannerMemoryLimit},
-		},
+		Resources:       library.Spec.containerResources(name),
 		SecurityContext: unprivileged(),
 	}
 }

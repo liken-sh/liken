@@ -57,6 +57,11 @@ you are likely to set:
 * `spec.scan.schedule` is the cron expression the full walk runs on,
   in UTC unless it starts with a `CRON_TZ=` prefix. It defaults to
   once an hour, on the hour.
+* `spec.containers` sets the CPU and memory of each container that the
+  library's `Job`s run, such as `scan` or `trickplay`. A field you
+  leave out keeps the number the operator's build uses.
+  [Running on a small machine](https://liken.sh/library/docs/guides/small-machines/)
+  gives the numbers and the fields.
 * `spec.trickplay.enabled` builds the thumbnail sheets for the scrub
   bar. It is off by default, because the first pass reads every video
   end to end. A trickplay worker `Job` of its own decodes the videos

@@ -42,11 +42,8 @@ var titlesWorker = factWorker{
 	fact:    factTitles,
 	enabled: func(library *Library) bool { return library.Spec.Titles.Enabled },
 	image:   func(images jobImages) string { return images.titles },
-	resources: func() ResourceRequirements {
-		return ResourceRequirements{
-			Requests: map[string]string{"cpu": titlesCPURequest, "memory": scannerMemoryRequest},
-			Limits:   map[string]string{"memory": titlesMemoryLimit},
-		}
+	resources: func(library *Library) ResourceRequirements {
+		return library.Spec.containerResources(factTitles)
 	},
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Titles.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Titles.Parallelism) },
