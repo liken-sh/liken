@@ -85,19 +85,27 @@ func (s Settings) ServerConfig(certificate func() (*tls.Certificate, error), cli
 // server's certificate against the CAs that roots reads, for the name
 // that the handshake sends: serverName, or the host that net/http sets
 // on a clone of a configuration with no serverName. A handshake with no
-// name fails, because a leaf of any server of the CA would pass.
-// and presents the certificate that certificate reads when the server
-// asks for one. A nil certificate presents none. Both are read at each
-// handshake.
-//
-// crypto/tls reads RootCAs once, when the configuration is built, so the
-// client checks the chain itself in VerifyConnection, with the CAs it
-// read for this handshake. InsecureSkipVerify turns off only the check
-// that VerifyConnection replaces.
+// name fails, because a leaf of any server of the CA would pass. The
+// client presents the certificate that certificate reads when the
+// server asks for one, and a nil certificate presents none. The client
+// reads the CAs and its certificate again at each handshake.
 func (s Settings) ClientConfig(certificate func() (*tls.Certificate, error), roots func() (*x509.CertPool, error),
 	serverName string) *tls.Config {
 	config := s.base()
 	config.ServerName = serverName
+	// crypto/tls checks the chain against RootCAs, a pool that it reads
+	// once, when the configuration is built. The kubelet replaces the CA
+	// files when the trust bundle changes, and a client with a fixed pool
+	// then refuses a server whose leaf a new CA signed. So
+	// InsecureSkipVerify turns off
+	// the check against RootCAs, and VerifyConnection makes the same
+	// check with the CAs that roots reads for this handshake: the chain,
+	// the server's name, and the ServerAuth key usage. crypto/tls calls VerifyConnection on every handshake,
+	// resumed ones too, and stops the handshake when it returns an error.
+	// InsecureSkipVerify also leaves on the check of the server's
+	// signature over the handshake, which proves that the server has the
+	// private key of the leaf. The example of Config.VerifyConnection in
+	// the crypto/tls documentation shows the same pattern.
 	config.InsecureSkipVerify = true
 	config.VerifyConnection = func(state tls.ConnectionState) error {
 		pool, err := roots()
