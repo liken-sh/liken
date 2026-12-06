@@ -108,6 +108,11 @@ What this leaves open. A heavy worker whose pod is unschedulable or
 refused writes no condition and no `Event`, because the fault the
 operator reports covers only the Jobs that read the catalog
 (`libraryjobfault.go`), so the worker's gap grows with nothing to see.
+The maintainer set this aside on 2026-12-06: the pod that cannot start
+stays `Pending` and the Job that could not create it keeps the
+`FailedCreate` event, so a person who looks finds both, and the
+scanning guide already says to read a worker's pods by its worker
+label.
 The soft limit follows the memory limit for `scan` and `close` alone,
 as it did by hand before; the other Go containers take none, and no
 measurement yet says what giving them one would do. The containers of
