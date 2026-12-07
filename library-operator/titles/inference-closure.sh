@@ -74,16 +74,18 @@ mkdir -p "$out/usr/share/doc/openvino"
 cp -a "$work/openvino/docs/licensing/." "$out/usr/share/doc/openvino/"
 cp "$work/openvino/runtime/3rdparty/tbb/TBB-LICENSE" "$out/usr/share/doc/openvino/"
 
-# oneTBB names libdl.so.2 and libpthread.so.0, which glibc keeps as
-# empty files for old programs, and no program in the base names
-# either. They must come from the same glibc as the base's libc.so.6,
-# so the build fails when this builder's glibc differs.
-if ! cmp -s "$lib/libc.so.6" "$base$lib/libc.so.6"; then
-	echo "inference-closure.sh: this builder's libc.so.6 differs from the base's" >&2
-	exit 1
-fi
+# oneTBB names libdl.so.2 and libpthread.so.0, and no program in the
+# base names either. glibc 2.34 moved their contents into libc.so.6 and
+# keeps the two names as empty libraries for programs that old link
+# lines built, so the image needs the names and nothing else. Each name
+# links to the base's own libc.so.6, which is the glibc every other
+# library in the image loads against. Taking the files from this
+# builder would take the sid-slim image's glibc, and Debian rebuilds
+# that image on its own schedule, so it is not necessarily the base's.
 mkdir -p "$out$lib"
-cp -a "$lib/libdl.so.2" "$lib/libpthread.so.0" "$out$lib/"
+for stub in libdl.so.2 libpthread.so.0; do
+	ln -sf libc.so.6 "$out$lib/$stub"
+done
 
 # Every library above must load in the image, against the base's own
 # libraries, and the first run in a pod is the first point where a

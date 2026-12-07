@@ -16,10 +16,10 @@
 # the Apache License 2.0. The image carries those files under
 # /usr/share/doc/openvino/.
 [openvino]
-version = "2026.4.1"
-url = "https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.4.1/linux/openvino_toolkit_ubuntu26_2026.4.1.22982.07f9c262b05_x86_64.tgz"
-sha256 = "148fbc5c8f213718861a85e323b5c137c53674b878596413cb2b402dc4caab7e"
-purl = "pkg:generic/openvino@2026.4.1?download_url=https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.4.1/linux/openvino_toolkit_ubuntu26_2026.4.1.22982.07f9c262b05_x86_64.tgz&checksum=sha256:148fbc5c8f213718861a85e323b5c137c53674b878596413cb2b402dc4caab7e"
+version = "2026.5.0"
+url = "https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5/linux/openvino_toolkit_ubuntu26_2026.5.0.23836.73088206582_x86_64.tgz"
+sha256 = "2e779b0cc74d83958fd20e9e5d8ba309684b9ca8ab5eeb5c6eb3126205b0b60f"
+purl = "pkg:generic/openvino@2026.5.0?download_url=https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5/linux/openvino_toolkit_ubuntu26_2026.5.0.23836.73088206582_x86_64.tgz&checksum=sha256:2e779b0cc74d83958fd20e9e5d8ba309684b9ca8ab5eeb5c6eb3126205b0b60f"
 license = "LicenseRef-Intel-OpenVINO-Distribution-License AND Apache-2.0"
 type = "library"
-cpe = "cpe:2.3:a:intel:openvino:2026.4.1:*:*:*:*:*:*:*"
+cpe = "cpe:2.3:a:intel:openvino:2026.5.0:*:*:*:*:*:*:*"
