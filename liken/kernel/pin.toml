@@ -18,13 +18,13 @@
 # as the operating system linux:linux_kernel. kernel/latest.sh --bump
 # writes the cpe with the version.
 [linux-image-unsigned]
-version = "7.3.6"
-url = "https://kernel.ubuntu.com/mainline/v7.3.6/amd64/linux-image-unsigned-7.3.6-070306-generic_7.3.6-070306.202611231154_amd64.deb"
-sha256 = "94a6a705a8afd88e8f0a97efb7eede89021229d92fdc4de24a60b7babcb2d02e"
-purl = "pkg:generic/linux-image-unsigned@7.3.6?download_url=https://kernel.ubuntu.com/mainline/v7.3.6/amd64/linux-image-unsigned-7.3.6-070306-generic_7.3.6-070306.202611231154_amd64.deb&checksum=sha256:94a6a705a8afd88e8f0a97efb7eede89021229d92fdc4de24a60b7babcb2d02e"
+version = "7.3.8"
+url = "https://kernel.ubuntu.com/mainline/v7.3.8/amd64/linux-image-unsigned-7.3.8-070308-generic_7.3.8-070308.202612060115_amd64.deb"
+sha256 = "ad40941d263bc109904a65f195199e4f56996732dab73f33e833be4de71d7275"
+purl = "pkg:generic/linux-image-unsigned@7.3.8?download_url=https://kernel.ubuntu.com/mainline/v7.3.8/amd64/linux-image-unsigned-7.3.8-070308-generic_7.3.8-070308.202612060115_amd64.deb&checksum=sha256:ad40941d263bc109904a65f195199e4f56996732dab73f33e833be4de71d7275"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 type = "application"
-cpe = "cpe:2.3:o:linux:linux_kernel:7.3.6:*:*:*:*:*:*:*"
+cpe = "cpe:2.3:o:linux:linux_kernel:7.3.8:*:*:*:*:*:*:*"
 
 # The modules, the build's configuration, and its System.map.
 #
@@ -34,10 +34,10 @@ cpe = "cpe:2.3:o:linux:linux_kernel:7.3.6:*:*:*:*:*:*:*"
 # second entry with the kernel's CPE would report each kernel finding
 # twice.
 [linux-modules]
-version = "7.3.6"
-url = "https://kernel.ubuntu.com/mainline/v7.3.6/amd64/linux-modules-7.3.6-070306-generic_7.3.6-070306.202611231154_amd64.deb"
-sha256 = "ad0064c0331c6ed82ab5ad65320ef1309bc9a2cac0fdeee7dc913579986d1d63"
-purl = "pkg:generic/linux-modules@7.3.6?download_url=https://kernel.ubuntu.com/mainline/v7.3.6/amd64/linux-modules-7.3.6-070306-generic_7.3.6-070306.202611231154_amd64.deb&checksum=sha256:ad0064c0331c6ed82ab5ad65320ef1309bc9a2cac0fdeee7dc913579986d1d63"
+version = "7.3.8"
+url = "https://kernel.ubuntu.com/mainline/v7.3.8/amd64/linux-modules-7.3.8-070308-generic_7.3.8-070308.202612060115_amd64.deb"
+sha256 = "164453e019433964fc6adceb2a21a6d277f3eb9f507d8109ed0e1f4910a34e9f"
+purl = "pkg:generic/linux-modules@7.3.8?download_url=https://kernel.ubuntu.com/mainline/v7.3.8/amd64/linux-modules-7.3.8-070308-generic_7.3.8-070308.202612060115_amd64.deb&checksum=sha256:164453e019433964fc6adceb2a21a6d277f3eb9f507d8109ed0e1f4910a34e9f"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 type = "application"
 
@@ -47,9 +47,9 @@ type = "application"
 # source, so its scope is excluded. kernel/latest.sh --bump takes its
 # digest from kernel.org's signed sha256sums.asc.
 [linux-source]
-version = "7.3.6"
-url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz"
-sha256 = "8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723"
-purl = "pkg:generic/linux@7.3.6?download_url=https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz&checksum=sha256:8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723"
+version = "7.3.8"
+url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz"
+sha256 = "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec"
+purl = "pkg:generic/linux@7.3.8?download_url=https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz&checksum=sha256:92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 scope = "excluded"
