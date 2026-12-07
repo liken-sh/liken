@@ -1,6 +1,6 @@
-<setNumberVector device="Focuser Simulator" name="ABS_FOCUS_POSITION" state="Alert" timeout="60" timestamp="2026-12-04T18:53:49">
+<setNumberVector device="Focuser Simulator" name="ABS_FOCUS_POSITION" state="Alert" timeout="60" timestamp="2026-12-07T14:39:09">
     <oneNumber name="FOCUS_ABSOLUTE_POSITION">
 52000
     </oneNumber>
 </setNumberVector>
-<message device="Focuser Simulator" timestamp="2026-12-04T18:53:49" message="[ERROR] Requested position out of bound. Focus maximum position is 100000"/>
+<message device="Focuser Simulator" timestamp="2026-12-07T14:39:09" message="[ERROR] Requested position out of bound. Focus maximum position is 100000"/>

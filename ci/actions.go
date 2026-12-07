@@ -48,8 +48,8 @@ var actionPins = []actionPin{
 	{"docker/setup-buildx-action", "v4.4.1", "f87e5991a6d7451dcb8d9637bfbc97413f497069"},
 	{"fluxcd/flux2", "v2.10.1", "23dcfe98fe672acdf44ecd9c60cbac41b57f5de8"},
 	{"github/codeql-action", "v4.39.5", "915412ff23e8b7659517e607487dbeae018f2934"},
-	{"j178/prek-action", "v3.1.1", "7b101f8338a08d2bd6fdb3625e4e7692428763a3"},
-	{"taiki-e/install-action", "v2.90.11", "073e1fd0bc889c9aee68dbaaa927cde1b5653a83"},
+	{"j178/prek-action", "v3.1.2", "ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2"},
+	{"taiki-e/install-action", "v2.90.16", "ba5e746c23a7afe3397118297613968c6e2d46e6"},
 }
 
 const fluxActionRepository = "fluxcd/flux2"

@@ -10,9 +10,9 @@
 # libraries load, and syft drops a component of the type data from an
 # image's SBOM. NVD lists no CPE for the bundle.
 [cacert]
-version = "2026-11-05"
-url = "https://curl.se/ca/cacert-2026-11-05.pem"
-sha256 = "427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285"
-purl = "pkg:generic/cacert@2026-11-05?download_url=https://curl.se/ca/cacert-2026-11-05.pem&checksum=sha256:427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285"
+version = "2026-12-03"
+url = "https://curl.se/ca/cacert-2026-12-03.pem"
+sha256 = "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+purl = "pkg:generic/cacert@2026-12-03?download_url=https://curl.se/ca/cacert-2026-12-03.pem&checksum=sha256:e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
 license = "MPL-2.0"
 type = "library"

@@ -285,12 +285,12 @@ jobs:
       # that prekSHA256 in ci/workflow.go pins, because the action checks
       # only the versions in its own table. SKIP leaves out the hooks
       # that another job of this workflow runs.
-      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         env:
           SKIP: gofmt,go-vet,go-mod-tidy
         with:
-          prek-version: 0.5.12
-          sha256: 646c2172a9c8e3b4b33ec803fd027d679ee3319db35a20b53dd2a206f8a15763
+          prek-version: 0.6.1
+          sha256: 4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5
           extra-args: --all-files mqtt-operator/
 
   codeql-go:
@@ -641,8 +641,8 @@ jobs:
       - if: ${{ !inputs.dryrun }}
         continue-on-error: true
         env:
-          TRIVY_VERSION: 0.76.2
-          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
         run: |
           archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/$archive" \

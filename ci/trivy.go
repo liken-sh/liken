@@ -12,7 +12,7 @@ import (
 
 // trivyVersion is the Trivy release that every workflow step installs.
 // ci/latest.sh compares it with Trivy's newest release.
-const trivyVersion = "0.76.2"
+const trivyVersion = "0.77.0"
 
 // trivySHA256 is the SHA-256 of Trivy's Linux-64bit archive at
 // trivyVersion. The install step checks the archive against it before
@@ -22,7 +22,7 @@ const trivyVersion = "0.76.2"
 // changed upstream would change what CI runs. `ci/latest.sh --bump
 // trivy` writes this digest and trivyVersion, after it verifies the
 // archive against the Sigstore signature of Trivy's release workflow.
-const trivySHA256 = "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+const trivySHA256 = "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
 
 // scanImage runs Trivy on one published image and writes the findings
 // as SARIF to <dir>/<image>.sarif, which the job uploads to code

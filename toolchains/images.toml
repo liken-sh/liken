@@ -12,8 +12,8 @@
 # carries a digest, because a tag moves and the recipe of a pinned
 # component must not.
 [build]
-golang = "golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee"
-rust = "rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8"
+golang = "golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28"
+rust = "rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
 # The builder of the static programs in liken/userland and of the
 # daemons of the bluetoothd image. It is buildroot's own CI image, at
 # the tag that .gitlab-ci.yml names at the buildroot commit in
@@ -24,7 +24,7 @@ buildroot = "registry.gitlab.com/buildroot.org/buildroot/base:20250218.2110@sha2
 # The digest moves with the snapshot date in vulkan/package.toml,
 # because the image and the snapshot must come from the same day.
 debian = "debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
-ubuntu = "ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db"
+ubuntu = "ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
 distroless = "gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
 oras = "ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
 corrosion = "ghcr.io/liken-sh/corrosion:2026.12.04-001@sha256:67ce759f01407878a9c8e50cfff1426a7aa3c0e7d883065a5ac6fd7cec51b39c"
