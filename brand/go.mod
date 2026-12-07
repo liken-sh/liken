@@ -31,7 +31,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/narqo/go-badge v0.0.0-20230821190521-c9a75c019a59 // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
-	github.com/vladopajic/go-test-coverage/v2 v2.23.0 // indirect
+	github.com/vladopajic/go-test-coverage/v2 v2.23.1 // indirect
 	golang.org/x/exp/typeparams v0.0.0-20261128033645-f63ec7c7eed0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

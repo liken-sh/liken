@@ -387,6 +387,29 @@ hold_of() {
             "depends on tiny-skia $pinned in media-operator/Cargo.lock" \
             "media-operator/display shares that build"
         ;;
+    crate:metrics | crate:metrics-exporter-prometheus | crate:metrics-util)
+        # metrics-process 2.4.3, the newest release, requires metrics
+        # ^0.24.0. The facade, the exporter, and metrics-util share one
+        # registry, and metrics-process records into it too, so all
+        # three stay on the 0.24 line. A second copy of the facade
+        # would record into a registry that no exporter serves.
+        hold_text "$(lock_holders media-operator/Cargo.lock metrics 0.24.6 metrics-process)" \
+            "requires metrics 0.24.6 in media-operator/Cargo.lock" \
+            "the facade, the exporter, and metrics-util share its registry"
+        ;;
+    go:github.com/google/cel-go)
+        # This pin follows the Kubernetes modules, as they follow
+        # liken/k3s. The deploy tests compile the rules against the CEL
+        # library of k8s.io/apiserver, which k8s.io/apiextensions-apiserver
+        # builds from the github.com/google/cel-go path. cel-go moved
+        # its module path to cel.dev/cel-go at v0.32.0, so a require of
+        # that path is a second copy whose EnvOption types do not unify
+        # with the library's. The pin moves when the Kubernetes modules
+        # move to cel.dev/cel-go.
+        hold_text "$(module_holders library-operator github.com/google/cel-go v0.29.2 k8s.io/apiextensions-apiserver)" \
+            "requires github.com/google/cel-go v0.29.2" \
+            "the CEL library's options only unify on that module path"
+        ;;
     *) echo - ;;
     esac
 }

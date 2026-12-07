@@ -45,7 +45,7 @@ iced = { version = "=0.14.0", default-features = false, features = [
 liken-iced = { path = "../../brand/iced" }
 # jiff reads the time zone that TZ names from /usr/share/zoneinfo in the
 # image, so the binary bundles no time zone database.
-jiff = { version = "=1.0.3", default-features = false, features = [
+jiff = { version = "=1.1.0", default-features = false, features = [
     "std",
     "tz-system",
     "tzdb-zoneinfo",
@@ -59,7 +59,7 @@ image = { version = "=0.25.10", default-features = false, features = [
 # lofty reads the picture in a music file's tags. The display uses it when
 # the item's `presentation.art` gives no cover, before it looks for a cover file
 # in the track's folder.
-lofty = "=0.25.5"
+lofty = "=0.26.0"
 # media-screen names a track's language, the role of a subtitle track, and
 # a track's format, so a track reads the same on the media browser's page
 # and in the display's track panel. The image build copies media-screen to
@@ -89,7 +89,7 @@ tokio = { version = "=1.54.1", default-features = false, features = [
 # https URL. Its `rustls` feature would also build rustls's `ring` provider,
 # so the display takes `rustls-no-provider` and gives ureq the `aws-lc-rs`
 # provider of the rustls below.
-ureq = { version = "=3.5.2", default-features = false, features = [
+ureq = { version = "=3.6.0", default-features = false, features = [
     "rustls-no-provider",
     "rustls-webpki-roots",
 ] }
