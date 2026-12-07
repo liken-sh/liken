@@ -52,8 +52,8 @@ FROM buildroot AS daemons
 # liken/userland/VERSION and liken/userland/fetch.sh.
 # liken/userland/latest.sh --bump writes the two lines below with them,
 # and `cd ci && go run . pins -root ..` fails when they differ.
-ARG BUILDROOT_COMMIT=b7cf45d3cbfa91c5e4ee752d6b827331db8ed287
-ARG BUILDROOT_SHA256=b553dae9d8df2f43e6c97021165e4bf913829fdf84a06507644792501e44d6ca
+ARG BUILDROOT_COMMIT=8356a8176db13e65dc528ae6f448e4ab2a643996
+ARG BUILDROOT_SHA256=4e56a643f5364d20f153b5e12998a81831128548df94850a0fc2ac1d4ae5024f
 
 WORKDIR /home/br-user
 ADD --chown=br-user:br-user --checksum=sha256:${BUILDROOT_SHA256} \
