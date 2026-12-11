@@ -1,4 +1,4 @@
-<setSwitchVector device="Light Panel Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-07T14:40:22">
+<setSwitchVector device="Light Panel Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-11T13:57:06">
     <oneSwitch name="CONNECT">
 Off
     </oneSwitch>
@@ -6,5 +6,5 @@ Off
 On
     </oneSwitch>
 </setSwitchVector>
-<delProperty device="Light Panel Simulator" name="FLAT_LIGHT_CONTROL" timestamp="2026-12-07T14:40:22"/>
-<delProperty device="Light Panel Simulator" name="FLAT_LIGHT_INTENSITY" timestamp="2026-12-07T14:40:22"/>
+<delProperty device="Light Panel Simulator" name="FLAT_LIGHT_CONTROL" timestamp="2026-12-11T13:57:06"/>
+<delProperty device="Light Panel Simulator" name="FLAT_LIGHT_INTENSITY" timestamp="2026-12-11T13:57:06"/>

@@ -3,7 +3,7 @@
 package drivers
 
 // Tag is the tag of the indi images, <version>-<revision> from indi/package.toml.
-const Tag = "20261207-1"
+const Tag = "20261211-1"
 
 // WestonTag is the tag of the weston image, <version>-<revision> from weston/package.toml.
 const WestonTag = "20261207-1"
