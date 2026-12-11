@@ -445,6 +445,11 @@ Dependabot closes its pull request when `main` has the version.
       `sigs.k8s.io/...@<version>`, because those modules follow the
       k3s release.
    4. Run `go mod tidy`.
+   5. Check the `github.com/liken-sh/liken/...` requirements. `go get -u`
+      can rewrite the placeholder version
+      `v0.0.0-00010101000000-000000000000` of a module that a `replace`
+      line points into the tree as a pseudo-version of the current
+      commit. Put the placeholder back, then run `go mod tidy` again.
 3. In the directory of each `Cargo.lock`, run `cargo update`. It
    moves every crate as far as the `=` pins and the semver ranges of
    the graph allow, and no further.
