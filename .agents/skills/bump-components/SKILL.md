@@ -423,10 +423,10 @@ example, the operators used `golang.org/x/net` through client-go as
 an indirect requirement. So every bump also updates the whole
 dependency graph of each module and each workspace.
 
-Dependabot pull requests, and code scanning alerts on the Security
-tab of the repository, are inputs to this step too. Read the open
-pull requests with `gh pr list`, and the open alerts with
-`gh api --paginate 'repos/liken-sh/liken/code-scanning/alerts?state=open&per_page=100'`.
+Dependabot pull requests and alerts, and code scanning alerts on the
+Security tab of the repository, are inputs to this step too. Read the
+open pull requests with `gh pr list`. "Clear every open alert" in the
+`sbom-and-scans` skill lists the alerts and groups them by package.
 The repository does not accept pull requests, so do not merge a
 Dependabot pull request. Make the same change in a worktree, such as
 `GOWORK=off go get <module>@<version>` in each module that requires

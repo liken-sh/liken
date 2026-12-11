@@ -1,6 +1,6 @@
 ---
 name: sbom-and-scans
-description: How the liken repository records and checks what it publishes - the SBOM and the SLSA provenance that buildx attaches to each image, the CycloneDX record that an image includes for the files syft cannot find, the keyless cosign signature of each image and of each file of an OS release, the OS release's sbom.cdx.json and how it is merged, and the Trivy and grype vulnerability scans with the scheduled scan. Use when verifying a published image or a release file, when reading or changing an SBOM, a signature, a SARIF upload, or a vulnerability scan, when a CVE, a code scanning alert, or a finding in the Security tab needs an answer or should be cleared, and when rehearsing the signing of a lab release.
+description: How the liken repository records and checks what it publishes - the SBOM and the SLSA provenance that buildx attaches to each image, the CycloneDX record that an image includes for the files syft cannot find, the keyless cosign signature of each image and of each file of an OS release, the OS release's sbom.cdx.json and how it is merged, and the Trivy and grype vulnerability scans with the scheduled scan. Use when verifying a published image or a release file, when reading or changing an SBOM, a signature, a SARIF upload, or a vulnerability scan, when a CVE, a code scanning alert, or a finding in the Security tab needs an answer or should be cleared, when the maintainer asks to clear the security findings or alerts of the repository, and when rehearsing the signing of a lab release.
 ---
 
 # SBOMs, signatures, and vulnerability scans
@@ -23,6 +23,8 @@ records are made from is in the `pins` skill.
 * **Open alerts, a CVE, or a change to a scan:** "Vulnerability scans".
 * **Decide what to do with one alert, or clear it:** "Answer a
   finding".
+* **Clear every open alert of the repository:** "Clear every open
+  alert".
 
 ## Image attestations and signatures
 
@@ -425,3 +427,74 @@ What else the project could do with a finding that no bump clears,
 such as a check that fails a build, is not decided.
 `plans/open-problems/what-a-vulnerability-finding-does-to-a-build.md`
 records the decisions so far and the ideas that are not built.
+
+## Clear every open alert
+
+When many alerts open on the same day, most of them have the same
+cause. A scan that runs after an upstream fix finds the old package in
+every image that contains it. For example, a Go release matches
+`stdlib` in each Go program, and a point release of glibc matches
+`libc6` in each image built on the same snapshot. So group the alerts
+by package first, and then answer each group with "Answer a finding".
+
+1. **List the alerts of each kind.** Code scanning has the findings of
+   Trivy and grype. Dependabot and secret scanning have alerts of
+   their own:
+
+   ```sh
+   gh api --paginate 'repos/liken-sh/liken/dependabot/alerts?state=open&per_page=100' \
+     --jq '.[] | [.number, .dependency.package.name, .security_advisory.severity, .dependency.manifest_path] | @tsv'
+   gh api --paginate 'repos/liken-sh/liken/secret-scanning/alerts?state=open&per_page=100' \
+     --jq '.[] | [.number, .secret_type_display_name, .html_url] | @tsv'
+   ```
+
+   A secret scanning alert means that a secret is public. Tell the
+   maintainer before you do any other step, and write nothing about
+   it in a commit or an issue until the maintainer has revoked the
+   secret. A Dependabot alert names a module or a crate, so step 5d
+   of the `bump-components` skill answers it.
+2. **Group the code scanning alerts by package.** The message of a
+   Trivy alert gives the package and the fixed version. The message
+   of a grype alert gives the module and the version that the program
+   links, and the alert's path names the program:
+
+   ```sh
+   gh api --paginate 'repos/liken-sh/liken/code-scanning/alerts?state=open&per_page=100' \
+     --jq '.[] | .most_recent_instance.message.text as $m
+       | ($m | capture("Package: (?<p>\\S+)[\\s\\S]*Fixed Version: (?<v>[^\\n]+)")
+          // ($m | capture("package: (?<p>[^,]+), version (?<v>\\S+)")))
+       | [.p, .v] | @tsv' | sort | uniq -c | sort -rn
+   ```
+
+   Add `.most_recent_instance.category` to the output to see which
+   images a group is in.
+3. **Find the pin of each group.** Each group is one of these:
+   * **`stdlib`** is the Go toolchain, `golang` in
+     `toolchains/images.toml`. Step 5c of `bump-components` moves it.
+   * **A Go module or a Rust crate in a Trivy alert** is in a program
+     that the repository builds. Step 5d moves it.
+   * **A Debian or Ubuntu package** comes from the snapshot of the
+     image's base. Read the `FROM` lines of the image's Dockerfile to
+     find the base. Step 5 of `bump-components` moves the snapshot of
+     the bases, and step 5a moves the snapshot of the INDI images.
+   * **A module that a grype alert finds in `bin/k3s`, `bin/runc`, or
+     another program that `liken` ships as upstream built it** clears
+     only when upstream releases a build with the fix. Bump the pin
+     when it is behind. When it is current, step 7 of "Answer a
+     finding" applies.
+4. **Bump each pin** with the `bump-components` skill, in one pass,
+   with one commit for each domain that moved. Run the builds and the
+   checks that the skill gives for each bump.
+5. **Land the commits on `main`.** The push publishes a development
+   build of each component whose outputs changed. Each publish job
+   scans its images again and uploads under `trivy/<image>`. The
+   upload replaces the set of results of the category, so code
+   scanning closes each alert whose finding is not in the new set. The
+   OS's `build` job does the same for `grype/liken`.
+6. **Cut a release** with the `release` skill when an alert of
+   `grype/liken-release` has a fix in the tree. Only the publish of a
+   release clears that category.
+7. **List the alerts again** when the runs finish. Each alert that is
+   still open needs a reason from "Answer a finding": no fix upstream,
+   or a finding that is false and goes in `grype.yaml`. Give the
+   maintainer each group that is still open, with its reason.
