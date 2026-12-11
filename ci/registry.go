@@ -322,13 +322,15 @@ func (r Registry) Digest(pkg, tag string) (string, bool, error) {
 // manifestLimit is the largest manifest, in bytes, that Digest reads.
 const manifestLimit = 4 << 20
 
-// orNotFound returns err, or a "no such object" error when err is nil.
-// get returns a 404 as found=false with no error, and Labels uses
-// orNotFound to make a missing manifest or blob that an index or a
-// manifest refers to an error.
+// orNotFound returns err, or errNoImage when err is nil. get returns a
+// 404 as found=false with no error, and Labels uses orNotFound to make
+// a missing manifest or blob that an index or a manifest refers to an
+// error. ghcr.io can serve the index of a push before it serves the
+// images and configs in it, so the error is errNoImage, which the
+// publish reads again.
 func orNotFound(err error) error {
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("the registry has no such object")
+	return fmt.Errorf("%w: the registry has no such object", errNoImage)
 }

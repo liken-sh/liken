@@ -387,11 +387,12 @@ func TestTheReadsOfAPushedDigestThatThePublishRepeats(t *testing.T) {
 		err  error
 		want bool
 	}{
-		"no image yet":       {fmt.Errorf("%w at ghcr.io/liken-sh/a@sha256:1", errNoImage), true},
-		"a 503":              {fmt.Errorf("reading the labels: %w", errRegistryUnavailable), true},
-		"a client timeout":   {fmt.Errorf("reading the labels: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: timeoutError{}}), true},
-		"a refused token":    {errors.New("reading the labels: the registry returned 403 Forbidden"), false},
-		"labels that differ": {errors.New(`ghcr.io/liken-sh/a@sha256:1 has maintainer="a person"`), false},
+		"no image yet":                         {fmt.Errorf("%w at ghcr.io/liken-sh/a@sha256:1", errNoImage), true},
+		"a 503":                                {fmt.Errorf("reading the labels: %w", errRegistryUnavailable), true},
+		"a client timeout":                     {fmt.Errorf("reading the labels: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: timeoutError{}}), true},
+		"an image of the index not served yet": {fmt.Errorf("reading the manifest sha256:2 of a:sha256:1: %w", orNotFound(nil)), true},
+		"a refused token":                      {errors.New("reading the labels: the registry returned 403 Forbidden"), false},
+		"labels that differ":                   {errors.New(`ghcr.io/liken-sh/a@sha256:1 has maintainer="a person"`), false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
