@@ -27,8 +27,8 @@ package main
 // This file does not order the rollout across the fleet. After a
 // Cluster edit, every machine stages the change and requests the
 // disruption it needs, if any. With rebootPolicy Auto, a cluster
-// member then waits for cluster-operator to give it an entry in the
-// Cluster's status.rebootTurns, and cluster-operator gives turns within
+// member then waits for cluster-operator to give it a reboot turn
+// (turn.go), and cluster-operator gives turns within
 // the Cluster's disruption budget. With rebootPolicy Manual, the
 // default, the condition reports the pending disruption until a person
 // acts on it.

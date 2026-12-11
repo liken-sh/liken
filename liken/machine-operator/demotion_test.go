@@ -112,7 +112,7 @@ func TestTheDemotionWritesTheRebootIntentAndDeletesTheNode(t *testing.T) {
 	runDir := t.TempDir()
 	out := &passOutcome{}
 
-	c := carryOutDemotion(testClient(t, handler), runDir, node, demotion{cleanup: true, condition: api.Condition{Reason: "DemotionRebooting"}}, out)
+	c := carryOutDemotion(testClient(t, handler), nil, turnStandalone, runDir, node, demotion{cleanup: true, condition: api.Condition{Reason: "DemotionRebooting"}}, testNow, out)
 
 	intent, err := machine.ReadRebootIntent(runDir)
 	if err != nil || intent == nil || len(*deleted) != 1 || c.Reason != "DemotionRebooting" {
@@ -130,7 +130,7 @@ func TestADemotionWhoseIntentFailsKeepsTheNode(t *testing.T) {
 	runDir := filepath.Join(t.TempDir(), "missing")
 	out := &passOutcome{}
 
-	c := carryOutDemotion(testClient(t, handler), runDir, node, demotion{cleanup: true}, out)
+	c := carryOutDemotion(testClient(t, handler), nil, turnStandalone, runDir, node, demotion{cleanup: true}, testNow, out)
 
 	if c.Reason != "DemotionFailed" || len(*deleted) != 0 || len(out.failures) != 1 {
 		t.Errorf("condition %+v, deletes %q, failures %v; want DemotionFailed, no delete, and one failure", c, *deleted, out.failures)
@@ -145,10 +145,25 @@ func TestADemotionWhoseDeleteFailsIsRetried(t *testing.T) {
 	runDir := t.TempDir()
 	out := &passOutcome{}
 
-	carryOutDemotion(testClient(t, handler).WithObserver(out.observe), runDir, node, demotion{cleanup: true}, out)
+	carryOutDemotion(testClient(t, handler).WithObserver(out.observe), nil, turnStandalone, runDir, node, demotion{cleanup: true}, testNow, out)
 
 	intent, _ := machine.ReadRebootIntent(runDir)
 	if intent == nil || !slices.Equal(failureKinds(out), []failureKind{transient}) {
 		t.Errorf("intent %+v and failure kinds %v, want the intent and one transient failure", intent, failureKinds(out))
+	}
+}
+
+// On a granted turn, the demotion writes its reboot intent only after
+// the pass's write of the Machine succeeds (turn.go). A write that the
+// API server refused leaves the Node and writes no intent.
+func TestADemotionWhoseTurnEndedWritesNoIntent(t *testing.T) {
+	node, deleted, handler := demotingNode(t, http.StatusOK)
+	runDir := t.TempDir()
+	d := demotion{cleanup: true, condition: api.Condition{Type: "NodeCurrent", Reason: "DemotionRebooting"}}
+
+	c := carryOutDemotion(testClient(t, handler), refusedClaim(), turnGranted, runDir, node, d, testNow, &passOutcome{})
+
+	if intent, err := machine.ReadRebootIntent(runDir); err != nil || intent != nil || len(*deleted) != 0 || c.Reason != "AwaitingTurn" {
+		t.Errorf("intent %+v (%v), deletes %q, condition %+v; want no intent, no delete, and AwaitingTurn", intent, err, *deleted, c)
 	}
 }

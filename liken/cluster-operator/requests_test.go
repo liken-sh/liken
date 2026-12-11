@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -294,51 +293,6 @@ func TestAnEntryWithNoRequestsLeavesAtAnotherVersion(t *testing.T) {
 
 	if len(r.turns) != 0 {
 		t.Errorf("turns = %v, want empty", turnNames(r.turns))
-	}
-}
-
-// The entry outlived its grant because its request is still open. The
-// rollout grants node-4 again in the same entry, at the Machine's
-// current resourceVersion, and node-5 still waits for the budget.
-func TestAMachineWhoseEntryOutlivedItsGrantIsGrantedAgain(t *testing.T) {
-	machines, renewals := rolloutInputs(
-		rolloutEntry{"node-4", api.PhaseUpdatePending, fresh, true, -1},
-		rolloutEntry{"node-5", api.PhaseUpdatePending, fresh, true, -1},
-	)
-	machines = autoPolicy(atVersion7(machines))
-	since := passTime.Add(-time.Minute)
-	clusterDoc := withTurns(1, cluster.RebootTurn{Machine: "node-4", MachineResourceVersion: "6", Since: since,
-		Disruptions: []string{"node-4.reboot-0c1e9a2b77b0"}})
-	person := request("node-4.reboot-0c1e9a2b77b0", "node-4")
-	person.Spec.Requester = "kubernetes-admin"
-
-	r := decideRollout(machines, renewals, heartbeatTrust{}, clusterDoc, "", fleetRequests{disruptions: []disruption.Disruption{person}}, passTime)
-
-	if !slices.Equal(r.grant, []string{"node-4"}) {
-		t.Errorf("grants = %v, want node-4 again and not node-5", r.grant)
-	}
-	if len(r.turns) != 1 || r.turns[0].MachineResourceVersion != "7" || !r.turns[0].Since.Equal(since) {
-		t.Errorf("turns = %+v, want node-4's entry at version 7, since %s", r.turns, since)
-	}
-}
-
-// node-3 has held its grant for 20 minutes while it boots, so the
-// rollout is stalled, and node-4 is not granted again even though its
-// entry is still in status.rebootTurns.
-func TestAStalledRolloutGrantsNoEntryAgain(t *testing.T) {
-	machines, renewals := rolloutInputs(
-		rolloutEntry{"node-3", api.PhaseBooting, fresh, false, 20 * time.Minute},
-		rolloutEntry{"node-4", api.PhaseUpdatePending, fresh, true, -1},
-	)
-	machines = autoPolicy(atVersion7(machines))
-	clusterDoc := withTurns(2, turnAt("node-3", "7"), cluster.RebootTurn{Machine: "node-4", MachineResourceVersion: "6",
-		Since: passTime.Add(-time.Minute), Disruptions: []string{"node-4.machine-operator"}})
-
-	r := decideRollout(machines, renewals, heartbeatTrust{}, clusterDoc, "",
-		fleetRequests{disruptions: []disruption.Disruption{request("node-4.machine-operator", "node-4")}}, passTime)
-
-	if len(r.grant) != 0 || !strings.Contains(r.waits["node-4"], "stalled") {
-		t.Errorf("grants = %v and node-4 waits for %q; want none, for the stall", r.grant, r.waits["node-4"])
 	}
 }
 

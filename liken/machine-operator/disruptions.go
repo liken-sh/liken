@@ -36,6 +36,10 @@ type disruptions struct {
 	// out records the work that the drain left unfinished and the time
 	// when the next pass must run to check the drain's deadline.
 	out *passOutcome
+
+	// claim is the write before the pass's first reboot or restart
+	// intent on a granted turn (turn.go).
+	claim *turnClaim
 }
 
 // gate takes one document's convergence decision and returns the
@@ -67,6 +71,11 @@ type disruptions struct {
 func (d *disruptions) gate(r *reader, node *nodeObject, nodeErr error, t turn, now time.Time, conv convergence) convergence {
 	holding := t == turnGranted && len(d.holding) > 0
 	conv.requestRestart = conv.requestRestart && !d.rebooting && !holding
+	// The claim comes before the drain, so a pass whose turn ended
+	// neither cordons the Node nor evicts a pod.
+	if d.claim != nil {
+		conv = d.claim.settle(conv, t, now)
+	}
 	if conv.requestReboot && t == turnGranted && nodeErr == nil {
 		if !slices.ContainsFunc(d.holding, func(h disruption.Disruption) bool { return h.Held() }) {
 			conv = gateThroughDrain(r, node, conv, now, d.events, d.out)

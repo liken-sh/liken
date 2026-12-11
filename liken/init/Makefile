@@ -14,8 +14,9 @@
 include ../version.mk
 DIST ?= dist
 
-# A drill release sets this to panic or wedge-k3s, so that the release
-# fails on purpose (see fault.go). Every other build leaves it empty.
+# A drill release sets this to panic, wedge-k3s, or restart-never-ready,
+# so that the release fails on purpose (see fault.go). Every other
+# build leaves it empty.
 LIKEN_FAULT ?=
 
 # CGO_ENABLED=0 makes a static binary. PID 1 needs one because the

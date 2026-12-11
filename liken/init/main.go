@@ -451,8 +451,9 @@ func clusterLife(choice *manifestChoice, storage machine.StorageStatus, boot mac
 	rebootRequests := make(chan machine.RebootIntent, 1)
 	restartRequests := make(chan machine.RestartIntent, 1)
 	loadRequests := make(chan machine.ModulesIntent, 1)
+	intentRecord := &restartIntentRecord{tree: factsTree}
 	plane.start("the intent watch", func(ctx context.Context) error {
-		return watchForOperatorIntents(ctx, machine.OperatorRunDir, rebootRequests, restartRequests, loadRequests)
+		return watchForOperatorIntents(ctx, machine.OperatorRunDir, intentRecord, rebootRequests, restartRequests, loadRequests)
 	})
 	// The module loader loads the modules that an edit adds to
 	// spec.modules into the running kernel, with no reboot and no k3s
@@ -483,28 +484,43 @@ func clusterLife(choice *manifestChoice, storage machine.StorageStatus, boot mac
 	// The restart state keeps what a k3s restart needs to write k3s's
 	// configuration again (restart.go).
 	restarter := newRestartState(machine.MachineStateDir, m, conns, factsTree,
-		clusterDoc, clusterRaw, creds, boot.CredentialsSource)
+		clusterDoc, clusterRaw, creds, boot.CredentialsSource, boot.CredentialsHash)
 	// On the trial boot of a staged release, the proving watch waits for
 	// the operator to prove the release, and then makes the firmware
-	// boot the new slot by default (proving.go).
+	// boot the new slot by default. When the operator does not prove it
+	// in time, the watch sends a reboot intent to the supervisor
+	// (proving.go).
 	if trial != nil {
-		plane.start("the proving watch", provingWatch(actuator, *trial, machine.MachineStateDir, factsTree))
-	}
-	// Only a leader prints the node report, because k3s writes the admin
-	// kubeconfig only on a server. A follower's join shows on the
-	// leader's console and in the follower's own k3s log.
-	if role == api.RoleLeader {
-		plane.start("the node report", reportWhenReady)
+		plane.start("the proving watch", provingWatch(actuator, *trial, machine.MachineStateDir, factsTree, rebootRequests))
 	}
 	// The wedge fault never starts k3s, so the release is never proven
 	// (fault.go). The machine plane keeps running, so the proving
-	// watchdog can still reboot the machine.
+	// watchdog can still ask for the reboot that ends the drill.
 	if fault == "wedge-k3s" {
 		fmt.Println("liken: fault injection: not starting k3s, and staying up")
-		select {}
+		rebootMachine(<-rebootRequests) // never returns
 	}
-	superviseK3s(role, rebootRequests, restartRequests, restarter.apply,
-		restarter.removeQueuedRetractions) // returns only when a one-shot boot fails to power off
+	// Each k3s reports READY=1 on the notify socket (readiness.go). The
+	// socket exists before the first k3s starts, so no message is lost.
+	ready := make(chan int)
+	if fd, err := openNotifySocket(k3sNotifySocket); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: %v, so no k3s restart can finish until a reboot\n", err)
+	} else {
+		plane.start("the notify socket", func(ctx context.Context) error {
+			return readNotifications(ctx, fd, ready)
+		})
+	}
+	// Only a leader prints the node report, because k3s writes the admin
+	// kubeconfig only on a server. A follower's join shows on the
+	// leader's console and in the follower's own k3s log. The report
+	// starts when k3s is ready, so its first read finds an API server.
+	firstReady := func() {
+		if role == api.RoleLeader {
+			plane.start("the node report", reportWhenReady)
+		}
+	}
+	superviseK3s(role, rebootRequests, restartRequests, ready, restarter,
+		factsTree, firstReady) // returns only when a one-shot boot fails to power off
 }
 
 // powerOff makes every disk read-only, which records that the machine

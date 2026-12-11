@@ -125,22 +125,78 @@ it has room, `cluster-operator` gives it a turn. When more machines
 wait than the budgets allow, the machine with the oldest request goes
 first, so a machine that asks again after each turn cannot keep
 another machine waiting. Among requests made in the same second, a
-follower goes before a leader. `cluster-operator` records the turn
+follower goes before a leader. `cluster-operator` runs a pass on each
+change to a `Machine` and on each new request. So when several
+machines request a turn at once, the first turns go to the machines
+whose requests and `Machine` statuses it reads first, and the order
+above applies to the machines that still wait. `cluster-operator` records the turn
 in the `Cluster`'s
 [`status.rebootTurns`](/docs/reference/cluster/#statusrebootturns),
-with the names of the requests that the turn covers. That entry is
-what grants the turn. Before `machine-operator` acts on its machine's
-entry, it reads the `Cluster` again from the API server, so an entry
-that `cluster-operator` has already removed starts no drain. Then it
-cordons and drains the node and reboots. For a restart of k3s,
-it drains nothing, because the pods keep running. `cluster-operator`
-also writes the `RebootApproved` condition on the `Machine`, because
-a `machine-operator` from an earlier release acts only on that
-condition. All
+with the names of the requests that the turn covers. The budgets
+count the machine as out of service while it has that entry. After
+the API server stores the entry, `cluster-operator` writes the
+`RebootApproved` condition on the `Machine`.
+
+`machine-operator` acts only while its machine has both the entry and
+the `RebootApproved` condition. When the `Machine` has the condition,
+`machine-operator` reads the `Cluster` from the API server, and not
+from its watch's copy, so it sees an entry that `cluster-operator`
+added or removed a moment ago.
+Before it cordons the node or asks `init` to reboot or to restart k3s,
+it writes the `Machine`'s status from the version of the `Machine`
+that it read the condition from. That write sets the condition that
+requests the reboot or the restart, so the phase is `Updating`, even
+when another change is `Blocked`. `cluster-operator` removes the
+`RebootApproved` condition only from a machine that is available, and
+it also writes from the version of the `Machine` that it read. When
+the two writes
+start from the same version, the API server accepts only one of them.
+So `machine-operator` either drains the node and asks `init` while
+the turn is still granted, or it drains nothing, writes no request to
+`init`, and waits for its next turn. For a restart of k3s, it drains
+nothing, because the pods keep running. All
 of a machine's requests share one turn, one drain, and one reboot. A
 request that arrives while the machine holds its turn joins that
 turn. While a machine's new release still downloads, `cluster-operator`
 delays the machine's turn, so the release shares the reboot too.
+
+`machine-operator` deletes its request when the machine runs every
+change that the request covered, or when a person reverts the change.
+The turn ends when the request is gone and the machine is available:
+`cluster-operator` then removes the `RebootApproved` condition. A
+reboot turn
+ends after the machine boots again and `machine-operator` runs on it.
+A restart turn ends after the new k3s is ready. `init` starts the new
+k3s with `NOTIFY_SOCKET` set, and k3s sends `READY=1` on that socket
+when it is ready. A leader is ready when its etcd member and its API
+server are ready. A follower is ready when its kubelet runs and it
+reaches the API server.
+
+When `init` restarts k3s, it first renders the new k3s configuration
+from the staged documents, marks the staged `Cluster` document as
+attempted, and records the restart state `WaitingForK3s` in the
+machine's facts. Until `READY=1` arrives, `init` writes nothing else
+about the restart. The staged credentials
+stay staged, `init` does not publish the staged `Cluster` document,
+and the machine's status still names the documents of the previous
+run. So `machine-operator` still finds a difference between the spec
+and the machine, keeps its request, and reports the phase `Updating`,
+with `K3sRestartSettled` `False` and the reason `WaitingForK3s`. When
+a person reverts the change during this wait, `machine-operator`
+deletes its request, but the turn does not end, because the machine
+stays `Updating` until `READY=1`.
+
+When `READY=1` arrives, `init` promotes the staged credentials and
+writes the facts of the restart: the features, the registries, the
+runtime, the credentials, the restart count, and then the `Cluster`
+document that k3s now runs. Then it records the restart state
+`Ready`. `machine-operator` promotes the `Cluster` document when it
+reads it. Its next pass finds no difference and deletes its request.
+The machine is then available, so `cluster-operator` ends the turn.
+A restart that never becomes ready keeps its turn until a person
+acts, as
+[Troubleshoot](/docs/guides/troubleshoot/#a-k3s-restart-does-not-finish)
+describes.
 
 A request can pause the turn after the drain with `spec.hold`. A
 component sets it when it must change the machine while no workload

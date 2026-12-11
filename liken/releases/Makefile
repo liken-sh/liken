@@ -81,8 +81,8 @@
 VERSION ?=
 
 # FAULT selects a deliberate failure: `make build VERSION=2026.07.11-001
-# FAULT=panic` (or wedge-k3s) builds a release that fails, for
-# drilling the fallback machinery (init/fault.go). Only init carries
+# FAULT=panic` (or wedge-k3s, or restart-never-ready) builds a release
+# that fails, for drilling the fallback machinery (init/fault.go). Only init carries
 # the fault, because the drill is about a broken boot, and init is
 # the program that boots.
 FAULT ?=

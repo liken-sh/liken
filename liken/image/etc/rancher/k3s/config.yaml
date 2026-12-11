@@ -20,6 +20,16 @@
 # machine with no cluster document disables everything bundled.
 # CoreDNS is not on the list and never appears in the computed one:
 # pods without DNS are barely usable.
+#
+# This file and the drop-in never set log. When log is set, k3s starts
+# a second copy of itself as a child to write the log file. The parent
+# then sends READY=1 to init on behalf of the child at once, before
+# k3s is ready (pkg/cli/cmds/log_linux.go in k3s). Init writes the
+# facts of a k3s restart when it receives READY=1 (init/readiness.go),
+# so with log set, init would record the restart as finished while
+# k3s is still down. Init writes k3s's output to the log file itself
+# (init/k3ssupervisor.go). A test in init/k3slogkey_test.go checks
+# that no file sets log.
 
 # The local-path storage provisioner stays enabled: it is how the
 # Machine spec's podStorage role reaches pods. A PersistentVolumeClaim

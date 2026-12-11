@@ -21,34 +21,35 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-const (
-	declaredDiskPoll     = 500 * time.Millisecond
-	declaredDiskDeadline = 30 * time.Second
-)
+// declaredDiskDeadline is how long awaitDeclaredDisk waits for a disk
+// before the boot reports it missing.
+const declaredDiskDeadline = 30 * time.Second
 
 // awaitDeclaredDisk resolves a declared device, and while no disk
-// matches, retries every declaredDiskPoll until declaredDiskDeadline.
-// A disk can attach after its controller's driver has loaded: a SATA
-// link or a USB device takes time to come up, and the kernel detects an
-// mmc card from a workqueue that can run up to a second later. At the
-// deadline it returns nil with no error, and the caller reports the
-// missing disk. It does not retry an error, because a name that matches
-// two disks still matches them after a wait. It prints notice once
-// before the first wait.
+// matches, resolves it again on each block uevent (blockwait.go) until
+// declaredDiskDeadline. A disk can attach after its controller's driver
+// has loaded: a SATA link or a USB device takes time to come up, and
+// the kernel detects an mmc card from a workqueue that can run up to a
+// second later. At the deadline it returns nil with no error, and the
+// caller reports the missing disk. It does not retry an error, because
+// a name that matches two disks still matches them after a wait. It
+// prints notice once before the first wait.
 func awaitDeclaredDisk(declared string, notice string) (*machine.BlockDevice, error) {
-	disk, err := resolveDeclaredDisk(declared)
-	if err != nil || disk != nil {
-		return disk, err
-	}
-	fmt.Println(notice)
-	for begin := time.Now(); time.Since(begin) < declaredDiskDeadline; {
-		time.Sleep(declaredDiskPoll)
+	var disk *machine.BlockDevice
+	var err error
+	looks := 0
+	awaitBlockDevices(declaredDiskDeadline, func() bool {
+		looks++
 		disk, err = resolveDeclaredDisk(declared)
 		if err != nil || disk != nil {
-			return disk, err
+			return true
 		}
-	}
-	return nil, nil
+		if looks == 1 {
+			fmt.Println(notice)
+		}
+		return false
+	})
+	return disk, err
 }
 
 // resolveDeclaredDisk returns the attached disk that a declared device

@@ -17,6 +17,11 @@ import (
 // temporary directory.
 var factsTree = machine.FactsTree{Dir: machine.FactsDir}
 
+// operatorRunDir is the directory the pass writes its reboot and
+// restart intents to, for init to read. A test of a whole pass points
+// it at a temporary directory.
+var operatorRunDir = machine.OperatorRunDir
+
 // sysctlRoot is the directory the pass writes kernel parameters to.
 // A test of a whole pass points it at a temporary directory, so the
 // test does not change the host's kernel parameters.
@@ -183,6 +188,13 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	status.Conditions = api.SetCondition(status.Conditions,
 		clockCondition(status.Time), now)
 
+	// init writes the facts of a k3s restart only after the new k3s
+	// sends READY=1. Until then the documents that the restart applies
+	// show drift, and this condition says that the restart waits for
+	// k3s and not for a turn (k3srestartcondition.go).
+	status.Conditions = api.SetCondition(status.Conditions,
+		readK3sRestartCondition(factsTree), now)
+
 	// The storage condition compares the spec's storage roles with the
 	// disks that init assigned to them at boot, as the facts report
 	// them. The operator does not inspect the disks itself.
@@ -191,18 +203,22 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 
 	// t says whether this machine may reboot. A machine with no
 	// cluster reboots whenever it needs to. A cluster member reboots
-	// only when it has a reboot turn, which is its entry in the
-	// Cluster's status.rebootTurns (turn.go). cluster-operator
-	// also writes a RebootApproved condition for a
-	// machine-operator of the previous release. This operator keeps
-	// that condition in its status writes and never sets or clears it.
+	// only when it has a reboot turn: an entry in the Cluster's
+	// status.rebootTurns and cluster-operator's RebootApproved
+	// condition on the Machine (turn.go). This operator keeps that
+	// condition in its status writes and never sets or clears it.
 	t := turnStandalone
 	if clusterName != "" {
 		t = turnAwaiting
-		if holdsTurn(r, clusterName, m.Metadata.Name) {
+		if holdsTurn(r, clusterName, m) {
 			t = turnGranted
 		}
 	}
+	// claim writes the status once before the pass's first drain,
+	// reboot intent, or restart intent on a granted turn. When the
+	// Machine changed after holdsTurn read it, the API server refuses
+	// the write, and the pass writes no intent (turn.go).
+	claim := &turnClaim{r: r, m: m, read: stored, out: out}
 
 	// The pass reads the machine's Node once, for the NodeHealthy
 	// condition, the demotion cleanup, and the cordon that the drain
@@ -269,7 +285,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	if facts != nil {
 		bootID = machine.BootID(facts.Boot)
 	}
-	disr := &disruptions{events: notes, out: out,
+	disr := &disruptions{events: notes, out: out, claim: claim,
 		holding:  holdingRequests(requests, m.Spec.RebootPolicyOrDefault(), bootID),
 		handover: handoverRequest(requests, m.Spec.RebootPolicyOrDefault(), bootID)}
 	machineStore := machine.MachineManifests(machine.MachineStateDir)
@@ -277,7 +293,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	conv := disr.gate(r, node, nodeErr, t, now,
 		decideConvergence(decided, facts, machineRejection, readStagedHash(machineStore), t))
 	status.Conditions = api.SetCondition(status.Conditions,
-		carryOutConvergence(conv, machineStore, machine.OperatorRunDir, "spec", now, out), now)
+		carryOutConvergence(conv, machineStore, operatorRunDir, "spec", now, out), now)
 	// A document that waits for a reboot is also listed in
 	// status.pending, so a client reads the staged hash from a field
 	// and not from a condition message.
@@ -298,7 +314,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		cconv, liveCluster = convergeClusterDocument(r, clusterStore, clusterName, decided, facts, running, t)
 		cconv = disr.gate(r, node, nodeErr, t, now, cconv)
 		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutConvergence(cconv, clusterStore, machine.OperatorRunDir, "cluster document", now, out), now)
+			carryOutConvergence(cconv, clusterStore, operatorRunDir, "cluster document", now, out), now)
 		if cconv.pending != nil {
 			status.Pending = append(status.Pending, *cconv.pending)
 		}
@@ -315,7 +331,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 			vconv := disr.gate(r, node, nodeErr, t, now,
 				convergeSystemRelease(systemStore, liveCluster, decided, facts, f, t, out))
 			status.Conditions = api.SetCondition(status.Conditions,
-				carryOutConvergence(vconv, systemStore, machine.OperatorRunDir, "system release", now, out), now)
+				carryOutConvergence(vconv, systemStore, operatorRunDir, "system release", now, out), now)
 			if vconv.pending != nil {
 				status.Pending = append(status.Pending, *vconv.pending)
 			}
@@ -325,7 +341,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		rconv := disr.gate(r, node, nodeErr, t, now,
 			convergeRegistryCredentials(r, credentialsStore, decided, facts, t))
 		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutConvergence(rconv, credentialsStore, machine.OperatorRunDir, "registry credentials", now, out), now)
+			carryOutConvergence(rconv, credentialsStore, operatorRunDir, "registry credentials", now, out), now)
 		if rconv.pending != nil {
 			status.Pending = append(status.Pending, *rconv.pending)
 		}
@@ -340,7 +356,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// take a reboot request too.
 	rreq := disr.gate(r, node, nodeErr, t, now, decideRebootRequest(m, facts, t, requests))
 	status.Conditions = api.SetCondition(status.Conditions,
-		carryOutRebootRequest(machine.OperatorRunDir, rreq, now, out), now)
+		carryOutRebootRequest(operatorRunDir, rreq, now, out), now)
 	if rreq.pending != nil {
 		status.Pending = append(status.Pending, *rreq.pending)
 	}
@@ -374,7 +390,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		// registered. The operator deletes the Node, and k3s then
 		// removes the etcd member (demotion.go).
 		d := decideDemotion(status.Role, node.Metadata.Labels, m.Spec.RebootPolicyOrDefault(), t)
-		condition := carryOutDemotion(c, machine.OperatorRunDir, node, d, out)
+		condition := carryOutDemotion(c, claim, t, operatorRunDir, node, d, now, out)
 		status.Conditions = api.SetCondition(status.Conditions, condition, now)
 		disr.rebooting = disr.rebooting || d.cleanup
 

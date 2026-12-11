@@ -327,8 +327,15 @@ func (r *reader) freshMachine(name string) (*machine.Machine, error) {
 // possibly stale and the next read goes to the API server, because a
 // request that timed out can still have been applied.
 func (r *reader) publishStatus(m *machine.Machine, status *machine.MachineStatus) error {
-	return r.ownStatusWrites().Send(func() (string, error) {
-		var version string
+	_, err := r.writeStatus(m, status)
+	return err
+}
+
+// writeStatus is publishStatus, and it also returns the version that
+// the API server stored.
+func (r *reader) writeStatus(m *machine.Machine, status *machine.MachineStatus) (string, error) {
+	var version string
+	err := r.ownStatusWrites().Send(func() (string, error) {
 		err := r.machineVersions.Send(m.Metadata.Name, func() (string, error) {
 			written, err := kubernetes.PublishStatus(r.client, m, status)
 			version = written
@@ -336,6 +343,7 @@ func (r *reader) publishStatus(m *machine.Machine, status *machine.MachineStatus
 		})
 		return version, err
 	})
+	return version, err
 }
 
 // ownStatusWrites returns the record of this reader's status writes. A

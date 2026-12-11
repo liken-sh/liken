@@ -285,6 +285,9 @@ func superviseSupplicant(ifname, config string) (*wpaControl, error) {
 
 // endSupplicant stops a supplicant that no supervision loop owns and
 // waits for its exit, so the death registry keeps nothing for its pid.
+// When the process still runs at stopSupplicant's deadline after
+// SIGKILL, the goroutine below still waits for its status. So a later
+// exit is still collected and leaves nothing in the registry.
 func endSupplicant(ifname string, proc runningSupplicant) {
 	died := make(chan unix.WaitStatus, 1)
 	go func() { died <- deaths.await(proc.pid) }()
@@ -467,17 +470,33 @@ func execSupplicant(ifname, config string) (runningSupplicant, error) {
 // SIGTERM the supplicant deauthenticates from the access point and
 // takes the interface down, which leaves the radio ready for the next
 // boot.
+//
+// The wait after SIGKILL also ends after 5 seconds. A process in
+// uninterruptible sleep, such as one blocked on hung storage, does not
+// end on SIGKILL, and a wait with no deadline would keep a reboot from
+// reaching the reboot system call. stopSupplicant then returns while
+// the process still exists, and the reaper collects it if it ever
+// exits.
 func stopSupplicant(ifname string, proc runningSupplicant, died <-chan unix.WaitStatus) {
 	fmt.Printf("liken: wireless: stopping the supplicant on %s (pid %d)\n", ifname, proc.pid)
 	_ = proc.signal(unix.SIGTERM)
 	select {
 	case <-died:
-	case <-time.After(5 * time.Second):
-		fmt.Fprintf(os.Stderr, "liken: wireless: the supplicant on %s did not exit 5s after SIGTERM, so init sends SIGKILL\n", ifname)
-		_ = proc.signal(unix.SIGKILL)
-		<-died
+		return
+	case <-time.After(supplicantStopWait):
+	}
+	fmt.Fprintf(os.Stderr, "liken: wireless: the supplicant on %s did not exit %s after SIGTERM, so init sends SIGKILL\n", ifname, supplicantStopWait)
+	_ = proc.signal(unix.SIGKILL)
+	select {
+	case <-died:
+	case <-time.After(supplicantStopWait):
+		fmt.Fprintf(os.Stderr, "liken: wireless: the supplicant on %s (pid %d) did not exit %s after SIGKILL, so init goes on without it\n", ifname, proc.pid, supplicantStopWait)
 	}
 }
+
+// supplicantStopWait is how long stopSupplicant waits after SIGTERM,
+// and again after SIGKILL.
+const supplicantStopWait = 5 * time.Second
 
 // stopSupplicants stops every supervised supplicant and waits up to 10
 // seconds for each supervision loop to finish. The shutdown calls it

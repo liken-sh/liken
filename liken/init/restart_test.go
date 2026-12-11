@@ -1,8 +1,8 @@
 package main
 
 // Tests for what a restart intent applies, what it refuses, and the
-// facts and files it leaves. The supervisor stops and starts k3s, and
-// the lab tests cover that part.
+// facts and files it leaves when its k3s is ready. The supervisor's
+// tests (k3ssupervisor_test.go) cover when the facts are written.
 
 import (
 	"errors"
@@ -23,12 +23,15 @@ import (
 // renderers record their arguments, and its current cluster document
 // stands in for the one this boot started with.
 type restartFixture struct {
-	state           *restartState
-	root            string
-	bootConfigs     []*cluster.Cluster
-	actuations      []*cluster.Cluster
-	renderedCreds   []*machine.RegistryCredentials
-	renderedSources []machine.ManifestSource
+	state         *restartState
+	root          string
+	bootConfigs   []*cluster.Cluster
+	actuations    []*cluster.Cluster
+	renderedCreds []*machine.RegistryCredentials
+	// published is the file that stands in for /run/liken/cluster.yaml.
+	published string
+	// onPublish runs when the restart publishes the cluster document.
+	onPublish func()
 }
 
 func newRestartFixture(t *testing.T) *restartFixture {
@@ -40,7 +43,7 @@ func newRestartFixture(t *testing.T) *restartFixture {
 		Metadata:   api.ObjectMeta{Name: "lab"},
 		Spec:       cluster.ClusterSpec{Leaders: []string{"node-1"}},
 	}
-	f := &restartFixture{root: root}
+	f := &restartFixture{root: root, published: filepath.Join(t.TempDir(), "cluster.yaml")}
 	f.state = &restartState{
 		root:       root,
 		m:          &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1"}},
@@ -54,11 +57,17 @@ func newRestartFixture(t *testing.T) *restartFixture {
 			f.actuations = append(f.actuations, c)
 			return []machine.FeatureStatus{{Name: "traefik", State: machine.FeatureActive}}
 		},
-		renderRegistries: func(_ *cluster.Cluster, creds *machine.RegistryCredentials,
-			_ machine.ManifestStore, source machine.ManifestSource) machine.RegistriesStatus {
+		renderRegistries: func(_ *cluster.Cluster, creds *machine.RegistryCredentials) (machine.RegistriesStatus, bool) {
 			f.renderedCreds = append(f.renderedCreds, creds)
-			f.renderedSources = append(f.renderedSources, source)
-			return machine.RegistriesStatus{}
+			return machine.RegistriesStatus{}, true
+		},
+		publishCluster: func(raw []byte) {
+			if f.onPublish != nil {
+				f.onPublish()
+			}
+			if err := os.WriteFile(f.published, raw, 0o644); err != nil {
+				t.Errorf("publishing the cluster document: %v", err)
+			}
 		},
 	}
 	return f
@@ -96,8 +105,13 @@ func (f *restartFixture) stageCluster(t *testing.T, mutate func(*cluster.Cluster
 
 func (f *restartFixture) stageCredentials(t *testing.T) string {
 	t.Helper()
+	return f.stageCredentialsWithPassword(t, "p")
+}
+
+func (f *restartFixture) stageCredentialsWithPassword(t *testing.T, password string) string {
+	t.Helper()
 	raw, hash, err := machine.RenderRegistryCredentials([]machine.RegistryCredential{
-		{Host: "mirror.example:5000", Username: "liken", Password: "p"},
+		{Host: "mirror.example:5000", Username: "liken", Password: password},
 	})
 	if err != nil {
 		t.Fatalf("rendering the registry credentials: %v", err)
@@ -123,6 +137,7 @@ func TestRestartAppliesAStagedFeatureToggle(t *testing.T) {
 	if !f.state.apply(machine.RestartIntent{Reason: "test"}) {
 		t.Fatal("apply returned false, want true for a staged document that changes only features")
 	}
+	f.state.complete()
 	if len(f.bootConfigs) != 1 || f.bootConfigs[0].Spec.Features["traefik"] == nil {
 		t.Errorf("the boot drop-in was rendered %d times, want once under the staged document with traefik", len(f.bootConfigs))
 	}
@@ -159,12 +174,15 @@ func TestRestartAppliesStagedCredentialsAlone(t *testing.T) {
 	if !f.state.apply(machine.RestartIntent{Reason: "test"}) {
 		t.Fatal("apply returned false, want true for staged credentials")
 	}
+	f.state.complete()
 	if len(f.bootConfigs) != 0 {
 		t.Errorf("the drop-in was rendered %d times, want none when the cluster document did not change", len(f.bootConfigs))
 	}
-	if len(f.renderedCreds) != 1 || f.renderedCreds[0] == nil ||
-		f.renderedSources[0] != machine.ManifestSourceStaged {
-		t.Errorf("the rendered credentials are %+v from %+v, want one set from the staged source", f.renderedCreds, f.renderedSources)
+	if len(f.renderedCreds) != 1 || f.renderedCreds[0] == nil {
+		t.Errorf("the rendered credentials are %+v, want the staged set", f.renderedCreds)
+	}
+	if staged, _ := machine.RegistryCredentialsStore(f.root).LoadStaged(); staged != nil {
+		t.Error("the credentials are still staged after the restart's k3s was ready, want them promoted")
 	}
 	record := f.factFile(t, "boot/credentials")
 	if !strings.Contains(record, "source=Staged") || !strings.Contains(record, "hash="+hash) {

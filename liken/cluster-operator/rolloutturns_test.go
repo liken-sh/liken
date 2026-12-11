@@ -136,14 +136,49 @@ func TestDecideRolloutWithRecordedRebootTurns(t *testing.T) {
 			turns:   []string{"node-4"},
 		},
 		{
-			name: "grants with no entry get one even over the budget, and block new grants",
+			name: "grants with no entry get none, and still block new grants",
 			machines: []rolloutEntry{
 				{"node-3", api.PhaseUpdating, fresh, true, time.Minute},
 				{"node-4", api.PhaseUpdating, fresh, true, time.Minute},
 				{"node-5", api.PhaseUpdatePending, fresh, true, -1},
 			},
 			cluster: withTurns(1),
-			turns:   []string{"node-3", "node-4"},
+		},
+		{
+			name: "a grant with no entry on an available machine that requests a turn gets an entry within the budget",
+			machines: []rolloutEntry{
+				{"node-3", api.PhaseReady, fresh, true, time.Minute},
+			},
+			cluster: withTurns(1),
+			grant:   []string{"node-3"},
+			turns:   []string{"node-3"},
+		},
+		{
+			name: "a grant with no entry gets no entry while the budget is full, and still counts against it",
+			machines: []rolloutEntry{
+				{"node-3", api.PhaseReady, fresh, true, time.Minute},
+				{"node-4", api.PhaseUpdating, fresh, true, time.Minute},
+				{"node-5", api.PhaseUpdatePending, fresh, true, -1},
+			},
+			cluster: withTurns(1, turnAt("node-4", "7")),
+			turns:   []string{"node-4"},
+		},
+		{
+			name: "a leader's grant with no entry gets no entry while another leader is out of service",
+			machines: []rolloutEntry{
+				{"node-1", api.PhaseReady, fresh, true, time.Minute},
+				{"node-2", api.PhaseUpdating, fresh, true, time.Minute},
+			},
+			cluster: withTurns(3, turnAt("node-2", "7")),
+			turns:   []string{"node-2"},
+		},
+		{
+			name: "a grant with no entry on an available machine that requests nothing is reclaimed",
+			machines: []rolloutEntry{
+				{"node-3", api.PhaseReady, fresh, false, time.Minute},
+			},
+			cluster: withTurns(1),
+			revoke:  []string{"node-3"},
 		},
 		{
 			name: "a young heartbeat record grants and confirms nothing for machines it has not heard renew, but entries are still added and removed",
@@ -153,7 +188,7 @@ func TestDecideRolloutWithRecordedRebootTurns(t *testing.T) {
 				{"node-5", api.PhaseReady, fresh, false, -1},
 				{"node-6", api.PhaseUpdatePending, fresh, true, -1},
 			},
-			cluster:    withTurns(3, turnAt("node-3", "7"), turnAt("node-5", "6")),
+			cluster:    withTurns(3, turnAt("node-3", "7"), turnAt("node-4", "7"), turnAt("node-5", "6")),
 			heartbeats: heartbeatTrust{firstRead: passTime.Add(-fresh)},
 			turns:      []string{"node-3", "node-4"},
 		},
@@ -164,7 +199,7 @@ func TestDecideRolloutWithRecordedRebootTurns(t *testing.T) {
 				{"node-4", api.PhaseUpdatePending, fresh, true, -1},
 				{"node-5", api.PhaseUpdatePending, fresh, true, -1},
 			},
-			cluster:    withTurns(3, turnAt("node-4", "7")),
+			cluster:    withTurns(3, turnAt("node-3", "7"), turnAt("node-4", "7")),
 			heartbeats: heard("node-3", "node-4", "node-5"),
 			grant:      []string{"node-5"},
 			confirm:    []string{"node-4"},
@@ -178,7 +213,7 @@ func TestDecideRolloutWithRecordedRebootTurns(t *testing.T) {
 				{"node-4", api.PhaseReady, fresh, false, -1},
 				{"node-5", api.PhaseUpdatePending, fresh, true, -1},
 			},
-			cluster:    withTurns(2),
+			cluster:    withTurns(2, turnAt("node-3", "7")),
 			heartbeats: heard("node-5"),
 			turns:      []string{"node-3"},
 		},

@@ -113,14 +113,15 @@ func renderManifest(name string, spec machine.MachineSpec) ([]byte, string, erro
 
 // A turn records whether the machine may reboot or restart k3s now. A
 // machine with no Cluster does so whenever it needs to. A cluster
-// member waits until cluster-operator gives it an entry in the
-// Cluster's status.rebootTurns (turn.go).
+// member waits until it has both an entry in the Cluster's
+// status.rebootTurns and cluster-operator's RebootApproved condition
+// (turn.go).
 type turn int
 
 const (
 	turnStandalone turn = iota // no Cluster
-	turnAwaiting               // cluster member with no entry in status.rebootTurns
-	turnGranted                // cluster member with an entry in status.rebootTurns
+	turnAwaiting               // cluster member that lacks the entry, the grant, or both
+	turnGranted                // cluster member with an entry in status.rebootTurns and RebootApproved
 )
 
 // A convergence is the result of one decision: the condition to

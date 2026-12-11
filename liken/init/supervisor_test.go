@@ -67,20 +67,6 @@ func TestDescribeExitForASignal(t *testing.T) {
 	}
 }
 
-func TestContainsReadyMatchesTheWholeField(t *testing.T) {
-	out := "NAME     STATUS   ROLES\nnode-1   Ready    control-plane"
-	if !containsReady(out) {
-		t.Error("containsReady is false for a Ready node, want true")
-	}
-}
-
-func TestContainsReadyRejectsNotReady(t *testing.T) {
-	out := "NAME     STATUS     ROLES\nnode-1   NotReady   control-plane"
-	if containsReady(out) {
-		t.Error("containsReady is true for a NotReady node, want false")
-	}
-}
-
 func TestLineWriterBuffersPartialLines(t *testing.T) {
 	var dest bytes.Buffer
 	w := &lineWriter{dest: &dest, prefix: "k3s | "}
@@ -181,19 +167,6 @@ func TestDeathRegistryWakesAWaiter(t *testing.T) {
 	}
 }
 
-func TestStopK3sReturnsOnTheReapersStatus(t *testing.T) {
-	// The status is already on died, so stopK3s must return without
-	// waiting out the 30 seconds before SIGKILL.
-	cmd := exec.Command("sleep", "60")
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("starting sleep: %v", err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	died := make(chan unix.WaitStatus, 1)
-	died <- unix.WaitStatus(0)
-	stopK3s(cmd.Process, died)
-}
-
 func TestDescribeExitForAStoppedProcess(t *testing.T) {
 	// 0x7f is the kernel's value for a stopped process. It is neither
 	// an exit nor a signal, so describeExit prints it as hex.
@@ -202,140 +175,9 @@ func TestDescribeExitForAStoppedProcess(t *testing.T) {
 	}
 }
 
-// scriptedFetch returns each of outputs in turn, and then the last one
-// on every later call, like a cluster that converges.
-func scriptedFetch(outputs ...string) func(time.Duration) (string, bool) {
-	i := 0
-	return func(time.Duration) (string, bool) {
-		out := outputs[min(i, len(outputs)-1)]
-		i++
-		return out, true
-	}
-}
-
-func TestPollAndReportStopsWhenTheTableSettles(t *testing.T) {
-	fetch := scriptedFetch(
-		"node-1   NotReady   control-plane   1s   v1.33",
-		"node-1   Ready      control-plane   9s   v1.33",
-	)
-	settled := pollAndReport(t.Context(), time.Millisecond, time.Second, "node", fetch, containsReady)
-	if !settled {
-		t.Error("pollAndReport returned false for a Ready node, want true")
-	}
-}
-
-func TestPollAndReportGivesUpAtTheDeadline(t *testing.T) {
-	fetch := scriptedFetch("node-1   NotReady   control-plane   1s   v1.33")
-	settled := pollAndReport(t.Context(), time.Millisecond, 20*time.Millisecond, "node", fetch, containsReady)
-	if settled {
-		t.Error("pollAndReport returned true for a table that never settles, want false at the deadline")
-	}
-}
-
-func TestPollAndReportSkipsFailedFetches(t *testing.T) {
-	// A fetch fails until k3s serves its API.
-	failures := 0
-	fetch := func(time.Duration) (string, bool) {
-		failures++
-		if failures < 3 {
-			return "", false
-		}
-		return "node-1   Ready", true
-	}
-	settled := pollAndReport(t.Context(), time.Millisecond, time.Second, "node", fetch, containsReady)
-	if !settled || failures < 3 {
-		t.Errorf("pollAndReport returned %v after %d fetches, want true after at least 3", settled, failures)
-	}
-}
-
-func TestPollAndReportReturnsFalseWhenCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	fetch := scriptedFetch("node-1   Ready")
-	if pollAndReport(ctx, time.Millisecond, time.Second, "node", fetch, containsReady) {
-		t.Error("pollAndReport returned true for a cancelled context, want false")
-	}
-}
-
-func TestKubectlGetPassesTheRequestTimeout(t *testing.T) {
-	cases := []struct {
-		name    string
-		timeout time.Duration
-		args    []string
-		want    []string
-	}{
-		{"nodes", 10 * time.Second, []string{"nodes"},
-			[]string{"kubectl", "get", "nodes", "--no-headers", "--request-timeout=10s"}},
-		{"pods", 2500 * time.Millisecond, []string{"pods", "-A"},
-			[]string{"kubectl", "get", "pods", "-A", "--no-headers", "--request-timeout=2.5s"}},
-		// kubectl reads zero as no timeout, so a spent budget still
-		// passes a positive timeout.
-		{"spent budget", 0, []string{"nodes"},
-			[]string{"kubectl", "get", "nodes", "--no-headers", "--request-timeout=1ms"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := kubectlGet(c.timeout, c.args...); !slices.Equal(got, c.want) {
-				t.Errorf("kubectlGet = %q, want %q", got, c.want)
-			}
-		})
-	}
-}
-
-func TestPollAndReportBoundsEachFetchByTheTimeLeft(t *testing.T) {
-	var timeouts []time.Duration
-	fetch := func(timeout time.Duration) (string, bool) {
-		timeouts = append(timeouts, timeout)
-		return "node-1   NotReady", true
-	}
-	pollAndReport(t.Context(), time.Millisecond, 20*time.Millisecond, "node", fetch, containsReady)
-	if len(timeouts) == 0 {
-		t.Fatal("pollAndReport made no fetch, want at least one")
-	}
-	if longest := slices.Max(timeouts); longest > 20*time.Millisecond {
-		t.Errorf("the longest fetch timeout is %s, want at most 20ms", longest)
-	}
-	if shortest := slices.Min(timeouts); shortest <= 0 {
-		t.Errorf("the shortest fetch timeout is %s, want more than 0", shortest)
-	}
-}
-
-func TestPollAndReportCapsEachFetchAtTheCallTimeout(t *testing.T) {
-	var got time.Duration
-	fetch := func(timeout time.Duration) (string, bool) {
-		got = timeout
-		return "node-1   Ready", true
-	}
-	pollAndReport(t.Context(), time.Millisecond, time.Hour, "node", fetch, containsReady)
-	if got != kubectlCallTimeout {
-		t.Errorf("the fetch timeout is %s, want %s", got, kubectlCallTimeout)
-	}
-}
-
-func TestPodsSettled(t *testing.T) {
-	cases := []struct {
-		name    string
-		table   string
-		settled bool
-	}{
-		{"all running", "kube-system   coredns-abc   1/1   Running   0   1m", true},
-		{"completed jobs count", "kube-system   helm-install-xyz   0/1   Completed   0   1m", true},
-		{"still creating", "kube-system   coredns-abc   0/1   ContainerCreating   0   2s", false},
-		{"mixed", "a   p1   1/1   Running   0   1m\nb   p2   0/1   Pending   0   1s", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := podsSettled(c.table); got != c.settled {
-				t.Errorf("podsSettled returned %v, want %v", got, c.settled)
-			}
-		})
-	}
-}
-
-// reapForTest runs the reaper for one test, because `run` and
-// `runWithin` read exit statuses only from the death registry. No test
-// in this package runs in parallel, so the reaper collects only this
-// test's children.
+// reapForTest runs the reaper for one test, because `run` reads exit
+// statuses only from the death registry. No test in this package runs
+// in parallel, so the reaper collects only this test's children.
 func reapForTest(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -416,14 +258,6 @@ func TestReapReportsHowAChildEnded(t *testing.T) {
 	}
 }
 
-func TestRunWithinReturnsTheOutputOfACommandThatFinishes(t *testing.T) {
-	reapForTest(t)
-	out, ok := runWithin(10*time.Second, "echo", "node-1   Ready")
-	if !ok || out != "node-1   Ready" {
-		t.Errorf("runWithin returned %q, %v, want %q, true", out, ok, "node-1   Ready")
-	}
-}
-
 func openFiles(t *testing.T) int {
 	t.Helper()
 	entries, err := os.ReadDir("/proc/self/fd")
@@ -448,17 +282,5 @@ func TestRunLeavesNoDescriptorOpen(t *testing.T) {
 
 	if after := openFiles(t); after != before {
 		t.Errorf("the open descriptors went from %d to %d after five runs, want no change", before, after)
-	}
-}
-
-func TestRunWithinKillsACommandThatOutlivesItsTimeout(t *testing.T) {
-	reapForTest(t)
-	started := time.Now()
-	_, ok := runWithin(200*time.Millisecond, "sleep", "60")
-	if elapsed := time.Since(started); elapsed > 5*time.Second {
-		t.Errorf("runWithin returned after %s, want at most 5s with a 200ms timeout", elapsed)
-	}
-	if ok {
-		t.Error("runWithin returned true for a command that the timeout killed, want false")
 	}
 }

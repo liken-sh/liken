@@ -18,11 +18,17 @@ import (
 // When conditions indicate different phases, the machine reports the
 // first one in this order. Downloading is last because a download
 // finishes without help.
+//
+// Updating comes before Blocked because cluster-operator counts a
+// Blocked machine as available (cluster-operator/rollout.go). A machine
+// that reboots or restarts k3s while another change is Blocked is out
+// of service, and the phase must show it, so that cluster-operator
+// keeps its turn and does not grant another machine one.
 var phasePrecedence = []api.Phase{
 	api.PhaseUnknown,
 	api.PhaseBooting,
-	api.PhaseBlocked,
 	api.PhaseUpdating,
+	api.PhaseBlocked,
 	api.PhaseUpdatePending,
 	api.PhaseDegraded,
 	api.PhaseDownloading,
@@ -45,6 +51,14 @@ func conditionPhase(c api.Condition) api.Phase {
 		// joins again after it loses an access point. So it is not a
 		// fault, and Degraded on every boot would teach people to
 		// ignore Degraded.
+		return ""
+	case "IntentNotDeleted":
+		// K3sRestartSettled is False with this reason when init could
+		// not delete a restart intent file. The restart itself is not
+		// affected, because init acts once on each intent. A phase that
+		// is not available would count the machine against the budget
+		// and keep cluster-operator from revoking a granted turn
+		// (cluster-operator/rollout.go), so the reason gives none.
 		return ""
 	case "FactsUnreadable":
 		return api.PhaseUnknown
@@ -69,11 +83,15 @@ func conditionPhase(c api.Condition) api.Phase {
 		// download uses none of the disruption budget.
 		return api.PhaseDownloading
 	case "RebootRequested", "RestartRequested", "DemotionRebooting", "Draining",
-		"Proving", "LoadRequested":
+		"Proving", "LoadRequested", "WaitingForK3s", "K3sDidNotStop":
 		// A change is in progress. Draining happens only before a
 		// reboot, and a k3s restart keeps the pods running. Proving
 		// lasts from a proving boot until the node's OS containers are
 		// Ready. LoadRequested applies the spec without a reboot.
+		// WaitingForK3s lasts from a k3s restart until the new k3s
+		// sends READY=1, and K3sDidNotStop until the old k3s exits. So
+		// the machine is Updating, and keeps its turn, until the new
+		// k3s sends READY=1.
 		return api.PhaseUpdating
 	case "RebootPending", "RestartPending", "DemotionPending", "AwaitingTurn",
 		"StagedForNextBoot", "AwaitingPodRefresh", "ChangeStaged":

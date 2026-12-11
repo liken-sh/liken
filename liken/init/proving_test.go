@@ -7,8 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/liken-sh/liken/liken/machine"
 )
@@ -195,41 +196,71 @@ func TestArmProvingBootRefusesATrialOnTheProvenSlot(t *testing.T) {
 	}
 }
 
+// gatedLock is a firmware lock that reports each Lock call on asked and
+// grants it only when the test closes open. Its channels are made in
+// the test's synctest bubble, so a writer that waits on it counts as
+// blocked, and synctest.Wait returns while the writer waits.
+type gatedLock struct {
+	mu    sync.Mutex
+	asked chan struct{}
+	open  chan struct{}
+}
+
+func (g *gatedLock) Lock() {
+	g.asked <- struct{}{}
+	<-g.open
+	g.mu.Lock()
+}
+
+func (g *gatedLock) Unlock()       { g.mu.Unlock() }
+func (g *gatedLock) TryLock() bool { return g.mu.TryLock() }
+
+// useGatedLock installs a gatedLock as firmwareWrites until the test
+// ends.
+func useGatedLock(t *testing.T) *gatedLock {
+	t.Helper()
+	g := &gatedLock{asked: make(chan struct{}, 1), open: make(chan struct{})}
+	saved := firmwareWrites
+	firmwareWrites = g
+	t.Cleanup(func() { firmwareWrites = saved })
+	return g
+}
+
 // The reboot path holds the firmware lock while it asserts the proven
 // slot and arms the trial, so the proving watch cannot write between
 // the two and replace the trial's BootNext.
 func TestAssertProvenSlotUnderLockWaitsForTheFirmwareLock(t *testing.T) {
-	root := t.TempDir()
-	provenRelease(t, root, "0.2.0", "B")
-	// BootOrder has slot A first, so a call to assertProven that ran
-	// would change it.
-	dir := slotFirmware(t, 0x0002, 0x0003)
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		provenRelease(t, root, "0.2.0", "B")
+		// BootOrder has slot A first, so a call to assertProven that ran
+		// would change it.
+		dir := slotFirmware(t, 0x0002, 0x0003)
+		lock := useGatedLock(t)
 
-	firmwareWrites.Lock()
-	done := make(chan struct{})
-	go func() {
-		assertProvenSlotUnderLock(efiActuator{dir: dir}, root)
-		close(done)
-	}()
+		done := make(chan struct{})
+		go func() {
+			assertProvenSlotUnderLock(efiActuator{dir: dir}, root)
+			close(done)
+		}()
+		<-lock.asked
+		synctest.Wait()
 
-	select {
-	case <-done:
-		t.Fatal("assertProvenSlotUnderLock returned while another writer held the lock, want it to wait")
-	case <-time.After(50 * time.Millisecond):
-	}
-	if got := readBootOrder(dir); !slices.Equal(got, []uint16{0x0002, 0x0003}) {
-		t.Errorf("BootOrder is % x while the lock is held, want it unchanged", got)
-	}
+		select {
+		case <-done:
+			t.Fatal("assertProvenSlotUnderLock returned while another writer held the lock, want it to wait")
+		default:
+		}
+		if got := readBootOrder(dir); !slices.Equal(got, []uint16{0x0002, 0x0003}) {
+			t.Errorf("BootOrder is % x while the lock is held, want it unchanged", got)
+		}
 
-	firmwareWrites.Unlock()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("assertProvenSlotUnderLock did not return within 5 seconds of the lock release, want it to run")
-	}
-	if got := readBootOrder(dir); !slices.Equal(got, []uint16{0x0003, 0x0002}) {
-		t.Errorf("BootOrder is % x after assertProvenSlotUnderLock returned, want the proven slot first", got)
-	}
+		close(lock.open)
+		<-done
+		if got := readBootOrder(dir); !slices.Equal(got, []uint16{0x0003, 0x0002}) {
+			t.Errorf("BootOrder is % x after assertProvenSlotUnderLock returned, want the proven slot first", got)
+		}
+	})
 }
 
 // After the reboot path releases the firmware lock, the proving watch

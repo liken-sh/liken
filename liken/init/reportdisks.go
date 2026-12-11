@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/liken-sh/liken/liken/machine"
 )
@@ -66,10 +65,11 @@ func resolveInstallStick() installStick {
 	return stick
 }
 
-// awaitInstallStick polls every 200ms until a liken:install partition
-// appears or stickCeiling passes, and returns the last lookup. It
-// polls the partitions instead of waiting for a uevent, so a disk
-// whose partitions appear after the disk itself is still found.
+// awaitInstallStick looks for a liken:install partition until one
+// appears or stickCeiling passes, and returns the last lookup. It looks
+// again on each block uevent (blockwait.go). The kernel sends one for
+// the disk and one for each partition, so a disk whose partitions
+// appear after the disk itself is still found.
 //
 // The wait is needed because usb-storage waits one second after a
 // device attaches before it scans it (its delay_use parameter), and
@@ -78,14 +78,12 @@ func resolveInstallStick() installStick {
 // liken.report by hand, waits the full stickCeiling and then shows its
 // report on the console.
 func awaitInstallStick() installStick {
-	deadline := time.Now().Add(stickCeiling)
-	for {
-		stick := resolveInstallStick()
-		if len(stick.Candidates) > 0 || time.Now().After(deadline) {
-			return stick
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	var stick installStick
+	awaitBlockDevices(stickCeiling, func() bool {
+		stick = resolveInstallStick()
+		return len(stick.Candidates) > 0
+	})
+	return stick
 }
 
 // readReportDisks returns the disks that could hold a storage role,

@@ -217,8 +217,8 @@ func TestRolloutCountsAnExistingGrantAgainstTheBudget(t *testing.T) {
 		rolloutEntry{"node-5", api.PhaseUpdatePending, fresh, true, -1},
 	)
 	r := decideFor(machines, renewals, heartbeatTrust{}, labCluster(0), "", passTime)
-	if len(r.grant) != 0 {
-		t.Errorf("grants are %v, want none while node-4 holds a turn", r.grant)
+	if slices.Contains(r.grant, "node-5") {
+		t.Errorf("grants are %v, want none for node-5 while node-4 holds a turn", r.grant)
 	}
 	if len(r.revoke) != 0 {
 		t.Errorf("revokes are %v, want none while node-4 still waits to reboot", r.revoke)
@@ -275,6 +275,46 @@ func TestRolloutStallsOnAMachineThatNeverReturns(t *testing.T) {
 	}
 	if !strings.Contains(r.progressing.Message, "node-4") {
 		t.Errorf("the Progressing message is %q, want it to name node-4", r.progressing.Message)
+	}
+}
+
+// The Progressing message and the wait of each machine name the
+// stalled machines as a list, with a verb that agrees with it.
+func TestTheStalledMessagesNameTheStalledMachinesAsAList(t *testing.T) {
+	stalledFor := rolloutEntry{phase: api.PhaseUpdating, age: 12 * time.Minute, grantedAgo: 12 * time.Minute}
+	cases := []struct {
+		name        string
+		stalled     []string
+		progressing string
+		wait        string
+	}{
+		{"one stalled machine", []string{"node-4"},
+			"No machine gets a reboot turn until node-4 is back, because it took a turn more than 10m0s ago and is not available",
+			"The rollout is stalled, because node-4 took a reboot turn and is not back"},
+		{"two stalled machines", []string{"node-4", "node-5"},
+			"No machine gets a reboot turn until node-4 and node-5 are back, because each took a turn more than 10m0s ago and is not available",
+			"The rollout is stalled, because node-4 and node-5 each took a reboot turn and are not back"},
+		{"three stalled machines", []string{"node-4", "node-5", "node-6"},
+			"No machine gets a reboot turn until node-4, node-5, and node-6 are back, because each took a turn more than 10m0s ago and is not available",
+			"The rollout is stalled, because node-4, node-5, and node-6 each took a reboot turn and are not back"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			entries := []rolloutEntry{{"node-1", api.PhaseUpdatePending, fresh, true, -1}}
+			for _, name := range c.stalled {
+				entry := stalledFor
+				entry.name = name
+				entries = append(entries, entry)
+			}
+			machines, renewals := rolloutInputs(entries...)
+			r := decideFor(machines, renewals, heartbeatTrust{}, labCluster(5), "", passTime)
+			if r.progressing.Message != c.progressing {
+				t.Errorf("the Progressing message is %q, want %q", r.progressing.Message, c.progressing)
+			}
+			if r.waits["node-1"] != c.wait {
+				t.Errorf("node-1 waits with %q, want %q", r.waits["node-1"], c.wait)
+			}
+		})
 	}
 }
 

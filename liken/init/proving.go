@@ -45,6 +45,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -228,59 +230,108 @@ func fallbackInPlace(act bootActuator, stateRoot string) bool {
 // Cluster's rollout marks a reboot as stalled.
 const provingTimeout = 10 * time.Minute
 
+// releaseStoreMask is the set of inotify events that the proving
+// watch reads on the release store's directory. The operator promotes a trial with a
+// rename, which raises IN_MOVED_TO, and withdraws it with os.Remove
+// (ManifestStore.WithdrawStaged in machine/staging.go), which raises
+// IN_DELETE. A rename away raises IN_MOVED_FROM. Without IN_DELETE,
+// the watch would miss a withdrawal and reboot at provingTimeout,
+// outside any turn.
+const releaseStoreMask = unix.IN_MOVED_TO | unix.IN_CLOSE_WRITE | unix.IN_DELETE | unix.IN_MOVED_FROM
+
+// watchReleaseStore is a variable so that a test can give the proving
+// watch a fake event channel. A real inotify reader blocks in a
+// system call, which stops the clock of a synctest bubble.
+var watchReleaseStore = func(ctx context.Context, dir string) (<-chan struct{}, error) {
+	return machine.WatchDirMask(ctx, dir, releaseStoreMask)
+}
+
 // provingWatch returns the machine-plane component that runs on a
-// trial boot. Every five seconds it reads the store. When the staged
-// record is gone and the proven record is this trial's release, the
-// operator has promoted it, and the watch puts the proven slot first
-// in the default boot order. When the staged record is gone and the
-// proven record names another release, the operator withdrew the
-// staged record, for example because the cluster's target moved to
-// another release. The watch then stops and leaves BootOrder alone.
-// While there is no proven record, it keeps waiting.
+// trial boot. It reads the release store once, and again on each
+// change in the store's directory. When the staged record is gone and
+// the proven record is this trial's release, the operator has promoted
+// it, and the watch puts the proven slot first in the default boot
+// order. When the staged record is gone and the proven record names
+// another release, the operator withdrew the staged record, for
+// example because the cluster's target moved to another release. The
+// watch then stops and leaves BootOrder alone. While there is no
+// proven record, it keeps waiting.
 //
-// If provingTimeout passes without promotion, the watch reboots the
-// machine. The firmware has already cleared the one-shot, so the
-// machine boots the proven slot, and the attempted marker makes that
-// boot reject the release. This covers a release that boots but never
-// joins its cluster.
-func provingWatch(act bootActuator, trial machine.SystemRelease, stateRoot string, tree machine.FactsTree) func(context.Context) error {
+// If provingTimeout passes without promotion, the watch sends a reboot
+// intent on reboots, which the k3s supervisor reads, and returns. The
+// supervisor stops k3s and reboots. The firmware has already cleared
+// the one-shot, so the machine boots the proven slot, and the attempted
+// marker makes that boot reject the release. This covers a release
+// that boots but never joins its cluster. The watch does not reboot
+// the machine itself, because the reboot shuts the machine plane down
+// and waits for every component, this one included. The send also
+// returns when ctx ends, so a full channel cannot block the plane's
+// shutdown.
+//
+// provingWatch sets the deadline once, when the boot creates the
+// component. The plane starts the component again when its inotify
+// watch ends, and each start uses the same deadline. So the watch
+// sends the reboot intent provingTimeout after the boot created it,
+// however often it starts again.
+func provingWatch(act bootActuator, trial machine.SystemRelease, stateRoot string, tree machine.FactsTree,
+	reboots chan<- machine.RebootIntent) func(context.Context) error {
+	deadlineAt := time.Now().Add(provingTimeout)
 	return func(ctx context.Context) error {
-		deadline := time.After(provingTimeout)
+		dir := machine.SystemReleases(stateRoot).Dir()
+		wake, err := watchReleaseStore(ctx, dir)
+		if err != nil {
+			return fmt.Errorf("watching the release store: %w", err)
+		}
+		deadline := time.After(time.Until(deadlineAt))
 		for {
+			if settled := settleProvingWatch(act, trial, stateRoot, tree); settled {
+				return nil
+			}
 			select {
 			case <-ctx.Done():
 				return nil
 			case <-deadline:
-				fmt.Fprintf(os.Stderr, "liken: system: release %s on slot %s was not promoted within %s, so init reboots onto the proven slot\n", trial.Version, trial.Slot, provingTimeout)
-				rebootMachine(machine.RebootIntent{
-					Reason: fmt.Sprintf("release %s on slot %s was not promoted within %s", trial.Version, trial.Slot, provingTimeout),
-				}) // never returns
-			case <-time.After(5 * time.Second):
-			}
-			store := machine.SystemReleases(stateRoot)
-			staged, err := store.LoadStaged()
-			if err != nil || staged != nil {
-				continue
-			}
-			proven, err := store.LoadProven()
-			if err != nil || proven == nil {
-				continue
-			}
-			record, err := machine.ParseSystemRelease(proven)
-			if err != nil || record.Version != trial.Version || record.Slot != trial.Slot {
-				fmt.Printf("liken: system: the operator withdrew the trial of release %s without promoting it, so init leaves BootOrder as it is\n",
-					trial.Version)
+				reason := fmt.Sprintf("release %s on slot %s was not promoted within %s", trial.Version, trial.Slot, provingTimeout)
+				fmt.Fprintf(os.Stderr, "liken: system: %s, so init reboots onto the proven slot\n", reason)
+				select {
+				case reboots <- machine.RebootIntent{Reason: reason}:
+				case <-ctx.Done():
+				}
 				return nil
+			case _, ok := <-wake:
+				if !ok {
+					return fmt.Errorf("the inotify watch on %s ended", dir)
+				}
 			}
-			fmt.Printf("liken: system: the operator promoted release %s, so init sets the proven slot first from the store\n", record.Version)
-			assertProvenSlotUnderLock(act, stateRoot)
-			// The boot published the firmware facts before this write
-			// changed BootOrder and BootNext. Publish them again, or
-			// status.firmware keeps the old order until the next boot.
-			tree.WriteFirmware(firmwareFacts(efiVarsDir))
-			return nil
 		}
 	}
+}
+
+// settleProvingWatch reads the release store once, and reports whether
+// the trial was promoted or withdrawn.
+func settleProvingWatch(act bootActuator, trial machine.SystemRelease, stateRoot string, tree machine.FactsTree) bool {
+	store := machine.SystemReleases(stateRoot)
+	staged, err := store.LoadStaged()
+	if err != nil || staged != nil {
+		return false
+	}
+	proven, err := store.LoadProven()
+	if err != nil || proven == nil {
+		return false
+	}
+	record, err := machine.ParseSystemRelease(proven)
+	if err != nil || record.Version != trial.Version || record.Slot != trial.Slot {
+		fmt.Printf("liken: system: the operator withdrew the trial of release %s without promoting it, so init leaves BootOrder as it is\n",
+			trial.Version)
+		return true
+	}
+	fmt.Printf("liken: system: the operator promoted release %s, so init sets the proven slot first from the store\n", record.Version)
+	assertProvenSlotUnderLock(act, stateRoot)
+	// The boot published the firmware facts before this write
+	// changed BootOrder and BootNext. Publish them again, or
+	// status.firmware keeps the old order until the next boot.
+	tree.WriteFirmware(firmwareFacts(efiVarsDir))
+	return true
 }
 
 // assertProvenSlotUnderLock is assertProvenSlot for the proving watch,
@@ -299,10 +350,8 @@ func assertProvenSlotUnderLock(act bootActuator, stateRoot string) {
 
 // assertAndArmForReboot makes every firmware write of the reboot path
 // under one lock, so that no other write comes between asserting the
-// proven slot and arming the trial. The unlock is deferred because the
-// reboot path can run inside a machine-plane component, and the
-// machine plane recovers a component's panic and restarts it. A lock
-// still held after a panic would block every later reboot.
+// proven slot and arming the trial. The proving watch takes the same
+// lock to assert a promoted slot (assertProvenSlotUnderLock).
 //
 // handover is the name of the Disruption that set BootNext for this
 // reboot, or empty. When init accepts the handover (handover.go), it

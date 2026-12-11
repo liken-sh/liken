@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/liken/machine"
@@ -244,26 +243,6 @@ func TestAttachReturnsAnErrorWhenTheSupplicantReturnsFAIL(t *testing.T) {
 	if _, err := attachWPAControl(s.socket); err == nil {
 		t.Fatal("attachWPAControl returned no error, want one for the FAIL answer")
 	}
-}
-
-func TestWaitForWPASocketReturnsAnErrorAfterTheTimeout(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		// A supplicant that failed to start must not block the boot.
-		absent := filepath.Join(t.TempDir(), "wlan0")
-		start := time.Now()
-		err := waitForWPASocket(absent, wpaSocketTimeout)
-		if err == nil {
-			t.Fatal("waitForWPASocket returned no error, want one for a socket that never appears")
-		}
-		// The wait checks every 50ms, and fails at the first check after
-		// the timeout has passed.
-		if elapsed := time.Since(start); elapsed != wpaSocketTimeout+50*time.Millisecond {
-			t.Errorf("the wait gave up after %s, want the first look past %s", elapsed, wpaSocketTimeout)
-		}
-		if !strings.Contains(err.Error(), absent) {
-			t.Errorf("the error is %v, want it to name %s", err, absent)
-		}
-	})
 }
 
 func TestCloseClosesTheEventChannel(t *testing.T) {

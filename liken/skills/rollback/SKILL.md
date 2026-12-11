@@ -75,9 +75,14 @@ the list is empty. Without the list, two replicas of
 happens when the replica that holds the `Lease` pauses, another
 replica takes the `Lease`, and the first replica resumes and writes a
 grant. So more machines can reboot at once than the budget allows.
-When you roll forward, the newer
-`cluster-operator` adds an entry for each grant of the older release
-before it grants a new turn.
+When you roll forward, a newer `machine-operator` does not act on a
+grant that has no entry. The newer `cluster-operator` counts each
+grant of the older release against the budgets and the leader limit.
+It removes the grant when the machine is available and requests no
+turn. When the machine requests a turn, `cluster-operator` adds an
+entry for the grant only when the leader limit and the budgets allow
+a turn, the rollout is not stalled, and `cluster-operator` has seen a
+renewal of the machine's heartbeat `Lease`.
 
 A release from before the
 [`Disruption`](https://liken.sh/docs/reference/disruption/) and

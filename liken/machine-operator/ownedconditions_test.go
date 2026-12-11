@@ -100,8 +100,10 @@ func conditionsDescription(t *testing.T) string {
 // The reference page is generated from the CRD, so the CRD's
 // description must name every condition that a pass writes.
 func TestTheCRDDescribesEveryCondition(t *testing.T) {
+	// A condition type can contain a digit, as K3sRestartSettled does,
+	// so the words split only at a rune that is neither.
 	described := strings.FieldsFunc(conditionsDescription(t), func(r rune) bool {
-		return !unicode.IsLetter(r)
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
 
 	for conditionType := range ownedConditionTypes {

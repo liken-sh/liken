@@ -10,8 +10,10 @@ package machine
 // status.
 //
 // The tree mirrors MachineStatus and the CRD, because each path
-// segment is a JSON field name. You can read one fact with cat, or
-// explore the tree with ls and grep, without parsing the whole status.
+// segment is a JSON field name. k3sRestart/ has no field in
+// MachineStatus, because only a condition reports it
+// (factsk3srestart.go). You can read one fact with cat, or explore the
+// tree with ls and grep, without parsing the whole status.
 //
 // Each fact is in its own file so that each part of init can write its
 // own subtree with no shared lock. A single status file would allow
@@ -30,6 +32,8 @@ package machine
 //	boot/restarts                  the restart path
 //	features/, registries/         the restart path
 //	runtime/                       the restart path
+//	k3sRestart/state               the k3s supervisor
+//	k3sRestart/intentNotDeleted    the intent watch
 //	network/                       the boot step, then the radio watch
 //	firmware/                      the boot step, then the proving watch
 //	everything else                the boot step that discovers it
@@ -78,6 +82,8 @@ package machine
 //
 //   - boot/manifest, boot/clusterManifest, boot/credentials, and
 //     boot/imports
+//   - k3sRestart/state, the state of the last k3s restart and the pid
+//     of a k3s that did not stop
 //   - time/standing, the state, source, stratum, and offset of the clock
 //   - network/interfaces/<name>/wireless/association for each radio
 //   - each element of the serio lists, serio/ and boot/serio/

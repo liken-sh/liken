@@ -100,6 +100,7 @@ func TestResolveDeclaredDiskRefusesOtherDiskTrees(t *testing.T) {
 func TestPlanAllClaimsWaitsForALateDeclaredDisk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sys, dev := fakeMachine(t)
+		uevents := fakeBlockUevents(t)
 		// The disk is built in another directory, so that it attaches
 		// with one rename.
 		staged := t.TempDir()
@@ -108,7 +109,9 @@ func TestPlanAllClaimsWaitsForALateDeclaredDisk(t *testing.T) {
 		attached := make(chan error, 1)
 		go func() {
 			time.Sleep(20 * time.Millisecond)
-			attached <- os.Rename(filepath.Join(staged, "mmcblk0"), filepath.Join(sys, "mmcblk0"))
+			err := os.Rename(filepath.Join(staged, "mmcblk0"), filepath.Join(sys, "mmcblk0"))
+			uevents.wake()
+			attached <- err
 		}()
 
 		roles := []machine.DeclaredRole{declared("machineState", filepath.Join(dev, "mmcblk0"), "")}
@@ -123,8 +126,8 @@ func TestPlanAllClaimsWaitsForALateDeclaredDisk(t *testing.T) {
 		if len(claims) != 1 || claims[0].device != filepath.Join(dev, "mmcblk0") {
 			t.Errorf("the claims are %+v, want one claim on the card", claims)
 		}
-		if elapsed := time.Since(begin); elapsed != declaredDiskPoll {
-			t.Errorf("the wait took %s, want the first poll after the disk attached, at %s", elapsed, declaredDiskPoll)
+		if elapsed := time.Since(begin); elapsed != 20*time.Millisecond {
+			t.Errorf("the wait took %s, want 20ms, when the uevent of the disk arrived", elapsed)
 		}
 	})
 }

@@ -60,14 +60,15 @@ func TestSlotDeviceReportsAMissingSlot(t *testing.T) {
 }
 
 // The slot wait tests run in synctest bubbles with the boot's real
-// poll interval and deadline. The sleeps pass on the fake clock, so
-// each test can check how long the wait took.
+// deadline. The sleeps pass on the fake clock, so each test can check
+// how long the wait took.
 
 // A partition that appears after the first search, as on an eMMC
 // machine, is found at the next poll.
 func TestAwaitSlotDeviceWaitsForALateSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sys, dev := fakeMachine(t)
+		uevents := fakeBlockUevents(t)
 		addDisk(t, sys, dev, "mmcblk0", 58<<30, nil)
 		// Build the partition in another directory and rename it into
 		// place, so that no search sees it half written.
@@ -77,8 +78,10 @@ func TestAwaitSlotDeviceWaitsForALateSlot(t *testing.T) {
 		published := make(chan error, 1)
 		go func() {
 			time.Sleep(20 * time.Millisecond)
-			published <- os.Rename(filepath.Join(sys, "staged", "mmcblk0p1"),
+			err := os.Rename(filepath.Join(sys, "staged", "mmcblk0p1"),
 				filepath.Join(sys, "mmcblk0", "mmcblk0p1"))
+			uevents.wake()
+			published <- err
 		}()
 
 		begin := time.Now()
@@ -89,8 +92,8 @@ func TestAwaitSlotDeviceWaitsForALateSlot(t *testing.T) {
 		if err != nil || got != dev+"/mmcblk0p1" {
 			t.Errorf("got %q, %v, want %s/mmcblk0p1", got, err, dev)
 		}
-		if elapsed := time.Since(begin); elapsed != slotPoll {
-			t.Errorf("the wait took %s, want the first poll after the slot appeared, at %s", elapsed, slotPoll)
+		if elapsed := time.Since(begin); elapsed != 20*time.Millisecond {
+			t.Errorf("the wait took %s, want 20ms, when the uevent of the slot arrived", elapsed)
 		}
 	})
 }
@@ -98,6 +101,7 @@ func TestAwaitSlotDeviceWaitsForALateSlot(t *testing.T) {
 func TestAwaitSlotDeviceWaitsForTheDeviceNode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sys, dev := fakeMachine(t)
+		uevents := fakeBlockUevents(t)
 		addDisk(t, sys, dev, "mmcblk0", 58<<30, nil)
 		addPartition(t, sys, "mmcblk0", "mmcblk0p1", "liken:systemA", 1<<30)
 
@@ -105,13 +109,15 @@ func TestAwaitSlotDeviceWaitsForTheDeviceNode(t *testing.T) {
 		published := make(chan error, 1)
 		go func() {
 			time.Sleep(nodeDelay)
-			published <- os.WriteFile(filepath.Join(dev, "mmcblk0p1"), nil, 0o600)
+			err := os.WriteFile(filepath.Join(dev, "mmcblk0p1"), nil, 0o600)
+			uevents.wake()
+			published <- err
 		}()
 
 		begin := time.Now()
 		got, err := awaitSlotDevice("A")
-		if elapsed := time.Since(begin); elapsed != slotPoll {
-			t.Errorf("the wait returned after %s, want the first poll after the node existed, at %s", elapsed, slotPoll)
+		if elapsed := time.Since(begin); elapsed != nodeDelay {
+			t.Errorf("the wait returned after %s, want %s, when the uevent of the node arrived", elapsed, nodeDelay)
 		}
 		if err := <-published; err != nil {
 			t.Fatalf("publishing the device: %v", err)

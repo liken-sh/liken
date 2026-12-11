@@ -41,6 +41,26 @@ func TestDecidePhase(t *testing.T) {
 			api.PhaseBooting,
 		},
 		{
+			"a reboot requested beside a rejected spec is Updating",
+			[]api.Condition{condition("SpecConverged", "False", "RejectedLastBoot"), condition("RebootRequestHonored", "False", "RebootRequested")},
+			api.PhaseUpdating,
+		},
+		{
+			"a restart requested beside a rejected spec is Updating",
+			[]api.Condition{condition("SpecConverged", "False", "RejectedLastBoot"), condition("CredentialsConverged", "False", "RestartRequested")},
+			api.PhaseUpdating,
+		},
+		{
+			"a restart that waits for k3s beside a rejected spec is Updating",
+			[]api.Condition{condition("SpecConverged", "False", "RejectedLastBoot"), condition("K3sRestartSettled", "False", "WaitingForK3s")},
+			api.PhaseUpdating,
+		},
+		{
+			"an old k3s that did not stop beside a rejected spec is Updating",
+			[]api.Condition{condition("SpecConverged", "False", "RejectedLastBoot"), condition("K3sRestartSettled", "False", "K3sDidNotStop")},
+			api.PhaseUpdating,
+		},
+		{
 			"a rejected spec is blocked, not pending",
 			[]api.Condition{condition("SpecConverged", "False", "RejectedLastBoot")},
 			api.PhaseBlocked,

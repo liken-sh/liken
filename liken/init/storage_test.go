@@ -461,10 +461,8 @@ func TestWaitForPartitionsReportsMissingPartitions(t *testing.T) {
 		if err == nil {
 			t.Fatal("waitForPartitions returned no error, want one for a partition that never appears")
 		}
-		// The wait checks every 100ms and gives up at the first check
-		// after partitionWaitTimeout.
-		if elapsed := time.Since(begin); elapsed != partitionWaitTimeout+100*time.Millisecond {
-			t.Errorf("the wait gave up after %s, want the first look past %s", elapsed, partitionWaitTimeout)
+		if elapsed := time.Since(begin); elapsed != partitionWaitTimeout {
+			t.Errorf("the wait gave up after %s, want its deadline, %s", elapsed, partitionWaitTimeout)
 		}
 		if !strings.Contains(err.Error(), "liken:podStorage") {
 			t.Errorf("the error is %v, want it to name liken:podStorage", err)

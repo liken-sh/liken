@@ -16,14 +16,17 @@ package main
 // while a majority of leaders is up.
 //
 // A machine requests a turn with an approved Disruption (requests.go).
-// The turn is the machine's entry in the Cluster's status.rebootTurns,
-// and machine-operator cordons, drains, and reboots the machine when
-// it reads the entry (machine-operator/turn.go). cluster-operator also
-// sets the RebootApproved condition on the Machine for the length of
-// the turn, because a machine-operator of the previous release acts
-// only on that condition. This file calls writing that condition a
+// cluster-operator gives the turn in two writes: the machine's entry in
+// the Cluster's status.rebootTurns, and then the RebootApproved
+// condition on the Machine. This file calls writing that condition a
 // grant, and removing it a reclaim. The condition is never set to
-// False.
+// False. machine-operator cordons, drains, and reboots the machine only
+// while it reads both the entry and the grant, and it writes the
+// Machine's status from the version that has the grant before it
+// writes its reboot or restart intent (machine-operator/turn.go). A
+// reclaim also writes from the version that cluster-operator read. So
+// when a reclaim and machine-operator's write start from the same
+// version, the API server accepts only one of them.
 //
 // The oldest request goes first, so a machine that requests a reboot
 // again after each turn cannot keep another machine waiting. Among
@@ -63,9 +66,14 @@ package main
 // at the entry's version, this program confirms the entry by writing
 // the grant from that version. A late grant from the leader that wrote
 // the entry sends the same version, so the API server accepts only one
-// of the two. A grant with no entry, from an older release, gets an
-// entry at the Machine's current version. These rules read only API
-// state, so a new leader applies them to the previous leader's entries.
+// of the two. These rules read only API state, so a new leader applies
+// them to the previous leader's entries.
+//
+// A grant with no entry comes from a release from before
+// status.rebootTurns, and machine-operator does not act on it. It
+// counts against the budgets and the leader limit, and it is reclaimed
+// like any grant. When its machine requests a turn, the grant gets an
+// entry only when the limits allow one, as a first grant does.
 //
 // The budget counts a machine as down by its phase, and a new
 // cluster-operator process cannot tell a Lost machine until
@@ -79,7 +87,9 @@ package main
 // grants new ones.
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -178,6 +188,7 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 	leaderUnheard := false     // a leader may be down whatever its status says
 	leaderTurnRunning := false // a leader has a turn whose boot will update the template
 	var stalled, inProgress, waiting, workers, leaders, awaitingDownload, regranting []string
+	unrecorded := map[string]cluster.RebootTurn{} // available machines with a grant and no entry, that request a turn
 	recordedTurns := map[string]cluster.RebootTurn{}
 	for _, turn := range clusterDoc.Status.RebootTurns {
 		recordedTurns[turn.Machine] = turn
@@ -199,16 +210,12 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		// Drop an entry whose Machine has no grant and has moved past
 		// the entry's resourceVersion, unless its Disruptions keep it
 		// (requestsKeepTurn). Such a Machine was read from the API server
-		// (fleetReader.readTurns), so its version is current. A grant
-		// with no entry gets one at the current version.
+		// (fleetReader.readTurns), so its version is current.
 		open := q.open(m)
 		turn, recorded := recordedTurns[name]
 		if recorded && grant == nil && m.Metadata.ResourceVersion != turn.MachineResourceVersion &&
 			!requestsKeepTurn(turn, open, phase) {
 			recorded = false
-		}
-		if !recorded && grant != nil {
-			turn, recorded = cluster.RebootTurn{Machine: name, MachineResourceVersion: m.Metadata.ResourceVersion, Since: since}, true
 		}
 		if recorded {
 			// A request that opens during the turn joins it, and shares
@@ -242,19 +249,34 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		case pending && m.Metadata.ResourceVersion != turn.MachineResourceVersion && available(phase) && wantsTurn(open):
 			// The grant was reclaimed, but the entry stayed because one
 			// of its requests is still open, and the machine requests a
-			// turn again. It keeps the entry, and the loop below writes
-			// the grant again at the current resourceVersion. A machine
-			// whose release is still downloading waits for the download.
+			// turn again. The loop below either grants the machine again
+			// in its entry, or removes the entry and makes the machine
+			// wait. Until then the entry counts against the budgets. The
+			// loop, and not this case, sets leaderBusy and
+			// leaderTurnRunning for the machine, so that the machine's
+			// own entry does not refuse it. A machine whose release is
+			// still downloading keeps its entry and waits for the
+			// download.
 			outOfService = append(outOfService, name)
-			inProgress = append(inProgress, name)
-			leaderBusy = leaderBusy || leader
-			leaderTurnRunning = leaderTurnRunning || leader
 			if downloading(m) {
+				inProgress = append(inProgress, name)
+				leaderBusy = leaderBusy || leader
+				leaderTurnRunning = leaderTurnRunning || leader
 				awaitingDownload = append(awaitingDownload, name)
 				r.waits[name] = "The machine's release is still downloading, and the machine is granted this turn again when the download finishes"
 				continue
 			}
 			regranting = append(regranting, name)
+		case grant != nil && !recorded && available(phase) && wantsTurn(open) && !silent && !downloading(m):
+			// A grant with no entry, from a release from before
+			// status.rebootTurns, gives no turn (machine-operator/turn.go).
+			// The loop below adds its entry when the limits allow, as for
+			// a first grant. Until then the grant counts against the
+			// budgets, because a machine-operator of that release reboots
+			// on a grant that has no entry.
+			outOfService = append(outOfService, name)
+			unrecorded[name] = cluster.RebootTurn{Machine: name, MachineResourceVersion: m.Metadata.ResourceVersion,
+				Since: since, Disruptions: withOpenRequests(nil, open)}
 		case grant != nil || !available(phase) || pending:
 			outOfService = append(outOfService, name)
 			if grant != nil || pending {
@@ -292,26 +314,65 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		waiting = append(waiting, name)
 		r.waits[name] = why
 	}
-	// noTurnBecause returns why no machine can get a turn in this pass,
-	// or "".
-	noTurnBecause := func() string {
-		if len(stalled) > 0 {
-			return "The rollout is stalled, because " + strings.Join(stalled, ", ") + " took a reboot turn and is not back"
+	// noTurnBecause returns why the machine gets no turn in this pass
+	// whatever the limits allow, or "".
+	noTurnBecause := func(name string) string {
+		switch {
+		case len(stalled) > 0:
+			if len(stalled) == 1 {
+				return "The rollout is stalled, because " + stalled[0] + " took a reboot turn and is not back"
+			}
+			return "The rollout is stalled, because " + machineList(stalled) + " each took a reboot turn and are not back"
+		case slices.Contains(unheard, name):
+			return "cluster-operator started reading the heartbeat Leases at " + trust.firstRead.Format(time.RFC3339) +
+				" and grants this machine no turn until it sees a renewal of the machine's heartbeat Lease"
 		}
 		return ""
 	}
-	unheardWait := "cluster-operator started reading the heartbeat Leases at " + trust.firstRead.Format(time.RFC3339) +
-		" and grants this machine no turn until it sees a renewal of the machine's heartbeat Lease"
-
-	// A machine that is granted again already counts against the
-	// budget, so only a stall, or a heartbeat that this process has not
-	// heard, stops it.
-	for _, name := range regranting {
-		why := noTurnBecause()
-		if why == "" && slices.Contains(unheard, name) {
-			why = unheardWait
+	// limitRefusal returns why the leader limit or a budget refuses the
+	// machine a turn, or "".
+	limitRefusal := func(name string, leader bool) string {
+		switch {
+		case leader && leaderBusy:
+			return "Another leader is out of service, and only one leader is out of service at a time"
+		case leader && leaderUnheard:
+			return "cluster-operator has not yet seen a renewal of another leader's heartbeat Lease, " +
+				"so that leader may be down, and only one leader is out of service at a time"
 		}
-		if why != "" {
+		return budgetUse.refusal(name)
+	}
+
+	// A machine that is granted again waits for the leader limit and
+	// the budgets as a first grant does, because another machine can go
+	// down while it is available. Its entry already counts against the
+	// budgets, and budgetCounts.refusal leaves a machine out of its own
+	// count. When a limit refuses the machine, this loop removes its
+	// entry. The machine then stops counting against the budgets, and a
+	// later pass queues it as a first request. The removal is safe for
+	// two reasons. The machine is available, so no turn is under way.
+	// The Machine has moved past the entry's resourceVersion, so a late
+	// grant from the entry gets 409 Conflict. During a stall, or while
+	// this process has not heard the machine's heartbeat, the machine
+	// keeps its entry and waits.
+	//
+	// A machine-operator of the previous release drains and reboots a
+	// machine that has an entry, with or without a grant. The removal
+	// stops it only when a limit refuses the machine outside a stall and
+	// outside an unheard heartbeat. In every other case, a machine that
+	// runs such a machine-operator reboots when it has an entry and no
+	// grant, until it boots the new release.
+	for _, name := range regranting {
+		leader := slices.Contains(clusterDoc.Spec.Leaders, name)
+		if why := limitRefusal(name, leader); why != "" && noTurnBecause(name) == "" {
+			r.turns = slices.DeleteFunc(r.turns, func(turn cluster.RebootTurn) bool { return turn.Machine == name })
+			budgetUse.remove(name)
+			wait(name, why)
+			continue
+		}
+		inProgress = append(inProgress, name)
+		leaderBusy = leaderBusy || leader
+		leaderTurnRunning = leaderTurnRunning || leader
+		if why := noTurnBecause(name); why != "" {
 			r.waits[name] = why
 			continue
 		}
@@ -321,6 +382,19 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 				r.turns[i].MachineResourceVersion = versions[name]
 			}
 		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(unrecorded)) {
+		leader := slices.Contains(clusterDoc.Spec.Leaders, name)
+		why := cmp.Or(noTurnBecause(name), limitRefusal(name, leader))
+		leaderBusy = leaderBusy || leader
+		if why != "" {
+			wait(name, why)
+			continue
+		}
+		inProgress = append(inProgress, name)
+		leaderTurnRunning = leaderTurnRunning || leader
+		r.grant = append(r.grant, name)
+		r.turns = append(r.turns, unrecorded[name])
 	}
 
 	// While the template lags, workers wait for a leader. Each pass
@@ -353,26 +427,12 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 	})
 	for _, name := range queue {
 		leader := slices.Contains(leaders, name)
-		switch {
-		case !leader && holdWorkers:
+		if !leader && holdWorkers {
 			wait(name, fmt.Sprintf("The machine-operator DaemonSet template is at %s and the fleet's target is %s, so a leader reboots first to update the template",
 				appliedVersion, clusterDoc.Spec.Version))
 			continue
-		case noTurnBecause() != "":
-			wait(name, noTurnBecause())
-			continue
-		case slices.Contains(unheard, name):
-			wait(name, unheardWait)
-			continue
-		case leader && leaderBusy:
-			wait(name, "Another leader is out of service, and only one leader is out of service at a time")
-			continue
-		case leader && leaderUnheard:
-			wait(name, "cluster-operator has not yet seen a renewal of another leader's heartbeat Lease, "+
-				"so that leader may be down, and only one leader is out of service at a time")
-			continue
 		}
-		if why := budgetUse.refusal(name); why != "" {
+		if why := cmp.Or(noTurnBecause(name), limitRefusal(name, leader)); why != "" {
 			wait(name, why)
 			continue
 		}
@@ -384,11 +444,13 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 
 	switch {
 	case len(stalled) > 0:
-		r.progressing = api.Condition{
-			Type: "Progressing", Status: api.ConditionFalse, Reason: "RolloutStalled",
-			Message: fmt.Sprintf("No machine gets a reboot turn until %s is back, because it took a turn more than %s ago and is not available",
-				strings.Join(stalled, ", "), rolloutStallAfter),
+		message := fmt.Sprintf("No machine gets a reboot turn until %s is back, because it took a turn more than %s ago and is not available",
+			stalled[0], rolloutStallAfter)
+		if len(stalled) > 1 {
+			message = fmt.Sprintf("No machine gets a reboot turn until %s are back, because each took a turn more than %s ago and is not available",
+				machineList(stalled), rolloutStallAfter)
 		}
+		r.progressing = api.Condition{Type: "Progressing", Status: api.ConditionFalse, Reason: "RolloutStalled", Message: message}
 	case len(inProgress)+len(waiting)+len(awaitingDownload) > 0:
 		message := "Machines with a reboot turn: " + strings.Join(inProgress, ", ")
 		switch {
@@ -497,4 +559,16 @@ func carryOutRollout(reads *fleetReader, machines []machine.Machine, r rollout, 
 			}
 		}
 	}
+}
+
+// machineList joins machine names as a list in a sentence: "node-1",
+// "node-1 and node-2", or "node-1, node-2, and node-3".
+func machineList(names []string) string {
+	switch len(names) {
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
 }

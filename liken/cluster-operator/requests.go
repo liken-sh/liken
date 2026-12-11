@@ -125,9 +125,12 @@ func withOpenRequests(entry []string, open []string) []string {
 // when the Machine shows no grant and its resourceVersion differs from
 // the entry's, which otherwise ends the turn. An entry with no
 // Disruptions is never kept this way. One with Disruptions is kept
-// while the machine is unavailable, because its turn is not over, and
-// while any of the entry's requests is open, because machine-operator
-// can act on the entry with no grant on the Machine.
+// while the machine is unavailable, because its turn is not over. It
+// is also kept while any of the entry's requests is open, so the
+// machine still counts against the budgets until decideRollout reads
+// it. decideRollout then grants the machine again in the same entry,
+// or removes the entry when the leader limit or a budget makes the
+// machine wait.
 func requestsKeepTurn(turn cluster.RebootTurn, open []string, phase api.Phase) bool {
 	if len(turn.Disruptions) == 0 {
 		return false
@@ -204,9 +207,14 @@ func newBudgetCounts(budgets []disruption.Budget, machines []machine.Machine, ou
 // refusal returns why a machine cannot take a turn: the first budget,
 // in name order, that selects it and is full. It returns "" when every
 // budget that selects the machine has room.
+//
+// The machine itself is left out of the count. When cluster-operator
+// reclaimed a machine's grant and kept its entry, the count already
+// includes the machine as out of service, and the turn that the
+// machine requests is the turn that its entry records.
 func (b *budgetCounts) refusal(name string) string {
 	for i, budget := range b.budgets {
-		out, unheard := b.unavailable[i], b.unheard[i]
+		out, unheard := others(b.unavailable[i], name), others(b.unheard[i], name)
 		if !slices.Contains(b.selected[i], name) || len(out)+len(unheard) < budget.Spec.MaxUnavailable {
 			continue
 		}
@@ -221,6 +229,10 @@ func (b *budgetCounts) refusal(name string) string {
 			budget.Metadata.Name, budget.Spec.MaxUnavailable, strings.Join(counted, ", and "))
 	}
 	return ""
+}
+
+func others(names []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == name })
 }
 
 func countsAsOut(n int) string {
@@ -244,6 +256,13 @@ func (b *budgetCounts) add(name string) {
 		if slices.Contains(b.selected[i], name) && !slices.Contains(b.unavailable[i], name) {
 			b.unavailable[i] = append(b.unavailable[i], name)
 		}
+	}
+}
+
+// remove stops counting a machine whose entry this pass removed.
+func (b *budgetCounts) remove(name string) {
+	for i := range b.budgets {
+		b.unavailable[i] = others(b.unavailable[i], name)
 	}
 }
 

@@ -823,8 +823,9 @@ type CrashStatus struct {
 
 // RebootApprovedCondition is the condition that cluster-operator sets
 // on a Machine when it grants the machine a reboot turn, and removes
-// when the turn ends. machine-operator acts on the machine's entry in
-// the Cluster's status.rebootTurns and not on this condition, and
+// when the turn ends. machine-operator reboots or restarts k3s only
+// while the Machine has this condition and the machine has an entry
+// in the Cluster's status.rebootTurns (machine-operator/turn.go). It
 // keeps the condition unchanged when it writes status.
 // cluster-operator reads it back to count a silent machine as
 // rebooting and not Lost.

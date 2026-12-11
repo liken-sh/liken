@@ -372,9 +372,8 @@ func diskByPath(device string) *machine.BlockDevice {
 }
 
 // awaitStorageDevices waits until every declared role has a partition
-// or a disk to claim, or until the deadline passes. It polls /sys/block
-// instead of listening for uevents, because the wait happens once per
-// boot and lasts seconds.
+// or a disk to claim, or until the deadline passes. It reads /sys/block
+// again on each block uevent (blockwait.go).
 //
 // Only a role with no partition needs its declared device resolved.
 // The device of a found role is never claimed, so it does not matter
@@ -386,10 +385,7 @@ func diskByPath(device string) *machine.BlockDevice {
 // recognizeRoles or planAllClaims and returns it. After the deadline,
 // reconcileStorage reports what is missing.
 func awaitStorageDevices(roles []machine.DeclaredRole) {
-	const (
-		poll     = 500 * time.Millisecond
-		deadline = 30 * time.Second
-	)
+	const deadline = 30 * time.Second
 	ready := func() (bool, error) {
 		found, err := recognizeRoles(roles)
 		if err != nil {
@@ -410,28 +406,26 @@ func awaitStorageDevices(roles []machine.DeclaredRole) {
 		return true, nil
 	}
 
-	ok, err := ready()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: storage: %v\n", err)
-		return
-	}
-	if ok {
-		return
-	}
-	fmt.Println("liken: storage: waiting for the declared disks to attach")
-	for begin := time.Now(); time.Since(begin) < deadline; {
-		time.Sleep(poll)
-		ok, err := ready()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "liken: storage: %v\n", err)
-			return
+	looks := 0
+	var err error
+	found := awaitBlockDevices(deadline, func() bool {
+		looks++
+		var ok bool
+		ok, err = ready()
+		if err == nil && !ok && looks == 1 {
+			fmt.Println("liken: storage: waiting for the declared disks to attach")
 		}
-		if ok {
+		if ok && looks > 1 {
 			fmt.Println("liken: storage: the declared disks attached")
-			return
 		}
+		return ok || err != nil
+	})
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "liken: storage: %v\n", err)
+	case !found:
+		fmt.Fprintf(os.Stderr, "liken: storage: the declared disks did not all attach within %s\n", deadline)
 	}
-	fmt.Fprintf(os.Stderr, "liken: storage: the declared disks did not all attach within %s\n", deadline)
 }
 
 // needsFilesystem reports whether a partition needs a new filesystem

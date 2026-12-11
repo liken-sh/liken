@@ -78,11 +78,12 @@ func TestReconcileStorageRecordsTheDeviceOfEachExistingRole(t *testing.T) {
 }
 
 // A SATA or USB disk can attach seconds after its driver loads. The
-// wait must end at the first poll after the disk appears, not at the
-// 30-second deadline.
+// wait must end at the uevent of the disk, not at the 30-second
+// deadline.
 func TestAwaitStorageDevicesWaitsForALateDisk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sys, dev := fakeMachine(t)
+		uevents := fakeBlockUevents(t)
 		// Build the disk in another directory, so that attaching it is
 		// one rename.
 		staged := t.TempDir()
@@ -90,7 +91,9 @@ func TestAwaitStorageDevicesWaitsForALateDisk(t *testing.T) {
 		attached := make(chan error, 1)
 		go func() {
 			time.Sleep(1800 * time.Millisecond)
-			attached <- os.Rename(filepath.Join(staged, "vdb"), filepath.Join(sys, "vdb"))
+			err := os.Rename(filepath.Join(staged, "vdb"), filepath.Join(sys, "vdb"))
+			uevents.wake()
+			attached <- err
 		}()
 		roles := []machine.DeclaredRole{declared(machine.ClusterStateRole, filepath.Join(dev, "vdb"), "")}
 
@@ -101,8 +104,8 @@ func TestAwaitStorageDevicesWaitsForALateDisk(t *testing.T) {
 		if err := <-attached; err != nil {
 			t.Fatalf("attaching the disk: %v", err)
 		}
-		if elapsed != 2*time.Second {
-			t.Errorf("the wait took %s, want the first poll after the disk attached, at 2s", elapsed)
+		if elapsed != 1800*time.Millisecond {
+			t.Errorf("the wait took %s, want 1.8s, when the uevent of the disk arrived", elapsed)
 		}
 	})
 }

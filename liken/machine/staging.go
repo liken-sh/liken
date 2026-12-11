@@ -122,6 +122,12 @@ func NewRejection(raw []byte, reason string, at time.Time) Rejection {
 	return Rejection{Hash: ManifestHash(raw), Reason: reason, RejectedAt: at}
 }
 
+// Dir is the directory of the store's files, for a reader that
+// watches it for changes.
+func (s ManifestStore) Dir() string {
+	return s.dir
+}
+
 // load reads one lifecycle file. It returns nil bytes and no error
 // when the file does not exist, which is the usual state of a machine
 // with nothing staged.

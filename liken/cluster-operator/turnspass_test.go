@@ -248,15 +248,16 @@ func dropTheRebootTurns(t *testing.T, client *apiclient.Client) {
 	}
 }
 
-// A grant that an older release wrote gets an entry in
-// status.rebootTurns before any new turn, and gets it again after an
-// older release's status write removes the entries. node-1 asks for a
-// turn the whole time and gets none, because node-2 fills the budget of
-// one.
+// A grant that an older release wrote, on a machine that requests a
+// turn, gets an entry in status.rebootTurns when the budget allows. It
+// gets the entry again after an older release's status write removes
+// the entries. node-1 asks for a turn the whole time and gets none,
+// because node-2 fills the budget of one.
 func TestTheRebootTurnsAdoptTheGrantsOfAnOlderRelease(t *testing.T) {
 	fake := raceFleet(t)
 	client := testClient(t, fake)
 	grantAsAnOlderRelease(t, client, "node-2")
+	askForATurn(t, client, "node-2")
 	askForATurn(t, client, "node-1")
 	r := leadingReader(t, fake)
 

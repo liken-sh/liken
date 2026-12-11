@@ -27,7 +27,7 @@ metadata:
     # (init/schemarevision.go). Raise the revision in
     # the same change that changes the schema. A test checks that the
     # two change together.
-    liken.sh/schema-revision: "16"
+    liken.sh/schema-revision: "17"
 spec:
   group: liken.sh
   names:
@@ -1355,7 +1355,9 @@ spec:
                     progress (`Auto`). `Blocked` means that the spec
                     differs from the machine in a way that `liken`
                     refuses to stage or cannot stage. Waiting does not
-                    clear this state, and it needs a different edit.
+                    clear this state, and it needs a different edit. A
+                    machine that reboots or restarts k3s has the phase
+                    `Updating`, even when another change is `Blocked`.
                     `Degraded` covers all other faults. `Booting` means
                     that init has not yet written the facts of this
                     boot. `Unknown` means that the operator cannot read
@@ -3768,15 +3770,32 @@ spec:
                     `False` when the time sources stop answering, or
                     when the clock is more than 128ms from its source.
                     An outage upstream affects every leader at once, so
-                    `Ready` does not count it. `RebootApproved` is the
+                    `Ready` does not count it. `K3sRestartSettled`
+                    reports the last k3s restart that applied a staged
+                    change. It is `True` with `NoRestart` when this boot
+                    has not restarted k3s, and with `Ready` when the new
+                    k3s sent `READY=1`. It is `False` with
+                    `WaitingForK3s` from the restart until the new k3s
+                    sends `READY=1`, because init writes the facts of the
+                    restart only then. It is `False` with
+                    `K3sDidNotStop` when the old k3s did not exit 30
+                    seconds after `SIGKILL`, and init waits for it to
+                    exit before it starts the new one. Both reasons make
+                    the phase `Updating`, so the cluster operator counts
+                    the machine as unavailable, and the machine's turn
+                    does not end, until the new k3s sends `READY=1`. It
+                    is `False` with
+                    `IntentNotDeleted` when init could not delete a
+                    restart intent file. That reason changes no phase,
+                    because init acts once on each intent and the
+                    restart is not affected. `RebootApproved` is the
                     only condition that another program writes. The
                     cluster operator adds it when this machine holds a
                     reboot turn, and removes it when the turn ends. The
-                    turn itself is the machine's entry in the
-                    `status.rebootTurns` of the `Cluster`. The cluster
-                    operator writes the condition because the machine
-                    operator of an earlier release reads only this
-                    condition. It is
+                    cluster operator first adds the machine's entry to
+                    the `status.rebootTurns` of the `Cluster`, and then
+                    adds this condition. The machine operator reboots or
+                    restarts k3s only while the machine has both. It is
                     absent when the machine holds no turn, so it has no
                     `False` state, and `Ready` does not count it.
                   # A conditions array is a map with one entry per type.

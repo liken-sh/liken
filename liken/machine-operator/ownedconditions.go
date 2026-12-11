@@ -31,6 +31,7 @@ var ownedConditionTypes = map[string]bool{
 	"FeaturesReady":              true,
 	serioAttachedCondition:       true,
 	clockSynchronizedCondition:   true,
+	k3sRestartSettledCondition:   true,
 	"NodeHealthy":                true,
 	"NodeTaintsApplied":          true,
 	"NodeLabelsApplied":          true,

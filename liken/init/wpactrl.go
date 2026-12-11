@@ -7,6 +7,7 @@ package main
 // point that never answered.
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -28,6 +29,11 @@ const wpaMessageMax = 4096
 // The supplicant creates the socket a moment after its process starts,
 // so the path can be missing when the start returns.
 const wpaSocketTimeout = 10 * time.Second
+
+// watchWPASocket opens the inotify watch of a control socket's name. It
+// is a variable so that a test of superviseSupplicant, which builds its
+// own control client, can supply a watch with no inotify descriptor.
+var watchWPASocket = machine.WatchName
 
 // wpaAttached is the name of an event that the client itself puts on
 // the stream each time ATTACH succeeds. The supplicant does not replay
@@ -191,8 +197,15 @@ type wpaControl struct {
 	// field so a test can shorten it.
 	timeout time.Duration
 
+	// watch opens the inotify watch on the socket's name, and dial
+	// connects to the socket. Nil means watchWPASocket and
+	// dialWPASocket. A test supplies fakes, because a real inotify
+	// descriptor or socket stops the clock of a synctest bubble.
+	watch func(ctx context.Context, dir, name string) (<-chan struct{}, error)
+	dial  func(local, socket string) (net.Conn, error)
+
 	mu     sync.Mutex
-	conn   *net.UnixConn
+	conn   net.Conn
 	closed bool
 }
 
@@ -214,16 +227,46 @@ func attachWPAControl(socket string) (*wpaControl, error) {
 	return c, nil
 }
 
-func waitForWPASocket(socket string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
+// waitForWPASocket waits until the supplicant creates its control
+// socket, or until timeout passes. It opens an inotify watch of the
+// socket's name before it looks for the socket, so a socket that the
+// supplicant binds during the look still raises an event, and then it
+// looks again on each event. A nil watch means watchWPASocket, which
+// is machine.WatchName outside tests. The
+// timeout is a deadline for a supplicant that never creates the
+// socket, such as one that exits at start.
+func waitForWPASocket(socket string, timeout time.Duration,
+	watch func(ctx context.Context, dir, name string) (<-chan struct{}, error)) error {
+	if watch == nil {
+		watch = watchWPASocket
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	events, err := watch(ctx, filepath.Dir(socket), filepath.Base(socket))
+	if err != nil {
+		return fmt.Errorf("waiting for the supplicant's control socket: %w", err)
+	}
+	exists := func() bool {
+		_, err := os.Stat(socket)
+		return err == nil
+	}
+	if exists() {
+		return nil
+	}
+	expired := time.NewTimer(timeout)
+	defer expired.Stop()
 	for {
-		if _, err := os.Stat(socket); err == nil {
-			return nil
-		}
-		if time.Now().After(deadline) {
+		select {
+		case <-expired.C:
 			return fmt.Errorf("the supplicant did not create %s within %s", socket, timeout)
+		case _, open := <-events:
+			if exists() {
+				return nil
+			}
+			if !open {
+				return fmt.Errorf("waiting for %s: the inotify watch of its directory ended", socket)
+			}
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
@@ -238,13 +281,15 @@ func (c *wpaControl) attach() error {
 	if closed {
 		return fmt.Errorf("the control client for %s is closed", c.socket)
 	}
-	if err := waitForWPASocket(c.socket, c.timeout); err != nil {
+	if err := waitForWPASocket(c.socket, c.timeout, c.watch); err != nil {
 		return err
 	}
 	_ = os.Remove(c.local)
-	conn, err := net.DialUnix("unixgram",
-		&net.UnixAddr{Name: c.local, Net: "unixgram"},
-		&net.UnixAddr{Name: c.socket, Net: "unixgram"})
+	dial := c.dial
+	if dial == nil {
+		dial = dialWPASocket
+	}
+	conn, err := dial(c.local, c.socket)
 	if err != nil {
 		return fmt.Errorf("dialing %s: %w", c.socket, err)
 	}
@@ -272,9 +317,17 @@ func (c *wpaControl) attach() error {
 	return nil
 }
 
+// dialWPASocket binds the client's socket at local and connects it to
+// the supplicant's socket.
+func dialWPASocket(local, socket string) (net.Conn, error) {
+	return net.DialUnix("unixgram",
+		&net.UnixAddr{Name: local, Net: "unixgram"},
+		&net.UnixAddr{Name: socket, Net: "unixgram"})
+}
+
 // attachRequest sends ATTACH and checks that the supplicant replies
 // OK. The reply is OK or FAIL on one line.
-func attachRequest(conn *net.UnixConn) error {
+func attachRequest(conn net.Conn) error {
 	if _, err := conn.Write([]byte("ATTACH")); err != nil {
 		return fmt.Errorf("sending ATTACH: %w", err)
 	}
@@ -309,7 +362,7 @@ func attachRequest(conn *net.UnixConn) error {
 // and a send on a closed channel panics. Closing the connection does not
 // stop a read that has already returned a message, so read also checks
 // closed after it takes the lock.
-func (c *wpaControl) read(conn *net.UnixConn) {
+func (c *wpaControl) read(conn net.Conn) {
 	buf := make([]byte, wpaMessageMax)
 	for {
 		n, err := conn.Read(buf)

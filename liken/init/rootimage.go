@@ -103,12 +103,8 @@ func findSystemImage(slotParam, slotMount string) (imagePath string, err error) 
 }
 
 // slotDeadline is how long awaitSlotDevice waits for the partition
-// before it returns an error. The short poll lets the boot go on soon
-// after the partition appears.
-const (
-	slotPoll     = 50 * time.Millisecond
-	slotDeadline = 10 * time.Second
-)
+// before it returns an error.
+const slotDeadline = 10 * time.Second
 
 // awaitSlotDevice waits up to slotDeadline for the slot's partition and
 // its device node. On an eMMC machine the partition can appear after
@@ -119,22 +115,29 @@ const (
 //
 // An error that waiting cannot fix, such as two partitions with the
 // slot's name, returns at once. At the deadline it returns the last
-// error. The function polls instead of reading uevents because the
-// wait is short and a walk of /sys/block is cheap.
+// error. The function looks again on each block uevent
+// (blockwait.go). devtmpfs creates the device node before the kernel
+// sends the partition's uevent, so the node exists when the function
+// looks.
 func awaitSlotDevice(slotParam string) (string, error) {
-	device, err := mountableSlotDevice(slotParam)
-	if !slotMayStillAppear(err) {
-		return device, err
-	}
-	fmt.Printf("liken: waiting for the disk with slot %s\n", slotParam)
-	for begin := time.Now(); time.Since(begin) < slotDeadline; {
-		time.Sleep(slotPoll)
+	var device string
+	var err error
+	looks := 0
+	awaitBlockDevices(slotDeadline, func() bool {
+		looks++
 		device, err = mountableSlotDevice(slotParam)
 		if !slotMayStillAppear(err) {
-			return device, err
+			return true
 		}
+		if looks == 1 {
+			fmt.Printf("liken: waiting for the disk with slot %s\n", slotParam)
+		}
+		return false
+	})
+	if slotMayStillAppear(err) {
+		return "", err
 	}
-	return "", err
+	return device, err
 }
 
 // mountableSlotDevice finds the slot's partition and checks that its

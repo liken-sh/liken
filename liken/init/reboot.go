@@ -37,14 +37,16 @@ var watchIntentDir = machine.WatchDir
 // watch cannot start or stops, so the machine plane reports it and
 // starts the watch again. It returns nil when ctx ends or after it
 // sends a reboot intent, which tells the plane not to restart it.
-func watchForOperatorIntents(ctx context.Context, dir string,
+// record is kept across the starts of the watch, so a start does not
+// send again a restart intent that an earlier start already sent.
+func watchForOperatorIntents(ctx context.Context, dir string, record *restartIntentRecord,
 	reboots chan<- machine.RebootIntent, restarts chan<- machine.RestartIntent,
 	loads chan<- machine.ModulesIntent) error {
 	wake, err := watchIntentDir(ctx, dir)
 	if err != nil {
 		return fmt.Errorf("watching %s: %w", dir, err)
 	}
-	if scanIntents(dir, reboots, restarts, loads) {
+	if scanIntents(dir, record, reboots, restarts, loads) {
 		return nil
 	}
 	for {
@@ -56,10 +58,41 @@ func watchForOperatorIntents(ctx context.Context, dir string,
 				return fmt.Errorf("the inotify watch on %s ended", dir)
 			}
 		}
-		if scanIntents(dir, reboots, restarts, loads) {
+		if scanIntents(dir, record, reboots, restarts, loads) {
 			return nil
 		}
 	}
+}
+
+// restartIntentRecord records the RequestedAt of a restart intent
+// file that init scanned and could not delete. That file stays in the
+// directory, and without the record each later scan would send it
+// again. The operator writes each intent with the time of its pass, so
+// a new request has a new RequestedAt.
+//
+// A delete that succeeds clears the record, because a deleted file
+// cannot be scanned again. The next file is then a new request, even
+// when it has the same RequestedAt. This case matters for an
+// unreadable file, because it has no RequestedAt.
+//
+// The record is in memory, because the intent directory is on tmpfs,
+// and a reboot clears both.
+//
+// scanIntents writes the error of a failed delete to tree, and
+// machine-operator reports it with the reason IntentNotDeleted.
+type restartIntentRecord struct {
+	tree    machine.FactsTree
+	acted   bool
+	actedOn time.Time
+}
+
+// actOn reports whether init acts on intent, which is false when init
+// already acted on the same file. deleted is whether init deleted the
+// file in this scan.
+func (r *restartIntentRecord) actOn(intent machine.RestartIntent, deleted bool) bool {
+	seen := r.acted && r.actedOn.Equal(intent.RequestedAt)
+	r.acted, r.actedOn = !deleted, intent.RequestedAt
+	return !seen
 }
 
 // scanIntents reads the intent directory once and sends each intent it
@@ -74,12 +107,15 @@ func watchForOperatorIntents(ctx context.Context, dir string,
 // When init crashes between the two steps, the request is lost, and
 // the operator writes it again on its next pass. Sending first would
 // restart k3s again after each crash, because the file would remain.
+// A restart intent whose delete fails is sent once, by its RequestedAt
+// (restartIntentRecord), and the error goes to the facts until a
+// delete succeeds.
 //
 // The existence of an intent file is the request, and its content
 // only supplies the reason that the console shows. A file that cannot
 // be read is sent with a placeholder reason, so a corrupt file cannot
 // stop a reboot.
-func scanIntents(dir string, reboots chan<- machine.RebootIntent,
+func scanIntents(dir string, record *restartIntentRecord, reboots chan<- machine.RebootIntent,
 	restarts chan<- machine.RestartIntent, loads chan<- machine.ModulesIntent) bool {
 	intent, err := machine.ReadRebootIntent(dir)
 	if err != nil {
@@ -97,10 +133,15 @@ func scanIntents(dir string, reboots chan<- machine.RebootIntent,
 		restart = &machine.RestartIntent{Reason: "an unreadable restart intent"}
 	}
 	if restart != nil {
+		deleteError := ""
 		if err := machine.ClearRestartIntent(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "liken: deleting the restart intent file: %v\n", err)
+			deleteError = err.Error()
 		}
-		restarts <- *restart
+		record.tree.WriteRestartIntentNotDeleted(deleteError)
+		if record.actOn(*restart, deleteError == "") {
+			restarts <- *restart
+		}
 	}
 
 	// An unreadable modules intent is still sent, because the step that
@@ -160,16 +201,4 @@ func rebootMachine(intent machine.RebootIntent) {
 	for {
 		time.Sleep(time.Hour)
 	}
-}
-
-// killEverything sends SIGTERM to every process except init, waits 5
-// seconds, then sends SIGKILL. The containers keep running after k3s
-// stops, and the SIGTERM lets them stop cleanly.
-// The wait is fixed because init does not track which processes are
-// left.
-func killEverything() {
-	fmt.Println("liken: stopping every remaining process")
-	_ = unix.Kill(-1, unix.SIGTERM)
-	time.Sleep(5 * time.Second)
-	_ = unix.Kill(-1, unix.SIGKILL)
 }

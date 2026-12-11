@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -80,13 +81,36 @@ type fakeNetlink struct {
 	listErr error
 	refuse  string
 	raised  []string
+	// updates is the subscription that the code opened. The channel is
+	// made by that code, so it belongs to the same synctest bubble.
+	mu      sync.Mutex
+	updates chan struct{}
 }
 
-// useLinks installs f until the test ends.
+// update sends one link update to the subscription, as the kernel does
+// when a port gets carrier. With no subscription open, it sends
+// nothing.
+func (f *fakeNetlink) update() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	select {
+	case f.updates <- struct{}{}:
+	default:
+	}
+}
+
+// useLinks installs f until the test ends. The link subscription it
+// installs sends nothing unless the test calls updateLinks.
 func useLinks(t *testing.T, f *fakeNetlink) {
 	t.Helper()
-	savedList, savedRaise := listLinks, raiseLink
-	t.Cleanup(func() { listLinks, raiseLink = savedList, savedRaise })
+	savedList, savedRaise, savedSubscribe := listLinks, raiseLink, subscribeLinks
+	t.Cleanup(func() { listLinks, raiseLink, subscribeLinks = savedList, savedRaise, savedSubscribe })
+	subscribeLinks = func(context.Context) (<-chan struct{}, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.updates = make(chan struct{}, 1)
+		return f.updates, nil
+	}
 	listLinks = func() ([]netlink.Link, error) { return f.links, f.listErr }
 	raiseLink = func(link netlink.Link) error {
 		f.raised = append(f.raised, link.Attrs().Name)
@@ -127,9 +151,9 @@ func operstate(t *testing.T, root, name, state string) {
 }
 
 // observeInterfaces raises every port with a MAC address, skips
-// loopback and wg0, and waits three seconds for autonegotiation before
-// it reads operstate. eth1 fails to come up and has no operstate, and
-// it is still reported, as unknown.
+// loopback and wg0, and reads operstate. eth1 fails to come up and has
+// no operstate, and it is still reported, as unknown. eth0 already has
+// carrier, and eth1 cannot get it, so the report does not wait.
 func TestObserveInterfacesRaisesAndReadsEveryHardwarePort(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		root := fakeSysfs(t)
@@ -154,8 +178,60 @@ func TestObserveInterfacesRaisesAndReadsEveryHardwarePort(t *testing.T) {
 		if !slices.Equal(links.raised, []string{"eth0", "eth1"}) {
 			t.Errorf("the report raised %q, want eth0 and eth1", links.raised)
 		}
+		if elapsed != 0 {
+			t.Errorf("the report waited %s, want no wait when every raised port has carrier", elapsed)
+		}
+	})
+}
+
+// A copper port gets carrier when autonegotiation finishes, and the
+// kernel sends a link update. The report reads operstate again on the
+// update and stops waiting.
+func TestObserveInterfacesStopsWaitingWhenEveryPortHasCarrier(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := fakeSysfs(t)
+		operstate(t, root, "eth0", "down")
+		links := &fakeNetlink{links: []netlink.Link{port(t, "eth0", "52:54:00:12:34:56")}}
+		useLinks(t, links)
+		trained := make(chan struct{})
+		go func() {
+			defer close(trained)
+			time.Sleep(1200 * time.Millisecond)
+			operstate(t, root, "eth0", "up")
+			links.update()
+		}()
+
+		started := time.Now()
+		got := observeInterfaces()
+		elapsed := time.Since(started)
+		<-trained
+
+		if want := []reportInterface{{Name: "eth0", MAC: "52:54:00:12:34:56", Link: "up"}}; !slices.Equal(got, want) {
+			t.Errorf("the report observed %+v, want %+v", got, want)
+		}
+		if elapsed != 1200*time.Millisecond {
+			t.Errorf("the report waited %s, want 1.2s, when the link update arrived", elapsed)
+		}
+	})
+}
+
+// A port with no cable never gets carrier, so the report stops waiting
+// at its 3-second deadline and reports the port as down.
+func TestObserveInterfacesStopsAtItsDeadlineForAPortWithNoCable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := fakeSysfs(t)
+		operstate(t, root, "eth0", "down")
+		useLinks(t, &fakeNetlink{links: []netlink.Link{port(t, "eth0", "52:54:00:12:34:56")}})
+
+		started := time.Now()
+		got := observeInterfaces()
+		elapsed := time.Since(started)
+
+		if want := []reportInterface{{Name: "eth0", MAC: "52:54:00:12:34:56", Link: "down"}}; !slices.Equal(got, want) {
+			t.Errorf("the report observed %+v, want %+v", got, want)
+		}
 		if elapsed != 3*time.Second {
-			t.Errorf("the report waited %s for the links to train, want 3s", elapsed)
+			t.Errorf("the report waited %s, want its 3s deadline", elapsed)
 		}
 	})
 }

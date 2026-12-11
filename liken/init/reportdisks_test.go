@@ -75,10 +75,8 @@ func TestAwaitInstallStickGivesUpAtTheCeiling(t *testing.T) {
 		if found.Disk != "" {
 			t.Errorf("with no install stick the result is %+v, want no disk", found)
 		}
-		// The wait polls every 200ms and stops at the first poll after
-		// the ceiling.
-		if elapsed := time.Since(start); elapsed != stickCeiling+200*time.Millisecond {
-			t.Errorf("the wait stopped after %s, want the first look past its ceiling of %s", elapsed, stickCeiling)
+		if elapsed := time.Since(start); elapsed != stickCeiling {
+			t.Errorf("the wait stopped after %s, want its ceiling of %s", elapsed, stickCeiling)
 		}
 	})
 }

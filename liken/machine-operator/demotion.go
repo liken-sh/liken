@@ -22,6 +22,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/liken/api"
@@ -82,10 +83,15 @@ func decideDemotion(role api.Role, nodeLabels map[string]string, rebootPolicy ma
 	}
 }
 
-// carryOutDemotion runs the cleanup when d.cleanup is set. It deletes
-// the Node that the pass read with its UID as a precondition, so a Node
-// that k3s registered again under the same name is kept.
-func carryOutDemotion(c *apiclient.Client, runDir string, node *nodeObject, d demotion, out *passOutcome) api.Condition {
+// carryOutDemotion runs the cleanup when d.cleanup is set. On a granted
+// turn, claim writes the Machine first (turn.go), and a refused write
+// leaves the Node and writes no intent. The cleanup deletes the Node
+// that the pass read with its UID as a precondition, so a Node that k3s
+// registered again under the same name is kept.
+func carryOutDemotion(c *apiclient.Client, claim *turnClaim, t turn, runDir string, node *nodeObject, d demotion, now time.Time, out *passOutcome) api.Condition {
+	if claim != nil {
+		d = claim.settleDemotion(d, t, now)
+	}
 	if !d.cleanup {
 		return d.condition
 	}

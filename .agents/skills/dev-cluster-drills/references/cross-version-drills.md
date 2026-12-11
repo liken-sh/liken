@@ -104,7 +104,15 @@ each one:
   the node never joins, and the operator that would promote the
   release never runs. BootNext cannot detect this, because the kernel
   is healthy and nothing panics. The proving watchdog waits ten
-  minutes, then reboots onto the proven slot.
+  minutes, then asks the k3s supervisor to reboot onto the proven
+  slot.
+* **`FAULT=restart-never-ready`.** init ignores `READY=1` from a k3s
+  that it restarted to apply a staged change, so the restart never
+  finishes. A feature toggle on one follower leaves its
+  `K3sRestartSettled` condition `False` with `WaitingForK3s`, and the
+  `Cluster`'s `Progressing` `False` with `RolloutStalled` after ten
+  minutes. A reset of the guest boots the proven cluster document,
+  and `status.boot.clusterRejection` names the staged one.
 
 An empty `FAULT` injects no fault, and every real release has an
 empty `FAULT`. Only init has the fault, because the drill is about a

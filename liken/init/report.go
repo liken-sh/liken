@@ -276,9 +276,14 @@ func claimableClass(class string) bool {
 
 // observeInterfaces sets every physical interface up and returns its
 // name, MAC address, and link state. The kernel detects the carrier
-// only on an interface that is up. It waits 3 seconds for copper
-// autonegotiation to finish, because an earlier read reports every
-// port as down.
+// only on an interface that is up, and copper autonegotiation takes a
+// few seconds after that. So a read right after observeInterfaces sets
+// the interfaces up reports every port as down.
+//
+// observeInterfaces subscribes to the kernel's link updates before it
+// sets the interfaces up. It reads the link states again on each
+// update, until every interface that it set up has carrier. A port with no cable never gets
+// carrier, so the wait also ends after carrierDeadline.
 func observeInterfaces() []reportInterface {
 	links, err := listLinks()
 	if err != nil {
@@ -286,7 +291,16 @@ func observeInterfaces() []reportInterface {
 		return nil
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	updates, err := subscribeLinks(ctx)
+	if err != nil {
+		// Without updates, only the deadline ends the wait.
+		fmt.Fprintf(os.Stderr, "liken: report: subscribing to link updates: %v\n", err)
+	}
+
 	var raised []netlink.Link
+	var up []string
 	for _, link := range links {
 		attrs := link.Attrs()
 		// Skip loopback and virtual devices, which have no MAC address.
@@ -295,12 +309,12 @@ func observeInterfaces() []reportInterface {
 		}
 		if err := raiseLink(link); err != nil {
 			fmt.Fprintf(os.Stderr, "liken: report: raising %s: %v\n", attrs.Name, err)
+		} else {
+			up = append(up, attrs.Name)
 		}
 		raised = append(raised, link)
 	}
-	if len(raised) > 0 {
-		time.Sleep(3 * time.Second)
-	}
+	awaitCarrier(up, updates)
 
 	var interfaces []reportInterface
 	for _, link := range raised {
@@ -314,12 +328,81 @@ func observeInterfaces() []reportInterface {
 	return interfaces
 }
 
+// carrierDeadline is how long the hardware report waits for the raised
+// ports to get carrier.
+const carrierDeadline = 3 * time.Second
+
+// awaitCarrier returns when every interface in names has carrier, or
+// after carrierDeadline. It reads the link states once, and again on
+// each link update. When the subscription ends, as it does when the
+// kernel dropped updates, it reads the states once more and then waits
+// only for the deadline.
+func awaitCarrier(names []string, updates <-chan struct{}) {
+	if len(names) == 0 {
+		return
+	}
+	allCarry := func() bool {
+		for _, name := range names {
+			if linkState(name) != "up" {
+				return false
+			}
+		}
+		return true
+	}
+	if allCarry() {
+		return
+	}
+	expired := time.NewTimer(carrierDeadline)
+	defer expired.Stop()
+	for {
+		select {
+		case <-expired.C:
+			return
+		case _, open := <-updates:
+			if allCarry() {
+				return
+			}
+			if !open {
+				updates = nil
+			}
+		}
+	}
+}
+
 // listLinks and raiseLink list the machine's interfaces and set one
 // up. Tests replace them because netlink calls need privileges.
+// subscribeLinks opens a subscription to the kernel's link updates. A
+// test replaces it with a function that returns a channel that the
+// test sends on.
 var (
-	listLinks = netlink.LinkList
-	raiseLink = netlink.LinkSetUp
+	listLinks      = netlink.LinkList
+	raiseLink      = netlink.LinkSetUp
+	subscribeLinks = linkUpdates
 )
+
+// linkUpdates subscribes to the kernel's link updates and returns a
+// channel that receives one value for each burst of them. An update
+// that arrives while a value is still unread adds no second value.
+// The channel closes
+// when the subscription ends: at the end of ctx, or when the kernel's
+// receive buffer overflowed and updates were lost.
+func linkUpdates(ctx context.Context) (<-chan struct{}, error) {
+	updates := make(chan netlink.LinkUpdate, 16)
+	if err := netlink.LinkSubscribeWithOptions(updates, ctx.Done(), netlink.LinkSubscribeOptions{}); err != nil {
+		return nil, err
+	}
+	wake := make(chan struct{}, 1)
+	go func() {
+		defer close(wake)
+		for range updates {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return wake, nil
+}
 
 // linkState returns the interface's operstate from sysfs, or "unknown"
 // when sysfs has no value.

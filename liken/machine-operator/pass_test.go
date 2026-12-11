@@ -75,18 +75,19 @@ func newPassAPIWithNode(node map[string]any) *fakeapi.Server {
 }
 
 // isolatePass points every host path a pass touches at a tempdir, so a
-// test never writes the host's kernel parameters, hosts file, or CDI
-// specs.
+// test never writes the host's kernel parameters, hosts file, CDI
+// specs, or reboot and restart intents.
 func isolatePass(t *testing.T) {
 	t.Helper()
-	saved := []any{factsTree, sysctlRoot, hostsPath, draSysfsRoot, cdiDir}
+	saved := []any{factsTree, sysctlRoot, hostsPath, draSysfsRoot, cdiDir, operatorRunDir}
 	t.Cleanup(func() {
 		factsTree = saved[0].(machine.FactsTree)
 		sysctlRoot, hostsPath, draSysfsRoot, cdiDir = saved[1].(string), saved[2].(string), saved[3].(string), saved[4].(string)
+		operatorRunDir = saved[5].(string)
 	})
 	protecting(t, protection{})
 	factsTree = machine.FactsTree{Dir: t.TempDir()}
-	sysctlRoot, draSysfsRoot, cdiDir = t.TempDir(), t.TempDir(), t.TempDir()
+	sysctlRoot, draSysfsRoot, cdiDir, operatorRunDir = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	hostsPath = filepath.Join(t.TempDir(), "hosts")
 	if err := os.WriteFile(hostsPath, nil, 0o644); err != nil {
 		t.Fatalf("writing the hosts file: %v", err)
@@ -198,7 +199,6 @@ func TestASettledPassOverTheCopiesSendsNoReads(t *testing.T) {
 		wantDirect := []string{
 			"GET /apis/liken.sh/v1alpha1/machines/node-1",
 			"GET /api/v1/namespaces/liken-system/pods",
-			"GET /apis/liken.sh/v1alpha1/clusters/lab",
 			"GET /api/v1/nodes/node-1",
 			"GET /apis/resource.k8s.io/v1/resourceslices/node-1-liken.sh",
 			"GET /apis/liken.sh/v1alpha1/disruptions",

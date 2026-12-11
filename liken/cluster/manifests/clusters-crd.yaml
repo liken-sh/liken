@@ -902,16 +902,33 @@ spec:
                     `resourceVersion` of the Cluster that it read. A second replica of
                     cluster-operator that read the same Cluster gets `409 Conflict` on its
                     own write, so two replicas cannot both use one slot of a
-                    `MachineDisruptionBudget`.
+                    `MachineDisruptionBudget`. machine-operator reboots or restarts k3s
+                    only while its machine has both an entry here and the
+                    `RebootApproved` grant.
                     cluster-operator removes an entry when its Machine no longer exists.
                     It also removes an entry when the Machine holds no grant and its
                     `resourceVersion` differs from the one the entry records, unless the
-                    entry's `disruptions` keep it. When an available Machine holds no
+                    entry's `disruptions` keep it. A non-empty `disruptions` list keeps
+                    the entry while the Machine is not available, or while a Disruption
+                    in the list is approved and not done. When an available Machine whose
+                    entry is kept this way requests a turn again, and the leader limit or
+                    a `MachineDisruptionBudget` makes it wait, cluster-operator removes
+                    the entry, and a later pass grants the machine a turn in a new entry.
+                    cluster-operator does not remove the entry while the rollout is
+                    stalled, or while it has not yet seen a renewal of the machine's
+                    heartbeat `Lease`. The machine then keeps its entry and waits.
+                    When an available Machine holds no
                     grant and is still at the recorded version, cluster-operator writes
                     the grant itself. The grant write of the replica that recorded the entry
                     may still be in flight, and the API server accepts only one of the two
-                    writes. A grant that no entry names, such as one from a release from
-                    before this field existed, is added at the Machine's current version.
+                    writes. machine-operator does not act on a grant that no entry names,
+                    such as a grant from a release from before this field existed.
+                    cluster-operator counts such a grant
+                    against the budgets and the leader limit. It removes the grant when the
+                    Machine is available and requests no turn. When the Machine requests a
+                    turn, cluster-operator adds an entry for the grant only when the leader
+                    limit and the budgets allow a turn, the rollout is not stalled, and it
+                    has seen a renewal of the machine's heartbeat `Lease`.
                     The `TURNS` column of `kubectl get clusters -o wide` shows the machine
                     names from this field.
                   maxItems: 1024
@@ -956,7 +973,12 @@ spec:
                           the turn's drain. A non-empty list keeps the entry while the machine
                           is unavailable, or while a Disruption in the list is approved and not
                           done, even when the Machine holds no grant. If the Machine requests a
-                          turn again in that time, cluster-operator grants it in the same entry.
+                          turn again in that time, cluster-operator grants it in the same entry
+                          when the leader limit and the budgets allow a turn. When one of them
+                          refuses the turn, cluster-operator removes the entry, and the machine
+                          waits for a turn in a new entry. During a stalled rollout, or before
+                          cluster-operator has seen a renewal of the machine's heartbeat
+                          `Lease`, the machine keeps the entry and waits.
                 machines:
                   type: object
                   description: >-

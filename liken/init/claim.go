@@ -251,33 +251,39 @@ const partitionWaitTimeout = 5 * time.Second
 // waitForPartitions waits up to partitionWaitTimeout until sysfs shows
 // each partition in parts with its planned size, because the entries
 // can appear after the BLKRRPART ioctl that rereads the table returns.
-// The size check lets grow.go use the same wait, because a
-// grown partition keeps its name.
+// The kernel removes and adds each partition when it rereads the
+// table, so the wait reads sysfs again on each block uevent
+// (blockwait.go). The size check lets grow.go use the same wait,
+// because a grown partition keeps its name.
 func waitForPartitions(parts []disks.Partition) error {
-	deadline := time.Now().Add(partitionWaitTimeout)
-	for {
-		visible := map[string]uint64{}
-		for _, p := range discoverPartitions() {
-			visible[p.partName] = p.sizeBytes
-		}
-		var missing []string
-		for _, want := range parts {
-			wantBytes := (want.LastLBA - want.FirstLBA + 1) * disks.SectorSize
-			got, ok := visible[want.Name]
-			switch {
-			case !ok:
-				missing = append(missing, want.Name)
-			case got != wantBytes:
-				missing = append(missing, fmt.Sprintf("%s (still %d bytes, want %d)", want.Name, got, wantBytes))
-			}
-		}
-		if len(missing) == 0 {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("after %s, sysfs does not show the planned partitions that the table has: %s",
-				partitionWaitTimeout, strings.Join(missing, ", "))
-		}
-		time.Sleep(100 * time.Millisecond)
+	var missing []string
+	if awaitBlockDevices(partitionWaitTimeout, func() bool {
+		missing = missingPartitions(parts)
+		return len(missing) == 0
+	}) {
+		return nil
 	}
+	return fmt.Errorf("after %s, sysfs does not show the planned partitions that the table has: %s",
+		partitionWaitTimeout, strings.Join(missing, ", "))
+}
+
+// missingPartitions returns each partition of parts that sysfs does
+// not show at its planned size.
+func missingPartitions(parts []disks.Partition) []string {
+	visible := map[string]uint64{}
+	for _, p := range discoverPartitions() {
+		visible[p.partName] = p.sizeBytes
+	}
+	var missing []string
+	for _, want := range parts {
+		wantBytes := (want.LastLBA - want.FirstLBA + 1) * disks.SectorSize
+		got, ok := visible[want.Name]
+		switch {
+		case !ok:
+			missing = append(missing, want.Name)
+		case got != wantBytes:
+			missing = append(missing, fmt.Sprintf("%s (still %d bytes, want %d)", want.Name, got, wantBytes))
+		}
+	}
+	return missing
 }

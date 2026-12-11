@@ -114,16 +114,90 @@ func (s *signals) reached() []int {
 	return append([]int(nil), s.sent...)
 }
 
-// supervised returns a supervision loop with short backoffs. Its
-// control client has no socket path, so each test sets one.
+// supervised returns a supervision loop with short backoffs, for a
+// test in a synctest bubble. Its control client talks to a
+// pipeSupplicant, whose socket file already exists.
 func supervised(t *testing.T) *supplicantProcess {
 	t.Helper()
+	p, s := supervisedWithoutSocket(t)
+	s.create(t)
+	return p
+}
+
+// supervisedWithoutSocket is supervised before the supplicant creates
+// its control socket. The test creates it with pipeSupplicant.create.
+func supervisedWithoutSocket(t *testing.T) (*supplicantProcess, *pipeSupplicant) {
+	t.Helper()
+	s := newPipeSupplicant(t)
 	return &supplicantProcess{
 		ifname: "wlan0",
 		stop:   make(chan struct{}), done: make(chan struct{}),
 		backoff: time.Millisecond, maxBackoff: 4 * time.Millisecond,
-		control: &wpaControl{out: make(chan wpaEvent, 8)},
+		control: &wpaControl{
+			socket:  s.socket,
+			local:   filepath.Join(filepath.Dir(s.socket), "client"),
+			out:     make(chan wpaEvent, 8),
+			timeout: wpaSocketTimeout,
+			watch:   s.watch.open,
+			dial:    s.dial,
+		},
+	}, s
+}
+
+// pipeSupplicant is a fake supplicant for a test in a synctest bubble.
+// Its control socket is a plain file, which is enough for the client's
+// look for the socket. Each dial returns one end of a net.Pipe, and the
+// fake answers OK to each ATTACH on the other end. A real socket and a
+// real inotify watch would stop the bubble's clock.
+type pipeSupplicant struct {
+	socket string
+	watch  socketWatch
+	ended  <-chan struct{}
+}
+
+// newPipeSupplicant returns a pipeSupplicant whose connections close
+// when the test's context ends, so each goroutine that serves or reads
+// one ends inside the bubble.
+func newPipeSupplicant(t *testing.T) *pipeSupplicant {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "wlan0", "ctrl")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("creating the control socket directory: %v", err)
 	}
+	return &pipeSupplicant{socket: filepath.Join(dir, "wlan0"), ended: t.Context().Done()}
+}
+
+// create makes the socket file and sends the inotify event that the
+// supplicant's bind raises.
+func (s *pipeSupplicant) create(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(s.socket, nil, 0o600); err != nil {
+		t.Fatalf("creating the control socket: %v", err)
+	}
+	s.watch.wake()
+}
+
+func (s *pipeSupplicant) dial(string, string) (net.Conn, error) {
+	client, server := net.Pipe()
+	go func() {
+		<-s.ended
+		server.Close()
+	}()
+	go func() {
+		buf := make([]byte, wpaMessageMax)
+		for {
+			n, err := server.Read(buf)
+			if err != nil {
+				return
+			}
+			if string(buf[:n]) == "ATTACH" {
+				if _, err := server.Write([]byte("OK\n")); err != nil {
+					return
+				}
+			}
+		}
+	}()
+	return client, nil
 }
 
 // end stops the loop and waits up to 5 seconds for it to finish, so no
@@ -139,151 +213,150 @@ func end(t *testing.T, p *supplicantProcess) {
 }
 
 func TestTheSupplicantStartsAgainAfterItDies(t *testing.T) {
-	starts := scriptStarts(t, 0)
-	p := supervised(t)
-	p.control.socket = servingSocket(t)
+	synctest.Test(t, func(t *testing.T) {
+		starts := scriptStarts(t, 0)
+		p := supervised(t)
 
-	first := 999_001
-	go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
+		first := 999_001
+		go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
 
-	if second := starts.started(t); second == first {
-		t.Errorf("the loop waited for the dead process, want a new process started")
-	}
-	end(t, p)
+		if second := starts.started(t); second == first {
+			t.Errorf("the loop waited for the dead process, want a new process started")
+		}
+		end(t, p)
+	})
 }
 
 func TestAFailedStartIsTriedAgainUntilOneSucceeds(t *testing.T) {
-	// A failed start must not end supervision. The boot continues as if
-	// the radio were supervised, so a loop that stopped here would leave
-	// a supplicant that nothing restarts.
-	starts := scriptStarts(t, 2)
-	p := supervised(t)
-	p.control.socket = servingSocket(t)
+	synctest.Test(t, func(t *testing.T) {
+		// A failed start must not end supervision. The boot continues as if
+		// the radio were supervised, so a loop that stopped here would leave
+		// a supplicant that nothing restarts.
+		starts := scriptStarts(t, 2)
+		p := supervised(t)
 
-	first := 999_002
-	go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
+		first := 999_002
+		go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
 
-	live := starts.started(t)
-	if live == first {
-		t.Fatal("the loop started no new supplicant, want a new one after the first exited")
-	}
-	if got := starts.count(); got != 3 {
-		t.Errorf("the loop tried %d starts, want 3 (two refusals and one that worked)", got)
-	}
-	end(t, p)
+		live := starts.started(t)
+		if live == first {
+			t.Fatal("the loop started no new supplicant, want a new one after the first exited")
+		}
+		if got := starts.count(); got != 3 {
+			t.Errorf("the loop tried %d starts, want 3 (two refusals and one that worked)", got)
+		}
+		end(t, p)
+	})
 }
 
 func TestAFailedStartNeverSignalsTheProcessThatAlreadyDied(t *testing.T) {
-	// A stop after a failed start must not signal a process whose death
-	// the loop already collected. Waiting for that pid again never
-	// returns, so the stop would hang.
-	starts := scriptStarts(t, 1)
-	sent := starts.signals
-	p := supervised(t)
-	p.control.socket = servingSocket(t)
+	synctest.Test(t, func(t *testing.T) {
+		// A stop after a failed start must not signal a process whose death
+		// the loop already collected. Waiting for that pid again never
+		// returns, so the stop would hang.
+		starts := scriptStarts(t, 1)
+		sent := starts.signals
+		p := supervised(t)
 
-	first := 999_003
-	go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
-	starts.started(t)
+		first := 999_003
+		go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
+		starts.started(t)
 
-	stopped := make(chan struct{})
-	go func() { close(p.stop); <-p.done; close(stopped) }()
-	select {
-	case <-stopped:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the loop did not end within 3 seconds of the stop, want it to end without waiting on a pid that already exited")
-	}
-	for _, pid := range sent.reached() {
-		if pid == first {
-			t.Errorf("the stop sent a signal to pid %d, which already exited, want no signal to it", first)
+		stopped := make(chan struct{})
+		go func() { close(p.stop); <-p.done; close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(3 * time.Second):
+			t.Fatal("the loop did not end within 3 seconds of the stop, want it to end without waiting on a pid that already exited")
 		}
-	}
+		for _, pid := range sent.reached() {
+			if pid == first {
+				t.Errorf("the stop sent a signal to pid %d, which already exited, want no signal to it", first)
+			}
+		}
+	})
 }
 
 func TestStoppingDuringARetryEndsTheLoopWithNothingToSignal(t *testing.T) {
-	// Every start fails, so the loop has no process to signal. The stop
-	// must still end the loop.
-	starts := scriptStarts(t, 1_000)
-	sent := starts.signals
-	p := supervised(t)
-	p.control.socket = servingSocket(t)
+	synctest.Test(t, func(t *testing.T) {
+		// Every start fails, so the loop has no process to signal. The stop
+		// must still end the loop.
+		starts := scriptStarts(t, 1_000)
+		sent := starts.signals
+		p := supervised(t)
 
-	first := 999_004
-	go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
-	for starts.count() < 2 {
-		time.Sleep(time.Millisecond)
-	}
-	end(t, p)
+		first := 999_004
+		go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
+		// The backoff is at most 4ms and its jitter adds half, so 20ms of
+		// the bubble's clock covers at least two starts.
+		time.Sleep(20 * time.Millisecond)
+		if tries := starts.count(); tries < 2 {
+			t.Fatalf("the loop tried %d starts in 20ms, want at least 2 while every start fails", tries)
+		}
+		end(t, p)
 
-	if len(sent.reached()) != 0 {
-		t.Errorf("the loop sent signals to %v, want none with no process running", sent.reached())
-	}
+		if len(sent.reached()) != 0 {
+			t.Errorf("the loop sent signals to %v, want none with no process running", sent.reached())
+		}
+	})
 }
 
 func TestCancellingThePlaneEndsTheLoop(t *testing.T) {
-	starts := scriptStarts(t, 0)
-	p := supervised(t)
-	p.control.socket = servingSocket(t)
+	synctest.Test(t, func(t *testing.T) {
+		starts := scriptStarts(t, 0)
+		p := supervised(t)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	first := 999_005
-	go p.run(ctx, starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
-	starts.started(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		first := 999_005
+		go p.run(ctx, starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
+		starts.started(t)
 
-	cancel()
-	select {
-	case <-p.done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the loop did not end within 3 seconds of the plane's cancellation, want it to end")
-	}
+		cancel()
+		select {
+		case <-p.done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("the loop did not end within 3 seconds of the plane's cancellation, want it to end")
+		}
+	})
 }
 
 func TestTheEventStreamComesBackAfterARestart(t *testing.T) {
-	// A supplicant keeps its list of attached clients in memory, so a
-	// restarted process sends events to no one until a client attaches.
-	// A boot that waits for the radio is waiting for those events, so
-	// an attach that fails must be retried, not just logged.
-	starts := scriptStarts(t, 0)
-	p := supervised(t)
+	synctest.Test(t, func(t *testing.T) {
+		// A supplicant keeps its list of attached clients in memory, so a
+		// restarted process sends events to no one until a client attaches.
+		// A boot that waits for the radio is waiting for those events, so
+		// an attach that fails must be retried, not just logged.
+		starts := scriptStarts(t, 0)
+		// The socket does not exist yet, so the first attach fails. It
+		// appears later, as when a restarted supplicant finishes starting.
+		p, s := supervisedWithoutSocket(t)
+		p.control.timeout = time.Millisecond
 
-	// The socket does not exist yet, so the first attach fails. It
-	// appears later, as when a restarted supplicant finishes starting.
-	dir := filepath.Join(t.TempDir(), "wlan0", "ctrl")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatalf("creating the control socket directory: %v", err)
-	}
-	socket := filepath.Join(dir, "wlan0")
-	p.control.socket = socket
-	p.control.local = filepath.Join(dir, "client")
-	p.control.timeout = time.Millisecond
+		first := 999_006
+		go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+		deaths.record(first, 0)
+		starts.started(t)
 
-	first := 999_006
-	go p.run(context.Background(), starts.process(first), "/run/liken/wireless/wlan0/wpa_supplicant.conf")
-	deaths.record(first, 0)
-	starts.started(t)
+		time.Sleep(20 * time.Millisecond)
+		s.create(t)
 
-	time.Sleep(20 * time.Millisecond)
-	serveAt(t, socket, "OK\n")
-
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		p.control.mu.Lock()
-		attached := p.control.conn != nil
-		p.control.mu.Unlock()
-		if attached {
-			break
-		}
-		if time.Now().After(deadline) {
+		// The client puts wpaAttached on its event stream each time an
+		// attach succeeds.
+		select {
+		case event := <-p.control.events():
+			if event.name != wpaAttached {
+				t.Errorf("the first event is %+v, want %s", event, wpaAttached)
+			}
+		case <-time.After(5 * time.Second):
 			t.Fatal("the loop did not attach to the restarted supplicant within 5 seconds, want it attached")
 		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	end(t, p)
+		end(t, p)
+	})
 }
 
 // useWirelessRunDir sets wirelessRunDir to a temporary directory until
@@ -350,19 +423,6 @@ func TestASupplicantThatStartsAfterTheShutdownIsStoppedAtOnce(t *testing.T) {
 	}
 }
 
-// servingSocket starts a fake supplicant control socket that replies OK
-// to ATTACH, and returns its path.
-func servingSocket(t *testing.T) string {
-	t.Helper()
-	dir := filepath.Join(t.TempDir(), "wlan0", "ctrl")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatalf("creating the control socket directory: %v", err)
-	}
-	socket := filepath.Join(dir, "wlan0")
-	serveAt(t, socket, "OK\n")
-	return socket
-}
-
 // serveAt listens on socket until the test ends, and sends answer in
 // reply to each ATTACH.
 func serveAt(t *testing.T, socket, answer string) {
@@ -416,15 +476,17 @@ func TestASupplicantThatNeverAttachesIsStoppedAndAwaited(t *testing.T) {
 		useWirelessRunDir(t)
 		starts := scriptStarts(t, 0)
 		starts.exitAtOnce = true
+		// The watch sends no event, as for a socket that never appears.
+		saved := watchWPASocket
+		watchWPASocket = (&socketWatch{}).open
+		t.Cleanup(func() { watchWPASocket = saved })
 
 		begin := time.Now()
 		if _, err := superviseSupplicant("wlan0", "/run/liken/wireless/wlan0/wpa_supplicant.conf"); err == nil {
 			t.Fatal("superviseSupplicant returned no error for a supplicant that never attached, want one")
 		}
-		// The socket poll sleeps 50ms between checks, so the refusal
-		// comes at the first check after the timeout runs out.
-		if elapsed := time.Since(begin); elapsed <= wpaSocketTimeout || elapsed > wpaSocketTimeout+50*time.Millisecond {
-			t.Errorf("the refusal came after %s, want the first poll after the timeout of %s", elapsed, wpaSocketTimeout)
+		if elapsed := time.Since(begin); elapsed != wpaSocketTimeout {
+			t.Errorf("the refusal came after %s, want the timeout of %s", elapsed, wpaSocketTimeout)
 		}
 		pid := starts.started(t)
 

@@ -31,11 +31,24 @@ import (
 // trial while the attempted marker stays set, and the next boot reads
 // that as a release that ran and failed.
 //
-// Every holder unlocks with defer. The reboot path can run inside a
-// machine-plane component, which the plane restarts after a panic. A
-// lock left held blocks every later reboot, and only a power cycle
-// recovers the machine.
-var firmwareWrites sync.Mutex
+// Every holder unlocks with defer. The proving watch is a
+// machine-plane component, which the plane restarts after a panic. If
+// the watch panicked with the lock held and did not release it, every
+// later reboot would block on the lock, and only a power cycle would
+// recover the machine.
+//
+// firmwareWrites is an interface so that a test can replace it with a
+// lock that reports when a writer asks for it and keeps that writer
+// waiting. The test cannot use a sync.Mutex for this, because a
+// goroutine blocked on a sync.Mutex stops the clock of a synctest
+// bubble from moving.
+var firmwareWrites firmwareLock = &sync.Mutex{}
+
+// firmwareLock is the part of sync.Mutex that the firmware writers use.
+type firmwareLock interface {
+	sync.Locker
+	TryLock() bool
+}
 
 // shuttingDown is set by the reboot path before it takes
 // firmwareWrites, and is never cleared. The proving watch checks it

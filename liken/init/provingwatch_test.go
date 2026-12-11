@@ -1,17 +1,63 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/liken-sh/liken/liken/machine"
 )
+
+// fakeReleaseStoreWatch replaces the inotify watch of the proving
+// watch with a channel that the test sends on, because a real inotify
+// reader blocks in a system call and stops the bubble's clock.
+func fakeReleaseStoreWatch(t *testing.T) *releaseStoreWatches {
+	t.Helper()
+	w := &releaseStoreWatches{}
+	original := watchReleaseStore
+	watchReleaseStore = func(context.Context, string) (<-chan struct{}, error) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.latest = make(chan struct{}, 1)
+		w.opened++
+		return w.latest, nil
+	}
+	t.Cleanup(func() { watchReleaseStore = original })
+	return w
+}
+
+// releaseStoreWatches is each watch that the proving watch opened. The
+// test acts on the latest.
+type releaseStoreWatches struct {
+	mu     sync.Mutex
+	latest chan struct{}
+	opened int
+}
+
+func (w *releaseStoreWatches) wake() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.latest <- struct{}{}
+}
+
+// end closes the latest watch, as the kernel does when the inotify
+// queue overflows.
+func (w *releaseStoreWatches) end() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	close(w.latest)
+}
 
 // The boot publishes the firmware facts before the promotion rewrites
 // BootOrder and BootNext, so the watch must publish them again.
 func TestThePromotionRepublishesTheFirmwareFacts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		fakeReleaseStoreWatch(t)
 		root := t.TempDir()
 		// A trial boot of slot B, with BootOrder still on slot A first.
 		dir := fakeFirmwareVars(t, map[string][]byte{
@@ -25,7 +71,7 @@ func TestThePromotionRepublishesTheFirmwareFacts(t *testing.T) {
 		provenRelease(t, root, "0.2.0", "B")
 
 		trial := machine.SystemRelease{Version: "0.2.0", Slot: "B"}
-		provingWatch(efiActuator{dir: dir}, trial, root, tree)(t.Context())
+		provingWatch(efiActuator{dir: dir}, trial, root, tree, make(chan machine.RebootIntent, 1))(t.Context())
 
 		facts, err := tree.Read()
 		if err != nil {
@@ -39,4 +85,163 @@ func TestThePromotionRepublishesTheFirmwareFacts(t *testing.T) {
 			t.Errorf("status.firmware.bootNext is %q, want %q", facts.Firmware.BootNext, want)
 		}
 	})
+}
+
+// trialWatch is the proving watch of a trial of release 0.2.0 on slot
+// B, run as a component of its own machine plane, over a store whose
+// proven record is release 0.1.0 on slot A.
+type trialWatch struct {
+	root    string
+	plane   *machinePlane
+	watches *releaseStoreWatches
+	reboots chan machine.RebootIntent
+	ended   chan error
+}
+
+func startTrialWatch(t *testing.T, reboots chan machine.RebootIntent) *trialWatch {
+	t.Helper()
+	w := &trialWatch{
+		root:    t.TempDir(),
+		plane:   newMachinePlane(),
+		watches: fakeReleaseStoreWatch(t),
+		reboots: reboots,
+		ended:   make(chan error, 1),
+	}
+	provenRelease(t, w.root, "0.1.0", "A")
+	stagedRelease(t, w.root, "0.2.0", "B")
+	firmware := slotFirmware(t, 0x0002, 0x0003)
+	watch := provingWatch(efiActuator{dir: firmware}, machine.SystemRelease{Version: "0.2.0", Slot: "B"},
+		w.root, machine.FactsTree{Dir: t.TempDir()}, reboots)
+	w.plane.start("the proving watch", func(ctx context.Context) error {
+		err := watch(ctx)
+		w.ended <- err
+		return err
+	})
+	t.Cleanup(func() { w.plane.shutdown(time.Second) })
+	return w
+}
+
+func TestTheWatchdogAsksForTheRebootAndReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
+
+		time.Sleep(provingTimeout)
+		synctest.Wait()
+
+		if len(w.reboots) != 1 {
+			t.Fatalf("the watch sent %d reboot intents at provingTimeout, want 1", len(w.reboots))
+		}
+		if len(w.ended) != 1 {
+			t.Fatal("the watch still runs after it asked for the reboot, want it to return")
+		}
+		// The supervisor reads the intent, stops k3s, and reboots, which
+		// shuts the plane down. The watch has returned, so the shutdown
+		// does not wait for it.
+		<-w.reboots
+		started := time.Now()
+		w.plane.shutdown(10 * time.Second)
+		if waited := time.Since(started); waited != 0 {
+			t.Errorf("the shutdown waited %s for the proving watch, want no wait", waited)
+		}
+	})
+}
+
+func TestTheWatchdogKeepsItsDeadlineWhenTheWatchStartsAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
+		time.Sleep(provingTimeout / 2)
+		w.watches.end()
+		synctest.Wait()
+		if err := <-w.ended; err == nil {
+			t.Fatal("the watch returned nil when its inotify watch ended, want an error, so the plane starts it again")
+		}
+
+		time.Sleep(provingTimeout / 2)
+		synctest.Wait()
+
+		if w.watches.opened != 2 {
+			t.Errorf("the watch opened the release store's watch %d times, want 2", w.watches.opened)
+		}
+		if len(w.reboots) != 1 {
+			t.Errorf("the watch sent %d reboot intents at provingTimeout after the boot, want 1, because a new start of the watch keeps the deadline", len(w.reboots))
+		}
+	})
+}
+
+func TestTheWatchdogReturnsOnCancellationWhenTheChannelIsFull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reboots := make(chan machine.RebootIntent, 1)
+		reboots <- machine.RebootIntent{Reason: "an operator's reboot intent"}
+		w := startTrialWatch(t, reboots)
+
+		time.Sleep(provingTimeout)
+		synctest.Wait()
+		started := time.Now()
+		w.plane.shutdown(10 * time.Second)
+
+		if waited := time.Since(started); waited != 0 {
+			t.Errorf("the shutdown waited %s for a watch blocked on a full channel, want no wait", waited)
+		}
+	})
+}
+
+func TestTheProvingWatchStopsWithNoRebootWhenTheTrialEnds(t *testing.T) {
+	cases := []struct {
+		name string
+		end  func(t *testing.T, root string)
+	}{
+		{"withdrawn by a delete", func(t *testing.T, root string) {
+			if err := machine.SystemReleases(root).WithdrawStaged(); err != nil {
+				t.Fatalf("withdrawing the trial: %v", err)
+			}
+		}},
+		{"promoted", func(t *testing.T, root string) {
+			if err := machine.SystemReleases(root).Promote(); err != nil {
+				t.Fatalf("promoting the trial: %v", err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
+				time.Sleep(time.Minute)
+
+				c.end(t, w.root)
+				w.watches.wake()
+				synctest.Wait()
+
+				if len(w.ended) != 1 {
+					t.Fatal("the watch still runs after the trial ended, want it to return")
+				}
+				time.Sleep(provingTimeout)
+				if len(w.reboots) != 0 {
+					t.Errorf("the watch sent %d reboot intents after the trial ended, want none", len(w.reboots))
+				}
+			})
+		})
+	}
+}
+
+// The operator withdraws a trial with os.Remove, so the watch's mask
+// must include IN_DELETE, or the withdrawal raises no event.
+func TestTheReleaseStoreWatchWakesOnAWithdrawal(t *testing.T) {
+	root := t.TempDir()
+	stagedRelease(t, root, "0.2.0", "B")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	wake, err := watchReleaseStore(ctx, machine.SystemReleases(root).Dir())
+	if err != nil {
+		t.Fatalf("watching the release store: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(machine.SystemReleases(root).Dir(), "staged.yaml")); err != nil {
+		t.Fatalf("withdrawing the trial: %v", err)
+	}
+
+	select {
+	case <-wake:
+	case <-ctx.Done():
+		t.Fatal("the watch of the release store sent no event for a deleted record, want one")
+	}
 }

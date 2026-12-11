@@ -12,11 +12,12 @@
 // `kubectl get disruptions` lists who asked, why, and where each
 // request stands, and so any program that may create one can ask.
 //
-// The grant is still the entry in the Cluster's status.rebootTurns.
-// That one object holds every turn of the fleet, so the budget stays
-// one compare-and-swap on one object (milestone 82). The conditions on
-// a Disruption report the grant for a person to read, and no program
-// acts on Approved or Granted, because either one can lag the ledger.
+// The budgets count each turn from its entry in the Cluster's
+// status.rebootTurns. That one object holds every turn of the fleet,
+// so a change to the budget is one compare-and-swap on one object
+// (milestone 82). The conditions on a Disruption report the grant for
+// a person to read. No program acts on Approved or Granted, because
+// either one can be behind status.rebootTurns.
 //
 // Held is the one condition a program acts on. A request with
 // spec.hold stops its machine's turn after the drain, so that its

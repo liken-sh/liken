@@ -10,6 +10,10 @@
 # directory that k3s reads alongside this file. Init writes the
 # drop-in fresh every boot (see init/k3s.go).
 
+# This file and the drop-in never set log, because with log set, k3s
+# sends READY=1 before it is ready. The comment in config.yaml gives
+# the detail.
+
 # The networks a NodePort service answers on are not here either.
 # kube-proxy runs on both roles, so both roles need the setting, and
 # init renders it into the boot drop-in from the cluster document.

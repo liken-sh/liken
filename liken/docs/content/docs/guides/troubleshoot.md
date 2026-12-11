@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 80
-description: "Diagnose a liken machine from its Machine resource: the phase, the condition that is False, and the status field it names, for each failure from the stick menu to a Pending device claim. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot."
+description: "Diagnose a liken machine from its Machine resource: the phase, the condition that is False, and the status field it names, for each failure from the stick menu to a Pending device claim. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot."
 ---
 
 # Troubleshoot
@@ -85,8 +85,9 @@ reboot turns. If the machine will not come back, remove it as in
 
 ## A machine shows Blocked
 
-The machine refuses to stage a change. The condition that is `False`
-gives the reason:
+The machine refuses to stage a change. While it reboots or restarts
+k3s for another change, it shows `Updating`, and it shows `Blocked`
+again after that. The condition that is `False` gives the reason:
 
 * `StagingRejected`: the spec asks for something the machine cannot
   do. A common case is a reinstallation with a different layout, after
@@ -156,7 +157,9 @@ If the Cluster's `Progressing` condition is `False` with the reason
 `RolloutStalled`, a machine that was granted a reboot turn has not
 come back within 10 minutes. The cluster grants no more turns until
 that machine is back or removed, so the rest of the fleet stays as it
-is.
+is. A k3s restart that does not finish stalls the rollout the same
+way, as [A k3s restart does not finish](#a-k3s-restart-does-not-finish)
+describes.
 
 ## A machine waits for its reboot turn
 
@@ -209,11 +212,11 @@ budget's `spec.maxUnavailable`.
 The Cluster's
 [`status.rebootTurns`](/docs/reference/cluster/#statusrebootturns)
 lists each machine that holds a reboot turn, with the requests that
-the turn covers. Each entry counts against the budgets, and
+the turn covers. Each entry counts against the budgets.
 `machine-operator` drains and reboots its machine only while the
-machine has an entry. The machine's `RebootApproved` condition can be
-missing while the entry exists, because `cluster-operator` writes the
-entry first and the condition second.
+machine has both an entry and the `RebootApproved` condition.
+`cluster-operator` writes the entry first and the condition second,
+so for a moment a machine can have an entry and no condition.
 
 `cluster-operator` removes an entry when the `Machine` no longer
 exists. It also removes an entry when the machine has no
@@ -223,6 +226,16 @@ available and none of the entry's requests is still open. So a
 machine that goes down during its turn keeps an entry that lists a
 request until the machine comes back.
 
+When the machine comes back with a request still open, it asks for a
+turn again. `cluster-operator` grants it again in the same entry when
+the leader limit and the `MachineDisruptionBudget`s allow it. When
+they do not, `cluster-operator` removes the entry, and the request's
+`Granted` condition says which limit the machine waits for. A later
+pass of `cluster-operator` gives the machine a turn in a new entry.
+While the rollout is stalled, or before `cluster-operator` has seen a
+renewal of the machine's heartbeat `Lease`, the machine keeps its
+entry and waits.
+
 If the `Progressing` message says that reboot turns wait for a Cluster
 schema that stores `status.rebootTurns`, the API server is serving the
 Cluster CRD of an older release and drops that field from each write.
@@ -230,6 +243,59 @@ This happens briefly after the first leader boots a new release, and
 while a leader on an older release restarts k3s. `cluster-operator`
 grants no turn until the newer CRD is back. Each leader applies it
 again when it boots the newer release.
+
+## A k3s restart does not finish
+
+`init` applies a change to a cluster feature or to the registry
+credentials by restarting k3s. The restart's turn ends only after the
+new k3s sends `READY=1`
+([The reboot turn](/docs/concepts/how-liken-works/#the-reboot-turn)
+explains why). The `K3sRestartSettled` condition reports the state of
+the last restart:
+
+    kubectl get machine <name> -o jsonpath='{.status.conditions[?(@.type=="K3sRestartSettled")]}{"\n"}'
+
+* `WaitingForK3s`: `init` started the new k3s, and k3s has not sent
+  `READY=1`. The phase is `Updating`. The machine's k3s log shows
+  why k3s does not become ready, as
+  [Reading logs](#reading-logs) shows. Until `READY=1`, the machine's
+  status still names the documents of the previous run, and the
+  staged credentials stay staged.
+* `K3sDidNotStop`: the old k3s did not exit 30 seconds after
+  `SIGKILL`, and the message gives its pid. A process in
+  uninterruptible sleep, such as on hung storage, does not end on
+  `SIGKILL`. `init` waits for it to exit, and starts the new k3s only
+  after that, because two k3s processes would share one data
+  directory. While it waits, `init` ignores restart intents, and it
+  still reboots when `machine-operator` asks. The phase is `Updating`.
+* `IntentNotDeleted`: `init` could not delete a restart intent file,
+  and the message gives the error. `init` acts on each intent once, so
+  the restart is not affected, and the phase does not change. The next
+  delete that succeeds clears the reason, and so does the next boot.
+
+While a restart waits, the machine keeps its turn. After 10 minutes, the Cluster's
+`Progressing` condition is `False` with the reason `RolloutStalled`,
+and `cluster-operator` grants no other turn, so the rest of the fleet
+stays as it is. `init` does not roll back on its own. Reboot the
+machine with
+[`liken request-reboot`](/docs/reference/cli/#liken-request-reboot).
+The request joins the turn that the machine holds. If the machine
+cannot reach the API server, reset it from its console or its power
+button.
+
+The boot after a restart that never became ready rejects the staged
+`Cluster` document, because the restart marked it attempted, and
+the k3s that ran under it never sent `READY=1`, so the document was
+never promoted. The boot runs the proven copy, which is the
+document from before the restart, and
+`status.boot.clusterRejection` names the staged document:
+
+    kubectl get machine <name> -o jsonpath='{.status.boot.clusterRejection}{"\n"}'
+
+`ClusterConverged` is then `False` with `RejectedLastBoot`, and the
+machine does not stage that document again. Change the `Cluster`, and
+the machine stages the changed document. Staged registry credentials
+have no such trial, so the boot applies them.
 
 ## A machine stays drained and does not reboot
 

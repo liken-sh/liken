@@ -1,10 +1,11 @@
 package main
 
 // A Disruption's Approved and Granted conditions are for people to read,
-// and no program acts on them. A machine's reboot turn is its entry in
-// the Cluster's status.rebootTurns. So Granted is True only when the
-// status.rebootTurns that the API server stored in this pass has an
-// entry that lists the Disruption.
+// and no program acts on them. The budgets count a machine's turn from
+// its entry in the Cluster's status.rebootTurns, which cluster-operator
+// writes before the RebootApproved grant. So Granted is True only when
+// the status.rebootTurns that the API server stored in this pass has
+// an entry that lists the Disruption.
 
 import (
 	"encoding/json"

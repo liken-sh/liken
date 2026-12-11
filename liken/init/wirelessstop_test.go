@@ -57,6 +57,31 @@ func TestStopSupplicantKillsAProcessThatIgnoresSIGTERM(t *testing.T) {
 	})
 }
 
+// A supplicant in uninterruptible sleep, such as on hung storage, does
+// not end on SIGKILL. The stop must still return, or a reboot never
+// reaches the reboot system call.
+func TestStopSupplicantReturnsWhenSIGKILLDoesNotEndTheProcess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		proc := wirelessDiesOn(nil)
+		returned := make(chan struct{})
+		go func() {
+			stopSupplicant("wlan0", proc.handle(), proc.died)
+			close(returned)
+		}()
+
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		select {
+		case <-returned:
+		default:
+			t.Fatal("stopSupplicant still waits an hour after SIGKILL for a death that the reaper never reports, want it to return")
+		}
+		if !slices.Equal(proc.sent, []os.Signal{unix.SIGTERM, unix.SIGKILL}) {
+			t.Errorf("signals %v, want SIGTERM then SIGKILL", proc.sent)
+		}
+	})
+}
+
 // clearSupplicantsAfterTest clears the supplicant list and
 // supplicantsStopping when the test ends, so the next test can register
 // supplicants.
@@ -133,6 +158,8 @@ func wirelessDetachedLoop(t *testing.T) *supplicantProcess {
 			local:   t.TempDir() + "/client",
 			out:     make(chan wpaEvent, 8),
 			timeout: time.Second,
+			// The watch sends no event, as for a socket that never appears.
+			watch: (&socketWatch{}).open,
 		},
 	}
 }

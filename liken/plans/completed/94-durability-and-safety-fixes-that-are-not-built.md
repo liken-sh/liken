@@ -27,9 +27,11 @@ that proves it:
 * The wpa_supplicant control channel can panic on close. Fixed on
   2026-11-17: the reader sends each event under the lock that `close`
   holds, and stops when the control is closed.
-* [Two waits have no bound after SIGKILL](../open-problems/two-waits-have-no-bound-after-sigkill.md),
-  with open question 1.
-* [The proving watchdog blocks its own shutdown](../open-problems/the-proving-watchdog-blocks-its-own-shutdown.md).
+* Two waits have no bound after SIGKILL, with open question 1. Fixed
+  on 2026-12-11 by
+  [milestone 105](105-a-k3s-restart-ends-when-k3s-is-ready-and-init-waits-on-events.md).
+* The proving watchdog blocks its own shutdown. Fixed on 2026-12-11 by
+  [milestone 105](105-a-k3s-restart-ends-when-k3s-is-ready-and-init-waits-on-events.md).
 * The node password is minted after a step that can fail. Fixed on
   2026-11-19: init accepts a link that already names the password
   directory, and fails the boot when it cannot make the link.
