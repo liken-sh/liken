@@ -29,11 +29,11 @@ fails when the client stops handling one of them.
 
 ## Finding things
 
-- `inditest/testdata/` contains the bytes that a real `indiserver`
-  sent with one simulator behind it, for each simulator that a kind
-  runs, in one file for each step, such as `connect.xml`.
-  `capture.SimulatorScript` in `capture/` records the message that
-  each file replies to. `replay_test.go` serves the files to a
+- `inditest/testdata/` contains transcripts from a real `indiserver`
+  for each simulator that a kind runs. Each file contains the bytes
+  sent during one step with one simulator, such as `connect.xml`.
+  `capture.SimulatorScript` in `capture/` lists the request for each
+  file. `replay_test.go` serves the files to a
   client. A client that sends a wrong message gets no reply.
 - `standard/` contains the captures of the standard properties of
   each INDI interface, made from the bare drivers in

@@ -1,25 +1,25 @@
 # Working on brand
 
-`brand` is the theme, the voice rules, and the site tools: a Go
-module, a Hugo theme, and a Rust crate. `README.md` says what it is
-for, how each kind of consumer uses it, and what its parts are.
+Read the [README](README.md) to see which parts of `brand` a change
+will affect. The [writing guide](voice.md) applies to the examples
+in our instructions, too. Before adding an example, check it against
+the code and read it as if it appeared in the manual.
 
 ## Design
 
-The mark has one original, `liken.svg`, and the stylesheet has one
-original, `liken.css`. Every other copy is made from one of them. A
-site uses this directory as its theme but runs no build step inside
-it, so the theme serves copies that `make` writes and that the
-repository commits. The release channel embeds the originals. So
-when you edit an original, run `make` and commit the copies.
-Otherwise the sites show the old look and the release channel shows
-the new one. The screens parse the same originals when they compile,
-so a screen and a page draw the same shape in the same colors.
+Edit the originals, `liken.svg` and `liken.css`. Run `make` here and
+commit the updated copies along with the originals.
 
-The image builds that take this directory as the build context
-`brand` receive only the paths that `.dockerignore` keeps. A
-Dockerfile that copies another path fails until you add the path
-there, and the comment in `.dockerignore` gives the reason.
+Hugo serves the copies in `static/` and `assets/` without running
+`make` in this directory. The release channel embeds the originals,
+and the screens read them at compile time. If you forget the copies,
+the manuals will still show the old design.
 
-The reasons for the mark and the theme are in `mark.md` and
-`theme.md`. The design of the generated pages is in `plans/`.
+If a Dockerfile needs another file from the `brand` build context,
+include it in [`.dockerignore`](.dockerignore). Docker excludes
+everything else, and CI uses the same rules to decide which images
+to rebuild.
+
+See [the mark](mark.md) and [the theme](theme.md) for design decisions.
+The [plans](plans/completed/) explain how we generate skills and API
+reference pages.

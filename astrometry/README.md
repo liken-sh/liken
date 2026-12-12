@@ -1,9 +1,9 @@
 # astrometry
 
-The `astrometry` image plate-solves a frame of the sky, which means
-it finds the position on the sky that the frame shows. It finds the
-stars in the frame, and then the position on the sky that those stars
-match, so a telescope can center a target. It contains the solver of
+The `astrometry` image plate-solves an exposure to find where the
+telescope is pointing. It detects stars in the frame and matches
+their positions against a catalog so the telescope can center its
+target. It contains the solver of
 [astrometry.net](https://astrometry.net/) and the star extractor
 SourceExtractor, from Debian's packages.
 
@@ -12,9 +12,9 @@ operator. It contains the programs and every library that they load.
 It contains no index files, the star catalogs that the solver matches
 a frame's stars against. The caller puts the index files in a volume,
 and passes the solver a configuration that names them. The
-image has no Python either. So a caller of `solve-field` must pass
-the options that stop it from running Python. `astrometry-closure.sh`
-lists those options.
+image has no Python interpreter. When you call `solve-field`, use the
+options listed in `astrometry-closure.sh` to keep it from invoking
+Python.
 
 `astrophotography-operator`'s worker image builds on this image. Its
 workers mount the volume that contains the frames, and extract the

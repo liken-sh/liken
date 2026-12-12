@@ -1,12 +1,11 @@
 # Working on liken
 
-`liken/` is the OS: one Go module, with a directory for each program,
-and the scripts, manifests, and pins that build the image.
-`README.md` describes its kinds and its programs, and
-`plans/00-design.md` gives the design: the boot archives, the A/B
-slots, the machine plane in `init`, and the change that converges by
-reboot. Read the relevant numbered plan before you change how
-something works.
+`liken/` contains the OS programs in one Go module, along with the
+scripts, manifests, and pins that build the image. `README.md`
+describes the API kinds and the programs. `plans/00-design.md`
+explains the boot archives, the A/B slots, the machine plane in
+`init`, and how a reboot applies changes. Read the relevant numbered
+plan before changing behavior.
 
 ## How it runs
 
@@ -27,9 +26,9 @@ intent file that asks for a reboot. `machine-operator` writes that
 file after `cluster-operator` grants the machine's `Disruption` and
 the node is drained.
 
-`machine-operator` applies each change to the spec that needs no
-reboot, and writes every other change to the machine's disk for the
-next boot. It installs a release only when the `Cluster`'s catalog
+`machine-operator` applies `spec` changes immediately if they don't
+require a reboot. It writes changes that require a reboot to disk
+for the next boot. It installs a release only when the `Cluster`'s catalog
 lists the digest of the release's `release.yaml`. It renews the
 machine's heartbeat `Lease`, and `cluster-operator` marks the machine
 `Lost` when the `Lease` is stale.
@@ -49,10 +48,10 @@ cannot catch a fatal runtime error, such as concurrent map access or
 running out of memory. That error ends PID 1, and then the kernel
 panics. The project accepts this because the root filesystem is in
 RAM, `init` verifies manifests before it trusts them, and a reboot
-returns the machine to a known state. A component belongs in a child
-process when it parses untrusted input from the network, needs fewer
-privileges than PID 1, or must not take the machine down when it
-fails. The comment at the top of `init/components.go` has the rule.
+returns the machine to a known state. Run a component in a child
+process if it parses untrusted network input, needs fewer privileges
+than PID 1, or must be able to fail without taking down the machine.
+The comment at the top of `init/components.go` explains the rule.
 
 `machine-operator` serves the `liken.sh` DRA driver, which publishes
 each machine's hardware as devices. A device's attributes record the

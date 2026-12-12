@@ -1,9 +1,8 @@
 # appearances
 
-`appearances` finds which credited person is on screen at each second
-of a title. It is step 1 of
-[plan 75](../plans/completed/75-scene-level-cast-appearances.md): the files on the
-volume. The tool has three commands:
+`appearances` identifies credited people on screen at each second of
+a title. It writes the files on the media volume described in step 1
+of [plan 75](../plans/completed/75-scene-level-cast-appearances.md).
 
 - `appearances detect <video>` decodes every frame of the video with
   `ffmpeg`, finds the faces with YuNet in every keyframe and in a frame
@@ -13,16 +12,17 @@ volume. The tool has three commands:
 - `appearances match <title folder>` embeds the cast's headshots from
   `.liken/credits.yaml` and `.contributors/`, writes the gallery to
   `.liken/appearances/gallery.json`, and names the faces. It reads the
-  detections record of each video in the folder, and leaves unread a
-  record whose video is gone. For each video it writes `.liken/appearances/<video>.matches.json`, with each face it
-  named, and `.liken/appearances/<video>.spans.json`, the file the liken
-  display reads when the film pauses. Then it prints one line of JSON on
-  standard output, a summary of the title. It takes 1 to 5 seconds for a
-  film. The operator reads the summary and writes the ledger,
-  `.liken/appearances.yaml`, with its attempts, as it writes every other
-  ledger in `.liken/`. `--credits FILE` names another credits file to
-  read the cast from. The credits fact credits a series and not its
-  episodes, so the match of a season folder names the series' file.
+  detections record of each video in the folder and skips records for
+  missing videos. It writes the faces it named to
+  `.liken/appearances/<video>.matches.json` and the spans that the
+  `liken` display uses on pause to
+  `.liken/appearances/<video>.spans.json`. It prints a title summary as
+  one line of JSON on standard output and takes 1 to 5 seconds for a
+  film. The operator reads the summary and records its attempts in
+  `.liken/appearances.yaml`, like the other ledgers in `.liken/`.
+  For a season folder, use `--credits FILE` to point to the series'
+  credits file, because the credits fact records the cast at the
+  series level.
 - `appearances review <title folder>` is a development tool. It runs no
   model and writes nothing into the title's folder.
 
@@ -66,24 +66,22 @@ detections still describe the file on the volume. The header also names
 the detector and the embedder with the SHA-256 of each model file, the
 device, the decoded frame size, and the video's length.
 
-Each line after the header is one sample, with each face's box,
-landmarks, score, and embedding, and a sample with no face is a line
-with no faces. The samples are every keyframe and a frame every second
-between them: the second count starts again at each keyframe. A keyframe
-line carries `"keyframe": true`, and other lines leave the field out:
+Each line after the header represents one sample. For each face, it
+records the box, landmarks, score, and embedding. If the detector
+found no faces, the list is empty. The tool samples every keyframe and
+one frame every second after it until the next keyframe. Only keyframe
+samples include `"keyframe": true`.
 
     {"time":5.672,"keyframe":true,"faces":[]}
     {"time":6.673,"faces":[{"x":402.1,"y":96.3,"w":88.0,"h":112.5,...}]}
 
 Encoders place a keyframe at most cuts, and the spans use the keyframes
-as the places where a shot can change. The flag is on each line, and not
-a list in the header, because `ffmpeg` reports a keyframe only when the
-decode reaches it. The header is written before the decode starts and
-each line as its frame arrives, so a list in the header would need the
-whole decode in memory or a second pass over the file. Every keyframe is
-also a sample, so the flags list every keyframe.
+as possible shot boundaries. `ffmpeg` reports each keyframe when the
+decoder reaches it, after the tool has already written the header.
+Marking the keyframes in the sample lines lets the tool record every
+keyframe without buffering the whole decode or reading the file twice.
 
-The record holds every face that YuNet scored at 0.8 or more. At
+The record includes every face that YuNet scored at 0.8 or more. At
 FaceDetectorYN's default of 0.9, the detector found no face in two
 thirds of the keyframes of films that are mostly people talking. The
 faces scored from 0.8 to 0.9 were real faces in profile, in shadow, or in
@@ -297,15 +295,15 @@ A span is a run of samples that name the same people. The rules:
   keyframe, because a keyframe is where a cut can fall, and a stretch
   that crossed one would put the people of one shot over the next.
 - The detector and the match miss faces turned away, in shadow, or too
-  small to name, so a scene breaks into pieces. The people named last
-  hold through samples that have faces but name nobody, for at most 10
-  seconds after the end of their last sample.
+  small to name. To avoid gaps in a scene, extend the current span
+  through samples that contain faces but have no match, up to 10
+  seconds beyond the end of the last sample that named people.
 - A single sample with no face at all, such as a cut to a hand or a
-  door, holds the people the same way. Two samples in a row with no face
-  end the span, because a wide shot with nobody in it ends the scene's
-  people.
-- Two spans of the same people that meet join into one. Samples before
-  the first person named, and after a hold ends, are no span.
+  door, also extends the span under the same time limit. Two samples
+  in a row with no faces end the span, as in a wide shot with nobody
+  in frame.
+- Adjacent spans with the same people merge. Samples before the first
+  named face or after a hold ends are outside any span.
 
 A span lists its people left to right by the average place of their
 faces across its samples, so the cards read in the order the people
@@ -327,10 +325,9 @@ helmet does not match, so the share of all faces shown stays near 0.60.
 Each person is keyed by their entry's path under `.contributors/`, and
 `portrait` is a path under the same directory. `released` is the
 `<premiered>` date of the video's own `.nfo`, or of `movie.nfo`, and
-`born` and `died` come from the entry's `contributor.yaml`. The file
-holds dates and not ages, because an age changes every year and the
-display works it out against its own clock. A field with no value is
-left out.
+`born` and `died` come from the entry's `contributor.yaml`. The display
+calculates ages from those dates using its own clock, so the file can
+stay the same as people age. Fields with no value are omitted.
 
 The file is written whole on every match, so it follows the latest
 gallery and the latest rule.

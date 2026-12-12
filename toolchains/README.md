@@ -7,20 +7,19 @@ pinned once, here. So when you bump an image such as `golang` or
 `debian`, one commit changes it for every Dockerfile, script, and
 workflow that uses it.
 
-`toolchains` sets which outside image each build uses. It also has
-the shell functions that every `fetch.sh` and `latest.sh` calls to
-download a pinned file and to report or move a pin, and the reader of
-the pin manifests. The pins of each component's own downloads are not
-here. Each `VERSION`, `fetch.sh`, and `pin.toml` is in the directory
-of the component that uses it.
+`toolchains` also contains the shell functions that each `fetch.sh`
+and `latest.sh` uses to download a pinned file, report a pin, or
+update one. It includes the Go module that reads pin manifests. For
+component-specific downloads, look for `VERSION`, `fetch.sh`, and
+`pin.toml` in the component's directory.
 
 Each component whose Dockerfile uses an image from `images.toml`
 depends on `toolchains`. So a change to `images.toml` counts as a
 change to each of those components. `ci` writes each image reference
 into the bake targets. `ci pins` fails when a file uses an image from
 the table at a different tag. The program that writes an OS
-release's SBOM reads the pin manifests through `manifest/`, and so
-does the build of each image that ships a pinned file.
+release's SBOM and the build for any image that ships a pinned file
+both read the pin manifests through `manifest/`.
 
 ## The parts
 
@@ -41,8 +40,7 @@ does the build of each image that ships a pinned file.
   each entry as a CycloneDX component. Its command `image-sbom` writes
   that record into an image, and syft reads it.
 
-The `pins` skill has the rules for a pin and for a download. Root
-plan 83 sets the rule that each pin follows the newest upstream
-release.
+Use the `pins` skill when adding a pin or a download. Root plan 83
+explains why we track the latest upstream release.
 
 MIT. See [LICENSE](LICENSE).

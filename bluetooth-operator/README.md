@@ -15,9 +15,10 @@ after a pod restart, an upgrade, or a reboot. The operator publishes
 every paired device, whether it's connected or not. So a pod that
 claims a switched-off controller starts when you turn the controller
 on. Through this operator, a pod can claim only an input device. A
-paired speaker plays through `audio-operator`, and this operator runs
-no sound server. The operator's pod claims one radio on its node. On
-a node with a second radio, the second radio publishes no device.
+pod can play audio through a paired speaker by claiming it from
+`audio-operator`, which runs the sound server. The `bluetooth-operator`
+pod claims one radio per node and publishes devices only from that
+radio.
 
 `bluetooth-operator` is one of `liken`'s
 [extension operators for claiming hardware](https://liken.sh/docs/concepts/claiming-hardware/).
@@ -36,8 +37,8 @@ controller's link and battery from its `Peripheral`.
   broadcasts, Low Energy privacy, and the `btmon` trace of the radio's
   link.
 - A `PairingRequest` opens one pairing window on one adapter. It
-  reports the devices that the radio finds, and pairs the one whose
-  address you write into `spec.device`.
+  reports the devices that the radio finds. To pair a device from
+  that list, write its address into `spec.device`.
 - A `Peripheral` is one paired device. It owns the `Secret` that
   stores the device's keys. Its `status` reports the link and the
   battery. To unpair the device, delete its `Peripheral`.

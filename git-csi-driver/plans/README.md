@@ -1,25 +1,18 @@
 # Plans
 
-This directory contains the driver's design documents.
+[The design overview](00-design.md) explains how the driver works.
+Implement the numbered plans in order. Start each plan with an
+outline. Before writing code, describe the problem in detail,
+specify the contracts the driver must meet, and explain how to
+verify them. Leave the code structure up to the implementer.
 
-This directory numbers its own plans. A new plan takes the next number
-after the highest one in this directory and its subdirectories. A number
-never changes. Open problems have no number.
+If you set a design aside, explain why and move the plan to [`rejected/`](rejected/).
+Record questions the current work can't answer in [`open-problems/`](open-problems/).
+Leave them unnumbered until you know what work they'll require.
 
-[`00-design.md`](00-design.md) is the design. The numbered plans build
-it, in order. Each plan states a problem, the contracts that address it,
-and how the work is proved. It leaves the shape of the code to whoever
-builds it. Each plan starts at low fidelity and reaches full fidelity
-before implementation.
-
-A plan moves to [`completed/`](completed/) when it is built. A plan that is set aside moves to [`rejected/`](rejected/)
-with the reasons that decided it. A question the current work cannot
-answer is written to [`open-problems/`](open-problems/). Those documents have no number
-because no work item exists for them yet.
-
-A plan closes in the commit that builds it. That commit moves the
-document to `completed/`, dates its header, and states what the lab
-measured if a drill ran. A drill that has not run yet is not a reason
-to leave a plan open, and it does not become an open problem. The
-header states which drills have not run. The built part closes, and
-any work still unbuilt becomes a new plan or an open problem.
+Follow the [repository instructions](../../plans/README.md) to
+number and close plans. Move a plan to [`completed/`](completed/) in
+the commit that implements it. Date the header and record any lab results.
+List pending drills in the header and close the plan without
+waiting for them. If you implement part of the plan, close that
+part and describe the rest in a plan or an open problem.

@@ -2,19 +2,18 @@
 
 `audio-operator` lets a pod use a speaker or a microphone. The pod's
 manifest claims a sound output or input the same way it claims any
-other device. You set the volume and the mute of each output and
-input with `kubectl`, whether or not anything is playing on it.
+other device. Use `kubectl` to set the volume or mute an output or
+input, even when it's idle.
 
 The operator runs the PipeWire sound server on each machine. It
 publishes each of the machine's outputs and inputs as a device that a
 pod can claim, and it applies the settings that you set on each
 `Sink` and `Source`. A pod with a claim gets the PipeWire socket and
-the name of the PipeWire node that its streams play to or record
-from. The operator doesn't play anything itself. It also doesn't
-choose which output a workload gets, because the claim decides that.
-It doesn't pair Bluetooth devices. Its capture API records what a
-`Sink` plays or what a `Source` hears, for anyone whom RBAC allows to
-listen.
+the name of the PipeWire node to use for playback or recording.
+Applications play the audio, and their claims select the outputs.
+Pair Bluetooth devices through `bluetooth-operator`. If RBAC grants
+you access to the capture API, you can record what a `Sink` plays
+or what a `Source` receives.
 
 `audio-operator` is one of `liken`'s
 [extension operators for claiming hardware](https://liken.sh/docs/concepts/claiming-hardware/).
@@ -30,10 +29,10 @@ remote to the `Sink`.
 ## The kinds
 
 - A `Sink` is one playback endpoint, such as a monitor's HDMI
-  output. Its `spec` sets the volume, the mute, the card's own
-  controls, the channel layout, and how many claims can share the
-  endpoint. Its `status` reports what the card declares and what the
-  operator last read from it.
+  output. Its `spec` sets the volume, mute state, card controls,
+  channel layout, and how many claims can share the endpoint. Its
+  `status` reports what the card declares and what the operator last
+  read from it.
 - A `Source` is one capture endpoint, such as the capture side of a
   USB card, with the same kind of `spec` and `status` for recording.
 

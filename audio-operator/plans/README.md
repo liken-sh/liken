@@ -2,36 +2,27 @@
 
 This directory contains the operator's design documents.
 
-Each `plans/` directory numbers its own plans. A new plan takes the
-next number after the highest one in this directory and its
-subdirectories. A number never changes. Open problems have no number.
+Follow the example of the OS plans in `liken/plans/`. Describe the
+problem, the design you chose, and the alternatives you considered.
+Explain how you verified the design on real hardware.
 
-The form follows the plans of the OS in `liken/plans/`. A document
-states a problem, the design that addresses it, and the alternatives
-that were considered and set aside. It also records how the work was
-proved. A proof runs on hardware.
-
-The pattern these documents follow is documented in the top-level
-`plans/` of the repository:
-[milestone 56, device operators](https://github.com/liken-sh/liken/blob/main/plans/completed/56-device-operators.md),
-and this operator's own instance,
+For background, see the repository's plans for device operators in
+[milestone 56, device operators](https://github.com/liken-sh/liken/blob/main/plans/completed/56-device-operators.md) and
+the design for this operator in
 [milestone 59](https://github.com/liken-sh/liken/blob/main/plans/completed/59-the-audio-operator.md).
 
-The README states how to use the operator. These documents state why
-the operator is built this way and which questions remain open.
+The README explains how to use the operator. The plans explain
+why it works this way and which questions remain open.
 
-A plan closes in the commit that builds it. That commit moves the
-document to `completed/`, dates its header, and states what the lab
-measured if a drill ran. A drill that has not run yet is not a reason
-to leave a plan open, and it does not become an open problem. The
-header states which drills have not run. The built part closes, and
-any work still unbuilt becomes a new plan or an open problem.
+Follow the [repository instructions](../../plans/README.md) to
+number and close plans. Move a plan to `completed/` in the commit
+that implements it. Date the header and record any lab results.
+List pending drills in the header and close the plan without
+waiting for them. If you implement part of the plan, close that
+part and describe the rest in a plan or an open problem.
 
-[`completed/`](completed/) holds the plans that are built.
+[`completed/`](completed/) contains the plans we've implemented.
 
-[`open-problems/`](open-problems/) holds the questions this operator
-owes an answer to. Those documents have no number, because nobody has
-decided yet what work they become.
-
-[`open-problems/`](open-problems/) holds the unresolved bugs and design
-questions.
+[`open-problems/`](open-problems/) lists unresolved bugs and design
+questions. They have no plan numbers because the work hasn't been
+scoped.

@@ -9,9 +9,9 @@ and describes its kinds.
 One `display-operator` pod runs on each node. It claims the graphics
 card's primary node, its render node, and its i2c buses from `liken`.
 
-The compositor in the `weston` container owns the card. It opens the
-card first and becomes its DRM master, the one process that can set
-modes and show frames on the card. Weston reads its modes from
+The compositor in the `weston` container opens the card first and
+becomes DRM master, which gives it exclusive permission to set modes
+and display frames on the card. Weston reads its modes from
 `weston.ini` only when it starts. So the `declare` init container
 writes the file from each `Display` before Weston starts. To apply a
 new mode, the operator rewrites the file and restarts the compositor.
@@ -59,11 +59,11 @@ after its handshake while a CA retires or is dropped. A replica that
 loses the `Lease` ends only its term as signer and campaigns again,
 so open streams continue. While it leads, it watches the `Secret`s
 `display-api-tls` and `display-capture-server` of the earlier release
-and deletes each one whenever it reappears. The capture server runs in its own
-pods because the kubelet does not start a pod until its leaf is
-signed, and in the operator's pod that wait would hold back every
-claim on the node. Kubernetes plan 01 in `kubernetes/plans/` has the
-design.
+and deletes them whenever they reappear. Run the capture server in
+separate pods because the kubelet waits for each pod's signed leaf
+certificate before starting it. If the kubelet had to wait for the
+operator's pod, it couldn't set up any claims on that node.
+Kubernetes plan 01 in `kubernetes/plans/` describes the design.
 
 `media-operator` claims outputs for its `Player`s, and it sets the
 override of a `Display` for its idle screen. `equipment-operator`

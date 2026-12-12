@@ -19,8 +19,9 @@ device's machine:
 - **An upload pod** runs an upload rule's image and command, with a
   `ResourceClaim` on one bare device. A bare device waits for the
   host to load its firmware.
-- **A scan pod** runs fwupd against a catalog's file. It is privileged
-  and has no claim, because fwupd reads many devices. It only reads.
+- **A scan pod** runs fwupd against a catalog file. It runs in
+  privileged mode without a claim because fwupd needs read access
+  to many devices. Scanning is read-only.
 - **A rehearsal pod** runs an approved install against copies of the
   machine's firmware state, and records what the install would write.
 - **An apply pod** prepares before the machine drains. When the pod is
@@ -39,18 +40,17 @@ machine's `ResourceSlice`.
 
 ## Design
 
-A scan installs nothing. An install needs these steps, in this order.
-A person approves one release and pins its cabinet, the release's
-`.cab` file, by digest. A rehearsal on that machine passes. Then the
-machine gets its held reboot turn. A Secure Boot database update is written
-while no workload runs on the machine, and it takes effect at the next
-boot.
+Scanning does not install firmware. To install an update, approve a
+release and pin its cabinet (`.cab` file) by digest. Once the
+rehearsal passes on a machine, it gets a held reboot turn. The apply
+pod writes a Secure Boot database update while the machine is drained.
+The update takes effect on the next boot.
 
 After the kubelet ends an upload pod or an apply pod, the operator
 does not run it again. The kubelet can end such a pod at a node
-shutdown. A second pod would then write to the device on a different
-boot from the one that the attempt was made for. So a person decides
-whether to try again. A scan or a rehearsal writes nothing to a
+shutdown. Retrying automatically could write to the device after the
+machine has rebooted. Leave the decision to retry to the person
+running the update. A scan or a rehearsal writes nothing to a
 device. When the kubelet ends one of them for a reason other than a
 node shutdown, the operator runs the same attempt in a new pod.
 

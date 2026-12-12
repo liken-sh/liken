@@ -24,12 +24,12 @@ Each `Library` runs one `Job` at a time. The `Job` scans the library
 and then enriches it, with one container for each phase, and it
 writes the `.nfo` and art files to the media volume. Some facts about
 a video need heavy processing, such as its trickplay images. For each
-of those, the `Job` publishes a list of the videos that still need
-it, and the operator starts a worker `Job` for the list. A worker
-writes only files on the volume, and the next scan of the library
-reads them into the catalog. After a walk `Job` hands off, its close
-container posts every title the walk added or replaced to the
-addresses in the `Library`'s `spec.webhooks` (plan 99).
+of those tasks, the `Job` publishes a list of videos that still need
+processing. The operator starts a worker `Job` for that list. The
+worker writes files to the volume, and the next scan reads them into
+the catalog. After the walk `Job` hands off, its close container
+posts the titles that the walk added or replaced to the addresses in
+the `Library`'s `spec.webhooks` (plan 99).
 
 For each `Player` that hands its idle screen to this operator, a
 screen pod runs the media browser from `media-browser/`, beside one
@@ -52,11 +52,11 @@ contains a title, a person from the credits, a path, or the size of a
 library. A media library's titles are private, and people copy log
 lines into the issues of a public repository.
 
-This operator reads `media-operator`'s kinds and uses its bus and its
-contract for handing over the idle screen. `media-operator` reads
-nothing from this operator. When this operator needs a change in
-`media-operator`, a plan here describes the change and says which
-component makes it.
+`library-operator` reads `media-operator`'s resources, uses its bus,
+and follows its protocol for handing over the idle screen.
+`media-operator` reads no data from `library-operator`. If this
+component needs a change in `media-operator`, describe the change in
+a plan here and name the component that implements it.
 
 ## Finding things
 
@@ -69,6 +69,6 @@ component makes it.
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of
   the subtitle rule from `media-operator/testdata/subtitle-rule.json`.
-  The browser's `tracks/` has the choice of a track. The roles, the
-  language names, and the format words that the browser draws are in
-  `media-screen`, which `media-operator`'s display also links.
+  The browser selects tracks in `tracks/`. The browser and
+  `media-operator`'s display both get their track roles, language
+  names, and format labels from `media-screen`.

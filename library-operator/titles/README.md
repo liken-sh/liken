@@ -1,21 +1,23 @@
 # titles
 
-`titles` finds the second that the end titles of a video start. The
-up-next card rises there, and a play counts as finished there, so a
-start that is a minute late keeps a person in front of a credit roll,
-and one that is a minute early cuts the last scene. It is the tool of
-[plan 96](../plans/completed/96-end-titles-from-the-picture.md). The tool has
-three commands:
+`titles` finds when a video's end titles start. The player shows the
+up-next card at that point, and playback counts as finished once it
+reaches that point. An estimate a minute late makes the viewer sit
+through part of the credits. An estimate a minute early can cut off
+the last scene.
+[Plan 96](../plans/completed/96-end-titles-from-the-picture.md) describes
+the design.
 
 - `titles read <video>` decodes the end of the video with `ffmpeg`, one
   frame a second, finds the lines of text in each frame, reads the text
   of a frame every 8 seconds, and writes
   `.liken/titles/<video>.jsonl` beside the video. This is the expensive
   pass, and the only one that opens the video.
-- `titles train --labels FILE --out FILE` fits a small model on the
-  readings of the videos that have a mark for their end titles already,
-  measures it on videos it was not fitted on, and writes the model file.
-  It opens no video and loads no network.
+- `titles train --labels FILE --out FILE` fits a small model using
+  readings from videos with known end-title marks. It evaluates the
+  model on held-out videos and writes the model file. Training reads
+  the recorded data without opening videos or loading the neural
+  networks.
 - `titles place <video>... --model FILE` prints, for each video, the
   second its end titles start and how sure the model is, from the
   video's reading and the model file. `--videos FILE` names more videos,
@@ -23,8 +25,9 @@ three commands:
   `N` threads. It takes well under a second for a video, so it runs
   again over every reading when the model changes.
 
-Each cluster fits its own model from its own library. The repository
-holds no model and no list of videos.
+Each cluster trains the placement model on its own library. The
+repository includes neither a trained placement model nor a video
+list.
 
 ## The runtime
 
@@ -86,11 +89,11 @@ Each line after the header is one second:
 - `bright` is the frame's mean brightness, `dark` the share of its
   pixels that are nearly black, and `change` its mean difference from
   the frame a second before, each from 0 to 1.
-- `lines` is there on the seconds the reader read: each line's text, the
-  reader's confidence, and the line's center and height in shares of
-  the frame's height. The reader reads a frame that holds text when it
-  read no frame in the 8 seconds before, and at most the 40 largest
-  lines of it.
+- `lines` appears on frames processed by the text recognizer. For
+  each line, it records the text, recognition confidence, and center
+  and height as fractions of the frame's height. The recognizer runs on
+  frames with detected text if it hasn't processed a frame in the
+  previous 8 seconds. It reads at most the 40 largest lines.
 
 `--records DIR` writes the readings under `DIR` in place of the
 library, with each video's own directory repeated under it, for a
@@ -118,14 +121,16 @@ because a card often sets the first name over the last.
 
 The model is the mean of four forests of 200 small decision trees, each
 fitted by gradient boosting in [`src/trees.rs`](src/trees.rs) on its
-own 70% of the videos. A forest fitted on a few hundred videos changes
-its mind about a hard video when a few of the others change, and the
-mean changes it less. The start is then the one second that
-best splits the reading into "not yet" before it and "started" from it
-to the end ([`src/changepoint.rs`](src/changepoint.rs)), so a few
-seconds that the trees get wrong do not move it. The scores of all the
-seconds make a distribution, and the confidence that `place` prints is
-the share of it within 5 seconds of the start.
+own 70% of the videos. On a training set of a few hundred videos,
+changing a few examples can change one forest's prediction for a
+difficult video. Averaging the predictions makes the estimate less
+sensitive to those changes.
+The start is the second that best splits the reading into "not yet"
+before it and "started" from that point to the end
+([`src/changepoint.rs`](src/changepoint.rs)). The split can tolerate a
+few seconds that the trees classify incorrectly. The scores across
+all seconds form a distribution. `place` reports the share of that
+distribution within 5 seconds of the start as its confidence.
 
 `place` places the videos of one folder together. The episodes of a
 season mostly have end titles of one length, so each video is placed
@@ -161,12 +166,12 @@ the two databases gave. `train` then:
 4. Fits the model on every video it did not leave out, and writes the
    model file.
 
-The model file is JSON in the format `liken.sh/titles/model/v1`. Beside
-the trees, the temperature, and the lag, it holds `trained`, the count of the videos, the groups, and
-the seconds it was fitted on, and `held_out`, the share of the
-placements of step 3 within 3, 10, and 30 seconds of their marks. The
-score is against the marks and not against the truth, so a model that
-is right where a mark is wrong loses that point.
+The JSON model file uses the format `liken.sh/titles/model/v1`. It
+stores the trees, temperature, and lag. `trained` records the numbers
+of videos, groups, and seconds used for fitting. `held_out` reports the
+share of placements from step 3 within 3, 10, and 30 seconds of their
+marks. The score measures agreement with the marks, so even a correct
+placement loses credit if the mark is wrong.
 
 ## The checks
 

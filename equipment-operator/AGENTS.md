@@ -29,8 +29,7 @@ A request from a `Player` goes through the workloads in this order:
 1. `media-operator` writes the `Player`'s session and each key press
    into the `Receiver`'s status.
 2. The `Deployment` sends the key presses to the receiver. It copies
-   the session to the `Television` whose picture comes from the
-   session's `Display`.
+   the session to the `Television` that shows the session's `Display`.
 3. The node workload whose adapter announces that `Display` wakes the
    TV or puts it in standby.
 
@@ -43,11 +42,10 @@ Both workloads use each `Display`'s physical address.
 
 ## Design
 
-The operator turns each request into one command, sends it once, and
-reports what the equipment says back. It does not store a state for
-the equipment and enforce it. So when a person selects another input
-or turns the TV off with its own remote, that choice stays. After a
-restart, the operator does not act on the state it finds.
+The operator sends one command per request and reports the equipment's
+response. It leaves later changes alone, including when someone
+selects another input or turns the TV off with its remote. After a
+restart, the operator leaves the equipment in the state it finds.
 
 A receiver counts as reachable only when it replied recently. A
 router reboot can leave a socket half open, and that socket still

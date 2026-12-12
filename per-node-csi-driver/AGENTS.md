@@ -23,14 +23,12 @@ and each mount that fails.
 
 ## Design
 
-One volume has one directory on each node, and the copy outlives its
-pod. An unpublish unmounts the copy and removes nothing. The plugin
-removes a copy only when its volume is deleted, only after the watch
-has synced, and only while no pod uses the copy. The plugin learns
-which pods use a copy from its records on disk, not from memory
-alone. So a restart of the plugin loses no record of a pod that uses
-a copy, and the cleanup does not remove a copy that a pod has
-mounted.
+A volume has one directory per node. When the kubelet asks the
+plugin to unpublish it, the plugin unmounts the directory and leaves
+its contents in place. The plugin removes a copy only after the watch
+has synced, the volume has been deleted, and no pod is using it. The
+plugin records which pods have mounted the copy on disk, so it can
+protect mounted copies from cleanup even after a restart.
 
 The access mode decides which pods mount a copy. Every pod on a node
 that publishes a handle gets that node's copy. Kubernetes, not the

@@ -1,28 +1,23 @@
 # liken
 
-`liken` is an operating system that boots a machine straight into
-Kubernetes, and a set of operators that turn the hardware of those
-machines into Kubernetes resources. You manage a machine, a monitor,
-a speaker, a telescope, and a workload the same way: with a manifest
-and `kubectl`.
+`liken` is an operating system that boots a machine directly into
+Kubernetes. You can use a manifest and `kubectl` to manage the machine
+itself, the software it runs, and the hardware connected to it.
 
-`liken` aims to be the most Linux-native and Kubernetes-native
-operating system there is. Where the kernel or Kubernetes already has
-a mechanism, `liken` uses it and does not invent one of its own.
+For example, a pod can request a particular monitor output to show
+a film. The OS makes the graphics device available to Kubernetes.
+`display-operator` manages the device and lets the pod claim just
+the output it needs. You install only the operators you want.
 
-The OS is an immutable image with the Linux kernel, k3s, and one
-`init` process. It has no shell and no package manager. It joins each
-machine to a cluster, upgrades the fleet one machine at a time, and
-publishes each machine's hardware as devices that a pod can claim.
-All other software runs in containers. The OS, with the operators
-that manage the machines and the cluster, is in [`liken/`](liken/).
+The immutable OS image includes the Linux kernel, k3s, and a single
+`init` process. It has no shell or package manager. Everything else
+runs in containers. We use the facilities Linux and Kubernetes
+already provide wherever possible.
 
-Each operator is optional, and you install it like any other manifest.
-An operator claims a device that the OS publishes and offers pods
-something more specific, such as one monitor output or one speaker.
-
-Each top-level directory is one component. Its `README.md` says what
-it is for and links to its manual on [liken.sh](https://liken.sh/).
+The [OS and its operators](liken/) join machines to the cluster,
+publish their hardware for pods to claim, and upgrade the fleet one
+machine at a time. Each component's README links to its manual on
+[liken.sh](https://liken.sh/).
 
 ## Hardware
 
@@ -61,8 +56,8 @@ it is for and links to its manual on [liken.sh](https://liken.sh/).
 ## Messaging
 
 - [`mqtt-operator/`](mqtt-operator/) runs an MQTT broker for each
-  `Broker` that you declare, and signs the certificates that client
-  pods connect to it with.
+  `Broker` you declare and signs the certificates client pods use
+  to connect.
 
 ## Storage and maps
 
@@ -97,7 +92,9 @@ it is for and links to its manual on [liken.sh](https://liken.sh/).
 
 ## Working in the repository
 
-[`AGENTS.md`](AGENTS.md) has the rules that apply to every component,
-and `.agents/skills` has a skill for each kind of task. One release
-tag releases every component that changed. To read every manual
-together, run `make preview` and open <http://localhost:8080/>.
+Read [`AGENTS.md`](AGENTS.md) for project conventions and
+[`.agents/skills/`](.agents/skills/) for individual tasks. A single
+release tag covers all the components that changed.
+
+To preview the manuals together, run `make preview` and open
+<http://localhost:8080/>.

@@ -8,13 +8,12 @@ and sign each component. On each workflow run, `ci` decides which
 components to build and publish.
 
 `ci` writes `.github/workflows/`, `.github/dependabot.yml`, and
-`docker-bake.hcl`. In a workflow run, it plans what the run does. It
-checks the pins, the dependencies, and the deploy bases. It publishes
-a component's images and deploy artifact, scans the published images,
-and writes the GitHub release for a tag. `ci` builds nothing itself.
-Each check runs the component's own `make` target, and each image is
-built by `docker buildx bake`. The `ci` component has no outputs of
-its own to publish.
+`docker-bake.hcl`. During a workflow run, it checks pins, dependencies,
+and deploy bases. It publishes component images and deploy artifacts,
+scans the published images, and writes the GitHub release for a tag.
+The workflow runs the component's `make` target for each check and
+uses `docker buildx bake` to build its images. The `ci` component
+itself has no build or publication step.
 
 `ci` reads every `package.toml`, the `FROM` lines of every Dockerfile,
 the `go.mod` and `Cargo.lock` files, and the images in

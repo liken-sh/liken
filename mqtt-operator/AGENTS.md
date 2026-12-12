@@ -6,26 +6,28 @@ is for and describes its kinds.
 ## How it runs
 
 The operator is one unprivileged `Deployment` in `liken-system`, with
-leader election. The copy that holds the Lease runs two loops in one
-process. The pass loop watches every `Broker` and `Bridge` and the
-objects it creates for them, writes those objects, and writes the
-status of each. It also starts and stops one connection for each
-external `Broker`, and one connection for each managed `Broker` that
-runs a bridge, which subscribes to the state that Mosquitto publishes
-for each bridge. Each connection reports back to the pass. The other
-loop is the signer, `kubernetes/podcertificates`, which reads the
-operator's watches of the `PodCertificateRequest`s for
-`mqtt.liken.sh/client`, the signer's `ClusterTrustBundle`s, and the
-CA's `Secret`. It signs or denies each request, rotates the CA, and
-replaces the CA when a person sets `mqtt.liken.sh/compromised` on the
-`Secret`. Kubernetes plan 01 describes the package.
+leader election. The leader runs reconciliation and certificate signing
+in the same process. The reconcile loop watches `Broker`s, `Bridge`s,
+and the objects the operator creates for them. It applies those
+objects and updates status. It also starts and stops connections to
+each external broker and to each managed broker with a bridge, where
+it subscribes to the bridge state that Mosquitto publishes. Both kinds
+of connection report back to the reconcile loop.
 
-Each managed `Broker` runs as a `StatefulSet` with one replica, whose
-pod has two containers, and both run the upstream Mosquitto image: the `Broker`'s `spec.image`, or the
-operator's `MOSQUITTO_IMAGE` when it has none (plan 06). `mosquitto` copies `bridges.conf` from
-the `Secret` `<broker>-bridges` into a memory volume, and then runs
-Mosquitto, which reads the copy. `reloader` runs a script in the
-image's BusyBox shell, from `reloader.go`. The script watches the
+The signer, `kubernetes/podcertificates`, uses the operator's watches
+of the `PodCertificateRequest`s for `mqtt.liken.sh/client`, the
+signer's `ClusterTrustBundle`s, and the CA's `Secret`. It signs or
+denies each request and rotates the CA. If you set
+`mqtt.liken.sh/compromised` on the `Secret`, it replaces the CA.
+Kubernetes plan 01 describes the package.
+
+Each managed `Broker` runs as a `StatefulSet` with one replica.
+Both containers use the upstream Mosquitto image specified in
+`spec.image`, or the operator's `MOSQUITTO_IMAGE` if that field is
+omitted (plan 06). The `mosquitto` container copies `bridges.conf`
+from the `<broker>-bridges` `Secret` to a memory volume and starts
+Mosquitto with that copy. The `reloader` container runs the script
+from `reloader.go` in the image's BusyBox shell. The script watches the
 projected certificate and the `Secret` with BusyBox `inotifyd`. After
 each change, it replaces the copy and sends Mosquitto a SIGHUP,
 because Mosquitto reads its certificate and its bridges again only on
@@ -36,15 +38,15 @@ pod shares its process namespace so the reloader can see Mosquitto.
 
 The broker's pod template contains nothing that changes with the
 operator's release, because each change to the template stops the
-broker, and the clients of a broker with no volume lose every retained
-message. So the reloader
-does not run the operator's image, and
-`TestANewReleaseOfTheOperatorKeepsEachBrokersPod` fails when the
+broker. If the broker has no volume, its clients lose all retained
+messages. Use the Mosquitto image for the reloader to avoid restarting
+brokers on operator upgrades.
+`TestANewReleaseOfTheOperatorKeepsEachBrokersPod` fails if the pod
 template depends on the operator's image. A change to the script
-changes the template, so it replaces each broker's pod once. Docker
-tests the script, because the Go tests start no container: run it
-in `eclipse-mosquitto` beside Mosquitto, in one process namespace
-that a third container holds, as the pod's pause container does.
+changes the template, so it replaces each broker's pod once. Test the
+script in Docker because the Go tests start no containers. Run it in
+`eclipse-mosquitto` beside Mosquitto. Use a third container to keep
+the shared process namespace open, as the pod's pause container does.
 Write each volume the way the kubelet does, with a rename of
 `..data`, and give Mosquitto's container Docker's `--restart always`
 in place of the kubelet's restart. Plan 04 describes the drill.

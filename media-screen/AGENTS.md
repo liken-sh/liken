@@ -17,25 +17,21 @@ run `make test` here, `make test-rust` in `media-operator/`, and
 
 ## Design
 
-The crate has each screen rule that every client follows, such as the
-fade and off timers, the sleep and wake of the screen, and the focus
-check that drops a press from a controller pointed at another
-`Player`. A rule that only one client follows stays in that client.
-For example, only `media-operator` turns a volume press into a level,
-so the crate handles no volume key and publishes no volume. The crate
-depends on no window library, because each client draws with its own
-toolkit.
+Put behavior shared by every client in this crate, such as the fade
+and off timers, the screen's sleep and wake behavior, and the focus
+check that drops input for another `Player`. Keep behavior specific
+to one client in that client. For example, `media-operator` handles
+volume keys and publishes the volume level. Keep window libraries out
+of this crate so each client can use its own toolkit.
 
-The crate also has the names that both screens give a track: the
-language in `language`, the role of a subtitle track in
-`tracks::subtitle`, and the format in `tracks::format`. The media
-browser names the tracks of a file before a play, and
-`media-operator`'s display in `media-operator/display/` names them
-during it. Both link this one copy, so a track has the same name on
-both screens. The choice of a track stays in the browser's
-`tracks/`, because the display does not choose: `media-operator`'s
-command sidecar does, in Go. The roles here and the sidecar's roles are
-tested against the cases in `media-operator/testdata/subtitle-rule.json`.
+The crate provides the labels for track languages (`language`),
+subtitle roles (`tracks::subtitle`), and formats (`tracks::format`).
+The media browser uses them before playback, and
+`media-operator/display/` uses them during playback, so both show the
+same names. The browser selects tracks in `tracks/`. During playback,
+`media-operator`'s Go command sidecar selects the tracks. The crate
+and the sidecar test their subtitle roles against the same cases in
+`media-operator/testdata/subtitle-rule.json`.
 
 ## Finding things
 

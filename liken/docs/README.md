@@ -1,23 +1,19 @@
 # The docs domain
 
-This domain builds the website: the front page of liken.sh and the
-manual under /docs/.
+This directory builds the home page of [liken.sh](https://liken.sh/)
+and the [OS manual](https://liken.sh/docs/).
 
 ## The content model
 
-The guides are written by hand in `content/docs/guides/`, because a
-person must decide the order in which a newcomer reads them. The
-guides follow ASD-STE100, plain technical English: short sentences,
-one instruction per sentence, no metaphor.
+Write guides in `content/docs/guides/`. Arrange the steps in the order
+someone setting up a cluster will need them. Follow the project's
+[writing guide](../../brand/voice.md).
 
-The reference pages of the four CRDs are generated. The `crdref`
-program reads the field descriptions in
+To change the description of a field, edit the CRD schema in
 `machine/manifests/machines-crd.yaml`,
-`cluster/manifests/clusters-crd.yaml`, and the files in
-`disruption/manifests/`, and writes one page for each schema. So the
-reference matches what the API server enforces, and you edit a field's
-reference text in its schema. The generated pages are build products,
-and git ignores them.
+`cluster/manifests/clusters-crd.yaml`, or `disruption/manifests/`.
+`crdref` generates a reference page from each schema. Git ignores
+the generated pages in this manual.
 
 The other reference pages are written by hand. They include the
 release channel, from `releases/versioning.md`, the `liken` command,
@@ -91,12 +87,11 @@ The Pages configuration, the workflow source and the custom domain, is
 in the repository's settings, and was set once by hand, like the
 delegation of the zone.
 
-`dist/site/release.txt` holds the commit that the site was built
-from. After the deploy, CI reads https://liken.sh/release.txt until
-it holds the commit of the push.
+After deployment, CI checks <https://liken.sh/release.txt> until it
+shows the commit that triggered the build. The build writes that file to
+`dist/site/release.txt` before deployment.
 
-This build does not make the coverage report. `make site` at the
-repository root runs `make coverage-report` in `liken/` and copies
-the report into the site tree. So a local `make -C docs build` gives
-a site without the report, and the theme's footer link to it is
-broken in a local preview.
+The coverage report comes from a separate step. The repository's
+`make site` target runs `make coverage-report` in `liken/` and copies
+the report into the site. If you run only `make -C docs build`, the
+footer's coverage link won't work in your local preview.

@@ -1,8 +1,8 @@
 # media-screen
 
-A screen client is the program that draws on a `Player`'s monitor
-while nothing plays. `media-screen` is the Rust crate that does a
-screen client's MQTT work, so that the client only has to draw.
+A screen client displays content on a `Player`'s monitor while
+nothing is playing. It uses the `media-screen` Rust crate to handle
+MQTT and renders the screen with a toolkit of its choice.
 
 The crate connects to the message bus of
 [`media-operator`](https://liken.sh/media/) and subscribes to one
@@ -24,9 +24,9 @@ name on both screens.
 
 ## The modules
 
-- `screen` contains `Screen`, which has the rules. `Screen` opens no
-  socket and reads no clock. Each method takes a message and the
-  current time, and returns the effects.
+- `screen` defines how `Screen` responds to messages. You pass in
+  the message and the current time and get back the effects to
+  apply. `Screen` never opens a socket or reads a clock.
 - `reader` contains `Reader`, which runs the broker connection and
   the timers, and `Bus`, which a client drains each time its loop
   wakes.

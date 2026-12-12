@@ -24,12 +24,13 @@ While pushes fail, the commits stay on the node, and the volume's
 node's disk is lost, every commit that was not pushed is lost with
 it. A writeable volume is `ReadWriteOncePod`, so only one pod writes
 it. Several applications can write to one ref through separate
-volumes, each with its own directory of the repository in `paths`, so
-the node checks out only that directory for each volume. The driver is
-for text that a person also reads as history. The class sets a size
-limit, and the driver leaves out each file larger than that limit. Do
-not put a database, a cache, or media on it. A submodule appears as
-an empty directory, and a Git LFS file appears as its pointer file.
+volumes. Use `paths` to give each volume a separate directory in
+the repository, so the node checks out only that directory. Use the
+driver for text files whose changes you want to read later. The class
+sets a size limit. The driver excludes files larger than that limit.
+Do not put a database, a cache, or media on the volume. A submodule
+appears as an empty directory, and a Git LFS file appears as its
+pointer file.
 
 The driver runs on a `liken` cluster, where it stores its
 repositories on the pod-storage partition. The design also fits
@@ -37,8 +38,8 @@ another cluster whose kubelet uses the standard CSI paths under
 `/var/lib/kubelet`. On such a cluster, change the store path
 `/var/lib/liken/pod-storage/git-csi` in `deploy/node.yaml`. The
 driver's node plugin runs at the priority `system-node-critical`, so
-at shutdown the push that runs when each pod stops happens before the
-machine's network stops. In `library-operator`, a `Library` of
+it can push when each pod stops at shutdown, before the network goes
+down. In `library-operator`, a `Library` of
 franchises can read its files from a read-only claim of this driver.
 
 ## The objects

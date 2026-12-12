@@ -1,9 +1,8 @@
 # The Hugo theme
 
-Every `liken` site builds with this directory as its Hugo theme, so
-each manual has the same page layout, the same top nav, and the same
-public brand files. A site declares the theme in its `hugo.yaml`,
-together with the Markdown output format:
+Use this directory as your site's Hugo theme to share the page
+layout, navigation, and artwork with the other `liken` manuals.
+In `hugo.yaml`, set the theme and enable Markdown output.
 
 ```yaml
 themesDir: ../..
@@ -33,13 +32,11 @@ same commit as the site.
 
 ## Pages as HTML and as Markdown
 
-The theme writes every page twice: as HTML for people, and as the
-source Markdown for agents and scripts. Both files go in the same
-directory, so the Markdown version of `/docs/guides/install/` is
-`/docs/guides/install/index.md`, and every HTML page's footer links
-to its Markdown version. The `outputFormats` and `outputs` settings
-above turn the Markdown version on. Without them, the site builds
-HTML only.
+Hugo puts the HTML page and its Markdown source in the same
+directory. For example, the footer of `/docs/guides/install/` links
+to `/docs/guides/install/index.md`. An agent or script can read the
+Markdown directly. Without the `outputFormats` and `outputs` settings
+above, Hugo generates only HTML.
 
 ## The files every site serves
 
@@ -51,18 +48,16 @@ how `make` writes these files from `liken.svg`.
 
 ## The stylesheet
 
-`liken.css` is the stylesheet that every `liken` site and
-releases.liken.sh share. It sets the colors, the type, and the few
-elements that prose and reference tables need, in a light and a dark
-scheme that the reader's system setting chooses. Its header comment
-says where each color comes from.
+The manuals and releases.liken.sh share `liken.css`. It defines the
+colors, typography, and styles for prose and reference tables. The
+reader's system settings determine whether the page uses the light
+or dark theme. The comment at the top explains the color choices.
 
-Every page includes the stylesheet inline, so the stylesheet has no
-URL. The reason is the release channel. Machines upgrade themselves
-from it, and they must reach it when the cluster is down, so the
-channel stores its pages in object storage outside the cluster. If
-those pages loaded a stylesheet from liken.sh, an upgrade would
-depend on the website.
+A machine needs to reach the release channel to upgrade even when
+the cluster is down. We host the release pages in object storage
+outside the cluster. Loading a stylesheet from liken.sh would make
+those pages depend on the website again, so every page includes
+the CSS inline. The stylesheet has no separate URL.
 
 The Hugo theme inlines the copy in `assets/`. The pages of the release
 channel read the original through the `brand` Go package, because a
@@ -74,23 +69,21 @@ the release channel in `liken/releases/page.html.tmpl`.
 
 ## The nav and the sidebar
 
-`data/nav.yaml` lists the entries of the top nav, in order, and
-every site shows the same entries from this file. An entry with an
-absolute URL goes to the same page from every site, so you change it
-in this file only. The "repository" entry links to the URL that the
-site sets in `params.repository`. A site that does not set
-`params.repository` shows no "repository" entry.
+Edit `data/nav.yaml` to change the order or destination of links
+in the top navigation bar across all sites. Absolute URLs work
+the same way on every site. The repository link uses each site's
+`params.repository`. Omit that setting to hide the link.
 
-The nav has no entry for the site's manual, because the sidebar
-shows it. When a site has a `/docs` section, every page, the front
-page included, shows the manual's page tree in a sidebar. The
-sidebar appears only on wide viewports. On narrow viewports the
-breadcrumbs show where the page is. The heading of the sidebar is the
-name of the project, which is the last path segment of
-`params.repository`: "`liken` manual" on liken.sh, and
-"`bluetooth-operator` manual" on the site of `bluetooth-operator`.
-Without the parameter, the heading is the word "Manual". A site with
-no `/docs` section shows no sidebar.
+On wide screens, sites with a `/docs` section show the manual's
+page tree in a sidebar on every page, including the home page.
+On narrow screens, readers can use the breadcrumbs to find their
+place. The manual has no separate entry in the navigation bar.
+Sites without a `/docs` section have no sidebar.
+
+The sidebar heading uses the last segment of `params.repository`.
+For example, the heading on liken.sh reads “liken manual” and the
+one on the Bluetooth site reads “bluetooth-operator manual”.
+Without that setting, the heading reads “Manual”.
 
 ## The coverage link
 

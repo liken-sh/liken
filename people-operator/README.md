@@ -10,8 +10,8 @@ scales it to a square JPEG of 256 by 256 pixels, and writes it to
 `status.thumbnail`. A person with no picture gets a thumbnail of
 their initials. Screens draw `status.thumbnail`, so no screen fetches
 or mounts the picture itself. The operator writes only the status of
-each `Person`. Other operators store their own data about a person in
-their own resources, and `people-operator` reads none of it. A
+each `Person`. Other operators store data about a person in their
+own resources. `people-operator` doesn't read those resources. A
 `Person` can also record a Linux uid in `spec.uid` and a login at an
 outside OIDC identity provider in `spec.identity`. `people-operator`
 reads neither field, and it doesn't issue logins or assign uids.

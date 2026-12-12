@@ -1,33 +1,26 @@
 # Plans
 
-This directory holds the operator's design documents. A plan that is
-not built yet stays here. A plan that is built moves to `completed/`.
+Keep proposals in this directory until you implement or reject them.
 
-Each `plans/` directory numbers its own plans. A new plan takes the
-next number after the highest one in this directory and its
-subdirectories. A number never changes. Open problems have no number.
+Follow the example of the OS plans in `liken/plans/`. Describe the
+problem, the design you chose, and the alternatives you considered.
+Explain how you verified the design on real hardware.
 
-The form follows the plans of the OS in `liken/plans/`. A document
-states a problem, states the design that answers it, and states what
-was considered and set aside. It also states how the work was proved,
-and a proof runs on hardware.
+The README describes the operator. The plans explain its design and
+record the questions that are still open.
 
-The README states what the operator is. These documents state why it
-is built the way it is, and what it still owes an answer to.
+Follow the [repository instructions](../../plans/README.md) to
+number and close plans. Move a plan to `completed/` in the commit
+that implements it. Date the header and record any lab results.
+List pending drills in the header and close the plan without
+waiting for them. If you implement part of the plan, close that
+part and describe the rest in a plan or an open problem.
 
-A plan closes in the commit that builds it. That commit moves the
-document to `completed/`, dates its header, and states what the lab
-measured if a drill ran. A drill that has not run yet is not a reason
-to leave a plan open, and it does not become an open problem. The
-header states which drills have not run. The built part closes, and
-any work still unbuilt becomes a new plan or an open problem.
-
-[`completed/`](completed/) holds the plans that are built.
+[`completed/`](completed/) contains the plans we've implemented.
 
 [`rejected/`](rejected/) holds the plans that were replaced or set
 aside before they were built. Each one stays as the record of what was
 considered and why.
 
-[`open-problems/`](open-problems/) holds the questions this operator
-owes an answer to. Those documents have no number, because nobody has
-decided yet what work they become.
+[`open-problems/`](open-problems/) lists unresolved questions. They
+have no plan numbers because the work hasn't been scoped.

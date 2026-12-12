@@ -7,22 +7,24 @@ describes its kinds.
 ## How it runs
 
 The operator is a `Deployment`, and a Lease makes sure that only one
-replica acts at a time. It creates the `ResourceClaim`s and pods that
-each `Player`, `Play`, and `Remote` needs, and it writes the status of
-each of its kinds. It plays no media in its own process.
+replica acts at a time. It creates the `ResourceClaim`s and pods for
+`Player`, `Play`, and `Remote`, and writes status for its resources.
+Playback runs in a separate pod.
 
 Several of the operator's pods run the pod build of this Go program.
 The pod build is the same code built with the build tag `pod`, and it
-leaves out leader election. The operator and `media-api` run the full
-build, because each one runs behind a `Lease`. For each `Play`, the operator creates a
-playback pod. In that pod, the `player` container builds the arguments
-for `mpv` and runs `mpv`. The `command` sidecar reads presses and
-commands from the bus, and it publishes the report of the run. The
+leaves out leader election. The operator and `media-api` use the
+full build because both use a `Lease` for leader election. For each
+`Play`, the operator creates a playback pod. In that pod, the
+`player` container builds the arguments for `mpv` and runs it. The
+`command` sidecar reads presses and commands from the bus and
+publishes the playback report. The
 `display` sidecar runs the Rust program in `display/`, which draws the
 on-screen display over the film. Both sidecars write to `mpv`'s IPC
 socket. The `command` sidecar sends each navigation press to the
 display as a script message, and the display sends `mpv` the command
-that the press makes, such as a seek, a pause, a track, or a delay.
+it maps to that key, such as seeking, pausing, or changing tracks or
+delay.
 The display also sets the properties that place the subtitles. An idle
 pod runs the Rust program in `idle/`, which links the `media-screen`
 crate. The pod of each `Remote` publishes each press of its
@@ -67,8 +69,8 @@ cluster that does not have them. When this operator needs a new fact
 about a device, the operator that owns the device publishes the fact,
 and this operator reads it. Claims, `ResourceSlice`s, and CDI files
 are the interfaces between this operator and `liken`.
-`library-operator` reads this operator's kinds and its bus, and this
-operator reads nothing from `library-operator`.
+`library-operator` reads `media-operator`'s resources and subscribes
+to its bus. `media-operator` reads no data from `library-operator`.
 
 ## Finding things
 

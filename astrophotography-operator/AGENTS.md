@@ -5,17 +5,15 @@ says what it is for and describes its kinds.
 
 ## How it runs
 
-The operator is one `Deployment` in `liken-system`. Only the pod that
-has the `Lease` acts. Of the `Reservation`s, it watches only those
-whose holder is `astrophotography-operator`. For each of those
-reservations whose `status.phase` is `Ready`, the operator connects
-to the telescope's INDI server as one more client. When the telescope
-has a `Guider`, it also connects to PHD2's event server. Through those
-connections, it runs the night.
+The operator runs as a `Deployment` in `liken-system`. The pod that
+holds the `Lease` watches `Reservation`s with `astrophotography-operator`
+as the holder. When a reservation's `status.phase` is `Ready`, the
+operator connects to the telescope's INDI server as a client. If the
+telescope has a `Guider`, it also connects to PHD2's event server.
+The operator uses those connections to run the imaging session.
 
-The operator's other modes run from the image
-`astrophotography-operator-worker`. That image is the same binary,
-built on the `astrometry` image:
+The `astrophotography-operator-worker` image includes the same binary
+and uses `astrometry` as its base. The following workloads run that image.
 
 - A worker `Deployment` in the reservation's namespace mounts the
   outbox and finds the stars of a centering frame.
@@ -24,10 +22,10 @@ built on the `astrometry` image:
 - A promotion `Job` moves a target's frames from the outbox to the
   archive and appends each one to the target's catalog.
 
-Only the operator connects to the worker and the solver. It copies
-each star list from the worker to the solver. So the star list
-travels over the network between nodes, and the frame does not. The
-operator writes each target's progress into the target's status.
+The operator is the only client of the worker and solver. It reads
+the star list from the worker and sends it to the solver, so the
+frame stays on the worker's node. The operator records each target's
+progress in its status.
 
 ## Design
 

@@ -7,12 +7,12 @@ describes its kinds.
 ## How it runs
 
 One `audio-operator` pod runs on each node that has a sound card. Its
-claim takes every device whose attribute `sound.liken.sh/supportsSound`
-is true: each sound card that `liken` publishes, and the media bus
-that `bluetooth-operator` publishes for a Bluetooth radio. The media
-bus is a D-Bus connection to the radio's `bluetoothd`. The comments in
-`deploy/operator.yaml` give the order in which the containers start,
-and the reason for it.
+claim selects every device with `sound.liken.sh/supportsSound` set to
+`true`. This includes the sound cards that `liken` publishes and the
+media bus that `bluetooth-operator` publishes for a Bluetooth radio.
+The media bus is a D-Bus connection to the radio's `bluetoothd`.
+The comments in `deploy/operator.yaml` explain the order in which
+the containers start.
 
 PipeWire owns the PCM devices of the cards. Every process that plays
 or records, in the pod and in a consumer pod, connects to PipeWire's
@@ -46,9 +46,8 @@ stores any sound.
 checks that name when it dials the pod by its IP address, so one
 node's capture pod cannot answer for another node. The API signs its
 own leaf in memory, because its pod cannot project the signer that it
-runs. The hop between the API and a capture pod is mutual TLS, and
-carries no token. Kubernetes plan 01 in `kubernetes/plans/` has the
-design.
+runs. The API connects to the capture pod over mutual TLS without a
+token. Kubernetes plan 01 in `kubernetes/plans/` describes the design.
 
 ## Design
 

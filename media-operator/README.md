@@ -26,8 +26,8 @@ controls, the operator writes the `Player`'s session into the
 `Receiver`'s `status.session`, and `equipment-operator` sets the
 receiver's power, input, and volume. You can create each `Play` by
 hand, or let [`library-operator`](https://liken.sh/library/) draw a
-media browser on a `Player`'s screen and create the `Play` that a
-person picks.
+media browser on a `Player`'s screen and create a `Play` for the title
+you select.
 
 The operator defines these resources:
 
@@ -40,9 +40,9 @@ The operator defines these resources:
   is playing.
 - A `Remote` is one physical controller, bound to the `Player`s that it
   controls.
-- A `Keymap` corrects the key names of one controller model that
-  reports the wrong ones. A model that reports the right names needs
-  none.
+- Use a `Keymap` to correct the key names reported by a controller
+  model. If the model already reports the right names, omit the
+  `Keymap`.
 - `MediaPreferences` sets the cluster-wide default languages for audio
   and subtitles.
 

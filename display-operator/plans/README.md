@@ -2,34 +2,28 @@
 
 This directory holds the operator's design documents.
 
-Each `plans/` directory numbers its own plans. A new plan takes the
-next number after the highest one in this directory and its
-subdirectories. A number never changes. Open problems have no number.
+Follow the example of the OS plans in `liken/plans/`. Describe the
+problem, the design you chose, and the alternatives you considered.
+Distinguish what you measured from what you learned by reading
+the source or documentation. Say where you took each measurement.
 
-The form follows the plans of the OS in `liken/plans/`. A document
-states a problem, states the design that answers it, and states what
-was considered and set aside. It separates what was measured from what
-was only read, and it names where the measurement ran.
+Follow the [repository instructions](../../plans/README.md) to
+number and close plans. Move a plan to `completed/` in the commit
+that implements it. Date the header and record any lab results.
+List pending drills in the header and close the plan without
+waiting for them. If you implement part of the plan, close that
+part and describe the rest in a plan or an open problem.
 
-A plan closes in the commit that builds it. That commit moves the
-document to `completed/`, dates its header, and states what the lab
-measured if a drill ran. A drill that has not run yet is not a reason
-to leave a plan open, and it does not become an open problem. The
-header states which drills have not run. The built part closes, and
-any work still unbuilt becomes a new plan or an open problem.
-
-The pattern these documents follow is documented in the top-level
-`plans/` of the repository:
-[milestone 56, device operators](https://github.com/liken-sh/liken/blob/main/plans/completed/56-device-operators.md),
-and this operator's own instance,
+For background, see the repository's plans for device operators in
+[milestone 56, device operators](https://github.com/liken-sh/liken/blob/main/plans/completed/56-device-operators.md) and
+the design for this operator in
 [milestone 57](https://github.com/liken-sh/liken/blob/main/plans/completed/57-the-display-operator.md).
 
 The manual at [liken.sh/display](https://liken.sh/display/) says how
 to deploy the operator and how to claim an output. These documents
 say why it is built the way it is.
 
-[`completed/`](completed/) holds the plans that are built.
+[`completed/`](completed/) contains the plans we've implemented.
 
-[`open-problems/`](open-problems/) holds the questions this operator
-owes an answer to. Those documents have no number, because nobody has
-decided yet what work they become.
+[`open-problems/`](open-problems/) lists unresolved questions. They
+have no plan numbers because the work hasn't been scoped.

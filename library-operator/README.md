@@ -1,10 +1,9 @@
 # library-operator
 
-`library-operator` keeps a catalog of the films and series on your
-volumes, and draws a media browser on the screen of each `Player` that
-you give it. You declare each directory of media as a `Library`. A
-person picks a title on the screen with the remote, and the browser
-starts it playing on that `Player`. To turn the browser on for a
+`library-operator` catalogs the films and series on your volumes and
+lets you browse them on a `Player`'s screen. Declare each media
+directory as a `Library`. When you pick a title with the remote, the
+browser starts playback on that `Player`. To turn the browser on for a
 `Player`, set the `Player`'s `spec.idle.controller` to
 `library.liken.sh/media-browser`. A `Player` without that setting
 keeps `media-operator`'s idle screen.
@@ -44,13 +43,13 @@ The operator defines these resources:
   such as films, or a checkout of franchise files that show the films
   and series of one story in story order. It lists the providers to ask,
   in order, and the work to run on its videos.
-- A `Catalog` is the namespace's shared catalog. It creates the catalog
-  pods. They store the durable copy of the catalog, which every screen
-  and `Job` copies from. It sets the size of every claim that stores a
-  copy. It can also name a Jellyfin server, and progress then syncs with
-  that server in both directions.
-- A `MetadataProvider` is one account with one metadata provider, such
-  as TMDb, with the `Secret` that contains its key.
+- A `Catalog` configures the namespace's shared catalog. The operator
+  creates catalog pods that store the durable copy and replicate it to
+  every screen and `Job`. In the `Catalog`, you set the size of each
+  claim that stores a copy. You can also name a Jellyfin server to sync
+  viewing progress in both directions.
+- A `MetadataProvider` tells the operator which metadata service to use,
+  such as TMDb, and names the `Secret` with the account key.
 
 This `Library` reads the films under `/media/movies` on the claim
 `movies-pvc`:

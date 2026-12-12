@@ -2,15 +2,13 @@
 
 This is the Go module that each `liken` operator imports to work with
 Kubernetes. With it, an operator reads, writes, and watches objects,
-posts `Event`s, sets conditions, and elects the one replica that acts.
+posts `Event`s, sets conditions, and elects a leader.
 Operators build their reconcile passes on these packages, without
 controller-runtime. The packages are small, so a program that must
 stay small links only the packages that it uses.
 
-The module contains the code that each operator needs in the same
-form, and the fakes that tests use. It defines no resource of its own
-and no reconcile loop. Each operator has its own types and its own
-logic.
+The module provides shared Kubernetes operations and test fakes.
+Each operator defines its resources and implements its reconcile loop.
 
 Each operator and CSI driver, and the OS's `machine-operator` and
 `cluster-operator`, import the module through a `replace` directive in
@@ -37,9 +35,9 @@ Kubernetes project maintains.
   each transition.
 - **`conditions`** defines the `Condition` type that every component's
   resources report, and `Set`, which updates a list of conditions.
-- **`endedpods`** has the rule for a pod that the kubelet ended. The
-  rule sets how long the operator waits before it creates the next
-  pod. The count of earlier ended pods is stored in an annotation.
+- **`endedpods`** determines how long an operator should wait to
+  replace a pod the kubelet terminated. An annotation records how
+  many earlier pods the kubelet terminated.
 - **`podcertificates`** signs the `PodCertificateRequest`s of one
   signer name, and runs the CA that it signs from: the CA's `Secret`,
   its `ClusterTrustBundle`s, its rotation, and the procedure after a
@@ -58,8 +56,8 @@ Kubernetes project maintains.
 - **`events/eventstest`** fakes the core/v1 events collection, and
   **`election/electiontest`** fakes the `Lease` of an election.
 
-Each package's doc comment describes it in full. Root plan 78 has the
-rules for conditions, `Event`s, and log lines. The `operators` skill
-has the rules that each watch follows.
+Read the package documentation for details. Root plan 78 explains
+when to use conditions, `Event`s, and logs. Follow the `operators`
+skill when you implement a watch.
 
 MIT. See [LICENSE](LICENSE).

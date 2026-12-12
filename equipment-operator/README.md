@@ -40,9 +40,9 @@ for the machine's video output, because the adapter announces that
   `liken` machine is connected to which input. `spec.zones` controls
   the receiver's other zones. The status shows each zone and the
   brand's own settings.
-- **`CECBus`** is the CEC wire of one HDMI tree, with the adapters
-  connected to it. In `Listen` mode, each adapter sends nothing and
-  lists the devices it hears. In `Control` mode, each adapter joins
+- **`CECBus`** describes the adapters connected to a single HDMI-CEC
+  bus. In `Listen` mode, the adapters passively list the devices
+  they hear. In `Control` mode, each adapter joins
   the bus as a playback device, scans the bus, and reports each
   device's address, name, vendor, and power. When an adapter is in no
   `CECBus`, the operator creates a `CECBus` in `Listen` mode for it.

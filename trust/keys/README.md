@@ -1,9 +1,9 @@
 # Signing keys
 
-The public keys that the `latest.sh --bump` scripts check upstream
-signatures against before they copy a digest into a pin. A key here
-has more than one reader in the repository. A key that one script
-reads stays beside that script.
+The `latest.sh --bump` scripts verify upstream signatures with these
+public keys before they pin a digest. Keep keys used by more than
+one script here. If only one script uses a key, keep it beside that
+script.
 
 ## kernel.org's checksum autosigner
 
@@ -52,11 +52,11 @@ that chain against this key before a bump pins a digest. gpgv fails
 on a signature whose key it does not have, so the file must hold
 every key that signs the suites that a bump reads.
 
-The key is the one that the `ubuntu-keyring` package installs in
-`/usr/share/keyrings/ubuntu-archive-keyring.gpg`, exported in armored
-form with `gpg --export --armor`. keyserver.ubuntu.com serves the same
-fingerprint. A new key is a change that a person makes by hand, after
-checking both sources.
+The armored key comes from the `ubuntu-keyring` package, which
+installs it in `/usr/share/keyrings/ubuntu-archive-keyring.gpg`.
+Export it with `gpg --export --armor`. Before replacing the key by
+hand, check its fingerprint against both the package and
+keyserver.ubuntu.com.
 
 These bumps call `ubuntu_deb_digest`:
 

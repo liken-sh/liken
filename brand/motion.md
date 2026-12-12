@@ -1,54 +1,51 @@
 # Motion
 
-These rules govern the `liken` mark in motion, wherever a surface
-animates it: an idle screen, a site, an installer. The mark is the
-fourteen-hexagon mosaic in `liken.svg`, and its motion is one loop
-with one control. The last section governs the focus outline, the
-stroke that shows which item a press of select acts on.
+When someone is waiting for an installation to finish, movement in
+the `liken` mark tells them the installer is still working. Use the
+same animation on a website or an idle screen.
+
+The focus outline answers a different question. If I press Select
+on the remote, which item will I get?
 
 ## The loop
 
-Each hexagon pulses in size about its own center, up to ten percent
-at full energy. Each hexagon uses its own phase and rate, so the
-fourteen tiles move independently. The independent pulses are intended
-to give the mark an organic appearance. The offsets derive from each
-hexagon's index, not from a random source, so the same moment renders
-the same way on every run and on every surface.
+Each hexagon in `liken.svg` grows and shrinks around its center.
+At full energy, its size changes by up to ten percent. Give each
+tile its own rate and phase so the tiles pulse independently.
+
+Derive the offsets from each tile's index. That way, at the same
+point in the loop, the mark looks the same on every screen and
+every time you run the animation.
 
 ## The energy
 
-One value, called energy, ranges from zero to one and controls the
-loop. At zero the mark is still. This is its resting state; do not
-animate it for decoration. Energy controls both the size of each
-pulse and its speed. As energy decreases, the pulses become smaller
-and slower. Ease every change in energy rather than changing it
-abruptly.
+A single value between zero and one controls the speed and size of
+the pulses. At zero, the mark is still. As the energy increases,
+the pulses get larger and faster. Ease into each change.
 
 ## What motion means
 
-The mark moves only while the system performs work that a person
-waits for. Ramp the energy up as the work starts, hold it while the
-work runs in view, and ease it back to zero as the work ends. Keep the
-mark still at rest, so motion indicates work in progress.
+Animate the mark only while someone is waiting for work to finish.
+Increase the energy as the work starts, hold it steady while the
+work is in view, and ease it back to zero as the work ends. Leave
+the mark still at all other times.
 
 ## The focus outline
 
-The focus outline is not the mark, and the rules above do not apply to
-it. It moves on every change of focus, because a person on a couch
-looks for focus after each press. When focus moves, the outline
-glides from where it is drawn to the item that takes focus. All four
-edges move together over the same short time, so the outline slides as
-one piece and changes size on the way when the two items differ. A row
-or a grid that scrolls on the same press eases to rest in
-the same time, and the outline goes to where the item rests, so the
-two land together. Nothing overshoots. When presses arrive faster than
-the motion, as from a held key, the motion shortens so the outline
-never falls behind the remote. A change of page moves no outline: it
-appears on the new page's focus.
+Someone looking across the room at a TV needs to see where focus
+went after each press. On the same page, slide the outline from its
+current position to the next item. Move all four edges together so
+the outline changes size as it moves. On a new page, draw the
+outline directly on the item that has focus.
 
-While focus rests, the outline breathes. A few seconds after the last
-motion, its color brightens past the full accent, toward the text
-color, and returns, slowly and at long intervals. Only the color
-changes. A press returns the outline to its resting color in a
-fraction of a second. The outline holds still under a sleeping screen
-and under a film, because nobody sees it there.
+If the same press scrolls a row or grid, aim for the position the
+item will occupy when scrolling stops. Give both movements the same
+short duration so the outline and the item come to rest together.
+Avoid overshoot. When a person holds down a key, shorten the motion
+to keep up with the remote.
+
+A few seconds after focus stops moving, slowly brighten the outline
+past the full accent color toward the text color, then let it fade
+back. Repeat at long intervals. Keep the size and position fixed.
+A press restores the resting color in a fraction of a second.
+Stop animating the outline while the screen sleeps or a film plays.

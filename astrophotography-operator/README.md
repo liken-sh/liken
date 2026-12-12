@@ -1,15 +1,15 @@
 # astrophotography-operator
 
-`astrophotography-operator` takes the pictures that you ask for on a
-telescope of a [`liken`](https://liken.sh/) cluster. You declare a
-`Target`: an object, its coordinates, and the frames that you want of
-it, such as five-minute frames of M42 through each of your filters.
+`astrophotography-operator` runs an imaging session on a telescope
+managed by a [`liken`](https://liken.sh/) cluster. In a `Target`, you
+specify the object, its coordinates, and the exposures you want, such
+as five-minute frames of M42 through each of your filters.
 When you reserve a telescope for the operator, it chooses a target
 and slews to it. It centers the target with a plate solve, guides and
 dithers with PHD2, and takes the frames. A target can take many
-nights. Its status counts, for each sequence, the frames that are
-archived and the frames that wait to be copied from the camera to
-the archive.
+nights. For each sequence, the target's status shows how many frames
+are in the archive and how many are waiting to be copied from the
+camera.
 
 The operator chooses an eligible target that is above the
 telescope's horizon. The manual's page on targets gives the rules of

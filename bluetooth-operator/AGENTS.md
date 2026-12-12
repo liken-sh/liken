@@ -7,21 +7,21 @@ and describes its kinds.
 ## How it runs
 
 One `bluetooth-operator` pod runs on each node that has a radio. Its
-claim takes the radio that `liken` publishes for the `btusb` driver.
+claim selects the radio that `liken` publishes for the `btusb` driver.
 The pod runs in the host's network namespace, because the kernel
 opens `AF_BLUETOOTH` sockets only there.
 
 `bluetoothd` owns the radio. Its container also runs a private
-`dbus-daemon`, and puts the socket of that bus in a host path. The
-`operator` container is a client of the bus, and so is the WirePlumber
-of `audio-operator`, which claims the bus as the media bus device.
+`dbus-daemon` with a socket at a host path. The `operator` container
+uses that socket. WirePlumber in `audio-operator` connects to it when
+its pod claims the media bus device.
 
-The `Secret`s labelled with the adapter's address are the record of
-each bond and of the radio's identity key. BlueZ reads its bond tree,
-the directory of files where BlueZ stores each bond, only when it
-starts. So the `bondfetch` init container writes the tree from the
-`Secret`s before `bluetoothd` starts. When BlueZ changes the tree, the
-operator copies the change back to the bond's `Secret`.
+The `Secret`s labelled with the adapter's address store the bonds
+and the radio's identity key. BlueZ reads the directory containing
+its bond files only at startup. The `bondfetch` init container
+writes those files from the `Secret`s before `bluetoothd` starts.
+When BlueZ changes a bond, the operator copies the change back to
+that bond's `Secret`.
 
 The operator serves DRA to the kubelet, and publishes each paired
 device and the media bus. It copies each controller's input events

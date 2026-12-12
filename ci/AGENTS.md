@@ -22,19 +22,18 @@ generated file, change one of those sources and run `make workflows`
 at the top of the repository. Then commit the source and the
 generated files together.
 
-The workflows are static files, not a matrix that a script computes.
-So GitHub draws the dependency graph of each run, and a skipped job
-shows which component did not change.
+Keep the jobs in static workflow files. GitHub can then display the
+dependency graph for each run, and you can see which components had
+their jobs skipped because they did not change.
 
 A pinned component, such as a base image, publishes under a tag of
 its version and revision, and that tag is never overwritten. The
-recipe is a hash of the files that the component's images are built
-from. It does not cover the generator. `bases` treats the tag as
-current when the tag's recipe label equals the recipe of the tree. So
-when you change the generator in a way that changes what a build
-makes, or that changes the labels that `publish` writes on a pinned
-image, raise the recipe format. A new recipe format
-changes the recipe of every pinned component.
+recipe hashes the files used to build the component's images. The
+generator code is outside that hash. `bases` treats the tag as
+current when its recipe label matches the recipe for the tree.
+If a change to the generator affects a build's output or the labels
+that `publish` writes on a pinned image, raise the recipe format.
+A new format changes the recipe of every pinned component.
 
 ## Finding things
 

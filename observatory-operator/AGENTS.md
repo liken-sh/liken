@@ -5,9 +5,9 @@ what it is for and describes its kinds and its Go packages.
 
 ## How it runs
 
-The operator is one `Deployment` in `liken-system`. Only the pod that
-has its `Lease` acts. Two copies that acted at once would both run the
-same reservation's steps. The operator creates each observatory's
+The operator runs as a `Deployment` in `liken-system`. Only the pod
+that holds the `Lease` acts. Otherwise two replicas could run the
+same reservation steps at once. The operator creates each observatory's
 pods, `Service`s, claims, and `Job`s in the namespace of the
 observatory's resources, so that namespace's quota and RBAC apply to
 them.
@@ -41,20 +41,20 @@ still needed. While a reservation's session uses a server, the server
 runs only the devices that the session started. So a device moves
 from one telescope to another only between sessions.
 
-`astrophotography-operator` depends on this component. This component
-does not depend on it. `astrophotography-operator` imports the
-`observatory`, `indi`, and `phd2` packages. So those packages import
-only the standard library, `kubernetes/conditions`, and each other,
-and nothing else of this operator. A change to an
-exported name or a behavior of one of those packages also runs
-`astrophotography-operator`'s tests.
+`astrophotography-operator` imports the `observatory`, `indi`, and
+`phd2` packages without depending on the rest of this operator. Keep
+those packages' imports limited to the standard library,
+`kubernetes/conditions`, and each other. Changes to an exported name
+or behavior in these packages also run `astrophotography-operator`'s
+tests.
 
 The contract between the two operators is a `Reservation` whose
 holder is `astrophotography-operator`. For that reservation, this
 operator publishes the endpoints, the session's devices, and the
 outbox. `astrophotography-operator` reads them, and drives the
-equipment through those endpoints. Targets and nights belong to the
-holder, and this operator records nothing about them.
+equipment through those endpoints. The holder is responsible for
+records of targets and imaging sessions. `observatory-operator`
+doesn't record them.
 
 The INDI images are built from `indi/` at the top of the repository.
 A change to any file there changes the recipe of every INDI image.
