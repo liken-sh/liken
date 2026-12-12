@@ -429,7 +429,8 @@ fn franchise_item(entry: FranchiseEntry) -> Item {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::recency::{WORKS_FLOOR, date_seconds};
+    use crate::catalog::draw::Date;
+    use crate::catalog::recency::WORKS_FLOOR;
     use crate::catalog::{Slot, TILES};
     use crate::sample::Catalog;
     use crate::views::Card;
@@ -618,9 +619,11 @@ mod tests {
         const { assert!(FLOOR as u64 == WORKS_FLOOR + 1) };
     }
 
+    // The sample's airing season counts back from today, so these tests
+    // read the recency strips on today's date.
     #[test]
     fn a_recency_strip_under_the_floor_still_holds_its_slots() {
-        let today = date_seconds("2026-09-05").expect("a full date reads");
+        let today = Date::today().seconds();
         let mut strip = Strip::new(Row::Query(Query::Released { fold: Fold::Airing }));
         strip.reread(&mut Catalog, today, &[], &[], &[]);
         assert!(!strip.is_empty());
@@ -875,7 +878,7 @@ mod tests {
 
     #[test]
     fn every_still_of_a_recency_row_reads_its_episode_over_its_show() {
-        let today = date_seconds("2026-09-05").expect("a full date reads");
+        let today = Date::today().seconds();
         let mut strip = Strip::new(Row::Query(Query::Released { fold: Fold::Airing }));
         strip.reread(&mut Catalog, today, &[], &[], &[]);
         let stills: Vec<&Item> = strip

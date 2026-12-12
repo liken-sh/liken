@@ -3,6 +3,7 @@
 // resembles a real library.
 
 use crate::art::{Art, Image};
+use crate::catalog::draw::Date;
 use crate::catalog::franchise;
 use crate::catalog::recency::{self, Candidate};
 use crate::catalog::stream::Tracks;
@@ -71,8 +72,25 @@ const AIRING_LAG_DAYS: i64 = 2;
 const IMPORT_STEP_DAYS: i64 = 120;
 const DAY: i64 = 86_400;
 
-/// The invented catalog. It holds no state; every answer is a
-/// function of its arguments.
+// The last serial's last season is airing now, so its air dates count
+// back from today. On fixed dates it would age out of the released
+// strip's window, and the strip would come up empty.
+//
+// The airing episodes are spaced so that all of them fall inside the
+// window and the episode before them falls outside it. That keeps the
+// released strip under the draw floor, which the test of a short recency
+// strip in `screens/home/rows.rs` depends on. The newest episode aired
+// more than the arrival lag ago, so its arrival is already in the past.
+//
+// The last serial's import day stays fixed. It is more than the fold
+// window before the season's first episode on any date after 2026-03-29,
+// so the series still folds under Added.
+const AIRING_EVERY_DAYS: i64 = recency::CURRENT_DAYS / AIRING_EPISODES;
+const NEWEST_AIRED_DAYS_AGO: i64 = AIRING_LAG_DAYS + 1;
+
+/// The invented catalog. It holds no state. Every answer is a function
+/// of its arguments and of today's date, which the airing season counts
+/// back from.
 #[derive(Debug, Default)]
 pub struct Catalog;
 
@@ -207,12 +225,7 @@ impl Source for Catalog {
                     season,
                     episode,
                     title: format!("Segment {episode:02}"),
-                    released: format!(
-                        "{}-{:02}-{:02}",
-                        serial_year(number) + season - 1,
-                        1 + episode % 12,
-                        1 + episode % 28
-                    ),
+                    released: aired(number, season, episode),
                     duration: 2_400 + (episode % 7) * 60,
                     plot: format!("Segment {episode:02} of season {season}. {PLOT}"),
                     art: format!("stills/serial-{number:02}-s{season:02}e{episode:02}.jpg"),
@@ -492,14 +505,35 @@ fn movie_arrival(number: i64) -> i64 {
 // last episodes of the last serial's last season, and the serial's own
 // import day everywhere else.
 fn arrival(number: i64, episode: &Episode) -> i64 {
-    let season = seasons(number);
-    let airing = number == SERIALS
-        && episode.season == season
-        && episode.episode + AIRING_EPISODES > episodes_in(number, season);
+    let airing = airing_season(number, episode.season)
+        && episode.episode + AIRING_EPISODES > episodes_in(number, episode.season);
     match airing {
         true => recency::date_seconds(&episode.released).unwrap_or(0) + AIRING_LAG_DAYS * DAY,
         false => ARRIVALS_FROM + number * IMPORT_STEP_DAYS * DAY,
     }
+}
+
+// Whether this season of an invented serial is the one airing now: the
+// last serial's last season.
+fn airing_season(number: i64, season: i64) -> bool {
+    number == SERIALS && season == seasons(number)
+}
+
+// The air date of one invented episode, as the catalog writes one. The
+// airing season counts back from today. Every other season falls in its
+// own year, from the year its serial started.
+fn aired(number: i64, season: i64, episode: i64) -> String {
+    if airing_season(number, season) {
+        let later = episodes_in(number, season) - episode;
+        let days = NEWEST_AIRED_DAYS_AGO + later * AIRING_EVERY_DAYS;
+        return Date::from_seconds(Date::today().seconds() - days * DAY).iso();
+    }
+    format!(
+        "{}-{:02}-{:02}",
+        serial_year(number) + season - 1,
+        1 + episode % 12,
+        1 + episode % 28
+    )
 }
 
 // The posters of the newest-added invented movies, which the libraries

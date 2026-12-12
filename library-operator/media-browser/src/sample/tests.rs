@@ -174,6 +174,15 @@ fn the_home_strips_show_a_standalone_episode_a_folded_series_and_titles() {
     }
 }
 
+#[test]
+fn the_newest_airing_episode_is_current_today_and_has_already_arrived() {
+    let episodes = Catalog.episodes(SERIALS_LIBRARY, &serial(SERIALS).id);
+    let newest = episodes.last().expect("the last serial holds episodes");
+    let today = Date::today().seconds();
+    assert!(recency::current(&newest.released, today), "{newest:?}");
+    assert!(newest.added <= today, "{newest:?}");
+}
+
 // A page-by-page reference fixes the exact candidate prefix that enters
 // the fold, independent of how a source fetches the bounded rows.
 fn paged_reference(fold: crate::catalog::Fold, candidates: &[Candidate]) -> Vec<Slot> {
