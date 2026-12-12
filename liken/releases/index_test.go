@@ -52,7 +52,7 @@ func indexed(t *testing.T, versions ...string) (string, string) {
 	source, channel, keys := servedReleases(t, versions...)
 	dir := t.TempDir()
 	var out bytes.Buffer
-	if err := Index(source, keys, dir, &out); err != nil {
+	if err := Index(source, keys, nil, dir, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 	return dir, channel
@@ -175,7 +175,7 @@ func TestIndexIgnoresKeysThatAreNotReleases(t *testing.T) {
 	dir := t.TempDir()
 
 	var out bytes.Buffer
-	if err := Index(source, append(keys, "robots.txt", "notes/scratch.txt"), dir, &out); err != nil {
+	if err := Index(source, append(keys, "robots.txt", "notes/scratch.txt"), nil, dir, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 
@@ -194,7 +194,7 @@ func TestIndexGroupsTheSourceMirror(t *testing.T) {
 	dir := t.TempDir()
 
 	var out bytes.Buffer
-	if err := Index(source, keys, dir, &out); err != nil {
+	if err := Index(source, keys, nil, dir, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 
@@ -244,7 +244,7 @@ func TestIndexRefusesAReleaseTheChannelDoesNotServe(t *testing.T) {
 	dir := t.TempDir()
 
 	var out bytes.Buffer
-	err := Index(source, append(keys, "2026.07.16-001/release.yaml"), dir, &out)
+	err := Index(source, append(keys, "2026.07.16-001/release.yaml"), nil, dir, &out)
 	if err == nil {
 		t.Fatal("indexing accepted a version the channel does not serve")
 	}
@@ -258,10 +258,10 @@ func TestIndexIsIdempotent(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
 
 	var out bytes.Buffer
-	if err := Index(source, keys, first, &out); err != nil {
+	if err := Index(source, keys, nil, first, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
-	if err := Index(source, keys, second, &out); err != nil {
+	if err := Index(source, keys, nil, second, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 
@@ -292,7 +292,7 @@ func TestIndexRendersTheNotesTheChannelServes(t *testing.T) {
 		"Changes since 2026.07.14-001:\n\n- Fix the <thing> nobody liked\n"))
 
 	dir := t.TempDir()
-	if err := Index(source, keys, dir, nil); err != nil {
+	if err := Index(source, keys, nil, dir, nil); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 
@@ -323,16 +323,16 @@ func TestIndexRefusesNotesTheChannelDoesNotServe(t *testing.T) {
 	source, _, keys := servedReleases(t, "2026.07.15-001")
 	keys = append(keys, "2026.07.15-001/notes.md")
 
-	if err := Index(source, keys, t.TempDir(), nil); err == nil {
+	if err := Index(source, keys, nil, t.TempDir(), nil); err == nil {
 		t.Error("Index accepted notes the channel does not serve")
 	}
 }
 
 // The GitHub tag convention has a boundary: tags before
 // 2026.08.18-002 carry a v prefix, and tags from it on are the bare
-// version. The pages are rewritten on every release, so one render
-// covers releases on both sides, and each link must name the tag as
-// GitHub holds it.
+// version. Every page is rendered again on every release, so one
+// render covers releases on both sides, and each link must name the
+// tag as GitHub holds it.
 func TestIndexLinksTheGitHubRelease(t *testing.T) {
 	dir, _ := indexed(t, "2026.07.15-001", "2026.08.18-002")
 

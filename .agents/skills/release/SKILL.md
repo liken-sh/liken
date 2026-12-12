@@ -161,9 +161,10 @@ in the log for the upload of `release.yaml` to
   artifacts are uploaded again.
 - **`release.yaml` is on the channel.** The release exists, and a
   `Cluster` can adopt it by its digest, but a rerun stops at the
-  guard. The publish of the next release writes `channel.yaml` and
-  every index page again, so a failure in step 4 or 7 is repaired by
-  the next tag. Until then, `channel.yaml` does not name this release
+  guard. The publish of the next release writes `channel.yaml` again,
+  and it renders every index page and uploads each one that differs
+  from the channel, so a failure in step 4 or 7 is repaired by the
+  next tag. Until then, `channel.yaml` does not name this release
   when step 4 failed. No step writes `notes.md` of this version again.
   Report which step failed, and ask the maintainer.
 

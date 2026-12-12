@@ -69,6 +69,9 @@ if s3cmd info "$BUCKET/$VERSION/release.yaml" >/dev/null 2>&1; then
   exit 1
 fi
 
+workdir=$(mktemp -d)
+trap 'rm -rf "$workdir"' EXIT
+
 # The corresponding sources go up before the release does. The GPL- and
 # LGPL-licensed components in the artifacts require the channel to
 # offer their source from the same place it offers the binaries
@@ -78,16 +81,25 @@ fi
 # channel already serves. So a release whose pins have not moved
 # uploads nothing here, and when every file is already published, the
 # target does not produce the sources tree at all.
+#
+# The loop checks each file against one listing of the mirror, taken
+# before it uploads anything, so the check costs one s3cmd process
+# however large the mirror grows. This listing cannot be the one the
+# index takes at the end, because the index's listing must include the
+# release this run publishes, and the sources must be on the channel
+# before the release is. The sed keeps the key from the URI that ends
+# each line of the listing, spaces included.
 make -C licensing sources
 if [ -d licensing/dist/sources ]; then
+  s3cmd ls --recursive "$BUCKET/sources/" \
+    | sed -n "s|^.* $BUCKET/||p" | LC_ALL=C sort > "$workdir/sources.txt"
   (
     cd licensing/dist/sources
-    find . -type f | sort | while read -r file; do
-      key="sources/${file#./}"
-      if ! s3cmd info "$BUCKET/$key" >/dev/null 2>&1; then
-        s3cmd put --acl-public --no-progress "$file" "$BUCKET/$key"
-      fi
-    done
+    find . -type f | sed 's|^\./|sources/|' | LC_ALL=C sort \
+      | LC_ALL=C comm -23 - "$workdir/sources.txt" \
+      | while read -r key; do
+          s3cmd put --acl-public --no-progress "${key#sources/}" "$BUCKET/$key"
+        done
   )
 else
   echo "every source is already on the channel"
@@ -121,8 +133,6 @@ s3cmd put --acl-public --no-progress --mime-type=image/x-icon \
 # built, and prints the catalog entry that a Cluster commits to when it
 # adopts this release. The digest is the root of the trust chain, so it
 # is worth showing where a person will copy it from.
-workdir=$(mktemp -d)
-trap 'rm -rf "$workdir"' EXIT
 curl --fail --silent --show-error --retry 5 --retry-delay 5 \
   "https://releases.liken.sh/$VERSION/release.yaml" -o "$workdir/fetched.yaml"
 cmp "$workdir/fetched.yaml" "$DIST/release.yaml"
@@ -177,19 +187,25 @@ s3cmd put --acl-public --no-progress \
 # a stale index.
 #
 # Listing the bucket is the one part of this that needs the channel's
-# key, and s3cmd already holds it. The renderer takes the key list and
-# reads everything else from the public channel, so the pages describe
-# what the channel serves, not what this run built. Every page is
-# written again on every release, so a rerun repairs a page instead of
-# only adding one.
-s3cmd ls --recursive "$BUCKET/" \
-  | awk '{print $4}' \
-  | sed "s|^$BUCKET/||" > "$workdir/keys.txt"
+# key, and s3cmd already holds it. The renderer reads the listing,
+# keys and ETags, and reads everything else from the public channel, so
+# the pages describe what the channel serves, not what this run built.
+# It renders every page and writes only the ones whose bytes differ
+# from the ETag in the listing, so this loop uploads only what changed,
+# and nothing at all when no page did. A rerun still repairs any page
+# whose bytes differ from its render, whichever run left it that way.
+# releases/listing.go explains why the listing is --long-listing.
+s3cmd ls --recursive --long-listing "$BUCKET/" > "$workdir/listing.txt"
 "releases/build/$VERSION/cli/liken" index \
-  -source https://releases.liken.sh "$workdir/pages" < "$workdir/keys.txt"
+  -source https://releases.liken.sh "$workdir/pages" < "$workdir/listing.txt"
 (
   cd "$workdir/pages"
   find . -type f | sort | while read -r file; do
+    # The listing compares bytes, not metadata. A change to one of
+    # these types, or a page that lost its public-read ACL, is put
+    # right only when the page's bytes change, or when `liken index` is
+    # given a listing with no ETags, such as `s3cmd ls --recursive`
+    # without --long-listing, which writes every page.
     case "$file" in
       *.html) type="text/html; charset=utf-8" ;;
       *)      type="text/plain; charset=utf-8" ;;

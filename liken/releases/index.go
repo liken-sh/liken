@@ -20,15 +20,18 @@ package releases
 // channel nothing but its readability. That is what makes a rerun
 // safe, and it is why one command both backfills the releases that
 // were published before these pages existed and keeps up with each
-// new one.
+// new one. Each run renders every page and writes only the ones that
+// differ from what the channel serves (changed.go).
 //
 // Listing the bucket needs a credential and rendering does not, so
-// the two are split at the key list: the caller supplies the keys,
-// and this code fetches only public documents. The S3 protocol
-// therefore stays out of the toolkit that ships to operators, and a
-// test drives the renderer from a list it writes by hand.
+// the two are split at the listing: the caller supplies each key with
+// the ETag that storage reported for it, and this code fetches only
+// public documents. The S3 protocol therefore stays out of the
+// toolkit that ships to operators, and a test drives the renderer
+// from a list it writes by hand.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"fmt"
@@ -36,7 +39,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -49,16 +51,22 @@ import (
 //go:embed page.html.tmpl index.html.tmpl release.html.tmpl sources.html.tmpl
 var pageTemplates embed.FS
 
-// Index renders a channel's pages into outDir. keys are the channel's
-// object keys, one per line as its storage reports them, and source
-// is the base URL the channel answers on. The pages link from the
-// channel's root, so outDir's contents belong at the root of whatever
-// serves them.
-func Index(source string, keys []string, outDir string, out io.Writer) error {
+// Index renders a channel's pages and writes into outDir the ones the
+// channel does not already serve. keys are the channel's object keys
+// as its storage lists them, and etags maps a key to the ETag the
+// listing reported for it. A page whose key has no ETag is written.
+// source is the base URL the channel answers on. The pages link from
+// the channel's root, so outDir's contents belong at the root of
+// whatever serves them. outDir is created even when no page changed,
+// so the caller can upload its contents either way.
+func Index(source string, keys []string, etags map[string]string, outDir string, out io.Writer) error {
 	if out == nil {
 		out = io.Discard
 	}
 	source = strings.TrimSuffix(source, "/")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return err
+	}
 
 	versions, notes, sources := readKeys(keys)
 	if len(versions) == 0 {
@@ -89,11 +97,12 @@ func Index(source string, keys []string, outDir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := writePage(pages, "index.html.tmpl", channel, outDir, "index.html"); err != nil {
+	files := &changedFiles{outDir: outDir, etags: etags}
+	if err := writePage(files, pages, "index.html.tmpl", channel, "index.html"); err != nil {
 		return err
 	}
 	for _, release := range channel.Releases {
-		if err := writePage(pages, "release.html.tmpl", release, outDir, release.Version, "index.html"); err != nil {
+		if err := writePage(files, pages, "release.html.tmpl", release, release.Version+"/index.html"); err != nil {
 			return err
 		}
 	}
@@ -102,7 +111,7 @@ func Index(source string, keys []string, outDir string, out io.Writer) error {
 	// behind it.
 	if len(sources) > 0 {
 		mirror := &channelView{page: newPage("liken sources"), Source: source, Sources: sources}
-		if err := writePage(pages, "sources.html.tmpl", mirror, outDir, "sources", "index.html"); err != nil {
+		if err := writePage(files, pages, "sources.html.tmpl", mirror, "sources/index.html"); err != nil {
 			return err
 		}
 	}
@@ -110,12 +119,12 @@ func Index(source string, keys []string, outDir string, out io.Writer) error {
 	// The versions document is the front page's machine-readable twin,
 	// written from the same releases the pages were rendered from
 	// (versions.go).
-	document := versionsDocument(latest, channel.Releases)
-	if err := os.WriteFile(filepath.Join(outDir, "versions.yaml"), document, 0o644); err != nil {
+	if err := files.write("versions.yaml", versionsDocument(latest, channel.Releases)); err != nil {
 		return err
 	}
 
 	fmt.Fprintf(out, "%d releases indexed, latest %s\n", len(channel.Releases), latest)
+	fmt.Fprintln(out, files.summary())
 	return nil
 }
 
@@ -170,10 +179,10 @@ type releaseInfo struct {
 const bareTagsFrom = "2026.08.18-002"
 
 // Tag gives the git tag that names this release on GitHub, in
-// whichever form GitHub holds it. The pages are rewritten on every
-// release, so this link is constructed here, not recorded at publish
-// time, and it must stay correct for old releases and new ones
-// alike.
+// whichever form GitHub holds it. Every page is rendered again on
+// every release, and any page whose bytes change is written, so this
+// link is constructed here, not recorded at publish time, and it must
+// stay correct for old releases and new ones alike.
 func (r *releaseInfo) Tag() string {
 	if api.CompareVersions(r.Version, bareTagsFrom) < 0 {
 		return "v" + r.Version
@@ -311,20 +320,12 @@ func releaseView(source, version string, withNotes bool) (*releaseInfo, error) {
 	return info, nil
 }
 
-// writePage renders one template to one path under the output
-// directory.
-func writePage(pages *template.Template, name string, data any, outDir string, parts ...string) error {
-	path := filepath.Join(append([]string{outDir}, parts...)...)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// writePage renders one template and hands the page to files under
+// the key it is served at.
+func writePage(files *changedFiles, pages *template.Template, name string, data any, key string) error {
+	var page bytes.Buffer
+	if err := pages.ExecuteTemplate(&page, name, data); err != nil {
 		return err
 	}
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	if err := pages.ExecuteTemplate(f, name, data); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return files.write(key, page.Bytes())
 }

@@ -6,6 +6,8 @@ package main
 // test here is only the routing table.
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -183,6 +185,41 @@ func TestRunIndexesAChannel(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(append([]string{pages}, page...)...)); err != nil {
 			t.Errorf("no page at %v", page)
 		}
+	}
+}
+
+func TestRunIndexWritesOnlyThePagesTheListingDoesNotMatch(t *testing.T) {
+	// The first run takes bare keys and writes every page. The second
+	// gives an s3cmd long listing of the release's page, with the MD5 of
+	// what the first run wrote as its ETag, the way storage lists an
+	// object uploaded in one part. So only the front page and
+	// versions.yaml are written again.
+	channel := bundledChannel(t, "2026.07.11-001", "kernel=7.1.2")
+	server := httptest.NewServer(http.FileServer(http.Dir(channel)))
+	t.Cleanup(server.Close)
+	keys := "2026.07.11-001/release.yaml\n2026.07.11-001/vmlinuz\n"
+	withStdin(t, keys)
+	first := t.TempDir()
+	if err := run([]string{"index", "-source", server.URL, first}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(filepath.Join(first, "2026.07.11-001", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withStdin(t, fmt.Sprintf("%s2026-12-11 14:02         1234  %x  STANDARD     s3://releases.liken.sh/2026.07.11-001/index.html\n",
+		keys, md5.Sum(page)))
+	second := filepath.Join(t.TempDir(), "pages")
+	if err := run([]string{"index", "-source", server.URL, second}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(second, "2026.07.11-001", "index.html")); !os.IsNotExist(err) {
+		t.Errorf("the release's page was written again although the listing matched it: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(second, "index.html")); err != nil {
+		t.Errorf("the front page, which the listing did not have, was not written: %v", err)
 	}
 }
 

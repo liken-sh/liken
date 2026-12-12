@@ -314,11 +314,27 @@ a directory of fwupd catalogs and cabinets under `/firmware/`.
 
 Writes the index of a channel: a front page that lists every release,
 a page for each release, a page for the source mirror, and the
-`versions.yaml` document. Give the channel's object keys on standard
-input, one key per line. The command reads each release document from
-the channel at `-source` and writes the pages into the output
-directory. Upload that directory's contents to the root of the
-channel, because the pages link to each other from the root.
+`versions.yaml` document. Give the channel's listing on standard
+input, either as the output of `s3cmd ls --recursive --long-listing`
+or as bare object keys, one per line. The command reads each release
+document from the channel at `-source` and renders every page. It
+writes into the output directory only the pages whose MD5 differs from
+the ETag in the listing, and the pages that have no ETag there or are
+not listed at all. Upload that directory's contents to the root of the
+channel, because the pages link to each other from the root. The
+command prints how many files it rendered, how many matched the
+channel, how many differed, how many had no MD5 to compare, and how
+many it wrote.
+
+S3 storage gives an object that was uploaded in one part an ETag that
+is the MD5 of its bytes. An object uploaded in parts gets an ETag with
+a `-` and a part count, and the command writes that page again.
+
+An ETag describes only an object's bytes. A page whose bytes match is
+not written, so it is not uploaded again, even when its `Content-Type`
+or its ACL is wrong. To write every page, give bare keys or a listing
+without ETags, such as `s3cmd ls --recursive` without
+`--long-listing`, and upload the result.
 
 The project's release workflow runs this command. A deployment does
 not need it.

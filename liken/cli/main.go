@@ -19,11 +19,9 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -169,11 +167,15 @@ usage:
       Render a channel's index: a front page listing every release, a
       page per release giving its catalog entry and its artifacts, a
       page for the source mirror, and the versions.yaml document that
-      lists every release for a script. Read the channel's object keys
-      from standard input, one per line, and read each release's
-      document from the channel itself. The command writes every page
-      from the channel each time, so running it again corrects any
-      page that is out of date.
+      lists every release for a script. Read the channel's listing
+      from standard input, either as the output of
+      s3cmd ls --recursive --long-listing or as bare keys, one per
+      line, and read each release's document from the channel itself.
+      The command renders every page each time and writes only the
+      ones whose MD5 differs from the listed ETag, or that have none,
+      so the output holds what to upload, and running it again
+      corrects any page that is out of date. Bare keys carry no ETag,
+      so they write every page.
 
   liken plugins sync|list|remove [-server URL] <deployment-dir>
       Manage the CLIs of the operators. sync reads which operators
@@ -324,11 +326,11 @@ func run(args []string) error {
 		if fs.NArg() != 1 || *source == "" {
 			return fmt.Errorf("usage: liken index -source <url> <output-dir> < keys")
 		}
-		keys, err := readLines(os.Stdin)
+		keys, etags, err := releases.ReadListing(os.Stdin)
 		if err != nil {
 			return err
 		}
-		return releases.Index(*source, keys, fs.Arg(0), os.Stdout)
+		return releases.Index(*source, keys, etags, fs.Arg(0), os.Stdout)
 	case "serve":
 		fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 		firmware := fs.String("firmware", "", "a directory of firmware catalogs and cabinets to serve under /firmware/")
@@ -366,19 +368,4 @@ func run(args []string) error {
 		fmt.Fprint(os.Stderr, usage)
 		return fmt.Errorf("unknown command %q", args[0])
 	}
-}
-
-// readLines collects a list given on standard input, one entry per
-// line, and drops blank lines. The index command takes a channel's
-// object keys this way, because the command that lists a bucket holds
-// a credential and this program holds none.
-func readLines(r io.Reader) ([]string, error) {
-	var lines []string
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		if line := strings.TrimSpace(scanner.Text()); line != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines, scanner.Err()
 }
