@@ -216,7 +216,11 @@ func (w *workTree) removeScratch(ctx context.Context, dir string) {
 // fails when the pod has uncommitted changes to a path that also
 // differs between the commits.
 func (w *workTree) moveCheckout(ctx context.Context, old, new string) error {
-	if _, err := w.git(ctx, "read-tree", "-m", "-u", "--end-of-options", old, new); err != nil {
+	output, err := w.git(ctx, "read-tree", "-m", "-u", "--end-of-options", old, new)
+	if err != nil {
+		if checkoutWouldOverwrite(output.stderr) {
+			return rebaseConflict{err}
+		}
 		return err
 	}
 	branch, err := w.followedRef(ctx)
@@ -225,6 +229,16 @@ func (w *workTree) moveCheckout(ctx context.Context, old, new string) error {
 	}
 	_, err = w.git(ctx, "update-ref", "refs/heads/"+branch, new)
 	return err
+}
+
+// read-tree exits with 128 both for overlapping writes and for failures
+// such as a locked index. Git runs with LC_ALL=C, so we can recognize its
+// refusals to overwrite tracked files, untracked files and directories.
+func checkoutWouldOverwrite(stderr string) bool {
+	message := trimLine(stderr)
+	return strings.HasPrefix(message, "error: Entry '") && strings.HasSuffix(message, "Cannot merge.") ||
+		strings.HasPrefix(message, "error: Untracked working tree file '") && strings.HasSuffix(message, "by merge.") ||
+		strings.HasPrefix(message, "error: Updating '") && strings.HasSuffix(message, "would lose untracked files in it")
 }
 
 // changedPaths returns the paths that differ between two commits, which

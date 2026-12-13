@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 )
@@ -125,12 +126,27 @@ func (n *node) restoreChangedMetadata(ctx context.Context, vol *volume, changed 
 	}
 }
 
+// A rebaseConflict means Git found incompatible edits in two commits
+// or refused to overwrite a change in the mounted tree.
+type rebaseConflict struct{ error }
+
+func isRebaseConflict(err error) bool {
+	var conflict rebaseConflict
+	return errors.As(err, &conflict)
+}
+
 // replay rebases the scratch tree onto upstream and returns the new
 // HEAD. When git cannot resolve HEAD, replay returns an empty string,
 // and moveCheckout then fails.
 func replay(ctx context.Context, dir string, author []string, upstream string) (string, error) {
 	if _, err := runGit(ctx, dir, author,
 		"rebase", "--quiet", "--end-of-options", upstream); err != nil {
+		// Aborting clears the unmerged entries that distinguish a conflict
+		// from a rebase that could not start.
+		unmerged, checkErr := runGit(ctx, dir, nil, "ls-files", "--unmerged", "-z")
+		if checkErr == nil && unmerged.stdout != "" {
+			err = rebaseConflict{err}
+		}
 		// The abort fails when the rebase never started, which is fine.
 		_, _ = runGit(ctx, dir, nil, "rebase", "--abort")
 		return "", err

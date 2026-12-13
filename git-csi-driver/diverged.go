@@ -18,26 +18,29 @@ import (
 // and a later stage still push to the side branch.
 const divergedKey = "git-csi.diverged"
 
-// rejectionWords are the strings in git's stderr that show the remote
-// rejected a push. Only a rejected push makes the driver rebase, and it
-// diverges when the push after the rebase fails too.
-var rejectionWords = []string{"rejected", "non-fast-forward", "fetch first"}
-
 // The side branch name includes the volume id so that two volumes of
 // the same ref on one remote do not share a branch.
 func sideBranch(ref, id string) string {
 	return ref + "." + id
 }
 
-// rejectedPush searches all of stderr, because git prints hints after
-// the rejection line.
+// A hook or a transport error can also say "rejected". Only Git's
+// per-ref status for a stale tip calls for a rebase.
 func rejectedPush(output gitOutput) bool {
-	for _, word := range rejectionWords {
-		if strings.Contains(output.stderr, word) {
-			return true
+	// A push can report different failures for the branch and metadata.
+	// Retry only if every failed ref needs a newer tip.
+	stale := false
+	for line := range strings.SplitSeq(output.stderr, "\n") {
+		if !strings.HasPrefix(line, " ! ") {
+			continue
 		}
+		if !strings.HasPrefix(line, " ! [rejected] ") ||
+			!(strings.HasSuffix(line, " (non-fast-forward)") || strings.HasSuffix(line, " (fetch first)")) {
+			return false
+		}
+		stale = true
 	}
-	return false
+	return stale
 }
 
 // divergedBranch returns the empty string when the volume is not

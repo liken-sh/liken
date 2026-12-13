@@ -150,10 +150,12 @@ both refs change and condition each update on the expected tip.
 It will create side refs and the temporary branch only if absent,
 refusing to take over an unrelated branch. If the forge lacks
 atomic pushes, the driver will keep the commits locally and
-post `GitVolumePushFailed`. A
-[retry failure](open-problems/a-failure-during-a-push-retry-diverges-the-volume.md)
-such as a lost connection will leave work pending. The driver
-will fetch again before retrying an uncertain push.
+post `GitVolumePushFailed`.
+
+The driver already keeps commits pending when a push retry loses
+its connection or Git cannot complete the retry. It fetches again
+before the next push to the ref. The forge workflow must check both
+histories before acknowledging an uncertain push.
 
 Before cleanup the driver will verify publication of both histories
 and recheck all side and resolution tips. If one moved, it will

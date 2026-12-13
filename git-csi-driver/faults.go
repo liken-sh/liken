@@ -27,6 +27,12 @@ func (v *volume) reportPushFailed(message string) bool {
 	return v.setFault(&v.pushFault, message)
 }
 
+func (v *volume) hasPushFailure() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.pushFault != ""
+}
+
 // reportUpstreamMoved records that upstream moved while the tree had
 // uncommitted writes, and returns true when no such fault was recorded
 // before.

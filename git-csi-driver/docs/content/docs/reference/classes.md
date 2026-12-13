@@ -34,10 +34,10 @@ rejects every unknown parameter.
 | `GitVolumeUnarmed` | The claim no longer uses a class of this driver, so the driver stops committing. |
 | `GitVolumePending` | The tree has paths that the driver has not committed. Posted when the first such path appears. |
 | `GitVolumePushed` | A push succeeded, with the commit and the count of paths. |
-| `GitVolumePushFailed` | A push failed, with git's error. |
+| `GitVolumePushFailed` | A push or a step in its retry failed. The event gives the cause. The commits stay on the node. |
 | `GitVolumeFileSkipped` | A file over `commit.maxFileSize` was left out of a commit, or the pod wrote a file outside the volume's `paths` for the first time. The driver never commits a file outside the `paths`. It sees those writes only through its inotify watch of the tree, so it posts no event for a write that the watch did not see, such as a write made while the driver was not running. |
 | `GitVolumeRebased` | A push was rejected, so the driver rebased the tree onto upstream and pushed again, with the count of commits and the upstream commit. |
-| `GitVolumeDiverged` | The volume moved to its side branch, because a push was still rejected after three rebases, a rebase aborted, or the application and upstream both changed a file. |
+| `GitVolumeDiverged` | The volume moved to its side branch, because the ref kept moving through three retries, a rebase conflicted, or the application and upstream both changed a file. |
 | `GitVolumeHealed` | A person merged the side branch into the ref, so the volume pushes to its ref again and the driver deletes the side branch. |
 | `GitVolumeNoPublishSecret` | The `PersistentVolume` sets `nodeStageSecretRef` and no `nodePublishSecretRef`. The driver keeps the credential only in memory, so after a restart of the driver the volume cannot fetch or push until the kubelet stages it again. Posted once for each volume each time the driver runs. |
 | `GitVolumeUpstreamMoved` | When the pod started, upstream had moved while the tree had uncommitted writes, so the driver left the tree as it was. |

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -359,56 +360,43 @@ func TestARejectedPushIsRebasedAndPushedToTheRef(t *testing.T) {
 	})
 }
 
-// declineHook is a pre-receive hook that rejects every push to main and
-// appends each attempt to a file. It simulates a remote where a writer
-// loses the race on every push.
-const declineHook = `#!/bin/sh
-while read -r old new ref; do
-	if [ "$ref" = refs/heads/main ]; then
-		echo "$old..$new" >> %s
-		echo "the forge declines main" >&2
-		exit 1
-	fi
-done
-exit 0
-`
-
-// declineMain installs declineHook on the remote and returns the path of
-// the file that records the rejected pushes.
-func declineMain(t *testing.T, remote string) string {
+// Advance main just before each push advertises the remote refs.
+// A hook that declines a push would simulate a policy refusal instead
+// of another writer winning the race.
+func pushAgainstWriter(t *testing.T, n *node, vol *volume, remote string) int {
 	t.Helper()
-	declined := filepath.Join(t.TempDir(), "declined")
-	hook := filepath.Join(remote, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, fmt.Appendf(nil, declineHook, declined), 0o755); err != nil {
-		t.Fatalf("writing the hook: %v", err)
-	}
-	return declined
-}
-
-// acceptMain removes the hook, so the remote accepts pushes again.
-func acceptMain(t *testing.T, remote string) {
-	t.Helper()
-	if err := os.Remove(filepath.Join(remote, "hooks", "pre-receive")); err != nil {
-		t.Fatalf("removing the hook: %v", err)
-	}
-}
-
-// rejectedPushes counts the pushes that declineHook rejected.
-func rejectedPushes(t *testing.T, declined string) int {
-	t.Helper()
-	content, err := os.ReadFile(declined)
+	real, err := exec.LookPath("git")
 	if err != nil {
-		t.Fatalf("reading the refused pushes: %v", err)
+		t.Fatal(err)
 	}
-	return len(strings.Fields(strings.TrimSpace(string(content))))
+	before := strings.TrimSpace(git(t, remote, "rev-parse", "main"))
+	dir := t.TempDir()
+	script := fmt.Sprintf(`#!/bin/sh
+set -e
+git=%s
+repo=%s
+case " $* " in
+*" push "*" refs/heads/main:refs/heads/main "*)
+    new=$("$git" -C "$repo" -c user.name=writer -c user.email=writer@example.org commit-tree 'main^{tree}' -p main -m concurrent)
+    "$git" -C "$repo" update-ref refs/heads/main "$new"
+    ;;
+esac
+exec "$git" "$@"
+`, quote(real), quote(remote))
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+path)
+	n.push(t.Context(), vol)
+	t.Setenv("PATH", path)
+	return len(strings.Fields(git(t, remote, "rev-list", before+"..main")))
 }
 
 func TestThreeRejectedPushesInARowDivergeToTheSideBranch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n, vol, remote := committedVolume(t, io.Discard, nil)
-		declined := declineMain(t, remote)
-
-		n.push(t.Context(), vol)
+		tried := pushAgainstWriter(t, n, vol, remote)
 
 		if branch := vol.sideBranch(); branch != "main.config" {
 			t.Errorf("the volume pushes to %q, want main.config", branch)
@@ -416,7 +404,7 @@ func TestThreeRejectedPushesInARowDivergeToTheSideBranch(t *testing.T) {
 		if branches := branchesOn(t, remote); !strings.Contains(branches, "main.config") {
 			t.Errorf("the remote has %q, want the side branch on it", branches)
 		}
-		if tried := rejectedPushes(t, declined); tried != 1+rebaseAttempts {
+		if tried != 1+rebaseAttempts {
 			t.Errorf("the forge refused %d pushes, want %d", tried, 1+rebaseAttempts)
 		}
 		if rebased := eventsWithReason(t, n, reasonRebased); len(rebased) != 0 {
@@ -533,8 +521,8 @@ func TestARetryThatCannotReachTheRemoteDoesNotRebase(t *testing.T) {
 				remoteCommit(t, remote, map[string]string{"maps/m.yaml": "m"})
 				c.setup(t, n, vol, remote)
 
-				if _, pushed := n.rebaseAndRetry(t.Context(), vol, 1); pushed {
-					t.Error("the retry reported a push that completed")
+				if head, diverge, err := n.rebaseAndRetry(t.Context(), vol, 1); err == nil || diverge || head != "" {
+					t.Errorf("the retry returned %q, %v, %v, want only the error", head, diverge, err)
 				}
 				if !strings.Contains(logs.String(), c.wantMessage) {
 					t.Errorf("the log is %q, want %q in it", logs, c.wantMessage)

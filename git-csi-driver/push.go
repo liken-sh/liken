@@ -133,8 +133,8 @@ func (n *node) countUnpushed(ctx context.Context, vol *volume) (int, time.Time, 
 // the volume's status until a push succeeds.
 //
 // A non-fast-forward rejection means another writer pushed first. The
-// driver rebases onto the remote's branch and pushes again. Only when
-// that fails does it diverge onto a side branch.
+// driver rebases onto the remote's branch and pushes again. Only a
+// conflict or repeated rejections move the volume to its side branch.
 func (n *node) pushNow(ctx context.Context, vol *volume, count int) {
 	// Push nothing while the remote has no ref, or while a resumed volume
 	// has no credential and a push can only fail. The commits stay in the
@@ -156,12 +156,19 @@ func (n *node) pushNow(ctx context.Context, vol *volume, count int) {
 	remote := vol.attributes.ref
 	if branch != "" {
 		remote = branch
+	} else if vol.hasPushFailure() {
+		// A lost reply can hide a successful push. Fetch the remote's
+		// current refs before sending the commits again.
+		if _, err := n.fetchUpstream(ctx, vol); err != nil {
+			n.pushFailed(ctx, vol, err.Error())
+			return
+		}
 	}
 	output, pushErr := n.sendTo(ctx, vol, remote)
 	if pushErr != nil && branch == "" && rejectedPush(output) {
-		if rebased, pushed := n.rebaseAndRetry(ctx, vol, count); pushed {
-			head, pushErr = rebased, nil
-		} else {
+		var diverge bool
+		head, diverge, pushErr = n.rebaseAndRetry(ctx, vol, count)
+		if diverge {
 			n.diverge(ctx, vol)
 			remote = vol.sideBranch()
 			// The retries may have rebased the branch, so mark the current
@@ -193,21 +200,24 @@ func (n *node) pushNow(ctx context.Context, vol *volume, count int) {
 const rebaseAttempts = 3
 
 // rebaseAndRetry rebases the volume's commits onto the remote's current
-// branch and pushes again. It returns the pushed commit and true, or
-// false when the volume must diverge onto a side branch.
-func (n *node) rebaseAndRetry(ctx context.Context, vol *volume, count int) (string, bool) {
+// branch and pushes again. A conflict or a ref that keeps moving calls
+// for a side branch. Other failures leave the commits for the next push.
+func (n *node) rebaseAndRetry(ctx context.Context, vol *volume, count int) (head string, diverge bool, err error) {
 	for range rebaseAttempts {
 		upstream, err := n.fetchUpstream(ctx, vol)
 		if err != nil {
 			n.logger.WarnContext(ctx, "The ref was not fetched from the remote",
 				"volume", vol.id, "error", err)
-			return "", false
+			return "", false, err
 		}
 		before := vol.work.refCommit(ctx, "HEAD")
 		if err := n.rebaseInScratchTree(ctx, vol, upstream); err != nil {
 			n.logger.WarnContext(ctx, "The rebase of the tree onto upstream did not complete",
 				"volume", vol.id, "error", err)
-			return "", false
+			if isRebaseConflict(err) {
+				return "", true, nil
+			}
+			return "", false, err
 		}
 		// Rebase the metadata record onto the remote's as well. One push
 		// sends the branch and the record, and the remote accepts or
@@ -215,11 +225,14 @@ func (n *node) rebaseAndRetry(ctx context.Context, vol *volume, count int) (stri
 		if err := vol.work.reparentMetadata(ctx, vol.authorEnv()); err != nil {
 			n.logger.WarnContext(ctx, "The metadata record was not rebased onto the remote's record",
 				"volume", vol.id, "error", err)
-			return "", false
+			return "", false, err
 		}
-		head := vol.work.refCommit(ctx, "HEAD")
-		if _, err := n.sendTo(ctx, vol, vol.attributes.ref); err != nil {
-			continue
+		head = vol.work.refCommit(ctx, "HEAD")
+		if output, err := n.sendTo(ctx, vol, vol.attributes.ref); err != nil {
+			if rejectedPush(output) {
+				continue
+			}
+			return "", false, err
 		}
 		// Post the Event only if the rebase changed HEAD. A push that the
 		// remote rejected only for the metadata ref rebased no commits.
@@ -231,9 +244,9 @@ func (n *node) rebaseAndRetry(ctx context.Context, vol *volume, count int) (stri
 			n.logger.InfoContext(ctx, "Rebased the volume's commits", "volume", vol.id,
 				"commits", count, "onto", short(upstream))
 		}
-		return head, true
+		return head, false, nil
 	}
-	return "", false
+	return "", true, nil
 }
 
 // fetchUpstream fetches the volume's ref from the remote and returns its
@@ -253,9 +266,12 @@ func (n *node) fetchUpstream(ctx context.Context, vol *volume) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	// A remote without a metadataRef fails this fetch, and the rebase
-	// then has no remote record to replay, so the error is ignored.
-	_ = vol.work.fetchMetadata(ctx, env, vol.attributes.url, remoteMetadataRef)
+	// Before the first metadata push the remote has no record. Any
+	// other fetch failure could leave us rebasing onto a stale record.
+	err = vol.work.fetchMetadata(ctx, env, vol.attributes.url, remoteMetadataRef)
+	if err != nil && !strings.Contains(err.Error(), missingRef+" "+metadataRef) {
+		return "", err
+	}
 	return repo.resolve(ctx, vol.attributes.ref)
 }
 

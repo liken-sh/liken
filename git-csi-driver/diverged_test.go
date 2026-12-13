@@ -13,9 +13,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// divergedVolume returns an armed volume that has diverged. A push
-// that a rebase fixes would succeed, so the remote refuses every push to
-// main for the one push that makes the volume diverge.
+// divergedVolume loses every race to push to main until it switches
+// to its side branch.
 func divergedVolume(
 	t *testing.T, logs io.Writer,
 ) (*node, *volume, string, *csi.NodeStageVolumeRequest) {
@@ -28,9 +27,7 @@ func divergedVolume(
 	waitForArmed(t, vol, true)
 	driverCommit(t, n, vol, map[string]string{"c.txt": "three"})
 	remoteCommit(t, remote, map[string]string{"b.txt": "two"})
-	declineMain(t, remote)
-	n.push(t.Context(), vol)
-	acceptMain(t, remote)
+	pushAgainstWriter(t, n, vol, remote)
 	return n, vol, remote, request
 }
 
@@ -364,6 +361,10 @@ func TestARejectionIsFoundInGitsStderr(t *testing.T) {
 			name:   "a remote that has work the tree does not",
 			stderr: " ! [rejected] main -> main (fetch first)\n",
 			want:   true,
+		},
+		{
+			name:   "a stale branch and a policy refusal on another ref",
+			stderr: " ! [rejected] main -> main (fetch first)\n ! [remote rejected] metadata -> metadata (pre-receive hook declined)\n",
 		},
 		{
 			name:   "a forge that is not there",

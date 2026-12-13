@@ -15,7 +15,7 @@ repository, a branch, or a credential, and it does not merge. You
 give it a deploy key or a token in a `Secret`. When a push is
 rejected because the ref moved, the driver rebases the volume's
 commits onto the new ref and pushes again, up to three times. If the
-rebase conflicts, or the push is still rejected, the driver moves the
+rebase conflicts or the ref keeps moving, the driver moves the
 volume to the side branch `<ref>.<volumeHandle>`, where
 `volumeHandle` is the ID of the volume in its `PersistentVolume`. It
 pushes to that branch until a person merges it on the forge.

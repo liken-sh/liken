@@ -279,17 +279,21 @@ start with those files. The driver defers the update and reports
 `git_csi_volume_abnormal` rises to 1. This check covers only changes
 Git reports. It misses changes to ownership and empty directories.
 
-When the forge rejects a push because the ref moved, the driver fetches,
-rebases the tree's commits onto upstream in a scratch copy of the tree,
-and pushes again, up to three times. Then it updates the pod's tree in
-one step that rewrites only the files that upstream changed, and posts
-`GitVolumeRebased` on the claim. When the application wrote a file since
-the last commit and upstream also changed that file, git refuses to
-update the tree, and the driver moves the volume to a side branch.
+When another writer advances the ref before a push, the driver fetches
+the new commits and rebases in a scratch copy of the tree. It applies
+the changes to the mounted tree and tries the push again. It repeats
+this up to three times. A successful push after a rebase posts
+`GitVolumeRebased` on the claim.
 
-The driver moves the volume to the side branch `<ref>.<volumeHandle>`
-when a push is still rejected after the third rebase, when a rebase
-fails and is aborted, or when the application and upstream changed the same file.
+If the connection drops, the forge refuses the push by policy, or Git
+cannot finish the retry, the driver keeps the commits on the node.
+Check `GitVolumePushFailed` on the claim for the cause. The driver
+fetches again before the next push to the ref. If the forge refused
+the push, check the branch rules before retrying.
+
+The driver switches to `<ref>.<volumeHandle>` if the ref keeps moving
+through all three retries, the rebase conflicts, or applying the rebase
+would overwrite a file the application changed.
 Every push goes to that branch until a person merges it into the ref on
 the forge. The driver keeps committing. The events and the log name
 both branches.
