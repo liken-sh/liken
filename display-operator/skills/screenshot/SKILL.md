@@ -22,8 +22,9 @@ streams the result while it encodes it. Nothing is stored. The
 
 ## The `kubectl liken display capture` command
 
-The CLI is the easiest way to capture. `liken plugins sync` installs
-the `kubectl liken display` plugin, as
+The CLI is the easiest way to capture. Run
+`liken plugins sync <deployment-dir>` to install the
+`kubectl liken display` plugin, as
 [Install the plugins](https://liken.sh/docs/reference/cli/#install-the-plugins)
 describes. `kubectl liken display capture` writes the screen of an
 output to stdout as MP4, so you can save it to a file or pipe it to a
@@ -37,8 +38,9 @@ cluster-scoped, so the command takes no namespace.
 
 The CLI compares its version with the operator's version. When they
 differ, it prints a warning on stderr that tells you to run
-`kubectl liken plugins sync`, and the capture still runs. `--force`
-turns the warning off. `--version` prints the CLI's version and exits.
+`kubectl liken plugins sync <deployment-dir>`. The capture still
+runs. `--force` turns the warning off. `--version` prints the CLI's
+version and exits.
 
 The CLI authenticates with the client certificate in your kubeconfig,
 the same identity that `kubectl` uses, so it needs only the permission

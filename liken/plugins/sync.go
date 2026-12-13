@@ -2,8 +2,8 @@ package plugins
 
 // Sync pulls each operator's CLI out of the registry and writes it
 // into the plugin directory, replacing whatever was there. It is the
-// step behind `kubectl liken plugins sync`, and it is idempotent:
-// re-running installs the same versions over the same files.
+// step behind `kubectl liken plugins sync <deployment-dir>`. Running
+// it again installs the same versions over the same files.
 
 import (
 	"fmt"

@@ -17,7 +17,8 @@ shell on a node or in a pod.
 
 ## Use the pairing command
 
-`liken plugins sync` installs the `kubectl liken bluetooth` plugin, as
+`liken plugins sync <deployment-dir>` installs the
+`kubectl liken bluetooth` plugin, as
 [Install the plugins](https://liken.sh/docs/reference/cli/#install-the-plugins)
 describes. `kubectl liken bluetooth pair` runs steps 1 through 3 from
 a laptop. It opens a pairing window on the radio, lists the devices

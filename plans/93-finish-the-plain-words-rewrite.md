@@ -112,9 +112,6 @@ reaches other components:
 - The public names `Moment` and `pressed` of `media-screen`, and the
   words "shade", "desire", "window", and "step back" in the code that
   uses them.
-- The operator CLIs [omit the deployment directory from the version
-  warning](../observatory-operator/plans/open-problems/the-version-warning-names-plugins-sync-without-its-argument.md).
-  That report covers the warning in all the affected CLIs.
 - The CRD validation messages and the descriptions of FITS keywords
   that `observatory-operator` and `astrophotography-operator` share.
 - The heading "Answers" that `brand`'s API reference generator writes

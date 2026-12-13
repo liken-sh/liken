@@ -22,7 +22,7 @@ const (
 
 // syncCommand is the command that the warning or refusal tells the
 // person to run to update the CLI.
-const syncCommand = "kubectl liken plugins sync"
+const syncCommand = "kubectl liken plugins sync <deployment-dir>"
 
 // decideVersionAction compares the CLI's version with the operator's
 // and with an optional minimum CLI version. It refuses when the CLI is

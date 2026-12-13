@@ -20,7 +20,7 @@ const (
 
 // syncCommand is the command that the CLI tells the user to run when
 // its version differs from the operator's or is too old.
-const syncCommand = "kubectl liken plugins sync"
+const syncCommand = "kubectl liken plugins sync <deployment-dir>"
 
 // decideVersionAction refuses when the CLI is older than minimumCLI,
 // and warns when the CLI's version differs from the operator's. It runs

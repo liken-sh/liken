@@ -20,7 +20,7 @@ const (
 	actionRefuse
 )
 
-const syncCommand = "kubectl liken plugins sync"
+const syncCommand = "kubectl liken plugins sync <deployment-dir>"
 
 // decideVersionAction refuses when cli is older than minimumCLI, warns
 // when cli and operator differ, and runs otherwise. It never refuses

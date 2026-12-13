@@ -23,7 +23,7 @@ describes every route and response.
 ## The `kubectl liken audio capture` command
 
 The simplest way to record is the `kubectl liken audio` plugin.
-`liken plugins sync` installs it, as
+`liken plugins sync <deployment-dir>` installs it, as
 [Install the plugins](https://liken.sh/docs/reference/cli/#install-the-plugins)
 describes. `kubectl liken audio capture` writes the sound of a `Sink`
 to stdout as WAV, so one command saves a file or plays the sound
@@ -39,9 +39,9 @@ namespace.
 
 The command compares its own version with the operator's. When they
 differ, it prints a warning on stderr that tells you to run
-`kubectl liken plugins sync`, and the recording runs anyway. `--force`
-hides the warning. `--version` prints the version of the command and
-exits.
+`kubectl liken plugins sync <deployment-dir>`. The recording still
+runs. `--force` hides the warning. `--version` prints the version of
+the command and exits.
 
 The command authenticates with the client certificate in your
 kubeconfig, which is the identity `kubectl` uses. It needs only the

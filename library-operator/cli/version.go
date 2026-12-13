@@ -20,7 +20,7 @@ const (
 )
 
 // The command a drifted or too-old CLI names on stderr.
-const syncCommand = "kubectl liken plugins sync"
+const syncCommand = "kubectl liken plugins sync <deployment-dir>"
 
 // decideVersionAction compares this binary's version
 // against the operator's version and an optional minimum-CLI floor;

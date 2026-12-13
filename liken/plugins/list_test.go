@@ -86,7 +86,7 @@ func TestRenderMarksDriftAndNamesMissingCLIs(t *testing.T) {
 	if !strings.Contains(text, "audio") || !strings.Contains(text, "drift") {
 		t.Fatalf("drift must be marked:\n%s", text)
 	}
-	if !strings.Contains(text, "library") || !strings.Contains(text, "sync") {
-		t.Fatalf("a missing CLI must be named with the sync hint:\n%s", text)
+	if !strings.Contains(text, "library") || !strings.Contains(text, "liken plugins sync <deployment-dir>") {
+		t.Fatalf("got %q, want the missing CLI and liken plugins sync <deployment-dir>", text)
 	}
 }

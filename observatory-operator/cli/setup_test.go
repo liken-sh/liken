@@ -260,7 +260,7 @@ func TestRunSetUpReadsTheKubeFlags(t *testing.T) {
 		name, warning string
 		force         bool
 	}{
-		{"a warning", "this CLI is dev and the operator is 2026.09.03-007; run kubectl liken plugins sync\n", false},
+		{"a warning", "this CLI is dev and the operator is 2026.09.03-007; run kubectl liken plugins sync <deployment-dir>\n", false},
 		{"a forced run", "", true},
 	}
 	for _, c := range cases {

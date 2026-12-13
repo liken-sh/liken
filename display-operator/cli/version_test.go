@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCompareVersions(t *testing.T) {
 	cases := []struct {
@@ -54,8 +57,12 @@ func TestDecideVersionAction(t *testing.T) {
 			if got != tc.want {
 				t.Fatalf("decideVersionAction(%q, %q, %q) = %d, want %d", tc.cli, tc.operator, tc.minimumCLI, got, tc.want)
 			}
-			if (got == actionRun) != (message == "") {
-				t.Fatalf("decideVersionAction returned action %d with message %q, want a message only for a warn or a refuse", got, message)
+			if got == actionRun && message != "" {
+				t.Fatalf("got %q, want no version message", message)
+			}
+			const command = "kubectl liken plugins sync <deployment-dir>"
+			if got != actionRun && !strings.Contains(message, command) {
+				t.Fatalf("got %q, want a message containing %q", message, command)
 			}
 		})
 	}
