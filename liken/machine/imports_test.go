@@ -123,9 +123,8 @@ func TestHashImageTarballsWithoutADirectory(t *testing.T) {
 func TestHashImageTarballsReportsAnUnreadableTarball(t *testing.T) {
 	dir := t.TempDir()
 	unreadableFile(t, filepath.Join(dir, "liken-logs.tar"))
-	if _, err := HashImageTarballs(dir); err == nil {
-		t.Error("hashing a tarball that cannot be read returned no error, want one")
-	}
+	_, err := HashImageTarballs(dir)
+	wantSymlinkLoop(t, err)
 }
 
 func TestHashImageTarballsReportsAnUnlistableDirectory(t *testing.T) {

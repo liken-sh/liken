@@ -337,68 +337,90 @@ func TestNewRejectionRecordsTheHashAndTime(t *testing.T) {
 	}
 }
 
+func regularFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatalf("creating %s: %v", path, err)
+	}
+	return path
+}
+
 func TestWriteStagedReportsAnUncreatableStore(t *testing.T) {
-	s := MachineManifests(readOnlyDir(t))
+	s := MachineManifests(regularFile(t))
 	if err := s.WriteStaged([]byte(sampleManifest)); err == nil {
-		t.Error("WriteStaged under a read-only root returned nil, want an error")
+		t.Error("WriteStaged with a regular file as the store root returned nil, want an error")
 	}
 }
 
 func TestWriteProvenReportsAnUncreatableStore(t *testing.T) {
-	s := MachineManifests(readOnlyDir(t))
+	s := MachineManifests(regularFile(t))
 	if err := s.WriteProven([]byte(sampleManifest)); err == nil {
-		t.Error("WriteProven under a read-only root returned nil, want an error")
+		t.Error("WriteProven with a regular file as the store root returned nil, want an error")
 	}
 }
 
 func TestWriteAttemptedReportsAnUncreatableStore(t *testing.T) {
-	s := MachineManifests(readOnlyDir(t))
+	s := MachineManifests(regularFile(t))
 	if err := s.WriteAttempted("abc123"); err == nil {
-		t.Error("WriteAttempted under a read-only root returned nil, want an error")
+		t.Error("WriteAttempted with a regular file as the store root returned nil, want an error")
 	}
 }
 
-func TestWriteStagedReportsASealedStore(t *testing.T) {
-	s := sealedStore(t, nil)
+// A directory blocks a rename over the file. It must have a child
+// because os.Remove can remove an empty directory.
+func storeWithDirectoryAt(t *testing.T, name string) ManifestStore {
+	t.Helper()
+	s := MachineManifests(t.TempDir())
+	if err := os.MkdirAll(filepath.Join(s.Dir(), name, "child"), 0o755); err != nil {
+		t.Fatalf("creating a directory at %s: %v", name, err)
+	}
+	return s
+}
+
+func TestWriteStagedReportsAFailedRename(t *testing.T) {
+	s := storeWithDirectoryAt(t, "staged.yaml")
 	if err := s.WriteStaged([]byte(sampleManifest)); err == nil {
-		t.Error("WriteStaged into a read-only store returned nil, want an error")
+		t.Error("WriteStaged returned nil when staged.yaml was a directory, want an error")
 	}
 }
 
-func TestRejectReportsASealedStore(t *testing.T) {
-	s := sealedStore(t, map[string]string{"staged.yaml": sampleManifest})
+func TestRejectReportsAFailedRejectionNoteWrite(t *testing.T) {
+	s := storeWithDirectoryAt(t, "rejection.yaml")
+	if err := s.WriteStaged([]byte(sampleManifest)); err != nil {
+		t.Fatalf("staging the manifest: %v", err)
+	}
 	err := s.Reject(Rejection{Hash: "h", Reason: "testing", RejectedAt: time.Now()})
 	if err == nil {
-		t.Error("Reject in a read-only store returned nil, want an error")
+		t.Error("Reject returned nil when rejection.yaml was a directory, want an error")
 	}
 }
 
-func TestWithdrawStagedReportsASealedStore(t *testing.T) {
-	s := sealedStore(t, map[string]string{"staged.yaml": sampleManifest})
+func TestWithdrawStagedReportsAFailedRemoval(t *testing.T) {
+	s := storeWithDirectoryAt(t, "staged.yaml")
 	if err := s.WithdrawStaged(); err == nil {
-		t.Error("WithdrawStaged in a read-only store returned nil, want an error")
+		t.Error("WithdrawStaged returned nil when staged.yaml was a nonempty directory, want an error")
 	}
 }
 
-func TestClearRejectionReportsASealedStore(t *testing.T) {
-	s := sealedStore(t, map[string]string{"rejected.yaml": sampleManifest})
+func TestClearRejectionReportsAFailedRemoval(t *testing.T) {
+	s := storeWithDirectoryAt(t, "rejected.yaml")
 	if err := s.ClearRejection(); err == nil {
-		t.Error("ClearRejection in a read-only store returned nil, want an error")
+		t.Error("ClearRejection returned nil when rejected.yaml was a nonempty directory, want an error")
 	}
 }
 
 func TestLoadStagedReportsAnUnreadableFile(t *testing.T) {
 	root := t.TempDir()
 	unreadableFile(t, filepath.Join(root, "manifests", "staged.yaml"))
-	if _, err := MachineManifests(root).LoadStaged(); err == nil {
-		t.Error("LoadStaged of an unreadable staged file returned nil, want an error and not an empty store")
-	}
+	_, err := MachineManifests(root).LoadStaged()
+	wantSymlinkLoop(t, err)
 }
 
-func TestWriteDurableReportsAnUnwritableDirectory(t *testing.T) {
-	err := WriteDurable(filepath.Join(readOnlyDir(t), "file.yaml"), []byte("x"))
+func TestWriteDurableReportsAFailedTempFileCreation(t *testing.T) {
+	err := WriteDurable(filepath.Join(regularFile(t), "file.yaml"), []byte("x"))
 	if err == nil {
-		t.Error("WriteDurable into a read-only directory returned nil, want an error")
+		t.Error("WriteDurable with a regular file as the parent directory returned nil, want an error")
 	}
 }
 

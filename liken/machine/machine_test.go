@@ -176,9 +176,8 @@ spec:
 
 func TestLoadReportsAnUnreadableFile(t *testing.T) {
 	path := unreadableFile(t, filepath.Join(t.TempDir(), "machine.yaml"))
-	if _, err := Load(path); err == nil {
-		t.Error("Load of a manifest that exists but cannot be read returned no error, want an error and not a default Machine")
-	}
+	_, err := Load(path)
+	wantSymlinkLoop(t, err)
 }
 
 func TestNetworkValidateAcceptsATypicalClusterMachine(t *testing.T) {

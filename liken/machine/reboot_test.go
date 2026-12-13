@@ -181,7 +181,6 @@ func TestModulesIntentIsItsOwnFile(t *testing.T) {
 func TestReadRebootIntentReportsAnUnreadableFile(t *testing.T) {
 	dir := t.TempDir()
 	unreadableFile(t, filepath.Join(dir, "reboot-intent.yaml"))
-	if _, err := ReadRebootIntent(dir); err == nil {
-		t.Error("ReadRebootIntent returned nil for an unreadable file, want an error")
-	}
+	_, err := ReadRebootIntent(dir)
+	wantSymlinkLoop(t, err)
 }
