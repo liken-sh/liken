@@ -71,13 +71,14 @@ size=$(stat -c %s "$work/$video")
 # The stand-in broker: it accepts the pod's connection, answers its
 # subscription with the one retained message of the list, and answers its
 # ping, which tells the pod that no more retained messages follow.
-port=18432
 list=smoke-walk-1
 topic="liken/library/libraries/smoke/movies/missing/titles/$list/0"
-python3 - "$port" "$topic" "$video" "$size" <<'PY' &
+# Read the port from this broker. Another run may already be listening
+# on the same host, so a successful connection alone cannot prove readiness.
+exec {ready}< <(exec python3 - "$topic" "$video" "$size" <<'PYTHON'
 import json, socket, struct, sys
-port, topic, path, size = int(sys.argv[1]), sys.argv[2], sys.argv[3], int(sys.argv[4])
-payload = json.dumps({"path": path, "size": size, "durationMs": 8000}).encode()
+topic, path, size = sys.argv[1:]
+payload = json.dumps({"path": path, "size": int(size), "durationMs": 8000}).encode()
 
 def length(n):
     out = bytearray()
@@ -107,9 +108,9 @@ def read(conn):
     return first[0], body
 
 server = socket.socket()
-server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-server.bind(("127.0.0.1", port))
+server.bind(("127.0.0.1", 0))
 server.listen()
+print(server.getsockname()[1], flush=True)
 while True:
     conn, _ = server.accept()
     with conn:
@@ -130,13 +131,20 @@ while True:
                 conn.sendall(packet(0xD0, b""))
             elif kind == 0xE0:
                 break
-PY
+PYTHON
+)
 broker=$!
-trap 'kill "$broker" 2>/dev/null; rm -rf "$work"' EXIT
-for _ in $(seq 50); do
-  (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break
-  sleep 0.1
-done
+cleanup() {
+  kill "$broker" 2>/dev/null || true
+  wait "$broker" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+if ! read -r -t 5 port <&"$ready"; then
+  echo "$image: the broker did not report a listening port" >&2
+  exit 1
+fi
+exec {ready}<&-
 
 run --network host --entrypoint /library-operator-pod \
   --env LIBRARY_FACT=titles --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \
