@@ -234,16 +234,11 @@ component reads that its update did not run.
 
 ### A boot order that survives a reset
 
-The open problem
-[firmware-bootorder-persistence](../open-problems/firmware-bootorder-persistence.md)
-records a firmware that reads a `BootOrder` write back correctly and
-loses it at the reset. On such a firmware, the one-shot is the only
-preference that survives, and a capsule's reboot consumes it. The boot
-after the capsule then follows the old `BootOrder`. The proven slot's
-entries and the default-path loader mean the machine still boots
-`liken`, but it may boot the other slot. A capsule turn needs the
-record-and-compare check that the open problem proposes, and the
-check is worth building for release trials alone.
+A capsule reboot consumes the one-shot preference in `BootNext`.
+The next boot follows `BootOrder`. If the proven slot no longer
+leads, the machine may boot the other slot. The original proposal
+was to record the order at shutdown and compare it with the order
+at power-on.
 
 ### The ESP of the next boot
 
@@ -312,9 +307,8 @@ what it left open.
   `observeBootOrder` reads at power-on, before `init` writes, whether
   the proven slot still leads. The answer is
   `status.firmware.bootOrderKept`, and the handover requires `true`.
-  It does not change the policy for release trials, which
-  [firmware-bootorder-persistence](../open-problems/firmware-bootorder-persistence.md)
-  still holds.
+  A missing slot entry or an unreadable `BootOrder` can also give
+  `false`. The check leaves the policy for release trials unchanged.
 - **The ESP of the next boot.** `init` keeps the link
   `/run/liken/proven-esp` pointed at the proven slot's mountpoint, and
   it removes `\EFI\UpdateCapsule` from the other slot, each time it
