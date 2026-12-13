@@ -366,10 +366,11 @@ mod tests {
     #[test]
     fn a_client_with_no_bus_ignores_a_back_press() {
         let mut client = before_first_status();
+        let before = client.unit().clone();
 
         client.receive(Moment::Press("KEY_BACK".into()), 1.0);
 
-        assert!(client.bus.is_none());
+        assert_eq!(client.unit(), &before);
     }
 
     #[test]
