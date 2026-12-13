@@ -1,9 +1,9 @@
 package main
 
 import (
-	"slices"
-
+	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/cluster"
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // localAPIEndpoint returns the API server URL that the operator uses
@@ -20,11 +20,17 @@ import (
 // agent's load balancer on 6444, which checks the health of every API
 // server and fails over between them. The machine's kubelet uses the
 // same endpoints.
-func localAPIEndpoint(clusterDoc *cluster.Cluster, name string) string {
-	if clusterDoc == nil {
+func localAPIEndpoint(seed *cluster.Cluster, name string, bootFacts *machine.MachineStatus) string {
+	if seed == nil {
 		return ""
 	}
-	if slices.Contains(clusterDoc.Spec.Leaders, name) {
+	// After promotion or demotion, the image still lists the original
+	// leaders. Init records the role it used to start k3s in the facts.
+	role := seed.Role(name)
+	if bootFacts != nil && (bootFacts.Role == api.RoleLeader || bootFacts.Role == api.RoleFollower) {
+		role = bootFacts.Role
+	}
+	if role == api.RoleLeader {
 		return "https://127.0.0.1:6443"
 	}
 	return "https://127.0.0.1:6444"

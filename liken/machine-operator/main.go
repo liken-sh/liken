@@ -64,9 +64,7 @@ func main() {
 		fatal("the boot manifest has no metadata.name, so there is no machine to operate")
 	}
 
-	// The cluster document is read before the client is built, because
-	// it decides which API endpoint the client uses (localAPIEndpoint,
-	// endpoint.go).
+	// The image supplies the seed for a Cluster that does not exist yet.
 	clusterDoc, err := cluster.LoadCluster(cluster.ClusterManifestPath)
 	if err != nil {
 		fatal("reading the cluster manifest: %v", err)
@@ -75,7 +73,9 @@ func main() {
 	// A failure during setup exits the process without a retry. The
 	// kubelet restarts a pod that exits nonzero with backoff, and the
 	// restarts show in `kubectl get pods`.
-	client, err := kubernetes.InClusterClient(localAPIEndpoint(clusterDoc, name))
+	bootFacts, _ := factsTree.Read()
+	endpoint := localAPIEndpoint(clusterDoc, name, bootFacts)
+	client, err := kubernetes.InClusterClient(endpoint)
 	if err != nil {
 		fatal("building the in-cluster client: %v", err)
 	}
@@ -98,7 +98,6 @@ func main() {
 	// record, which also lists the entries that a live load attached
 	// since boot (dra.go). When the facts cannot be read, they come from
 	// the boot manifest alone.
-	bootFacts, _ := factsTree.Read()
 	setDeclaredSerio(serioInEffect(m.Spec.Serio, bootFacts))
 	setPlatformProtection(protectionOf(bootFacts))
 	// Unpreparing a claim wakes the loop, so the ResourceSlice drops
@@ -156,7 +155,7 @@ func main() {
 	live := newLiveness()
 	operatorMetrics, machineLayer := serveMetrics(*metricsAddress, f, live.check)
 
-	watcher, err := informer.InClusterAt(localAPIEndpoint(clusterDoc, name))
+	watcher, err := informer.InClusterAt(endpoint)
 	if err != nil {
 		fatal("building the in-cluster client for the watches: %v", err)
 	}

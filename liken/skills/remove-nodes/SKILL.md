@@ -39,9 +39,11 @@ and wait until the `ClusterConverged` condition of every machine is
 After the machine reboots as a follower, its Node still has the
 control-plane role, and etcd still lists its member. etcd counts that
 member when it computes the majority, so the next reboot of a leader
-can lose the majority. `machine-operator` on the machine fixes this:
-it deletes the machine's Node, which makes k3s remove the etcd member,
-and it reboots once more to register as a follower.
+can lose the majority. On the first boot as a follower,
+`machine-operator` connects through the local k3s agent, even if the
+install image still lists the machine as a leader. The operator
+deletes the machine's Node, which makes k3s remove the etcd member.
+The machine reboots once more to register as a follower.
 
 The operator does this only when the machine's
 [`spec.rebootPolicy`](https://liken.sh/docs/reference/machine/#spec--rebootpolicy) is
