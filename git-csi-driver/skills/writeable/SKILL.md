@@ -320,8 +320,9 @@ directories from `refs/git-csi/metadata`.
 
 ## Work trees the node keeps
 
-The driver builds the first checkout in a temporary directory. If
-the driver stops during checkout, the kubelet can retry the stage.
+The driver builds the first checkout in a temporary directory. It
+records the final path in Git before it moves the checkout there.
+If either step fails, the kubelet can retry the stage.
 If the driver finds a damaged checkout that might hold application
 writes, it leaves the files in place and fails the stage. Check the
 pod's events and preserve the local files before repairing the tree.
@@ -337,7 +338,8 @@ policy.
   `volumeHandle` stages from the tree on the same node, and its next
   push sends any commit that the last unstage could not push.
   [Restore](#restore) and [the credential](#the-credential) depend on
-  this. The driver never removes a tree under `Retain`.
+  this. Before removing a tree, the driver checks again for a volume
+  with the same handle and for a change from `Delete` to `Retain`.
 - **`Delete`** removes each tree, including any commit in it that no
   push sent. When you delete the claim, the `external-provisioner`
   deletes the released `PersistentVolume`, and the node plugin on each

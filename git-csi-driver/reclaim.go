@@ -164,7 +164,10 @@ func (n *node) releaseVolume(ctx context.Context, id string) {
 // had moved to a side branch, whose commits are on the remote but not
 // on the followed ref.
 func (n *node) reclaim(ctx context.Context, id string, deleted *corev1.PersistentVolume) {
-	if deleted != nil && !n.demands.hasVolume(id) {
+	if n.demands.hasVolume(id) {
+		return
+	}
+	if deleted != nil {
 		n.recordReclaimPolicy(ctx, deleted)
 		if deleted.Spec.PersistentVolumeReclaimPolicy != corev1.PersistentVolumeReclaimDelete {
 			return
@@ -181,6 +184,15 @@ func (n *node) reclaim(ctx context.Context, id string, deleted *corev1.Persisten
 	diverged := work.divergedBranch(ctx)
 	// Another PersistentVolume can take the handle during the Git reads.
 	if n.demands.hasVolume(id) {
+		return
+	}
+	n.mu.Lock()
+	queued := n.pending[id].reclaim
+	n.mu.Unlock()
+	// Read the policy last. The informer can record Retain and remove
+	// the new volume from its index before its delete handler queues
+	// another reclaim. A policy read before the lookup can miss both.
+	if queued || n.store.recordedPolicy(id) != corev1.PersistentVolumeReclaimDelete {
 		return
 	}
 	if err := os.RemoveAll(work.directory); err != nil {

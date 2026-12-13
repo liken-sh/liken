@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -122,6 +125,101 @@ func TestADeleteDuringAFailedRestageReclaimsTheTree(t *testing.T) {
 			t.Fatalf("the restage returned %v, want Unavailable", err)
 		}
 		treeKept(t, n, vol.id, fileURL(remote), false)
+	})
+}
+
+// runGit sets a deadline for each command. Deliver watch events when
+// reclaim starts reading Git, after it has read the policy file.
+type duringReclaimRead struct {
+	context.Context
+	deliver func()
+}
+
+func (c duringReclaimRead) Deadline() (time.Time, bool) {
+	c.deliver()
+	return c.Context.Deadline()
+}
+
+func unstagedWithFailedPush(t *testing.T) (*node, string, *volume) {
+	t.Helper()
+	n, remote, vol, req := stagedForDeletion(t)
+	driverCommit(t, n, vol, map[string]string{"a": "local"})
+	refusingGit(t, "push")
+	unstage(t, n, req)
+	if got := git(t, remote, "show", "main:a"); got != "one" {
+		t.Fatalf("the remote has %q after the failed push, want one", got)
+	}
+	return n, remote, vol
+}
+
+func checkRetainedCommit(t *testing.T, n *node, remote string, vol *volume) {
+	t.Helper()
+	treeKept(t, n, vol.id, fileURL(remote), true)
+	if got := n.store.recordedPolicy(vol.id); got != corev1.PersistentVolumeReclaimRetain {
+		t.Errorf("the recorded policy is %q, want Retain", got)
+	}
+	if got := git(t, vol.work.gitDir, "show", "HEAD:a"); got != "local" {
+		t.Errorf("the retained commit has %q, want local", got)
+	}
+}
+
+func TestRetainDuringReclaimKeepsTheLastEdit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, remote, vol := unstagedWithFailedPush(t)
+		retain := sync.OnceFunc(func() {
+			changePolicy(t, n, vol.id, corev1.PersistentVolumeReclaimRetain)
+			deleteVolume(t, n, vol.id)
+			synctest.Wait()
+		})
+
+		n.reclaimAll(duringReclaimRead{t.Context(), retain})
+		// A live volume can stop reclaim before it needs Git.
+		retain()
+
+		checkRetainedCommit(t, n, remote, vol)
+	})
+}
+
+func deleteWithReclaimPending(t *testing.T, n *node, id string) {
+	t.Helper()
+	if !n.reserveVolume(id, nil) {
+		t.Fatal("the unstaged volume is still busy")
+	}
+	deleteVolume(t, n, id)
+	synctest.Wait()
+}
+
+func TestAHandleReusedDuringReclaimKeepsTheTree(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, remote, vol := unstagedWithFailedPush(t)
+		deleteWithReclaimPending(t, n, vol.id)
+		reuse := sync.OnceFunc(func() {
+			reclaimedVolume(t, n, "again", vol.id, corev1.PersistentVolumeReclaimDelete)
+			synctest.Wait()
+		})
+
+		n.releaseVolume(duringReclaimRead{t.Context(), reuse}, vol.id)
+
+		treeKept(t, n, vol.id, fileURL(remote), true)
+		deleteVolume(t, n, "again")
+		synctest.Wait()
+		treeKept(t, n, vol.id, fileURL(remote), false)
+	})
+}
+
+func TestRetainOnAReusedHandleDuringReclaimKeepsTheLastEdit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, remote, vol := unstagedWithFailedPush(t)
+		deleteWithReclaimPending(t, n, vol.id)
+		reuse := sync.OnceFunc(func() {
+			reclaimedVolume(t, n, "again", vol.id, corev1.PersistentVolumeReclaimRetain)
+			deleteVolume(t, n, "again")
+			synctest.Wait()
+		})
+
+		n.releaseVolume(duringReclaimRead{t.Context(), reuse}, vol.id)
+
+		checkRetainedCommit(t, n, remote, vol)
 	})
 }
 

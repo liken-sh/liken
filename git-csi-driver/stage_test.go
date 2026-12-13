@@ -236,6 +236,34 @@ func TestNodeStageVolumeCreatesTheWorkTreeAtTheRef(t *testing.T) {
 	}
 }
 
+func TestGitFindsTheStagedTreeFromItsGitDirectory(t *testing.T) {
+	n, _ := testNode(t, io.Discard)
+	source := repositoryWithACommit(t, map[string]string{"a.txt": "one"})
+	vol, _ := stagedVolume(t, n, "config", fileURL(source))
+	writeFiles(t, vol.tree, map[string]string{"a.txt": "edited"})
+
+	got := git(t, vol.directory, "--git-dir="+vol.work.gitDir, "status", "--porcelain")
+	if got != " M a.txt\n" {
+		t.Errorf("git status reported %q, want the edit to a.txt", got)
+	}
+}
+
+func TestAStageRetriesWhenGitCannotRecordTheFinalTree(t *testing.T) {
+	n, _ := testNode(t, io.Discard)
+	source := repositoryWithACommit(t, map[string]string{"a.txt": "one"})
+	req := stageRequest(t, "config", fileURL(source), nil)
+	t.Run("the configuration write fails", func(t *testing.T) {
+		refusingGit(t, "core.worktree")
+		if got := status.Code(mustFail(t, n, req)); got != codes.Internal {
+			t.Fatalf("staging returned %v, want Internal", got)
+		}
+	})
+	vol := stageVolume(t, n, req)
+	if got := readTree(t, vol.tree)["a.txt"]; got != "one" {
+		t.Errorf("the retried checkout contains %q, want one", got)
+	}
+}
+
 func TestNodeStageVolumeSucceedsWhenTheSameCallRepeats(t *testing.T) {
 	n, _ := testNode(t, io.Discard)
 	source := repositoryWithACommit(t, map[string]string{"a.txt": "one"})

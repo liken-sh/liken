@@ -204,6 +204,12 @@ func (n *node) firstCheckout(ctx context.Context, staging *volume, commit string
 		return err
 	}
 	n.restore(ctx, staging)
+	// Git init recorded the temporary name. Point Git at the final
+	// tree before the rename so a failed config write leaves a checkout
+	// that the next stage can safely retry.
+	if _, err := work.git(ctx, "config", "--local", "core.worktree", staging.tree); err != nil {
+		return err
+	}
 	return os.Rename(work.tree, staging.tree)
 }
 
