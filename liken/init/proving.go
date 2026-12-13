@@ -149,8 +149,10 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 	// the other slot in the firmware menu, and a firmware that cannot
 	// load the proven slot's entry boots the other one. A release staged
 	// on the proven slot must not be tried, because a failed trial
-	// falls back to that same slot.
-	if proven := provenRecord(stateRoot); proven != nil && record.Slot == proven.Slot {
+	// falls back to that same slot. verifyFallback reads the record again
+	// after the slot checks and reports any error then.
+	proven, _ := readProvenRecord(stateRoot)
+	if proven != nil && record.Slot == proven.Slot {
 		fmt.Fprintf(os.Stderr, "liken: system: release %s is staged for slot %s, the proven slot, so the reboot does not arm its trial\n",
 			record.Version, record.Slot)
 		return
@@ -172,8 +174,8 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 	// proven slot first, a reset after a failed trial could boot the
 	// failed release again, so the machine stays on the release that
 	// works.
-	if !fallbackInPlace(act, stateRoot) {
-		fmt.Fprintln(os.Stderr, "liken: system: the default boot order does not read back with the proven slot first, so the reboot does not arm the trial")
+	if err := verifyFallback(act, stateRoot); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: system: %v, so the reboot does not arm the trial\n", err)
 		return
 	}
 
@@ -212,16 +214,22 @@ func checkStagedSlot(mount string, record *machine.SystemRelease) error {
 	return verifySlotContents(mount)
 }
 
-// fallbackInPlace makes the proven slot first in the default boot
+// verifyFallback makes the proven slot first in the default boot
 // order and then reads it back through the actuator. A write
 // that returns without error does not prove that the firmware kept it.
-func fallbackInPlace(act bootActuator, stateRoot string) bool {
-	record := provenRecord(stateRoot)
+func verifyFallback(act bootActuator, stateRoot string) error {
+	record, err := readProvenRecord(stateRoot)
+	if err != nil {
+		return err
+	}
 	if record == nil {
-		return false
+		return errors.New("the proven release record is missing")
 	}
 	act.assertProven(record.Slot)
-	return act.fallbackLeads(record.Slot)
+	if !act.fallbackLeads(record.Slot) {
+		return errors.New("the default boot order does not read back with the proven slot first")
+	}
+	return nil
 }
 
 // provingTimeout is how long a trial boot may run without promotion
@@ -394,18 +402,24 @@ func assertProvenSlot(act bootActuator, stateRoot string) {
 // because the machine then has no fallback. A missing record is normal
 // on a machine that has never upgraded.
 func provenRecord(stateRoot string) *machine.SystemRelease {
+	record, err := readProvenRecord(stateRoot)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "liken: system: %v\n", err)
+	}
+	return record
+}
+
+func readProvenRecord(stateRoot string) (*machine.SystemRelease, error) {
 	proven, err := machine.SystemReleases(stateRoot).LoadProven()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: system: reading the proven release record: %v\n", err)
-		return nil
+		return nil, fmt.Errorf("reading the proven release record: %w", err)
 	}
 	if proven == nil {
-		return nil
+		return nil, nil
 	}
 	record, err := machine.ParseSystemRelease(proven)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: system: the proven release record does not parse: %v\n", err)
-		return nil
+		return nil, fmt.Errorf("the proven release record does not parse: %w", err)
 	}
-	return record
+	return record, nil
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -129,13 +130,56 @@ func TestArmProvingBootWritesTheMarkerThenBootNext(t *testing.T) {
 }
 
 func TestArmProvingBootRefusesWithoutAVerifiedFallback(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		prepare func(*testing.T, string)
+		want    string
+	}{
+		{"missing", func(*testing.T, string) {}, "the proven release record is missing"},
+		{"malformed", func(t *testing.T, root string) {
+			if err := machine.SystemReleases(root).WriteProven([]byte("kind: SystemRelease")); err != nil {
+				t.Fatal(err)
+			}
+		}, "the proven release record does not parse: the record has no version"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			c.prepare(t, root)
+			stagedRelease(t, root, "0.2.0", "B")
+			dir := slotFirmware(t, 0x0002, 0x0003)
+			logs := fakeLogStream(t)
+
+			armProvingBoot(efiActuator{dir: dir}, root, "A")
+
+			want := "liken: system: " + c.want + ", so the reboot does not arm the trial\n"
+			if got := logs(); got != want {
+				t.Errorf("the console holds %q, want %q", got, want)
+			}
+			checkTrialNotArmed(t, root, dir)
+		})
+	}
+}
+
+func TestArmProvingBootRefusesWhenTheProvenSlotHasNoEntry(t *testing.T) {
 	root := t.TempDir()
-	// Without a proven record there is no fallback to verify.
+	provenRelease(t, root, "0.1.0", "A")
 	stagedRelease(t, root, "0.2.0", "B")
-	dir := slotFirmware(t, 0x0002, 0x0003)
+	dir := fakeEFIVars(t, map[string][]byte{
+		"Boot0003":  encodeLoadOption(loadOption{attributes: loadOptionActive, description: "liken slot B"}),
+		"BootOrder": u16le(0x0003),
+	})
+	logs := fakeLogStream(t)
 
 	armProvingBoot(efiActuator{dir: dir}, root, "A")
 
+	if got := logs(); !strings.Contains(got, "the default boot order does not read back with the proven slot first") {
+		t.Errorf("the console holds %q, want a warning about the boot order", got)
+	}
+	checkTrialNotArmed(t, root, dir)
+}
+
+func checkTrialNotArmed(t *testing.T, root, dir string) {
+	t.Helper()
 	if attempted, _ := machine.SystemReleases(root).LoadAttempted(); attempted != "" {
 		t.Error("the attempted marker is written with no verified fallback, want none")
 	}

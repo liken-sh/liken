@@ -144,6 +144,12 @@ tries neither release and boots its current one. Before each trial,
 the machine also checks the slot's release document and every artifact
 against the staged release, and it skips the trial when they differ.
 
+The machine also needs a slot to return to if the trial fails. If
+the proven release record is missing or unreadable, the machine
+skips the trial and the console names the record. If the console
+reports a boot order problem, the machine found the record but
+could not verify that the firmware would boot the proven slot first.
+
 ## 4. Watch the rollout
 
     kubectl get machines
