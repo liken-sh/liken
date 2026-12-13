@@ -43,9 +43,7 @@ type follower struct {
 	backoff time.Duration
 }
 
-// maxDemandRetry is the longest wait between retries of a fetch that
-// keeps failing for a demand, so a remote that comes back is fetched
-// within this time.
+// maxDemandRetry caps the backoff unless --demand-min-interval is longer.
 const maxDemandRetry = 5 * time.Minute
 
 // joinFetchLoop adds the volume to its repository's loop, and starts the
@@ -162,31 +160,27 @@ func (f *follower) run(ctx context.Context) {
 			return
 		case <-f.wake:
 			f.resetTimer(timer)
+			continue
 		case <-f.demanded:
 			if waiting {
-				break
+				continue
 			}
 			if wait := f.demandWait(time.Now()); wait > 0 {
 				delay.Reset(wait)
 				waiting = true
-				break
+				continue
 			}
-			f.setRetry(f.runPass(ctx), retry)
-			f.resetTimer(timer)
 		case <-delay.C:
-			waiting = false
-			f.setRetry(f.runPass(ctx), retry)
-			f.resetTimer(timer)
 		case <-f.republishWake:
-			f.setRetry(f.runPass(ctx), retry)
-			f.resetTimer(timer)
 		case <-timer.C:
-			f.setRetry(f.runPass(ctx), retry)
-			f.resetTimer(timer)
 		case <-retry.C:
-			f.setRetry(f.runPass(ctx), retry)
-			f.resetTimer(timer)
 		}
+		// Any pass serves the waiting demands. Their old deadline can
+		// fall inside the interval that starts with this pass.
+		delay.Stop()
+		waiting = false
+		f.setRetry(f.runPass(ctx), retry)
+		f.resetTimer(timer)
 	}
 }
 
@@ -266,11 +260,13 @@ func (f *follower) setRetry(failed bool, retry *time.Timer) {
 	retry.Reset(f.nextRetry())
 }
 
-// nextRetry doubles the backoff, from --demand-min-interval up to
-// maxDemandRetry, and returns the wait before the next fetch. A retry
-// does not go through the delay timer that limits demands, so the wait
-// itself has to stay at or above --demand-min-interval.
+// A retry bypasses the timer that limits demands, so even an interval
+// longer than maxDemandRetry sets the minimum wait. Return it directly
+// because doubling a large interval can overflow time.Duration.
 func (f *follower) nextRetry() time.Duration {
+	if f.node.demandMin >= maxDemandRetry {
+		return f.node.demandMin
+	}
 	f.backoff = min(max(2*f.backoff, f.node.demandMin), maxDemandRetry)
 	return jittered(f.backoff, f.node.demandMin)
 }
@@ -279,8 +275,7 @@ func (f *follower) nextRetry() time.Duration {
 // backoff, raised to floor when half the backoff is below it. Every
 // node that fetches a repository fails when its remote does, and equal
 // backoffs would make them all retry at the same moment when the remote
-// returns. The wait never exceeds backoff, so it never exceeds
-// maxDemandRetry.
+// returns.
 func jittered(backoff, floor time.Duration) time.Duration {
 	if backoff < 2 {
 		return backoff

@@ -20,6 +20,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,14 +66,27 @@ func (n *node) recordReclaimPolicy(ctx context.Context, pv *corev1.PersistentVol
 		return
 	}
 	id := source.VolumeHandle
-	if !n.store.tree(id).exists() {
-		return
+	// A damaged index prevents a checkout, but a later Retain must
+	// still supersede a Delete policy recorded before the damage.
+	previous := n.store.recordedPolicy(id)
+	work := n.store.tree(id)
+	if previous == "" && !work.exists() {
+		// A failed first checkout can still hold a whole repository
+		// through its alternates file.
+		if info, err := os.Lstat(work.initialTree()); err != nil || !info.IsDir() {
+			return
+		}
 	}
 	policy := pv.Spec.PersistentVolumeReclaimPolicy
-	if n.store.recordedPolicy(id) == policy {
+	if previous == policy {
 		return
 	}
 	if err := os.WriteFile(n.store.policyFile(id), []byte(string(policy)+"\n"), 0o600); err != nil {
+		// An absent policy keeps the tree. Discard a stale Delete
+		// if writing Retain failed, including on a read-only file.
+		if previous == corev1.PersistentVolumeReclaimDelete {
+			err = errors.Join(err, os.Remove(n.store.policyFile(id)))
+		}
 		n.logger.WarnContext(ctx, "The reclaim policy file was not written",
 			"volume", id, "policy", policy, "error", err)
 	}
@@ -86,14 +100,77 @@ func (n *node) recordReclaimPolicyOf(ctx context.Context, id string) {
 	}
 }
 
+// A checkout releases the repository lock before the node registers
+// the volume. Keep its ref in use across that gap. Unstage and reclaim
+// reserve the directory without fetching a ref.
+type volumeOperation struct {
+	ref     *attributes
+	reclaim bool
+	deleted *corev1.PersistentVolume
+}
+
+func (n *node) reserveVolume(id string, ref *attributes) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.pending[id] != nil {
+		return false
+	}
+	n.pending[id] = &volumeOperation{ref: ref}
+	return true
+}
+
+// The watch cannot wait for a checkout to finish. Save the delete
+// with the operation so even a failed stage checks for cleanup.
+func (n *node) requestReclaim(ctx context.Context, id string, deleted *corev1.PersistentVolume) {
+	if !isDirectoryName(id) {
+		return
+	}
+	n.mu.Lock()
+	op := n.pending[id]
+	busy := op != nil
+	if !busy {
+		op = &volumeOperation{}
+		n.pending[id] = op
+	}
+	op.reclaim = true
+	if deleted != nil {
+		op.deleted = deleted
+	}
+	n.mu.Unlock()
+	if !busy {
+		n.releaseVolume(ctx, id)
+	}
+}
+
+func (n *node) releaseVolume(ctx context.Context, id string) {
+	n.mu.Lock()
+	op := n.pending[id]
+	op.ref = nil
+	for op.reclaim {
+		deleted := op.deleted
+		op.reclaim, op.deleted = false, nil
+		n.mu.Unlock()
+		n.reclaim(ctx, id, deleted)
+		n.mu.Lock()
+	}
+	delete(n.pending, id)
+	n.mu.Unlock()
+}
+
 // reclaim removes the work tree of a volume when this node has not
 // staged or published it, no PersistentVolume has its handle, and the
 // recorded policy is Delete. Unpushed commits are lost with the tree.
 // The log line reports whether there were any, and whether the volume
 // had moved to a side branch, whose commits are on the remote but not
 // on the followed ref.
-func (n *node) reclaim(ctx context.Context, id string) {
-	if !isDirectoryName(id) || n.usesVolume(id) || n.demands.hasVolume(id) {
+func (n *node) reclaim(ctx context.Context, id string, deleted *corev1.PersistentVolume) {
+	if deleted != nil && !n.demands.hasVolume(id) {
+		n.recordReclaimPolicy(ctx, deleted)
+		if deleted.Spec.PersistentVolumeReclaimPolicy != corev1.PersistentVolumeReclaimDelete {
+			return
+		}
+	}
+	if n.usesVolume(id) {
 		return
 	}
 	if n.store.recordedPolicy(id) != corev1.PersistentVolumeReclaimDelete {
@@ -102,6 +179,10 @@ func (n *node) reclaim(ctx context.Context, id string) {
 	work := n.store.tree(id)
 	unpushed := work.refCommit(ctx, "HEAD") != work.refCommit(ctx, pushedRef)
 	diverged := work.divergedBranch(ctx)
+	// Another PersistentVolume can take the handle during the Git reads.
+	if n.demands.hasVolume(id) {
+		return
+	}
 	if err := os.RemoveAll(work.directory); err != nil {
 		n.logger.WarnContext(ctx, "The work tree was not removed", "volume", id, "error", err)
 		return
@@ -123,7 +204,7 @@ func (n *node) reclaimAll(ctx context.Context) {
 		return
 	}
 	for _, entry := range entries {
-		n.reclaim(ctx, entry.Name())
+		n.requestReclaim(ctx, entry.Name(), nil)
 	}
 }
 

@@ -58,6 +58,7 @@ type node struct {
 
 	mu        sync.Mutex
 	volumes   map[string]*volume
+	pending   map[string]*volumeOperation
 	followers map[string]*follower
 	// staged holds the volumes staged on this node. watchers holds the
 	// inotify loop of each writeable volume, and armingCancels holds the cancel
@@ -87,6 +88,7 @@ func newNode(base context.Context, cfg *config, posting *events, registry *metri
 		mountinfo:     mountTable,
 		inotify:       unix.InotifyInit1,
 		volumes:       map[string]*volume{},
+		pending:       map[string]*volumeOperation{},
 		followers:     map[string]*follower{},
 		staged:        map[string]*volume{},
 		watchers:      map[string]*watcher{},
@@ -167,6 +169,11 @@ func (n *node) NodePublishVolume(
 		n.refused(parsed.pod, err)
 		return nil, err
 	}
+	if !n.reserveVolume(id, parsed) {
+		return nil, status.Errorf(codes.Aborted, "volume_id: %s is busy", id)
+	}
+	defer n.releaseVolume(ctx, id)
+
 	if !parsed.ephemeral {
 		if err := n.publishStaged(ctx, request, parsed, supplied); err != nil {
 			n.refused(parsed.pod, err)
@@ -339,6 +346,11 @@ func (n *node) NodeUnpublishVolume(
 	case target == "":
 		return nil, status.Error(codes.InvalidArgument, "target_path is empty")
 	}
+
+	if !n.reserveVolume(id, nil) {
+		return nil, status.Errorf(codes.Aborted, "volume_id: %s is busy", id)
+	}
+	defer n.releaseVolume(ctx, id)
 
 	n.mu.Lock()
 	published, found := n.volumes[id]

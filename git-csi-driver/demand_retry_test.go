@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"math"
 	"os"
 	"testing"
 	"testing/synctest"
@@ -43,6 +44,65 @@ func TestAVolumeUnstagedWhileItsDemandWaitsLeavesNoSeries(t *testing.T) {
 			t.Errorf("git_csi_volume_abnormal reads %v for the unstaged volume, want no series", abnormal)
 		}
 	})
+}
+
+func TestARepublishRestartsTheWaitForTheNextDemand(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, _ := testNode(t, io.Discard)
+		source := repositoryWithACommit(t, map[string]string{"a.txt": "one"})
+		vol := demandedVolume(t, n, "franchises", fileURL(source), "on-demand")
+		n.demand(vol)
+		waitForCondition(t, vol, ", pulled ")
+
+		// A new credential starts a pass while the second demand waits.
+		n.demand(vol)
+		time.Sleep(n.demandMin / 2)
+		second := commitFiles(t, source, map[string]string{"a.txt": "two"})
+		n.credentialArrived(vol)
+		waitForCommit(t, vol, second)
+
+		// The next demand has to wait a full interval from that pass.
+		third := commitFiles(t, source, map[string]string{"a.txt": "three"})
+		n.demand(vol)
+		time.Sleep(n.demandMin / 2)
+		waitForCommit(t, vol, second)
+		time.Sleep(n.demandMin / 2)
+		waitForCommit(t, vol, third)
+	})
+}
+
+func TestAPassIncludesRequestsThatArriveWhileItWaitsForTheRepository(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		request func(*node, *volume)
+	}{
+		{"a demand", (*node).demand},
+		{"a republish", (*node).credentialArrived},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n, _ := testNode(t, io.Discard)
+				url := fileURL(repositoryWithACommit(t, map[string]string{"a.txt": "one"}))
+				vol := demandedVolume(t, n, "franchises", url, "on-demand")
+				repo := n.store.repository(url)
+				before, _ := fetchCounters(t, n.metrics, repo.name)
+
+				unlock := repo.lock()
+				n.demand(vol)
+				synctest.Wait()
+				c.request(n, vol)
+				unlock()
+				synctest.Wait()
+				time.Sleep(n.demandMin)
+				synctest.Wait()
+
+				after, _ := fetchCounters(t, n.metrics, repo.name)
+				if got := after - before; got != 1 {
+					t.Errorf("the node fetched %d times, want one fetch for both requests", got)
+				}
+			})
+		})
+	}
 }
 
 func TestARetryIsNotCountedAsADemandedPull(t *testing.T) {
@@ -93,15 +153,25 @@ func TestTheRetryWaitIsSpreadAboveTheFloor(t *testing.T) {
 	}
 }
 
-func TestEveryRetryWaitsAtLeastTheDemandIntervalAndAtMostFiveMinutes(t *testing.T) {
-	loop := detachedLoop()
-	loop.node.demandMin = 10 * time.Second
-	for failure := range 20 {
-		wait := loop.nextRetry()
-		if wait < loop.node.demandMin || wait > maxDemandRetry {
-			t.Fatalf("retry %d waits %s, want %s to %s",
-				failure+1, wait, loop.node.demandMin, maxDemandRetry)
-		}
+func TestEveryRetryRespectsTheDemandInterval(t *testing.T) {
+	for _, c := range []struct {
+		interval, longest time.Duration
+	}{
+		{10 * time.Second, 5 * time.Minute},
+		{5 * time.Minute, 5 * time.Minute},
+		{time.Hour, time.Hour},
+		{math.MaxInt64, math.MaxInt64},
+	} {
+		t.Run(c.interval.String(), func(t *testing.T) {
+			loop := detachedLoop()
+			loop.node.demandMin = c.interval
+			for failure := range 20 {
+				wait := loop.nextRetry()
+				if wait < c.interval || wait > c.longest {
+					t.Fatalf("retry %d waits %s, want %s to %s", failure+1, wait, c.interval, c.longest)
+				}
+			}
+		})
 	}
 }
 

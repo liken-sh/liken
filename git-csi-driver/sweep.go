@@ -129,8 +129,8 @@ func (n *node) sweepRepository(ctx context.Context, repo *repository, keepRefs b
 // no volume for it. It returns an error when it cannot read the store,
 // because then it cannot tell.
 func (n *node) usesRepository(dir string) (bool, error) {
-	for _, vol := range n.allVolumes() {
-		if n.store.repository(vol.attributes.url).dir == dir {
+	for _, attrs := range n.volumeAttributes() {
+		if n.store.repository(attrs.url).dir == dir {
 			return true, nil
 		}
 	}
@@ -197,9 +197,9 @@ func (n *node) sweepRefs(ctx context.Context, repo *repository) {
 // does not hold. It returns an error when it cannot read the store.
 func (n *node) followedRefs(ctx context.Context, dir string) (map[string]bool, error) {
 	followed := map[string]bool{}
-	for _, vol := range n.allVolumes() {
-		if n.store.repository(vol.attributes.url).dir == dir {
-			followed[refPrefix+vol.attributes.ref] = true
+	for _, attrs := range n.volumeAttributes() {
+		if n.store.repository(attrs.url).dir == dir {
+			followed[refPrefix+attrs.ref] = true
 		}
 	}
 	ids, err := n.store.volumeIDs()
@@ -280,17 +280,22 @@ func (n *node) collect(ctx context.Context, repo *repository) {
 	}
 }
 
-// allVolumes returns every volume in the node's published and staged sets. A
-// volume in both sets is returned twice.
-func (n *node) allVolumes() []*volume {
+// volumeAttributes reads the arriving, staged and published volumes
+// under one lock so the sweep cannot miss a volume as it changes sets.
+func (n *node) volumeAttributes() []*attributes {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	found := make([]*volume, 0, len(n.volumes)+len(n.staged))
+	found := make([]*attributes, 0, len(n.volumes)+len(n.staged)+len(n.pending))
 	for _, one := range n.volumes {
-		found = append(found, one)
+		found = append(found, one.attributes)
 	}
 	for _, one := range n.staged {
-		found = append(found, one)
+		found = append(found, one.attributes)
+	}
+	for _, op := range n.pending {
+		if op.ref != nil {
+			found = append(found, op.ref)
+		}
 	}
 	return found
 }

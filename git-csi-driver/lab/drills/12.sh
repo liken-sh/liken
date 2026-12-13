@@ -362,6 +362,14 @@ watch_greeting "$NAMESPACE" reader "$FOURTH" ||
 	fail 7 "the pod reads the fourth greeting without a webhook"
 
 echo "drill 12: step 8, a Gitea-shaped payload with X-Gitea-Signature"
+# The controller can mark the volume before the Service routes new
+# connections to it. A connection to the old pod can hang until timeout.
+controller="$(kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-controller \
+	-o jsonpath='{.items[0].metadata.uid}')"
+kube wait -n "$DRIVER_NAMESPACE" endpointslices -l kubernetes.io/service-name=git-csi-driver-webhook \
+	--for="jsonpath={.endpoints[?(@.conditions.ready==true)].targetRef.uid}=$controller" \
+	--timeout="${READY_DEADLINE}s" ||
+	fail 8 "the Service has the new controller as a ready endpoint"
 response="$(post "$WEBHOOK_PATH" X-Gitea-Signature "$HELLO_SIGNATURE" \
 	"$PAYLOADS/hello.json")" || fail 8 "the request reached the Service"
 echo "drill 12: the listener responded $(status_code "$response") $(body "$response")"

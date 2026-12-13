@@ -187,9 +187,8 @@ func (n *node) noPublishSecret(ctx context.Context, vol *volume) bool {
 
 // credentialArrived wakes the volume's watch to push and the volume's
 // fetch loop to fetch, so the volume does not wait for its next timer.
-// After a rotation, fetches with the revoked key fail, and a fetch for a
-// demand retries on a backoff of up to maxDemandRetry. The new
-// credential ends that wait.
+// A new credential ends the wait for a retry after a fetch with the
+// revoked key failed.
 func (n *node) credentialArrived(vol *volume) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -210,12 +209,11 @@ func (n *node) credentialArrived(vol *volume) {
 // demand backoff.
 func (f *follower) credentialArrived(vol *volume) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.volumes[vol.id] != vol {
-		f.mu.Unlock()
 		return
 	}
 	f.wanted[vol.id] = vol
-	f.mu.Unlock()
 	select {
 	case f.republishWake <- struct{}{}:
 	default:

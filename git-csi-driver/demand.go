@@ -194,8 +194,7 @@ func (d *demandWatch) deleted(ctx context.Context, object any) {
 	if d.hasVolume(pv.Spec.CSI.VolumeHandle) {
 		return
 	}
-	d.node.recordReclaimPolicy(ctx, pv)
-	d.node.reclaim(ctx, pv.Spec.CSI.VolumeHandle)
+	d.node.requestReclaim(ctx, pv.Spec.CSI.VolumeHandle, pv)
 }
 
 // read handles one add or update of a PersistentVolume of this driver.
@@ -308,10 +307,10 @@ func (f *follower) demand(v *volume) {
 		return
 	}
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.volumes[v.id] != v {
 		// An unstage removed the volume from the loop after the node
 		// looked the loop up.
-		f.mu.Unlock()
 		return
 	}
 	if f.wanted[v.id] == nil {
@@ -321,7 +320,6 @@ func (f *follower) demand(v *volume) {
 		f.node.metrics.demanded(v)
 	}
 	f.wanted[v.id] = v
-	f.mu.Unlock()
 	v.reportDemanded(time.Now())
 	select {
 	case f.demanded <- struct{}{}:
@@ -346,6 +344,17 @@ func (f *follower) demandWait(now time.Time) time.Duration {
 func (f *follower) startPass(at time.Time) map[string]*volume {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// Requests that arrived while the pass waited for the repository
+	// lock are already in wanted. Both senders hold mu, so clearing
+	// their wakes here cannot discard a request for the next pass.
+	select {
+	case <-f.demanded:
+	default:
+	}
+	select {
+	case <-f.republishWake:
+	default:
+	}
 	wanted := f.wanted
 	f.wanted = map[string]*volume{}
 	f.lastPull = at

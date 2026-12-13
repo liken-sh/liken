@@ -182,6 +182,21 @@ func TestParseAcceptsEveryFlag(t *testing.T) {
 	}
 }
 
+func TestTheNodeRejectsANonpositiveDemandInterval(t *testing.T) {
+	for _, interval := range []string{"0s", "-1s"} {
+		t.Run(interval, func(t *testing.T) {
+			out := &bytes.Buffer{}
+			args := []string{"node", "--node-id", "node-1", "--demand-min-interval", interval}
+			if _, err := parse(args, out); err == nil {
+				t.Errorf("the node accepted --demand-min-interval=%s, want an error", interval)
+			}
+			if !strings.Contains(out.String(), "--demand-min-interval must be positive, got "+interval) {
+				t.Errorf("the node printed %q, want the invalid interval %s and its limit", out, interval)
+			}
+		})
+	}
+}
+
 func TestParseReturnsNoConfigForTheVersion(t *testing.T) {
 	cfg, err := parse([]string{"--version"}, &bytes.Buffer{})
 	if err != nil {

@@ -335,8 +335,7 @@ func TestNodeStageVolumeReportsAHeadItCannotRead(t *testing.T) {
 		t.Fatalf("calling NodeStageVolume: %v", err)
 	}
 
-	// Remove the refs so the git directory has a HEAD and nothing else,
-	// which is what an interrupted stage leaves.
+	// Damage a finished checkout while leaving its index and files intact.
 	n.mu.Lock()
 	delete(n.staged, "config")
 	n.mu.Unlock()
@@ -673,8 +672,8 @@ func TestNodeStageVolumeFailsWhenItCannotUpdatePushedRef(t *testing.T) {
 	}{
 		{
 			name: "on the first stage of a volume",
-			prepare: func(t *testing.T, n *node, _ string) {
-				lockPushedRef(t, n, "config")
+			prepare: func(t *testing.T, _ *node, _ string) {
+				refusingGit(t, "update-ref "+pushedRef)
 			},
 		},
 		{

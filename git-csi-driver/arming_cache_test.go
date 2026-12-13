@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -31,6 +32,19 @@ func volumeLists(t *testing.T, n *node) int {
 		}
 	}
 	return count
+}
+
+func releasedVolume(t *testing.T, n *node) {
+	t.Helper()
+	pv := csiVolume("config", driverName)
+	// The fake lists by name. Put the old volume before its replacement.
+	pv.Name = "archived-config"
+	pv.Spec.ClaimRef = &corev1.ObjectReference{Namespace: "home", Name: "old-config"}
+	pv.Status.Phase = corev1.VolumeReleased
+	if _, err := cluster(t, n).CoreV1().PersistentVolumes().Create(t.Context(),
+		pv, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("writing the released PersistentVolume: %v", err)
+	}
 }
 
 func TestTheClaimComesFromTheWatchWhenItHoldsTheVolume(t *testing.T) {
@@ -84,7 +98,7 @@ func TestTheClaimComesFromTheWatchWhenItHoldsTheVolume(t *testing.T) {
 			setup: func(t *testing.T, n *node) {
 				boundVolume(t, n, "config", "")
 				second := csiVolume("config", driverName)
-				second.Name = "config-copy"
+				second.Name = "another-config"
 				if _, err := cluster(t, n).CoreV1().PersistentVolumes().Create(t.Context(),
 					second, metav1.CreateOptions{}); err != nil {
 					t.Fatalf("writing the second PersistentVolume: %v", err)
@@ -96,26 +110,19 @@ func TestTheClaimComesFromTheWatchWhenItHoldsTheVolume(t *testing.T) {
 			lists:       1,
 		},
 		{
-			name: "the watch store has the PersistentVolume released from its claim",
-			setup: func(t *testing.T, n *node) {
-				released := csiVolume("config", driverName)
-				released.Spec.ClaimRef = &corev1.ObjectReference{Namespace: "home", Name: "config"}
-				released.Status.Phase = corev1.VolumeReleased
-				if _, err := cluster(t, n).CoreV1().PersistentVolumes().Create(t.Context(),
-					released, metav1.CreateOptions{}); err != nil {
-					t.Fatalf("writing the PersistentVolume: %v", err)
-				}
-			},
+			name:        "the watch and the API server both have the released PersistentVolume",
+			setup:       releasedVolume,
 			watch:       watchHolding,
-			found:       claimReference{namespace: "home", name: "config"},
-			wantMessage: "<nil>",
+			wantMessage: "bound to no claim",
 			lists:       1,
 		},
 		{
-			name: "the watch store has the PersistentVolume bound to no claim",
+			name: "the watch store has a Bound PersistentVolume with no claimRef",
 			setup: func(t *testing.T, n *node) {
+				pv := csiVolume("config", driverName)
+				pv.Status.Phase = corev1.VolumeBound
 				if _, err := cluster(t, n).CoreV1().PersistentVolumes().Create(t.Context(),
-					csiVolume("config", driverName), metav1.CreateOptions{}); err != nil {
+					pv, metav1.CreateOptions{}); err != nil {
 					t.Fatalf("writing the PersistentVolume: %v", err)
 				}
 			},
@@ -145,4 +152,20 @@ func TestTheClaimComesFromTheWatchWhenItHoldsTheVolume(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestArmingRetriesUntilTheHandleIsBoundToANewClaim(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, _ := testNode(t, io.Discard)
+		releasedVolume(t, n)
+		createClass(t, n, "config-eager", nil)
+		vol := volumeNamed("config")
+		over := followArming(t, n, t.Context(), vol)
+		t.Cleanup(func() { <-over })
+		waitForArmed(t, vol, false)
+
+		boundVolume(t, n, "config", "config-eager")
+		time.Sleep(n.arming.retry)
+		waitForArmed(t, vol, true)
+	})
 }

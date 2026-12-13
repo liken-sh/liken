@@ -254,7 +254,14 @@ func (n *node) rebaseAndRetry(ctx context.Context, vol *volume, count int) (head
 // duration of the fetch only, as stage does.
 func (n *node) fetchUpstream(ctx context.Context, vol *volume) (string, error) {
 	repo := vol.work.repository
-	defer repo.lock()()
+	// A sweep can hold the repository lock while waiting for the node
+	// lock. Unpublish holds the node lock while it cancels and joins
+	// the watcher, so cancellation must also stop its wait here.
+	release, err := repo.lockContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 
 	env, remove, err := vol.credential().use(vol.directory)
 	if err != nil {

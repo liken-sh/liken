@@ -72,9 +72,9 @@ docker run --rm --entrypoint git "$image" \
   ls-remote https://github.com/liken-sh/liken.git HEAD \
   || { echo "the image did not reach the forge over https"; exit 1; }
 
-# The driver's sweep runs `git gc --auto`, and gc runs each of its steps
-# as a separate program from the exec path. `gc.auto=1` sets the
-# loose-object threshold of `--auto` as low as it goes.
+# The sweep runs git gc --auto, which can exit successfully without
+# calling any helper on a small repository. Force collection here and
+# check that Git packed the objects and can still read the commit.
 docker run --rm --entrypoint /bin/sh "$image" -c '
   set -eu
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null LC_ALL=C
@@ -85,5 +85,8 @@ docker run --rm --entrypoint /bin/sh "$image" -c '
   echo collected > file
   git add file
   git commit --quiet -m "one commit"
-  git -c gc.autoDetach=false -c gc.auto=1 gc --quiet --auto --prune=now
+  git -c gc.autoDetach=false gc --quiet --prune=now
+  set -- .git/objects/pack/*.pack
+  test -s "$1"
+  test "$(git show HEAD:file)" = collected
 ' || { echo "the image did not collect a repository"; exit 1; }

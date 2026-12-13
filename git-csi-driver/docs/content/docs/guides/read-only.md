@@ -220,10 +220,16 @@ A pull for a demand updates every volume on the node that uses the same
 URL. The driver keeps pulls of one repository at least
 `--demand-min-interval` apart, ten seconds by default, and demands that
 arrive inside that interval cause one pull when it ends. When the fetch
-fails, the node retries after `--demand-min-interval`, doubles the wait
-after each failure up to five minutes, and adds a random part to each
-wait so that the nodes do not all fetch at once when the remote comes
-back.
+fails, the node waits at least that interval before retrying. The
+upper limit on the wait doubles after each failure up to five minutes.
+The driver varies the wait within those bounds so nodes retry at
+different times. If you set a longer minimum, it wins. For example,
+with `--demand-min-interval=1h`, the node waits an hour between
+retries.
+
+A new credential can trigger an immediate fetch. A fetch that starts
+while a demand is waiting also serves that demand. The next demand
+waits for the interval measured from the start of that fetch.
 
 When the driver restarts, it pulls every volume whose `pull` is not
 `never`, because it does not remember a demand that arrived while it

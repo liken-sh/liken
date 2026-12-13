@@ -47,6 +47,11 @@ func (n *node) NodeStageVolume(
 		return nil, err
 	}
 
+	if !n.reserveVolume(id, parsed) {
+		return nil, status.Errorf(codes.Aborted, "volume_id: %s is busy", id)
+	}
+	defer n.releaseVolume(ctx, id)
+
 	n.mu.Lock()
 	existing, found := n.staged[id]
 	n.mu.Unlock()
@@ -149,15 +154,9 @@ func (n *node) stageTree(ctx context.Context, staging *volume, repo *repository)
 	}
 
 	if !staging.work.exists() {
-		if err := staging.work.create(ctx, staging.attributes.ref, commit); err != nil {
+		if err := n.firstCheckout(ctx, staging, commit); err != nil {
 			return status.Error(codes.Internal, err.Error())
 		}
-		// pushedRef starts at the commit the remote has, so the first
-		// commit the driver makes is the first unpushed one.
-		if err := staging.work.markPushed(ctx, commit); err != nil {
-			return status.Error(codes.Internal, err.Error())
-		}
-		n.restore(ctx, staging)
 		staging.reportCommit(commit)
 		return nil
 	}
@@ -186,6 +185,26 @@ func (n *node) stageTree(ctx context.Context, staging *volume, repo *repository)
 		staging.reportCommit(moved)
 	}
 	return nil
+}
+
+// firstCheckout publishes the checkout only after git has finished
+// writing its files and the driver has restored their metadata.
+func (n *node) firstCheckout(ctx context.Context, staging *volume, commit string) error {
+	work := staging.work
+	defer func() { work.tree = staging.tree }()
+	if err := work.beginCheckout(ctx); err != nil {
+		return err
+	}
+	if err := work.create(ctx, staging.attributes.ref, commit); err != nil {
+		return err
+	}
+	// pushedRef starts at the commit the remote has, so the first
+	// commit the driver makes is the first unpushed one.
+	if err := work.markPushed(ctx, commit); err != nil {
+		return err
+	}
+	n.restore(ctx, staging)
+	return os.Rename(work.tree, staging.tree)
 }
 
 // missingRef is the text in git's fetch error when the remote has no
@@ -269,6 +288,11 @@ func (n *node) NodeUnstageVolume(
 		return nil, status.Error(codes.InvalidArgument, "staging_target_path is empty")
 	}
 
+	if !n.reserveVolume(id, nil) {
+		return nil, status.Errorf(codes.Aborted, "volume_id: %s is busy", id)
+	}
+	defer n.releaseVolume(ctx, id)
+
 	n.mu.Lock()
 	staged, found := n.staged[id]
 	if found {
@@ -287,7 +311,7 @@ func (n *node) NodeUnstageVolume(
 	// reclaim skips a staged volume, so a PersistentVolume with the
 	// Delete reclaim policy that was deleted during the stage is
 	// reclaimed here.
-	n.reclaim(ctx, id)
+	n.requestReclaim(ctx, id, nil)
 	n.logger.InfoContext(ctx, "Unstaged the volume", "volume", id)
 	return &csi.NodeUnstageVolumeResponse{}, nil
 }

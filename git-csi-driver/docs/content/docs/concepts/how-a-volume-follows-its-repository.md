@@ -25,6 +25,11 @@ Kubernetes storage objects:
 * A `PersistentVolumeClaim` binds the two, and the pod mounts the
   claim.
 
+The driver looks up a claim only through a `PersistentVolume` in
+the `Bound` phase. A released volume can still name its old claim.
+While a writeable volume waits for a binding, the driver retries
+the lookup and leaves commits and pushes disabled.
+
 A read-only volume needs no class. A pod can also mount one inline,
 with only a `csi` block in its spec.
 

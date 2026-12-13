@@ -78,6 +78,11 @@ func (s *store) volumeDir(id string) string {
 // it, and so does the sweep, so two fetches never write the repository
 // at once and the sweep never deletes it during a fetch.
 func (r *repository) lock() func() {
+	release, _ := r.lockContext(context.Background())
+	return release
+}
+
+func (r *repository) lockContext(ctx context.Context) (func(), error) {
 	r.store.mu.Lock()
 	lock, found := r.store.locks[r.name]
 	if !found {
@@ -86,8 +91,12 @@ func (r *repository) lock() func() {
 	}
 	r.store.mu.Unlock()
 
-	lock <- struct{}{}
-	return func() { <-lock }
+	select {
+	case lock <- struct{}{}:
+		return func() { <-lock }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (r *repository) exists() bool {

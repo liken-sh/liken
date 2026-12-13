@@ -320,6 +320,12 @@ directories from `refs/git-csi/metadata`.
 
 ## Work trees the node keeps
 
+The driver builds the first checkout in a temporary directory. If
+the driver stops during checkout, the kubelet can retry the stage.
+If the driver finds a damaged checkout that might hold application
+writes, it leaves the files in place and fails the stage. Check the
+pod's events and preserve the local files before repairing the tree.
+
 The work tree stays on the node after the pod stops, so the next stage
 on the same node does not clone the repository again. When you delete
 the volume, the `persistentVolumeReclaimPolicy` of the `PersistentVolume`
@@ -335,7 +341,9 @@ policy.
 - **`Delete`** removes each tree, including any commit in it that no
   push sent. When you delete the claim, the `external-provisioner`
   deletes the released `PersistentVolume`, and the node plugin on each
-  node removes its own tree. You can also delete the `PersistentVolume`
+  node removes its own tree. If the deletion arrives during staging,
+  the driver waits for the stage to fail or for the volume to unstage
+  and finish its final push. You can also delete the `PersistentVolume`
   first. A node plugin that is down at that time removes its tree when
   it starts again.
 
@@ -347,9 +355,11 @@ or a side branch.
 
 So that the node's store does not grow with every ref a volume once
 used, the driver cleans it once an hour and after each tree that it
-removes. It deletes the refs under `refs/git-csi/` that no volume uses,
+removes. A volume counts as using its repository and ref as soon
+as staging or an inline mount starts. The driver deletes the refs
+under `refs/git-csi/` that no volume uses,
 removes each bare repository that no volume and no work tree uses, and
-runs `git gc` in each bare repository that remains. When the driver
+runs `git gc --auto` in each bare repository that remains. When the driver
 cannot read the volumes in its store, it cannot tell which repository a
 work tree uses, so it deletes nothing, logs a warning, and tries again
 at the next cleaning.

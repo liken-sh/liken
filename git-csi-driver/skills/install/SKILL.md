@@ -69,7 +69,7 @@ on the container's `args`.
 | `--node-id` | none, required | The node's name. The base sets it from the pod's `spec.nodeName`. |
 | `--store` | `/var/lib/liken/pod-storage/git-csi` | The directory where the node plugin keeps its bare repositories and work trees. On `liken` this directory is on the pod-storage partition. |
 | `--metrics` | `:9200` | The address where the node plugin serves its Prometheus metrics. An empty value turns the metrics off. |
-| `--demand-min-interval` | `10s` | The shortest time between two demanded pulls of the same repository on the node. Demands that arrive inside that interval cause one pull. |
+| `--demand-min-interval` | `10s` | The minimum wait between demanded pulls of the same repository on the node, including retries. Set a positive duration. Demands inside the interval cause one pull. |
 
 `git-csi-driver controller` takes these flags.
 

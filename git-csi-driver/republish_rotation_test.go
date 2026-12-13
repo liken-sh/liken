@@ -22,10 +22,8 @@ func waitForFault(t *testing.T, vol *volume) {
 func TestARotatedCredentialFetchesAtOnceAfterAFailedFetch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n, _ := testNode(t, io.Discard)
-		// With --demand-min-interval at an hour, a new demand cannot
-		// pull during the test, and the retry of the failed fetch waits
-		// maxDemandRetry. The bubble's clock does not reach either, so
-		// only the republish with the new credential can fetch b.txt.
+		// Both a new demand and a retry must wait an hour, so only the
+		// republish with the new credential can fetch b.txt here.
 		n.demandMin = time.Hour
 		source := repositoryWithACommit(t, map[string]string{"a.txt": "one"})
 		staged := readOnlyStage(t, "franchises", fileURL(source), map[string]string{"pull": "on-demand"})

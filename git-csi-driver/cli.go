@@ -158,6 +158,9 @@ func parseNode(args []string, out io.Writer) (*config, error) {
 	if *nodeID == "" {
 		return nil, report(out, errors.New("--node-id is required"))
 	}
+	if *demandMin <= 0 {
+		return nil, report(out, fmt.Errorf("--demand-min-interval must be positive, got %s", *demandMin))
+	}
 	return &config{
 		endpoint:  *endpoint,
 		nodeID:    *nodeID,

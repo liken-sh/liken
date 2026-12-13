@@ -165,11 +165,8 @@ func (a *arming) armFromClaims(
 	}
 }
 
-// find looks up the claim that the volume is bound to, and retries
-// after each failure. The kubelet stages a volume only after its
-// PersistentVolume is bound, so a lookup fails only when the API server
-// refuses the list or the PersistentVolume is gone. It returns false
-// when ctx ends first.
+// find retries a failed lookup until the volume is bound or ctx ends.
+// A volume can be released and bound to another claim between retries.
 func (a *arming) find(ctx context.Context, staged *volume) (claimReference, bool) {
 	for ctx.Err() == nil {
 		claim, err := a.claimOf(ctx, staged.id)
@@ -196,31 +193,40 @@ func (a *arming) find(ctx context.Context, staged *volume) (claimReference, bool
 // copy in the store names an old claim only when the watch missed
 // both changes.
 func (a *arming) claimOf(ctx context.Context, handle string) (claimReference, error) {
-	if pv, found := a.node.demands.cachedVolume(handle); found &&
-		pv.Status.Phase == corev1.VolumeBound && pv.Spec.ClaimRef != nil {
-		return claimReference{
-			namespace: pv.Spec.ClaimRef.Namespace,
-			name:      pv.Spec.ClaimRef.Name,
-		}, nil
+	if pv, found := a.node.demands.cachedVolume(handle); found {
+		if claim, bound := boundClaim(pv); bound {
+			return claim, nil
+		}
 	}
 	volumes, err := a.client.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return claimReference{}, err
 	}
-	for _, pv := range volumes.Items {
+	var unbound string
+	for i := range volumes.Items {
+		pv := &volumes.Items[i]
 		source := pv.Spec.CSI
 		if source == nil || source.Driver != driverName || source.VolumeHandle != handle {
 			continue
 		}
-		if pv.Spec.ClaimRef == nil {
-			return claimReference{}, fmt.Errorf("the PersistentVolume %s is bound to no claim", pv.Name)
+		if claim, bound := boundClaim(pv); bound {
+			return claim, nil
 		}
-		return claimReference{
-			namespace: pv.Spec.ClaimRef.Namespace,
-			name:      pv.Spec.ClaimRef.Name,
-		}, nil
+		unbound = pv.Name
+	}
+	if unbound != "" {
+		return claimReference{}, fmt.Errorf("the PersistentVolume %s is bound to no claim", unbound)
 	}
 	return claimReference{}, fmt.Errorf("no PersistentVolume of %s has the volume handle %q", driverName, handle)
+}
+
+// A Released PersistentVolume keeps the claimRef of its deleted claim.
+func boundClaim(pv *corev1.PersistentVolume) (claimReference, bool) {
+	ref := pv.Spec.ClaimRef
+	if pv.Status.Phase != corev1.VolumeBound || ref == nil {
+		return claimReference{}, false
+	}
+	return claimReference{namespace: ref.Namespace, name: ref.Name}, true
 }
 
 // read arms the volume from the class in force on the claim. It unarms

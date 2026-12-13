@@ -67,12 +67,71 @@ func (w *workTree) alternate() (string, error) {
 	return filepath.Dir(trimLine(string(content))), nil
 }
 
-// exists reports whether the git directory has a HEAD file. git init
-// writes HEAD, so exists is true from the first step of create, before
-// the alternates file and the checkout are written.
+// exists reports whether the checkout reached its final name with its
+// index. git init writes HEAD before git has checked out a single file.
 func (w *workTree) exists() bool {
-	_, err := os.Stat(filepath.Join(w.gitDir, "HEAD"))
-	return err == nil
+	tree, err := os.Lstat(w.tree)
+	if err != nil || !tree.IsDir() {
+		return false
+	}
+	index, err := os.Lstat(filepath.Join(w.gitDir, "index"))
+	return err == nil && index.Mode().IsRegular()
+}
+
+func (w *workTree) initialTree() string {
+	return filepath.Join(w.directory, "initializing")
+}
+
+// beginCheckout prepares a directory that no pod can mount. Only the
+// rename at the end of the stage makes it the volume's tree. A retry
+// can discard a partial reset and its git locks while that directory
+// still has its temporary name.
+func (w *workTree) beginCheckout(ctx context.Context) error {
+	fresh := w.initialTree()
+	tree := w.tree
+	w.tree = fresh
+	info, err := os.Lstat(fresh)
+	if errors.Is(err, fs.ErrNotExist) {
+		_, gitErr := os.Lstat(w.gitDir)
+		if !errors.Is(gitErr, fs.ErrNotExist) && !w.unborn(ctx) {
+			return errors.New("the work tree or its index is missing, leaving the volume unchanged")
+		}
+		// An interrupted git init can leave an empty tree at the final
+		// name. Rmdir refuses to remove even one file a pod may have left.
+		if err := syscall.Rmdir(tree); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return &os.PathError{Op: "rmdir", Path: tree, Err: err}
+		}
+		if errors.Is(gitErr, fs.ErrNotExist) {
+			return nil
+		}
+		// Leave the temporary name in place if cleanup itself stops.
+		if err := os.Mkdir(fresh, 0o755); err != nil {
+			return err
+		}
+		return os.RemoveAll(w.gitDir)
+	}
+	_, treeErr := os.Lstat(tree)
+	if err != nil || !info.IsDir() || !errors.Is(treeErr, fs.ErrNotExist) {
+		return errors.New("cannot identify an unfinished checkout, leaving the volume unchanged")
+	}
+	if err := os.RemoveAll(w.gitDir); err != nil {
+		return err
+	}
+	return os.RemoveAll(fresh)
+}
+
+// unborn recognizes a git init beside the final tree. A missing
+// index alone could mean an existing checkout is damaged.
+func (w *workTree) unborn(ctx context.Context) bool {
+	if _, err := os.Lstat(filepath.Join(w.gitDir, "index")); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	branch, err := w.followedRef(ctx)
+	if err != nil || branch == "" {
+		return false
+	}
+	refs, err := w.git(ctx, "for-each-ref")
+	return err == nil && refs.stdout == ""
 }
 
 // create initializes the git directory, points HEAD at the ref, and
