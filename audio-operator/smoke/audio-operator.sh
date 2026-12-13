@@ -8,8 +8,8 @@
 #            example ghcr.io/liken-sh/audio-operator:2026.10.02-001.
 #            The image must be in the local Docker daemon.
 #
-# The check reads /proc/<pid>/maps of the daemons with `sudo`, so the
-# user that runs it needs `sudo` without a password.
+# The runner needs `jq` for the PipeWire graph and passwordless `sudo`
+# to read /proc/<pid>/maps of the daemons.
 #
 # PipeWire and WirePlumber open their modules by file name, so ldd
 # does not list them and go test does not cover them. This check
@@ -61,9 +61,15 @@ runtime=/var/run/audio.liken.sh
 # script fails part way.
 run="audio-smoke-$$"
 work=$(mktemp -d)
+reader=
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
-  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-probe" "$run-recorder" > /dev/null 2>&1 || true
+  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-probe" "$run-recorder" "$run-graph" > /dev/null 2>&1 || true
+  if [ -n "$reader" ]; then
+    # Let jq exit even if it filled the pipe after the last check.
+    exec {events}<&-
+    wait "$reader" || true
+  fi
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -123,22 +129,12 @@ probe() {
   docker rm -f "$run-probe" > /dev/null
   [ "$code" = 0 ]
 }
-# Writes one `pw-dump` of the graph to the file in $1, for checks that
-# read the graph instead of an exit status.
-graph() {
-  docker rm -f "$run-probe" > /dev/null 2>&1 || true
-  start probe /usr/bin/pw-dump
-  timeout 20 docker wait "$run-probe" > /dev/null || true
-  docker logs "$run-probe" > "$1" 2> /dev/null || true
-  docker rm -f "$run-probe" > /dev/null
-}
-# Runs a probe up to 10 times, 2 seconds apart, while a daemon starts,
-# as the pod's startup probe does. A socket that no client can reach
-# means the image is broken.
-answers() {
-  for _ in $(seq 10); do
-    probe "$@" && return 0
-    sleep 2
+# pw-dump exits if it cannot connect. Until PipeWire answers, there
+# is no event stream to follow. Retry as the pod's startup probe does.
+pipewire_answers() {
+  for attempt in $(seq 10); do
+    probe /usr/bin/pw-dump && return 0
+    if [ "$attempt" -lt 10 ]; then sleep 2; fi
   done
   return 1
 }
@@ -146,11 +142,33 @@ answers() {
 docker_options=(--cap-drop ALL --cap-add SYS_NICE --security-opt no-new-privileges)
 start pipewire /usr/bin/pipewire
 docker_options=()
-answers /usr/bin/pw-dump \
+pipewire_answers \
   || { docker logs "$run-pipewire"; echo "pw-dump never connected"; exit 1; }
+
+# Follow the initial graph and its updates on one connection. Docker
+# replays any updates that arrived before the log reader attached.
+# wpctl can read the graph even when WirePlumber has never connected.
+start graph /usr/bin/pw-dump -m
+exec {events}< <(
+  timeout -k 5 150 docker logs -f "$run-graph" | jq --unbuffered -r '
+    .[] |
+    if .type == "PipeWire:Interface:Client" then
+      "client \(.info.props["application.process.binary"])"
+    elif .type == "PipeWire:Interface:Node" then
+      .info.props["node.name"] as $name |
+      "node \($name)", "\(.info.state) \($name)"
+    else empty end'
+)
+reader=$!
+wait_for() {
+  timeout 10 grep -Fxq "$1" <&"$events"
+}
+
 start wireplumber /usr/bin/wireplumber --profile=main-embedded
-answers /usr/bin/wpctl status \
-  || { docker logs "$run-wireplumber"; echo "wpctl never connected"; exit 1; }
+wait_for "client wireplumber" \
+  || { docker logs "$run-wireplumber"; echo "WirePlumber never joined the graph"; exit 1; }
+probe /usr/bin/wpctl status \
+  || { docker logs "$run-wireplumber"; echo "wpctl did not read the graph"; exit 1; }
 
 # The file list above shows that these tools are in the image, and a
 # run against the live graph shows that their libraries are too:
@@ -174,12 +192,7 @@ probe /usr/bin/pw-metadata -n settings \
 probe /usr/bin/pw-cli create-node adapter \
   '{ factory.name=support.null-audio-sink node.name=gate-sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' \
   || { docker logs "$run-pipewire"; echo "pw-cli did not create the null sink"; exit 1; }
-for _ in $(seq 10); do
-  graph "$work/graph.json"
-  grep -q '"node.name": "gate-sink"' "$work/graph.json" && break
-  sleep 1
-done
-grep -q '"node.name": "gate-sink"' "$work/graph.json" || {
+wait_for "node gate-sink" || {
   docker logs "$run-pipewire"
   echo "the null sink never appeared in the graph"
   exit 1
@@ -194,8 +207,8 @@ grep -q '"node.name": "gate-sink"' "$work/graph.json" || {
 # container builds: the node name that the container uses to confirm
 # the tap, and `stream.capture.sink`, which selects a sink's monitor
 # ports. If `pw-cat` rejected that object, the container could never
-# confirm a tap, and only the graph shows that, so the check looks for
-# a node of that name in the graph while the recorder runs.
+# confirm a tap. A recorder with no target appears as suspended before
+# it exits, so wait for the named node to start running.
 docker run -d --name "$run-recorder" -v "$run:$runtime" \
   -e PIPEWIRE_RUNTIME_DIR="$runtime" -e XDG_RUNTIME_DIR="$runtime" \
   --entrypoint /usr/bin/pw-record "$image" \
@@ -203,14 +216,9 @@ docker run -d --name "$run-recorder" -v "$run:$runtime" \
   --target gate-sink \
   --raw --format s16 --rate 48000 --channels 2 - > /dev/null
 found=no
-for _ in $(seq 10); do
-  sleep 1
-  graph "$work/graph.json"
-  if grep -q '"node.name": "audio-capture-release"' "$work/graph.json"; then
-    found=yes
-    break
-  fi
-done
+if wait_for "running audio-capture-release"; then
+  found=yes
+fi
 docker logs "$run-recorder" > /dev/null 2> "$work/pw-record.err" || true
 docker rm -f "$run-recorder" > /dev/null
 if grep -qi 'error while loading shared libraries' "$work/pw-record.err"; then
@@ -220,7 +228,7 @@ if grep -qi 'error while loading shared libraries' "$work/pw-record.err"; then
 fi
 [ "$found" = yes ] || {
   cat "$work/pw-record.err"
-  echo "pw-record did not take the properties object the capture container builds"
+  echo "pw-record never started recording as audio-capture-release"
   exit 1
 }
 for encoder in \
