@@ -28,21 +28,32 @@ expect_clean_log "$name"
 echo "${#drivers[@]} drivers loaded"
 
 stop "$name"
-name=$(serve "$image" indi_simulator_telescope)
-sleep 2
+name=$(serve "$image" -v indi_simulator_telescope)
+if ! grep -q 'listening to port 7624 ' < <(timeout 5s docker logs -f "$name" 2>&1); then
+	echo "indiserver did not start listening on port 7624" >&2
+	exit 1
+fi
 setprop "$name" "Telescope Simulator.CONNECTION.CONNECT=On"
-sleep 1
+# A switch can be on while the driver is still connecting. INDI reports Ok as 1.
+if ! timeout 5s docker exec "$name" /usr/bin/indi_eval -w -t 5 \
+	'"Telescope Simulator.CONNECTION.CONNECT" && "Telescope Simulator.CONNECTION._STATE" == 1'; then
+	echo "the simulator connection failed" >&2
+	exit 1
+fi
+
 setprop "$name" "Telescope Simulator.TELESCOPE_PARK.UNPARK=On"
 setprop "$name" "Telescope Simulator.ON_COORD_SET.TRACK=On"
 setprop "$name" "Telescope Simulator.EQUATORIAL_EOD_COORD.RA;DEC=5.588;-5.39"
-for _ in $(seq 30); do
-	sleep 1
-	if [ "$(getprop "$name" -1 'Telescope Simulator.EQUATORIAL_EOD_COORD._STATE')" = Ok ]; then
-		break
-	fi
-done
-getprop "$name" 'Telescope Simulator.EQUATORIAL_EOD_COORD.*'
-getprop "$name" -1 'Telescope Simulator.EQUATORIAL_EOD_COORD._STATE' | grep -qx Ok
+# The simulator advances right ascension at the sidereal rate during
+# the slew, less than 0.01 hours in 30 seconds.
+if ! timeout 30s docker exec "$name" /usr/bin/indi_eval -w -t 30 \
+	'"Telescope Simulator.EQUATORIAL_EOD_COORD._STATE" == 1 &&
+	 abs("Telescope Simulator.EQUATORIAL_EOD_COORD.RA" - 5.588) < 0.01 &&
+	 abs("Telescope Simulator.EQUATORIAL_EOD_COORD.DEC" + 5.39) < 0.01'; then
+	echo "the telescope simulator did not reach M42" >&2
+	exit 1
+fi
+getprop "$name" 'Telescope Simulator.EQUATORIAL_EOD_COORD.RA' 'Telescope Simulator.EQUATORIAL_EOD_COORD.DEC'
 
 if out=$(docker run --rm --entrypoint /indi-shim "$image" 2>&1); then
 	echo "the shim ran with no address" >&2
