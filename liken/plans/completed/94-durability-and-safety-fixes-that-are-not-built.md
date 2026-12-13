@@ -45,8 +45,8 @@ that proves it:
 * CI never fetches the flux seed. Fixed on 2026-11-17: `make test-go`
   copies the seed before the tests, and the two seed tests fail under
   CI when it is absent.
-* [The release publish drills only one boot chain](../open-problems/the-release-publish-drills-only-one-boot-chain.md),
-  with open question 3.
+* [Milestone 109](109-boot-the-bundle-before-publishing.md) covers
+  both boot chains in the publish job and answers question 3.
 * [The certificate workflow uses one token for DNS and storage](../open-problems/the-certificate-workflow-uses-one-token-for-dns-and-storage.md).
 
 ## What is built

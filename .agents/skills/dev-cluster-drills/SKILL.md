@@ -58,6 +58,11 @@ change touches:
 * **You changed the install or the first boot from disk**, such as
   the boot chain that the install writes: run `make smoke-uefi` and
   `make smoke-bios`. Each one proves a first boot under one firmware.
+* **You changed how we publish the OS.** In `liken/`, run
+  `make release VERSION="$version"` with a lab serial, then
+  `make smoke-release VERSION="$version"`. It installs the bundle
+  from `releases/dist/` and boots it under UEFI and BIOS. The two
+  ordinary smoke targets build their own lab bundle.
 * **You changed how a machine stages a release, boots it once on
   trial, or promotes it**: run "The upgrade drill".
 * **You changed the fallback to the proven slot**: run the

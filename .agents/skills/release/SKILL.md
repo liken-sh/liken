@@ -84,7 +84,7 @@ highest one it prints, or `001` when it prints nothing.
    tag is lightweight, with no `-a`.
 2. The tag starts a `ci` run. Each component that releases runs its
    checks, builds its images, and publishes. The OS's publish job
-   builds the release, runs the UEFI smoke drill, and publishes to
+   installs and boots the release under UEFI and BIOS before publishing to
    `https://releases.liken.sh`. The `record` job writes the GitHub
    release for the tag.
 3. Find the tag's run with

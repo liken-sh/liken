@@ -546,10 +546,9 @@ jobs:
       - id: build-setup
         uses: ./.github/actions/build-setup
 
-      # The release build stamps the tag's version into every binary,
-      # so it is a new build, and the smoke drill boots it before a byte
-      # leaves the runner. Releases are immutable, so this is the last
-      # point where a bundle that cannot boot is caught.
+      # Releases are immutable. Boot the bundle we will upload under
+      # both UEFI and BIOS before signing it. The ordinary smoke
+      # targets build a separate bundle for the lab.
       #
       # A dry run builds under today's date and serial 000, the serial
       # of the lab's bundle, which no publish ever carries.
@@ -559,7 +558,7 @@ jobs:
           version="${{ inputs.version }}"
           if [ "${{ inputs.dryrun }}" = true ]; then version="$(date -u +%Y.%m.%d)-000"; fi
           make release VERSION="$version"
-          make smoke-uefi
+          make smoke-release VERSION="$version"
 
       # A dry run has no channel key, so it uploads nothing, and it
       # checks only that the script parses.

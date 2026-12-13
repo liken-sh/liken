@@ -333,6 +333,13 @@ watch_hold "$INSTALL_LOG" \
     "liken: installed to slot" \
     "liken: the install did not finish" \
     "the install boot"
+# The lab and release binaries can share a version stamp. Check the
+# name the installer read from release.yaml before booting the disk.
+if [[ -n ${EXPECTED_RELEASE:-} ]] && ! grep -aFq "liken: install: installing release $EXPECTED_RELEASE," "$INSTALL_LOG"; then
+    echo "$drill: the installer did not report the expected release $EXPECTED_RELEASE" >&2
+    evidence
+    exit 1
+fi
 echo "$drill: install complete; booting the installed disk"
 
 # Step two. The guest must stay up through all of the API checks.

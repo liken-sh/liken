@@ -448,6 +448,25 @@ smoke-uefi: $(KERNEL_DIST)/vmlinuz $(IMAGE_DIR)/install.cpio kubeconfig
 smoke-bios: $(KERNEL_DIST)/vmlinuz $(IMAGE_DIR)/install.cpio kubeconfig
 	$(MAKE) -C dev-cluster smoke-bios
 
+# Both drills use node-1's disks, so run them in order even under -j.
+# Repack the installer on every run so media checks the digests of
+# the files we are about to publish, even on a retry of the same version.
+RELEASE_DIR := releases/dist/$(VERSION)
+RELEASE_MEDIA := $(IMAGE_DIR)/release
+RELEASE_BOOT := VMLINUZ=../$(RELEASE_DIR)/vmlinuz \
+		INSTALL_CPIO=../$(RELEASE_MEDIA)/install.cpio EXPECTED_RELEASE=$(VERSION)
+
+smoke-release:
+	@test -n "$(VERSION)" || { echo "usage: make smoke-release VERSION=yyyy.mm.dd-nnn"; exit 1; }
+	chmod +x $(RELEASE_DIR)/liken
+	$(RELEASE_DIR)/liken mint $(IDENTITY_DIR)
+	$(RELEASE_DIR)/liken kubeconfig -server https://127.0.0.1:16443 dev-cluster
+	mkdir -p $(RELEASE_MEDIA)
+	$(RELEASE_DIR)/liken layer dev-cluster $(IDENTITY_DIR) $(RELEASE_MEDIA)/deployment.cpio
+	$(RELEASE_DIR)/liken media $(RELEASE_DIR) $(RELEASE_MEDIA)/deployment.cpio $(RELEASE_MEDIA)/install.cpio
+	$(MAKE) -C dev-cluster smoke-uefi $(RELEASE_BOOT)
+	$(MAKE) -C dev-cluster smoke-bios $(RELEASE_BOOT)
+
 # The lab's release-shaped channel bundles the current tree the way a
 # published release is laid out. A real deployment downloads this
 # directory from the release channel. The lab produces its own
@@ -833,4 +852,4 @@ clean:
 	rm -rf $(HW_IMAGE_DIR)
 	rm -rf $(EMMC_IMAGE_DIR)
 
-.PHONY: versions all kernel k3s xtables trust userland open-iscsi systemd-boot grub hwdata linux-firmware microcode licensing init mount machine-operator cluster-operator logs cli identity kubeconfig kubeconfig-gitops image run run-once run-gitops smoke-uefi smoke-bios smoke-hardware smoke-emmc install install-stick install-gitops storage registry registry-stop release vulnerabilities serve docs test test-go coverage-profile coverage-report test-docs clean
+.PHONY: versions all kernel k3s xtables trust userland open-iscsi systemd-boot grub hwdata linux-firmware microcode licensing init mount machine-operator cluster-operator logs cli identity kubeconfig kubeconfig-gitops image run run-once run-gitops smoke-uefi smoke-bios smoke-release smoke-hardware smoke-emmc install install-stick install-gitops storage registry registry-stop release vulnerabilities serve docs test test-go coverage-profile coverage-report test-docs clean

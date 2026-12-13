@@ -134,6 +134,30 @@ func TestTheCheckStageRunsADryRunOfThePublish(t *testing.T) {
 	}
 }
 
+func TestTheChannelPublishBootsTheBundleBeforeSigning(t *testing.T) {
+	_, jobs := scanWorkflow(t, signFixture(t)[".github/workflows/component-os.yaml"])
+	boot, sign := -1, -1
+	for i, step := range jobs["publish"].Steps {
+		switch {
+		case strings.Contains(step.Run, "make release"):
+			boot = i
+			const commands = `make release VERSION="$version"
+make smoke-release VERSION="$version"`
+			if !strings.HasSuffix(strings.TrimSpace(step.Run), commands) {
+				t.Errorf("the release step runs %q, want it to end with %q", step.Run, commands)
+			}
+			if step.If != "" || step.ContinueOnError {
+				t.Errorf("the release step runs if %q with continue-on-error %t, want a required boot even on a dry run", step.If, step.ContinueOnError)
+			}
+		case strings.HasPrefix(step.Run, "releases/sign.sh"):
+			sign = i
+		}
+	}
+	if boot < 0 || boot >= sign {
+		t.Errorf("the publish boots at step %d and signs at step %d, want a boot before signing", boot, sign)
+	}
+}
+
 func TestThePublishJobSetsUpOnlyWhatTheOutputsNeed(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"operator/package.toml":  "[package]\nname = \"operator\"\n[outputs]\ndeploy = \"deploy\"\n[[outputs.images]]\nname = \"operator\"\ndescription = \"The operator image.\"\n",

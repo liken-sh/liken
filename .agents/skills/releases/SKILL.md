@@ -437,7 +437,8 @@ in the `release` skill under `.agents/skills/release`. A session tells
 the kinds of build apart by the serial:
 
 * A published release has a serial from `001` up. Its publish job
-  builds the release, runs the UEFI smoke drill, and publishes the
+  runs `make smoke-release VERSION=<version>` after the build. Once
+  the bundle boots under both UEFI and BIOS, the job publishes the
   artifacts and the source mirrors to `https://releases.liken.sh`.
   Then it prints the catalog entry: the version and the sha256 of that
   release's `release.yaml`. Deployments adopt a release from the
