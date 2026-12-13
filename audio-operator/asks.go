@@ -77,7 +77,9 @@ func (e *endpointControl) reportAsk(sink *Sink, level levelWrite) error {
 		observed.Volume, observed.Mute = level.Volume, level.Mute
 		status := published
 		status.Observed = &observed
-		return status, true
+		// A Bluetooth speaker can move while we report the level.
+		// Check the owner again on the copy read after a conflict.
+		return status, published.Node == e.machine
 	})
 }
 

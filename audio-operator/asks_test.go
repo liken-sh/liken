@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -63,6 +64,55 @@ func TestAnAskOnASpeakerIsWrittenToItsRoute(t *testing.T) {
 
 	if record.route == nil || len(record.levels) != 1 || *record.levels[0].Volume != 55 {
 		t.Errorf("the request wrote %+v on the route %+v, want 55 percent once on the speaker's Route", record.levels, record.route)
+	}
+}
+
+// The operator read the speaker's Sink before another writer reported
+// a level, so its first patch gets a 409 from the API server.
+func staleSpeakerSink(api *endpointAPI, node string) *Sink {
+	api.mutex.Lock()
+	defer api.mutex.Unlock()
+	stored := api.sinks[testSpeakerName]
+	stale := *stored
+	stored.Status.Node = node
+	stored.Status.Observed = &EndpointObserved{Volume: pointerTo(75), Mute: pointerTo(true)}
+	stored.Metadata.ResourceVersion = api.nextVersion()
+	api.requests = nil
+	return &stale
+}
+
+func TestAnAskReportsTheLevelAfterAConflictOnlyOnItsOwnMachine(t *testing.T) {
+	asked := levelWrite{Volume: pointerTo(40), Mute: pointerTo(false)}
+	for _, c := range []struct {
+		name string
+		node string
+		want levelWrite
+	}{
+		{"speaker moved", "liken-2", levelWrite{Volume: pointerTo(75), Mute: pointerTo(true)}},
+		{"speaker stayed", "liken-1", asked},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api := newEndpointAPI()
+			control := startedControl(t, api, &writeRecord{}, labGraph())
+			stale := staleSpeakerSink(api, c.node)
+
+			if err := control.reportAsk(stale, asked); err != nil {
+				t.Fatalf("reporting the request: %v", err)
+			}
+
+			api.mutex.Lock()
+			defer api.mutex.Unlock()
+			path := sinkPath(testSpeakerName)
+			want := []string{"PATCH " + path + "/status", "GET " + path}
+			if len(api.requests) < 2 || !slices.Equal(api.requests[:2], want) {
+				t.Errorf("got %v, want a fresh read after the conflicting patch", api.requests)
+			}
+			status := api.sinks[testSpeakerName].Status
+			got := levelWrite{Volume: status.Observed.Volume, Mute: status.Observed.Mute}
+			if status.Node != c.node || !got.same(c.want) {
+				t.Errorf("after the conflict, %s reports %s, want %s to report %s", status.Node, got, c.node, c.want)
+			}
+		})
 	}
 }
 

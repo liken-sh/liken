@@ -130,11 +130,15 @@ Bluetooth speaker's own volume over AVRCP. When several requests arrive before t
 applies one, it applies only the newest. After the write succeeds, the
 operator writes the requested level and mute to `status.observed`
 immediately, and the next pass replaces them with what PipeWire
-reports. The operator does not apply a request that it finds the first
-time it reads the `Sink`, as in its first pass after a start, because
-either the previous operator applied that request or the device's
-level is newer. It drops a request for an endpoint with no node, and
-the endpoint takes `volume.level` when its node appears.
+reports. If a Bluetooth speaker moves to another machine before the
+operator reports the request, the old machine leaves the new
+machine's volume and mute in `status.observed`.
+
+The operator does not apply a request that it finds the first time it
+reads the `Sink`, as in its first pass after a start, because either
+the previous operator applied that request or the device's level is
+newer. It drops a request for an endpoint with no node, and the
+endpoint takes `volume.level` when its node appears.
 
 ## Observation
 
