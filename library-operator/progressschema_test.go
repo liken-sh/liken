@@ -20,8 +20,6 @@ import (
 const progressSchemaPath = "corrosion/progress-schema/progress.sql"
 
 // newSQLiteProgress opens a database with the shipped progress schema.
-// The database name differs from the catalog harness's, so one test can
-// hold both at once.
 func newSQLiteProgress(t *testing.T) *sql.DB {
 	t.Helper()
 	// One connection, because an in-memory database belongs to the

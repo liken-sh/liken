@@ -17,17 +17,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
-	_ "modernc.org/sqlite"
 )
-
-// catalogSchemaPath is the schema every agent loads, from the image and
-// from the local harness. The tests read the same file.
-const catalogSchemaPath = "corrosion/schema/catalog.sql"
 
 // sqliteAgent answers the two endpoints a real Corrosion agent answers,
 // against a SQLite database in memory. The scanner writes through the
@@ -68,15 +62,6 @@ const (
 	sqliteAgentActor  = "d98bd6b3-1f2e-4c5a-8b90-1234567890ab"
 	sqliteAgentSiteID = "D98BD6B31F2E4C5A8B901234567890AB"
 )
-
-// The two cr-sqlite tables a confirmer reads: the newest version
-// held per writer, and the ranges known missing. The shipped schema does
-// not name them, because the agent's own extension creates them.
-const crsqlBookkeeping = `
-CREATE TABLE crsql_db_versions (site_id BLOB NOT NULL PRIMARY KEY, db_version INTEGER NOT NULL);
-CREATE TABLE __corro_bookkeeping_gaps (actor_id BLOB NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL);
-CREATE TABLE __corro_members (actor_id BLOB PRIMARY KEY NOT NULL, address TEXT NOT NULL, foca_state JSON);
-`
 
 // Records a writer as a member of the cluster in the SWIM state given,
 // as the agent's membership table does.
@@ -122,40 +107,12 @@ func (a *sqliteAgent) holdVersion(t *testing.T, actor string, version int64) {
 	}
 }
 
-// The count of the catalogs the tests have opened, which names each one.
-var sqliteCatalogs atomic.Int64
-
 // newSQLiteCatalog opens a database with the shipped schema, serves it
 // over the agent's two endpoints, and hands back the client the scanner
 // writes through.
 func newSQLiteCatalog(t *testing.T) (*Catalog, *sqliteAgent) {
 	t.Helper()
-	// One connection, because an in-memory database belongs to the
-	// connection that opened it. The name is the test's own: with a shared
-	// cache, every connection in the process that opens one name opens one
-	// database, so two tests on the unnamed database would find each
-	// other's tables.
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:catalog-%d?mode=memory&cache=shared",
-		sqliteCatalogs.Add(1)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-
-	schema, err := os.ReadFile(catalogSchemaPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The driver runs a whole script in one Exec when it binds no
-	// parameters, which is how the agent loads this file too.
-	if _, err := db.Exec(string(schema)); err != nil {
-		t.Fatalf("loading the schema: %v", err)
-	}
-	if _, err := db.Exec(crsqlBookkeeping); err != nil {
-		t.Fatalf("loading the cr-sqlite bookkeeping: %v", err)
-	}
-
+	db := openEmptyCatalog(t)
 	siteID, err := hex.DecodeString(sqliteAgentSiteID)
 	if err != nil {
 		t.Fatal(err)
