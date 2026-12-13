@@ -130,9 +130,8 @@ func TestAStepDownReleasesTheLease(t *testing.T) {
 	})
 }
 
-// The API server can commit a renewal after client-go's release has
-// read the Lease, and then the release's update conflicts. The step down still
-// releases the Lease.
+// A late renewal can make client-go's release conflict. client-go
+// retries that release before clearIfHeld reads the Lease.
 func TestAStepDownReleasesTheLeaseAfterALateRenewal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := newServer()
@@ -336,6 +335,32 @@ func TestARestartedReplicaTakesAnExpiredLeaseOfAnEarlierProcessOfItsPodWithoutWa
 	}
 }
 
+func stoppedLead(t *testing.T, server *electiontest.Server) *election.Lead {
+	t.Helper()
+	stopped, err := election.New(server.Config(t), election.Options{
+		Name: leaseName, Namespace: leaseNamespace, Pod: "an-operator-a",
+	})
+	if err != nil {
+		t.Fatalf("creating the election: %v", err)
+	}
+	return stopped
+}
+
+func TestTheReleaseClearsAnExpiredLeaseAfterAConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := newServer()
+		server.HoldAsRenewedAt("an-operator-a_0badc0de", time.Now().Add(-3*election.Duration))
+		stopped := stoppedLead(t, server)
+		server.RewriteAfterNextRead()
+
+		election.ClearIfHeld(stopped, t.Context())
+
+		if holder := server.Holder(); holder != "" {
+			t.Errorf("holder after the conflict = %q, want the expired Lease released", holder)
+		}
+	})
+}
+
 // The release clears an expired Lease of an earlier process of this
 // pod, which the elector has not taken yet, so a waiting replica in
 // another pod does not wait out the duration.
@@ -356,14 +381,9 @@ func TestTheReleaseClearsAnExpiredLeaseOfAnEarlierProcessOfThisPod(t *testing.T)
 		t.Run(c.name, func(t *testing.T) {
 			server := newServer()
 			server.HoldAsRenewedAt(c.holder, time.Now().Add(-c.renewed))
-			stopped, err := election.New(server.Config(t), election.Options{
-				Name: leaseName, Namespace: leaseNamespace, Pod: "an-operator-a",
-			})
-			if err != nil {
-				t.Fatalf("creating the election: %v", err)
-			}
+			stopped := stoppedLead(t, server)
 
-			election.ClearIfHeld(stopped, context.Background())
+			election.ClearIfHeld(stopped, t.Context())
 
 			if free := server.Holder() == ""; free != c.free {
 				t.Errorf("holder after the release = %q, want a Lease with no holder %v", server.Holder(), c.free)
@@ -389,14 +409,9 @@ func TestTheReleaseOfALeaseItCannotReadWritesNothing(t *testing.T) {
 				server.HoldAs("an-operator-a_0badc0de")
 				server.Refuse(http.MethodGet, c.status)
 			}
-			stopped, err := election.New(server.Config(t), election.Options{
-				Name: leaseName, Namespace: leaseNamespace, Pod: "an-operator-a",
-			})
-			if err != nil {
-				t.Fatalf("creating the election: %v", err)
-			}
+			stopped := stoppedLead(t, server)
 
-			election.ClearIfHeld(stopped, context.Background())
+			election.ClearIfHeld(stopped, t.Context())
 
 			if writes := server.Count(http.MethodPut); writes != 0 {
 				t.Errorf("%d writes of the Lease, want none", writes)

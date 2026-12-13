@@ -346,10 +346,9 @@ func (l *Lead) end() {
 // (renewalRecordingLock.Get explains why that one is safe to clear).
 // Without this, a replica in another pod waits out the whole duration.
 //
-// After a conflict it reads the Lease again, because the write it lost
-// to can be a renewal of this process that the API server committed
-// after the elector stopped. The elector sends one renewal at a time,
-// so at most one such write is pending.
+// A late renewal can leave this process as the holder even after
+// the elector stops. After a conflict, read the Lease again before
+// retrying because another replica may have taken it instead.
 func (l *Lead) clearIfHeld(ctx context.Context) {
 	leases := l.leases.Leases(l.options.Namespace)
 	subject := l.subject()
