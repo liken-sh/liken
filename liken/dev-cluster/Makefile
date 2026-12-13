@@ -839,23 +839,17 @@ smoke-hardware:
 # hardware shape: two sdhci-pci controllers, one fronting one emmc
 # card and one empty, with every storage role on the one disk. It
 # boots the emmc deployment's install image, whose node-1 manifest
-# puts every role on /dev/mmcblk0, so the drill proves that the
+# puts every role on the card by its ID. The drill proves that the
 # boot archive's eMMC modules load, that a controller with no card
 # binds quietly, and that a one-disk machine claims and formats
-# every role. The disk walk's skip of the card's hardware boot
-# areas is asserted, not assumed: assert_emmc_disks in smoke.sh
-# reads status.hardware.blockDevices back from the cluster and
-# fails if a hardware area appears there. The firmware is UEFI,
-# because QEMU's emmc
-# device carries no bootindex and SeaBIOS cannot name the card. The
-# drill passes no REPORT_STICK: the report step's assertions in
-# smoke.sh read the metal shape's proposal. See emmc/README.md, and
-# smoke.sh, which explains the shared drill.
+# every role. smoke-status.sh reads status.hardware.blockDevices
+# back from the cluster and fails if a hardware area appears there.
+# QEMU's emmc device carries no bootindex and SeaBIOS cannot name
+# the card, so the firmware is UEFI. The drill passes no REPORT_STICK
+# because smoke.sh checks the metal shape's proposal.
 #
-# This drill runs locally and not in CI. The CI runner is Ubuntu
-# 24.04 with QEMU 8.2, and the emmc device arrived in QEMU 9.1. When
-# the runner's QEMU reaches that version, the drill joins the build
-# workflow beside the other smokes.
+# This local drill needs QEMU 9.1 or later for the emmc device.
+# See emmc/README.md for the hardware and smoke.sh for the drill.
 #
 # The drill raises both of smoke.sh's bounds to 420 seconds. QEMU's
 # emmc emulation writes at about 32 MiB per second, and the machine

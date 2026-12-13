@@ -55,3 +55,7 @@ The CSI labs also wait for events.
 covers a push and what the reader sees.
 [Per-node CSI driver plan 03](../../per-node-csi-driver/plans/completed/03-the-lab-observes-a-sweep.md)
 covers how one copy's deletion proves the sweep ran.
+
+[`liken` milestone 106](../../liken/plans/completed/106-the-smoke-drill-watches-each-boot.md)
+covers the fleet drill. The console tells the drill when it can open
+a watch. The Node, Machine and AddOns tell it whether the boot passed.

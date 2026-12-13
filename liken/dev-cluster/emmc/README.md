@@ -22,10 +22,10 @@ are in the boot archive. The drill checks that:
 * The boot archive loads the eMMC modules before the machine looks
   for its disk.
 * The disk walk keeps the card's data area and skips the boot areas.
-  `smoke.sh` reads `status.hardware.blockDevices` and fails when it
+  `smoke-status.sh` reads `status.hardware.blockDevices` and fails when it
   lists a hardware area, lists no mmc disk, or lists two.
 * A machine with one disk claims and formats every storage role on
-  the card it booted from. `smoke.sh` checks that each of the nine
+  the card it booted from. `smoke-status.sh` checks that each of the nine
   roles in `status.storage` is a partition of the card.
 * A controller with no card binds without error. Every `liken`
   machine in the field meets this case on every boot.

@@ -441,7 +441,7 @@ run-once: $(KERNEL_DIST)/vmlinuz $(IMAGE_DIR)/initrd.cpio
 # everything. The UEFI drill proves the NVRAM boot-entry chain under
 # OVMF, and the BIOS drill proves the MBR-and-GRUB chain under
 # SeaBIOS. Each drill needs the install image and the admin
-# kubeconfig that the readiness poll uses to authenticate.
+# kubeconfig that the readiness watch uses to authenticate.
 smoke-uefi: $(KERNEL_DIST)/vmlinuz $(IMAGE_DIR)/install.cpio kubeconfig
 	$(MAKE) -C dev-cluster smoke-uefi
 
@@ -497,7 +497,7 @@ $(IMAGE_DIR)/install.cpio: $(IMAGE_DIR)/channel/$(LAB_VERSION)/release.yaml \
 # ships as modules. It reuses the dev cluster's cluster document (its
 # cluster.yaml is a symlink to the dev cluster's) and the same
 # identity, so its node-1 is the same founding leader and the same
-# admin kubeconfig authenticates the readiness poll. Only the machine
+# admin kubeconfig authenticates the readiness watch. Only the machine
 # manifest differs, so only the layer and the install image differ.
 # These rules mirror the dev cluster's own layer and install rules
 # above, and share the one release channel. See
@@ -541,7 +541,7 @@ smoke-hardware: $(KERNEL_DIST)/vmlinuz $(HW_IMAGE_DIR)/install.cpio \
 # controller. Like the parity deployment above, it reuses the dev
 # cluster's cluster document and identity, so its node-1 is the same
 # founding leader and the same admin kubeconfig authenticates the
-# readiness poll. Only the machine manifest differs, so only the
+# readiness watch. Only the machine manifest differs, so only the
 # layer and the install image differ, and one release channel serves
 # all three deployments. It needs no install stick, because its
 # drill runs no report boot. dev-cluster/emmc/README.md tells the
@@ -563,10 +563,8 @@ $(EMMC_IMAGE_DIR)/install.cpio: $(IMAGE_DIR)/channel/$(LAB_VERSION)/release.yaml
 # installed card under OVMF, the same two steps and the same Ready
 # verdict as smoke-uefi. It proves the boot archive's eMMC modules,
 # the disk walk's skip of the card's boot and RPMB areas, and a
-# one-disk machine claiming every storage role on the one disk. It
-# is not a CI step: CI's runner carries QEMU 8.2, and the emmc
-# device arrived in QEMU 9.1. The target lives here because it needs
-# the eMMC install image defined just above.
+# one-disk machine claiming every storage role on the one disk.
+# Run it locally with QEMU 9.1 or later for the emmc device.
 smoke-emmc: $(KERNEL_DIST)/vmlinuz $(EMMC_IMAGE_DIR)/install.cpio kubeconfig
 	$(MAKE) -C dev-cluster smoke-emmc
 

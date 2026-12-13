@@ -11,11 +11,9 @@
 # The drill has two steps. In step one, the machine installs itself:
 # it boots the install image through -kernel, with QEMU as the
 # bootloader, claims the blank boot disk, copies the release into
-# slot A, writes the boot chain for its firmware, and holds the console
-# for the person who is watching an install. The drill watches the
-# console log for the installer's success line and tears the guest down
-# once the install is done. In step two, the machine boots from that
-# disk, with no -kernel help.
+# slot A, and writes the boot chain for its firmware. The drill watches
+# the console for the installer's verdict before the guest powers off.
+# In step two, the machine boots from that disk with no -kernel help.
 # Only the boot chain that the installer wrote can bring the node up.
 # This is the arrangement that real machines use: the OS runs from a
 # read-only system image on the machine's own disk, and the 1 GB
@@ -30,12 +28,8 @@
 # from the bootHome filesystem, and the chosen slot's kernel boots. A
 # node that reports Ready proves every link in its chain.
 #
-# The verdict comes from outside the machine: the script polls the
-# cluster's API through the leader's forwarded port, and passes when
-# the node reports Ready. This is the same interface that a human
-# operator uses, and "the node is Ready" is exactly the claim that
-# liken makes. It is not the same claim as "QEMU exited", which a
-# crashed machine can also produce.
+# The disk boot passes when node-1 reports Ready and the Machine
+# and k3s AddOns pass the checks in smoke-status.sh.
 #
 # kubectl comes from the vendored k3s binary. The same file that the
 # image packs as the machine's whole Kubernetes also runs fine on the
@@ -119,8 +113,8 @@ REPORT_QEMU_LOG="guests/node-1/report-qemu.log"
 # failure path.
 SMOKE_DEADLINE="${SMOKE_DEADLINE:-120}"
 
-# How long an attended boot (the report boot and the install boot
-# below) gets to reach its own verdict line. 180 seconds covers the
+# How long each report or install boot gets to print its verdict
+# on the console. 180 seconds covers the
 # virtio and the metal shapes, whose installs finish in well under a
 # minute. The emmc drill overrides it: QEMU's emmc emulation writes
 # at about 32 MiB per second, the install formats every storage role
@@ -137,6 +131,19 @@ for f in "$K3S" "$KUBECONFIG_FILE" "$INSTALL_CPIO"; do
         exit 1
     }
 done
+
+# A zero duration disables GNU timeout.
+for deadline in "$HOLD_DEADLINE" "$SMOKE_DEADLINE"; do
+    [[ "$deadline" =~ ^[1-9][0-9]*$ ]] || {
+        echo "$drill: expected a positive deadline in seconds, got '$deadline'" >&2
+        exit 2
+    }
+done
+
+command -v pidwait >/dev/null || {
+    echo "$drill: install pidwait from procps to wait for QEMU to release its disks" >&2
+    exit 1
+}
 
 # The factory reset described above.
 rm -rf guests/node-1
@@ -171,278 +178,104 @@ evidence() {
     tail_log "$QEMU_LOG" 20
 }
 
-# The drill runs one guest at a time, and this variable names the one
-# that runs now. Each boot below starts make with setsid, which puts
-# the whole boot in a new session of its own, and records the session
-# leader's process ID here. The leader's ID is also the process group
-# ID, so a signal sent to the negative of this number reaches the whole
-# tree: make, the shell that make spawned, and QEMU itself. The drill
-# starts make, not QEMU, so the group is the only handle it has on the
-# machine.
+# Each boot and its watcher run in separate process groups. A signal
+# to the group reaches QEMU even if make has already exited, and stops
+# the console follower or kubectl even if the watcher finished first.
 guest=""
+watcher=""
 
-# teardown ends the guest that runs now, and does nothing when no guest
-# runs. A guest that outlives the drill is not a harmless leftover: it
-# keeps the write locks on node-1's qcow2 disks, and it stays on the
-# multicast segment that carries the cluster's wire, so it breaks both
-# the next boot of this drill and the next run of the whole drill.
-# A Ready node proves the boot chain. These two fields prove what the
-# machine reports about itself once it is up, which nothing else in
-# this drill covers.
-#
-# status.sysctls has to carry both halves of the sysctl pass: a
-# parameter from the table every liken machine holds, and, on the
-# virtio machine whose manifest declares one, that machine's own
-# override of a parameter in the same table. A drill that checked only
-# the second half would still pass if liken stopped applying its own
-# table entirely.
-#
-# status.boot.commandLine is the console-parity check. init prints the
-# command line to the serial console, and this drill reads that console
-# throughout, so the only new claim is that the same line reaches a
-# reader who has none.
-#
-# Both come from the operator, which publishes a pass after the node
-# goes Ready, so this waits rather than reading once.
-assert_machine_reports() {
-    local deadline=$(( $(date +%s) + 90 )) sysctls cmdline
-    while (( $(date +%s) < deadline )); do
-        sysctls="$("$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-            --request-timeout=5s get machine node-1 \
-            -o jsonpath='{.status.sysctls}' 2>/dev/null || true)"
-        cmdline="$("$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-            --request-timeout=5s get machine node-1 \
-            -o jsonpath='{.status.boot.commandLine}' 2>/dev/null || true)"
-        if [[ "$sysctls" == *'"kernel.pid_max":"4194304"'* &&
-              "$cmdline" == *"rdinit=/liken"* &&
-              ( "$HARDWARE" != virtio || "$sysctls" == *'"vm.max_map_count":"524288"'* ) ]]; then
-            echo "$drill: status carries liken's kernel settings and the boot command line"
-            return 0
-        fi
-        sleep 5
-    done
-    teardown
-    echo "$drill: the machine did not report what it should" >&2
-    echo "$drill: status.sysctls: $sysctls" >&2
-    echo "$drill: status.boot.commandLine: $cmdline" >&2
-    evidence
-    exit 1
+# QEMU can still be flushing the disk after make exits. Each pidwait
+# blocks until the group members it saw have exited. Check again for
+# children they started during shutdown. Zombies hold no disk locks.
+wait_group() {
+    # shellcheck disable=SC2016 # The child shell expands the arguments.
+    timeout "$2" bash -c '
+        while true; do
+            pidwait -g "$1" -r R,S,D,T,t,I
+            case $? in
+                0) continue ;;
+                1) exit 0 ;;
+                *) exit 1 ;;
+            esac
+        done
+    ' bash "$1"
 }
 
-# k3s's deploy controller applies every manifest in its auto-deploy
-# directory again on every pass until one pass has no error. So a
-# manifest that can never apply keeps every leader applying liken's
-# operators and CRDs again for as long as k3s runs. A Ready node does
-# not show this, because each manifest that can apply still applies.
-#
-# This check reads k3s's own record of each manifest. The controller
-# creates an Addon for a file before it applies the file, and it writes
-# the file's checksum into the Addon's spec.checksum only after an
-# apply succeeds. So an Addon with no checksum is a manifest that has
-# never applied. The usual cause is a manifest that a new k3s writes
-# and that needs a controller that liken turns off, such as a
-# HelmChart while the Helm controller is off. Its name then goes on the
-# disable list, in controllerManifests in cluster/features.go.
-#
-# A manifest that applied once and fails after a change keeps its old
-# checksum, so this check does not see it. No manifest changes on the
-# drill's fresh cluster.
-assert_manifests_applied() {
-    local deadline=$(( $(date +%s) + 120 )) addons="" pending=""
-    while (( $(date +%s) < deadline )); do
-        addons="$("$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-            --request-timeout=5s get addons.k3s.cattle.io -n kube-system \
-            -o jsonpath='{range .items[*]}{.metadata.name}={.spec.checksum}{"\n"}{end}' \
-            2>/dev/null || true)"
-        pending="$(awk -F= '$2 == "" { printf "%s ", $1 }' <<< "$addons")"
-        if [[ -n "$addons" && -z "$pending" ]]; then
-            echo "$drill: k3s applied every manifest in its auto-deploy directory"
-            return 0
-        fi
-        sleep 5
-    done
-    teardown
-    if [[ -z "$addons" ]]; then
-        echo "$drill: the drill could not read k3s's Addons" >&2
-    else
-        echo "$drill: k3s did not apply these manifests: $pending" >&2
-        echo "$drill: k3s's last error from its deploy controller:" >&2
-        grep "Failed to process config" "$CONSOLE_LOG" | tail -n 1 >&2 || true
-    fi
-    evidence
-    exit 1
-}
+stop_group() {
+    local leader="$1"
+    [[ -n "$leader" ]] || return 0
 
-# The emmc drill claims to prove that the disk walk skips the
-# card's hardware boot areas, and without this function nothing
-# read that back: a walk that stopped skipping still installed,
-# still booted, and still went Ready. status.hardware.blockDevices
-# is the disk walk's own output, published through the cluster, so
-# it is where the skip is visible. The check carries both halves:
-# the card's data area must be in the list, and mmcblk0boot0,
-# mmcblk0boot1, and any RPMB block device must not. If the walk
-# stopped skipping, an area would appear here and this fails.
-#
-# The second read is the partition-name check the plan calls for.
-# An mmc partition is mmcblk0p1, the p form, so every one of the
-# nine roles must name a partition of that shape on the card. A
-# role that fell back to memory names no device at all, and the
-# count catches that too. Gated on the emmc shape, the way the
-# report assertions gate on the metal one.
-assert_emmc_disks() {
-    [[ "$HARDWARE" == emmc ]] || return 0
+    # A cancellation can arrive before setsid creates the group.
+    kill -TERM -- "-$leader" 2>/dev/null || kill -TERM "$leader" 2>/dev/null || true
+    wait_group "$leader" 10s && return 0
 
-    local deadline=$(( $(date +%s) + 90 )) walked="" backing=""
-    while (( $(date +%s) < deadline )); do
-        walked="$("$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-            --request-timeout=5s get machine node-1 \
-            -o jsonpath='{.status.hardware.blockDevices[*].name}' 2>/dev/null || true)"
-        [[ -z "$walked" ]] || break
-        sleep 5
-    done
+    echo "$drill: process group $leader did not exit within 10s, sending SIGKILL" >&2
+    kill -KILL -- "-$leader" 2>/dev/null || true
+    wait_group "$leader" 2s && return 0
 
-    # The roles are named one by one rather than with a jsonpath
-    # wildcard: status.storage is an object with nine named fields,
-    # and naming them keeps the order fixed and the list readable as
-    # the manifest's own role list.
-    local role path=""
-    for role in biosBoot bootHome systemA systemB machineState \
-        machineEphemeral clusterState podStorage podEphemeral; do
-        path+="{.status.storage.${role}.device} "
-    done
-    backing="$("$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-        --request-timeout=5s get machine node-1 \
-        -o jsonpath="$path" 2>/dev/null || true)"
-
-    emmc_failed() {
-        teardown
-        echo "$drill: $1" >&2
-        echo "$drill: status.hardware.blockDevices: $walked" >&2
-        echo "$drill: status.storage role devices: $backing" >&2
-        evidence
-        exit 1
-    }
-
-    # The card must be in the list and every mmc hardware area out of
-    # it. The list is not compared whole, because QEMU's default
-    # machine carries an empty IDE DVD-ROM (sr0) that the walk
-    # legitimately reports on every lab shape. The card's kernel name
-    # is a pattern rather than mmcblk0, because the index is not
-    # stable: the lab has seen the same card as mmcblk0 on one boot
-    # and mmcblk1 on the next.
-    local device card=""
-    for device in $walked; do
-        case "$device" in
-        *boot[0-9] | *rpmb | *gp[0-9])
-            emmc_failed "the disk walk reported the hardware area $device" ;;
-        mmcblk[0-9]*)
-            [[ -z "$card" ]] || emmc_failed \
-                "the disk walk reported two mmc disks, $card and $device"
-            card="$device" ;;
-        esac
-    done
-    [[ -n "$card" ]] || emmc_failed \
-        "the disk walk did not report the card"
-
-    local -a partitions
-    read -r -a partitions <<< "$backing"
-    (( ${#partitions[@]} == 9 )) || emmc_failed \
-        "all nine storage roles should sit on the card, and ${#partitions[@]} name a partition"
-    local partition
-    for partition in "${partitions[@]}"; do
-        [[ "$partition" == "$card"p* ]] || emmc_failed \
-            "role partition $partition is not a partition of $card"
-    done
-
-    echo "$drill: the disk walk kept the card and skipped its hardware areas"
+    echo "$drill: could not confirm that process group $leader exited" >&2
+    return 1
 }
 
 teardown() {
-    [[ -n "$guest" ]] || return 0
-    local leader="$guest"
-    # Clear the handle first, so that a second call (the exit trap
-    # after a signal handler, for example) does not signal a process
-    # group that another program may have taken over in the meantime.
+    local status=0
+    stop_group "$watcher" || status=1
+    watcher=""
+    stop_group "$guest" || status=1
     guest=""
-
-    kill -TERM -- "-$leader" 2>/dev/null || true
-    wait "$leader" 2>/dev/null || true
-    # wait wakes when make exits, but QEMU is a sibling in the same
-    # session and takes a moment longer to flush and release its disk
-    # locks. The next boot opens the same disks, so it must not start
-    # while this QEMU still holds them. Poll the process group until
-    # it is empty. The bound keeps a stuck guest from hanging the
-    # drill.
-    for _ in $(seq 1 50); do
-        kill -0 -- "-$leader" 2>/dev/null || return 0
-        sleep 0.2
-    done
-
-    # The guest ignored SIGTERM for ten seconds. The drill goes on,
-    # because a stuck QEMU is not a reason to lose the run, but it says
-    # so plainly here. Without this line the next boot fails on the
-    # image lock that this guest still holds, and it reports that the
-    # guest exited before its node became Ready, which sends the reader
-    # to the machine instead of to the leftover process.
-    echo "$drill: the previous guest did not exit within 10s" >&2
-    echo "$drill: it still holds node-1's disk images, so the next boot can fail to open them" >&2
+    return "$status"
 }
 
-# Every way out of this script must take the guest with it: a passed
-# drill, a failed check, a deadline, an unexpected error under set -e,
-# a cancelled CI job, or a Ctrl-C at the keyboard. setsid gives each
-# guest its own session on purpose, which also means the keyboard's
-# SIGINT reaches this script and never reaches the guest. The script
-# must therefore pass the interruption on itself.
 trap teardown EXIT
-trap 'teardown; exit 130' INT
-trap 'teardown; exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-# The install and report boots are attended boots: they finish their
-# work, sync it, and then hold the console for a person to acknowledge
-# before they stop. A person proved they were present when they picked
-# the menu entry, so the message waits for them instead of vanishing
-# behind a power-off on a timer. A drill has no person, so watch_hold
-# stands in for one: the drill runs an attended boot in the background
-# and watches its console log for the boot's own verdict line. The
-# verdict prints only after the boot's work has reached the disk and
-# been synced, so ending the guest at that moment loses nothing.
-#
-# watch_hold waits for that verdict: the success line tears the guest
-# down and returns; the failure line, a guest that dies first, or the
-# deadline ends the drill with the evidence. Every one of those paths
-# tears the guest down, including the one where make has already gone:
-# make is only the parent, and a QEMU that outlived it is still holding
-# the disks.
+start_guest() {
+    local log="$1" qemu_log="$2"
+    shift 2
+    # Open the file before either process starts. A follower can now
+    # read from the first byte even if QEMU has yet to open its port.
+    : > "$log"
+    setsid make "$@" NODE=node-1 FIRMWARE="$FIRMWARE" HARDWARE="$HARDWARE" \
+        CONSOLE="file:$log" </dev/null >"$qemu_log" 2>&1 &
+    guest=$!
+}
+
+# A pipeline would wait for tail to write again after grep exits.
+# The guest may never write another byte to the console.
+follow_console() {
+    local log="$1" deadline="$2" pattern="$3"
+    # shellcheck disable=SC2016 # The child shell expands the arguments.
+    setsid timeout "${deadline}s" bash -c '
+        grep -aEq "$2" < <(tail -n +1 -f "$1")
+    ' bash "$log" "$pattern" &
+    watcher=$!
+}
+
+# The installer prints its verdict after syncing the disk. QEMU can
+# exit before tail delivers it, so check the final log even when the
+# guest exits first.
 watch_hold() {
     local log="$1" success="$2" failure="$3" what="$4"
-    local started
-    started="$(date +%s)"
-    while true; do
-        if grep -q "$success" "$log" 2>/dev/null; then
-            teardown
-            return 0
-        fi
-        if grep -q "$failure" "$log" 2>/dev/null; then
-            teardown
-            echo "$drill: $what reported a failure" >&2
-            evidence
-            exit 1
-        fi
-        if ! kill -0 "$guest" 2>/dev/null; then
-            teardown
-            echo "$drill: $what exited without completing" >&2
-            evidence
-            exit 1
-        fi
-        if (( $(date +%s) - started >= HOLD_DEADLINE )); then
-            teardown
-            echo "$drill: $what did not finish within ${HOLD_DEADLINE}s" >&2
-            evidence
-            exit 1
-        fi
-        sleep 2
-    done
+    local finished status=0 boot="$guest"
+    follow_console "$log" "$HOLD_DEADLINE" "$success|$failure"
+    wait -n -p finished "$guest" "$watcher" || status=$?
+    teardown
+
+    # A message written during teardown cannot satisfy the deadline.
+    if [[ "$finished" != "$boot" && "$status" == 124 ]]; then
+        echo "$drill: $what did not finish within ${HOLD_DEADLINE}s" >&2
+    elif grep -aFq "$success" "$log"; then
+        return 0
+    elif grep -aFq "$failure" "$log"; then
+        echo "$drill: $what reported a failure" >&2
+    elif [[ "$finished" == "$boot" ]]; then
+        echo "$drill: $what exited without completing" >&2
+    else
+        echo "$drill: could not follow $log" >&2
+    fi
+    evidence
+    exit 1
 }
 
 # Step zero, on the drills that carry a stick: the hardware report.
@@ -455,13 +288,10 @@ watch_hold() {
 if [[ -n "$REPORT_STICK" ]]; then
     echo "$drill: booting the hardware report"
     cp "$REPORT_STICK" guests/node-1/stick.img
-    setsid make run NODE=node-1 BOOT=kernel FIRMWARE="$FIRMWARE" HARDWARE="$HARDWARE" \
+    start_guest "$REPORT_LOG" "$REPORT_QEMU_LOG" run BOOT=kernel \
         INITRD="$INSTALL_CPIO" LIKEN_BOOT_ARGS=liken.report \
         QEMU_EXIT_ON_REBOOT=-no-reboot \
-        QEMU_EXTRA="-device qemu-xhci -drive file=guests/node-1/stick.img,format=raw,if=none,id=stick -device usb-storage,drive=stick" \
-        CONSOLE="file:$REPORT_LOG" \
-        </dev/null >"$REPORT_QEMU_LOG" 2>&1 &
-    guest=$!
+        QEMU_EXTRA="-device qemu-xhci -drive file=guests/node-1/stick.img,format=raw,if=none,id=stick -device usb-storage,drive=stick"
     watch_hold "$REPORT_LOG" \
         "liken: wrote this report to the stick" \
         "to the stick failed" \
@@ -498,66 +328,41 @@ fi
 
 # Step one: the install.
 echo "$drill: installing node-1 ($FIRMWARE, $HARDWARE)"
-setsid make install NODE=node-1 FIRMWARE="$FIRMWARE" HARDWARE="$HARDWARE" \
-    INSTALL_CPIO="$INSTALL_CPIO" \
-    CONSOLE="file:$INSTALL_LOG" \
-    </dev/null >"$INSTALL_QEMU_LOG" 2>&1 &
-guest=$!
+start_guest "$INSTALL_LOG" "$INSTALL_QEMU_LOG" install INSTALL_CPIO="$INSTALL_CPIO"
 watch_hold "$INSTALL_LOG" \
     "liken: installed to slot" \
     "liken: the install did not finish" \
     "the install boot"
 echo "$drill: install complete; booting the installed disk"
 
-# Step two: boot the disk that the installer just wrote. The boot
-# runs in the background, in its own session (setsid), the same
-# arrangement the attended boots use, and the exit trap above ends it
-# whichever way the drill finishes. The guest's serial console goes to
-# the console log. make's own chatter and QEMU's own chatter go to a
-# separate file, because QEMU owns the console file, and a second
-# writer would corrupt it.
-setsid make run NODE=node-1 BOOT=disk FIRMWARE="$FIRMWARE" HARDWARE="$HARDWARE" \
-    CONSOLE="file:$CONSOLE_LOG" \
-    </dev/null >"$QEMU_LOG" 2>&1 &
-guest=$!
+# Step two. The guest must stay up through all of the API checks.
+wait_for_check() {
+    local finished status=0
+    wait -n -p finished "$guest" "$watcher" || status=$?
+    if [[ "$finished" == "$guest" ]]; then
+        echo "$drill: the guest exited before the disk boot checks finished" >&2
+    elif (( status == 0 )); then
+        stop_group "$watcher"
+        watcher=""
+        return 0
+    elif (( status == 124 )); then
+        echo "$drill: k3s did not report ready within ${SMOKE_DEADLINE}s" >&2
+    fi
+    teardown
+    evidence
+    exit 1
+}
 
-# Poll for the verdict. Each attempt is bounded (--request-timeout),
-# so a half-open connection cannot consume the whole deadline, and
-# failures are expected at first: the API server does not listen
-# until k3s is well into its own startup. A guest that has died can
-# never become Ready, so the script fails the drill immediately in
-# that case, instead of waiting out the deadline.
-started="$(date +%s)"
+# init logs READY=1 from the k3s process it started. That tells us
+# when to open the API watch. The Node must still report Ready within
+# the same deadline.
+started=$SECONDS
+start_guest "$CONSOLE_LOG" "$QEMU_LOG" run BOOT=disk
 echo "$drill: waiting up to ${SMOKE_DEADLINE}s for Ready"
-while true; do
-    if "$K3S" kubectl --kubeconfig "$KUBECONFIG_FILE" \
-            --request-timeout=5s get nodes --no-headers 2>/dev/null \
-            | awk '$2 == "Ready" { found = 1 } END { exit !found }'; then
-        elapsed=$(( $(date +%s) - started ))
-        echo "$drill: node-1 is Ready after ${elapsed}s, booted from disk under $FIRMWARE"
-        assert_machine_reports
-        assert_manifests_applied
-        assert_emmc_disks
-        exit 0
-    fi
-
-    # Both failures tear the guest down before they read the logs, so
-    # that QEMU has flushed its own output by the time the evidence is
-    # printed. make can be gone while QEMU still runs, so this call
-    # matters even in the branch that found the guest dead.
-    if ! kill -0 "$guest" 2>/dev/null; then
-        teardown
-        echo "$drill: the guest exited before its node became Ready" >&2
-        evidence
-        exit 1
-    fi
-
-    if (( $(date +%s) - started >= SMOKE_DEADLINE )); then
-        teardown
-        echo "$drill: node-1 was not Ready within ${SMOKE_DEADLINE}s" >&2
-        evidence
-        exit 1
-    fi
-
-    sleep 5
-done
+follow_console "$CONSOLE_LOG" "$SMOKE_DEADLINE" 'liken: k3s \(pid [0-9]+\) is ready'
+wait_for_check
+setsid bash ./smoke-status.sh "$drill" "$FIRMWARE" "$HARDWARE" "$SMOKE_DEADLINE" \
+    "$((SECONDS - started))" &
+watcher=$!
+wait_for_check
+teardown
