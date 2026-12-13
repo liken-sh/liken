@@ -7,6 +7,7 @@ where the pixels landed. It uses the standard library only, so a
 developer machine needs no extra packages.
 """
 
+import functools
 import glob
 import os
 import socket
@@ -50,8 +51,8 @@ class Control:
 
     def __init__(self, path):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.connect(path)
         self.sock.settimeout(10)
+        self.sock.connect(path)
         self.buffer = b""
         self.events = []
         self.seq = 0
@@ -81,32 +82,29 @@ class Control:
         assert reply.startswith("ok "), "%s -> %s" % (text, reply)
         report("%s: %s" % (text, reply))
 
-    def wait_event(self, word, timeout=30):
+    def wait_event(self, word, *details, timeout=30):
+        """Keep other surfaces' events for the checks that need them."""
+        prefix = [word, *details]
         deadline = time.monotonic() + timeout
+        message = "no %s event in %d seconds" % (" ".join(prefix), timeout)
         while True:
             for event in self.events:
-                if event.split()[0] == word:
+                if event.split()[:len(prefix)] == prefix:
                     self.events.remove(event)
                     return event
-            self.sock.settimeout(max(0.5, deadline - time.monotonic()))
-            self.events.append(self.read_line())
-            if time.monotonic() > deadline:
-                raise AssertionError("no %s event in %d seconds" % (word, timeout))
-
-
-def connect(path, timeout=30):
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            return Control(path)
-        except OSError as error:
-            if time.monotonic() > deadline:
-                raise AssertionError("no control socket at %s: %s" % (path, error))
-            time.sleep(0.2)
+            remaining = deadline - time.monotonic()
+            assert remaining > 0, message
+            try:
+                self.sock.settimeout(remaining)
+                self.events.append(self.read_line())
+            except socket.timeout:
+                raise AssertionError(message) from None
+            finally:
+                self.sock.settimeout(10)
 
 
 def read_png(path):
-    """Decode one 8-bit RGB or RGBA PNG into (width, height, channels, rows)."""
+    """Read the header and compressed pixels of an 8-bit RGB or RGBA PNG."""
     data = open(path, "rb").read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", "%s is not a PNG" % path
     pos, pixels, header = 8, b"", None
@@ -122,8 +120,7 @@ def read_png(path):
     width, height, depth, color, _, _, interlace = header
     assert depth == 8 and interlace == 0 and color in (2, 6), "unsupported PNG"
     channels = 3 if color == 2 else 4
-    rows = unfilter(zlib.decompress(pixels), width, height, channels)
-    return width, height, channels, rows
+    return width, height, channels, pixels
 
 
 def unfilter(raw, width, height, channels):
@@ -162,8 +159,14 @@ class Frame:
     """One screenshot, asked about by rectangle."""
 
     def __init__(self, path):
-        self.width, self.height, self.channels, self.rows = read_png(path)
+        self.width, self.height, self.channels, self.pixels = read_png(path)
         self.name = os.path.basename(path)
+
+    # Unfiltering a frame takes hundreds of milliseconds. A second
+    # capture during the same animation needs to happen before that.
+    @functools.cached_property
+    def rows(self):
+        return unfilter(zlib.decompress(self.pixels), self.width, self.height, self.channels)
 
     def is_painted(self, x, y):
         row = self.rows[y]
@@ -251,15 +254,14 @@ def screenshooter(wayland_display):
         ("docker", "exec", "-e", "XDG_RUNTIME_DIR=/run/liken",
          "-e", "WAYLAND_DISPLAY=%s" % wayland_display,
          "-w", "/shot", WESTON, "weston-screenshooter"),
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=30,
     )
 
 
-def capture(wait=2):
-    """Take one screenshot, after a wait. The clients draw on their own
-    frame callbacks, so the default wait lets them paint. A capture
-    inside a transition passes a shorter one."""
-    time.sleep(wait)
+def capture(wait=0):
+    """The screenshooter waits for a repaint. Delay only to sample an animation."""
+    if wait > 0:
+        time.sleep(wait)
     for stale in glob.glob(os.path.join(SHOTS, "*.png")):
         os.remove(stale)
     result = screenshooter(CAPTURE_DISPLAY)
@@ -312,7 +314,7 @@ def assert_nothing_outside(frame, rects):
 
 
 def main():
-    control = connect(CONTROL)
+    control = Control(CONTROL)
     greeting = control.read_line()
     assert greeting == "hello liken-layout 1", greeting
     report("greeting: %s" % greeting)
@@ -324,7 +326,7 @@ def main():
 
     # The socket the capture sidecar uses reads a frame before any
     # surface is placed.
-    frame = capture(wait=0)
+    frame = capture()
     report("the capture socket: weston-screenshooter wrote %s at %dx%d"
            % (frame.name, frame.width, frame.height))
 
@@ -342,6 +344,7 @@ def main():
     place(control, claim_id, CLAIM_RECT, "none 0")
     control.expect_ok("order %s %s" % (CONNECTOR, claim_id))
     control.expect_ok("commit")
+    control.wait_event("surface-size", claim_id, *map(str, CLAIM_RECT[2:]))
 
     frame = capture()
     assert_painted(frame, CLAIM_RECT, "the claim's surface")
@@ -378,8 +381,11 @@ def main():
     place(control, shared_id, SHARED_RECT, "fade 300")
     control.expect_ok("order %s %s %s" % (CONNECTOR, claim_id, shared_id))
     control.expect_ok("commit")
+    control.wait_event("surface-size", shared_id, *map(str, SHARED_RECT[2:]))
 
-    frame = capture()
+    # The operator protocol has no completion event for a fade or move.
+    # Allow the 300 ms transition and the repaints that start and end it.
+    frame = capture(wait=0.5)
     assert_painted(frame, CLAIM_RECT, "the claim's surface")
     assert_painted(frame, SHARED_RECT, "the shared surface")
     assert_nothing_outside(frame, [CLAIM_RECT, SHARED_RECT])
@@ -389,7 +395,7 @@ def main():
     place(control, claim_id, MOVED_RECT, "move 300")
     control.expect_ok("commit")
 
-    frame = capture()
+    frame = capture(wait=0.5)
     assert_black(frame, CLAIM_RECT, "the rectangle the surface left")
     assert_painted(frame, MOVED_RECT, "the moved surface")
     assert_nothing_outside(frame, [MOVED_RECT, SHARED_RECT])

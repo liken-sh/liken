@@ -109,6 +109,15 @@ docker run -d --name "$weston_container" \
 	--shell=ivi-shell.so --modules=liken-layout.so \
 	--renderer=pixman --socket=wayland-0 >/dev/null
 
+# The path exists before listen succeeds. Weston logs it once the
+# event loop can accept a connection, and Docker replays earlier lines.
+if ! grep -Fq 'liken-layout: the control socket is /run/control/layout.sock' \
+	< <(timeout -k 5 30 docker logs -f "$weston_container" 2>&1); then
+	docker logs "$weston_container" 2>&1
+	echo "   FAIL: weston did not open the control socket"
+	exit 1
+fi
+
 echo "== driving the control socket"
 set +e
 WORK=$work IMAGE=$image WESTON=$weston_container CLIENT=$client_container \

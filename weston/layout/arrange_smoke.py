@@ -37,7 +37,7 @@ import time
 
 from smoke_client import (
     CAPTURE_DISPLAY, CLAIM_SOCKET, CONNECTOR, CONTROL, IMAGE, RUNTIME,
-    WESTON, WESTON_CONFIG, capture, connect, docker, place, report,
+    WESTON, WESTON_CONFIG, Control, capture, docker, place, report,
 )
 
 PREFIX = "liken-layout-smoke-"
@@ -120,16 +120,31 @@ def start_film(name, *args):
     docker("run", "-d", *run_args(name), "--film", *args, CLAIM_SOCKET)
 
 
-def drawn_sizes(name):
-    """Every size a stand-in film drew at, from its log."""
-    log = docker("logs", PREFIX + name)
-    return [line.split()[2] for line in log.splitlines() if line.split()[1:2] == ["drawn"]]
+def drawn_sizes(name, until=None):
+    """Read the film's draws, following its log through a requested size."""
+    # Weston can report surface-size before Docker records the draw.
+    command = ["timeout", "-k", "2", "10", "docker", "logs"]
+    if until:
+        command.append("-f")
+    sizes = []
+    with subprocess.Popen(command + [PREFIX + name], stdout=subprocess.PIPE, text=True) as logs:
+        for line in logs.stdout:
+            words = line.split()
+            if words[1:2] == ["drawn"]:
+                sizes.append(words[2])
+                if words[2] == until:
+                    logs.terminate()
+                    return sizes
+    assert not until, "%s drew at %s, want a draw at %s" % (name, sizes, until)
+    assert logs.returncode == 0, "docker logs for %s exited %d" % (name, logs.returncode)
+    return sizes
 
 
 class Arranger:
     """liken-arrange-drill reading commands from its standard input."""
 
-    def __init__(self, name):
+    def __init__(self, name, control):
+        self.control = control
         self.name = PREFIX + name
         self.process = subprocess.Popen(
             ["docker", "run", "-i", "--rm"] + run_args(name) + [CLAIM_SOCKET, "stdin"],
@@ -166,10 +181,16 @@ class Arranger:
         for entry in entries:
             self.send("entry %s %d %d %d %d %s %s %d" % entry)
         self.send("commit %s %d %s" % (name, ms, curve))
-        self.expect("commit")
+        self.serial = self.expect("commit")[2]
+        # The drill prints commit before flushing the request to Weston.
+        # Time samples from the compositor's acknowledgment.
+        wait_line(self.control, "arrangement", CLAIM_SOCKET, self.serial, name)
         if wait:
-            self.send("wait")
-            self.expect("landed")
+            self.wait()
+
+    def wait(self):
+        self.send("wait")
+        self.expect("landed", self.serial)
 
     def send(self, command):
         self.process.stdin.write(command + "\n")
@@ -216,7 +237,7 @@ def place_all(control, ids, rect):
 
 
 def main():
-    control = connect(CONTROL)
+    control = Control(CONTROL)
     assert control.read_line() == "hello liken-layout 1"
     control.expect_ok("hello liken-operator 1")
     control.wait_event("output", timeout=5)
@@ -235,7 +256,7 @@ def main():
     ids = [film, other]
     place_all(control, ids, FULL)
 
-    arranger = Arranger("arranger")
+    arranger = Arranger("arranger", control)
     arranger.expect("granted")
     arranger.expect("region", str(WIDTH), str(HEIGHT))
     arranger.expect("surfaces", "liken-film", "1")
@@ -248,8 +269,7 @@ def main():
     # The operator stacks other above the film. An arrangement that
     # names only the film puts it above other, which fills the region.
     arranger.arrange("small", 0, [entry("liken-film", TARGET)])
-    wait_line(control, "arrangement", CLAIM_SOCKET, "1", "small")
-    frame = capture(wait=0.5)
+    frame = capture()
     assert_box(frame, RED, TARGET, "the named film")
     assert_filled(frame, (800, 0, 480, 720), BLUE, "the unnamed surface")
 
@@ -257,14 +277,14 @@ def main():
     a, b = (200, 100, 600, 400), (500, 300, 600, 400)
     overlap = (500, 300, 300, 200)
     arranger.arrange("film-on-top", 0, [entry("other", b), entry("liken-film", a)])
-    assert_filled(capture(wait=0.5), overlap, RED, "the overlap, film last")
+    assert_filled(capture(), overlap, RED, "the overlap, film last")
     arranger.arrange("other-on-top", 0, [entry("liken-film", a), entry("other", b)])
-    assert_filled(capture(wait=0.5), overlap, BLUE, "the overlap, other last")
+    assert_filled(capture(), overlap, BLUE, "the overlap, other last")
 
     # Opacity.
     arranger.arrange("dim", 0, [entry("other", (0, 0, 10, 10), 0),
                                 entry("liken-film", FULL, 0.5)])
-    r, g, bl = colour_at(capture(wait=0.5), 640, 360)
+    r, g, bl = colour_at(capture(), 640, 360)
     report("the film at half opacity reads %d %d %d" % (r, g, bl))
     assert 100 <= r <= 160 and g < 30 and bl < 30, "half opacity reads %d %d %d" % (r, g, bl)
 
@@ -273,18 +293,21 @@ def main():
                                  entry("liken-film", FULL)])
     arranger.arrange("shrink", 3000, [entry("other", (0, 0, 10, 10), 0),
                                       entry("liken-film", TARGET)], wait=False)
-    first = box_of(capture(wait=1.2), RED)
-    report("partway through the shrink, the film covers %s" % (first,))
-    assert TARGET[2] < first[2] < WIDTH, "the film did not shrink partway"
+    # Scanning the pixels can take most of the remaining tween.
+    # Capture both frames before measuring either one.
+    shrinking = capture(wait=1.2)
     arranger.arrange("grow", 3000, [entry("other", (0, 0, 10, 10), 0),
                                     entry("liken-film", FULL)], wait=False)
-    second_box = box_of(capture(wait=0), RED)
+    growing = capture()
+    first = box_of(shrinking, RED)
+    report("partway through the shrink, the film covers %s" % (first,))
+    assert TARGET[2] < first[2] < WIDTH, "the film did not shrink partway"
+    second_box = box_of(growing, RED)
     report("just after the grow began, the film covers %s" % (second_box,))
     assert TARGET[2] < second_box[2] < WIDTH, "the film jumped at the second commit"
     assert abs(second_box[2] - first[2]) < 320, "the second commit did not start mid-tween"
-    arranger.send("wait")
-    arranger.expect("landed", "7")
-    assert_box(capture(wait=0.5), RED, FULL, "the film after the grow")
+    arranger.wait()
+    assert_box(capture(), RED, FULL, "the film after the grow")
 
     # A stagger: the film moves first, other waits its delay.
     low, high = (700, 400, 400, 300), (700, 50, 400, 300)
@@ -295,9 +318,8 @@ def main():
     frame = capture(wait=1.3)
     assert_box(frame, RED, TARGET, "the film, landed before other moves")
     assert_box(frame, BLUE, low, "other, still waiting its delay")
-    arranger.send("wait")
-    arranger.expect("landed", "9")
-    assert_box(capture(wait=0.5), BLUE, high, "other after its delay")
+    arranger.wait()
+    assert_box(capture(), BLUE, high, "other after its delay")
 
     # A resize entry: one configure when the entry lands, and the
     # client's pixels one to one once it draws at that size.
@@ -306,27 +328,28 @@ def main():
     ids.append(panel)
     place_all(control, ids, FULL)
     arranger.expect("surfaces", "panel", "1")
-    time.sleep(1)
-    before = drawn_sizes("panel")
+    control.wait_event("surface-size", panel, str(WIDTH), str(HEIGHT))
+    before = drawn_sizes("panel", until="%dx%d" % (WIDTH, HEIGHT))
     report("the panel drew at %s" % before)
     rect = (100, 100, 400, 300)
+    started = time.monotonic()
     arranger.arrange("panel", 800, [entry("panel", rect, fit="resize")], wait=False)
-    time.sleep(0.4)
-    during = drawn_sizes("panel")
-    assert during == before, "the panel was configured during the tween: %s" % during
-    arranger.send("wait")
-    arranger.expect("landed")
-    time.sleep(1)
-    after = drawn_sizes("panel")
+    control.wait_event("surface-size", panel, "400", "300")
+    elapsed = time.monotonic() - started
+    assert elapsed >= 0.4, "the panel resized after %.3f s, before the midpoint at 0.4 s" % elapsed
+    arranger.wait()
+    after = drawn_sizes("panel", until="400x300")
     report("after landing, the panel drew at %s" % after)
     assert after == before + ["400x300"], "the panel got %s" % after[len(before):]
-    frame = capture(wait=0)
+    frame = capture()
     x0, y0, w, h = rect
     blended = sum(1 for y in range(y0, y0 + h) for x in range(x0, x0 + w)
                   if colour_at(frame, x, y) not in ((0, 255, 0), (0, 0, 0)))
     report("the panel at its new size: %d of %d pixels blended" % (blended, w * h))
     assert blended == 0, "the panel is still scaled"
     assert colour_at(frame, x0, y0) != colour_at(frame, x0 + 1, y0), "no pattern"
+    final = drawn_sizes("panel")
+    assert final == after, "the panel drew again after landing at %s" % final[len(after):]
 
     # A film built as mpv builds it: a solid backdrop and a picture.
     docker("rm", "-f", PREFIX + "film")
@@ -340,7 +363,7 @@ def main():
     arranger.arrange("picture", 600, [entry("other", (0, 0, 10, 10), 0),
                                       entry("panel", (0, 0, 10, 10), 0),
                                       entry("liken-film", TARGET)])
-    frame = capture(wait=0.5)
+    frame = capture()
     assert_box(frame, RED, (224, 270, 320, 180), "the picture")
     assert_filled(frame, (0, 0, 880, 170), GREY, "the backdrop over the region")
     assert_filled(frame, (720, 460, 240, 80), GREY, "the backdrop where the picture was")
@@ -348,11 +371,14 @@ def main():
     # The arranger crashes: everything tweens back to the default.
     arranger.kill()
     wait_line(control, "arranger-gone", CLAIM_SOCKET, "disconnected")
-    frame = capture(wait=0.8)
+    # With no arranger to receive landed, the panel's return to its
+    # full size tells us the compositor finished the tween.
+    control.wait_event("surface-size", panel, str(WIDTH), str(HEIGHT))
+    frame = capture()
     assert_box(frame, RED, (320, 180, 640, 360), "the picture after the arranger went")
 
     # A new arranger is granted, and hears the region's new size.
-    arranger = Arranger("again")
+    arranger = Arranger("again", control)
     arranger.expect("granted")
     wait_line(control, "arranger", CLAIM_SOCKET)
     place_all(control, ids, (0, 60, WIDTH, 600))
@@ -364,7 +390,7 @@ def main():
     arranger.process.stdin.close()
     arranger.process.wait(timeout=30)
     wait_line(control, "arranger-gone", CLAIM_SOCKET, "released")
-    replay = connect(CONTROL)
+    replay = Control(CONTROL)
     assert replay.read_line() == "hello liken-layout 1"
     replay.expect_ok("hello liken-operator 1")
     replayed = {tuple(replay.wait_event("surface-app-id").split()[1:]) for _ in range(3)}

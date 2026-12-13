@@ -28,9 +28,6 @@
 # The module puts its control socket in `/etc/weston`, which is the
 # compositor pod's config volume, so the run gives it a writable tmpfs
 # where the pod gives it an `emptyDir`.
-#
-# weston runs until it is stopped, so `timeout` is what ends it, and
-# the log is what says whether it got that far.
 set -euo pipefail
 
 image=$1
@@ -46,17 +43,34 @@ image=$1
 version=$(sed -n 's/^ARG WESTON_VERSION=//p' "$(dirname "$0")/../Dockerfile")
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+container=
+# shellcheck disable=SC2329  # the EXIT trap below calls it
+cleanup() {
+  if [ -n "$container" ]; then
+    timeout -k 5 30 docker rm -f "$container" >/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
 printf '[core]\nshell=ivi-shell.so\nmodules=liken-layout.so\nrenderer=gl\nrequire-input=false\n' > "$work/weston.ini"
-timeout 30 docker run --rm --tmpfs /run --tmpfs /etc/weston \
+container=$(timeout -k 5 30 docker create --tmpfs /run --tmpfs /etc/weston \
   -e XDG_RUNTIME_DIR=/run \
   -v "$work/weston.ini:/weston.ini:ro" \
   "$image" \
-  --backend=headless --config=/weston.ini --socket=release \
-  > "$work/weston.log" 2>&1 || true
-cat "$work/weston.log"
+  --backend=headless --config=/weston.ini --socket=release)
+
+# Attach before Weston starts so a fast startup cannot outrun the
+# reader. Stop Weston once the socket is listening and drain the log.
+ready="liken-layout: the control socket is /etc/weston/layout.sock"
+timeout -k 5 30 docker start -a "$container" 2>&1 | tee "$work/weston.log" |
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ "$line" == *"$ready"* ]]; then
+      timeout -k 5 5 docker kill --signal=TERM "$container" >/dev/null
+    fi
+  done
 grep -q "Using GL renderer" "$work/weston.log"
 grep -q "Registered plugin API 'ivi_layout_api_v1'" "$work/weston.log"
-grep -q "liken-layout: the control socket is /etc/weston/layout.sock" "$work/weston.log"
+grep -Fq "$ready" "$work/weston.log"
 grep -q "weston $version$" "$work/weston.log"
