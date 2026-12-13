@@ -15,11 +15,10 @@ connects to the socket, sleeps, and tries again, from `FIRST_PAUSE`
 `COMPOSITOR_RETURN_LIMIT` (6 minutes). The comment says "a down
 compositor sends no event that a client can wait on".
 
-The root `AGENTS.md` names this case: a new compositor binds a new
-socket file at the same path, and an inotify watch on the socket's
-directory, opened before one look at the directory, gives an event
-for it. The rule says that a timer that reads state again to find a
-change is a defect.
+The root `AGENTS.md` says to open a watch before reading the current
+state. A new compositor binds a new socket file at the same path. An
+inotify watch on the socket's directory, opened before checking for
+the socket, can report when the file appears.
 
 ## Evidence
 

@@ -1,7 +1,8 @@
 # LLVM is two thirds of the image
 
-Open problem. The compositor image is already `FROM scratch`, and it
-measured 234,346,900 bytes in the trixie build of 2026-08-16 that
+Open problem. The compositor image builds `FROM vulkan`, and the
+`vulkan` image builds `FROM scratch`. The compositor image measured
+234,346,900 bytes in the trixie build of 2026-08-16 that
 "Sizes in the closure" below describes. `docker image ls` on a pulled
 `weston` image gives its size today. Since [plan 16](../completed/16-the-vulkan-base-image.md)
 that LLVM is in the `vulkan` base layer, where the AMD Vulkan driver

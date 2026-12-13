@@ -67,7 +67,7 @@ Notes on the rows:
   `mode`, `lowPass`, and `level`. The WiiM has no `mode` that
   matches the common one, so a declared `subwoofer.mode` is listed in
   `settingExceptions`. The driver does not parse `status` today
-  (the `subwoofer` type, `wiim/protocol.go:327-338`). The setters are
+  (the `subwoofer` type in `wiim/protocol.go`). The setters are
   undocumented, so the fields are declarable only after D3 reads each
   one back. Plan 15's second phase builds the declarable `subwoofer`
   family; this plan supplies the WiiM rows.

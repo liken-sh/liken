@@ -93,13 +93,16 @@ in new code.
 
 ## Where `liken` uses cryptography
 
-The survey covered every component, the `corrosion` fork, CI, and the
-release channel. This table lists each use whose algorithm `liken`
-chooses. Content hashes used as names or cache keys, HMAC on
-webhooks, and `crypto/rand` for request IDs are not listed, because
-none of them needs a change.
+On 2026-12-03 we surveyed every component, the `corrosion` fork, CI,
+and the release channel. The table lists the algorithms `liken` chose
+at the time, with later updates where dated. See “The work” below
+for progress since then and `liken/k3s/VERSION` for the current k3s pin.
 
-| Use | Where | Today | Exposure |
+We left out content hashes used as names or cache keys, HMAC on
+webhooks, and `crypto/rand` for request IDs because none of them
+needs a change.
+
+| Use | Where | At the survey or date shown | Exposure |
 |---|---|---|---|
 | Cluster identity: the CAs, `service.key`, the join token, the admin kubeconfig | `liken/identity/mint.go`, `kubeconfig.go` | ECDSA P-256. The CAs last ten years and the admin certificate one year. No rotation code. An adopted cluster keeps k3s's own CAs | Forgery of any cluster identity for ten years. The keys are unencrypted on every machine and install stick |
 | k3s TLS (API server, kubelet, etcd) | k3s v1.37.2+k3s1, built with go1.26.10 | Go defaults: hybrid offered first, classical accepted | Harvest of every `Secret` read over the LAN |
@@ -114,12 +117,12 @@ none of them needs a change.
 | Upstream signatures at bump time | `trust/keys/`, each `latest.sh` | OpenPGP, mostly RSA-4096. The kernel PPA key is RSA-2048 and mpv's is Ed25519 | Forged input at the next bump |
 | Release channel certificate | `.github/workflows/releases-cert.yaml` | lego, P-384 since 2026-12-06 | The job holds the storage token and the TLS key |
 
-The Go clients already offer a hybrid by default. Every Go module
-pins `go 1.27.4`, whose `crypto/tls` offers X25519MLKEM768,
-SecP256r1MLKEM768, and SecP384r1MLKEM1024 before the classical
-groups. No module sets `GODEBUG` or `CurvePreferences` to turn them
-off. So the calls to the metadata providers and the release channel
-need no change, and a toolchain bump moves them all.
+At the time of the survey, Go 1.27.4's `crypto/tls` offered
+X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024 before the
+classical groups. No module set `GODEBUG` or `CurvePreferences` to
+turn them off. The clients of the metadata providers and the release
+channel use the Go defaults. Each module's `go.mod` gives the current
+Go version.
 
 The survey also found cryptography that `liken` is not in charge of,
 and this plan leaves it out: the SSH keys and host keys that a person

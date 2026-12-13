@@ -24,8 +24,9 @@ The helpers in `machine/helpers_test.go` remove permissions:
 Their callers expect an error: `machine/staging_test.go` (lines 341,
 348, 355, 362, 369, 377, 384, 392, and 399), `machine/machine_test.go:178`,
 `machine/imports_test.go:125`, and `machine/reboot_test.go:183`. None
-of these tests checks the effective user. `init/rootimage_test.go:335`
-in the same component checks `os.Geteuid() == 0` for this reason.
+of these tests checks the effective user. `fakeEarlyBoot` in
+`init/rootimage_test.go` checks `os.Geteuid() == 0` to skip tests
+whose mounts would succeed as root.
 
 ## What would confirm it
 

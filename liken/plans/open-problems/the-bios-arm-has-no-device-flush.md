@@ -40,7 +40,7 @@ writes `grub.cfg` through `writeFileDurably` at
 
 The reboot path does flush. `rebootMachine` (`init/reboot.go`) arms
 the trial, shuts the plane down, remounts each disk read-only, and
-calls `unix.Sync()` (`init/reboot.go:156`) before the reboot syscall.
+calls `unix.Sync()` before the reboot syscall.
 The gaps are the promotion's write of `default_slot`, which stays
 unflushed until the kernel writes it back, and the `grub.cfg` heal.
 
@@ -54,8 +54,8 @@ below.
 ## The fix
 
 The fix is `unix.Sync()` after each of those writes, which is what the
-installer, the loader writer, and the report already do
-(`init/install.go:157`, `init/slotloader.go:99`, `init/report.go:389`).
+installer in `init/install.go`, `flushSlot` in `init/slotloader.go`,
+and `writeReportToStick` in `init/report.go` already do.
 
 ## What the lab can measure
 

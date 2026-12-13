@@ -11,18 +11,16 @@ because of another storage refusal before `machineState` is mounted,
 the machine powers off and writes no fail-stop record. The next boot
 refuses the same way, so `status.lastFailStop` never shows the reason,
 even when the disk that holds `machineState` is healthy. The comment
-at the top of `init/failstop.go` states this gap, and no plan or open
-problem records it.
+at the top of `init/failstop.go` describes this gap.
 
 ## The evidence
 
-`recordFailStop` (`init/failstop.go:42`) writes only while
-`machineStateWritable` is true, and `mountRole` sets that flag
-(`init/storage.go:523`). `reconcileStorage`
-(`init/storage.go:248`) waits for the declared disks
-(`init/storage.go:261`), then plans every claim and growth, and mounts
-the roles last (`init/storage.go:326`). A refusal in any step before
-the mounts reaches `failBoot` (`init/main.go:533`) with the flag false.
+`recordFailStop` in `init/failstop.go` writes only while
+`machineStateWritable` is true. In `init/storage.go`, `mountRole` sets
+that flag when it mounts `machineState`. But `reconcileStorage` waits
+for the declared disks and plans every claim and growth before it
+mounts any role. A refusal before the mounts reaches `failBoot` in
+`init/main.go` with the flag false.
 
 ## What would confirm it
 

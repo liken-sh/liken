@@ -3,9 +3,13 @@
 Open bug, recorded on 2026-11-18. A unit test reproduced it on
 2026-11-19.
 
-When a `Receiver` with a `wiim` block has `spec.power` `Standby` or
-`Off`, `receiverUnit.setPower` in `reconcile.go` calls
-`wiim.Client.SetPower(MainZone, false)`. That call always returns the
+At startup, `resumePower` in `reconcile.go` adopts the requested
+`spec.power` unless `status.settledPower` records a different value.
+`receiverUnit.setPower` skips a settled value. It waits until the
+receiver is reachable and the driver has finished its first read.
+
+For an unsettled `Standby` or `Off` request on a WiiM, `setPower`
+calls `wiim.Client.SetPower(MainZone, false)`. That call returns the
 error "a WiiM has no standby command, so it cannot power off"
 (`wiim/client.go`). `setPower` logs the refusal and returns before
 `applyPower`, so the unit never records the value as settled. A WiiM
@@ -39,9 +43,9 @@ The test is not in the tree, because a failing test cannot land on
 
 ## What a fix has to decide
 
-A WiiM has no standby, so a `Receiver` with a `wiim` block and
-`spec.power` set to `Standby` or `Off` logs the same refusal on every
-pass, at least every 30 seconds.
+A WiiM has no standby. While it stays reachable, the operator
+repeats the refusal on each pass for an unsettled `Standby` or
+`Off` request.
 
 - Does the API server refuse `Standby` and `Off` for a WiiM when you
   apply the `Receiver`, with a CEL rule?

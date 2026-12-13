@@ -29,9 +29,9 @@ space in a value splits it into a second parameter for the module.
 `init/main.go:231` copies `m.Spec.ModuleParameters` into
 `boot.ModuleParameters` before any filter, and `publishBootFacts`
 writes it with `WriteBootModuleParameters` (`init/facts.go:99`).
-`writeKeyedScalars` (`machine/factswrite.go:311`) checks every key
+`writeKeyedScalars` (`machine/factswrite.go`) checks every key
 with `assertKey` before it writes any, and a key outside `keyPattern`
-(`machine/factstree.go:130`), such as one with a space or a slash,
+(`machine/factstree.go`), such as one with a space or a slash,
 returns an error for the whole directory. The comment on
 `usableModuleParameters` says it exists so that the boot record does
 not lose a parameter, but the boot record does not read its result.

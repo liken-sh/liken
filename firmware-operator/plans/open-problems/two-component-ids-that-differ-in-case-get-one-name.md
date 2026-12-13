@@ -9,10 +9,11 @@ order: `shortComponentName`, and then `componentName`, the whole ID.
 Both names pass through `slug`, which lowercases the text and turns
 each run of other characters into one `-`. So two component IDs that
 differ only in case, or only in the characters that `slug` drops, give
-the same two names. When the first component's object has both names,
-`createDiscovered` returns the error "the names ... belong to other
-Firmware objects" for the second component, and the second component
-gets no `Firmware`.
+the same candidate names. Each object takes only one name. If the
+first component takes the short name, the second can use the longer
+one when it is distinct and free. `createDiscovered` returns the
+error "the names ... belong to other Firmware objects" only when
+other objects already occupy every candidate.
 
 The failure repeats. `applyScan` returns the error, and the caller in
 `scans.go` keeps the scan pod so that the next pass reads its result
@@ -44,14 +45,16 @@ the names of the second component are [hp-laptop-system-s70 com.hp.laptop.system
 ```
 
 The test is not in the tree, because a failing test cannot land on
-`main`. The test checks the names only. The error of
-`createDiscovered` and the kept scan pod follow from them in the code.
+`main`. The test shows that the candidate lists match.
+`TestATakenShortNameMovesTheObjectToTheLongerName` in
+`discovered_test.go` shows that a free longer name works. The test
+above did not exercise a scan with every candidate occupied.
 
 ## What a fix has to decide
 
-- What name does the second of two components that differ only in
-  case get, such as the whole ID with a hash of the exact ID as a
-  suffix, as `discoveredName` does for a GUID set?
+- What name should a component get when every candidate is taken?
+  One option appends a hash of the exact ID to the whole ID, as
+  `discoveredName` does for a GUID set.
 - Does a component that gets no name fail only its own group, so that
   the scan pod is deleted and the other groups are not written again
   on each pass?

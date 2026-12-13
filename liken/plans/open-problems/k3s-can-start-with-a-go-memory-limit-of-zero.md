@@ -3,12 +3,12 @@
 Open bug, recorded on 2026-11-18. A unit test reproduced it on
 2026-11-19.
 
-`k3sRuntimeEnv` (`init/supervisor.go`) writes the limit that
+`k3sRuntimeEnv` (`init/k3ssupervisor.go`) writes the limit that
 `GoMemoryLimitBytes` returns as `GOMEMLIMIT=<n>MiB`, and divides the
 bytes by 2^20 with integer division. A limit under one mebibyte gives
 `GOMEMLIMIT=0MiB`, and Go then collects garbage all the time. For a
 limit from 1 byte to under 1 MiB, such as `512Ki`, `runtimeFacts`
-(`init/facts.go:124`) reports `0Mi` in the `Machine`'s status, so the
+(`init/facts.go`) reports `0Mi` in the `Machine`'s status, so the
 status shows the same zero. A limit that resolves to 0 bytes, which a
 percent gives when `machineMemoryBytes` returns 0 because sysinfo
 failed, also gives `GOMEMLIMIT=0MiB`, but the status then reports no

@@ -47,7 +47,7 @@ that proves it:
   CI when it is absent.
 * [The release publish drills only one boot chain](../open-problems/the-release-publish-drills-only-one-boot-chain.md),
   with open question 3.
-* [The certificate workflow runs an unpinned tool with a wide token](../open-problems/the-certificate-workflow-runs-an-unpinned-tool-with-a-wide-token.md).
+* [The certificate workflow uses one token for DNS and storage](../open-problems/the-certificate-workflow-uses-one-token-for-dns-and-storage.md).
 
 ## What is built
 

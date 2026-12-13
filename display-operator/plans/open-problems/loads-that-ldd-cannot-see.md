@@ -13,7 +13,10 @@ Four kinds of load, none of them in any `DT_NEEDED` entry:
 
 * **The modules weston opens by name.** `drm-backend.so`,
   `headless-backend.so`, `gl-renderer.so`, and `ivi-shell.so`.
-  `weston.ini` names them and weston opens the file. The layout
+  `westonArgv` in `display-operator/weston.go` selects the DRM backend
+  on the command line. The smoke check in `weston/smoke/weston.sh`
+  selects the headless backend the same way. Both use `weston.ini`
+  to select the renderer and shell. The layout
   module, `liken-layout.so`, is not in this list, because the
   `Dockerfile` builds it and copies it into the image.
 * **glvnd's EGL vendor library.** `libEGL.so.1` is the dispatch. It

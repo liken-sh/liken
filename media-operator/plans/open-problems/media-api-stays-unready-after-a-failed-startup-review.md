@@ -30,7 +30,7 @@ happens when the first check fails.
 ## Evidence
 
 - `apiserve.go`: `if apiServerResponds(auth) { server.ready.Store(true) }`
-  runs once, before `ListenAndServeTLS`.
+  runs once, before `runAPI` calls `Serve` on the TLS listener.
 - `server.ready.Store` has no other caller.
 - `deploy/api.yaml` declares only a `readinessProbe`.
 

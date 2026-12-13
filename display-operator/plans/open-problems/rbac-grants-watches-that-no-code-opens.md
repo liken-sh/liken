@@ -1,47 +1,31 @@
 # RBAC grants watches that no code opens
 
-Open bug, recorded on 2026-11-18. Checked against the code on
-2026-11-19. `grep -rn "wakeWatch(\|informer.Source{\|informer.One{"
---include=*.go display-operator` finds watches on `pods`, `displays`,
-`layouts`, the capture sidecar's pods, the `Secret` objects
-`display-api-tls` and `display-capture-server` (`serving.go:164` and
-`:228`), and the `ConfigMap` `extension-apiserver-authentication`
-(`clientcerts.go:93`). It finds none on `resourceclaims` or on the
-`ConfigMap` `display-api-ca`. The grants are at
-`deploy/rbac.yaml:38` and `deploy/api.yaml:212`. No unit test reads
-RBAC, so a run on the lab fleet proves the removal, as "What would
-confirm it" says.
+Open bug, recorded on 2026-11-18. On 2026-11-19 the operator had
+no watch on `ResourceClaim`, and the API had no watch on the
+`display-api-ca` `ConfigMap`. On 2026-12-05 the API signer began
+watching that `ConfigMap` through `trustAnchor.follow` in
+`trustanchor.go` (`c675a23c4`). The unused grant on `ResourceClaim`
+remains.
 
-Two rules in the manifests grant `watch` on objects that no code in
-display-operator watches. A grant that nothing uses widens what a
-stolen token can read, and a reader of the manifest takes it as a
-statement of what the code does.
-
-- `deploy/rbac.yaml` grants the operator `get`, `list`, and `watch` on
-  `resourceclaims` in every namespace. The operator lists claims in
-  `listResourceClaims` (`claimholders.go`) and gets one in
-  `GetResourceClaim`, and `watch.go` has no claim resource.
-- `deploy/api.yaml` grants display-api `get`, `update`, and `watch` on
-  the `ConfigMap` `display-api-ca`. display-api writes it with
-  `ensureTrustAnchor` (`certs.go`), which gets and updates it, and
-  opens no watch on it. The watches in `clientcerts.go` read another
-  `ConfigMap`.
+`deploy/rbac.yaml` grants the operator `get`, `list`, and `watch` on
+`resourceclaims` in every namespace. The watch grant lets the
+operator follow changes to every claim in the cluster, even though
+it only reads claims on demand.
 
 ## Evidence
 
-- `watch.go` names every resource that the operator and display-api
-  watch: `displays`, `layouts`, `pods`, `secrets`, and `configmaps`.
-- The comment above the `resourceclaims` rule names a get and two
-  lists, and no watch.
-- `grep -rn trustAnchorMap` finds one use, in `serving.go`, the call
-  to `ensureTrustAnchor`.
+- `listResourceClaims` in `claimholders.go` lists claims.
+- `GetResourceClaim` in `dra.go` reads one claim. The caller in
+  `claimholders.go` explains why the operator does not watch claims.
+- The comment above the `resourceclaims` rule describes the reads
+  and lists. No code opens a watch on this resource.
 
 ## What would confirm it
 
-Remove `watch` from each rule on the lab fleet, run the operator and
-display-api through a claim, a capture, and a restart, and read their
-logs for a `forbidden` error.
+Remove `watch` from the `resourceclaims` rule on the lab fleet.
+Run the operator through a claim and a restart, and check the logs
+for a `forbidden` error.
 
 ## What a fix has to decide
 
-Whether each grant goes, or a watch is planned that needs it.
+Does a planned watch need the grant, or can we remove it?

@@ -5,13 +5,15 @@ Open problem, recorded on 2026-11-18. Checked against the code on
 string that holds `"; "` finds such lines, for example
 `television_show.go:36`, `"%s; asked Television %s to show Display %s"`.
 
-About 60 log strings join two statements with "; ", against the rule
-in [`brand/voice.md`](../../../brand/voice.md), under Sentences, to
-write two sentences in place of a semicolon. Some log lines also say that the operator "asked" a
-television to do something, where the operator sent a command. The
-rewrite that
+Some log lines join statements with a semicolon. Some say the
+operator "asked" a television to do something when it sent a
+command. The rewrite in
 [root plan 93](../../../plans/93-finish-the-plain-words-rewrite.md)
-describes left both, because tests match many of the strings.
+left both because tests match many of the strings.
+
+The voice guide no longer has a rule about semicolons.
+[The log guidance](../../../brand/messages.md#log-lines) calls for
+one line connecting a user action, the command, and the response.
 
 ## What would confirm it
 
@@ -19,5 +21,6 @@ Search the Go files for `"; ` inside the string of a log call.
 
 ## What a fix has to decide
 
-Whether the second statement becomes a key and a value of the same
-line or a second line, and which tests match less of the text.
+Should the second statement become a field on the same line? For
+messages outside a user action, would separate lines be clearer?
+Which tests can match less of the text?

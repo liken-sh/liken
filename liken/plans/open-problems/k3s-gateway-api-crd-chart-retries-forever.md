@@ -1,8 +1,11 @@
 # k3s's gateway-api-crd chart retries forever
 
-Open upstream bug, with an open design question. k3s v1.37.3+k3s1,
-which liken pins since eff6f6035, packages a `gateway-api-crd`
-HelmChart that can never upgrade. Its install Job fails, and with the
+Open problem on clusters with the `helm` feature enabled. The k3s
+release in [`k3s/VERSION`](../../k3s/VERSION) still ships the affected
+`gateway-api-crd` HelmChart. Without `helm`, `DisabledComponents` in
+[`cluster/features.go`](../../cluster/features.go) disables that chart.
+
+On an affected cluster the chart's install Job fails, and with the
 chart's `failurePolicy: retry` it is recreated every few seconds for as
 long as the cluster runs. Each failed try writes a helm release Secret,
 so the loop grows etcd's database with no error that any node, pod, or
@@ -10,7 +13,8 @@ Flux condition reports.
 
 ## The evidence
 
-The packaged manifest at
+The release that brought the loop used k3s v1.37.3+k3s1, pinned
+in `eff6f6035`. The packaged manifest at
 `/var/lib/rancher/k3s/server/manifests/gateway-api-crd.yaml` sets both
 `takeOwnership: true` and `forceConflicts: true` on chart 1.7.1. For a
 chart with `takeOwnership`, helm-controller sets the Job's
@@ -47,7 +51,7 @@ Upstream:
 * the k3s reports: https://github.com/k3s-io/k3s/issues/15097,
   https://github.com/k3s-io/k3s/issues/15100,
   https://github.com/k3s-io/k3s/issues/15101
-* the fix, open on 2026-12-07:
+* the fix, open when checked on 2026-12-07 and merged later that day:
   https://github.com/k3s-io/klipper-helm/pull/151
 
 ## The workaround
@@ -76,8 +80,8 @@ moved to v1.7.0, and the Job was not recreated again.
 
 The fix is upstream: a k3s release that ships klipper-helm with
 #151. When liken moves to that release, each cluster that applied the
-workaround can delete its HelmChartConfig. Until then, a cluster on
-this k3s loops until its operator finds the loop and applies the
+workaround can delete its HelmChartConfig. Until then, an affected
+cluster keeps retrying the upgrade until its operator applies the
 workaround.
 
 ## The design question

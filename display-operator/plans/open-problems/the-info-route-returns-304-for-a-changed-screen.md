@@ -9,8 +9,8 @@ document of one `Display`. `document` sets the build version as the
 `ETag` of each, with `Cache-Control: no-cache`, and returns 304 when
 `If-None-Match` matches. The discovery and OpenAPI documents change
 only with a build, so the version identifies them. The info document
-holds the screen's mode, size, and state from the capture sidecar, or
-from the `Display` when the sidecar cannot be reached, and those
+holds the screen's mode, size, and state from the `display-capture` pod,
+or from the `Display` when the pod cannot be reached, and those
 change at run time. A browser or a cache that revalidates the info
 document gets a 304 and keeps a mode or a state that is no longer
 true, until display-api is upgraded.

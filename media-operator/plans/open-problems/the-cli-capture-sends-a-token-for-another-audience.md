@@ -26,13 +26,15 @@ A kubeconfig that authenticates through an exec plugin leaves
 `BearerToken` and `BearerTokenFile` empty in the REST config, so the
 CLI sends no token. It does not stop with its "neither a bearer token
 nor a client certificate" error. `clientCertificate` in
-`cli/cluster.go` builds the TLS configuration with `rest.TLSConfigFor`,
-and client-go v0.37.2 sets a certificate callback for every exec
-plugin (`UpdateTransportConfig` in `plugin/pkg/client/auth/exec/exec.go`).
-So `GetClientCertificate` is set, and the CLI connects with that
-callback and no token. A plugin that returns only a token gives the
-TLS handshake no certificate, and `media-api` then has nothing to
-authenticate.
+`cli/cluster.go` builds the TLS configuration with `rest.TLSConfigFor`.
+The check on 2026-11-19 found that `client-go` v0.37.2 set a
+certificate callback for every exec plugin (`UpdateTransportConfig`
+in `plugin/pkg/client/auth/exec/exec.go`). With that version,
+`GetClientCertificate` was set, so the CLI connected with the
+callback and no token. A plugin that returned only a token gave
+the TLS handshake no certificate, leaving `media-api` nothing to
+authenticate. `media-operator/go.mod` pins the version the CLI
+builds with today.
 
 ## Evidence
 

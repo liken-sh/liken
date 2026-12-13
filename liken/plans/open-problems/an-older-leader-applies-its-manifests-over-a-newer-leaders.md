@@ -32,12 +32,14 @@ During a rollout, an older leader's k3s starts when:
 When an older leader's forced pass runs, every object in each file
 that both releases ship is written back to the older release's copy:
 
-- **The operators.** The `liken-cluster-operator` `Deployment`, the
-  `machine-operator` `DaemonSet`, and the `logs` `DaemonSet` go back to
-  the older images, because `image/build.sh` writes the release into
-  each image tag. Each one starts new pods. The operators' roles go
-  back too, so a newer operator pod that still runs loses each
-  permission that only the newer release grants.
+- **The operators.** The `liken-cluster-operator` `Deployment` and
+  the `liken-machine-operator` and `machine-logs` `DaemonSet`s get the
+  older pod templates. `image/build.sh` writes the release into each
+  template's `liken.sh/os-version` annotation. The image tags stay at
+  `:installed`, which each node resolves to its own local build.
+  Both `DaemonSet`s use `OnDelete`, so a template change alone leaves
+  existing pods running. The operators' roles go back too, so a newer
+  operator pod loses each permission that only the newer release grants.
 - **The admission policy.** `disruption-approvals-policy.yaml` goes
   back to the older release's rules.
 - **The CRDs.** Each CRD in `liken`'s files goes back to the older
@@ -121,13 +123,14 @@ sample of the `Addon`s' `spec.checksum` every few seconds, from
 
 The form after milestone 101 has not run. A drill for it: on a `lab`
 fleet with two leaders on a release that has milestone 101, upgrade
-node-1 to a later build whose `cluster-operator` image differs. While
+node-1 to a later build with a different release version. While
 node-2 waits for its turn, make node-2 restart k3s, for example with
 a restart-class edit of the `Cluster` (`cluster/changes.go` names the
-fields). The `liken-cluster-operator` `Deployment` then shows node-2's
-image until node-2 takes its turn. Whether `machine-operator` applies
-a restart-class change while the machine waits for an update was not
-checked.
+fields). Check whether the `liken.sh/os-version` annotation on the pod
+template of the `liken-cluster-operator` `Deployment` goes back to
+node-2's version until node-2 takes its turn. Whether
+`machine-operator` applies a restart-class change while the machine
+waits for an update was not checked.
 
 ## What a fix has to decide
 

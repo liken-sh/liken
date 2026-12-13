@@ -14,12 +14,12 @@ other. The unit's name is `spec.wiim.settings.device.name` on the WiiM
 alone. Each later brand would add a third shape, and a person who
 changes receivers would rewrite the spec.
 
-The code repeats itself too. `setSettings` and `setWiimSettings` are
-near copies (`reconcile.go:415-439`, `487-507`), and each driver
-writes its own `ConfirmedBy` and `Pending` by hand
-(`denon/settings.go:65-157`, `wiim/settings.go:63-116`). The send
-budget (`spend` in `send_budget.go`) and `status.settledSettings`
-(`settled.go:75`) already work on any block.
+The code repeats itself too. `setSettings` and `setWiimSettings` in
+`reconcile.go` are near copies. Each driver implements `ConfirmedBy`
+and `Pending` by hand. See `denon/settings.go`,
+`denon/settings_pending.go`, and `wiim/settings.go`. The send budget
+(`spend` in `send_budget.go`) and `status.settledSettings`
+(`settled.go`) already work on any block.
 
 The tiers exist in the code, but nothing names them. A field the
 receiver reports is driven back; a field it does not report is sent
@@ -28,7 +28,7 @@ A person cannot see which treatment a field gets, or tell "this model
 does not have it" from "not read yet". The WiiM driver also reported a
 zero for a failed read until
 [plan 20](completed/20-the-wiims-zero-value-fix-and-its-field-table.md)
-fixed it (`Client.Settings`, `wiim/settings.go:158`).
+fixed it (`Client.Settings` in `wiim/settings.go`).
 
 Plan 13's rule, "a `Receiver` exposes every setting the receiver
 serves on any protocol", grows without bound. A Yamaha or an Arcam
@@ -98,7 +98,8 @@ spec. So a quantity is a string with a unit, and a CEL pattern
 validates it: a distance `3.15m` or `10.3ft`, a level or tone `-1.5dB`,
 a frequency `80Hz`, a duration `30m` or `Off`. Status reports each
 value in the unit the receiver is set to. The balance stays a number
-from -1.0 to 1.0, as `wiim/settings.go:121-126` takes it today.
+from -1.0 to 1.0, the range that `setBalanceCommand` in
+`wiim/settings.go` accepts today.
 
 | Family | Fields | Built by |
 |---|---|---|
@@ -299,8 +300,8 @@ does not name the row's tier. `TestTheAPIServerWouldAcceptTheCRD`
 3. A fake peer on `net.Pipe`, or an `http.Handler` on an in-memory
    transport, that answers from a real device's transcript in
    `testdata/` (the `testing` skill; `denon/testdata/avr-x1700h.txt`).
-4. The block in the CRD, the `exists_one` rule, `startDriver`
-   (`reconcile.go:921-943`), and `declaredBlocks` (`settled.go:61`).
+4. The block in the CRD, the `exists_one` rule, `startDriver` in
+   `reconcile.go`, and `declaredBlocks` in `settled.go`.
 5. A row for each common field the protocol reaches, at the tier its
    documents give.
 

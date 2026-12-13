@@ -10,8 +10,10 @@ The collision takes three forms:
 - **Two monitors of one model on one node.** The controller's pass
   keeps the connected connector that sorts last by name, so the choice
   is deterministic while both stay connected. The `Display` moves to
-  the other connector while that one is dark. Only the chosen
-  connector gets DDC actuation and `spec.mode`. The placement pass
+  the other connector while that one is dark. The control pass applies
+  DDC settings and `spec.mode` only to the chosen connector. At
+  startup, `addDisplayModes` in `declaredmodes.go` can apply the
+  same declared mode to both connectors. The placement pass
   writes both screens' surfaces and layout to the one `Display`, one
   after the other.
 - **Two cables from one node to one receiver.** The receiver serves

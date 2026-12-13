@@ -7,12 +7,14 @@ Open bug, recorded on 2026-11-19. A unit test reproduced it on
 (HDMI-CEC 1.3a, CEC 13.6.4). A device that conforms to an earlier
 version does not support the opcode, and CEC 12.3 says that a
 device answers a directed message whose opcode it does not support
-with a `Feature Abort`. The `known` function of
-the `Get CEC Version` query in `cec/scan.go` treats the version as
-known only when the directory holds a version. A `Feature Abort`
-records nothing in the `Directory`, so `Scan` and `Introduce` send
-`Get CEC Version` to that device again each time they run, and the
-device answers with the same `Feature Abort` each time.
+with a `Feature Abort`.
+
+`Introduce` in `cec/scan.go` skips a query when its `known` function
+says the directory already has the answer. A `Feature Abort` leaves
+the version unknown, so `Introduce` asks again. A full `Scan` sends
+the version query to each device that acknowledges its poll, even
+when the directory already has the version. Changing `known` alone
+would leave full scans unchanged.
 
 The vendor query already has a rule for an answer that does not
 change: a device that answers `Give Device Vendor ID` with no vendor
@@ -22,8 +24,8 @@ as known.
 ## Evidence
 
 - `cec/scan.go`: the `known` function of the `GetCECVersion` query
-  returns `p.Version != VersionUnknown`, and the loop does not read
-  `result.Aborted`.
+  returns `p.Version != VersionUnknown`. Neither `Introduce` nor `Scan`
+  checks `result.Aborted`.
 - A test with the fake bus of `cec/cectest` adds a TV whose
   `NoVersion` is true, so it answers `Get CEC Version` with a
   `Feature Abort`, and introduces the TV twice. It wants the second

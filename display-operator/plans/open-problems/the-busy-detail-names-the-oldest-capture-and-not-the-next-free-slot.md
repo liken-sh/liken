@@ -3,13 +3,14 @@
 Open problem, recorded on 2026-11-19. It comes from a reading of the
 code, and no test reproduces it.
 
-The capture sidecar runs at most `CAPTURE_PER_OUTPUT` captures of one
-connector at a time. When the connector is full, `take` in
-`capture.go` refuses the next request with a 503 of the kind
-`capture-busy`, and its detail says how long the caller waits:
+Each pod of the `display-capture` `DaemonSet` runs at most
+`CAPTURE_PER_OUTPUT` captures of one connector at a time.
+When the connector is full, `take` in `capture.go` refuses the next
+request with a 503 of the kind `capture-busy`. Its detail says how
+long the caller waits:
 "HDMI-A-1 is being captured until <time>", or "until its client
 closes" for a stream with no end. The detail gives the end of the
-oldest running capture, `held[0]` at `capture.go:316`.
+oldest running capture, `held[0]` in `take`.
 
 With `CAPTURE_PER_OUTPUT` of 2 or more, the oldest capture is not
 always the one that ends first. When a stream with no end runs first

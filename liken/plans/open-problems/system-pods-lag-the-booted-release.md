@@ -62,8 +62,9 @@ On leaders, `init` writes the machine-operator manifest under
 `/var/lib/rancher/k3s/server/manifests/liken/`, and `k3s` applies it as an
 `AddOn`. A follower cannot update that file for the cluster. Moving the
 cluster-operator `Deployment` onto the upgraded follower would not have
-helped. Its `stewardOSPods` step replaces stale pods, but it does not
-supply the new OS templates.
+helped. Its `refreshOSPods` step in
+[`steward.go`](../../cluster-operator/steward.go) evicts stale pods,
+but it does not supply the new OS templates.
 
 The follower's failure therefore blocked the leader upgrade that would
 have updated the machine-operator template.
@@ -86,8 +87,9 @@ implementation and lab results.
   compares the applied `DaemonSet` version with the target. While they
   differ, it holds followers when an eligible leader waits for a turn, or
   when a leader has a grant that it has not used yet. A leader upgrade
-  can then update the template before more followers reboot. The usual follower-first
-  ordering remains when this exception does not apply.
+  can then update the template before more followers reboot. Otherwise,
+  the oldest request goes first. A follower goes before a leader when
+  their requests have the same timestamp.
 
 The existing `liken.sh/machine=true` node label does not identify an OS
 version, so scheduling cannot use it to select a version.

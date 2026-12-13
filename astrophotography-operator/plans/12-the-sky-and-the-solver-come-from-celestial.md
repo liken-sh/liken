@@ -24,9 +24,11 @@ not built yet need more of it than `sky/` has.
   forecasts of rise and set. Plan 11 plans to port Meeus's chapters 25
   and 47, and it records that nobody checked the accuracy of the
   moon's truncated series.
-- **The sun has a formula in each operator.** `observatory-operator`'s
-  `dawn.go` uses the USNO low-precision formula, and `sky/` uses
-  Meeus. They share no code.
+- **The operators use different facts about the sun.**
+  `observatory-operator` computes the sun's altitude in `dawn.go`
+  with the USNO low-precision formula. Here, `sky/nutation.go` uses
+  the sun's mean longitude in Meeus's formula for nutation. It does
+  not compute the sun's altitude.
 - **A solver needs index files that a person chooses and copies.**
   astrometry.net's index files each cover one range of quad sizes. So
   the [solver guide](../docs/content/docs/guides/set-up-a-solver.md)

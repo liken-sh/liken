@@ -11,13 +11,12 @@ the wrong cause.
 
 ## The evidence
 
-`armProvingBoot` (`init/proving.go:132`) prints that line when
-`fallbackInPlace` returns false (`init/proving.go:173`).
-`fallbackInPlace` (`init/proving.go:216`) returns false at once when
-`provenRecord` returns nil, before it calls `assertProven` or
-`fallbackLeads`. `provenRecord` (`init/proving.go:347`) returns nil
-with no line for a missing record, and with a line for a record that
-cannot be read or parsed.
+In [`init/proving.go`](../../init/proving.go), `armProvingBoot` prints
+that line when `fallbackInPlace` returns false. If `provenRecord`
+returns nil, `fallbackInPlace` returns false before it calls
+`assertProven` or `fallbackLeads`. A missing record makes `provenRecord`
+return nil silently. A record that it cannot read or parse makes it
+print a line and return nil.
 
 The unit test wrote a staged release record for slot B and put that
 release on the slot, wrote no proven record, and gave a fake efivarfs

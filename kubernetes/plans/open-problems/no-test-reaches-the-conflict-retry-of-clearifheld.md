@@ -8,11 +8,14 @@ waits for client-go's elector to release the `Lease`, and then calls
 `clearIfHeld`. After a conflict, `clearIfHeld` reads the `Lease` again
 and tries up to three times. Its comment gives the reason: a renewal
 of this process that the API server committed after the elector
-stopped makes the release conflict. client-go v0.37.2 now retries its
-own release after a conflict, so in that case the `Lease` is already
-released when `clearIfHeld` reads it, and `clearIfHeld` returns
-without a write. The test that names this case passes through
-client-go's retry and does not reach the retry loop of `clearIfHeld`.
+stopped makes the release conflict.
+
+In the reproduction on 2026-11-19, client-go v0.37.2 retried its own
+release after a conflict. By the time `clearIfHeld` read the `Lease`,
+the holder was empty, so it returned without a write. The test still
+arranges a conflict on the first read by client-go. It does not
+arrange one on the read by `clearIfHeld` itself. See `go.mod` for
+the version of client-go under test.
 
 ## Evidence
 
@@ -43,14 +46,12 @@ the tree.
 
 ## What a fix has to decide
 
-The question is whether the step down still needs its own retry after
-a conflict, now that client-go retries its release.
+Does `clearIfHeld` still need its conflict retry when client-go retries
+its own release? The function itself still has to clear an expired
+`Lease` of an earlier process of this pod, which client-go does not
+release.
 
-- Whether `clearIfHeld` still needs its conflict retry. It is still
-  needed for an expired `Lease` of an earlier process of this pod,
-  which client-go does not release.
-- Which test makes the update of `clearIfHeld` itself conflict, for
-  example a fake server that rewrites the `Lease` after the second
-  read, if the retry stays.
-- The comment of `clearIfHeld` and the late renewal test change with
-  that decision.
+If the retry stays, which test will make the update by `clearIfHeld`
+itself conflict? A fake server could rewrite the `Lease` after the
+second read. Update the comment on `clearIfHeld` and the late renewal
+test to match the decision.

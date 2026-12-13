@@ -17,8 +17,8 @@ Each of these steps prints the error and then calls `out.fail` or
   when it promotes the system release and when it records the running
   release as proven.
 - `settleClusterLifecycle` in `machine-operator/cluster.go`, when it
-  promotes the cluster document and when it records the seed document
-  as proven.
+  promotes the cluster document or records the seed or running
+  document as proven.
 - `carryOutConvergence` in `machine-operator/staging.go`, when it
   withdraws a staged document and when it clears a rejection record.
 - `run` in `machine-operator/loop.go`, when the facts watch does not
@@ -41,9 +41,7 @@ the step recorded its failure and also printed "withdrawing the staged spec: rem
 ```
 
 The test is not in the tree, because a failing test cannot land on
-`main`. The other steps in the list print and record the same way, at
-`release.go:242` and `:260`, `cluster.go:259` and `:280`,
-`loop.go:154`, and `cdi.go:202`.
+`main`. The other steps in the list also print and record the error.
 
 The comment on `describeUnfinished` in `loop.go` says that each step
 already logs its own failure, and the loop's line names only the first

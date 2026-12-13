@@ -3,20 +3,26 @@
 Open bug, recorded on 2026-11-18. A review of the comments against the
 code found it, and a unit test reproduced it on 2026-11-19.
 
+Since [plan 17](../completed/17-a-volume-checks-out-only-its-paths.md)
+on 2026-11-21, a volume with `paths` keeps the remote's metadata
+outside those paths. The problem remains for a full checkout and
+for changes that another writer makes inside the volume's paths.
+
 After a rejected push, `rebaseAndRetry` in `push.go` rebases the
 volume's commits onto the remote's ref and then calls
-`reparentMetadata` in `metadata.go`. `reparentMetadata` commits the
-volume's own record tree again, with the remote's record commit as
-its parent. Its comment says "each record lists the whole tree, so a
-rebase only changes the parent".
+`reparentMetadata` in `metadata.go`. For a full checkout it commits
+the volume's own record tree again, with the remote's record commit
+as its parent. For a sparse checkout, `mergeRemoteMetadata` keeps
+the volume's own records inside its paths.
 
 The volume's record lists the tree as it was when the driver last
 committed, before the rebase. The rebase adds the other writer's
 commits, and `restoreChangedMetadata` in `reconcile.go` sets their
 modes in the checkout from the remote's record. The record that the
-push then sends still lists only the volume's own tree. A file that
-the other writer added with mode `0600` has no line in it, and a mode
-that the other writer changed has the volume's old value.
+push then sends still describes the checked-out paths as they were
+before the rebase. A file the other writer added there with mode
+`0600` has no line in it, and a mode the other writer changed has
+the volume's old value.
 
 `recordMetadata` walks the tree again at the next commit and writes a
 correct record. Until then, a stage on another node replays the
@@ -35,8 +41,8 @@ and failed with:
 the remote's record after the rebase is "0664 1000 1000 a.txt\n0600 1000 1000 one.yaml\n", want the line "0600 1000 1000 secret.yaml" that the other writer recorded
 ```
 
-The record lists only the paths whose mode or owner is not the
-default, not the whole tree as the comment on `reparentMetadata` says.
+The record lists empty directories and paths with a non-default
+mode or owner (`walkTreeMetadata` in `metadata.go`).
 
 The test is not in the tree, because a failing test cannot land on
 `main`.

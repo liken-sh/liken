@@ -15,6 +15,12 @@ need a period of real use first, to show whether the new text reads
 well and whether a rename or a message broke anything that the tests
 do not cover. Nothing below is designed in detail.
 
+On 2026-11-20 the rewrite covered the component README files, the
+`AGENTS.md` files, and the skills under `.agents/skills/` (a2e7f690a).
+The build and release instructions moved from the root `AGENTS.md`
+into skills (11c994244 and 220ee3cb1). The remaining work below
+is still paused.
+
 ## What is done
 
 The rewrite covered the comments, the messages, the private names,
@@ -31,9 +37,9 @@ user reads: the manual, the README files, the descriptions of the
 `Cluster` and `Disruption` CRDs, and the help, output, errors, and
 log lines of each Go package.
 
-The rewrite fixed no defect. Each thing that looked like a defect is
-an open problem in the `plans/open-problems/` of its component,
-marked as suspected and not reproduced.
+The rewrite recorded suspected defects in each component's
+`plans/open-problems/`. Those reports track what remains after
+reproduction and fixes.
 
 ## The method
 
@@ -78,7 +84,7 @@ them in, with the briefs under `brand/` in place of
 - The image components: `indi`, `toolchains`, `astrometry`, `ffmpeg`,
   `mpv`, `notices`, `trust`, `vaapi`, `vulkan`, `weston`, and
   `liken.sh`.
-- The files at the top of the repository.
+- The remaining files at the top of the repository.
 
 ## Text that more than one component shares
 
@@ -88,7 +94,7 @@ reaches other components:
 - The exported names of `kubernetes` that the operators import:
   `informer.Held`, `memo.Versions.Unheld`, `Noted`, `HoldAs`,
   `Refuse`, `Count`, and `Holder`. A rename of `informer.Held`
-  reaches 31 files in 12 operators.
+  reaches each operator that uses it, including `mqtt-operator`.
 - The messages of `kubernetes` that other components quote: the
   recorder's "last write had not returned", the election's "holding
   Lease" and "waiting for Lease", and the conversion's "holds no
@@ -106,9 +112,9 @@ reaches other components:
 - The public names `Moment` and `pressed` of `media-screen`, and the
   words "shade", "desire", "window", and "step back" in the code that
   uses them.
-- The warning about a version mismatch that six CLIs print. One of
-  them names the command `kubectl liken plugins sync` and the others
-  name `liken plugins sync <dir>`.
+- The operator CLIs [omit the deployment directory from the version
+  warning](../observatory-operator/plans/open-problems/the-version-warning-names-plugins-sync-without-its-argument.md).
+  That report covers the warning in all the affected CLIs.
 - The CRD validation messages and the descriptions of FITS keywords
   that `observatory-operator` and `astrophotography-operator` share.
 - The heading "Answers" that `brand`'s API reference generator writes
@@ -133,11 +139,6 @@ Each one is an open problem of its component:
 
 ## Instructions, plans, and other repositories
 
-- The `AGENTS.md` files and the skills under `.agents/skills` have
-  the same private words. The root `AGENTS.md` is also at the 32 KiB
-  limit of one of the agents that reads it, so its sections on pins,
-  closures, Go programs, static programs, and releases move into
-  skills.
 - The plans keep their dates, measurements, and reasons, as
   `brand/voice.md` says, so they need a brief that changes words and
   no fact.

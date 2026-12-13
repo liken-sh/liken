@@ -56,8 +56,8 @@ create again with the same name logs a change of activity from the
 deleted Player.
 
 When an expired verdict leaves `verdictCache`: on the read that finds
-it expired, or on a sweep. A sweep on a timer is allowed only as a
-clock, as the root `AGENTS.md` states. For `activities`, whether
+it expired, or on a sweep. The root `AGENTS.md` allows timers
+for expiration and retries. For `activities`, whether
 `clear` deletes the activity with the payload, and whether a Player
 created again with the same name should log a change from the old
 Player's activity.

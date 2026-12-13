@@ -3,10 +3,10 @@
 Open bug, recorded on 2026-11-18. A unit test reproduced it on
 2026-11-19.
 
-Each command builder in `denon/protocol.go` returns an error for a
-value outside the receiver's range, except two. `EffectCommand`
-formats any integer as `PSEFF %02d`, so -5 becomes `PSEFF -5` and 150
-becomes `PSEFF 150`. `ChannelVolumeCommand` checks only that the
+Some command builders in `denon/protocol.go` accept values outside
+the receiver's range. `EffectCommand` formats any integer as
+`PSEFF %02d`, so -5 becomes `PSEFF -5` and 150 becomes `PSEFF 150`.
+`ChannelVolumeCommand` checks only that the
 channel name is not empty. It converts the trim with
 `int((display + 50) * 2)`, which truncates toward zero, and passes the
 result to `HalfStepDigits`, which does not handle a negative count.
@@ -24,7 +24,9 @@ it returns the trim on every pass until the send budget of
 
 - `EffectCommand` has no range check, while `DelayCommand`,
   `AudioDelayCommand`, and `LFECommand` beside it each have one.
-- `ChannelVolumeCommand` and `HalfStepDigits` in `denon/level.go`.
+- `ChannelVolumeCommand` in `denon/protocol.go` calls
+  `HalfStepDigits` in `denon/level.go`. `VolumeCommand` also calls
+  that formatter without checking the range itself.
 
 ## The reproduction
 

@@ -22,10 +22,14 @@ that asks a provider, and `trickplay`, `appearances`, `trailers`, and
 `titles` are off by default. These writers remain, and the spec cannot turn them
 off:
 
-* The probe phase writes `.liken/probe.yaml` on every walk.
-* The arrival phase writes `.liken/arrival.yaml` on every walk.
+* The probe phase writes `.liken/probe.yaml` for files that lack a
+  current probe record (`probe.go`).
+* The arrival phase adds missing entries to `.liken/arrival.yaml`
+  (`arrivalfact.go`).
 * The close container of a walk `Job` removes the partial files that a
-  stopped writer left behind.
+  stopped writer left behind. After a full walk it also removes the
+  trickplay tiles and the appearances and titles records of videos
+  that are gone (`orphans.go`).
 * The close container also removes each file of the `.liken`
   directory at the library root, except the `titles` directory, which
   holds the Library's titles model (`library-operator/rootliken.go`).

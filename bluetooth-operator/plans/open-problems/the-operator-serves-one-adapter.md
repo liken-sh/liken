@@ -1,9 +1,9 @@
 # The operator serves one adapter
 
 Open problem. The operator claims one Bluetooth adapter, runs one
-bluetoothd, and runs as a `DaemonSet`, one pod per node. A node with two
-adapters serves only the adapter the claim took. The second adapter and
-its paired controllers publish no device.
+bluetoothd, and runs as a `DaemonSet`, one pod per node. On a node
+with two adapters, the operator uses one adapter address to store
+bonds and filter input devices.
 
 ## Why one adapter
 
@@ -16,10 +16,10 @@ BlueZ. It is in this operator. Two parts of it are written for one adapter:
   `bondStore` in `bondstore.go` holds one adapter's address for the
   life of the process, and reads and writes only the tree of that
   adapter.
-* Controller discovery is scoped to the operator's own adapter. The
-  operator reads each HID device's `HID_PHYS` field and keeps only the
-  devices whose `HID_PHYS` names this adapter, so a second adapter's
-  controllers would need a second scope.
+* `onOperatorAdapter` in `discovery.go` checks the adapter address in
+  each HID device's `HID_PHYS`. It accepts a device when that field is
+  missing or cannot be parsed, or when the operator has no adapter
+  address yet. Otherwise the addresses must match.
 
 A second adapter therefore needs a bond store for each adapter, a
 second discovery scope, and a second set of published controllers.
@@ -28,9 +28,13 @@ The current code writes none of them.
 ## What breaks on a two-adapter node
 
 The claim takes one adapter, and nothing in the claim chooses which.
-The scheduler picks. The other adapter is unclaimed and unpublished,
-so no device is published for a controller paired to it, and a pod
-that selects it stays `Pending`.
+The scheduler picks. If BlueZ exposes both adapters,
+`adapterAddressFrom` in `bluez.go` picks the lowest object path,
+while `controllersFrom` reads paired devices across the whole tree.
+So the operator can publish a controller from the other adapter.
+When the relay has no input nodes for it, `sliceDevices` in
+`devices.go` adds a `NoSchedule` taint. A pod that needs that
+controller and does not tolerate the taint stays `Pending`.
 
 ## Why the audio operator's approach does not apply directly
 

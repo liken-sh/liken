@@ -4,9 +4,9 @@ Open bug, recorded on 2026-11-18. A review of the comments against the
 code found it, and a unit test reproduced it on 2026-11-19.
 
 When the remote rejects a push of a writeable volume because the ref
-moved, `push` in `push.go` calls `rebaseAndRetry`. That function
-fetches, rebases, and pushes again, up to `rebaseAttempts` (3) times,
-and returns false when it does not push. On false, `push` calls
+moved, `pushNow` in `push.go` calls `rebaseAndRetry`. That function
+fetches, rebases, and pushes again, up to `rebaseAttempts` times,
+and returns false when it does not push. On false, `pushNow` calls
 `diverge`, and the volume pushes to its side branch until a person
 merges that branch.
 
@@ -16,9 +16,9 @@ a rebase conflict or a ref that keeps moving:
 - A failed `fetchUpstream`, such as a network error, returns false at
   once.
 - A failed `sendTo` runs `continue` for any error. The code does not
-  check `rejectedPush` there, as `push` does for the first push. A
-  timeout or a failed connection uses up an attempt, and three of
-  them diverge the volume.
+  check `rejectedPush` there, as `pushNow` does for the first push. A
+  timeout or a failed connection uses up an attempt. When the retries
+  run out, the volume moves to its side branch.
 
 So a remote that is unreachable for a moment, just after another
 writer moved the ref, puts the volume on a side branch. The same

@@ -2,9 +2,8 @@
 
 Open bug. A machine booted from a stick manifest whose storage size is
 larger than the in-cluster spec cannot write its status. The API
-server refuses every status write, and the machine goes Lost with no
-way out but a spec edit. A unit test reproduced the refusal on
-2026-11-19.
+server refuses each status write that reports the larger size. A
+unit test reproduced the refusal on 2026-11-19.
 
 The survey of 2026-09-11 in
 [milestone 66](../completed/66-durability-and-safety.md) found this,
@@ -18,9 +17,13 @@ Nine CEL rules on the root of the `Machine` schema
 `spec.storage.<role>.size` against `status.boot.storage.<role>.size`. A
 root rule runs on a status write as well as a spec write. A manifest
 that arrived on a stick never met the API server, so it can boot a
-machine whose declared size exceeds the in-cluster spec. Every status
-write is then refused, and the machine goes Lost with no way out but a
-spec edit.
+machine whose declared size exceeds the in-cluster spec. The machine
+cannot report that size until someone raises the spec.
+
+A refused status write alone does not make the machine `Lost`.
+`renewUntil` in `machine-operator/liveness.go` renews the heartbeat
+`Lease` independently. While that heartbeat is fresh, `effectivePhase`
+in `cluster-operator/phase.go` uses the last phase the machine reported.
 
 ## The reproduction
 

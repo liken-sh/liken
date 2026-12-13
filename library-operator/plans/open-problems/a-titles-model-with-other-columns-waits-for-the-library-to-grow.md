@@ -13,8 +13,11 @@ Nothing starts a fit for that. The operator starts a fit only when the
 count of videos with a reading and a provider's mark has grown by half
 since the last fit (`titlesFitDue` in `titlesfit.go`). So a library
 that does not grow keeps a model that the tool refuses, and its
-placements go stale, until a person removes the model from the volume
-or the status.
+placements go stale. Removing the file alone makes placement fail
+(`titlesplacerun.go`). To decide whether to fit again,
+`titlesFitBaseline` in `titlesfitjob.go` takes the largest count of
+marked videos from the status, the broker's latest fit result, and
+the fit `Job`s the operator still sees.
 
 [Plan 96](../completed/96-end-titles-from-the-picture.md#each-cluster-fits-its-own-model)
 decided that a change of the columns starts a fit. It is not built.

@@ -62,9 +62,10 @@ it checks that its canary chain still exists.
 
 When the list holds `0.0.0.0/0`, kube-proxy writes one rule with
 `-m addrtype --dst-type LOCAL` instead. The kernel evaluates that
-match for each packet, so a new address is covered at once. `liken`
-does not render that form, because it opens the NodePorts on every
-local address, including the uplink and the interfaces of the CNI.
+match for each packet, so a new address is covered at once. If you
+include `0.0.0.0/0` in `nodePortCIDRs`, `liken` passes it through to
+kube-proxy. That opens the NodePorts on every local IPv4 address,
+including the uplink and the interfaces of the CNI.
 
 The default of `nodePortCIDRs` does not have this failure, because
 `liken` renders kube-proxy's `primary` keyword, and that keyword

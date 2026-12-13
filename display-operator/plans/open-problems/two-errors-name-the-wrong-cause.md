@@ -3,18 +3,17 @@
 Open bug, recorded on 2026-11-18. A unit test reproduced it on
 2026-11-19.
 
-The component's `AGENTS.md` asks that an error include its source's
-own text, so a person reads the cause from the log or the response.
-`dialFault` in `forward.go` turns the error of a request to a capture
-sidecar into the caller's problem document, and two of its paths give
-a cause other than the one that happened.
+[The message guide](../../../brand/messages.md#error-values-in-go-and-rust)
+asks us to preserve the original diagnostic text. `dialFault` in
+`forward.go` records the actual error in the log when a request to
+a `display-capture` pod gets no response. The detail in the caller's
+problem document can give a different cause.
 
-Every `net.OpError` whose `Op` is `dial` gets "refused the
-connection", which includes a dial that timed out. Every error that
-no case matches gets a 502 that says the sidecar "responded with
-something that is not HTTP", which includes a connection reset and a
-request that the caller cancelled. The log line beside each fault has
-the real error, so only the caller's message is wrong.
+`dialFault` handles unreachable hosts and networks separately.
+A dial timeout reaches the general `net.OpError` case for `dial`,
+which says the pod refused the connection. An unmatched error,
+including a connection reset or cancellation, becomes a 502 that
+says the pod responded with something other than HTTP.
 
 ## Evidence
 

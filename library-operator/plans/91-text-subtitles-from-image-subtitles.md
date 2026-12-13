@@ -52,9 +52,10 @@ that hold no subtitle in a language at all.
   beside a video, with `.hi` or `.forced` before the extension, and
   `subtitlecues.go` reads the quiet stretches of such a file for the
   marks estimate. A file made by OCR would feed both with no change.
-- `volumeWriter` (`volumewrite.go`) writes a file beside the media
-  with a temporary file and one rename, and never over a file that
-  exists.
+- In `volumewrite.go`, `volumeWriter.createOnce` links a temporary
+  file to its final name. The hard link fails if the name exists,
+  so the original file stays in place. The rename in
+  `volumeWriter.write` can replace an existing file.
 
 ## The evidence so far
 

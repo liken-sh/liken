@@ -20,10 +20,10 @@ binary that a build with another `DIST` wrote.
 `github.com/liken-sh/liken/kubernetes/conditions`, and `go.mod`
 replaces that module with `../kubernetes`. The rule for
 `$(DIST)/liken` in `init/Makefile` and the rule for `init/dist/liken`
-in `Makefile` (line 207) list the files of `api`, `cluster`,
+in `Makefile` list the files of `api`, `cluster`,
 `machine`, `disks`, and `hardware`, and no file under `../kubernetes`.
 The rule for the machine-operator image in the same `Makefile`
-(line 238) lists `$(wildcard ../kubernetes/*/*.go)`.
+lists `$(wildcard ../kubernetes/*/*.go)`.
 
 The `clean` rule in `init/Makefile` runs `rm -rf dist`, and the
 comment above `DIST ?= dist` says that the releases build passes its

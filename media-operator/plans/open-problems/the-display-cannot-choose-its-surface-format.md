@@ -2,9 +2,10 @@
 
 Open problem. The display in a playback pod draws the OSD over the
 film, and the compositor blends the display's surface into the frame by
-its alpha. The scrims behind the header and the scrubber fade from an
-alpha of 0.796 to clear, so the surface format needs an alpha channel
-with enough levels to make that fade smooth.
+its alpha. The scrims behind the header and the scrubber fade from
+the opacity set by `alpha::SCRIM` in `display/src/theme.rs` to clear.
+The surface format needs an alpha channel with enough levels to make
+that fade smooth.
 
 ## What happens now
 

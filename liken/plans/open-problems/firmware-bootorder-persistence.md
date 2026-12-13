@@ -17,7 +17,7 @@ every reset tested on that machine that day.
 The current shutdown path also sets `BootNext` to the proven slot.
 This protects ordinary reboots on that firmware. The relevant code is
 `assertAndArmForReboot` in [proving.go](../../init/proving.go) and
-`healBootEntries` in [bootentries.go](../../init/bootentries.go).
+`repairBootEntries` in [bootentries.go](../../init/bootentries.go).
 
 ## Why release trials remain unsafe
 
@@ -41,17 +41,16 @@ the proven slot leads `BootOrder`, and reports it as
 `status.firmware.bootOrderKept`
 ([milestone 33, as built](../completed/33-firmware-updates.md#as-built)). Every
 shutdown asserts that order, so `false` is the mismatch this problem
-describes, with no record kept. Three readers use it. `init`'s
-handover of `BootNext` to a `Disruption`'s requester reads the value
-that it reports (`bootOrderKept`, `init/handover.go:71`).
-`firmware-operator` refuses to stage a capsule apply on a machine whose
-`status.firmware.bootOrderKept` is not `true`
-(`firmware-operator/apply.go:241`). And `firmware-operator`'s
-`hasNextESP` (`firmware-operator/machine.go:36`) reads whether the
-field is set at all, to tell a rehearsal pod whether the machine has an
-ESP for its next boot (`firmware-operator/rehearsal.go:172`). Release
-trials still arm as before,
-so the policy decisions below remain open.
+describes, with no record kept.
+
+`handOverOneShot` in `init/handover.go` checks `bootOrderKept` before
+handing `BootNext` to a `Disruption`'s requester. In `firmware-operator`,
+`startApply` in `apply.go` refuses to stage a capsule apply unless
+`status.firmware.bootOrderKept` is `true`. For a rehearsal,
+`startRehearsals` in `rehearsal.go` calls `hasNextESP` in `machine.go`.
+It uses the presence of the field to tell the pod whether the machine
+has an ESP for its next boot. Release trials still arm as before, so
+the policy decisions below remain open.
 
 ## The first readings on liken-1
 

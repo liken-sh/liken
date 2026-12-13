@@ -46,9 +46,11 @@ address, so it has no place for a second address from SLAAC.
 ## Why this is not a quick change
 
 * A dual-stack cluster needs an IPv6 range in `clusterCIDR` and in
-  `serviceCIDR`, and an IPv6 node address. The Cluster reference
-  states that those network fields cannot change after the install,
-  so an existing cluster would need a reinstall to become dual-stack.
+  `serviceCIDR`, and an IPv6 node address. The `Cluster` schema lets
+  you set an omitted range later, but you cannot change a range once
+  set. Each field accepts a single range. Setting a field for the
+  first time does not let k3s change the addresses of a running
+  cluster.
 * `spec.network.nodeCIDR` takes one subnet, and a node's IPv6 address
   from SLAAC is not known before the machine boots.
 * A Machine interface's `address` field takes one address, and an

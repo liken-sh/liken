@@ -139,8 +139,9 @@ events, with a one-second debounce for a burst:
 * the connect, which reads every family once;
 * an apply to the family, which reads it back;
 * an `SPPR` line that reports another speaker preset;
-* an `MNMEN OFF` line, if drill D2 shows the receiver sends it when a
-  person closes the setup menu;
+* an `MNMEN OFF` line, if drill D2 of
+  [plan 15](15-the-speaker-layout.md#drills) shows the receiver sends
+  it when a person closes the setup menu;
 * an `SS` line that no family parses, which the `denonavr` library
   also treats as a sign that the inputs changed [S6] `input.py:214`.
 
@@ -148,7 +149,7 @@ A query with no answer by the end of the first read makes the field
 Unsupported, with the reason "no answer to `<query>` during the first
 read". The events above ask again. A change made in the receiver's web
 interface or menu that sends no port-23 line is not seen until one of
-these events. Drill D2 measures how often that happens.
+these events. Drill D2 of plan 15 measures how often that happens.
 
 ## What plan 13 got wrong
 
@@ -173,7 +174,7 @@ Plans keep their evidence, so the corrections stay here:
   the FY21 sheet's Extension COMMAND sheet [S1].
 * Plan 13 planned an HTTP HDMI Control press confirmed by `SSHOSCON`.
   The driver already sets `SSHOSCON ON` and `OFF` on port 23
-  (`denon/settings_hdmi.go:155-157`).
+  (`HDMIControlCommand` in `denon/settings_hdmi.go`).
 * Plan 13 put `GetDeletedSource` and `GetQuickSelectName` on
   `AppCommand0300.xml`. They are on `AppCommand.xml` [S5].
 * Plan 13 said Amp Assign has no control-port read. `SSPAA ?` is

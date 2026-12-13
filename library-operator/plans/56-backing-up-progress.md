@@ -4,8 +4,8 @@ Plan 56. This is a stub from a 2026-09-11 conversation. The progress
 store is the only data in the namespace that no scan rebuilds. Every
 screen has a copy, and the progress pods have the durable copies: one
 by default, and as many as `spec.progress.replicas` of the `Catalog`
-names on a per-node class. While one
-agent is up, a lost claim loses no data. Today there is no way to
+names on a per-node class. If a claim is lost, a surviving agent
+can restore only the writes it received. Today there is no way to
 recover when a cluster loses every copy at once. There is also no way
 for a person to export the history off the cluster.
 

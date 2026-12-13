@@ -18,9 +18,10 @@ an empty `channelVolumes`.
 An ALSA node with more channels than 2, such as an HDMI output with a
 5.1 layout, then gets a write for 2 channels when it is suspended. The
 comment on `stereoChannels` states the result: the other channels keep
-their old level. So a declared level, a mute, or a volume request that
-arrives while the node is suspended can set the front pair and leave
-the other channels where they were.
+their old level. A declared level or a volume request can therefore
+affect only the front pair. A mute change alone sends a single
+`mute` value. `setNodeLevel` and `levelProps` in `volume.go` leave
+`channelVolumes` out of that write.
 
 ## What would confirm it
 

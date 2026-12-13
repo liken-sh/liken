@@ -45,8 +45,10 @@ machine, the first estimate is then wrong in the other direction.
   machine. That is acceptable for a machine whose data rebuilds from
   peers, but it must stay a deliberate choice. The person acknowledges
   it once, and no other confirmation is needed.
-- The conductor changes one machine at a time, as it already does for
-  reboots.
+- The conductor would reinstall one machine at a time. That is a
+  separate constraint on reinstalls. For reboots, `decideRollout` in
+  `cluster-operator/rollout.go` can grant concurrent turns within the
+  disruption budgets, with at most one leader out of service.
 
 The best design needs no stick and no keyboard. A person declares the
 new layout, acknowledges that this machine's disks will be erased, and

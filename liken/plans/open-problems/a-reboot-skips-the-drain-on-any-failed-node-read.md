@@ -17,8 +17,7 @@ act.
 
 `disruptions.gate` (`machine-operator/disruptions.go`) calls
 `gateThroughDrain` only when a reboot is requested, the conductor
-granted a turn, and the Node read succeeded
-(`machine-operator/disruptions.go:70`). On a timeout, a server error,
+granted a turn, and the Node read succeeded. On a timeout, a server error,
 or any other read failure, it leaves `requestReboot` set. The comment
 gives demotion as the reason, when there is no Node to cordon. The
 condition does not distinguish that lifecycle state from an API error
@@ -62,7 +61,7 @@ did not add it (`machine-operator/observedgeneration.go`), so this fix
 adds it.
 
 The demotion path keeps its order. `carryOutDemotion`
-(`machine-operator/demotion.go:88`) writes its reboot intent before it
+in `machine-operator/demotion.go` writes its reboot intent before it
 deletes the Node, because the deletion can terminate its own pod. That
 intent uses the runtime channel on tmpfs, so it does not survive a
 power loss. The fix must not strand a machine whose Node was removed
@@ -94,5 +93,6 @@ reboots through its own intent alone.
 The drill runs under QEMU, and needs no metal. A guest whose API
 server returns 500 to the Node read for one pass while a reboot is
 approved: the reboot must hold, and the drain must not be skipped. The
-same drill checks the Node conditions for the open problem on stamped
-conditions.
+same drill checks that the Node conditions keep their previous
+`observedGeneration` on the failed read, as `stampObservedGeneration`
+has done since 2026-11-17.

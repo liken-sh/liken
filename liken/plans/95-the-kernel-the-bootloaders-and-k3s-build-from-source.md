@@ -164,8 +164,9 @@ stagex image, with our pins. We do not rewrite their builds.
 
 k3s is two components in a chain:
 
-- **`k3s-root`** is a buildroot project (buildroot `2025.02.14`). It
-  builds busybox, coreutils, findutils, iptables and nftables,
+- **`k3s-root`** uses the version of buildroot that
+  [`xtables/pin.toml`](../xtables/pin.toml) names in `buildroot-source`.
+  It builds busybox, coreutils, findutils, iptables and nftables,
   ipset, conntrack-tools, ebtables, ethtool, iproute2, util-linux,
   fuse-overlayfs, slirp4netns, and pigz, all as static musl
   binaries. Upstream builds it in SUSE's `bci-base` image. Buildroot

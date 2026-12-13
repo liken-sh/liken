@@ -25,8 +25,9 @@ follows the wrong path.
 
 ## The design
 
-**The `Receiver` sets the level only when it carries the unit's
-sound.** It carries the sound when one of the unit's sinks is an HDMI
+For a receiver in the video path, the `Receiver` will set the level
+only when it carries the unit's sound. The operator will treat it as
+carrying sound when one of the unit's sinks is an HDMI
 output whose `monitor.liken.sh/id` attribute equals the monitor id of
 the unit's screen. audio-operator publishes that attribute from the
 output's ELD block (`addMonitorAttributes` in
@@ -50,12 +51,36 @@ screen's monitor, and the level goes to its `Sink`. A unit that plays
 through both the receiver's HDMI output and a second sink sets the
 level on the `Receiver`, because the receiver carries the main sound.
 
-The power and input paths do not change. They keep reading the screen
-alone.
+When the receiver carries the picture to the panel, power and input
+will still follow the screen alone.
+
+## A receiver that takes its sound from the panel
+
+Proposed on 2026-11-21, as a stub. Nothing is built.
+
+A `Player` reports one `Receiver` in `status.receiver`, and its CRD
+describes that field as the `Receiver` that the `Player`'s video goes
+through. That is true when the machine's HDMI cable goes into an A/V
+receiver and the receiver's output goes to the TV. It is false in a
+room where the machine's HDMI cable goes to the TV, and the TV sends
+its sound to an amplifier over an optical cable. No picture goes
+through that amplifier, and the sound reaches it after the panel.
+
+The operator finds a `Player`'s `Receiver` from the machine that draws
+the screen and the monitor id of the screen, which an entry of the
+`Receiver`'s `spec.inputs` names. Both rooms match that way, so
+`status.receiver` has the same fields in both: `name`, `input`, and
+`reachable`. No field of the `Player` or of the `Receiver` says
+whether the receiver is before the panel or after it.
+
+In the room with the optical cable, a match between the sink and the
+screen identifies the TV. The operator still needs to decide which
+device should set the level.
 
 ## What the design must answer
 
-* `screenOf` (`screen.go`) reads the monitor id off the allocated
+* In `screen.go`, `screenFor` calls `screenOfClaim`, which uses
+  `screenOfDevice` to read the monitor id from the allocated
   display device. The sinks need the same read from the allocated audio
   devices. Check that the claim's allocation exposes the sink device's
   attributes to `media-operator` the same way, or that `Player.status.sinks`
@@ -63,6 +88,19 @@ alone.
 * A receiver in standby can stop presenting its ELD. Check whether the
   sink's attribute stays published while the receiver sleeps, so that a
   press in that window does not move to the sinks.
+
+For a receiver that takes its sound from the panel, these questions
+are still open.
+
+* Should a person state where the receiver is in `spec.inputs` of the
+  `Receiver`, or should `equipment-operator` infer it from what the
+  driver can do? A WiiM amplifier passes no video.
+* Does `status.receiver` keep its meaning, with a second field for a
+  receiver that takes its sound from the panel, or does it gain a
+  field that says which it is? With a second field, no reader needs a
+  rule that depends on a value.
+* What should power and input follow in this room? Does the rule for
+  the level above already cover it?
 
 ## How it will be proved
 

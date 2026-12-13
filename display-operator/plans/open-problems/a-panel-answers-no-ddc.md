@@ -48,16 +48,15 @@ power state, so one design can answer both.
 
 The operator probes a panel when it first sees the monitor on a
 connector. The probe asks for the capability string, then for the core
-controls. A panel that answers nothing is recorded as not responsive,
-and `askAgain` in `panels.go` probes it again once per
-`probeRetryInterval`, which is the 60 s `backstopInterval`. The probe
-runs again because a person can turn DDC/CI on at the panel's own
-menu, and that raises no uevent and changes no EDID. Plan 08 added
-this window after its rollout.
+controls. When a panel gives no answer, `probeAgain` in `panels.go`
+allows another probe after `probeRetryInterval`. That interval equals
+`backstopInterval` in `main.go`. Plan 08 added this window after its
+rollout because a person can turn DDC/CI on at the panel's own menu
+without raising a uevent or changing the EDID.
 
-The window is a timer that reads state again to find a change. The
-repository's `AGENTS.md`, in "Keep state current with events", calls
-such a timer a defect.
+The root `AGENTS.md` asks us to explain why a timer checks for
+changes when there is no event to subscribe to. The question here
+is whether a probe can disturb a sleeping panel.
 
 The window has no power guard. The poll in `displaycontrol.go` never
 reads a panel whose last power value reads standby or off, but a panel
@@ -71,14 +70,14 @@ as the next section describes.
 ## The poll reads a dark panel
 
 The poll reads a panel only while its last power value reads on, and
-`lit` counts a panel with no power value as lit. A panel that answers
+`powerIsOn` treats a missing value as on. A panel that answers
 DDC/CI and carries no power control has no power value, so the poll
 reads its core controls every 10 to 20 s while it is dark. The
 operator has no DDC way to tell that such a panel is dark.
 
 A panel that answered the probe with its power on, and then went to
 standby at its own button or its own timer, keeps the power value on.
-A read that fails leaves the last value standing, so `lit` reads on,
+A failed read leaves the last value in place, so `powerIsOn` stays true,
 and the poll reads every carried control every 10 to 20 s for as long
 as the panel sleeps. The same stale value stays in `status.observed`
 and on `display_panel_power`, which both report on for a panel in

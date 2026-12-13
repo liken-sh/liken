@@ -10,13 +10,13 @@ one-copy store are on the node where its pod ran. When that pod goes,
 because the kubelet evicts it, a drain moves it, or a person deletes
 it, the operator creates the pod again, and the scheduler can put it
 on any node. On another node the directory is empty or holds an older
-copy, and no peer holds the rows to sync from.
+copy. The replacement can recover rows from a peer that received
+them, such as a screen's agent (`screenpod.go`).
 
-A person then sees the browser show an empty wall or an old one. A
-rescan builds the catalog again from the libraries. Nothing builds
-the progress store again: each person's place in each film and
-episode is gone, and the manual's `catalog.md` says that a rescan
-cannot recover progress.
+Without a current peer, the browser can show an empty wall or an old
+one. A rescan builds the catalog again from the libraries. As the
+manual's `catalog.md` explains, a rescan cannot recover a person's
+progress in a film or episode.
 
 ## The reproduction
 
@@ -43,24 +43,22 @@ The test is not in the tree, because a failing test cannot land on
 
 ## The cause
 
-- `defaultStoreReplicas` is 1 (`namespacecatalog.go:125`), and
-  `catalogReplicaCount` and `progressReplicaCount`
-  (`namespacecatalog.go:130`, `namespacecatalog.go:138`) return it
-  when the `Catalog` names no count.
-- The only placement rule on a copy is `antiAffinity`
-  (`storereplicas.go:59`), which keeps two copies of one store off one
-  node. `buildCatalogPod` sets it at `catalogpod.go:69`, and
-  `buildProgressPod` at `progresspod.go:100`. Neither sets a node
-  affinity or a `nodeName`.
-- `buildPerNodeVolume` (`pernodevolume.go:55`) writes a
+- In `namespacecatalog.go`, `catalogReplicaCount` and
+  `progressReplicaCount` return `defaultStoreReplicas` when the
+  `Catalog` names no count.
+- `buildCatalogPod` in `catalogpod.go` and `buildProgressPod` in
+  `progresspod.go` set only the `antiAffinity` rule from
+  `storereplicas.go`. It keeps two copies of one store off one node.
+  Neither function sets a node affinity or a `nodeName`.
+- `buildPerNodeVolume` (`pernodevolume.go`) writes a
   `PersistentVolume` with no node affinity, because every node that
   mounts it holds a directory of its own. So the volume does not keep
   the pod on a node either. On a class such as `local-path`, the bound
   claim keeps the pod on its node, and this problem does not occur.
-- The heal of a stranded copy (`storeheal.go:120`) deletes the pod
-  alone on a per-node class, so the copy starts on another node with a
-  fresh directory. With more than one copy, the fresh copy syncs from
-  its peers. With one copy, it has no peer.
+- On a per-node class, `healStoreReplica` in `storeheal.go` deletes
+  only the stranded pod. If the replacement starts on another node,
+  it must sync any missing rows from its peers. With one durable
+  replica, recovery depends on what other agents have received.
 
 ## The decision
 

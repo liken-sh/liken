@@ -19,10 +19,13 @@ made the bus part of the media domain. `media-operator`, the pods it
 starts (the remote readers, the playback sidecars, and the idle
 screen clients), and library-operator's screens connect to it.
 `library-operator` connects too, with its catalog pods, its fact
-workers, its Jellyfin pod, and its backfill. They read the broker's
-address from `LIBRARY_BUS_ADDRESS`
-(`library-operator/deploy/operator.yaml`) and write the library topics
-under `liken/library` on the same broker. No device operator connects: equipment-operator lost its MQTT client, and the
+workers, its Jellyfin pod, and its backfill. The `library-operator`
+`Deployment` names the `Broker` in `LIBRARY_BROKER`
+(`library-operator/deploy/operator.yaml`). The operator reads
+`status.address` and refuses to start if the `Deployment` sets
+`LIBRARY_BUS_ADDRESS` (`operatorprocess.go`). The library topics
+default to `liken/library` on the same broker. No device operator
+connects. `equipment-operator` lost its MQTT client, and the
 volume, power, input, and screen asks reach the `Receiver` and the
 `Television` as status fields that `media-operator` writes. So the
 set of clients that a credential or an ACL must cover is smaller than
@@ -43,9 +46,11 @@ entity](the-player-is-not-a-home-assistant-entity.md).
 
 1. **Credentials.** Built by mqtt-operator plan 03. A client of a
    managed `Broker` presents a pod certificate, whose name is
-   `system:serviceaccount:<namespace>:<serviceaccount>`. A client of an
-   external `Broker` presents the same certificate, and a broker that
-   needs a password is reached through a `Bridge`.
+   `system:serviceaccount:<namespace>:<serviceaccount>`. For an external
+   `Broker`, the client presents the same certificate when the address
+   starts with `mqtts://`. An `mqtt://` address uses plain MQTT
+   (`busaddress.go`). A broker that needs a password is reached
+   through a `Bridge`.
 2. **An external broker in place of the in-cluster `bus`.** Built by
    mqtt-operator plan 03. A `Broker` with `spec.external` names a
    broker that mqtt-operator does not run, and `MEDIA_BROKER` can name
