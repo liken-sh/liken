@@ -128,24 +128,50 @@ func awaitSignal(t *testing.T, ch <-chan struct{}) {
 	}
 }
 
-// refuteSignal fails the test if any signal arrives within a short
-// window. It proves silence, so it does not wait long.
 func refuteSignal(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-ch:
 		t.Fatal("a signal arrived, want none")
-	case <-time.After(500 * time.Millisecond):
+	default:
 	}
 }
 
-// drainSignal clears a pending signal so a later assertion starts from a
-// known-empty channel. The channel holds one signal at most.
-func drainSignal(ch <-chan struct{}) {
-	select {
-	case <-ch:
-	default:
+// Datagram order lets the test ask the reader to acknowledge the next
+// device. By then any wake for the preceding datagram is queued.
+func checkIgnored(t *testing.T, datagram string, match func(Uevent) bool) (int, <-chan struct{}) {
+	t.Helper()
+	reader, peer := ueventSocketpair(t)
+	cancelR, cancelW := cancelPipe(t)
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		unix.Close(cancelW)
+		unix.Close(peer)
+		awaitSignal(t, done)
+	})
+	notify := make(chan struct{}, 1)
+	seen := make(chan struct{})
+	matchEvent := func(e Uevent) bool {
+		if e.DevPath == "/devices/marker" {
+			close(seen)
+			return false
+		}
+		return match == nil || match(e)
 	}
+	go func() {
+		defer close(done)
+		readUevents(reader, cancelR, matchEvent, notify)
+	}()
+
+	if _, err := unix.Write(peer, []byte(datagram)); err != nil {
+		t.Fatalf("sending the uevent: %v", err)
+	}
+	if _, err := unix.Write(peer, []byte("add@/devices/marker")); err != nil {
+		t.Fatalf("sending the next uevent: %v", err)
+	}
+	awaitSignal(t, seen)
+	refuteSignal(t, notify)
+	return peer, notify
 }
 
 // TestReadUeventsSignalsOnChange proves an add datagram wakes the
@@ -243,16 +269,7 @@ func TestReadUeventsWakesOnALostDatagram(t *testing.T) {
 // nothing. hardwareChanged reports no change, so the reader drops it and
 // the channel stays quiet.
 func TestReadUeventsIgnoresUnchanged(t *testing.T) {
-	reader, peer := ueventSocketpair(t)
-	cancelR, cancelW := cancelPipe(t)
-	notify := make(chan struct{}, 1)
-	go readUevents(reader, cancelR, nil, notify)
-
-	unix.Write(peer, []byte("change@/devices/virtual/block/loop0"))
-	refuteSignal(t, notify)
-
-	unix.Close(cancelW)
-	unix.Close(peer)
+	checkIgnored(t, "change@/devices/virtual/block/loop0", nil)
 }
 
 // TestReadUeventsDropsWhatTheMatchRefuses proves the caller's match
@@ -260,19 +277,10 @@ func TestReadUeventsIgnoresUnchanged(t *testing.T) {
 // devices, so the add of a veth pair wakes nothing, and the add of a
 // USB device behind it still wakes the channel.
 func TestReadUeventsDropsWhatTheMatchRefuses(t *testing.T) {
-	reader, peer := ueventSocketpair(t)
-	cancelR, cancelW := cancelPipe(t)
-	notify := make(chan struct{}, 1)
 	notVirtual := func(e Uevent) bool { return !strings.HasPrefix(e.DevPath, "/devices/virtual/") }
-	go readUevents(reader, cancelR, notVirtual, notify)
-
-	unix.Write(peer, []byte("add@/devices/virtual/net/veth1\x00SUBSYSTEM=net"))
-	refuteSignal(t, notify)
+	peer, notify := checkIgnored(t, "add@/devices/virtual/net/veth1\x00SUBSYSTEM=net", notVirtual)
 	unix.Write(peer, []byte("add@/devices/pci0000:00/0000:00:03.0/usb1/1-2\x00SUBSYSTEM=usb"))
 	awaitSignal(t, notify)
-
-	unix.Close(cancelW)
-	unix.Close(peer)
 }
 
 // TestReadUeventsExitsWhenCancelPipeCloses proves the reader stops the
@@ -313,7 +321,7 @@ func TestReadUeventsExitsWhenCancelPipeCloses(t *testing.T) {
 func TestWatchUeventsStopsAfterCancel(t *testing.T) {
 	reader, peer := ueventSocketpair(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	notify, err := watchUevents(ctx, reader, nil)
+	notify, done, err := watchUevents(ctx, reader, nil)
 	if err != nil {
 		t.Fatalf("starting the uevent watch: %v", err)
 	}
@@ -322,11 +330,7 @@ func TestWatchUeventsStopsAfterCancel(t *testing.T) {
 	awaitSignal(t, notify)
 
 	cancel()
-	// The reader exits on the next scheduler turn. Allow a bounded grace
-	// for it, then demand silence under a datagram that a live reader
-	// would have reported.
-	time.Sleep(100 * time.Millisecond)
-	drainSignal(notify)
+	awaitSignal(t, done)
 	unix.Write(peer, []byte("add@/devices/pci0000:00/usb2"))
 	refuteSignal(t, notify)
 

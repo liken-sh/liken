@@ -3,7 +3,7 @@
 # beside it stands in for flac: it records its arguments and copies
 # its input behind a four-byte marker.
 #
-# CAPTURE_FAKE_ENCODER_LINGER is how a test asks for the window the
+# CAPTURE_FAKE_FINISH is how a test asks for the window the
 # real encoder leaves at the end of a span: its stdin closes, it writes
 # its last page, and it is still there for a moment before it exits
 # zero. Stdout closes first, so the container sees the end of the body
@@ -13,8 +13,8 @@ set -eu
 printf '%s\n' "$@" > "$CAPTURE_FAKE_ENCODER_ARGS"
 printf 'OggS'
 cat
-if [ -n "${CAPTURE_FAKE_ENCODER_LINGER:-}" ]; then
+if [ -n "${CAPTURE_FAKE_FINISH:-}" ]; then
 	exec 1>&-
-	sleep "$CAPTURE_FAKE_ENCODER_LINGER"
+	read -r _ < "$CAPTURE_FAKE_FINISH"
 fi
 exit 0

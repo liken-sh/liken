@@ -110,3 +110,8 @@ tiny-skia = { version = "=0.11.4", default-features = false, features = [
     "std",
     "simd",
 ] }
+
+[dev-dependencies]
+# Pause the runtime clock for the playback deadline and the delay
+# between connections to mpv.
+tokio = { version = "=1.54.1", default-features = false, features = ["test-util"] }

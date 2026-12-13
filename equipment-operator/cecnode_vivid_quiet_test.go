@@ -8,7 +8,6 @@ import (
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
 )
@@ -45,24 +44,22 @@ func TestVividAnIdleBusHearsNothingAfterTheJoinScan(t *testing.T) {
 	if os.Getenv(vividTVVariable) != "" {
 		t.Skipf("%s names another player for the TV, and this test plays the TV itself", vividTVVariable)
 	}
-	// The vivid driver runs on the real clock, so a short retry interval
-	// lets many retries happen during the two seconds of nudges below.
-	retry := cecAPIRetry
-	cecAPIRetry = 5 * time.Millisecond
-	t.Cleanup(func() { cecAPIRetry = retry })
 	tv, output, address := vividPair(t, true)
 	heard := playCountingTV(t, tv)
 	api := startCECAPI(t)
 	api.putDisplay("acm-0001-receiver", "node-1", address.String())
-	api.putBus(controlBus("den", CECBusAdapter{Machine: "node-1", Display: "acm-0001-receiver"}))
+	bus := controlBus("den", CECBusAdapter{Machine: "node-1", Display: "acm-0001-receiver"})
+	api.putBus(bus)
 	api.putTelevision(lounge(""))
 	startNode(t, api, "node-1", output)
 	api.waitForEntryWithin(t, "den", "node-1", vividScanTime, func(entry CECAdapterStatus) bool { return entry.State == AdapterScanned })
 	scanned := heard()
 
+	// Clear only the status. Each new report confirms that the node
+	// processed another watch event with the same desired bus.
 	for range 20 {
-		api.nudge()
-		time.Sleep(100 * time.Millisecond)
+		api.putBus(bus)
+		api.waitForEntry(t, "den", "node-1", func(entry CECAdapterStatus) bool { return entry.State == AdapterScanned })
 	}
 
 	t.Logf("the TV heard %d messages during the join, and %d after it", scanned, heard()-scanned)

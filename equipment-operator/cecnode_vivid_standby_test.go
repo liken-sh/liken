@@ -22,7 +22,6 @@ func TestVividAPowerPressPutsTheTVInStandby(t *testing.T) {
 	t.Cleanup(func() { cecWakeGuard = guard })
 	tv, output, address := vividPair(t, true)
 	received := playWakingTV(t, tv)
-	waitForClaim(t, tv)
 	api := startCECAPI(t)
 	api.putDisplay("acm-0001-receiver", "node-1", address.String())
 	api.putBus(controlBus("den", CECBusAdapter{Machine: "node-1", Display: "acm-0001-receiver"}))
@@ -47,7 +46,7 @@ func TestVividAPowerPressPutsTheTVInStandby(t *testing.T) {
 	entry, _ := api.entry("den", "node-1")
 	own := cec.LogicalAddress(*entry.LogicalAddress)
 	standbys := 0
-	for _, message := range received() {
+	for _, message := range received.messages() {
 		if opcode, _ := message.Opcode(); opcode == cec.OpStandby {
 			mustMatch(t, message.String(), cec.PowerCommand(own, false).String())
 			standbys++

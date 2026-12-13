@@ -51,6 +51,10 @@ var outputs = []string{"ANSOLVED", "ANSOLVIN", "ANMATCH", "ANRDLS", "ANWCS", "AN
 // returns an empty SolveResponse when the engine wrote no WCS file. It
 // deletes the directory before it returns.
 func (e Engine) Solve(ctx context.Context, axy []byte) (SolveResponse, error) {
+	return e.solve(ctx, axy, e.run)
+}
+
+func (e Engine) solve(ctx context.Context, axy []byte, runEngine func(context.Context, string) error) (SolveResponse, error) {
 	header, err := fits.ReadHeader(bytes.NewReader(axy))
 	if err != nil {
 		return SolveResponse{}, fmt.Errorf("%w: %v", ErrBadStarList, err)
@@ -74,12 +78,8 @@ func (e Engine) Solve(ctx context.Context, axy []byte) (SolveResponse, error) {
 	}
 	run, cancel := context.WithTimeout(ctx, e.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(run, e.Program, "-c", e.Config, "job.axy")
-	cmd.Dir = dir
-	var log bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &log, &log
-	if err := cmd.Run(); err != nil {
-		return SolveResponse{}, fmt.Errorf("running astrometry-engine: %w: %s", err, tail(log.Bytes()))
+	if err := runEngine(run, dir); err != nil {
+		return SolveResponse{}, err
 	}
 	solution, err := os.ReadFile(filepath.Join(dir, wcs))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -93,6 +93,17 @@ func (e Engine) Solve(ctx context.Context, axy []byte) (SolveResponse, error) {
 		return SolveResponse{}, fmt.Errorf("reading the WCS file: %w", err)
 	}
 	return solutionOf(h)
+}
+
+func (e Engine) run(ctx context.Context, dir string) error {
+	cmd := exec.CommandContext(ctx, e.Program, "-c", e.Config, "job.axy")
+	cmd.Dir = dir
+	var log bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &log, &log
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("running astrometry-engine: %w: %s", err, tail(log.Bytes()))
+	}
+	return nil
 }
 
 // tail returns the end of the engine's log, where the reason for a

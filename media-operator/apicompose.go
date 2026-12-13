@@ -373,17 +373,21 @@ func copyToPipe(writer *os.File, body io.Reader, mark *atomic.Int64, clock func(
 // then. It returns a function that stops the watch.
 func (s *apiServer) watchIdle(ctx context.Context, cancel context.CancelFunc, marks []*atomic.Int64, query captureQuery) func() {
 	floor := s.clock().Add(time.Duration(query.Begin * float64(time.Second)))
-	ticker := time.NewTicker(time.Second)
 	done := make(chan struct{})
 	go func() {
-		defer ticker.Stop()
+		ticks := s.idleTicks
+		if ticks == nil {
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			ticks = ticker.C
+		}
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-done:
 				return
-			case <-ticker.C:
+			case <-ticks:
 				now := s.clock()
 				if now.Before(floor) {
 					continue

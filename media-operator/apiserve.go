@@ -94,9 +94,10 @@ type apiServer struct {
 	maxCompositions int
 	compositions    chan struct{}
 
-	ready atomic.Bool
-	now   func() time.Time
-	log   func(apiLogLine)
+	ready     atomic.Bool
+	now       func() time.Time
+	idleTicks <-chan time.Time
+	log       func(apiLogLine)
 
 	// identity is media-api's leaf and the media CAs. A nil identity
 	// trusts no media leaf.

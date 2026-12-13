@@ -319,7 +319,7 @@ func newWatchBench(t *testing.T, server *westonBench) *watchBench {
 	t.Helper()
 	bench := &watchBench{t: t, reports: make(chan bool, 32)}
 	bench.watch = newOutputWatch(server.path, func(recreated bool) { bench.reports <- recreated })
-	bench.watch.retry = 10 * time.Millisecond
+	bench.watch.retry, bench.watch.retryLimit = time.Hour, time.Hour
 	ctx, stop := context.WithCancel(context.Background())
 	t.Cleanup(stop)
 	go bench.watch.run(ctx)
@@ -346,12 +346,16 @@ func (b *watchBench) reported(count int) []bool {
 	return reports
 }
 
-func (b *watchBench) expectNoReport() {
+// A later batch on the same connection follows all earlier reports.
+// Wait for its mode before checking the report channel.
+func (b *watchBench) expectNoReport(session *compositorSession, global uint32) {
 	b.t.Helper()
+	session.server.changeModes(session, global, [][]uint32{{1, 1280, 720, 60000}})
+	b.awaitMode("HDMI-A-1", "1280x720@60")
 	select {
 	case recreated := <-b.reports:
 		b.t.Fatalf("the watch reported recreated=%v when no output changed, want no report", recreated)
-	case <-time.After(100 * time.Millisecond):
+	default:
 	}
 }
 
@@ -360,16 +364,25 @@ func (b *watchBench) expectNoReport() {
 // events, so a test has to wait for them.
 func (b *watchBench) awaitServed(want map[string]string) {
 	b.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	var have map[string]string
-	for time.Now().Before(deadline) {
-		have = b.watch.served().modes
-		if maps.Equal(have, want) {
+	b.watch.awaitChange(b.t, func(current servedOutputs) bool { return maps.Equal(current.modes, want) })
+}
+
+// Take the change channel with the snapshot so that a new report
+// between the check and the wait cannot be missed.
+func (w *outputWatch) awaitChange(t *testing.T, ready func(servedOutputs) bool) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		current := w.served()
+		if ready(current) {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-current.changed:
+		case <-deadline:
+			t.Fatalf("timed out waiting for a compositor update, last modes %v", current.modes)
+		}
 	}
-	b.t.Errorf("the compositor serves %v, want %v", have, want)
 }
 
 // A compositor that has just started sized every canvas for its
@@ -377,14 +390,14 @@ func (b *watchBench) awaitServed(want map[string]string) {
 func TestTheOutputsOfAFreshConnectionAreNotReportedAsRecreated(t *testing.T) {
 	server := newWestonBench(t, map[uint32]string{1: "HDMI-A-1", 2: "DP-1"})
 	bench := newWatchBench(t, server)
-	server.client()
-
+	session := server.client()
+	bench.awaitServed(map[string]string{"HDMI-A-1": "3840x1600@60", "DP-1": "3840x1600@60"})
 	for _, recreated := range bench.reported(2) {
 		if recreated {
 			t.Error("the baseline outputs of a new connection were reported as recreated, want recreated=false")
 		}
 	}
-	bench.expectNoReport()
+	bench.expectNoReport(session, 1)
 }
 
 // When a monitor wakes at another mode, weston re-creates its output,
@@ -410,7 +423,7 @@ func TestAnOutputThatComesBackAtAnotherModeIsReportedAsRecreated(t *testing.T) {
 	if !bench.report() {
 		t.Error("an output back at another mode was reported as recreated=false, want true")
 	}
-	bench.expectNoReport()
+	bench.expectNoReport(session, 3)
 }
 
 // When an A/V receiver switches its input, the HDMI link renegotiates
@@ -431,7 +444,7 @@ func TestAnOutputThatComesBackAsTheSamePanelIsNotReportedAsRecreated(t *testing.
 	if bench.report() {
 		t.Error("the same panel back at the same mode was reported as recreated, want recreated=false")
 	}
-	bench.expectNoReport()
+	bench.expectNoReport(session, 3)
 }
 
 // A different monitor on the connector needs a restart even at the
@@ -454,7 +467,7 @@ func TestAnOutputThatComesBackAsAnotherMonitorIsReportedAsRecreated(t *testing.T
 	if !bench.report() {
 		t.Error("another monitor on the connector was reported as recreated=false, want true")
 	}
-	bench.expectNoReport()
+	bench.expectNoReport(session, 2)
 }
 
 // Weston can add the new output before it removes the old one, while
@@ -513,13 +526,18 @@ func TestACompositorThatRestartsStartsANewBaseline(t *testing.T) {
 	if bench.report() {
 		t.Error("a removal with no added output was reported as recreated, want recreated=false")
 	}
+	server.stop()
 	server.end(session)
+	restarted := newWestonBench(t, map[uint32]string{2: "DP-1"})
+	if err := os.Rename(restarted.path, server.path); err != nil {
+		t.Fatal(err)
+	}
 
-	next := server.client()
+	next := restarted.client()
 	if bench.report() {
 		t.Error("the baseline output of a new connection was reported as recreated, want recreated=false")
 	}
-	server.addLabOutput(next, 3, "HDMI-A-1")
+	restarted.addLabOutput(next, 3, "HDMI-A-1")
 	if bench.report() {
 		t.Error("an output added after a restart was reported as recreated, want recreated=false because the restart ended the earlier removal")
 	}
@@ -594,16 +612,7 @@ func timedReadback(t *testing.T, watch *outputWatch, connector, mode string, bef
 
 func (b *watchBench) awaitMode(connector, want string) {
 	b.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	have := ""
-	for time.Now().Before(deadline) {
-		have = b.watch.served().modes[connector]
-		if have == want {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	b.t.Fatalf("the compositor serves %q on %s, want %q", have, connector, want)
+	b.watch.awaitChange(b.t, func(current servedOutputs) bool { return current.modes[connector] == want })
 }
 
 func TestTheReadbackAcceptsTheModeTheCompositorServes(t *testing.T) {
@@ -659,9 +668,26 @@ func TestTheReadbackEndsOnTheWatchsReport(t *testing.T) {
 	bench.awaitMode("HDMI-A-1", "3840x1600@60")
 	plugin := readbackPlugin(bench.watch)
 	plugin.switchTimeout = time.Hour
+	// The first snapshot tells awaitCompositor that the connection
+	// is live. Wait for the readback to see the old mode as well, or
+	// it could succeed without ever receiving a change signal.
+	modeRead := make(chan struct{})
+	snapshots := 0
+	plugin.served = func() servedOutputs {
+		snapshot := bench.watch.served()
+		snapshots++
+		if snapshots == 2 {
+			close(modeRead)
+		}
+		return snapshot
+	}
 	result := make(chan error, 1)
 	go func() { result <- plugin.awaitMode(t.Context(), "HDMI-A-1", "1920x1080@60", 0) }()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-modeRead:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the readback never read the old mode")
+	}
 
 	server.changeModes(session, 1, [][]uint32{{1, 1920, 1080, 60000}, {2, 3840, 1600, 59997}})
 
@@ -768,7 +794,7 @@ func TestAMessageWithAnImpossibleSizeEndsTheRead(t *testing.T) {
 func TestAConnectionOpensTheCardGateAndRunsTheConnectedHook(t *testing.T) {
 	server := newWestonBench(t, map[uint32]string{1: "HDMI-A-1"})
 	watch := newOutputWatch(server.path, func(bool) {})
-	watch.retry = 10 * time.Millisecond
+	watch.retry, watch.retryLimit = time.Hour, time.Hour
 	woken := make(chan bool, 8)
 	watch.connected = func() { woken <- watch.serving() }
 	ctx, stop := context.WithCancel(context.Background())
@@ -790,11 +816,5 @@ func TestAConnectionOpensTheCardGateAndRunsTheConnectedHook(t *testing.T) {
 
 	_ = os.Remove(watch.socketPath)
 	server.end(session)
-	deadline := time.Now().Add(5 * time.Second)
-	for watch.serving() && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if watch.serving() {
-		t.Error("watch.serving() is still true 5 seconds after the compositor ended, want false")
-	}
+	watch.awaitChange(t, func(servedOutputs) bool { return !watch.serving() })
 }

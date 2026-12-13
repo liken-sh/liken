@@ -21,14 +21,13 @@ import (
 
 // upstreamHeaderTimeout is how long an upstream has to send its response
 // headers, plus the request's begin offset. A late upstream becomes a
-// 504. It is a variable so that a test that streams through a stand-in
-// ffmpeg, which runs on the real clock, can shorten it.
-var upstreamHeaderTimeout = 10 * time.Second
+// 504.
+const upstreamHeaderTimeout = 10 * time.Second
 
 // upstreamIdleTimeout is how long an upstream body may go without
 // sending data, counted from the first body byte or from begin,
 // whichever is later.
-var upstreamIdleTimeout = 30 * time.Second
+const upstreamIdleTimeout = 30 * time.Second
 
 // upstreamStream is an open upstream response body. headersAt is when
 // the headers arrived. The composition handler passes the difference

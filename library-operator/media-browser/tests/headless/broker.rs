@@ -9,81 +9,66 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::thread::{self, JoinHandle};
 
-// How often the broker states the level again. Every publish is a press, so
-// a run of them holds the row on screen for the whole run.
-const EVERY: Duration = Duration::from_millis(250);
+use rustix::event::{PollFd, PollFlags, poll};
+
+use super::CAP;
 
 /// A broker on loopback, and the address the client connects to, as the
 /// `mqtt://` URL of a plaintext broker.
 pub struct Broker {
     pub address: String,
-    stopped: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
 }
 
 impl Drop for Broker {
     fn drop(&mut self) {
-        self.stopped.store(true, Ordering::SeqCst);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
     }
 }
 
-/// Answer one client, and publish this payload on this topic for as long as
-/// the connection stands.
+/// Publish one message when the browser subscribes.
 pub fn publishing(topic: &str, payload: &str) -> Broker {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on loopback");
+    listener.set_nonblocking(true).unwrap();
     let address = format!(
         "mqtt://{}",
         listener.local_addr().expect("the port the kernel gave")
     );
-    let stopped = Arc::new(AtomicBool::new(false));
-
-    let (topic, payload) = (topic.to_string(), payload.to_string());
-    let ending = Arc::clone(&stopped);
-    std::thread::spawn(move || {
-        let Ok((stream, _)) = listener.accept() else {
+    let message = publish(topic, payload);
+    let worker = thread::spawn(move || {
+        let mut ready = [PollFd::new(&listener, PollFlags::IN)];
+        if poll(&mut ready, Some(&CAP.try_into().unwrap())).unwrap() == 0 {
             return;
-        };
-        serve(stream, &topic, &payload, &ending);
+        }
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(CAP)).unwrap();
+        stream.set_write_timeout(Some(CAP)).unwrap();
+        while let Some((kind, body)) = packet(&mut stream) {
+            let reply = match kind {
+                CONNECT => vec![0x20, 0x02, 0x00, 0x00],
+                SUBSCRIBE => {
+                    let mut reply = suback(&body);
+                    reply.extend(&message);
+                    reply
+                }
+                PINGREQ => vec![0xD0, 0x00],
+                DISCONNECT => return,
+                _ => continue,
+            };
+            if stream.write_all(&reply).is_err() {
+                return;
+            }
+        }
     });
 
-    Broker { address, stopped }
-}
-
-// One session: answer every packet the client sends, and publish on the
-// topic once the client has subscribed.
-fn serve(mut stream: TcpStream, topic: &str, payload: &str, ending: &Arc<AtomicBool>) {
-    let mut writing = stream.try_clone().expect("a second handle on the socket");
-    while let Some((kind, body)) = packet(&mut stream) {
-        match kind {
-            CONNECT => {
-                let _ = writing.write_all(&[0x20, 0x02, 0x00, 0x00]);
-            }
-            SUBSCRIBE => {
-                let _ = writing.write_all(&suback(&body));
-                let message = publish(topic, payload);
-                let mut publishing = writing.try_clone().expect("a handle for the publishes");
-                let ending = Arc::clone(ending);
-                std::thread::spawn(move || {
-                    while publishing.write_all(&message).is_ok() {
-                        if ending.load(Ordering::SeqCst) {
-                            return;
-                        }
-                        std::thread::sleep(EVERY);
-                    }
-                });
-            }
-            PINGREQ => {
-                let _ = writing.write_all(&[0xD0, 0x00]);
-            }
-            DISCONNECT => return,
-            _ => {}
-        }
-        if ending.load(Ordering::SeqCst) {
-            return;
-        }
+    Broker {
+        address,
+        worker: Some(worker),
     }
 }
 

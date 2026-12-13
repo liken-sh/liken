@@ -91,7 +91,7 @@ func (r *draRegistrar) NotifyRegistrationStatus(ctx context.Context, status *reg
 // registration socket, because the kubelet dials the plugin as soon as
 // the registration socket appears. It removes each socket file first,
 // because bind fails on a file left by a previous process.
-func serveDRAPlugin(ctx context.Context, client *apiclient.Client, released chan<- struct{}) error {
+func serveDRAPlugin(ctx context.Context, client *apiclient.Client, released, ready chan<- struct{}) error {
 	if err := os.MkdirAll(draPluginDir, 0o755); err != nil {
 		return err
 	}
@@ -113,6 +113,9 @@ func serveDRAPlugin(ctx context.Context, client *apiclient.Client, released chan
 	registrationServer := grpc.NewServer()
 	regv1.RegisterRegistrationServer(registrationServer, &draRegistrar{endpoint: pluginSocket})
 
+	if ready != nil {
+		close(ready)
+	}
 	errs := make(chan error, 2)
 	go func() { errs <- pluginServer.Serve(pluginListener) }()
 	go func() { errs <- registrationServer.Serve(registrationListener) }()

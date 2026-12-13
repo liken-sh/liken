@@ -15,7 +15,7 @@ func TestLayoutLinkStoresTheSurfacesTheModuleReports(t *testing.T) {
 	// The socket identifies the claim. wayland-0 belongs to no claim.
 	module.send("surface 7 wayland-claim-1 1920 1080")
 	module.send("surface 8 wayland-0 640 480")
-	waitUntil(t, "both surfaces arrive", func() bool { return len(link.state().Surfaces) == 2 })
+	waitForLayout(t, link.reports, "both surfaces arrive", func() bool { return len(link.state().Surfaces) == 2 })
 
 	state := link.state()
 	want := map[int]layoutSurface{
@@ -31,14 +31,14 @@ func TestLayoutLinkStoresTheSurfacesTheModuleReports(t *testing.T) {
 	// A resize keeps the surface's id and socket, and surface-gone
 	// removes the surface from the store.
 	module.send("surface-size 7 1344 1080")
-	waitUntil(t, "the surface reports its new size", func() bool {
+	waitForLayout(t, link.reports, "the surface reports its new size", func() bool {
 		return link.state().Surfaces[7].Width == 1344
 	})
 	if surface := link.state().Surfaces[7]; surface.Socket != "wayland-claim-1" || surface.Height != 1080 {
 		t.Errorf("surface 7 = %+v, want the same socket and height", surface)
 	}
 	module.send("surface-gone 8")
-	waitUntil(t, "the surface leaves the store", func() bool { return len(link.state().Surfaces) == 1 })
+	waitForLayout(t, link.reports, "the surface leaves the store", func() bool { return len(link.state().Surfaces) == 1 })
 }
 
 func TestLayoutLinkRemovesAnOutputThatLeaves(t *testing.T) {
@@ -46,31 +46,23 @@ func TestLayoutLinkRemovesAnOutputThatLeaves(t *testing.T) {
 	link := servedLayoutLink(t, module)
 
 	module.send("output-gone HDMI-A-1")
-	waitUntil(t, "the output leaves the store", func() bool { return len(link.state().Outputs) == 0 })
+	waitForLayout(t, link.reports, "the output leaves the store", func() bool { return len(link.state().Outputs) == 0 })
 }
 
 func TestLayoutLinkWakesTheLoopOnEveryEvent(t *testing.T) {
 	module := newFakeModule(t, moduleScript{})
 	link := servedLayoutLink(t, module)
-	// Connecting also wakes the loop, so wait until those wakes stop
-	// before counting the wake from the event.
-	drainWakes(t, link.reports)
+	// A reply follows every wake from the handshake on the same read loop.
+	if err := link.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-link.reports:
+	default:
+	}
 
 	module.send("surface 7 wayland-claim-1 1920 1080")
 	waitForWake(t, link.reports, time.Second)
-}
-
-// drainWakes discards wakes from reports until none arrives for 100
-// milliseconds.
-func drainWakes(t *testing.T, reports <-chan struct{}) {
-	t.Helper()
-	for {
-		select {
-		case <-reports:
-		case <-time.After(100 * time.Millisecond):
-			return
-		}
-	}
 }
 
 func TestLayoutLinkDropsAnEventItCannotRead(t *testing.T) {
@@ -93,7 +85,7 @@ func TestLayoutLinkDropsAnEventItCannotRead(t *testing.T) {
 	// The store handles lines in order, so once this valid line has
 	// taken effect, the lines before it have been read and dropped.
 	module.send("output HDMI-A-1 1920 1080 2")
-	waitUntil(t, "the readable event arrives", func() bool { return len(link.state().Outputs) == 1 })
+	waitForLayout(t, link.reports, "the readable event arrives", func() bool { return len(link.state().Outputs) == 1 })
 
 	if surfaces := link.state().Surfaces; len(surfaces) != 0 {
 		t.Errorf("the store holds surfaces %+v, want none because every surface line is malformed", surfaces)

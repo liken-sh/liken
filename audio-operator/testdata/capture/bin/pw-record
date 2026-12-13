@@ -20,6 +20,7 @@
 # stopped and not one that failed.
 set -eu
 printf '%s\n' "$@" > "$CAPTURE_FAKE_ARGS"
+printf 1 > "$CAPTURE_FAKE_READY"
 if [ "${CAPTURE_FAKE_ONCE:-no}" = yes ]; then
 	exec cat "$CAPTURE_FAKE_SAMPLES"
 fi

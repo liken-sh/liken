@@ -356,34 +356,47 @@ func TestAnAbsentConfigMapLeavesNoAnchors(t *testing.T) {
 }
 
 func TestTheWatchReplacesTheAnchorsWhenTheAuthorityChanges(t *testing.T) {
-	first, second := newClientAuthority(t), newClientAuthority(t)
-	published := newConfigMapStore(t, clientCANamespace)
-	published.put(authenticationConfigMapHolding(string(first.certPEM)))
-	anchors := &clientAnchors{}
+	synctest.Test(t, func(t *testing.T) {
+		first, second := newClientAuthority(t), newClientAuthority(t)
+		published := newConfigMapStore(t, clientCANamespace)
+		published.put(authenticationConfigMapHolding(string(first.certPEM)))
+		anchors := &clientAnchors{}
 
-	go keepClientAnchors(t.Context(), published.watcher(), anchors)
-	eventually(t, "the first authority", func() bool { return verifies(t, anchors, first) })
-	published.put(authenticationConfigMapHolding(string(second.certPEM)))
+		go keepClientAnchors(t.Context(), published.watcher(), anchors)
+		synctest.Wait()
+		if !verifies(t, anchors, first) {
+			t.Fatal("the anchors do not trust the first authority")
+		}
+		published.put(authenticationConfigMapHolding(string(second.certPEM)))
 
-	eventually(t, "the second authority", func() bool { return verifies(t, anchors, second) })
+		synctest.Wait()
+		if !verifies(t, anchors, second) {
+			t.Fatal("the anchors do not trust the second authority")
+		}
+	})
 }
 
 // When the ConfigMap is deleted, the pool keeps the CA it had, because
 // that CA still verifies the certificates the cluster has issued.
 func TestTheWatchKeepsTheAnchorsWhenTheConfigMapGoes(t *testing.T) {
-	first := newClientAuthority(t)
-	published := newConfigMapStore(t, clientCANamespace)
-	published.put(authenticationConfigMapHolding(string(first.certPEM)))
-	anchors := &clientAnchors{}
-	go keepClientAnchors(t.Context(), published.watcher(), anchors)
-	eventually(t, "the first authority", func() bool { return verifies(t, anchors, first) })
+	synctest.Test(t, func(t *testing.T) {
+		first := newClientAuthority(t)
+		published := newConfigMapStore(t, clientCANamespace)
+		published.put(authenticationConfigMapHolding(string(first.certPEM)))
+		anchors := &clientAnchors{}
+		go keepClientAnchors(t.Context(), published.watcher(), anchors)
+		synctest.Wait()
+		if !verifies(t, anchors, first) {
+			t.Fatal("the anchors do not trust the first authority")
+		}
 
-	published.remove(clientCAConfigMap)
-	time.Sleep(50 * time.Millisecond)
+		published.remove(clientCAConfigMap)
+		synctest.Wait()
 
-	if !verifies(t, anchors, first) {
-		t.Error("the pool dropped the authority when the ConfigMap went")
-	}
+		if !verifies(t, anchors, first) {
+			t.Error("the pool dropped the authority when the ConfigMap went")
+		}
+	})
 }
 
 func authenticationConfigMapHolding(caPEM string) ConfigMap {

@@ -131,16 +131,23 @@ impl Reader {
     /// [`Moment::Message`]. A client that passes one of its own topics gets a
     /// reader even when `wiring` has no topics.
     pub fn open(wiring: &Wiring, client_id: &str, client_topics: &[String]) -> Option<Self> {
-        Self::connect(wiring, client_id, client_topics, &Files::mounted())
+        Self::connect(
+            wiring,
+            client_id,
+            client_topics,
+            &Files::mounted(),
+            std::thread::sleep,
+        )
     }
 
-    /// [`Reader::open`] with the TLS files at `files`, so a test can give
-    /// files of its own.
+    /// A test can replace the mounted files and release a reconnect after
+    /// it has written the new credentials.
     pub(crate) fn connect(
         wiring: &Wiring,
         client_id: &str,
         client_topics: &[String],
         files: &Files,
+        pause: impl FnMut(Duration) + Send + 'static,
     ) -> Option<Self> {
         let screen = Screen::new(wiring).reading(client_topics);
         if wiring.bus_address.trim().is_empty() {
@@ -202,7 +209,7 @@ impl Reader {
         let reading = threads.clone();
         spawn("media-bus", move || {
             let mut connection = connection;
-            read(&reading, connection.iter());
+            read(&reading, connection.iter(), pause);
         })?;
         let ticking = threads.clone();
         spawn("media-clock", move || clock(&ticking))?;
@@ -288,7 +295,11 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Option<()> {
 /// The reader thread's loop. It subscribes on each CONNACK, because the
 /// broker discards the subscriptions when a session ends. Each message goes
 /// through the rules, and only the moments they produce reach the client.
-fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, ConnectionError>>) {
+fn read(
+    threads: &Threads,
+    events: impl Iterator<Item = Result<Event, ConnectionError>>,
+    mut pause: impl FnMut(Duration),
+) {
     let mut backoff = RECONNECT_MIN;
     let mut log = ConnectionLog::default();
     for event in events {
@@ -337,7 +348,7 @@ fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, Connection
                 if let Some(line) = log.failed(&error.to_string()) {
                     eprintln!("media-screen: {line}");
                 }
-                std::thread::sleep(jitter(backoff));
+                pause(jitter(backoff));
                 backoff = next_backoff(backoff);
                 Vec::new()
             }

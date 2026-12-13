@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -331,7 +332,7 @@ func run(t *testing.T, name string, arguments ...string) []byte {
 func TestAnUpstreamThatSendsNoHeadersInTimeIsAGatewayTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixture := newAPIFixture(t)
-		fixture.display.delay = 2 * upstreamHeaderTimeout
+		fixture.display.headersReady = time.After(2 * upstreamHeaderTimeout)
 		began := time.Now()
 
 		recorder := fixture.get(playerPathFor("media.mp4"))
@@ -515,42 +516,32 @@ func TestAComposedRefusalWithNoStreamsIsAboutTheWholePlayer(t *testing.T) {
 // net/http does not send a written status until the body fills its
 // buffer or the handler flushes. Without a flush after the headers, the
 // client would receive the status only with the first body bytes.
-//
-// The test runs on the real clock, outside a synctest bubble. This API
-// reads the stand-in ffmpeg's output from an OS pipe, and a bubble does
-// not count that read as blocked, so its fake clock would never reach
-// the end of the siblings' 600 ms delay.
 func TestTheComposedHeadersReachTheClientBeforeTheFirstByte(t *testing.T) {
 	fixture := newAPIFixture(t)
 	fixture.server.now = time.Now
 	fixture.server.ffmpeg = copyingFFmpeg(t)
-	// Both fake siblings send headers at once and delay the first body
-	// byte, as a real capture does while it waits for its first
-	// keyframe.
-	fixture.display.bodyDelay = 600 * time.Millisecond
-	fixture.audio.bodyDelay = 600 * time.Millisecond
+	// Neither sibling can send its first byte until the client has
+	// received the composed headers.
+	keyframe := make(chan struct{})
+	fixture.display.keyframe = keyframe
+	fixture.audio.keyframe = keyframe
 	fixture.display.body = []byte("frame")
+	fixture.display.chunks = 6
 
 	public := apiservertest.Start(t, fixture.server.handler())
-	request, err := http.NewRequest(http.MethodGet, apiservertest.Host+playerPathFor("media.mp4"), nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, apiservertest.Host+playerPathFor("media.mp4"), nil)
 	mustSucceed(t, err)
 	request.Header.Set("Authorization", "Bearer "+testAPIToken)
 
-	began := time.Now()
 	response, err := public.Client().Do(request)
+	close(keyframe)
 	mustSucceed(t, err)
 	defer drain(response.Body)
-	headers := time.Since(began)
 	body, err := io.ReadAll(response.Body)
 	mustSucceed(t, err)
-	firstByte := time.Since(began)
 
 	mustMatch(t, response.StatusCode, http.StatusOK)
-	mustMatch(t, string(body), "frame")
-	if headers > 400*time.Millisecond {
-		t.Errorf("the headers arrived after %v, want under 400ms, because the sibling captures send their first body byte after 600ms", headers)
-	}
-	if firstByte < 500*time.Millisecond {
-		t.Errorf("the body arrived after %v, want at least 500ms, because the sibling captures send their first body byte after 600ms", firstByte)
-	}
+	mustMatch(t, string(body), "frameframeframeframeframeframe")
 }

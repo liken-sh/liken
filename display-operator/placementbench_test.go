@@ -239,7 +239,7 @@ func (f *placementFixture) surface(socket string, width, height int) int {
 func (f *placementFixture) report(id int, socket string, width, height int) {
 	f.t.Helper()
 	f.module.send(fmt.Sprintf("surface %d %s %d %d", id, socket, width, height))
-	waitUntil(f.t, fmt.Sprintf("surface %d arrives", id), func() bool {
+	waitForLayout(f.t, f.link.reports, fmt.Sprintf("surface %d arrives", id), func() bool {
 		_, held := f.link.state().Surfaces[id]
 		return held
 	})
@@ -257,7 +257,7 @@ func (f *placementFixture) disconnect(connector string) {
 		}
 	}
 	f.module.send(layoutOutputGoneEvent + " " + connector)
-	waitUntil(f.t, connector+" leaves the store", func() bool {
+	waitForLayout(f.t, f.link.reports, connector+" leaves the store", func() bool {
 		_, held := f.link.state().Outputs[connector]
 		return !held
 	})
@@ -275,7 +275,7 @@ func (f *placementFixture) reconnect(screen wiredScreen) {
 	}
 	f.module.send(fmt.Sprintf("%s %s %d %d %d", layoutOutputEvent,
 		connector, screen.Width, screen.Height, screen.Scale))
-	waitUntil(f.t, connector+" returns to the store", func() bool {
+	waitForLayout(f.t, f.link.reports, connector+" returns to the store", func() bool {
 		_, held := f.link.state().Outputs[connector]
 		return held
 	})

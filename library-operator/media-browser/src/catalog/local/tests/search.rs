@@ -2,7 +2,7 @@
 // each table, and how a source answers a `Search` before and after the
 // first build lands.
 
-use std::time::{Duration, Instant};
+use super::super::clock::{Manual, Monotonic};
 
 use super::*;
 use crate::catalog::Change;
@@ -207,40 +207,21 @@ fn an_alias_whose_item_left_the_catalog_folds_into_nothing() {
     );
 }
 
-// How long a test waits for a build to land.
-const LANDS_IN: Duration = Duration::from_secs(5);
-
-// The answer once the index holds hits, or the last empty answer at the
-// deadline.
-fn awaited(source: &mut dyn Source, query: &Query) -> Answer {
-    let deadline = Instant::now() + LANDS_IN;
-    let mut answer = source.wall(query);
-    while answer.slots.is_empty() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-        answer = source.wall(query);
-    }
-    answer
-}
-
 #[test]
 fn a_change_on_the_feed_rebuilds_the_index_after_the_quiet_period() {
     let dir = TempDir::new().unwrap();
     let path = indexed(&dir);
-    let mut source = LocalCatalog::quieting(&path, NO_AGENT, Duration::from_millis(50));
+    let mut source = LocalCatalog::with_clocks(&path, NO_AGENT, Monotonic, Manual::new());
     let query = Query::Search {
         text: "Coppice Cycle".into(),
     };
-    assert_eq!(awaited(&mut source, &query).slots.len(), 1);
+    let first = source.shelf.wait_for_build(None);
+    assert_eq!(source.wall(&query).slots.len(), 1);
 
     insert_set(&path, FEATURES, "set:2", "The Coppice Cycle Again");
     source.shared.mark(Change::Catalog);
-    let deadline = Instant::now() + LANDS_IN;
-    let mut answer = source.wall(&query);
-    while answer.slots.len() < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-        answer = source.wall(&query);
-    }
-    assert_eq!(answer.slots.len(), 2);
+    source.shelf.wait_for_build(Some(&first));
+    assert_eq!(source.wall(&query).slots.len(), 2);
 }
 
 #[test]
@@ -251,7 +232,8 @@ fn a_source_answers_a_search_once_the_first_build_lands() {
     let query = Query::Search {
         text: "Coppice Cycle".into(),
     };
-    let answer = awaited(&mut source, &query);
+    source.shelf.wait_for_build(None);
+    let answer = source.wall(&query);
     assert_eq!(answer.name, "");
     assert_eq!(answer.slots.len(), 1);
     assert_eq!(answer.slots[0].id, "set:1");
@@ -275,7 +257,8 @@ fn a_second_source_over_one_file_answers_a_search_from_the_same_index() {
     let query = Query::Search {
         text: "Marsh".into(),
     };
-    let answer = awaited(&mut *reader, &query);
+    source.shelf.wait_for_build(None);
+    let answer = reader.wall(&query);
     // The franchise's title carries the word, and the series only
     // reaches it through an episode's plot, so where the match landed
     // puts the franchise first though its kind ties after a series.

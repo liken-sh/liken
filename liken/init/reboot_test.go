@@ -30,7 +30,36 @@ func watchIntents(t *testing.T) (string, chan machine.RebootIntent, chan machine
 	reboots := make(chan machine.RebootIntent, 1)
 	restarts := make(chan machine.RestartIntent, 1)
 	loads := make(chan machine.ModulesIntent, 1)
-	go watchForOperatorIntents(t.Context(), dir, intentRecord(t), reboots, restarts, loads)
+	// The scan reads modules last. Receiving this intent proves that
+	// the watch is open and the initial scan reached its end.
+	if err := machine.WriteModulesIntent(dir, &machine.ModulesIntent{Reason: "initial scan"}); err != nil {
+		t.Fatalf("writing the initial modules intent: %v", err)
+	}
+	record := intentRecord(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- watchForOperatorIntents(ctx, dir, record, reboots, restarts, loads)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("watching for intents: %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Error("the intent watch did not stop after cancellation")
+		}
+	})
+	select {
+	case got := <-loads:
+		if got.Reason != "initial scan" {
+			t.Fatalf("the first modules intent was %+v, want the initial scan", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the initial scan did not send the modules intent")
+	}
 	return dir, reboots, restarts, loads
 }
 
@@ -59,8 +88,8 @@ func TestWatchDeliversARebootIntent(t *testing.T) {
 
 	select {
 	case got := <-reboots:
-		t.Fatalf("received %+v before any intent was written, want none", got)
-	case <-time.After(20 * time.Millisecond):
+		t.Fatalf("received %+v during the initial scan, want none", got)
+	default:
 	}
 
 	want := machine.RebootIntent{Reason: "applying the staged spec", ManifestHash: "abc"}
@@ -84,8 +113,8 @@ func TestWatchDeliversAnIntentOnTheEventPath(t *testing.T) {
 
 	select {
 	case got := <-restarts:
-		t.Fatalf("received %+v before any intent was written, want none", got)
-	case <-time.After(50 * time.Millisecond):
+		t.Fatalf("received %+v during the initial scan, want none", got)
+	default:
 	}
 
 	// Each intent of the operator has the time of its pass, which tells
@@ -140,15 +169,8 @@ func TestWatchConsumesARestartIntentAndKeepsWatching(t *testing.T) {
 		t.Fatal("no restart intent arrived within 2 seconds of writing it, want one")
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if intent, _ := machine.ReadRestartIntent(dir); intent == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the intent file still exists 2 seconds after the watch sent it, want it deleted")
-		}
-		time.Sleep(time.Millisecond)
+	if intent, err := machine.ReadRestartIntent(dir); err != nil || intent != nil {
+		t.Errorf("reading the restart intent after delivery returned %+v and %v, want the file deleted", intent, err)
 	}
 
 	if err := machine.WriteRestartIntent(dir, &machine.RestartIntent{Reason: "another change", RequestedAt: time.Now().Add(time.Second)}); err != nil {
@@ -180,15 +202,8 @@ func TestWatchConsumesAModulesIntentAndKeepsWatching(t *testing.T) {
 		t.Fatal("no modules intent arrived within 2 seconds of writing it, want one")
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if intent, _ := machine.ReadModulesIntent(dir); intent == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the intent file still exists 2 seconds after the watch sent it, want it deleted")
-		}
-		time.Sleep(time.Millisecond)
+	if intent, err := machine.ReadModulesIntent(dir); err != nil || intent != nil {
+		t.Errorf("reading the modules intent after delivery returned %+v and %v, want the file deleted", intent, err)
 	}
 
 	if err := machine.WriteModulesIntent(dir, &machine.ModulesIntent{Reason: "another edit"}); err != nil {

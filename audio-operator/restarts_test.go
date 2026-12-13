@@ -3,12 +3,14 @@ package main
 // Each daemon in these tests is a real child process.
 
 import (
+	"context"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // daemons returns a start function for superviseDaemon, and a channel
@@ -17,14 +19,34 @@ func daemons(t *testing.T, name string, args ...string) (func() (*exec.Cmd, erro
 	t.Helper()
 	started := make(chan *exec.Cmd, 4)
 	return func() (*exec.Cmd, error) {
-		daemon := exec.Command(name, args...)
-		err := daemon.Start()
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
+		t.Cleanup(cancel)
+		daemon := exec.CommandContext(ctx, name, args...)
+		// A daemon with no work waits on stdin until the supervisor signals it.
+		input, err := daemon.StdinPipe()
+		if err != nil {
+			return nil, err
+		}
+		t.Cleanup(func() { _ = input.Close() })
+		err = daemon.Start()
 		if err == nil {
 			t.Cleanup(func() { _ = daemon.Process.Kill() })
 			started <- daemon
 		}
 		return daemon, err
 	}, started
+}
+
+func awaitDaemon[T any](t *testing.T, started <-chan T) T {
+	t.Helper()
+	select {
+	case value := <-started:
+		return value
+	case <-time.After(testTimeout):
+		t.Fatal("timed out waiting for the supervisor")
+	}
+	var zero T
+	return zero
 }
 
 func supervising(run func() int) chan int {
@@ -34,21 +56,21 @@ func supervising(run func() int) chan int {
 }
 
 func TestANewDeclarationRestartsPipeWireInPlace(t *testing.T) {
-	start, started := daemons(t, "sleep", "60")
+	start, started := daemons(t, "cat")
 	changes := make(chan struct{}, 1)
 	stale := true
 	status := supervising(func() int {
 		return superviseDaemon("PipeWire", "", start, changes, func() bool { return stale }, nil, nil)
 	})
-	<-started
+	awaitDaemon(t, started)
 
 	changes <- struct{}{}
-	second := <-started
+	second := awaitDaemon(t, started)
 	stale = false
 
 	// A crash of the new PipeWire ends the container.
 	_ = second.Process.Signal(syscall.SIGSEGV)
-	if got, want := <-status, 128+int(syscall.SIGSEGV); got != want {
+	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGSEGV); got != want {
 		t.Errorf("the container exited with %d, want %d", got, want)
 	}
 	if len(started) != 0 {
@@ -59,18 +81,18 @@ func TestANewDeclarationRestartsPipeWireInPlace(t *testing.T) {
 // One write of the drop-in can deliver two changes, and the second one
 // finds a PipeWire that already loaded it.
 func TestAChangeToTheDeclarationPipeWireRunsRestartsNothing(t *testing.T) {
-	start, started := daemons(t, "sleep", "60")
+	start, started := daemons(t, "cat")
 	changes := make(chan struct{}, 1)
 	stop := make(chan os.Signal, 1)
 	status := supervising(func() int {
 		return superviseDaemon("PipeWire", "", start, changes, func() bool { return false }, nil, stop)
 	})
-	<-started
+	awaitDaemon(t, started)
 
 	changes <- struct{}{}
 	stop <- syscall.SIGTERM
 
-	if got, want := <-status, 128+int(syscall.SIGTERM); got != want {
+	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGTERM); got != want {
 		t.Errorf("the container exited with %d, want %d", got, want)
 	}
 	if len(started) != 0 {

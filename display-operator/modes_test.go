@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
@@ -397,25 +398,21 @@ func TestAKillThatFoundNoCompositorCountsNothing(t *testing.T) {
 // it: the switch whose restart left another mode, and the next switch,
 // which p.restarted refuses without a restart.
 func TestADeclinedModeReturnsErrModeDeclined(t *testing.T) {
-	plugin, compositor := labPluginWithConfig(t, screenRequest(), "")
-	compositor.declines = true
-	var portable Output
-	for _, output := range discoverOutputs(plugin.sysRoot, plugin.card) {
-		if output.Connector == "HDMI-A-2" {
-			portable = output
+	synctest.Test(t, func(t *testing.T) {
+		plugin, compositor := modeSwitchBench(t)
+		compositor.declines = true
+		portable := Output{Connector: "HDMI-A-2"}
+		first := plugin.applyMode(t.Context(), portable, "1280x720")
+		second := plugin.applyMode(t.Context(), portable, "1280x720")
+
+		if !errors.Is(first, errModeDeclined) {
+			t.Errorf("the switch that restarted the compositor returned %v, want errModeDeclined", first)
 		}
-	}
-
-	first := plugin.applyMode(t.Context(), portable, "1280x720")
-	second := plugin.applyMode(t.Context(), portable, "1280x720")
-
-	if !errors.Is(first, errModeDeclined) {
-		t.Errorf("the switch that restarted the compositor returned %v, want errModeDeclined", first)
-	}
-	if !errors.Is(second, errModeDeclined) {
-		t.Errorf("the second switch, which p.restarted refuses, returned %v, want errModeDeclined", second)
-	}
-	if compositor.ended() != 1 {
-		t.Errorf("the compositor was ended %d times, want once", compositor.ended())
-	}
+		if !errors.Is(second, errModeDeclined) {
+			t.Errorf("the second switch, which p.restarted refuses, returned %v, want errModeDeclined", second)
+		}
+		if compositor.ended() != 1 {
+			t.Errorf("the compositor was ended %d times, want once", compositor.ended())
+		}
+	})
 }

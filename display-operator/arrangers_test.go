@@ -51,7 +51,7 @@ func surfaceAppIDLine(id int, appID string) string {
 func (f *placementFixture) reports(line string, held func(layoutState) bool) {
 	f.t.Helper()
 	f.module.send(line)
-	waitUntil(f.t, line+" reaches the store", func() bool { return held(f.link.state()) })
+	waitForLayout(f.t, f.link.reports, line+" reaches the store", func() bool { return held(f.link.state()) })
 }
 
 // grant sends the module's report that the film claim has an arranger
@@ -245,9 +245,8 @@ func TestARestartedCompositorPostsNoLostArranger(t *testing.T) {
 	room.run()
 	room.posted()
 
-	room.module.drop()
-	room.module.accepted()
-	waitUntil(t, "the link serves the second connection", room.link.moduleServing)
+	room.module.restart()
+	waitForLayout(t, room.link.reports, "the link serves the second connection", room.link.moduleServing)
 	room.run()
 
 	if got := room.posted(); len(got) != 0 {

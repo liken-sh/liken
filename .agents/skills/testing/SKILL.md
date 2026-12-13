@@ -61,6 +61,20 @@ not in a test.
   thing is impractical to build, and make it the narrowest one that
   works.
 
+## Wait for the event the assertion needs
+
+Subscribe before starting the work. A child can write to a pipe
+when it starts listening. A file watch can report a rename. A
+deadline bounds either wait. Elapsed time alone cannot prove that
+a child is ready or a file is complete.
+
+Check the helpers and the code they call. A test can wait out a
+real reconnect delay without calling `sleep` itself. When a test
+needs to prove that a timeout kills a child, check the deadline
+with a fake clock and check cancellation against a real child
+that has signaled it started. See
+`media-operator/capabilities/query_test.go` and root plan 97.
+
 ## Fake time with `testing/synctest`
 
 A test that waits out a backoff, a lease, a debounce, or a retry runs
@@ -258,11 +272,9 @@ are the fakes that those names do not show, and the methods to copy.
   `audio-operator/testdata/`, and give the parser the fixture as an
   `io.Reader` (`decodeGraphs` in `audio-operator/pwmonitor_test.go`).
   Some tests put a script named `pw-dump` on `PATH`, such as
-  `stubPWDump`. Such a test runs a real process and waits on the wall
-  clock, so it breaks the rules here. A fix needs a seam where the
-  code starts a process, such as a function field that returns a fake
-  command. `audio-operator/plans/open-problems/` records those tests
-  while they remain.
+  `stubPWDump`. For a test of the process itself, have the script
+  signal readiness through a pipe. See `audio-operator/processfifo_test.go`.
+  For a test of the graph, feed the fixture directly to the parser.
 - **Monitors.** Save each real monitor's EDID and modes in
   `display-operator/testdata/`, and parse them in the test.
 - **INDI and PHD2.** `observatory-operator/indi/inditest` and

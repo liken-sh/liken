@@ -21,7 +21,6 @@ func TestVividTheAdapterRepliesToRequestActiveSource(t *testing.T) {
 	t.Cleanup(func() { cecWakeGuard = guard })
 	tv, output, address := vividPair(t, true)
 	heard := playWakingTV(t, tv)
-	waitForClaim(t, tv)
 	api := startCECAPI(t)
 	api.putDisplay("acm-0001-receiver", "node-1", address.String())
 	api.putBus(controlBus("den", CECBusAdapter{Machine: "node-1", Display: "acm-0001-receiver"}))
@@ -37,7 +36,7 @@ func TestVividTheAdapterRepliesToRequestActiveSource(t *testing.T) {
 	claim := cec.ActiveSource(cec.LogicalAddress(*entry.LogicalAddress), address).String()
 	claims := func() int {
 		count := 0
-		for _, message := range heard() {
+		for _, message := range heard.messages() {
 			if message.String() == claim {
 				count++
 			}
@@ -49,5 +48,13 @@ func TestVividTheAdapterRepliesToRequestActiveSource(t *testing.T) {
 	_, err := tv.Transmit(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpRequestActiveSource), 0, 0)
 	mustSucceed(t, err)
 
-	api.waitUntil(t, "the answer", func() bool { return claims() == before+1 })
+	deadline := time.After(testTimeout)
+	for claims() == before {
+		select {
+		case <-heard.changed:
+		case <-deadline:
+			t.Fatal("the adapter did not answer Request Active Source")
+		}
+	}
+	mustMatch(t, claims(), before+1)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"testing/synctest"
 )
 
 // airRemote has key and pointer events on one node, so a claim for
@@ -131,26 +132,29 @@ func TestUnprepareLeavesANodePassingNothing(t *testing.T) {
 // A reconnect opens a new descriptor, which has no mask, so the relay
 // sets the mask again when it opens the node.
 func TestAReconnectedNodeGetsTheSettingsOfItsClaims(t *testing.T) {
-	kernel, set := relaysOverOneNode(t, airRemote())
-	set.prepare(testMAC, testClaimUID, inputSettings{classes: classKey})
+	synctest.Test(t, func(t *testing.T) {
+		kernel, set := relaysOverOneNode(t, airRemote())
+		set.prepare(testMAC, testClaimUID, inputSettings{classes: classKey})
 
-	// The controller reconnects as a different event node.
-	if err := kernel.writer(t, "/dev/input/event5").Close(); err != nil {
-		t.Fatalf("closing the first event node: %v", err)
-	}
-	kernel.registerNode("/dev/input/event9", airRemote())
-	waitFor(t, "the relay to read the node that returned", func() bool {
+		// The controller reconnects as a different event node.
+		if err := kernel.writer(t, "/dev/input/event5").Close(); err != nil {
+			t.Fatalf("closing the first event node: %v", err)
+		}
+		kernel.registerNode("/dev/input/event9", airRemote())
+		synctest.Wait()
 		set.ensure(testMAC, []string{"/dev/input/event9"})
-		return kernel.opened() == 2
-	})
+		if got := kernel.opened(); got != 2 {
+			t.Fatalf("after the reconnect the relay has opened %d nodes, want 2", got)
+		}
 
-	node := kernel.node(t, "/dev/input/event9")
-	if !node.passes(evKey) {
-		t.Error("the reconnected node does not deliver the class the claim asked for")
-	}
-	if node.passes(evRel) {
-		t.Error("the reconnected node delivers a class no claim asked for")
-	}
+		node := kernel.node(t, "/dev/input/event9")
+		if !node.passes(evKey) {
+			t.Error("the reconnected node does not deliver the class the claim asked for")
+		}
+		if node.passes(evRel) {
+			t.Error("the reconnected node delivers a class no claim asked for")
+		}
+	})
 }
 
 func TestRestorePreparedRebuildsTheSettingsFromTheSpecFiles(t *testing.T) {
@@ -320,24 +324,27 @@ func TestUnprepareRestoresTheDevicesOwnAxisValues(t *testing.T) {
 // A reconnect creates a new kernel device without the fuzz the relay
 // wrote, so the relay writes it again.
 func TestAReconnectedNodeIsTunedAgain(t *testing.T) {
-	kernel, set := relaysOverOneNode(t, padWithoutSmoothing())
-	set.prepare(testMAC, testClaimUID, inputSettings{
-		classes: classJoystick,
-		axes:    axisOverrides{0x03: {Fuzz: ptr(int32(4))}},
-	})
+	synctest.Test(t, func(t *testing.T) {
+		kernel, set := relaysOverOneNode(t, padWithoutSmoothing())
+		set.prepare(testMAC, testClaimUID, inputSettings{
+			classes: classJoystick,
+			axes:    axisOverrides{0x03: {Fuzz: ptr(int32(4))}},
+		})
 
-	if err := kernel.writer(t, "/dev/input/event5").Close(); err != nil {
-		t.Fatalf("closing the first event node: %v", err)
-	}
-	kernel.registerNode("/dev/input/event9", padWithoutSmoothing())
-	waitFor(t, "the relay to read the node that returned", func() bool {
+		if err := kernel.writer(t, "/dev/input/event5").Close(); err != nil {
+			t.Fatalf("closing the first event node: %v", err)
+		}
+		kernel.registerNode("/dev/input/event9", padWithoutSmoothing())
+		synctest.Wait()
 		set.ensure(testMAC, []string{"/dev/input/event9"})
-		return kernel.opened() == 2
-	})
+		if got := kernel.opened(); got != 2 {
+			t.Fatalf("after the reconnect the relay has opened %d nodes, want 2", got)
+		}
 
-	if got := kernel.node(t, "/dev/input/event9").axis(0x03).Fuzz; got != 4 {
-		t.Errorf("the reconnected node reports fuzz %d, want 4", got)
-	}
+		if got := kernel.node(t, "/dev/input/event9").axis(0x03).Fuzz; got != 4 {
+			t.Errorf("the reconnected node reports fuzz %d, want 4", got)
+		}
+	})
 }
 
 // After a restart with the controller still connected, the kernel

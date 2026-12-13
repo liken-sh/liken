@@ -581,25 +581,40 @@ func TestServeRespondsOnBothSockets(t *testing.T) {
 	draPluginDir = filepath.Join(sockets, "liken.sh")
 	t.Cleanup(func() { draRegistryDir, draPluginDir = origRegistry, origPlugin })
 
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ready := make(chan struct{})
 	done := make(chan error, 1)
-	go func() { done <- serveDRAPlugin(ctx, fixture.plugin.client, nil) }()
+	go func() {
+		defer close(done)
+		done <- serveDRAPlugin(ctx, fixture.plugin.client, nil, ready)
+	}()
 	t.Cleanup(func() {
 		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("serving the DRA plugin: %v", err)
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("serving the DRA plugin: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("the DRA plugin did not stop after cancellation")
 		}
 	})
 
 	// Call the sockets in the order that the kubelet does.
 	registration := filepath.Join(sockets, "liken.sh-reg.sock")
-	waitForSocket(t, registration)
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("the DRA plugin stopped before listening on %s: %v", registration, err)
+	case <-ctx.Done():
+		t.Fatalf("waiting for the DRA plugin on %s: %v", registration, ctx.Err())
+	}
 	regConn, err := grpc.NewClient("unix://"+registration, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatalf("creating the gRPC client: %v", err)
 	}
 	defer regConn.Close()
-	info, err := regv1.NewRegistrationClient(regConn).GetInfo(t.Context(), &regv1.InfoRequest{})
+	info, err := regv1.NewRegistrationClient(regConn).GetInfo(ctx, &regv1.InfoRequest{})
 	if err != nil {
 		t.Fatalf("getting the plugin info: %v", err)
 	}
@@ -615,7 +630,7 @@ func TestServeRespondsOnBothSockets(t *testing.T) {
 		t.Fatalf("creating the gRPC client: %v", err)
 	}
 	defer draConn.Close()
-	resp, err := drav1.NewDRAPluginClient(draConn).NodePrepareResources(t.Context(), &drav1.NodePrepareResourcesRequest{
+	resp, err := drav1.NewDRAPluginClient(draConn).NodePrepareResources(ctx, &drav1.NodePrepareResourcesRequest{
 		Claims: []*drav1.Claim{{Namespace: "media", Name: "stick", Uid: "claim-1"}},
 	})
 	if err != nil {
@@ -623,21 +638,5 @@ func TestServeRespondsOnBothSockets(t *testing.T) {
 	}
 	if result := resp.Claims["claim-1"]; result == nil || result.Error != "" {
 		t.Errorf("the prepare result for claim-1 is %+v, want no error", result)
-	}
-}
-
-// waitForSocket waits for serveDRAPlugin, which runs in another
-// goroutine, to create a socket file.
-func waitForSocket(t *testing.T, path string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(path); err == nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the socket %s does not exist after 5 seconds", path)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }

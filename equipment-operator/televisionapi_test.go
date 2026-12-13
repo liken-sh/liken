@@ -139,15 +139,16 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 	isStandby := strings.HasPrefix(manager, "equipment-operator-standby-")
 	isPowerRead := strings.HasPrefix(manager, "equipment-operator-powerread-")
 	isScreen := strings.HasPrefix(manager, "equipment-operator-screen-")
-	if manager == sessionFieldManager {
-		// Each session write waits sessionDelay, so a test can detect two
-		// writes that overlap.
+	if manager == sessionFieldManager && a.sessionRelease != nil {
 		a.mutex.Lock()
 		a.sessionInFlight++
 		a.sessionMostAtOnce = max(a.sessionMostAtOnce, a.sessionInFlight)
-		delay := a.sessionDelay
+		if a.sessionStarted != nil {
+			close(a.sessionStarted)
+			a.sessionStarted = nil
+		}
 		a.mutex.Unlock()
-		time.Sleep(delay)
+		<-a.sessionRelease
 		defer func() {
 			a.mutex.Lock()
 			a.sessionInFlight--

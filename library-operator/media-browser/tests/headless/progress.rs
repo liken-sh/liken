@@ -52,7 +52,7 @@ pub(super) fn store(dir: &Path, database: &Path) -> PathBuf {
 }
 
 fn printed(flags: &[&str]) -> Output {
-    Command::new(BINARY)
+    bounded(BINARY)
         .args(flags)
         .output()
         .expect("the binary prints the progress")

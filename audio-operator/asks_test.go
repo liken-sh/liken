@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -214,51 +215,53 @@ func TestASuspendedNodeThatPrintsAStaleLevelReportsTheAsk(t *testing.T) {
 // settleWindow. It writes the level into status.observed well inside
 // the window and then requests a pass.
 func TestTheLoopAppliesAnAskWithoutTheSettleWindow(t *testing.T) {
-	api := newEndpointAPI()
-	record := &writeRecord{}
-	control := startedControl(t, api, record, labGraph())
-	written := make(chan levelWrite, 1)
-	control.setLevel = func(_ context.Context, _ pwNode, level levelWrite) error {
-		written <- level
-		return nil
-	}
-	askWakes := make(chan struct{}, 1)
-	passRequested := make(chan struct{}, 1)
-	operator := &reconciler{control: control, volumeAsks: askWakes, requestPass: func() { passRequested <- struct{}{} }}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, operator, make(chan struct{})) }()
-
-	asked := time.Now()
-	writeVolumeAsk(api, testAnalogName, 30, firstAsk)
-	askWakes <- struct{}{}
-
-	select {
-	case level := <-written:
-		if *level.Volume != 30 {
-			t.Errorf("the loop wrote %+v, want 30 percent", level)
+	synctest.Test(t, func(t *testing.T) {
+		api := newEndpointAPI()
+		record := &writeRecord{}
+		control := startedControl(t, api, record, labGraph())
+		written := make(chan levelWrite, 1)
+		control.setLevel = func(_ context.Context, _ pwNode, level levelWrite) error {
+			written <- level
+			return nil
 		}
-	case <-time.After(settleWindow):
-		t.Fatal("the request did not apply within the settle window")
-	}
-	select {
-	case <-passRequested:
-	case <-time.After(settleWindow):
-		t.Error("the loop requested no pass to report the level")
-	}
-	// The level is in status.observed before the loop requests a pass,
-	// and no pass has run.
-	if elapsed := time.Since(asked); elapsed > settleWindow/3 {
-		t.Errorf("the level was reported %v after the request, want under %v", elapsed, settleWindow/3)
-	}
-	api.mutex.Lock()
-	observed := api.sinks[testAnalogName].Status.Observed
-	api.mutex.Unlock()
-	if observed == nil || observed.Volume == nil || *observed.Volume != 30 || observed.Mute == nil || *observed.Mute {
-		t.Errorf("status.observed is %+v, want the request's 30 percent, not muted", observed)
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Errorf("the loop returned %v, want nil", err)
-	}
+		askWakes := make(chan struct{}, 1)
+		passRequested := make(chan struct{}, 1)
+		operator := &reconciler{control: control, volumeAsks: askWakes, requestPass: func() { passRequested <- struct{}{} }}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- run(ctx, operator, make(chan struct{})) }()
+
+		asked := time.Now()
+		writeVolumeAsk(api, testAnalogName, 30, firstAsk)
+		askWakes <- struct{}{}
+
+		select {
+		case level := <-written:
+			if *level.Volume != 30 {
+				t.Errorf("the loop wrote %+v, want 30 percent", level)
+			}
+		case <-time.After(settleWindow):
+			t.Fatal("the request did not apply within the settle window")
+		}
+		select {
+		case <-passRequested:
+		case <-time.After(settleWindow):
+			t.Error("the loop requested no pass to report the level")
+		}
+		// The level is in status.observed before the loop requests a pass,
+		// and no pass has run.
+		if elapsed := time.Since(asked); elapsed != 0 {
+			t.Errorf("the level was reported %v after the request, want no delay", elapsed)
+		}
+		api.mutex.Lock()
+		observed := api.sinks[testAnalogName].Status.Observed
+		api.mutex.Unlock()
+		if observed == nil || observed.Volume == nil || *observed.Volume != 30 || observed.Mute == nil || *observed.Mute {
+			t.Errorf("status.observed is %+v, want the request's 30 percent, not muted", observed)
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("the loop returned %v, want nil", err)
+		}
+	})
 }

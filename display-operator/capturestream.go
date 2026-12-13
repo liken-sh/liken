@@ -159,6 +159,26 @@ func (s *captureServer) usesSoftwareConversion() bool {
 	return s.software
 }
 
+type frameTicker struct {
+	next func(context.Context) bool
+	stop func()
+}
+
+func startFrameTicker(period time.Duration) frameTicker {
+	tick := time.NewTicker(period)
+	return frameTicker{
+		next: func(ctx context.Context) bool {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-tick.C:
+				return true
+			}
+		},
+		stop: tick.Stop,
+	}
+}
+
 // feed writes the request's frames to the encoder, starting with
 // first, which stream already took. A clip takes one frame per tick of
 // the framerate and drops every frame before the t= begin, so frame
@@ -192,8 +212,8 @@ func (s *captureServer) feed(ctx context.Context, session *captureSession, encod
 	if chosen.Time.HasEnd {
 		ends = origin.Add(seconds(chosen.Time.End))
 	}
-	tick := time.NewTicker(time.Second / time.Duration(chosen.Framerate))
-	defer tick.Stop()
+	tick := s.frames(time.Second / time.Duration(chosen.Framerate))
+	defer tick.stop()
 	frame := first
 	for {
 		now := s.now()
@@ -213,10 +233,8 @@ func (s *captureServer) feed(ctx context.Context, session *captureSession, encod
 				return nil
 			}
 		}
-		select {
-		case <-ctx.Done():
+		if !tick.next(ctx) {
 			return nil
-		case <-tick.C:
 		}
 		taken, err := session.frame()
 		if err != nil {

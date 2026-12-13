@@ -314,7 +314,7 @@ func modeSwitchBench(t *testing.T) (*draPlugin, *fakeCompositor) {
 		served:         compositor.serving,
 		republish:      compositor.republish,
 		switchTimeout:  time.Second,
-		switchFallback: time.Millisecond,
+		switchFallback: modeSwitchFallback,
 		metrics:        newMetrics(componentName, "dev"),
 	}, compositor
 }

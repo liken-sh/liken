@@ -72,18 +72,29 @@ func burstRenames(t *testing.T, dir string, n int) {
 func awaitWake(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	select {
-	case <-ch:
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatal("the watch closed before delivering a wake")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no wake arrived before the timeout, want one")
 	}
 }
 
-func requireNoWake(t *testing.T, ch <-chan struct{}) {
+// Renaming the directory closes the watch after it has processed all
+// earlier events. A pending wake would arrive before the close.
+func expectCloseWithoutWake(t *testing.T, dir string, ch <-chan struct{}) {
 	t.Helper()
+	if err := os.Rename(dir, dir+".old"); err != nil {
+		t.Fatalf("renaming the watched directory: %v", err)
+	}
 	select {
-	case <-ch:
-		t.Fatal("the channel got a wake, want silence")
-	case <-time.After(500 * time.Millisecond):
+	case _, ok := <-ch:
+		if ok {
+			t.Fatal("the watch sent an unexpected wake before closing")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watch stayed open after the directory moved")
 	}
 }
 
@@ -91,34 +102,6 @@ func drainWake(ch <-chan struct{}) {
 	select {
 	case <-ch:
 	default:
-	}
-}
-
-// countWakes receives wakes until the channel is quiet for the given
-// duration, and returns how many it received.
-func countWakes(ch <-chan struct{}, quiet time.Duration) int {
-	count := 0
-	for {
-		select {
-		case <-ch:
-			count++
-		case <-time.After(quiet):
-			return count
-		}
-	}
-}
-
-func assertAtLeast(t *testing.T, got, min int) {
-	t.Helper()
-	if got < min {
-		t.Fatalf("the watch sent %d wakes, want at least %d", got, min)
-	}
-}
-
-func assertAtMost(t *testing.T, got, max int) {
-	t.Helper()
-	if got > max {
-		t.Fatalf("the watch sent %d wakes, want at most %d", got, max)
 	}
 }
 
@@ -136,14 +119,34 @@ func TestWatchDirWakesOnDirectWrite(t *testing.T) {
 	awaitWake(t, ch)
 }
 
+func watchUntilStopped(t *testing.T, ctx context.Context, dir string) (<-chan struct{}, func()) {
+	t.Helper()
+	wake, done, err := watchDir(ctx, dir, dirMask)
+	if err != nil {
+		t.Fatalf("watching %s: %v", dir, err)
+	}
+	return wake, func() {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the directory watch did not stop")
+		}
+	}
+}
+
 func TestWatchDirCoalescesBurst(t *testing.T) {
-	dir := t.TempDir()
-	ch := mustWatchDir(t, testCtx(t), dir)
-	const n = 64
-	burstRenames(t, dir, n)
-	got := countWakes(ch, 300*time.Millisecond)
-	assertAtLeast(t, got, 1)
-	assertAtMost(t, got, n/4)
+	dir := watchedDir(t)
+	ch, stopped := watchUntilStopped(t, t.Context(), dir)
+	burstRenames(t, dir, 64)
+	// Keep the channel unread until the reader has seen every rename.
+	if err := os.Rename(dir, dir+".old"); err != nil {
+		t.Fatalf("moving the directory after the burst: %v", err)
+	}
+	stopped()
+	if got := len(ch); got != 1 {
+		t.Fatalf("the watch queued %d wakes for the burst, want 1", got)
+	}
 }
 
 func TestWatchDirMissingDirectory(t *testing.T) {
@@ -156,18 +159,22 @@ func TestWatchDirMissingDirectory(t *testing.T) {
 
 func TestWatchDirSendsNoWakeAfterCancel(t *testing.T) {
 	dir := t.TempDir()
-	ctx, cancel := context.WithCancel(context.Background())
-	ch := mustWatchDir(t, ctx, dir)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ch, stopped := watchUntilStopped(t, ctx, dir)
 
 	renameInto(t, dir, "live")
 	awaitWake(t, ch)
 
 	cancel()
-	// Give the reader time to return before the write.
-	time.Sleep(100 * time.Millisecond)
+	stopped()
 	drainWake(ch)
 	renameInto(t, dir, "after")
-	requireNoWake(t, ch)
+	select {
+	case <-ch:
+		t.Fatal("the watch sent a wake or closed after cancellation")
+	default:
+	}
 }
 
 // The test replaces the inotify descriptor with a number that the
@@ -379,21 +386,21 @@ func mustWatchName(t *testing.T, dir, name string) <-chan struct{} {
 // The temporary file that renameInto creates has another name, so only
 // the rename onto the watched name sends a wake.
 func TestWatchNameWakesOnARenameOntoTheName(t *testing.T) {
-	dir := t.TempDir()
+	dir := watchedDir(t)
 	ch := mustWatchName(t, dir, "hosts")
 	renameInto(t, dir, "hosts")
 	awaitWake(t, ch)
-	requireNoWake(t, ch)
+	expectCloseWithoutWake(t, dir, ch)
 }
 
 // init writes resolv.conf in the same directory as hosts, and that must
 // not wake a watch on hosts.
 func TestWatchNameIgnoresTheOtherNamesInTheDirectory(t *testing.T) {
-	dir := t.TempDir()
+	dir := watchedDir(t)
 	ch := mustWatchName(t, dir, "hosts")
 	writeClose(t, dir, "resolv.conf")
 	renameInto(t, dir, "resolv.conf")
-	requireNoWake(t, ch)
+	expectCloseWithoutWake(t, dir, ch)
 }
 
 // When someone deletes /etc/hosts, the wake starts a machine-operator
@@ -427,23 +434,6 @@ func awaitClosed(t *testing.T, ch <-chan struct{}) {
 			}
 		case <-deadline:
 			t.Fatal("the wake channel did not close")
-		}
-	}
-}
-
-// requireOpen fails the test if the channel closes within 500
-// milliseconds. It ignores wakes.
-func requireOpen(t *testing.T, ch <-chan struct{}) {
-	t.Helper()
-	window := time.After(500 * time.Millisecond)
-	for {
-		select {
-		case _, ok := <-ch:
-			if !ok {
-				t.Fatal("the wake channel closed, want it open")
-			}
-		case <-window:
-			return
 		}
 	}
 }
@@ -530,9 +520,14 @@ func TestWatchFactsTreeStaysOpenWhenASubdirectoryLeaves(t *testing.T) {
 		t.Fatalf("removing the directory: %v", err)
 	}
 	awaitWake(t, tw.Wake)
-	requireOpen(t, tw.Wake)
-	renameInto(t, root, "role")
-	awaitWake(t, tw.Wake)
+
+	// Removing the directory sends IN_DELETE_SELF and IN_IGNORED. The
+	// second event can arrive after the first wake. Two more wakes
+	// prove that the watch also reported a write to the root.
+	for range 2 {
+		renameInto(t, root, "role")
+		awaitWake(t, tw.Wake)
+	}
 }
 
 // Sync must not add a watch after the reader stopped, because the

@@ -3,11 +3,9 @@ package main
 // These tests run the tailer against real files in a tempdir, and do
 // the things that init's rotation actually does to them: growing,
 // being renamed aside, reappearing. The tailer follows the file through
-// inotify events, and the tests watch its output arrive. A short
-// backstop keeps the timing tests fast. The event tests hold the
-// backstop far off, so only an inotify wake can deliver a change in
-// time, which proves the tailer is event-driven and not just polling
-// under another name.
+// inotify events, and the tests watch its output arrive. The deadline for
+// delivery is shorter than the backstop, so the watch must carry each
+// change.
 
 import (
 	"bytes"
@@ -19,51 +17,33 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // syncBuffer is a threadsafe output destination. The tailer writes
 // from its own goroutine while the test reads.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	written chan struct{}
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.Write(p)
+	n, err := b.buf.Write(p)
+	select {
+	case b.written <- struct{}{}:
+	default:
+	}
+	return n, err
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
-}
-
-// fastBackstop shortens the tailer's backstop timer and makes every
-// checkpoint immediate, so a timing test measures behavior instead of
-// waiting. It lets the backstop, not an event, drive the tailer, which
-// is what a behavior test needs: the outcome must hold whichever wakes
-// the tailer. The backstop is a package variable, which is why tests in
-// this package must not run in parallel.
-func fastBackstop(t *testing.T) {
-	t.Helper()
-	immediateCheckpoints(t)
-	old := backstopInterval
-	backstopInterval = 2 * time.Millisecond
-	t.Cleanup(func() { backstopInterval = old })
-}
-
-// eventOnly holds the backstop timer far out of reach and makes every
-// checkpoint immediate. A test that still sees fast delivery under this
-// helper proves the inotify path carried the change, because the timer
-// could not have.
-func eventOnly(t *testing.T) {
-	t.Helper()
-	immediateCheckpoints(t)
-	old := backstopInterval
-	backstopInterval = time.Minute
-	t.Cleanup(func() { backstopInterval = old })
 }
 
 // appendLine grows the file the way a live writer does: open for
@@ -88,39 +68,46 @@ func appendLine(t *testing.T, path, line string) {
 // exit.
 func followedFile(t *testing.T, path, curDir string) (*syncBuffer, func()) {
 	t.Helper()
-	out := &syncBuffer{}
+	out := &syncBuffer{written: make(chan struct{}, 1)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	now := func() time.Time { return observed }
 	go func() {
 		done <- tailFile(ctx, path, newEnvelopeWriter(out), curDir, now)
 	}()
-	stop := func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
-			t.Errorf("the tailer returned %v, want context.Canceled", err)
+		select {
+		case err := <-done:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("the tailer returned %v, want context.Canceled", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("the tailer did not stop after cancellation")
 		}
-	}
+	})
+	t.Cleanup(stop)
 	return out, stop
 }
 
-// awaitEnvelopes polls the output until n envelopes have arrived.
 func awaitEnvelopes(t *testing.T, out *syncBuffer, n int) []envelope {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	deadline := time.After(5 * time.Second)
+	for {
 		es := parseEnvelopes(t, out.String())
 		if len(es) >= n {
 			return es
 		}
-		time.Sleep(time.Millisecond)
+		select {
+		case <-out.written:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %d envelopes, have:\n%s", n, out.String())
+		}
 	}
-	t.Fatalf("timed out waiting for %d envelopes, have:\n%s", n, out.String())
-	return nil
 }
 
 func TestTailerFollowsAGrowingFile(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	if err := os.WriteFile(path, []byte("first line\nsecond line\n"), 0o600); err != nil {
@@ -145,7 +132,7 @@ func TestTailerFollowsAGrowingFile(t *testing.T) {
 }
 
 func TestTailerLiftsHeadersItRecognizes(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	line := `time="2026-07-07T13:51:16Z" level=error msg="tunnel disconnected"`
@@ -164,15 +151,36 @@ func TestTailerLiftsHeadersItRecognizes(t *testing.T) {
 	}
 }
 
+// Wait for the first failed open. Creating the log before that
+// attempt would let the test pass even if the watch missed creation.
+func followMissingFile(t *testing.T, path string) *syncBuffer {
+	t.Helper()
+	missing := make(chan struct{})
+	mark := sync.OnceFunc(func() { close(missing) })
+	open := openLog
+	t.Cleanup(func() { openLog = open })
+	openLog = func(name string) (*os.File, error) {
+		f, err := open(name)
+		if errors.Is(err, os.ErrNotExist) {
+			mark()
+		}
+		return f, err
+	}
+	out, _ := followedFile(t, path, t.TempDir())
+	select {
+	case <-missing:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the tailer did not try to open %s", path)
+	}
+	return out
+}
+
 func TestTailerWaitsForTheFileToExist(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "containerd.log")
 
-	out, stop := followedFile(t, path, t.TempDir())
-	defer stop()
-	// Let the tailer's watch settle against nothing, then create it.
-	time.Sleep(10 * time.Millisecond)
+	out := followMissingFile(t, path)
 	if err := os.WriteFile(path, []byte("containerd successfully booted\n"), 0o600); err != nil {
 		t.Fatalf("writing the log file: %v", err)
 	}
@@ -182,26 +190,34 @@ func TestTailerWaitsForTheFileToExist(t *testing.T) {
 	}
 }
 
-// awaitCheckpoint polls the cursor directory until the tailer has
-// checkpointed the given offset. A tailer only checkpoints once it
-// reaches EOF. Because of this, watching for the offset confirms
-// that the tailer has both sent and recorded everything written so
-// far.
+// Watch before reading so a checkpoint during the first read also
+// wakes the test.
 func awaitCheckpoint(t *testing.T, curDir string, offset int64) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	wake, err := machine.WatchName(ctx, curDir, cursorFile)
+	if err != nil {
+		t.Fatalf("watching for the cursor: %v", err)
+	}
+	for {
 		var cur tailCursor
 		if loadCursor(curDir, &cur) && cur.Offset == offset {
 			return
 		}
-		time.Sleep(time.Millisecond)
+		select {
+		case _, ok := <-wake:
+			if !ok {
+				t.Fatal("the watch on the cursor directory stopped")
+			}
+		case <-ctx.Done():
+			t.Fatalf("waiting for a checkpoint at offset %d: %v", offset, ctx.Err())
+		}
 	}
-	t.Fatalf("timed out waiting for a checkpoint at offset %d", offset)
 }
 
 func TestTailerResumesFromItsCursor(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	curDir := t.TempDir()
@@ -228,7 +244,7 @@ func TestTailerResumesFromItsCursor(t *testing.T) {
 }
 
 func TestTailerFollowsARotation(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	// The old generation ends with an unterminated line, as if a
@@ -260,7 +276,7 @@ func TestTailerFollowsARotation(t *testing.T) {
 }
 
 func TestTailerReplaysWhenTheFileShrinks(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	curDir := t.TempDir()
@@ -293,7 +309,7 @@ func TestTailerReplaysWhenTheFileShrinks(t *testing.T) {
 // the tailer must drain the renamed generation to its final EOF
 // before moving on.
 func TestTailerDrainsARotatedGenerationToItsEnd(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	if err := os.WriteFile(path, []byte("first\n"), 0o600); err != nil {
@@ -326,7 +342,7 @@ func TestTailerDrainsARotatedGenerationToItsEnd(t *testing.T) {
 }
 
 func TestTailerStopsCleanlyWhileAwaitingAFile(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	path := filepath.Join(t.TempDir(), "never-created.log")
 	_, stop := followedFile(t, path, t.TempDir())
 	// stop verifies that the tailer exits with context.Canceled, even
@@ -337,7 +353,7 @@ func TestTailerStopsCleanlyWhileAwaitingAFile(t *testing.T) {
 // A tailer that cannot send lines must exit with the write error, so
 // the kubelet restarts it, instead of reading on and dropping lines.
 func TestTailerStopsWhenItsOutputFails(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	path := filepath.Join(t.TempDir(), "k3s.log")
 	if err := os.WriteFile(path, []byte("doomed\n"), 0o600); err != nil {
 		t.Fatalf("writing the log file: %v", err)
@@ -352,7 +368,7 @@ func TestTailerStopsWhenItsOutputFails(t *testing.T) {
 // same way a failed send does. The checkpoint is what makes the
 // tailer durable.
 func TestTailerStopsWhenItCannotCheckpoint(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	path := filepath.Join(t.TempDir(), "k3s.log")
 	if err := os.WriteFile(path, []byte("a line\n"), 0o600); err != nil {
 		t.Fatalf("writing the log file: %v", err)
@@ -370,11 +386,11 @@ func TestTailerStopsWhenItCannotCheckpoint(t *testing.T) {
 }
 
 // TestTailerShipsGrowthOnAnEvent proves the tailer follows a growing
-// file through inotify, not a timer. The backstop is a minute away, so
+// file through inotify, not a timer. The backstop is 30 seconds away, so
 // the appended line can only arrive on an IN_MODIFY event. It arrives
 // fast, which is the proof.
 func TestTailerShipsGrowthOnAnEvent(t *testing.T) {
-	eventOnly(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	if err := os.WriteFile(path, []byte("first\n"), 0o600); err != nil {
@@ -383,8 +399,6 @@ func TestTailerShipsGrowthOnAnEvent(t *testing.T) {
 
 	out, stop := followedFile(t, path, t.TempDir())
 	defer stop()
-	// The first envelope proves the tailer has reached EOF and parked in
-	// the wait, with its watch already in place.
 	awaitEnvelopes(t, out, 1)
 
 	appendLine(t, path, "second\n")
@@ -396,10 +410,10 @@ func TestTailerShipsGrowthOnAnEvent(t *testing.T) {
 
 // TestTailerFollowsARotationOnAnEvent proves the tailer notices a
 // rotation through inotify. The rename raises IN_MOVED_FROM, which wakes
-// the tailer to drain the renamed generation. With the backstop a minute
+// the tailer to drain the renamed generation. With the backstop 30 seconds
 // away, only that event can deliver the trailing fragment in time.
 func TestTailerFollowsARotationOnAnEvent(t *testing.T) {
-	eventOnly(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k3s.log")
 	if err := os.WriteFile(path, []byte("before\n"), 0o600); err != nil {
@@ -423,18 +437,14 @@ func TestTailerFollowsARotationOnAnEvent(t *testing.T) {
 // TestTailerAwaitsCreationOnAnEvent proves awaitFile wakes on the
 // creation event, not the backstop. containerd.log does not exist when
 // the tailer starts, so the tailer parks in awaitFile. With the backstop
-// a minute away, only the IN_CREATE event can wake it to open the new
+// 30 seconds away, only the IN_CREATE event can wake it to open the new
 // file.
 func TestTailerAwaitsCreationOnAnEvent(t *testing.T) {
-	eventOnly(t)
+	immediateCheckpoints(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "containerd.log")
 
-	out, stop := followedFile(t, path, t.TempDir())
-	defer stop()
-	// Let the watch establish before the file appears, so the creation
-	// event is the thing that wakes the tailer.
-	time.Sleep(10 * time.Millisecond)
+	out := followMissingFile(t, path)
 	if err := os.WriteFile(path, []byte("containerd up\n"), 0o600); err != nil {
 		t.Fatalf("writing the log file: %v", err)
 	}
@@ -449,7 +459,7 @@ func TestTailerAwaitsCreationOnAnEvent(t *testing.T) {
 // than falling back to a poll that would hide the fault. A parent
 // directory that does not exist makes the watch fail.
 func TestTailerStopsWhenTheWatchCannotStart(t *testing.T) {
-	fastBackstop(t)
+	immediateCheckpoints(t)
 	path := filepath.Join(t.TempDir(), "gone", "k3s.log")
 	err := tailFile(context.Background(), path, newEnvelopeWriter(&syncBuffer{}), t.TempDir(), time.Now)
 	if err == nil || errors.Is(err, context.Canceled) {

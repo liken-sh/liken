@@ -61,7 +61,7 @@ func ListenForUeventsMatching(ctx context.Context, match func(Uevent) bool) (<-c
 		unix.Close(fd)
 		return nil, fmt.Errorf("binding the uevent socket: %w", err)
 	}
-	notify, err := watchUevents(ctx, fd, match)
+	notify, _, err := watchUevents(ctx, fd, match)
 	if err != nil {
 		unix.Close(fd)
 		return nil, err
@@ -70,8 +70,8 @@ func ListenForUeventsMatching(ctx context.Context, match func(Uevent) bool) (<-c
 }
 
 // watchUevents starts the reader over the non-blocking socket fd and
-// returns its wake channel. It owns fd from this point: the reader
-// closes it on exit.
+// returns its wake channel and a channel that closes when the reader
+// exits. The reader owns fd and closes it before it returns.
 //
 // Cancellation cannot rely on closing fd, because a close does not wake
 // a thread already blocked in a read on that descriptor. So the reader
@@ -81,10 +81,10 @@ func ListenForUeventsMatching(ctx context.Context, match func(Uevent) bool) (<-c
 // poll wakes, and the reader returns. This split of ownership closes
 // every descriptor once: the cancel goroutine closes the write end, and
 // the reader closes fd and the read end as it leaves.
-func watchUevents(ctx context.Context, fd int, match func(Uevent) bool) (<-chan struct{}, error) {
+func watchUevents(ctx context.Context, fd int, match func(Uevent) bool) (<-chan struct{}, <-chan struct{}, error) {
 	var pipe [2]int
 	if err := unix.Pipe2(pipe[:], unix.O_CLOEXEC|unix.O_NONBLOCK); err != nil {
-		return nil, fmt.Errorf("opening the cancel pipe: %w", err)
+		return nil, nil, fmt.Errorf("opening the cancel pipe: %w", err)
 	}
 	notify := make(chan struct{}, 1)
 	// The cancel goroutine also ends when the reader stops on its own,
@@ -102,7 +102,7 @@ func watchUevents(ctx context.Context, fd int, match func(Uevent) bool) (<-chan 
 		readUevents(fd, pipe[0], match, notify)
 		close(done)
 	}()
-	return notify, nil
+	return notify, done, nil
 }
 
 // readUevents is the reader loop. It blocks in poll over the uevent

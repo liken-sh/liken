@@ -20,9 +20,7 @@ const STATUS: &str = r#"{"displayName":"The Den","activity":"Idle","components":
 const BAR: (u32, u32) = (40, 977);
 
 // The picker goes up on the first frame, because the run names people and
-// no audience. The broker states the unit every quarter second, and the
-// frame is taken well after the first one, because under the load of the
-// whole suite the client can take seconds to connect.
+// no audience. The broker sends the unit's status on subscription.
 #[test]
 fn the_picker_draws_the_unit_the_status_names() {
     let dir = workspace("picker");

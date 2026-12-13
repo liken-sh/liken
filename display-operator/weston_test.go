@@ -361,16 +361,29 @@ func TestWestonEnvironmentAddsTheSettingsWestonNeeds(t *testing.T) {
 	}
 }
 
+// createAfterMiss creates the file between the first failed stat
+// and the wait for the kernel's event.
+func createAfterMiss(t *testing.T) func(string) (os.FileInfo, error) {
+	t.Helper()
+	return func(path string) (os.FileInfo, error) {
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return info, err
+	}
+}
+
 // The timeout is shorter than fileWaitFallback, so only the inotify
 // event for the file can end the wait in time.
 func TestWaitForFileReturnsWhenTheFileAppears(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "weston.ini")
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		_ = os.WriteFile(path, nil, 0o644)
-	}()
-
-	if err := waitForFile(context.Background(), path, fileWaitFallback/2); err != nil {
+	if err := waitForFileWith(t.Context(), path, fileWaitFallback/2, createAfterMiss(t)); err != nil {
 		t.Fatalf("waiting for the file: %v", err)
 	}
 }
@@ -378,24 +391,25 @@ func TestWaitForFileReturnsWhenTheFileAppears(t *testing.T) {
 // While the file's directory does not exist, no inotify event can come,
 // so the wait finds the file at a check after fileWaitFallback.
 func TestWaitForFileReturnsWhenTheDirectoryAppearsLater(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "weston")
-	path := filepath.Join(dir, "weston.ini")
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		_ = os.Mkdir(dir, 0o755)
-		_ = os.WriteFile(path, nil, 0o644)
-	}()
-
-	if err := waitForFile(context.Background(), path, 3*fileWaitFallback); err != nil {
-		t.Fatalf("waiting for the file: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "weston", "weston.ini")
+		start := time.Now()
+		if err := waitForFileWith(t.Context(), path, 3*fileWaitFallback, createAfterMiss(t)); err != nil {
+			t.Fatal(err)
+		}
+		if waited := time.Since(start); waited != fileWaitFallback {
+			t.Errorf("waited %s, want %s", waited, fileWaitFallback)
+		}
+	})
 }
 
 func TestWaitForFileFailsAfterTheTimeoutWhenNoFileAppears(t *testing.T) {
-	err := waitForFile(context.Background(), filepath.Join(t.TempDir(), "weston.ini"), 100*time.Millisecond)
-	if err == nil {
-		t.Fatal("waitForFile returned no error, want an error because no file appeared")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		err := waitForFile(t.Context(), filepath.Join(t.TempDir(), "weston", "weston.ini"), 3*fileWaitFallback)
+		if err == nil {
+			t.Fatal("waitForFile returned no error, want an error because no file appeared")
+		}
+	})
 }
 
 // listenOnSocket listens on path until the test ends, and leaves the

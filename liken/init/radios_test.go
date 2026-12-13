@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vishvananda/netlink"
@@ -506,28 +507,30 @@ func stalledRaise(t *testing.T) {
 }
 
 func TestARaiseThatDoesNotReturnGetsItsOwnState(t *testing.T) {
-	stalledRaise(t)
-	conn, err := bringUpRadio(declaredRadio("wlan0", "homenet"),
-		[]interfaceIdentity{{name: "wlan0"}}, 10*time.Millisecond)
-	if err != nil {
-		t.Fatalf("bringing up the radio: %v", err)
-	}
-	if conn.radio.state != machine.WirelessNotRaised {
-		t.Fatalf("the radio state is %q, want NotRaised", conn.radio.state)
-	}
-	// init cannot see which lock the stuck thread holds, so the
-	// message must not name one.
-	for _, want := range []string{"wlan0", "did not return"} {
-		if !strings.Contains(conn.radio.message, want) {
-			t.Errorf("the message is %q, want it to contain %q", conn.radio.message, want)
+	synctest.Test(t, func(t *testing.T) {
+		stalledRaise(t)
+		conn, err := bringUpRadio(declaredRadio("wlan0", "homenet"),
+			[]interfaceIdentity{{name: "wlan0"}}, raiseTimeout)
+		if err != nil {
+			t.Fatalf("bringing up the radio: %v", err)
 		}
-	}
-	if strings.Contains(conn.radio.message, "holds the kernel's rtnl lock") {
-		t.Errorf("the message is %q, want no claim about the lock, which init cannot observe", conn.radio.message)
-	}
-	if conn.addr != nil {
-		t.Errorf("the connection has the address %v, want none for a link that never came up", conn.addr)
-	}
+		if conn.radio.state != machine.WirelessNotRaised {
+			t.Fatalf("the radio state is %q, want NotRaised", conn.radio.state)
+		}
+		// init cannot see which lock the stuck thread holds, so the
+		// message must not name one.
+		for _, want := range []string{"wlan0", "did not return"} {
+			if !strings.Contains(conn.radio.message, want) {
+				t.Errorf("the message is %q, want it to contain %q", conn.radio.message, want)
+			}
+		}
+		if strings.Contains(conn.radio.message, "holds the kernel's rtnl lock") {
+			t.Errorf("the message is %q, want no claim about the lock, which init cannot observe", conn.radio.message)
+		}
+		if conn.addr != nil {
+			t.Errorf("the connection has the address %v, want none for a link that never came up", conn.addr)
+		}
+	})
 }
 
 func TestARaiseThatFailsOutrightIsAnError(t *testing.T) {

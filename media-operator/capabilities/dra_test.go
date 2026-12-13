@@ -49,11 +49,37 @@ func TestTheKubeletFindsThePluginThroughTheRegistrationSocket(t *testing.T) {
 	draRegistryDir, draPluginDir = dir, filepath.Join(dir, DriverName)
 	t.Cleanup(func() { draRegistryDir, draPluginDir = savedRegistry, savedPlugin })
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ready := make(chan struct{})
 	served := make(chan error, 1)
-	go func() { served <- serveDRAPlugin(ctx) }()
+	go func() {
+		defer close(served)
+		served <- serveDRA(ctx, ready)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-served:
+			if err != nil {
+				t.Errorf("serveDRA returned %v after its context ended, want nil", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("serveDRA did not return within 10 seconds of its context ending")
+		}
+	})
+	select {
+	case <-ready:
+	case err := <-served:
+		t.Fatalf("the DRA plugin stopped before registration: %v", err)
+	case <-ctx.Done():
+		t.Fatalf("waiting for the DRA plugin: %v", ctx.Err())
+	}
 
-	info := waitForInfo(t, filepath.Join(dir, DriverName+"-reg.sock"))
+	registration := dial(t, filepath.Join(dir, DriverName+"-reg.sock"))
+	info, err := regv1.NewRegistrationClient(registration).GetInfo(ctx, &regv1.InfoRequest{})
+	if err != nil {
+		t.Fatalf("GetInfo: %v", err)
+	}
 	if info.Name != DriverName || info.Type != regv1.DRAPlugin {
 		t.Errorf("info = %+v, want name %q and type %q", info, DriverName, regv1.DRAPlugin)
 	}
@@ -65,15 +91,6 @@ func TestTheKubeletFindsThePluginThroughTheRegistrationSocket(t *testing.T) {
 		t.Errorf("NodePrepareResources over the socket = %+v, %v, want an entry for uid-1", resp, err)
 	}
 
-	cancel()
-	select {
-	case err := <-served:
-		if err != nil {
-			t.Errorf("serveDRAPlugin returned %v after its context ended, want nil", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serveDRAPlugin did not return within 10 seconds of its context ending")
-	}
 }
 
 func dial(t *testing.T, socket string) *grpc.ClientConn {
@@ -84,20 +101,6 @@ func dial(t *testing.T, socket string) *grpc.ClientConn {
 	}
 	t.Cleanup(func() { conn.Close() })
 	return conn
-}
-
-// waitForInfo calls GetInfo with WaitForReady, because serveDRAPlugin
-// creates the socket on another goroutine. It fails the test after ten
-// seconds.
-func waitForInfo(t *testing.T, socket string) *regv1.PluginInfo {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	info, err := regv1.NewRegistrationClient(dial(t, socket)).GetInfo(ctx, &regv1.InfoRequest{}, grpc.WaitForReady(true))
-	if err != nil {
-		t.Fatalf("GetInfo: %v", err)
-	}
-	return info
 }
 
 func TestTheRegistrarAcceptsEitherRegistrationStatus(t *testing.T) {

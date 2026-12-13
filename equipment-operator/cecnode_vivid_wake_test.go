@@ -18,7 +18,7 @@ import (
 
 // playPlayer makes a vivid output other than skip act as a streaming
 // player until the test ends, and returns its physical address. The
-// player sends Active Source once, half a second after the first Active
+// player sends Active Source once in response to the first Active
 // Source from another device.
 func playPlayer(t *testing.T, skip cec.PhysicalAddress) cec.PhysicalAddress {
 	t.Helper()
@@ -37,7 +37,14 @@ func playPlayer(t *testing.T, skip cec.PhysicalAddress) cec.PhysicalAddress {
 		mustSucceed(t, device.Follow())
 		mustSucceed(t, device.Release())
 		mustSucceed(t, device.Claim(cec.Claim{OSDName: "Player"}))
-		held := waitForClaim(t, device)
+		// The handle is blocking and has a valid physical address, so
+		// Claim has already finished when it returns.
+		addresses, err := device.Addresses()
+		mustSucceed(t, err)
+		if len(addresses.Logical) != 1 {
+			t.Fatalf("the player claimed %v, want one address", addresses.Logical)
+		}
+		held := addresses.Logical[0]
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		claims := 1
@@ -49,7 +56,7 @@ func playPlayer(t *testing.T, skip cec.PhysicalAddress) cec.PhysicalAddress {
 					return
 				}
 				claims--
-				time.AfterFunc(500*time.Millisecond, func() { _, _ = device.Transmit(cec.ActiveSource(held, physical), 0, 0) })
+				_, _ = device.Transmit(cec.ActiveSource(held, physical), 0, 0)
 			}, func(cec.Event) {})
 		}()
 		t.Cleanup(func() {
@@ -65,24 +72,6 @@ func playPlayer(t *testing.T, skip cec.PhysicalAddress) cec.PhysicalAddress {
 	return cec.InvalidPhysicalAddress
 }
 
-// waitForClaim waits until the kernel has claimed a logical address for
-// the adapter, and returns it. vivid runs the bus at real CEC speed, so
-// the claim takes time.
-func waitForClaim(t *testing.T, device *cec.Device) cec.LogicalAddress {
-	t.Helper()
-	deadline := time.Now().Add(vividScanTime)
-	for time.Now().Before(deadline) {
-		held, err := device.Addresses()
-		mustSucceed(t, err)
-		if len(held.Logical) > 0 {
-			return held.Logical[0]
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatal("the kernel claimed no logical address for the adapter")
-	return 0
-}
-
 func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 	if os.Getenv(vividTVVariable) != "" {
 		t.Skipf("%s names another player for the TV, and this test plays the TV itself", vividTVVariable)
@@ -92,9 +81,6 @@ func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 	t.Cleanup(func() { cecWakeGuard, cecWakeSettle = guard, settle })
 	tv, output, address := vividPair(t, true)
 	heard := playWakingTV(t, tv)
-	// The wake starts as soon as the node workload joins, and a TV with
-	// no logical address yet does not acknowledge Image View On.
-	waitForClaim(t, tv)
 	player := playPlayer(t, address)
 	api := startCECAPI(t)
 	api.putDisplay("acm-0001-receiver", "node-1", address.String())
@@ -116,7 +102,7 @@ func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 		t.Errorf("the WakeApplied message is %q, want it to say the player claimed the input once", applied.Message)
 	}
 	var seen []string
-	for _, message := range heard() {
+	for _, message := range heard.messages() {
 		if opcode, _ := message.Opcode(); opcode == cec.OpImageViewOn || opcode == cec.OpActiveSource {
 			seen = append(seen, message.String())
 		}
@@ -130,7 +116,7 @@ func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 		viewOn,
 		viewOn,
 		claimed,
-		cec.ActiveSource(senderOfActiveSource(t, heard(), player), player).String(),
+		cec.ActiveSource(senderOfActiveSource(t, heard.messages(), player), player).String(),
 		viewOn,
 		claimed,
 	})

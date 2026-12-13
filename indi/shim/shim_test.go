@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -47,34 +48,40 @@ func freeAddress(t *testing.T) string {
 }
 
 func TestTheShimWaitsForADeviceThatIsNotUpYet(t *testing.T) {
-	address := freeAddress(t)
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		l, err := net.Listen("tcp", address)
+	synctest.Test(t, func(t *testing.T) {
+		address := freeAddress(t)
+		// Start listening only after the first refusal put dial to sleep.
+		go func() {
+			synctest.Wait()
+			l, err := net.Listen("tcp", address)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(func() { l.Close() })
+		}()
+		start := time.Now()
+		conn, err := dial(address, retryInterval, giveUpAfter)
 		if err != nil {
-			return
+			t.Fatal(err)
 		}
-		defer l.Close()
-		c, err := l.Accept()
-		if err == nil {
-			c.Close()
+		conn.Close()
+		if waited := time.Since(start); waited != retryInterval {
+			t.Errorf("connected after %v, want %v", waited, retryInterval)
 		}
-	}()
-	conn, err := dial(address, 50*time.Millisecond, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn.Close()
+	})
 }
 
 func TestTheShimGivesUpAtItsDeadline(t *testing.T) {
-	start := time.Now()
-	if _, err := dial(freeAddress(t), 50*time.Millisecond, 300*time.Millisecond); err == nil {
-		t.Fatal("dial connected to an address where nothing listens")
-	}
-	if waited := time.Since(start); waited < 300*time.Millisecond {
-		t.Errorf("gave up after %v, before its deadline", waited)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if _, err := dial(freeAddress(t), 50*time.Millisecond, 300*time.Millisecond); err == nil {
+			t.Fatal("dial connected to an address where nothing listens")
+		}
+		if waited := time.Since(start); waited < 300*time.Millisecond {
+			t.Errorf("gave up after %v, before its deadline", waited)
+		}
+	})
 }
 
 // device is one end of a connected pair of sockets, for the device

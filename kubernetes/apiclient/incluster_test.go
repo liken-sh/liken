@@ -5,7 +5,9 @@ package apiclient
 // pod's environment.
 
 import (
+	"context"
 	"encoding/pem"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +15,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // tlsCluster starts an API server that serves TLS, and writes a
@@ -107,26 +112,21 @@ func TestAnInClusterClientReachesTheServerItIsGiven(t *testing.T) {
 // An in-cluster client fails a request that takes longer than its
 // timeout.
 func TestAnInClusterClientAbandonsARequestAtItsTimeout(t *testing.T) {
-	release := make(chan struct{})
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-release
-	}))
-	t.Cleanup(server.Close)
-	t.Cleanup(func() { close(release) })
-	dir := t.TempDir()
-	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	if err := os.WriteFile(filepath.Join(dir, "ca.crt"), ca, 0o600); err != nil {
-		t.Fatalf("writing the CA file: %v", err)
-	}
-	writeToken(t, dir, "pod-token")
+	dir, _ := tlsCluster(t)
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = 50 * time.Millisecond
+		client, err := InCluster(InClusterOptions{ServiceAccountDir: dir, Server: apiservertest.Host, Timeout: timeout})
+		if err != nil {
+			t.Fatalf("creating the in-cluster client: %v", err)
+		}
+		client.http.Transport = apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
 
-	client, err := InCluster(InClusterOptions{ServiceAccountDir: dir, Server: server.URL, Timeout: 50 * time.Millisecond})
-	if err != nil {
-		t.Fatalf("creating the in-cluster client: %v", err)
-	}
-	started := time.Now()
-	err = client.RequestJSON(http.MethodGet, "/api/v1/nodes/node-1", nil, nil)
-	if err == nil || time.Since(started) > 5*time.Second {
-		t.Errorf("err = %v after %s, want an error at the 50ms timeout", err, time.Since(started))
-	}
+		started := time.Now()
+		err = client.RequestJSON(http.MethodGet, "/api/v1/nodes/node-1", nil, nil)
+		if elapsed := time.Since(started); !errors.Is(err, context.DeadlineExceeded) || elapsed != timeout {
+			t.Errorf("the request returned %v after %s, want a deadline error after %s", err, elapsed, timeout)
+		}
+	})
 }

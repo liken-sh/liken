@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Row};
 
+use self::clock::{Clock, Monotonic};
 use crate::catalog::franchise;
 use crate::catalog::pool::Candidate;
 use crate::catalog::recency::DRAWN;
@@ -24,6 +24,7 @@ use crate::harness::Waker;
 use crate::tracks::Preferences;
 
 mod alike;
+mod clock;
 mod details;
 mod files;
 mod franchises;
@@ -83,15 +84,24 @@ impl LocalCatalog {
     // from construction on, so an event before the first read still
     // marks a re-read and nothing lands unseen.
     pub fn new(database: impl Into<PathBuf>, api: &str) -> Self {
-        Self::quieting(database, api, search::QUIET)
+        Self::with_clocks(database, api, Monotonic, Monotonic)
     }
 
-    // The same source with the search index's quiet period given, so a
-    // test can wait milliseconds for a build instead of two seconds.
-    fn quieting(database: impl Into<PathBuf>, api: &str, quiet: Duration) -> Self {
+    fn with_clocks(
+        database: impl Into<PathBuf>,
+        api: &str,
+        retry: impl Clock + Clone,
+        quiet: impl Clock,
+    ) -> Self {
         let shared = Arc::new(updates::Shared::default());
         for table in ["movies", "series", "episodes"] {
-            updates::follow(shared.clone(), api.to_string(), table, Change::Catalog);
+            updates::follow(
+                shared.clone(),
+                api.to_string(),
+                table,
+                Change::Catalog,
+                retry.clone(),
+            );
         }
         let database = database.into();
         let shelf = Arc::new(search::Shelf::default());
@@ -132,6 +142,7 @@ impl LocalCatalog {
                 updates.to_string(),
                 table,
                 Change::Progress,
+                Monotonic,
             );
         }
         self.store = Some(path);

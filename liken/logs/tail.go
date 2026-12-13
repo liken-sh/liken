@@ -76,7 +76,9 @@ const tailMask = unix.IN_MODIFY | unix.IN_CREATE | unix.IN_MOVED_FROM
 // reader treats IN_Q_OVERFLOW as a wake. On either fault the tailer
 // still catches up within one interval. A long interval keeps the idle
 // cost near zero.
-var backstopInterval = 30 * time.Second
+const backstopInterval = 30 * time.Second
+
+var openLog = os.Open
 
 // tailCursor is the resume point: which file, identified by identity
 // rather than name, and the offset of the first byte of the next
@@ -102,7 +104,7 @@ func fileIdentity(info fs.FileInfo) (uint64, uint64) {
 // the file again.
 func awaitFile(ctx context.Context, path string, wake <-chan struct{}) (*os.File, error) {
 	for {
-		f, err := os.Open(path)
+		f, err := openLog(path)
 		if err == nil {
 			return f, nil
 		}

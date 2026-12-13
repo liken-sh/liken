@@ -140,20 +140,35 @@ struct Handshake {
     client_certificate: Option<CertificateDer<'static>>,
 }
 
-/// A broker that takes TLS with `certificate`, and asks each client for a
-/// certificate that `client_ca` signed. For each connection, it sends the
-/// result of the handshake on the returned receiver. It then waits for the
-/// test to send on the returned sender before it closes the connection, so
-/// the test can change the client's files before the client connects again.
+/// Keep the connection open until the test requests the next handshake.
+/// A rejected handshake can trigger a retry before the test changes the
+/// trust file, so the reader waits for an explicit signal too.
+struct Broker {
+    listener: TcpListener,
+    config: Arc<ServerConfig>,
+    connection: Option<StreamOwned<ServerConnection, TcpStream>>,
+}
+
+impl Broker {
+    fn handshake(&mut self) -> Result<Handshake, String> {
+        let stream = crate::test_broker::accept(&self.listener);
+        let (connection, handshake) = serve(stream, self.config.clone())?;
+        self.connection = Some(connection);
+        Ok(handshake)
+    }
+
+    fn reconnect(&mut self, retry: mpsc::Sender<()>) -> Result<Handshake, String> {
+        self.connection = None;
+        retry.send(()).expect("allowing the reader to reconnect");
+        self.handshake()
+    }
+}
+
 fn tls_broker(
     certificate: &Leaf,
     client_ca: &Ca,
     versions: &[&'static SupportedProtocolVersion],
-) -> (
-    u16,
-    mpsc::Receiver<Result<Handshake, String>>,
-    mpsc::Sender<()>,
-) {
+) -> Broker {
     let mut roots = RootCertStore::empty();
     roots
         .add(client_ca.der())
@@ -171,27 +186,11 @@ fn tls_broker(
     );
 
     let listener = TcpListener::bind("127.0.0.1:0").expect("binding the broker to a port");
-    let port = listener
-        .local_addr()
-        .expect("reading the broker's port")
-        .port();
-    let (handshakes, received) = mpsc::channel();
-    let (proceed, next) = mpsc::channel::<()>();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            let result = serve(stream, Arc::clone(&config));
-            let (connection, handshake) = match result {
-                Ok((connection, handshake)) => (Some(connection), Ok(handshake)),
-                Err(error) => (None, Err(error)),
-            };
-            if handshakes.send(handshake).is_err() || next.recv().is_err() {
-                return;
-            }
-            drop(connection);
-        }
-    });
-    (port, received, proceed)
+    Broker {
+        listener,
+        config,
+        connection: None,
+    }
 }
 
 /// Completes one handshake, reads the CONNECT, and answers with a CONNACK.
@@ -199,14 +198,15 @@ fn serve(
     mut stream: TcpStream,
     config: Arc<ServerConfig>,
 ) -> Result<(StreamOwned<ServerConnection, TcpStream>, Handshake), String> {
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .map_err(|error| error.to_string())?;
     let mut acceptor = Acceptor::default();
     let accepted = loop {
-        acceptor
+        if acceptor
             .read_tls(&mut stream)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?
+            == 0
+        {
+            return Err("the reader closed the stream during the handshake".into());
+        }
         if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error.to_string())? {
             break accepted;
         }
@@ -240,17 +240,9 @@ fn serve(
     ))
 }
 
-/// Waits for the broker's next handshake, which the client starts after
-/// its reconnection wait of up to 2 seconds.
-fn next_handshake(
-    received: &mpsc::Receiver<Result<Handshake, String>>,
-) -> Result<Handshake, String> {
-    received
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the broker saw no connection in 10 seconds")
-}
-
-fn open(port: u16, files: &Files) -> Reader {
+fn open(broker: &Broker, files: &Files) -> (Reader, mpsc::Sender<()>) {
+    let port = broker.listener.local_addr().unwrap().port();
+    let (retry, allowed) = mpsc::channel();
     let wiring = Wiring {
         bus_address: format!("mqtts://127.0.0.1:{port}"),
         namespace: "default".into(),
@@ -262,8 +254,15 @@ fn open(port: u16, files: &Files) -> Reader {
         }],
         ..Wiring::default()
     };
-    Reader::connect(&wiring, "media-screen-test", &[], files)
-        .expect("Reader::connect returned None for an mqtts:// address")
+    let reader = Reader::connect(&wiring, "media-screen-test", &[], files, move |_| {
+        assert_ne!(
+            allowed.recv_timeout(Duration::from_secs(10)),
+            Err(mpsc::RecvTimeoutError::Timeout),
+            "no instruction to reconnect"
+        );
+    })
+    .expect("Reader::connect returned None for an mqtts:// address");
+    (reader, retry)
 }
 
 /// A CA, a broker certificate for 127.0.0.1 that it signed, and a client
@@ -294,11 +293,10 @@ fn world() -> World {
 #[test]
 fn an_mqtts_client_presents_its_certificate_and_offers_the_hybrid_first() {
     let world = world();
-    let (port, handshakes, _proceed) =
-        tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
+    let mut broker = tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
 
-    let _reader = open(port, &world.scratch.files());
-    let handshake = next_handshake(&handshakes).expect("the TLS handshake");
+    let (_reader, _retry) = open(&broker, &world.scratch.files());
+    let handshake = broker.handshake().expect("the TLS handshake");
 
     assert_eq!(
         handshake.groups.first(),
@@ -317,17 +315,15 @@ fn an_mqtts_client_presents_its_certificate_and_offers_the_hybrid_first() {
 fn a_renewed_certificate_is_presented_on_the_next_connection() {
     let world = world();
     let files = world.scratch.files();
-    let (port, handshakes, proceed) =
-        tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
+    let mut broker = tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
 
-    let _reader = open(port, &files);
-    let first = next_handshake(&handshakes).expect("the first TLS handshake");
+    let (_reader, retry) = open(&broker, &files);
+    let first = broker.handshake().expect("the first TLS handshake");
     let renewed = world
         .ca
         .issue(&["screen"], ExtendedKeyUsagePurpose::ClientAuth);
     present(&files, &renewed);
-    proceed.send(()).expect("closing the first connection");
-    let second = next_handshake(&handshakes).expect("the second TLS handshake");
+    let second = broker.reconnect(retry).expect("the second TLS handshake");
 
     assert_eq!(first.client_certificate.as_ref(), Some(&world.client.der));
     assert_eq!(
@@ -343,14 +339,12 @@ fn a_rotated_ca_is_trusted_on_the_next_connection() {
     let files = world.scratch.files();
     // The trust file names another CA, so the client refuses the broker.
     write(&files.authority, &Ca::new("another CA").pem());
-    let (port, handshakes, proceed) =
-        tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
+    let mut broker = tls_broker(&world.broker, &world.ca, rustls::DEFAULT_VERSIONS);
 
-    let _reader = open(port, &files);
-    let refused = next_handshake(&handshakes);
+    let (_reader, retry) = open(&broker, &files);
+    let refused = broker.handshake();
     write(&files.authority, &world.ca.pem());
-    proceed.send(()).expect("closing the first connection");
-    let accepted = next_handshake(&handshakes);
+    let accepted = broker.reconnect(retry);
 
     assert!(
         refused.is_err(),
@@ -365,11 +359,10 @@ fn a_rotated_ca_is_trusted_on_the_next_connection() {
 #[test]
 fn a_client_connects_to_a_broker_with_only_tls_1_2() {
     let world = world();
-    let (port, handshakes, _proceed) =
-        tls_broker(&world.broker, &world.ca, &[&rustls::version::TLS12]);
+    let mut broker = tls_broker(&world.broker, &world.ca, &[&rustls::version::TLS12]);
 
-    let _reader = open(port, &world.scratch.files());
-    let handshake = next_handshake(&handshakes).expect("the TLS 1.2 handshake");
+    let (_reader, _retry) = open(&broker, &world.scratch.files());
+    let handshake = broker.handshake().expect("the TLS 1.2 handshake");
 
     assert_eq!(
         handshake.client_certificate.as_ref(),

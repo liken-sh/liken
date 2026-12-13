@@ -288,7 +288,7 @@ func TestASurfaceThatStopsMatchingLeavesWithTheRegionsExit(t *testing.T) {
 	// surface as gone, and the pass sends no hide for it because it is
 	// already off the screen.
 	fixture.module.send(fmt.Sprintf("surface-gone %d", filmSurface))
-	waitUntil(t, "the film surface goes", func() bool {
+	waitForLayout(t, fixture.link.reports, "the film surface goes", func() bool {
 		_, held := fixture.link.state().Surfaces[filmSurface]
 		return !held
 	})
@@ -317,9 +317,8 @@ func TestAReconnectSendsEveryPlacementAgain(t *testing.T) {
 		"commit",
 	})
 
-	fixture.module.drop()
-	fixture.module.accepted()
-	waitUntil(t, "the link serves the second connection", fixture.link.moduleServing)
+	fixture.module.restart()
+	waitForLayout(t, fixture.link.reports, "the link serves the second connection", fixture.link.moduleServing)
 	// On a new connection the module reports every surface again.
 	fixture.report(surface, film, 1920, 1080)
 

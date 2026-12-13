@@ -1,13 +1,14 @@
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
+use rustix::event::{PollFd, PollFlags, poll};
 use tempfile::TempDir;
 
 use crate::catalog::local::LocalCatalog;
+use crate::catalog::local::clock::{Manual, Monotonic};
 use crate::catalog::{Change, Source};
 
 // One event as the pinned Corrosion agent sent it, captured from
@@ -16,88 +17,50 @@ const EVENT: &str = r#"{"notify":["update",["default/scratch-drill","movie:tmdb:
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
-fn within(deadline: Duration, mut check: impl FnMut() -> bool) -> bool {
-    let end = Instant::now() + deadline;
-    while Instant::now() < end {
-        if check() {
-            return true;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    false
-}
-
-// The fake agent answers just enough HTTP to stream the captured event
-// format, so these tests prove the client against the wire shape and
-// not against a mock of the client's own parser.
-struct FakeAgent {
-    port: u16,
-    requests: Arc<Mutex<Vec<String>>>,
-    movies: Arc<Mutex<Vec<TcpStream>>>,
-    // Every other stream the agent holds open, by the request line that
-    // opened it.
-    others: Arc<Mutex<Vec<(String, TcpStream)>>>,
-    stop: Arc<AtomicBool>,
-}
+// The source opens one connection per table on separate threads. Answer
+// each subscription here and keep its socket to send the table's events.
+struct FakeAgent(TcpListener);
 
 impl FakeAgent {
-    // drop_movies is how many movies subscriptions to cut right after
-    // their headers, so a test can force a reconnect.
-    fn start(drop_movies: usize) -> Self {
+    fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let movies = Arc::new(Mutex::new(Vec::new()));
-        let others = Arc::new(Mutex::new(Vec::new()));
-        let stop = Arc::new(AtomicBool::new(false));
-        let agent = Self {
-            port,
-            requests: requests.clone(),
-            movies: movies.clone(),
-            others: others.clone(),
-            stop: stop.clone(),
-        };
-        thread::spawn(move || serve(listener, requests, movies, others, stop, drop_movies));
-        agent
+        Self(listener)
     }
 
     fn base(&self) -> String {
-        format!("http://127.0.0.1:{}", self.port)
+        format!("http://{}", self.0.local_addr().unwrap())
     }
 
-    fn requests(&self) -> Vec<String> {
-        self.requests.lock().unwrap().clone()
+    fn subscriptions(&self, count: usize) -> BTreeMap<String, TcpStream> {
+        (0..count).map(|_| self.subscribe()).collect()
     }
 
-    fn movies_streams(&self) -> usize {
-        self.movies.lock().unwrap().len()
-    }
-
-    fn send_event(&self) {
-        for stream in self.movies.lock().unwrap().iter_mut() {
-            send(stream, EVENT);
-        }
-    }
-
-    // Whether a stream of this table is open.
-    fn streams(&self, table: &str) -> bool {
-        let path = format!("/v1/updates/{table} ");
-        self.others
-            .lock()
+    fn subscribe(&self) -> (String, TcpStream) {
+        let mut listener = [PollFd::new(&self.0, PollFlags::IN)];
+        assert_eq!(
+            poll(&mut listener, Some(&DEADLINE.try_into().unwrap())).unwrap(),
+            1,
+            "no subscription arrived"
+        );
+        let (mut stream, _) = self.0.accept().unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(DEADLINE)).unwrap();
+        stream.set_write_timeout(Some(DEADLINE)).unwrap();
+        let request = request_line(&mut stream).expect("a subscription request");
+        let table = request
+            .strip_prefix("POST /v1/updates/")
+            .and_then(|path| path.split_once(' '))
             .unwrap()
-            .iter()
-            .any(|(request, _)| request.contains(&path))
-    }
-
-    // Send one event on every open stream of this table.
-    fn send_on(&self, table: &str, event: &str) {
-        let path = format!("/v1/updates/{table} ");
-        for (request, stream) in self.others.lock().unwrap().iter_mut() {
-            if request.contains(&path) {
-                send(stream, event);
-            }
-        }
+            .0;
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\n\
+                  corro-query-id: 783bba7d-3bfe-4806-b6a6-c60c0e5c7c64\r\n\
+                  transfer-encoding: chunked\r\n\r\n",
+            )
+            .unwrap();
+        (table.to_owned(), stream)
     }
 }
 
@@ -105,58 +68,7 @@ impl FakeAgent {
 fn send(stream: &mut TcpStream, event: &str) {
     let payload = format!("{event}\n");
     let chunk = format!("{:x}\r\n{payload}\r\n", payload.len());
-    let _ = stream.write_all(chunk.as_bytes());
-    let _ = stream.flush();
-}
-
-impl Drop for FakeAgent {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-    }
-}
-
-fn serve(
-    listener: TcpListener,
-    requests: Arc<Mutex<Vec<String>>>,
-    movies: Arc<Mutex<Vec<TcpStream>>>,
-    others: Arc<Mutex<Vec<(String, TcpStream)>>>,
-    stop: Arc<AtomicBool>,
-    drop_movies: usize,
-) {
-    let end = Instant::now() + Duration::from_secs(30);
-    let mut dropped = 0;
-    while !stop.load(Ordering::Acquire) && Instant::now() < end {
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(1)))
-                    .unwrap();
-                let Some(request) = request_line(&mut stream) else {
-                    continue;
-                };
-                requests.lock().unwrap().push(request.clone());
-                let head = "HTTP/1.1 200 OK\r\n\
-                            corro-query-id: 783bba7d-3bfe-4806-b6a6-c60c0e5c7c64\r\n\
-                            transfer-encoding: chunked\r\n\r\n";
-                let _ = stream.write_all(head.as_bytes());
-                let _ = stream.flush();
-                if request.contains("/v1/updates/movies") {
-                    if dropped < drop_movies {
-                        dropped += 1;
-                        let _ = stream.shutdown(Shutdown::Both);
-                        continue;
-                    }
-                    movies.lock().unwrap().push(stream);
-                } else {
-                    others.lock().unwrap().push((request, stream));
-                }
-            }
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(_) => break,
-        }
-    }
+    stream.write_all(chunk.as_bytes()).unwrap();
 }
 
 fn request_line(stream: &mut TcpStream) -> Option<String> {
@@ -181,91 +93,79 @@ fn source_against(agent: &FakeAgent, dir: &TempDir) -> LocalCatalog {
 
 #[test]
 fn the_source_posts_one_subscription_per_item_table() {
-    let agent = FakeAgent::start(0);
+    let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let _source = source_against(&agent, &dir);
 
-    let subscribed = within(DEADLINE, || {
-        let requests = agent.requests();
-        ["movies", "series", "episodes"].iter().all(|table| {
-            requests
-                .iter()
-                .any(|line| line.starts_with(&format!("POST /v1/updates/{table} ")))
-        })
-    });
-    assert!(subscribed, "requests seen: {:?}", agent.requests());
+    let streams = agent.subscriptions(3);
+
+    assert_eq!(
+        streams.into_keys().collect::<Vec<_>>(),
+        ["episodes", "movies", "series"]
+    );
 }
 
 #[test]
 fn an_event_marks_changed_and_fires_the_waker() {
-    let agent = FakeAgent::start(0);
+    let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let mut source = source_against(&agent, &dir);
-
+    let mut streams = agent.subscriptions(3);
     let (sender, receiver) = mpsc::channel();
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
     }));
     assert_eq!(source.changed(), Change::None);
 
-    assert!(within(DEADLINE, || agent.movies_streams() >= 1));
-    agent.send_event();
-
+    send(streams.get_mut("movies").unwrap(), EVENT);
     receiver.recv_timeout(DEADLINE).unwrap();
+
     assert_eq!(source.changed(), Change::Catalog);
     assert_eq!(source.changed(), Change::None);
 }
 
 #[test]
 fn a_dropped_stream_reconnects_and_marks_everything_changed() {
-    let agent = FakeAgent::start(1);
+    let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
-    let mut source = source_against(&agent, &dir);
+    let mut source = LocalCatalog::with_clocks(
+        dir.path().join("catalog.db"),
+        &agent.base(),
+        Manual::new(),
+        Monotonic,
+    );
+    let mut streams = agent.subscriptions(3);
 
-    let reconnected = within(DEADLINE, || {
-        agent
-            .requests()
-            .iter()
-            .filter(|line| line.contains("/v1/updates/movies"))
-            .count()
-            >= 2
-    });
-    assert!(reconnected, "requests seen: {:?}", agent.requests());
-    assert!(within(DEADLINE, || source.changed().catalog()));
+    drop(streams.remove("movies").unwrap());
+    let (table, _stream) = agent.subscribe();
+
+    assert_eq!(table, "movies");
+    assert_eq!(source.changed(), Change::Catalog);
+    drop(source);
 }
 
 #[test]
 fn a_pause_lasts_its_backoff() {
     let shared = super::Shared::default();
-    let started = Instant::now();
-    super::pause(&shared, Duration::from_millis(120));
-    assert!(started.elapsed() >= Duration::from_millis(120));
+    let mut clock = Manual::new();
+    super::pause(&shared, super::BACKOFF_FLOOR, &mut clock);
+    assert_eq!(clock.elapsed(), super::BACKOFF_FLOOR);
 }
 
 #[test]
 fn a_change_on_another_stream_does_not_cut_a_pause_short() {
-    let shared = Arc::new(super::Shared::default());
-    let marking = shared.clone();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(30));
-        marking.mark(Change::Catalog);
-    });
-    let started = Instant::now();
-    super::pause(&shared, Duration::from_millis(150));
-    assert!(started.elapsed() >= Duration::from_millis(150));
+    let shared = super::Shared::default();
+    let mut clock = Manual::changing_after(super::BACKOFF_FLOOR / 2);
+    super::pause(&shared, super::BACKOFF_FLOOR, &mut clock);
+    assert_eq!(clock.elapsed(), super::BACKOFF_FLOOR);
 }
 
 #[test]
 fn a_halt_ends_a_pause_at_once() {
-    let shared = Arc::new(super::Shared::default());
-    let stopping = shared.clone();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(30));
-        stopping.halt();
-    });
-    let started = Instant::now();
-    super::pause(&shared, DEADLINE);
-    assert!(started.elapsed() < DEADLINE / 4);
+    let shared = super::Shared::default();
+    let mut clock = Manual::stopping_after(super::BACKOFF_FLOOR / 2);
+    super::pause(&shared, super::BACKOFF_FLOOR, &mut clock);
+    assert_eq!(clock.elapsed(), super::BACKOFF_FLOOR / 2);
 }
 
 // Each event as the pinned Corrosion agent writes it for a progress table:
@@ -317,7 +217,7 @@ fn a_progress_event_names_its_play_and_the_person_a_delete_took_off() {
 // cannot name one marks the whole store changed.
 #[test]
 fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
-    let agent = FakeAgent::start(0);
+    let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let store = dir.path().join("progress.db");
     std::fs::write(&store, b"").unwrap();
@@ -326,9 +226,12 @@ fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
     }));
-    assert!(within(DEADLINE, || agent.streams("plays")));
+    let mut streams = agent.subscriptions(6);
 
-    agent.send_on("plays", r#"{"notify":["update",["den-1"]]}"#);
+    send(
+        streams.get_mut("plays").unwrap(),
+        r#"{"notify":["update",["den-1"]]}"#,
+    );
     receiver.recv_timeout(DEADLINE).unwrap();
 
     assert_eq!(
@@ -337,7 +240,10 @@ fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
     );
     assert_eq!(source.changed(), Change::None);
 
-    agent.send_on("plays", r#"{"error":"the agent failed"}"#);
+    send(
+        streams.get_mut("plays").unwrap(),
+        r#"{"error":"the agent failed"}"#,
+    );
     receiver.recv_timeout(DEADLINE).unwrap();
 
     assert_eq!(source.changed(), Change::Progress);

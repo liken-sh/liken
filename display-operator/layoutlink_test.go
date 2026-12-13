@@ -7,10 +7,12 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -50,6 +52,7 @@ type fakeModule struct {
 	connections int
 	live        net.Conn
 	arrived     chan struct{}
+	changed     chan struct{}
 }
 
 func newFakeModule(t *testing.T, script moduleScript) *fakeModule {
@@ -69,15 +72,16 @@ func fakeModuleOn(t *testing.T, path string, script moduleScript) *fakeModule {
 		path:    path,
 		script:  script,
 		arrived: make(chan struct{}, 8),
+		changed: make(chan struct{}, 1),
 	}
 	module.listener = listenOnSocket(t, module.path)
-	go module.serve()
+	go module.serve(module.listener)
 	return module
 }
 
-func (m *fakeModule) serve() {
+func (m *fakeModule) serve(listener *net.UnixListener) {
 	for {
-		connection, err := m.listener.Accept()
+		connection, err := listener.Accept()
 		if err != nil {
 			return
 		}
@@ -90,6 +94,7 @@ func (m *fakeModule) session(connection net.Conn) {
 
 	m.mu.Lock()
 	m.connections++
+	m.signal()
 	m.live = connection
 	m.mu.Unlock()
 
@@ -102,6 +107,7 @@ func (m *fakeModule) session(connection net.Conn) {
 
 		m.mu.Lock()
 		m.requests = append(m.requests, request)
+		m.signal()
 		m.mu.Unlock()
 		reason := m.script.refuse[verb]
 
@@ -136,7 +142,27 @@ func (m *fakeModule) send(line string) {
 	fmt.Fprintf(m.live, "%s\n", line)
 }
 
-// drop closes the current connection, as a compositor restart does.
+// Put an already listening socket in place. The inotify event from
+// bind alone can wake the link before listen, forcing a timed retry.
+func (m *fakeModule) replaceSocket() {
+	m.t.Helper()
+	path := filepath.Join(filepath.Dir(m.path), "next")
+	listener := listenOnSocket(m.t, path)
+	if err := os.Rename(path, m.path); err != nil {
+		m.t.Fatal(err)
+	}
+	_ = m.listener.Close()
+	m.listener = listener
+	go m.serve(listener)
+}
+
+func (m *fakeModule) restart() {
+	m.t.Helper()
+	m.drop()
+	m.replaceSocket()
+	m.accepted()
+}
+
 func (m *fakeModule) drop() {
 	m.t.Helper()
 	m.mu.Lock()
@@ -172,45 +198,53 @@ func (m *fakeModule) accepted() {
 	}
 }
 
+// Keep the fallback beyond the test deadline so only a new socket
+// can wake a link that has lost its connection.
+func linkOnArrival(path string) *layoutLink {
+	link := newLayoutLink(path)
+	link.dialWait, link.dialWaitLimit = time.Hour, time.Hour
+	return link
+}
+
 // servedLayoutLink starts a link to the module and waits until it
 // serves. The link runs until the test ends.
 func servedLayoutLink(t *testing.T, module *fakeModule) *layoutLink {
 	t.Helper()
-	link := newLayoutLink(module.path)
-	link.replyTimeout = 200 * time.Millisecond
-	link.dialWait = time.Millisecond
+	link := linkOnArrival(module.path)
 	go link.run(t.Context())
 	module.accepted()
-	waitUntil(t, "the link serves", link.moduleServing)
+	waitForLayout(t, link.reports, "the link serves", link.moduleServing)
 	return link
 }
 
-// The dial wait is an hour, so only the new socket file can make the
-// link dial before the test times out.
 func TestLayoutLinkDialsWhenTheModulesSocketAppears(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layout.sock")
-	link := newLayoutLink(path)
-	link.dialWait, link.dialWaitLimit = time.Hour, time.Hour
+	link := linkOnArrival(path)
 	go link.run(t.Context())
-	time.Sleep(50 * time.Millisecond)
+	waitForLayout(t, link.reports, "the first failed dial", func() bool { return strings.Contains(link.state().Reason, "dialing the layout module") })
 
 	module := fakeModuleOn(t, path, moduleScript{})
 
 	module.accepted()
-	waitUntil(t, "the link serves", link.moduleServing)
+	waitForLayout(t, link.reports, "the link serves", link.moduleServing)
 }
 
-// waitUntil polls ready until it returns true, and fails the test
-// after five seconds. The link changes state on its own goroutine, and
-// no channel reports each change, so the tests poll.
-func waitUntil(t *testing.T, what string, ready func() bool) {
+func (m *fakeModule) signal() {
+	select {
+	case m.changed <- struct{}{}:
+	default:
+	}
+}
+
+func waitForLayout(t *testing.T, changed <-chan struct{}, what string, ready func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.After(5 * time.Second)
 	for !ready() {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s: never happened", what)
+		select {
+		case <-changed:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
 		}
-		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -298,20 +332,22 @@ func TestLayoutLinkReportsWhatTheModuleRefuses(t *testing.T) {
 }
 
 func TestLayoutLinkGivesUpOnAModuleThatAnswersNothing(t *testing.T) {
-	// The kubelet's prepare call must not block on a compositor whose
-	// event loop has stopped.
-	module := newFakeModule(t, moduleScript{mute: true})
-	link := newLayoutLink(module.path)
-	link.replyTimeout = 100 * time.Millisecond
-	link.dialWait = time.Millisecond
-	go link.run(t.Context())
-
-	waitUntil(t, "the link reports a module that does not reply", func() bool {
-		return strings.Contains(link.state().Reason, "accept the hello")
+	synctest.Test(t, func(t *testing.T) {
+		client, peer := net.Pipe()
+		module := &fakeModule{script: moduleScript{hello: moduleHelloLine, mute: true}, arrived: make(chan struct{}, 1)}
+		go module.session(peer)
+		link := newLayoutLink("")
+		start := time.Now()
+		if link.serve(t.Context(), client) || link.moduleServing() {
+			t.Fatal("the link served a module that never accepted the hello")
+		}
+		if reason := link.state().Reason; !strings.Contains(reason, "accept the hello") {
+			t.Errorf("the link reported %q, want a failure waiting for the hello", reason)
+		}
+		if waited := time.Since(start); waited != layoutReplyTimeout {
+			t.Errorf("the handshake waited %s, want %s", waited, layoutReplyTimeout)
+		}
 	})
-	if link.moduleServing() {
-		t.Error("a module that sent no hello serves the operator")
-	}
 }
 
 func TestLayoutLinkRefusesARequestWithNoModuleServing(t *testing.T) {
@@ -328,25 +364,22 @@ func TestLayoutLinkRefusesARequestWithNoModuleServing(t *testing.T) {
 
 func TestLayoutLinkReconnectsAndReplays(t *testing.T) {
 	module := newFakeModule(t, moduleScript{greeting: []string{"output HDMI-A-1 1920 1080 2"}})
-	link := newLayoutLink(module.path)
-	link.replyTimeout = 200 * time.Millisecond
-	link.dialWait = time.Millisecond
+	link := linkOnArrival(module.path)
 	link.replay = func() error { return link.Listen("wayland-claim-1", "HDMI-A-1") }
 	go link.run(t.Context())
 	module.accepted()
 
-	waitUntil(t, "the first connection replays", func() bool {
+	waitForLayout(t, module.changed, "the first connection replays", func() bool {
 		return len(module.read()) == 2
 	})
 	module.send("surface 7 wayland-claim-1 1920 1080")
-	waitUntil(t, "the surface arrives", func() bool { return len(link.state().Surfaces) == 1 })
+	waitForLayout(t, link.reports, "the surface arrives", func() bool { return len(link.state().Surfaces) == 1 })
 
 	// A compositor restart closes the connection and removes every
 	// surface.
-	module.drop()
-	module.accepted()
-	waitUntil(t, "the link serves the second connection", link.moduleServing)
-	waitUntil(t, "the second connection replays", func() bool {
+	module.restart()
+	waitForLayout(t, link.reports, "the link serves the second connection", link.moduleServing)
+	waitForLayout(t, module.changed, "the second connection replays", func() bool {
 		return len(module.read()) == 4
 	})
 
@@ -378,16 +411,15 @@ func TestLayoutLinkFailsAWaitingRequestWhenTheConnectionEnds(t *testing.T) {
 	// 30-second reply timeout, because the caller can be the kubelet's
 	// prepare call.
 	module := newFakeModule(t, moduleScript{muteAfterHello: true})
-	link := newLayoutLink(module.path)
+	link := linkOnArrival(module.path)
 	link.replyTimeout = 30 * time.Second
-	link.dialWait = time.Millisecond
 	go link.run(t.Context())
 	module.accepted()
 
-	waitUntil(t, "the link serves", link.moduleServing)
+	waitForLayout(t, link.reports, "the link serves", link.moduleServing)
 	failed := make(chan error, 1)
 	go func() { failed <- link.Commit() }()
-	waitUntil(t, "the commit reaches the module", func() bool { return len(module.read()) == 2 })
+	waitForLayout(t, module.changed, "the commit reaches the module", func() bool { return len(module.read()) == 2 })
 	module.drop()
 
 	select {
@@ -406,12 +438,10 @@ func TestLayoutLinkStopsWhenTheModuleRefusesTheHello(t *testing.T) {
 	module := newFakeModule(t, moduleScript{refuse: map[string]string{
 		layoutHelloEvent: "this module speaks version 2",
 	}})
-	link := newLayoutLink(module.path)
-	link.replyTimeout = 200 * time.Millisecond
-	link.dialWait = time.Millisecond
+	link := linkOnArrival(module.path)
 	go link.run(t.Context())
 
-	waitUntil(t, "the link reports the refusal", func() bool {
+	waitForLayout(t, link.reports, "the link reports the refusal", func() bool {
 		return strings.Contains(link.state().Reason, "this module speaks version 2")
 	})
 	if link.moduleServing() {
@@ -433,12 +463,10 @@ func TestLayoutLinkReadsAnAnswerNothingWaitsFor(t *testing.T) {
 
 func TestLayoutLinkRefusesAProtocolVersionItDoesNotSpeak(t *testing.T) {
 	module := newFakeModule(t, moduleScript{hello: "hello liken-layout 2"})
-	link := newLayoutLink(module.path)
-	link.replyTimeout = 200 * time.Millisecond
-	link.dialWait = time.Millisecond
+	link := linkOnArrival(module.path)
 	go link.run(t.Context())
 
-	waitUntil(t, "the link reports the version it does not speak", func() bool {
+	waitForLayout(t, link.reports, "the link reports the version it does not speak", func() bool {
 		return strings.Contains(link.state().Reason, "protocol version 2")
 	})
 	if link.moduleServing() {
@@ -446,7 +474,8 @@ func TestLayoutLinkRefusesAProtocolVersionItDoesNotSpeak(t *testing.T) {
 	}
 	// The link keeps dialing, because the next compositor restart can
 	// load a module with a matching version.
-	waitUntil(t, "the link dials again", func() bool { return module.sessions() > 1 })
+	module.replaceSocket()
+	waitForLayout(t, module.changed, "the link dials again", func() bool { return module.sessions() > 1 })
 }
 
 func TestLayoutLinkRefusesAFirstLineThatIsNotTheModulesHello(t *testing.T) {

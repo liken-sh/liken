@@ -4,7 +4,7 @@
 // a broker would send, and checks what reached the channel.
 
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use metrics::with_local_recorder;
@@ -99,6 +99,10 @@ fn counting_waker(threads: &Threads) -> Arc<AtomicUsize> {
     });
     *threads.waker.lock().expect("the waker lock is poisoned") = Some(wake);
     woken
+}
+
+fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, ConnectionError>>) {
+    super::read(threads, events, |_| panic!("unexpected reconnect"));
 }
 
 fn incoming_publish(topic: &str, payload: &str, retain: bool) -> Event {
@@ -210,7 +214,11 @@ fn a_failed_session_marks_the_bus_not_connected() {
     let snapshotter = recorder.snapshotter();
 
     with_local_recorder(&recorder, || {
-        read(&threads, [Err(ConnectionError::RequestsDone)].into_iter());
+        super::read(
+            &threads,
+            [Err(ConnectionError::RequestsDone)].into_iter(),
+            |_| {},
+        );
     });
 
     assert_eq!(gauge(&snapshotter, "media_bus_connected"), Some(0.0));
@@ -287,7 +295,8 @@ fn a_payload_that_is_not_json_sends_no_moment() {
 fn a_failed_session_does_not_stop_the_reader_loop() {
     let (reader, threads) = reader();
 
-    read(
+    let mut pauses = Vec::new();
+    super::read(
         &threads,
         [
             Err(ConnectionError::RequestsDone),
@@ -298,8 +307,11 @@ fn a_failed_session_does_not_stop_the_reader_loop() {
             )),
         ]
         .into_iter(),
+        |pause| pauses.push(pause),
     );
 
+    assert_eq!(pauses.len(), 1);
+    assert!((RECONNECT_MIN / 2..=RECONNECT_MIN).contains(&pauses[0]));
     assert_eq!(reader.drain().len(), 1);
 }
 
@@ -390,89 +402,77 @@ fn each_reconnect_wait_is_a_random_part_of_the_backoff() {
     }
 }
 
-fn spawn_clock(threads: &Threads) -> std::thread::JoinHandle<()> {
-    let running = threads.clone();
-    std::thread::spawn(move || clock(&running))
-}
+const CLOCK_LIMIT: Duration = Duration::from_secs(5);
 
-/// Polls until no timer is armed or `limit` passes, and returns the elapsed
-/// time. The limit makes a clock that never fires fail the test instead of
-/// hanging it.
-fn time_until_disarmed(reader: &Reader, limit: Duration) -> Duration {
-    let start = Instant::now();
-    while start.elapsed() < limit
-        && reader
-            .screen
-            .lock()
-            .expect("the screen lock is poisoned")
-            .next_deadline()
-            .is_some()
-    {
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    start.elapsed()
+fn spawn_clock(threads: &Threads) -> mpsc::Receiver<()> {
+    let running = threads.clone();
+    let (ended, ends) = mpsc::channel();
+    std::thread::spawn(move || {
+        clock(&running);
+        ended.send(()).expect("the clock test ended early");
+    });
+    ends
 }
 
 #[test]
 fn a_timer_armed_by_another_thread_ends_the_clocks_wait() {
-    // The fade timer is an hour, so the clock starts waiting for an hour.
-    // The client's `sleep` call then arms the off timer 50 ms out, and only
-    // a signal of the alarm can end the clock's wait that soon.
+    // Equal intervals put the off deadline at the instant of the sleep
+    // request. Only the signal can wake the clock from the hour-long wait.
     let (reader, threads) = reader_over(Wiring {
         fade_after: Duration::from_secs(3600),
-        off_after: Duration::from_secs(3600) + Duration::from_millis(50),
+        off_after: Duration::from_secs(3600),
         ..wiring()
     });
     deliver_idle_status(&reader);
-    let thread = spawn_clock(&threads);
-    std::thread::sleep(Duration::from_millis(50));
+    let fade = threads.alarm.next_wait();
+    let ends = spawn_clock(&threads);
+    assert!(fade.recv_timeout(CLOCK_LIMIT).unwrap().is_some());
 
+    let disarmed = threads.alarm.next_wait();
     reader.sleep();
 
-    // The 500 ms limit is well above normal scheduling delay and well below
-    // the hour that the clock started waiting for.
-    assert!(time_until_disarmed(&reader, Duration::from_secs(2)) < Duration::from_millis(500));
+    assert_eq!(disarmed.recv_timeout(CLOCK_LIMIT), Ok(None));
     drop(reader);
-    thread.join().expect("the clock thread panicked");
+    assert_eq!(ends.recv_timeout(CLOCK_LIMIT), Ok(()));
 }
 
 #[test]
 fn a_clock_with_nothing_armed_ends_when_the_client_drops_its_reader() {
-    // No status has arrived, so no timer is armed and the clock waits with
-    // no timeout until the reader is dropped.
     let (reader, threads) = reader();
-    let (ended, ends) = mpsc::channel();
-    let running = threads.clone();
-    std::thread::spawn(move || {
-        clock(&running);
-        ended
-            .send(())
-            .expect("the test stopped waiting for the clock to end");
-    });
-    std::thread::sleep(Duration::from_millis(50));
+    let waiting = threads.alarm.next_wait();
+    let ends = spawn_clock(&threads);
+    assert_eq!(waiting.recv_timeout(CLOCK_LIMIT), Ok(None));
 
     drop(reader);
 
-    assert_eq!(ends.recv_timeout(Duration::from_secs(2)), Ok(()));
+    assert_eq!(ends.recv_timeout(CLOCK_LIMIT), Ok(()));
+}
+
+/// The fade deadline has passed by the time the clock starts.
+fn faded_reader() -> (Reader, Threads) {
+    let fade = Duration::from_secs(1);
+    let (reader, threads) = reader_over(Wiring {
+        fade_after: fade,
+        ..wiring()
+    });
+    reader.screen.lock().unwrap().deliver(
+        STATUS,
+        br#"{"activity":"Idle"}"#,
+        true,
+        Instant::now() - fade,
+    );
+    (reader, threads)
 }
 
 #[test]
 fn the_clock_fires_a_timer_and_ends_when_the_client_drops_its_reader() {
-    // The fade timer is short, so the clock fires it at once and the client
-    // receives the sleep moment.
-    let (reader, threads) = reader_over(Wiring {
-        fade_after: Duration::from_millis(5),
-        ..wiring()
-    });
-    deliver_idle_status(&reader);
+    let (reader, threads) = faded_reader();
+    let ends = spawn_clock(&threads);
 
-    let thread = spawn_clock(&threads);
-    while reader.drain().is_empty() {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert_eq!(reader.moments.recv_timeout(CLOCK_LIMIT), Ok(Moment::Sleep));
 
     drop(reader);
-    thread.join().expect("the clock thread panicked");
+    assert_eq!(ends.recv_timeout(CLOCK_LIMIT), Ok(()));
 }
 
 #[test]
@@ -487,16 +487,12 @@ fn a_clock_with_no_client_ends_at_once() {
 
 #[test]
 fn a_clock_whose_client_dropped_its_channel_ends_the_thread() {
-    let (mut reader, threads) = reader_over(Wiring {
-        fade_after: Duration::from_millis(5),
-        ..wiring()
-    });
-    deliver_idle_status(&reader);
+    let (mut reader, threads) = faded_reader();
     let (sender, closed) = mpsc::channel();
     reader.moments = closed;
     drop(sender);
 
-    clock(&threads);
+    assert_eq!(spawn_clock(&threads).recv_timeout(CLOCK_LIMIT), Ok(()));
 
     // The fade timer fired, and the clock ended when it could not send the
     // sleep moment.
@@ -508,6 +504,16 @@ fn a_debug_line_names_the_reader_and_nothing_inside_it() {
     let (reader, _threads) = reader();
 
     assert_eq!(format!("{reader:?}"), "Reader { .. }");
+}
+
+#[test]
+fn the_bus_client_uses_the_pod_namespace_and_trims_the_hostname() {
+    let namespace = std::env::var(wiring::NAMESPACE).unwrap_or_default();
+
+    assert_eq!(
+        client_id("idle-screen", "screen-1\n"),
+        format!("idle-screen/{}/screen-1", namespace.trim())
+    );
 }
 
 /// One broker serves every namespace, and a Kubernetes name can contain a
@@ -567,63 +573,55 @@ fn an_address_that_does_not_parse_opens_no_reader() {
 
 #[test]
 fn a_reader_accepts_a_waker_and_ends_with_the_client() {
-    // Nothing listens on port 1, so the reader thread retries as it does
-    // while the broker is down.
-    let reader = Reader::open(
-        &Wiring {
-            bus_address: "mqtt://127.0.0.1:1".into(),
-            ..wiring()
-        },
-        "media-screen-test",
-        &[],
-    )
-    .expect("Reader::open returned None for a wiring with a broker address");
+    let (reader, threads) = reader();
 
     reader.wake_on_delivery(Arc::new(|| {}));
+    drop(reader);
 
-    assert!(reader.drain().is_empty());
+    assert!(threads.screen().is_none());
 }
 
-/// A fake broker for one client. It responds to the CONNECT with a CONNACK,
-/// then reads without parsing, because the tests only check that certain
-/// bytes reach the connection. Its thread returns true when `wanted`
-/// appears in what the client wrote, or false after 5 seconds.
-fn fake_broker(wanted: Vec<u8>) -> (u16, std::thread::JoinHandle<bool>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("binding the fake broker to a port");
-    let port = listener
-        .local_addr()
-        .expect("reading the fake broker port")
-        .port();
+/// A broker for one connection. The test drives it while the reader runs
+/// on its own thread, keeping the socket open until the reader drops.
+struct BrokerSession {
+    listener: TcpListener,
+    wanted: Vec<u8>,
+}
 
-    let thread = std::thread::spawn(move || {
-        let (mut client, _) = listener.accept().expect("accepting the client connection");
-        client
-            .set_read_timeout(Some(Duration::from_millis(100)))
-            .expect("setting the read timeout");
+fn fake_broker(wanted: Vec<u8>) -> (u16, BrokerSession) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("binding the fake broker to a port");
+    let port = listener.local_addr().unwrap().port();
+    (port, BrokerSession { listener, wanted })
+}
+
+impl BrokerSession {
+    fn receive(self) -> Option<TcpStream> {
+        let mut client = crate::test_broker::accept(&self.listener);
         // The client sends its queued packets only after the CONNACK.
-        let _ = client.read(&mut [0_u8; 1024]);
+        let mut buffer = [0_u8; 1024];
+        assert!(client.read(&mut buffer).expect("reading CONNECT") > 0);
         client
             .write_all(&[0x20, 0x02, 0x00, 0x00])
             .expect("writing the CONNACK");
 
+        let mut written = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(5);
-        let mut written: Vec<u8> = Vec::new();
-        while Instant::now() < deadline {
-            let mut buffer = [0_u8; 1024];
-            if let Ok(read) = client.read(&mut buffer) {
-                if read == 0 {
-                    break;
-                }
-                written.extend_from_slice(&buffer[..read]);
-                if written.windows(wanted.len()).any(|run| run == wanted) {
-                    return true;
-                }
+        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+            client.set_read_timeout(Some(remaining)).ok()?;
+            let read = client.read(&mut buffer).ok()?;
+            if read == 0 {
+                break;
+            }
+            written.extend_from_slice(&buffer[..read]);
+            if written
+                .windows(self.wanted.len())
+                .any(|run| run == self.wanted)
+            {
+                return Some(client);
             }
         }
-        false
-    });
-
-    (port, thread)
+        None
+    }
 }
 
 /// One topic filter of a SUBSCRIBE packet: the two-byte length, the topic,
@@ -650,8 +648,9 @@ fn a_session_subscribes_to_the_clients_own_topics() {
     )
     .expect("Reader::open returned None for a wiring with a broker address");
 
+    let socket = broker.receive();
     assert!(
-        broker.join().expect("the fake broker thread panicked"),
+        socket.is_some(),
         "the broker did not receive a subscribe to the client's own topic"
     );
     drop(reader);
@@ -691,8 +690,9 @@ fn a_clients_own_publish_goes_out_on_the_readers_connection() {
 
     reader.publish(topic, payload, true);
 
+    let socket = broker.receive();
     assert!(
-        broker.join().expect("the fake broker thread panicked"),
+        socket.is_some(),
         "the broker did not receive the publish on the reader's connection"
     );
     // The client passed the reader no topics, so its publish does not come
@@ -703,6 +703,7 @@ fn a_clients_own_publish_goes_out_on_the_readers_connection() {
             .iter()
             .all(|moment| *moment == Moment::Connected)
     );
+    drop(reader);
 }
 
 /// The client subscribes in plaintext to a broker named as `address`, with
@@ -721,8 +722,9 @@ fn subscribes_in_plaintext(address: &str) {
     )
     .expect("Reader::open returned None for a wiring with a broker address");
 
+    let socket = broker.receive();
     assert!(
-        broker.join().expect("the fake broker thread panicked"),
+        socket.is_some(),
         "the plaintext broker at {address}:{port} did not receive a subscribe"
     );
     drop(reader);
@@ -823,10 +825,21 @@ fn the_connection_log_writes_a_line_only_when_the_state_changes() {
 fn a_connect_after_a_failure_reaches_the_client() {
     let (reader, threads) = reader();
 
-    read(
+    let mut pauses = Vec::new();
+    super::read(
         &threads,
-        [Err(ConnectionError::RequestsDone), Ok(connack())].into_iter(),
+        [
+            Err(ConnectionError::RequestsDone),
+            Err(ConnectionError::RequestsDone),
+            Ok(connack()),
+            Err(ConnectionError::RequestsDone),
+        ]
+        .into_iter(),
+        |delay| pauses.push(delay),
     );
 
     assert_eq!(reader.drain().len(), 1);
+    assert_eq!(pauses.len(), 3);
+    assert!((RECONNECT_MIN..=2 * RECONNECT_MIN).contains(&pauses[1]));
+    assert!((RECONNECT_MIN / 2..=RECONNECT_MIN).contains(&pauses[2]));
 }

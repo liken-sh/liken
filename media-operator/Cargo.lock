@@ -1447,6 +1447,7 @@ dependencies = [
  "metrics-exporter-prometheus",
  "metrics-process",
  "metrics-util",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
 ]

@@ -34,6 +34,11 @@ impl<K> Default for RequestQueue<K> {
 }
 
 impl<K: Clone + Eq + Hash> RequestQueue<K> {
+    #[cfg(test)]
+    pub(super) fn idle(&self) -> bool {
+        self.in_flight.is_empty()
+    }
+
     // A key already queued moves to the top, a key already decoding is
     // left alone, and only a new key returns true to ask for a worker.
     pub(crate) fn request(&mut self, key: K, page: bool) -> bool {

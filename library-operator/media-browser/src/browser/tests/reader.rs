@@ -1,8 +1,8 @@
 // The home page's reader at the browser: a page read on a thread of its
 // own, what lands on the screen, and how many reads two asks take.
 
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 use super::*;
 
@@ -25,41 +25,21 @@ fn threaded() -> Browser<Fake, NoArt> {
     browser
 }
 
-// Pump until every read the browser asked for has landed. A pump that asks
-// for a read also takes whatever has landed by then, so a thread that
-// answers inside the asking pump leaves nothing for a later pump to
-// report. The reader says whether a read is still in flight, and that
-// answer does not depend on which pump took the page.
-fn settled(browser: &mut Browser<Fake, NoArt>) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        browser.pump(2.0);
-        if !browser.reader.reading() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-    panic!("no page landed");
+// Register before the first ask. The reader sends the page before waking
+// the loop, even if the asking pump already took that page.
+fn wakes(browser: &mut Browser<Fake, NoArt>) -> Receiver<()> {
+    let (sender, receiver) = mpsc::channel();
+    browser.wake_by(Arc::new(move || {
+        let _ = sender.send(());
+    }));
+    receiver
 }
 
-// Pump until the catalog has answered this many reads, and answer how
-// many it read.
-fn reads(browser: &mut Browser<Fake, NoArt>, count: usize) -> usize {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline && browser.source.reads.load(Ordering::SeqCst) < count {
-        browser.pump(2.0);
-        thread::sleep(Duration::from_millis(5));
-    }
-    browser.source.reads.load(Ordering::SeqCst)
-}
-
-// A tenth of a second of pumps, in which a read the reader should not
-// have asked for would land.
-fn quiet(browser: &mut Browser<Fake, NoArt>) {
-    for _ in 0..20 {
-        browser.pump(2.0);
-        thread::sleep(Duration::from_millis(5));
-    }
+fn landed(browser: &mut Browser<Fake, NoArt>, wakes: &Receiver<()>) {
+    wakes
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the read wakes the loop");
+    browser.pump(2.0);
 }
 
 // The headings of the page's strips, in the page's order.
@@ -75,12 +55,14 @@ fn headings(browser: &Browser<Fake, NoArt>) -> Vec<String> {
 #[test]
 fn a_page_read_on_the_thread_lands_on_a_later_pump() {
     let mut browser = threaded();
+    let wakes = wakes(&mut browser);
     browser.source.recent = false;
     browser.source.movies = 0;
     browser.source.changed = true;
 
     browser.pump(1.0);
-    settled(&mut browser);
+    landed(&mut browser, &wakes);
+    assert!(!browser.reader.reading());
 
     assert_eq!(
         headings(&browser),
@@ -99,35 +81,28 @@ fn a_page_read_on_the_thread_lands_on_a_later_pump() {
 #[test]
 fn two_asks_take_two_reads_and_no_more() {
     let mut browser = threaded();
+    let wakes = wakes(&mut browser);
     browser.source.changed = true;
     browser.pump(1.0);
     browser.source.changed = true;
     browser.pump(1.1);
 
-    assert_eq!(reads(&mut browser, 2), 2);
-
-    quiet(&mut browser);
+    landed(&mut browser, &wakes);
+    landed(&mut browser, &wakes);
+    assert!(!browser.reader.reading());
     assert_eq!(browser.source.reads.load(Ordering::SeqCst), 2);
 }
 
 #[test]
 fn a_page_that_lands_wakes_the_loop() {
     let mut browser = threaded();
-    let wakes = Arc::new(AtomicUsize::new(0));
-    let counted = wakes.clone();
-    Screen::wake_by(
-        &mut browser,
-        Arc::new(move || {
-            counted.fetch_add(1, Ordering::SeqCst);
-        }),
-    );
+    let wakes = wakes(&mut browser);
     browser.source.changed = true;
 
     browser.pump(1.0);
-    settled(&mut browser);
-    quiet(&mut browser);
-
-    assert!(wakes.load(Ordering::SeqCst) >= 1);
+    wakes
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the page wakes the loop");
 }
 
 #[test]
@@ -162,8 +137,10 @@ fn a_row_read_on_the_thread_lands_with_no_page_read() {
         }],
         vec!["first".into()],
     );
+    let wakes = wakes(&mut browser);
     browser.pump(1.0);
-    settled(&mut browser);
+    landed(&mut browser, &wakes);
+    assert!(!browser.reader.reading());
     let pages = browser.source.reads.load(Ordering::SeqCst);
     browser.source.touched = vec![crate::catalog::Touched {
         works: vec![("screening/films".into(), "movies:1".into())],
@@ -171,7 +148,8 @@ fn a_row_read_on_the_thread_lands_with_no_page_read() {
     }];
 
     browser.pump(2.0);
-    settled(&mut browser);
+    landed(&mut browser, &wakes);
+    assert!(!browser.reader.reading());
 
     assert_eq!(browser.source.reads.load(Ordering::SeqCst), pages);
     assert!(!super::resume::row(&browser).items.is_empty());

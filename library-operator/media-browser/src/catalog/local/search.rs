@@ -8,10 +8,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
+use super::clock::Clock;
 use super::updates::Shared;
 use crate::catalog::Slot;
 use crate::catalog::search::Index;
@@ -31,6 +32,8 @@ pub const QUIET: Duration = Duration::from_secs(2);
 #[derive(Debug, Default)]
 pub struct Shelf {
     index: Mutex<Option<Arc<Index>>>,
+    #[cfg(test)]
+    published: std::sync::Condvar,
 }
 
 impl Shelf {
@@ -48,6 +51,24 @@ impl Shelf {
 
     fn put(&self, index: Index) {
         *self.lock() = Some(Arc::new(index));
+        #[cfg(test)]
+        self.published.notify_all();
+    }
+
+    // The first build may finish before the test starts listening. A new
+    // index replaces the Arc, so the same check covers the second build.
+    #[cfg(test)]
+    pub(super) fn wait_for_build(&self, previous: Option<&Arc<Index>>) -> Arc<Index> {
+        let (index, timeout) = self
+            .published
+            .wait_timeout_while(self.lock(), Duration::from_secs(5), |index| {
+                index
+                    .as_ref()
+                    .is_none_or(|current| previous.is_some_and(|old| Arc::ptr_eq(current, old)))
+            })
+            .unwrap();
+        assert!(!timeout.timed_out(), "search index was not published");
+        index.clone().unwrap()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Arc<Index>>> {
@@ -55,17 +76,17 @@ impl Shelf {
     }
 }
 
-/// Build the index now, and again after every change followed by `quiet`
+/// Build the index now, and again after every change followed by `QUIET`
 /// with no further change. The thread runs until the shared state is
 /// halted, which the source's `Drop` does.
-pub fn follow(shelf: Arc<Shelf>, shared: Arc<Shared>, database: PathBuf, quiet: Duration) {
+pub fn follow(shelf: Arc<Shelf>, shared: Arc<Shared>, database: PathBuf, mut clock: impl Clock) {
     thread::spawn(move || {
         let mut built = 0;
         loop {
             if let Some(index) = read(&database) {
                 shelf.put(index);
             }
-            match wait(&shared, built, quiet) {
+            match wait(&shared, built, &mut clock) {
                 Some(revision) => built = revision,
                 None => return,
             }
@@ -100,41 +121,35 @@ fn read(database: &Path) -> Option<Index> {
 // it, so it wakes for the event it waits for and at no other time. A
 // timed poll of the stop flag woke it twenty times a second on a screen
 // at rest, for a flag that changes once in the life of the process.
-fn wait(shared: &Shared, built: u64, quiet: Duration) -> Option<u64> {
+fn wait(shared: &Shared, built: u64, clock: &mut impl Clock) -> Option<u64> {
     let mut revision = shared.revision.lock().unwrap();
     while !shared.stopping() && *revision <= built {
-        revision = shared.signal.wait(revision).unwrap();
+        revision = clock.wait(shared, revision, None);
     }
     // Every further change moves the deadline out again, so a scan that
     // signals every few hundred milliseconds gets one build at its end.
-    let mut deadline = Instant::now() + quiet;
+    let mut deadline = clock.now() + QUIET;
     loop {
         if shared.stopping() {
             return None;
         }
         let mark = *revision;
-        let now = Instant::now();
+        let now = clock.now();
         if now >= deadline {
             return Some(mark);
         }
-        revision = shared
-            .signal
-            .wait_timeout(revision, deadline - now)
-            .unwrap()
-            .0;
+        revision = clock.wait(shared, revision, Some(deadline - now));
         if *revision != mark {
-            deadline = Instant::now() + quiet;
+            deadline = clock.now() + QUIET;
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::clock::Manual;
     use super::*;
     use crate::catalog::Change;
-
-    // A quiet period short enough to measure in a test.
-    const BRIEF: Duration = Duration::from_millis(120);
 
     #[test]
     fn a_shelf_with_no_index_answers_nothing() {
@@ -147,46 +162,35 @@ mod tests {
     fn a_change_rebuilds_only_after_the_feed_falls_quiet() {
         let shared = Shared::default();
         shared.mark(Change::Catalog);
-        let started = Instant::now();
-        assert_eq!(wait(&shared, 0, BRIEF), Some(1));
-        assert!(started.elapsed() >= BRIEF);
+        let mut clock = Manual::new();
+        assert_eq!(wait(&shared, 0, &mut clock), Some(1));
+        assert_eq!(clock.elapsed(), QUIET);
     }
 
     #[test]
     fn a_further_change_puts_the_quiet_period_out_again() {
-        let shared = Arc::new(Shared::default());
+        let shared = Shared::default();
         shared.mark(Change::Catalog);
-        let again = shared.clone();
-        thread::spawn(move || {
-            thread::sleep(BRIEF / 2);
-            again.mark(Change::Catalog);
-        });
-        let started = Instant::now();
-        assert_eq!(wait(&shared, 0, BRIEF), Some(2));
-        assert!(started.elapsed() >= BRIEF + BRIEF / 2);
+        let mut clock = Manual::changing_after(QUIET / 2);
+        assert_eq!(wait(&shared, 0, &mut clock), Some(2));
+        assert_eq!(clock.elapsed(), QUIET + QUIET / 2);
     }
 
     #[test]
     fn a_stopped_source_ends_the_wait() {
-        let shared = Arc::new(Shared::default());
-        let stopping = shared.clone();
-        thread::spawn(move || {
-            thread::sleep(BRIEF / 4);
-            stopping.halt();
-        });
-        assert_eq!(wait(&shared, 0, BRIEF), None);
+        let shared = Shared::default();
+        let mut clock = Manual::stopping_after(QUIET / 4);
+        assert_eq!(wait(&shared, 0, &mut clock), None);
+        assert_eq!(clock.elapsed(), QUIET / 4);
     }
 
     #[test]
     fn a_stop_during_the_quiet_period_ends_the_wait() {
-        let shared = Arc::new(Shared::default());
+        let shared = Shared::default();
         shared.mark(Change::Catalog);
-        let stopping = shared.clone();
-        thread::spawn(move || {
-            thread::sleep(BRIEF / 4);
-            stopping.halt();
-        });
-        assert_eq!(wait(&shared, 0, BRIEF), None);
+        let mut clock = Manual::stopping_after(QUIET / 4);
+        assert_eq!(wait(&shared, 0, &mut clock), None);
+        assert_eq!(clock.elapsed(), QUIET / 4);
     }
 
     #[test]

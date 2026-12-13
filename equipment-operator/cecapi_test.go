@@ -86,10 +86,9 @@ type cecAPI struct {
 	// refusingWakeWrites fails the node workloads' wake writes with a
 	// 500.
 	refusingWakeWrites bool
-	// sessionDelay delays each session write. sessionInFlight is the
-	// number of session writes in progress, and sessionMostAtOnce is the
-	// largest that number has been.
-	sessionDelay      time.Duration
+	// Hold session writes while the test counts how many reached the API.
+	sessionStarted    chan struct{}
+	sessionRelease    <-chan struct{}
 	sessionInFlight   int
 	sessionMostAtOnce int
 	// uids numbers the uids of the Televisions that the fake creates, and

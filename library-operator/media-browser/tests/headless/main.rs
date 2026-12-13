@@ -14,7 +14,7 @@ mod progress;
 mod screens;
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 // The binary this test run built. Under coverage it is the instrumented one.
@@ -60,6 +60,12 @@ fn workspace(name: &str) -> Workspace {
     Workspace(dir)
 }
 
+fn bounded(program: &str) -> Command {
+    let mut command = Command::new("timeout");
+    command.args(["--kill-after=2", &CAP.as_secs().to_string(), program]);
+    command
+}
+
 // Run the media browser under cage with these flags and wait for it to end.
 fn headless(dir: &Path, flags: &[&str]) -> Run {
     headless_with(dir, &[], flags)
@@ -73,137 +79,48 @@ fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Ru
     let exit_path = dir.join("exit");
     let log_file = std::fs::File::create(&log_path).expect("create the log");
 
-    // The client's own status reaches the test through a file. cage stands
-    // between the two, and the status cage returns is the compositor's.
-    //
-    // The client waits for a file this test writes once the output is at the
-    // size the run expects. The headless output starts at 1280x720 and
-    // `wlr-randr` cannot run until cage is up, which is after cage has already
-    // started the client, so a client that opened its window at once would
-    // race the mode and sometimes draw and capture at the smaller size.
-    // The shell reports the display, not the client, because the client is
-    // what waits: cage sets WAYLAND_DISPLAY for the command it runs, so the
-    // name is known before anything opens a window.
-    // The wait is counted rather than open, so a ready file that never
-    // arrives ends the shell instead of spinning it for the life of the
-    // machine. The count is `CAP` at one wake every 50 ms.
-    let ready_path = dir.join("ready");
-    let mut line = format!(
-        "echo \"wayland: $WAYLAND_DISPLAY\"; waits=0; while [ ! -f {} ]; do \
-         waits=$((waits+1)); if [ $waits -gt {} ]; then exit 1; fi; sleep 0.05; done; ",
-        quoted(&text(&ready_path)),
-        CAP.as_secs() * 20
-    );
-    // The pod sets POD_NAMESPACE from the downward API, and the reader puts
-    // it in its MQTT client identifier, so every run here sets it too.
-    line.push_str("POD_NAMESPACE=house ");
-    for (name, value) in environment {
-        line.push_str(&format!("{name}={} ", quoted(value)));
-    }
-    line.push_str(&quoted(BINARY));
-    for flag in flags {
-        line.push(' ');
-        line.push_str(&quoted(flag));
-    }
-    line.push_str(&format!("; echo $? > {}", quoted(&text(&exit_path))));
-
+    // Cage sets WAYLAND_DISPLAY for its child. Set the mode there before
+    // the browser opens its window or it can capture the initial 1280x720
+    // output. The shell saves the browser's status because Cage returns
+    // its own.
     let started = Instant::now();
-    let child = Command::new("cage")
-        .args(["--", "sh", "-c", &line])
+    let status = bounded("cage")
+        .args([
+            "--",
+            "sh",
+            "-c",
+            r#"
+            wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 || exit 1
+            env POD_NAMESPACE=house "$@"
+            echo $? > "$0"
+        "#,
+        ])
+        .arg(&exit_path)
+        .args(
+            environment
+                .iter()
+                .map(|(name, value)| format!("{name}={value}")),
+        )
+        .arg(BINARY)
+        .args(flags)
         .env_remove("WAYLAND_DISPLAY")
         .env("WLR_BACKENDS", "headless")
         .env("WLR_LIBINPUT_NO_DEVICES", "1")
         .stdout(Stdio::from(log_file.try_clone().expect("share the log")))
         .stderr(Stdio::from(log_file))
-        .spawn()
+        .status()
         .expect("cage runs the client on the headless backend");
-
-    let mut run = Cage {
-        child,
-        ready_path: &ready_path,
-    };
-    set_the_mode(&log_path, &ready_path, &mut run.child);
-    finish(&mut run.child, &log_path, started);
-    drop(run);
+    assert!(
+        status.success(),
+        "cage ended with {status}\n{}",
+        read(&log_path)
+    );
 
     Run {
         exit: read(&exit_path).trim().to_string(),
         seconds: started.elapsed().as_secs_f64(),
         log: read(&log_path),
     }
-}
-
-// Cage and the shell under it, held together so that every way out of
-// this run releases the shell from its wait and reaps the compositor. A
-// test that panics on an assertion drops this, and a shell left waiting
-// on a file nothing writes would wake twenty times a second for as long
-// as the machine stands.
-struct Cage<'a> {
-    child: Child,
-    ready_path: &'a Path,
-}
-
-impl Drop for Cage<'_> {
-    fn drop(&mut self) {
-        let _ = std::fs::write(self.ready_path, "");
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-// The headless output starts at 1280x720, so the mode is set once the display
-// is known. The client waits on `ready_path`, which this writes after the mode
-// lands, so every frame it draws is at the size the run expects.
-//
-// A cage that ends before it names a display is reported as that, and
-// not as the whole cap spent waiting for a line that can no longer
-// arrive.
-fn set_the_mode(log_path: &Path, ready_path: &Path, child: &mut Child) {
-    let deadline = Instant::now() + CAP;
-    while Instant::now() < deadline {
-        if let Some(display) = read(log_path)
-            .lines()
-            .find_map(|line| line.strip_prefix("wayland: "))
-        {
-            let randr = Command::new("wlr-randr")
-                .args(["--output", "HEADLESS-1", "--custom-mode", "1920x1080"])
-                .env("WAYLAND_DISPLAY", display)
-                .output()
-                .expect("wlr-randr sets the headless mode");
-            assert!(
-                randr.status.success(),
-                "wlr-randr on {display}: {}",
-                String::from_utf8_lossy(&randr.stderr)
-            );
-            std::fs::write(ready_path, "").expect("release the client");
-            return;
-        }
-        if let Some(status) = child.try_wait().expect("wait for cage") {
-            panic!(
-                "cage ended as {status} before it named a display\n{}",
-                read(log_path)
-            );
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-
-    panic!("the client never reported a display\n{}", read(log_path));
-}
-
-// Wait for the run, and kill it at the cap so a hung compositor never hangs the suite.
-fn finish(child: &mut Child, log_path: &Path, started: Instant) {
-    while started.elapsed() < CAP {
-        if child.try_wait().expect("wait for cage").is_some() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-
-    panic!(
-        "the run did not end within {} s\n{}",
-        CAP.as_secs(),
-        read(log_path)
-    );
 }
 
 // One captured frame carries a drawing. The elements are light on a
@@ -259,11 +176,6 @@ fn read(path: &Path) -> String {
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-// One argument as a shell word, because the client runs through sh.
-fn quoted(argument: &str) -> String {
-    format!("'{}'", argument.replace('\'', r"'\''"))
 }
 
 // A catalog fixture in the shape the agent's file has, with one

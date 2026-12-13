@@ -33,15 +33,30 @@ func TestCheckGraphReportsTheFailureWithoutTheGraph(t *testing.T) {
 
 func TestCheckGraphReportsAPWDumpThatHangs(t *testing.T) {
 	dir := t.TempDir()
-	script := "#!/bin/sh\nexec sleep 30\n"
+	started := processFIFO(t, "PROBE_STARTED")
+	processFIFO(t, "PROBE_BLOCK")
+	script := `#!/bin/sh
+echo ready > "$PROBE_STARTED"
+read line < "$PROBE_BLOCK"
+`
 	if err := os.WriteFile(filepath.Join(dir, "pw-dump"), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing the stub pw-dump: %v", err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-
-	err := checkGraph(ctx)
+	done := make(chan error, 1)
+	go func() { done <- checkGraph(ctx) }()
+	if _, err := started.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("waiting for pw-dump to start: %v", err)
+	}
+	cancel()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(testTimeout):
+		t.Fatal("pw-dump kept running after cancellation")
+	}
 
 	want := "pw-dump did not finish in " + graphProbeTimeout.String()
 	if err == nil || err.Error() != want {

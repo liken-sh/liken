@@ -159,14 +159,20 @@ func lockVivid(t *testing.T) {
 	})
 }
 
+type vividTraffic struct {
+	messages func() []cec.Message
+	changed  <-chan struct{}
+}
+
 // playWakingTV makes a vivid adapter act as a TV in standby that obeys
 // power commands until the test ends. Image View On sets its power to
 // ToOn and, a second later, to On, the way a real TV reports a wake.
 // Standby moves it through ToStandby to Standby the same way. The
-// returned function returns every message the TV received except polls,
+// traffic records every message the TV received except polls,
 // in order.
-func playWakingTV(t *testing.T, tv *cec.Device) func() []cec.Message {
+func playWakingTV(t *testing.T, tv *cec.Device) vividTraffic {
 	t.Helper()
+	changed := make(chan struct{}, 1)
 	var heardMutex sync.Mutex
 	var heard []cec.Message
 	claimTV(t, tv)
@@ -199,6 +205,10 @@ func playWakingTV(t *testing.T, tv *cec.Device) func() []cec.Message {
 				heardMutex.Lock()
 				heard = append(heard, message)
 				heardMutex.Unlock()
+				select {
+				case changed <- struct{}{}:
+				default:
+				}
 			}
 			switch {
 			case message.IsPoll():
@@ -215,11 +225,12 @@ func playWakingTV(t *testing.T, tv *cec.Device) func() []cec.Message {
 		}, func(cec.Event) {})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
-	return func() []cec.Message {
+	messages := func() []cec.Message {
 		heardMutex.Lock()
 		defer heardMutex.Unlock()
 		return slices.Clone(heard)
 	}
+	return vividTraffic{messages, changed}
 }
 
 // vividPowerTime is the longest a test waits for one application of

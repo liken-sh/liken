@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -93,26 +94,29 @@ func virtualOf(t *testing.T, kernel *fakeKernel, name string) *fakeVirtual {
 // press disarms the remote, so the node opened again after a reconnect
 // gets none.
 func TestAWakingRemoteGetsOnePressOnItsKeyboardNode(t *testing.T) {
-	relay, kernel := sleptRemote(t, everyInputClass)
-	relay.follow(remoteMAC, asleep(sleptAt))
+	synctest.Test(t, func(t *testing.T) {
+		relay, kernel := sleptRemote(t, everyInputClass)
+		relay.follow(remoteMAC, asleep(sleptAt))
 
-	relay.ensure(remoteMAC, []string{remoteButtons, remoteKeys})
-	kernel.writer(t, remoteKeys).Close()
-	waitFor(t, "the relay to open the node again", func() bool {
+		relay.ensure(remoteMAC, []string{remoteButtons, remoteKeys})
+		kernel.writer(t, remoteKeys).Close()
+		synctest.Wait()
 		relay.ensure(remoteMAC, []string{remoteButtons, remoteKeysAgain})
-		return kernel.opened() == 3
-	})
+		if got := kernel.opened(); got != 3 {
+			t.Fatalf("after the reconnect the relay has opened %d nodes, want 3", got)
+		}
 
-	if got := virtualOf(t, kernel, remoteKeysName).received(); !bytes.Equal(got, wakePressRecords()) {
-		t.Errorf("the keyboard node received %x, want one press and release of KEY_UNKNOWN", got)
-	}
-	if got := virtualOf(t, kernel, remoteButtonName).received(); len(got) != 0 {
-		t.Errorf("the node with no keyboard code received %x, want nothing", got)
-	}
-	if count, found := metricValue(t, relay.metrics.registry,
-		"bluetooth_wake_presses_total", map[string]string{"peripheral": "c2-11-22-33-44-55"}); !found || count != 1 {
-		t.Errorf("bluetooth_wake_presses_total = %v (found: %v), want 1", count, found)
-	}
+		if got := virtualOf(t, kernel, remoteKeysName).received(); !bytes.Equal(got, wakePressRecords()) {
+			t.Errorf("the keyboard node received %x, want one press and release of KEY_UNKNOWN", got)
+		}
+		if got := virtualOf(t, kernel, remoteButtonName).received(); len(got) != 0 {
+			t.Errorf("the node with no keyboard code received %x, want nothing", got)
+		}
+		if count, found := metricValue(t, relay.metrics.registry,
+			"bluetooth_wake_presses_total", map[string]string{"peripheral": "c2-11-22-33-44-55"}); !found || count != 1 {
+			t.Errorf("bluetooth_wake_presses_total = %v (found: %v), want 1", count, found)
+		}
+	})
 }
 
 // In each case the relay opens the remote's keyboard node and writes
@@ -178,20 +182,23 @@ func TestTheRelayWritesNoPress(t *testing.T) {
 // same Asleep with the same lastTransitionTime. Arming again from the
 // same sleep writes no second press.
 func TestASleepGivesOnePressHoweverOftenAPassReportsIt(t *testing.T) {
-	relay, kernel := sleptRemote(t, everyInputClass)
-	relay.follow(remoteMAC, asleep(sleptAt))
-	relay.ensure(remoteMAC, []string{remoteKeys})
-	kernel.writer(t, remoteKeys).Close()
-	relay.follow(remoteMAC, asleep(sleptAt))
+	synctest.Test(t, func(t *testing.T) {
+		relay, kernel := sleptRemote(t, everyInputClass)
+		relay.follow(remoteMAC, asleep(sleptAt))
+		relay.ensure(remoteMAC, []string{remoteKeys})
+		kernel.writer(t, remoteKeys).Close()
+		relay.follow(remoteMAC, asleep(sleptAt))
 
-	waitFor(t, "the relay to open the node again", func() bool {
+		synctest.Wait()
 		relay.ensure(remoteMAC, []string{remoteKeysAgain})
-		return kernel.opened() == 2
-	})
+		if got := kernel.opened(); got != 2 {
+			t.Fatalf("after the reconnect the relay has opened %d nodes, want 2", got)
+		}
 
-	if got := virtualOf(t, kernel, remoteKeysName).received(); !bytes.Equal(got, wakePressRecords()) {
-		t.Errorf("the keyboard node received %x, want one press and release of KEY_UNKNOWN", got)
-	}
+		if got := virtualOf(t, kernel, remoteKeysName).received(); !bytes.Equal(got, wakePressRecords()) {
+			t.Errorf("the keyboard node received %x, want one press and release of KEY_UNKNOWN", got)
+		}
+	})
 }
 
 // The kernel drops a key that a virtual device did not declare, and a

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -312,22 +313,24 @@ func TestRunTaintsAndStopsWhenPipeWireStopsResponding(t *testing.T) {
 // when PipeWire never responds at startup, awaitPipeWire taints every
 // output before the operator exits.
 func TestAwaitPipeWireTaintsEveryOutputWhenItNeverResponds(t *testing.T) {
-	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
-	operator := testReconciler(t, api, failingGraph, "pcmC0D0p", "pcmC0D3p")
+	synctest.Test(t, func(t *testing.T) {
+		api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
+		operator := testReconciler(t, api, failingGraph, "pcmC0D0p", "pcmC0D3p")
 
-	err := operator.awaitPipeWire(context.Background(), 50*time.Millisecond)
-	if err == nil {
-		t.Fatal("awaitPipeWire with a PipeWire that never responded returned nil, want an error")
-	}
-	if api.updated == nil {
-		t.Fatal("awaitPipeWire with a PipeWire that never responded wrote no slice, want every output tainted")
-	}
-	for _, device := range api.updated.Spec.Devices {
-		if len(device.Taints) != 2 {
-			t.Errorf("%s has %+v, want the disconnected and no-sink taints",
-				device.Name, device.Taints)
+		err := operator.awaitPipeWire(context.Background(), pipewireReadyTimeout)
+		if err == nil {
+			t.Fatal("awaitPipeWire with a PipeWire that never responded returned nil, want an error")
 		}
-	}
+		if api.updated == nil {
+			t.Fatal("awaitPipeWire with a PipeWire that never responded wrote no slice, want every output tainted")
+		}
+		for _, device := range api.updated.Spec.Devices {
+			if len(device.Taints) != 2 {
+				t.Errorf("%s has %+v, want the disconnected and no-sink taints",
+					device.Name, device.Taints)
+			}
+		}
+	})
 }
 
 // When PipeWire responds, awaitPipeWire writes nothing, and the first

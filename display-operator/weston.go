@@ -398,13 +398,17 @@ func westonEnvironment(environ []string, socketDir string) []string {
 // the timeout passes. It checks again on each inotify event for the
 // file (arrivals.go), and at least every fileWaitFallback.
 func waitForFile(ctx context.Context, path string, timeout time.Duration) error {
+	return waitForFileWith(ctx, path, timeout, os.Stat)
+}
+
+func waitForFileWith(ctx context.Context, path string, timeout time.Duration, stat func(string) (os.FileInfo, error)) error {
 	watch := newArrivals(path)
 	defer watch.close()
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for {
 		watch.ready()
-		if _, err := os.Stat(path); err == nil {
+		if _, err := stat(path); err == nil {
 			return nil
 		}
 		watch.wait(bounded, fileWaitFallback)

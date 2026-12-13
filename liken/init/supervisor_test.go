@@ -7,12 +7,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -191,17 +189,31 @@ func reapForTest(t *testing.T) {
 	})
 }
 
-// awaitZombie waits until the child pid has exited and not yet been
-// collected, which /proc shows as state Z.
+// A pidfd becomes readable when the child exits. Waiting for that
+// event leaves the exit status for the reaper to collect.
 func awaitZombie(t *testing.T, pid int) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-		if err == nil && strings.Contains(string(stat), ") Z ") {
-			return
-		}
+	fd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		t.Fatalf("opening the pidfd for child %d: %v", pid, err)
 	}
-	t.Fatalf("child %d did not become a zombie within 5 seconds, want it to exit", pid)
+	defer unix.Close(fd)
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			t.Fatalf("child %d did not exit within 5 seconds", pid)
+		}
+		_, err := unix.Poll(fds, int(left.Milliseconds())+1)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil || fds[0].Revents&unix.POLLIN == 0 {
+			t.Fatalf("waiting for child %d to exit returned events %d and %v, want POLLIN", pid, fds[0].Revents, err)
+		}
+		return
+	}
 }
 
 func TestReapCollectsAChildThatExitedBeforeTheReaperStarted(t *testing.T) {

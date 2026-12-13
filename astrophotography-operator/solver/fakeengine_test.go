@@ -8,6 +8,7 @@ package solver
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ const (
 	engineSolves = "solves"
 	engineMisses = "misses"
 	engineFails  = "fails"
-	engineHangs  = "hangs"
+	engineWaits  = "wait"
 	// These two write a WCS file that the solver cannot read.
 	engineWritesADirectory = "directory"
 	engineWritesGarbage    = "garbage"
@@ -76,9 +77,20 @@ func fakeEngine(behavior string, args []string) int {
 	case engineWritesGarbage:
 		_ = os.WriteFile(wcs, []byte("not FITS"), 0o600)
 		return 0
-	case engineHangs:
-		time.Sleep(time.Minute)
-		return 0
+	case engineWaits:
+		ready, err := net.DialTimeout("unix", filepath.Join(filepath.Dir(args[1]), "ready"), 5*time.Second)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		defer ready.Close()
+		if err := ready.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		// The parent holds the connection open until the child exits.
+		_, _ = ready.Read(make([]byte, 1))
+		return 1
 	case engineMisses:
 		return 0
 	}

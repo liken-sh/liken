@@ -105,7 +105,7 @@ func main() {
 	// the taint of the claim that ended (unplugged.go).
 	released := make(chan struct{}, 1)
 	go func() {
-		if err := serveDRAPlugin(context.Background(), client, released); err != nil {
+		if err := serveDRAPlugin(context.Background(), client, released, nil); err != nil {
 			fmt.Fprintf(os.Stderr, "the DRA plugin is not serving: %v\n", err)
 		}
 	}()

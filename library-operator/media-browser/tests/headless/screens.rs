@@ -566,9 +566,7 @@ fn page_brightness(name: &str, status: Option<&str>) -> u8 {
 }
 
 // A live level on the bus brings up the volume row, which draws
-// over whatever screen the browser holds. The broker states the level again
-// every quarter second, so the row is up for the whole run and the captured
-// frame carries it.
+// over whatever screen the browser holds.
 #[test]
 fn a_level_on_the_bus_draws_the_volume_row() {
     let frame = a_level_of("volume", "{\"level\":0.4,\"muted\":false}");
@@ -598,11 +596,8 @@ const VOLUME_TOPIC: &str = "liken/media/players/house/den/volume";
 const BAR: (u32, u32) = (1564, 74);
 const GLYPH: (u32, u32) = (1491, 75);
 
-// One run of the browser on a broker that states this level, and the frame
-// it captured while the row was up. The frame is taken well after the
-// press, because under the load of the whole suite the client can take
-// seconds to connect, and the broker restates the level every quarter
-// second so a later frame still holds the row.
+// The broker sends one press on subscription. Capture the middle of
+// the four-second hold so the row has faded in and has yet to fade out.
 fn a_level_of(name: &str, payload: &str) -> Frame {
     let dir = workspace(name);
     let frames = dir.join("frames");
@@ -621,7 +616,7 @@ fn a_level_of(name: &str, payload: &str) -> Frame {
             "--capture",
             &text(&frames),
             "--capture-at",
-            "4.0",
+            "2.0",
             "--size",
             "1920x1080",
             "--quit-after",
@@ -630,7 +625,7 @@ fn a_level_of(name: &str, payload: &str) -> Frame {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
-    let path = frames.join("004.00.png");
+    let path = frames.join("002.00.png");
     drawn(&path, &run);
     Frame {
         path,

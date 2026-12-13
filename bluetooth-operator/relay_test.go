@@ -13,25 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 )
-
-// waitFor polls condition until it returns true, and fails the test
-// after 2 seconds. The relay copies events in its own goroutine, so a
-// test cannot assume the copy has happened when a write returns.
-func waitFor(t *testing.T, what string, condition func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("after 2 seconds, still waiting for %s", what)
-}
 
 // press returns one input_event record whose last byte is value.
 func press(value byte) []byte {
@@ -112,47 +97,53 @@ func TestEnsureCreatesOneVirtualDeviceForEachRealNode(t *testing.T) {
 // the Peripheral's resource name, not the colon-separated address that
 // the other tests use.
 func TestInputEventsAreCountedByPeripheral(t *testing.T) {
-	kernel := newFakeKernel()
-	kernel.register("/dev/input/event5", "Wireless Controller")
-	relays := newRelays(kernel)
-	relays.metrics = newMetrics()
-	t.Cleanup(func() { relays.stop(testMAC) })
-	relays.ensure(testMAC, []string{"/dev/input/event5"})
+	synctest.Test(t, func(t *testing.T) {
+		kernel := newFakeKernel()
+		kernel.register("/dev/input/event5", "Wireless Controller")
+		relays := newRelays(kernel)
+		relays.metrics = newMetrics()
+		t.Cleanup(func() { relays.stop(testMAC) })
+		relays.ensure(testMAC, []string{"/dev/input/event5"})
 
-	if _, err := kernel.writer(t, "/dev/input/event5").Write(press(1)); err != nil {
-		t.Fatalf("writing a press to the real node: %v", err)
-	}
-	if _, err := kernel.writer(t, "/dev/input/event5").Write(press(2)); err != nil {
-		t.Fatalf("writing a press to the real node: %v", err)
-	}
+		if _, err := kernel.writer(t, "/dev/input/event5").Write(press(1)); err != nil {
+			t.Fatalf("writing a press to the real node: %v", err)
+		}
+		if _, err := kernel.writer(t, "/dev/input/event5").Write(press(2)); err != nil {
+			t.Fatalf("writing a press to the real node: %v", err)
+		}
 
-	waitFor(t, "both presses to be counted", func() bool {
+		synctest.Wait()
 		count, found := metricValue(t, relays.metrics.registry,
 			"bluetooth_input_events_total", map[string]string{"peripheral": "a0-ab-51-33-b7-12"})
-		return found && count == 2
+		if !found || count != 2 {
+			t.Errorf("input events = %v (found %t), want 2", count, found)
+		}
 	})
 }
 
 // Events written to the real node must arrive on the virtual node that
 // the claim delivers.
 func TestEventsFromARealNodeReachTheVirtualDevice(t *testing.T) {
-	kernel := newFakeKernel()
-	kernel.register("/dev/input/event5", "Wireless Controller")
-	relays := newRelays(kernel)
-	t.Cleanup(func() { relays.stop(testMAC) })
-	relays.ensure(testMAC, []string{"/dev/input/event5"})
+	synctest.Test(t, func(t *testing.T) {
+		kernel := newFakeKernel()
+		kernel.register("/dev/input/event5", "Wireless Controller")
+		relays := newRelays(kernel)
+		t.Cleanup(func() { relays.stop(testMAC) })
+		relays.ensure(testMAC, []string{"/dev/input/event5"})
 
-	if _, err := kernel.writer(t, "/dev/input/event5").Write(press(1)); err != nil {
-		t.Fatalf("writing a press to the real node: %v", err)
-	}
+		if _, err := kernel.writer(t, "/dev/input/event5").Write(press(1)); err != nil {
+			t.Fatalf("writing a press to the real node: %v", err)
+		}
 
-	virtual := kernel.virtual[0]
-	waitFor(t, "the press to reach the virtual device", func() bool {
-		return len(virtual.received()) == inputEventSize
+		virtual := kernel.virtual[0]
+		synctest.Wait()
+		if got := len(virtual.received()); got != inputEventSize {
+			t.Errorf("received %d bytes, want %d", got, inputEventSize)
+		}
+		if !reflect.DeepEqual(virtual.received(), press(1)) {
+			t.Errorf("the virtual device received %v, want %v", virtual.received(), press(1))
+		}
 	})
-	if !reflect.DeepEqual(virtual.received(), press(1)) {
-		t.Errorf("the virtual device received %v, want %v", virtual.received(), press(1))
-	}
 }
 
 // A sleeping controller loses its real node, and the node returns at
@@ -160,45 +151,49 @@ func TestEventsFromARealNodeReachTheVirtualDevice(t *testing.T) {
 // must stay the same, because the consumer's container keeps it open
 // the whole time.
 func TestARelaySurvivesTheRealNodeVanishingAndReturning(t *testing.T) {
-	kernel := newFakeKernel()
-	kernel.register("/dev/input/event5", "Wireless Controller")
-	relays := newRelays(kernel)
-	t.Cleanup(func() { relays.stop(testMAC) })
-	relays.ensure(testMAC, []string{"/dev/input/event5"})
-	before := relays.virtualNodes(testMAC)
+	synctest.Test(t, func(t *testing.T) {
+		kernel := newFakeKernel()
+		kernel.register("/dev/input/event5", "Wireless Controller")
+		relays := newRelays(kernel)
+		t.Cleanup(func() { relays.stop(testMAC) })
+		relays.ensure(testMAC, []string{"/dev/input/event5"})
+		before := relays.virtualNodes(testMAC)
 
-	// The controller sleeps. The kernel removes the node, so the read
-	// fails.
-	if err := kernel.writer(t, "/dev/input/event5").CloseWithError(fmt.Errorf("no such device")); err != nil {
-		t.Fatalf("closing the real node: %v", err)
-	}
-	// A pass with no node keeps the virtual device and opens nothing.
-	relays.ensure(testMAC, nil)
-	relays.ensure(testMAC, nil)
-	if got := relays.virtualNodes(testMAC); !reflect.DeepEqual(got, before) {
-		t.Fatalf("the virtual nodes are %v while the controller slept, want %v", got, before)
-	}
+		// The controller sleeps. The kernel removes the node, so the read
+		// fails.
+		if err := kernel.writer(t, "/dev/input/event5").CloseWithError(fmt.Errorf("no such device")); err != nil {
+			t.Fatalf("closing the real node: %v", err)
+		}
+		// A pass with no node keeps the virtual device and opens nothing.
+		relays.ensure(testMAC, nil)
+		relays.ensure(testMAC, nil)
+		if got := relays.virtualNodes(testMAC); !reflect.DeepEqual(got, before) {
+			t.Fatalf("the virtual nodes are %v while the controller slept, want %v", got, before)
+		}
 
-	// The controller returns with a different event number.
-	kernel.register("/dev/input/event9", "Wireless Controller")
-	waitFor(t, "the relay to release the node that vanished", func() bool {
+		// The controller returns with a different event number.
+		kernel.register("/dev/input/event9", "Wireless Controller")
+		synctest.Wait()
 		relays.ensure(testMAC, []string{"/dev/input/event9"})
-		return kernel.opened() == 2
-	})
-	if got := relays.virtualNodes(testMAC); !reflect.DeepEqual(got, before) {
-		t.Fatalf("the virtual nodes are %v after the reconnect, want %v", got, before)
-	}
+		if got := kernel.opened(); got != 2 {
+			t.Fatalf("after the reconnect the relay has opened %d nodes, want 2", got)
+		}
+		if got := relays.virtualNodes(testMAC); !reflect.DeepEqual(got, before) {
+			t.Fatalf("the virtual nodes are %v after the reconnect, want %v", got, before)
+		}
 
-	if _, err := kernel.writer(t, "/dev/input/event9").Write(press(1)); err != nil {
-		t.Fatalf("writing a press to the real node: %v", err)
-	}
-	virtual := kernel.virtual[0]
-	waitFor(t, "the press to reach the same virtual device", func() bool {
-		return len(virtual.received()) == inputEventSize
+		if _, err := kernel.writer(t, "/dev/input/event9").Write(press(1)); err != nil {
+			t.Fatalf("writing a press to the real node: %v", err)
+		}
+		virtual := kernel.virtual[0]
+		synctest.Wait()
+		if got := len(virtual.received()); got != inputEventSize {
+			t.Errorf("received %d bytes, want %d", got, inputEventSize)
+		}
+		if len(kernel.virtual) != 1 {
+			t.Errorf("the reconnect created %d virtual devices, want one", len(kernel.virtual))
+		}
 	})
-	if len(kernel.virtual) != 1 {
-		t.Errorf("the reconnect created %d virtual devices, want one", len(kernel.virtual))
-	}
 }
 
 // The snapshot in the bond's Secret is enough to create the virtual

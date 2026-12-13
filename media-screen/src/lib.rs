@@ -23,6 +23,8 @@ pub mod panel;
 pub mod reader;
 pub mod screen;
 pub mod status;
+#[cfg(test)]
+mod test_broker;
 pub mod tls;
 pub mod tracks;
 pub mod volume;

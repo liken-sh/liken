@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -11,6 +13,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // countingReader is an endless source of samples that counts the bytes
@@ -28,68 +32,62 @@ func (c *countingReader) Read(into []byte) (int, error) {
 
 func (c *countingReader) Close() error { return nil }
 
-func TestTheDiscardDrainsWhileTheLinkIsConfirmed(t *testing.T) {
-	// If the pump did not read while confirm runs, pw-record would block
-	// on a full pipe and the time that confirm takes would delay sample
-	// zero.
-	samples := &countingReader{}
-	at := time.Unix(1789000000, 0)
-	release := make(chan struct{})
-	pump := &discardPump{
-		from:    samples,
-		until:   at,
-		now:     func() time.Time { return at },
-		release: release,
+func discarding(t *testing.T, until time.Time, release <-chan struct{}) (*discardPump, *io.PipeWriter, io.Reader) {
+	samples, writer := io.Pipe()
+	t.Cleanup(func() { _ = writer.Close() })
+	pump := &discardPump{from: samples, until: until, now: time.Now, release: release, limit: 1}
+	return pump, writer, pump.start()
+}
+
+func writeSamples(t *testing.T, writer *io.PipeWriter, size int) {
+	t.Helper()
+	if _, err := writer.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
 	}
-	body := pump.start()
+	synctest.Wait()
+}
 
-	waitFor(t, func() bool { return pump.discarded() > 0 })
-	close(release)
-
-	buffer := make([]byte, 16)
-	if _, err := io.ReadFull(body, buffer); err != nil {
-		t.Fatalf("reading the body after the link was confirmed: %v", err)
+func finishDiscard(t *testing.T, writer *io.PipeWriter, first <-chan error) {
+	t.Helper()
+	// The pump checks the clock between reads, so the read that was
+	// already in progress can still discard a block.
+	writeSamples(t, writer, discardBlock+1)
+	if err := <-first; err != nil {
+		t.Fatalf("reading the first sample: %v", err)
 	}
 }
 
-func TestTheDiscardIsAClockAndNotAByteCount(t *testing.T) {
-	// A discard that counted bytes would start the body as soon as begin's
-	// worth of samples had gone by, however long the pipeline had been
-	// running. The body must start when the clock reaches begin.
-	samples := &countingReader{}
-	at := time.Unix(1789000000, 0)
-	// The pump reads the clock from its own goroutine while this test
-	// moves it, so the time is stored atomically.
-	var now atomic.Int64
-	now.Store(at.UnixNano())
-	release := make(chan struct{})
-	close(release)
-	pump := &discardPump{
-		from:    samples,
-		until:   at.Add(5 * time.Second),
-		now:     func() time.Time { return time.Unix(0, now.Load()) },
-		release: release,
-	}
-	body := pump.start()
-
-	// The pump has dropped far more than five seconds of samples, but the
-	// clock has not moved, so no byte is delivered.
-	waitFor(t, func() bool { return pump.discarded() > 5*48000*2*2 })
-	select {
-	case <-readByte(body):
-		t.Fatal("the body delivered a byte before the clock reached begin, want nothing until then")
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	now.Store(at.Add(6 * time.Second).UnixNano())
-	select {
-	case err := <-readByte(body):
-		if err != nil {
-			t.Fatalf("reading the body after the clock passed begin: %v", err)
+func TestTheDiscardDrainsWhileTheLinkIsConfirmed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		pump, writer, body := discarding(t, time.Now(), release)
+		writeSamples(t, writer, discardBlock)
+		if got := pump.discarded(); got == 0 {
+			t.Fatal("the pump discarded nothing during link confirmation")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("the body delivered nothing within a second of begin, want a byte")
-	}
+		close(release)
+		finishDiscard(t, writer, readByte(body))
+	})
+}
+
+func TestTheDiscardIsAClockAndNotAByteCount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		close(release)
+		pump, writer, body := discarding(t, time.Now().Add(5*time.Second), release)
+		first := readByte(body)
+		writeSamples(t, writer, 1<<20)
+		if got := pump.discarded(); got <= 5*48000*2*2 {
+			t.Fatalf("discarded %d bytes, want more than five seconds of samples", got)
+		}
+		select {
+		case <-first:
+			t.Fatal("the body delivered a byte before begin")
+		default:
+		}
+		time.Sleep(5 * time.Second)
+		finishDiscard(t, writer, first)
+	})
 }
 
 func TestASpanWithAnEndBoundsTheBody(t *testing.T) {
@@ -140,47 +138,39 @@ func readByte(from io.Reader) <-chan error {
 	return done
 }
 
-func waitFor(t *testing.T, ready func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if ready() {
-			return
+// Wait for the encoder to exit without reaping it. Calling Cmd.Wait
+// here would close the stdout pipe that the response still needs.
+type afterExit struct {
+	io.ReadCloser
+	pid *os.File
+}
+
+func (r *afterExit) Read(p []byte) (int, error) {
+	if r.pid != nil {
+		var pid int
+		if _, err := fmt.Fscanln(r.pid, &pid); err != nil {
+			return 0, err
 		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("the pump did not reach the state this test waits for within 2 seconds")
-}
-
-// lateReader delays the first Read of a body. On a busy node a short
-// span can be encoded, and the encoder can exit, before the response
-// reads the first block. The delay makes every tap run in that order.
-type lateReader struct {
-	from    io.ReadCloser
-	delay   time.Duration
-	delayed bool
-}
-
-func (l *lateReader) Read(into []byte) (int, error) {
-	if !l.delayed {
-		l.delayed = true
-		time.Sleep(l.delay)
-	}
-	return l.from.Read(into)
-}
-
-func (l *lateReader) Close() error { return l.from.Close() }
-
-func (h *captureHarness) readsLate(delay time.Duration) {
-	start := h.server.start
-	h.server.start = func(ctx context.Context, plan tapPlan) (*runningTap, error) {
-		tap, err := start(ctx, plan)
+		r.pid = nil
+		fd, err := unix.PidfdOpen(pid, 0)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		tap.Body = &lateReader{from: tap.Body, delay: delay}
-		return tap, nil
+		defer unix.Close(fd)
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		deadline := time.Now().Add(testTimeout)
+		for {
+			n, err := unix.Poll(fds, max(0, int(time.Until(deadline).Milliseconds())))
+			if err == unix.EINTR && time.Now().Before(deadline) {
+				continue
+			}
+			if err != nil || n != 1 || fds[0].Revents&unix.POLLIN == 0 {
+				return 0, fmt.Errorf("waiting for the encoder to exit: %d events, %v", n, err)
+			}
+			break
+		}
 	}
+	return r.ReadCloser.Read(p)
 }
 
 // The response must read all of the encoder's output after the encoder
@@ -188,17 +178,26 @@ func (h *captureHarness) readsLate(delay time.Duration) {
 // empty body.
 func TestAnEncoderThatExitsBeforeTheBodyIsReadDeliversEveryByte(t *testing.T) {
 	harness := newCaptureHarness(t, "graph.json", silence(0.25, 48000, 2))
-	harness.readsLate(250 * time.Millisecond)
+	pid := processFIFO(t, "CAPTURE_FAKE_PID")
+	start := harness.server.start
+	harness.server.start = func(ctx context.Context, plan tapPlan) (*runningTap, error) {
+		tap, err := start(ctx, plan)
+		if err == nil {
+			tap.Body = &afterExit{ReadCloser: tap.Body, pid: pid}
+		}
+		return tap, err
+	}
+	// The whole span must fit in the pipe before the first read.
 	answer := harness.call(t, "GET",
-		"/v1/audio/sinks/liken-1-usb-0573-1573-a34004801402-usb-audio/audio.flac?t=0,0.125")
+		"/v1/audio/sinks/liken-1-usb-0573-1573-a34004801402-usb-audio/audio.flac?t=0,0.01")
 	body, err := io.ReadAll(answer.Body)
 	if err != nil {
 		t.Fatalf("reading the body: %v", err)
 	}
-	// The fake encoder's four-byte marker, then 0.125 s of samples at
+	// The fake encoder's four-byte marker, then 0.01 s of samples at
 	// 48,000 Hz, two channels, and two bytes per sample.
-	if len(body) != 4+24000 || !strings.HasPrefix(string(body), "fLaC") {
-		t.Errorf("the body is %d bytes and starts %q, want fLaC and 24000 bytes",
+	if len(body) != 4+1920 || !strings.HasPrefix(string(body), "fLaC") {
+		t.Errorf("the body is %d bytes and starts %q, want fLaC and 1920 bytes",
 			len(body), body[:min(len(body), 4)])
 	}
 }

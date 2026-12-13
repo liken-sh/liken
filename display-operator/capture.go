@@ -98,6 +98,7 @@ type captureServer struct {
 	device     string
 	perOutput  int
 	now        func() time.Time
+	frames     func(time.Duration) frameTicker
 
 	mu       sync.Mutex
 	running  map[string][]*runningCapture
@@ -144,6 +145,7 @@ func serveCaptureSidecar() {
 		device:     device,
 		perOutput:  perOutputLimit(),
 		now:        time.Now,
+		frames:     startFrameTicker,
 		running:    map[string][]*runningCapture{},
 		software:   chooseConversion(ctx, device),
 	}

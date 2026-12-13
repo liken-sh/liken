@@ -138,7 +138,7 @@ func (w *watch) closeFds() {
 // start runs the reader and the cancel goroutine. The cancel goroutine
 // also returns when the reader stops by itself, so a failed watch
 // leaves no goroutine running.
-func (w *watch) start(ctx context.Context) {
+func (w *watch) start(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -151,6 +151,7 @@ func (w *watch) start(ctx context.Context) {
 		w.run()
 		close(done)
 	}()
+	return done
 }
 
 // run is the reader. It closes the wake channel only when it stops by
@@ -256,18 +257,22 @@ func parseInotifyEvents(buf []byte, visit func(wd int32, mask uint32, name strin
 // for a writer that WatchDir does not cover, such as the log tailer,
 // whose file grows by appends and raises IN_MODIFY.
 func WatchDirMask(ctx context.Context, dir string, mask uint32) (<-chan struct{}, error) {
+	wake, _, err := watchDir(ctx, dir, mask)
+	return wake, err
+}
+
+func watchDir(ctx context.Context, dir string, mask uint32) (<-chan struct{}, <-chan struct{}, error) {
 	w, err := newWatch()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	wd, err := unix.InotifyAddWatch(w.fd, dir, mask|selfMask|unix.IN_ONLYDIR)
 	if err != nil {
 		w.closeFds()
-		return nil, fmt.Errorf("watching %s: %w", dir, err)
+		return nil, nil, fmt.Errorf("watching %s: %w", dir, err)
 	}
 	w.dir = int32(wd)
-	w.start(ctx)
-	return w.wake, nil
+	return w.wake, w.start(ctx), nil
 }
 
 // nameMask is the event set of WatchName: the name is created, renamed

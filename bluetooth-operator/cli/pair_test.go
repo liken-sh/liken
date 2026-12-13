@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -104,70 +104,70 @@ func setStatus(t *testing.T, client dynamic.Interface, namespace string, request
 	}
 }
 
-func waitFor(t *testing.T, condition func() bool) {
+func wantOutput(t *testing.T, out *syncBuffer, want string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+	synctest.Wait()
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("pairing output = %q, want it to contain %q", out.String(), want)
 	}
-	t.Fatal("the condition was still false after 2 seconds")
+}
+
+func wantDevice(t *testing.T, client dynamic.Interface, namespace, want string) {
+	t.Helper()
+	synctest.Wait()
+	request := theRequest(t, client, namespace)
+	if got, _, _ := unstructured.NestedString(request.Object, "spec", "device"); got != want {
+		t.Fatalf("selected device = %q, want %q", got, want)
+	}
 }
 
 func TestPairFlowApprovesAPickedDevice(t *testing.T) {
-	const namespace = "liken-system"
-	client := fakeDynamic()
-	selections := make(chan string, 1)
-	watching := make(chan struct{})
-	out := &syncBuffer{}
+	synctest.Test(t, func(t *testing.T) {
+		const namespace = "liken-system"
+		client := fakeDynamic()
+		selections := make(chan string, 1)
+		watching := make(chan struct{})
+		out := &syncBuffer{}
 
-	type result struct {
-		peripheral string
-		err        error
-	}
-	done := make(chan result, 1)
-	go func() {
-		peripheral, err := pairFlow(context.Background(), client,
-			pairOptions{Namespace: namespace, Adapter: "04-4a-69-66-92-27", Window: 180},
-			selections, out, watching)
-		done <- result{peripheral, err}
-	}()
-
-	<-watching
-	request := theRequest(t, client, namespace)
-
-	setStatus(t, client, namespace, request, map[string]any{
-		"phase": phaseOpen,
-		"seen": []any{
-			map[string]any{"address": "A0:AB:51:33:B7:12", "name": "DualSense"},
-		},
-	})
-	waitFor(t, func() bool { return strings.Contains(out.String(), "A0:AB:51:33:B7:12") })
-
-	selections <- "1"
-	waitFor(t, func() bool {
-		current, err := client.Resource(pairingRequestGVR).Namespace(namespace).Get(context.Background(), request.GetName(), metav1.GetOptions{})
-		if err != nil {
-			return false
+		type result struct {
+			peripheral string
+			err        error
 		}
-		device, _, _ := unstructured.NestedString(current.Object, "spec", "device")
-		return device == "A0:AB:51:33:B7:12"
-	})
+		done := make(chan result, 1)
+		go func() {
+			peripheral, err := pairFlow(t.Context(), client,
+				pairOptions{Namespace: namespace, Adapter: "04-4a-69-66-92-27", Window: 180},
+				selections, out, watching)
+			done <- result{peripheral, err}
+		}()
 
-	setStatus(t, client, namespace, theRequest(t, client, namespace), map[string]any{
-		"phase":      phasePaired,
-		"peripheral": "a0-ab-51-33-b7-12",
-	})
+		<-watching
+		request := theRequest(t, client, namespace)
 
-	got := <-done
-	if got.err != nil {
-		t.Fatalf("pairFlow returned an error: %v", got.err)
-	}
-	if got.peripheral != "a0-ab-51-33-b7-12" {
-		t.Fatalf("peripheral = %q, want a0-ab-51-33-b7-12", got.peripheral)
-	}
+		setStatus(t, client, namespace, request, map[string]any{
+			"phase": phaseOpen,
+			"seen": []any{
+				map[string]any{"address": "A0:AB:51:33:B7:12", "name": "DualSense"},
+			},
+		})
+		wantOutput(t, out, "A0:AB:51:33:B7:12")
+
+		selections <- "1"
+		wantDevice(t, client, namespace, "A0:AB:51:33:B7:12")
+
+		setStatus(t, client, namespace, theRequest(t, client, namespace), map[string]any{
+			"phase":      phasePaired,
+			"peripheral": "a0-ab-51-33-b7-12",
+		})
+
+		got := <-done
+		if got.err != nil {
+			t.Fatalf("pairFlow returned an error: %v", got.err)
+		}
+		if got.peripheral != "a0-ab-51-33-b7-12" {
+			t.Fatalf("peripheral = %q, want a0-ab-51-33-b7-12", got.peripheral)
+		}
+	})
 }
 
 func TestReadSelections(t *testing.T) {
@@ -192,48 +192,43 @@ func TestRequestName(t *testing.T) {
 }
 
 func TestPairFlowRejectsABadSelectionAndKeepsGoing(t *testing.T) {
-	const namespace = "liken-system"
-	client := fakeDynamic()
-	selections := make(chan string)
-	watching := make(chan struct{})
-	out := &syncBuffer{}
+	synctest.Test(t, func(t *testing.T) {
+		const namespace = "liken-system"
+		client := fakeDynamic()
+		selections := make(chan string)
+		watching := make(chan struct{})
+		out := &syncBuffer{}
 
-	done := make(chan string, 1)
-	go func() {
-		peripheral, _ := pairFlow(context.Background(), client,
-			pairOptions{Namespace: namespace, Adapter: "04-4a-69-66-92-27"},
-			selections, out, watching)
-		done <- peripheral
-	}()
+		done := make(chan string, 1)
+		go func() {
+			peripheral, _ := pairFlow(t.Context(), client,
+				pairOptions{Namespace: namespace, Adapter: "04-4a-69-66-92-27"},
+				selections, out, watching)
+			done <- peripheral
+		}()
 
-	<-watching
-	request := theRequest(t, client, namespace)
-	setStatus(t, client, namespace, request, map[string]any{
-		"phase": phaseOpen,
-		"seen":  []any{map[string]any{"address": "A0:AB:51:33:B7:12", "name": "DualSense"}},
-	})
-	waitFor(t, func() bool { return strings.Contains(out.String(), "A0:AB:51:33:B7:12") })
+		<-watching
+		request := theRequest(t, client, namespace)
+		setStatus(t, client, namespace, request, map[string]any{
+			"phase": phaseOpen,
+			"seen":  []any{map[string]any{"address": "A0:AB:51:33:B7:12", "name": "DualSense"}},
+		})
+		wantOutput(t, out, "A0:AB:51:33:B7:12")
 
-	selections <- "9"
-	waitFor(t, func() bool { return strings.Contains(out.String(), "no device 9") })
+		selections <- "9"
+		wantOutput(t, out, "no device 9")
 
-	selections <- "1"
-	waitFor(t, func() bool {
-		current, err := client.Resource(pairingRequestGVR).Namespace(namespace).Get(context.Background(), request.GetName(), metav1.GetOptions{})
-		if err != nil {
-			return false
+		selections <- "1"
+		wantDevice(t, client, namespace, "A0:AB:51:33:B7:12")
+
+		setStatus(t, client, namespace, theRequest(t, client, namespace), map[string]any{
+			"phase":      phasePaired,
+			"peripheral": "a0-ab-51-33-b7-12",
+		})
+		if got := <-done; got != "a0-ab-51-33-b7-12" {
+			t.Fatalf("peripheral = %q, want a0-ab-51-33-b7-12", got)
 		}
-		device, _, _ := unstructured.NestedString(current.Object, "spec", "device")
-		return device == "A0:AB:51:33:B7:12"
 	})
-
-	setStatus(t, client, namespace, theRequest(t, client, namespace), map[string]any{
-		"phase":      phasePaired,
-		"peripheral": "a0-ab-51-33-b7-12",
-	})
-	if got := <-done; got != "a0-ab-51-33-b7-12" {
-		t.Fatalf("peripheral = %q, want a0-ab-51-33-b7-12", got)
-	}
 }
 
 func TestPairFlowReportsAnExpiredWindow(t *testing.T) {
@@ -277,10 +272,14 @@ func TestPairFlowCancelClosesTheWindow(t *testing.T) {
 	if err := <-done; err == nil {
 		t.Fatal("pairFlow returned no error after its context was cancelled, want one")
 	}
-	waitFor(t, func() bool {
-		list, err := client.Resource(pairingRequestGVR).Namespace(namespace).List(context.Background(), metav1.ListOptions{})
-		return err == nil && len(list.Items) == 0
-	})
+
+	list, err := client.Resource(pairingRequestGVR).Namespace(namespace).List(context.Background(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 0 {
+		t.Errorf("after cancellation %d requests remain, want none", len(list.Items))
+	}
 }
 
 func TestPairFlowWatchesItsRequestFromTheCreate(t *testing.T) {

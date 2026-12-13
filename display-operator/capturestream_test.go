@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -212,27 +214,71 @@ func TestTheSidecarReportsTheScreenMode(t *testing.T) {
 	}
 }
 
+func TestAFrameTickWaitsForItsPeriodOrCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		const period = time.Second / 25
+		frames := startFrameTicker(period)
+		defer frames.stop()
+		if !frames.next(t.Context()) {
+			t.Fatal("the frame clock stopped before the first tick")
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if frames.next(ctx) {
+			t.Fatal("the frame clock delivered another tick after cancellation")
+		}
+		if elapsed := time.Since(start); elapsed != period {
+			t.Errorf("waited %s, want one frame period of %s", elapsed, period)
+		}
+	})
+}
+
+// The compositor uses a Unix socket and the encoder runs as a child
+// process. Advance the clip clock one frame at a time while both run.
+func (s *captureServer) stepFrames(start <-chan struct{}) {
+	at := time.Unix(1789000000, 0)
+	s.now = func() time.Time { return at }
+	s.frames = func(period time.Duration) frameTicker {
+		return frameTicker{
+			next: func(ctx context.Context) bool {
+				if start != nil {
+					select {
+					case <-start:
+					case <-ctx.Done():
+						return false
+					}
+				}
+				at = at.Add(period)
+				return ctx.Err() == nil
+			},
+			stop: func() {},
+		}
+	}
+}
+
 func TestAClipEndsAtItsTEnd(t *testing.T) {
 	weston := startCaptureWeston(t, formatXR24,
 		[]captureWestonOutput{{connector: "HDMI-A-1", scale: 1, width: 4, height: 3, refresh: 60000}},
 		captureReply{event: westonCaptureComplete, seed: 1})
 
 	server := newCaptureFixture(t)
+	server.stepFrames(nil)
 	server.socketPath = weston.path
 	held := ffmpegProgram
 	ffmpegProgram = copyingFfmpeg(t)
 	defer func() { ffmpegProgram = held }()
 
 	resp := askSidecar(t, server, http.MethodGet,
-		apiRoot+"/displays/HDMI-A-1/screen.mp4?t=,0.1&framerate=30")
+		apiRoot+"/displays/HDMI-A-1/screen.mp4?t=,0.1&framerate=20")
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("the clip responded with %d: %s", resp.StatusCode, body(t, resp))
 	}
 	frame := 4 * capturePixelBytes * 3
 	written := len(body(t, resp))
-	if written == 0 || written%frame != 0 {
-		t.Errorf("the clip has %d bytes, want whole frames of %d", written, frame)
+	if written != 2*frame {
+		t.Errorf("the clip has %d bytes, want two frames of %d", written, frame)
 	}
 }
 
@@ -283,6 +329,7 @@ func TestAnEncoderThatWroteNothingTruncatesTheBody(t *testing.T) {
 		captureReply{event: westonCaptureComplete, seed: 1})
 
 	server := newCaptureFixture(t)
+	server.stepFrames(nil)
 	server.socketPath = weston.path
 	held := ffmpegProgram
 	ffmpegProgram = silentFfmpeg(t)
@@ -367,6 +414,7 @@ func TestAFailureAfterTheStatusLineTruncatesTheBody(t *testing.T) {
 		captureReply{event: westonCaptureComplete, seed: 1})
 
 	server := newCaptureFixture(t)
+	server.stepFrames(nil)
 	server.socketPath = weston.path
 	held := ffmpegProgram
 	ffmpegProgram = truncatingFfmpeg(t)
@@ -449,55 +497,39 @@ func TestAFailedEncoderDoesNotWaitForTheBegin(t *testing.T) {
 // The headers leave before the t= begin and the body starts at it.
 // stream's doc comment gives the reason.
 func TestTheHeadersLeaveBeforeTheBegin(t *testing.T) {
+	// At 10 frames per second, 0.6 s is the seventh frame, counting
+	// the frame at zero. Give each frame its own first byte.
+	replies := make([]captureReply, 7)
+	for i := range replies {
+		replies[i] = captureReply{event: westonCaptureComplete, seed: byte(i + 1)}
+	}
 	weston := startCaptureWeston(t, formatXR24,
-		[]captureWestonOutput{{connector: "HDMI-A-1", scale: 1, width: 4, height: 3, refresh: 60000}},
-		captureReply{event: westonCaptureComplete, seed: 1})
-
+		[]captureWestonOutput{{connector: "HDMI-A-1", scale: 1, width: 4, height: 3, refresh: 60000}}, replies...)
 	server := newCaptureFixture(t)
 	server.socketPath = weston.path
 	held := ffmpegProgram
 	ffmpegProgram = copyingFfmpeg(t)
 	defer func() { ffmpegProgram = held }()
 
-	// The first reading of the server's clock is the origin of every
-	// wait, so the test records it.
-	accepted := make(chan time.Time, 1)
-	server.now = func() time.Time {
-		now := time.Now()
-		select {
-		case accepted <- now:
-		default:
-		}
-		return now
-	}
-
+	received := make(chan struct{})
+	server.stepFrames(received)
 	sidecar := httptest.NewServer(server)
 	defer sidecar.Close()
-
-	const begin = 600 * time.Millisecond
-	resp, err := requestOverHTTP(t, sidecar,
-		apiRoot+"/displays/HDMI-A-1/screen.mp4?t=0.6,1.2&framerate=30")
+	sidecar.Client().Timeout = 5 * time.Second
+	resp, err := requestOverHTTP(t, sidecar, apiRoot+"/displays/HDMI-A-1/screen.mp4?t=0.6,1.2&framerate=10")
 	if err != nil {
-		t.Fatalf("requesting the clip: %v", err)
+		t.Fatalf("waiting for the headers before the first tick: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	headersAt := time.Now()
-
-	origin := <-accepted
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("the clip responded with %d", resp.StatusCode)
 	}
-	if waited := headersAt.Sub(origin); waited >= begin {
-		t.Errorf("the headers left %s after the accept, want well inside the %s beginning", waited, begin)
-	}
-
+	close(received)
 	one := make([]byte, 1)
 	if _, err := io.ReadFull(resp.Body, one); err != nil {
 		t.Fatalf("reading the first body byte: %v", err)
 	}
-	firstByte := time.Since(origin)
-	if firstByte < begin {
-		t.Errorf("frame zero of the body arrived %s after the accept, want it at the %s beginning",
-			firstByte, begin)
+	if one[0] != 7 {
+		t.Errorf("the clip starts with frame %d, want frame 7 at 0.6 s", one[0])
 	}
 }

@@ -119,31 +119,25 @@ func (c *controlPlane) handler() http.Handler {
 // the client cancels the request. It records each request URI and
 // Authorization header.
 type sibling struct {
-	mutex       sync.Mutex
-	server      *apiservertest.Server
-	url         string
-	calls       []string
-	credentials []string
-	status      int
-	contentType string
-	body        []byte
-	bodies      map[string][]byte
-	retryAfter  string
-	delay       time.Duration
-	stall       bool
-	hungUp      bool
+	mutex        sync.Mutex
+	server       *apiservertest.Server
+	url          string
+	calls        []string
+	credentials  []string
+	status       int
+	contentType  string
+	body         []byte
+	bodies       map[string][]byte
+	retryAfter   string
+	headersReady <-chan time.Time
+	hungUp       chan struct{}
 
-	// When chunks is set, the sibling writes the body chunks times,
-	// flushing and calling onChunk after each write and then sleeping
-	// chunkGap. A test uses it to stream for longer than the header
-	// timeout.
-	chunks   int
-	chunkGap time.Duration
-	onChunk  func()
+	// A streaming response flushes each chunk before the next gap.
+	chunks     int
+	afterChunk func()
 
-	// bodyDelay is the wait between the headers and the first body
-	// byte, like a capture that waits for its first keyframe.
-	bodyDelay time.Duration
+	// A capture sends headers before it has its first keyframe.
+	keyframe <-chan struct{}
 }
 
 func newSibling(t *testing.T, url string) *sibling {
@@ -152,8 +146,9 @@ func newSibling(t *testing.T, url string) *sibling {
 	s.server = apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mutex.Lock()
 		call := r.URL.RequestURI()
-		status, contentType, body, after, delay, stall := s.status, s.contentType, s.body, s.retryAfter, s.delay, s.stall
-		chunks, gap, onChunk, bodyDelay := s.chunks, s.chunkGap, s.onChunk, s.bodyDelay
+		status, contentType, body, after := s.status, s.contentType, s.body, s.retryAfter
+		headersReady, hungUp := s.headersReady, s.hungUp
+		chunks, afterChunk, keyframe := s.chunks, s.afterChunk, s.keyframe
 		for key, chosen := range s.bodies {
 			if strings.Contains(call, key) {
 				body = chosen
@@ -162,9 +157,9 @@ func newSibling(t *testing.T, url string) *sibling {
 		s.calls = append(s.calls, call)
 		s.credentials = append(s.credentials, r.Header.Get("Authorization"))
 		s.mutex.Unlock()
-		if delay > 0 {
+		if headersReady != nil {
 			select {
-			case <-time.After(delay):
+			case <-headersReady:
 			case <-r.Context().Done():
 				return
 			}
@@ -174,30 +169,31 @@ func newSibling(t *testing.T, url string) *sibling {
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.WriteHeader(status)
-		if bodyDelay > 0 {
+		if keyframe != nil {
 			_ = http.NewResponseController(w).Flush()
-			time.Sleep(bodyDelay)
+			select {
+			case <-keyframe:
+			case <-r.Context().Done():
+				return
+			}
 		}
 		if chunks > 0 {
 			for range chunks {
 				_, _ = w.Write(body)
 				w.(http.Flusher).Flush()
-				if onChunk != nil {
-					onChunk()
+				if afterChunk != nil {
+					afterChunk()
 				}
-				time.Sleep(gap)
 			}
 			return
 		}
 		_, _ = w.Write(body)
-		if !stall {
+		if hungUp == nil {
 			return
 		}
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
-		s.mutex.Lock()
-		s.hungUp = true
-		s.mutex.Unlock()
+		close(hungUp)
 	}))
 	return s
 }
@@ -220,13 +216,6 @@ func (s *sibling) made() []string {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	return append([]string(nil), s.calls...)
-}
-
-// ended reports whether the client canceled the stalled request.
-func (s *sibling) ended() bool {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	return s.hungUp
 }
 
 func (s *sibling) sent() []string {

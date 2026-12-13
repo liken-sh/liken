@@ -11,8 +11,9 @@ use std::io::{BufRead, BufReader};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use super::clock::Clock;
 use crate::catalog::Change;
 use crate::harness::Waker;
 
@@ -152,7 +153,13 @@ fn named(table: &str, line: &str) -> Option<(String, Option<String>)> {
 // The thread runs for the life of the source. The backoff resets once
 // a stream answers, so a healthy agent is rejoined at the floor
 // after a single drop.
-pub(super) fn follow(shared: Arc<Shared>, base: String, table: &'static str, change: Change) {
+pub(super) fn follow(
+    shared: Arc<Shared>,
+    base: String,
+    table: &'static str,
+    change: Change,
+    mut clock: impl Clock,
+) {
     thread::spawn(move || {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_connect(Some(CONNECT_TIMEOUT))
@@ -165,7 +172,7 @@ pub(super) fn follow(shared: Arc<Shared>, base: String, table: &'static str, cha
             if stream(&agent, &url, &shared, table, change) {
                 backoff = BACKOFF_FLOOR;
             }
-            pause(&shared, backoff);
+            pause(&shared, backoff, &mut clock);
             backoff = (backoff * 2).min(BACKOFF_CEILING);
         }
     });
@@ -231,22 +238,18 @@ fn fold(shared: &Shared, table: &str, change: Change, event: &str) {
 // a backing-off thread at once, and a thread that waits out its backoff
 // wakes at its end and not before. A change on another stream raises the
 // same signal, and the thread sleeps again until its deadline.
-fn pause(shared: &Shared, backoff: Duration) {
-    let deadline = Instant::now() + backoff;
+fn pause(shared: &Shared, backoff: Duration, clock: &mut impl Clock) {
+    let deadline = clock.now() + backoff;
     let mut revision = shared
         .revision
         .lock()
         .unwrap_or_else(|held| held.into_inner());
     while !shared.stopping() {
-        let now = Instant::now();
+        let now = clock.now();
         if now >= deadline {
             return;
         }
-        revision = shared
-            .signal
-            .wait_timeout(revision, deadline - now)
-            .unwrap_or_else(|held| held.into_inner())
-            .0;
+        revision = clock.wait(shared, revision, Some(deadline - now));
     }
 }
 

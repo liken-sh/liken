@@ -131,15 +131,20 @@ func TestAFailedRequestLeavesTheObjectUnknown(t *testing.T) {
 func TestRequestsAboutOneObjectRunOneAtATime(t *testing.T) {
 	memo := New()
 	first, release := make(chan struct{}), make(chan struct{})
-	var group sync.WaitGroup
-	group.Go(func() {
+	releaseFirst := sync.OnceFunc(func() { close(release) })
+	defer releaseFirst()
+	go func() {
 		_ = memo.Send("studio", func() (string, error) {
 			close(first)
 			<-release
 			return "8", nil
 		})
-	})
-	<-first
+	}()
+	select {
+	case <-first:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first request about studio did not start")
+	}
 
 	other := make(chan struct{})
 	go func() {
@@ -152,19 +157,29 @@ func TestRequestsAboutOneObjectRunOneAtATime(t *testing.T) {
 		t.Fatal("a request about den did not finish in 5 seconds while a request about studio was in flight, want it to run at once")
 	}
 
+	// A goroutine waiting on a mutex keeps synctest's clock stopped.
+	// Try the lock while the first request is still in flight.
+	if lock := memo.lockFor("studio"); lock.TryLock() {
+		lock.Unlock()
+		t.Fatal("a second request about studio could take the lock while the first was in flight")
+	}
+
 	second := make(chan struct{})
 	go func() {
-		_ = memo.Send("studio", func() (string, error) { return "9", nil })
+		_ = memo.Send("studio", func() (string, error) {
+			if !memo.Current("studio", "8") {
+				t.Error("the second request about studio started before the first recorded version 8")
+			}
+			return "9", nil
+		})
 		close(second)
 	}()
+	releaseFirst()
 	select {
 	case <-second:
-		t.Fatal("a second request about studio ran while the first was in flight, want it to wait")
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second request about studio did not finish after the first returned")
 	}
-	close(release)
-	group.Wait()
-	<-second
 
 	if !memo.Current("studio", "9") {
 		t.Error("Current(studio, 9) = false, want true after the second request returned version 9")

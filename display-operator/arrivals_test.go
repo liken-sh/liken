@@ -9,7 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // arrivalsIn returns a watch for the compositor's socket name in dir.
@@ -59,36 +62,44 @@ func TestTheSocketArrivingEndsTheWait(t *testing.T) {
 // because its name differs from the socket's.
 func TestAnotherFileDoesNotEndTheWait(t *testing.T) {
 	dir := t.TempDir()
-	watch := arrivalsIn(t, dir)
-
-	if err := os.WriteFile(filepath.Join(dir, socketName+".lock"), nil, 0o600); err != nil {
-		t.Fatalf("writing the lock file: %v", err)
+	// Queue the lock file and the end of the watch before reading.
+	// IN_IGNORED ends read and accounts for the only expected wake.
+	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	if watch.wait(t.Context(), 50*time.Millisecond) {
-		t.Error("the wait ended when the lock file arrived, want it to ignore the lock file")
+	file := os.NewFile(uintptr(fd), "inotify")
+	defer file.Close()
+	if err := file.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	id, err := unix.InotifyAddWatch(fd, dir, unix.IN_CREATE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, socketName+".lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.InotifyRmWatch(fd, uint32(id)); err != nil {
+		t.Fatal(err)
+	}
+	watch := &arrivals{inotify: file, names: []string{socketName}, arrived: make(chan struct{}, 2)}
+	watch.read(file)
+	if n := len(watch.arrived); n != 1 || watch.inotify != nil {
+		t.Errorf("got %d wakes, want only the end of the watch", n)
 	}
 }
 
 // An arrival before ready is discarded, because the dial after ready
 // already finds the socket.
 func TestReadyForgetsAnEarlierArrival(t *testing.T) {
-	dir := t.TempDir()
-	watch := arrivalsIn(t, dir)
-	listenOnSocket(t, filepath.Join(dir, socketName))
-	if !watch.wait(t.Context(), time.Minute) {
-		t.Fatal("the wait ended on its timer, want it to end when the socket arrived")
-	}
-	if err := os.Remove(filepath.Join(dir, socketName)); err != nil {
-		t.Fatalf("removing the socket: %v", err)
-	}
-	listenOnSocket(t, filepath.Join(dir, socketName))
-	time.Sleep(50 * time.Millisecond)
-
+	watch := arrivalsIn(t, t.TempDir())
+	watch.wake()
 	watch.ready()
-
-	if watch.wait(t.Context(), 50*time.Millisecond) {
-		t.Error("the wait ended on an arrival from before ready, want it to ignore that arrival")
+	select {
+	case <-watch.arrived:
+		t.Fatal("an arrival from before ready is still pending")
+	default:
 	}
 }
 
@@ -106,21 +117,23 @@ func TestTheWaitEndsWithItsContext(t *testing.T) {
 // first wait lasts its whole fallback. After the directory exists,
 // ready starts the watch, and the file's arrival ends the next wait.
 func TestTheWatchStartsWhenItsDirectoryArrives(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "runtime")
-	watch := arrivalsIn(t, dir)
-	if watch.wait(t.Context(), 50*time.Millisecond) {
-		t.Fatal("the wait ended before the directory existed, want it to last its whole timeout")
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatalf("creating the runtime directory: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "runtime")
+		watch := arrivalsIn(t, dir)
+		if watch.wait(t.Context(), fileWaitFallback) {
+			t.Fatal("the wait ended before the directory existed, want it to last its whole timeout")
+		}
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatalf("creating the runtime directory: %v", err)
+		}
 
-	watch.ready()
-	listenOnSocket(t, filepath.Join(dir, socketName))
+		watch.ready()
+		listenOnSocket(t, filepath.Join(dir, socketName))
 
-	if !watch.wait(t.Context(), time.Minute) {
-		t.Error("the wait ended on its fallback timer, want it to end when the socket arrived")
-	}
+		if !watch.wait(t.Context(), time.Minute) {
+			t.Error("the wait ended on its fallback timer, want it to end when the socket arrived")
+		}
+	})
 }
 
 // The watched directory is removed and created again. The removal
@@ -202,8 +215,13 @@ func TestTheWatchConnectsWhenTheSocketArrives(t *testing.T) {
 	watch.retry, watch.retryLimit = time.Hour, time.Hour
 	ctx, stop := context.WithCancel(context.Background())
 	t.Cleanup(stop)
+	changed := watch.served().changed
 	go watch.run(ctx)
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first dial never finished")
+	}
 
 	server := westonBenchOn(t, path, map[uint32]string{1: "HDMI-A-1"})
 
@@ -225,7 +243,7 @@ func TestTheWatchConnectsWhenAStaleSocketIsReplaced(t *testing.T) {
 	session := first.client()
 	first.stop()
 	first.end(session)
-	time.Sleep(50 * time.Millisecond)
+	watch.awaitChange(t, func(servedOutputs) bool { return !watch.serving() })
 
 	if err := os.Remove(path); err != nil {
 		t.Fatalf("removing the socket: %v", err)
@@ -241,17 +259,26 @@ func TestTheWatchConnectsWhenAStaleSocketIsReplaced(t *testing.T) {
 func TestTheWatchConnectsWhenTheDirectoryArrivesLater(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "runtime")
 	path := filepath.Join(dir, socketName)
-	watch := newOutputWatch(path, func(bool) {})
-	watch.retry = 10 * time.Millisecond
-	ctx, stop := context.WithCancel(context.Background())
-	t.Cleanup(stop)
-	go watch.run(ctx)
-	time.Sleep(50 * time.Millisecond)
-
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatalf("creating the runtime directory: %v", err)
-	}
-	server := westonBenchOn(t, path, map[uint32]string{1: "HDMI-A-1"})
-
+	// Keep the listener outside the bubble so that its pending Accept
+	// cannot stop the retry clock.
+	server := newWestonBench(t, map[uint32]string{1: "HDMI-A-1"})
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		watch := newOutputWatch(path, func(bool) { stop() })
+		go watch.run(ctx)
+		synctest.Wait()
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(server.path, path); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(3 * compositorDialInterval):
+			t.Fatal("the watch did not retry after the directory appeared")
+		}
+	})
 	server.client()
 }

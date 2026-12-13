@@ -19,9 +19,18 @@ pub(super) struct Alarm {
 struct State {
     signals: u64,
     closed: bool,
+    #[cfg(test)]
+    next_wait: Option<std::sync::mpsc::Sender<Option<Instant>>>,
 }
 
 impl Alarm {
+    #[cfg(test)]
+    pub(super) fn next_wait(&self) -> std::sync::mpsc::Receiver<Option<Instant>> {
+        let (send, receive) = std::sync::mpsc::channel();
+        self.lock().next_wait = Some(send);
+        receive
+    }
+
     /// The number of signals so far, to pass to [`Alarm::wait`].
     pub(super) fn signal_count(&self) -> u64 {
         self.lock().signals
@@ -47,6 +56,10 @@ impl Alarm {
     /// spurious wakeup of the condition variable.
     pub(super) fn wait(&self, signals_before: u64, deadline: Option<Instant>) -> bool {
         let mut state = self.lock();
+        // A spurious wake stays in this call. It must not consume the
+        // observer for the next call.
+        #[cfg(test)]
+        let mut first_wait = true;
         loop {
             if state.closed {
                 return false;
@@ -54,18 +67,26 @@ impl Alarm {
             if state.signals != signals_before {
                 return true;
             }
-            state = match deadline {
+            let remaining = deadline.map(|at| at.saturating_duration_since(Instant::now()));
+            if remaining.is_some_and(|time| time.is_zero()) {
+                return true;
+            }
+            // Report the wait under the lock. A test that then signals cannot
+            // acquire the lock until the condition variable releases it.
+            #[cfg(test)]
+            if std::mem::take(&mut first_wait)
+                && let Some(send) = state.next_wait.take()
+            {
+                send.send(deadline).expect("the alarm test ended early");
+            }
+            state = match remaining {
                 None => self
                     .changed
                     .wait(state)
                     .expect("the alarm lock is poisoned"),
-                Some(at) => {
-                    let now = Instant::now();
-                    if now >= at {
-                        return true;
-                    }
+                Some(time) => {
                     self.changed
-                        .wait_timeout(state, at - now)
+                        .wait_timeout(state, time)
                         .expect("the alarm lock is poisoned")
                         .0
                 }

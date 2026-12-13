@@ -450,9 +450,17 @@ func TestStopSupplicantEndsARealProcessThroughItsHandle(t *testing.T) {
 	// The stop signals through the os.Process and its pidfd, so the
 	// signal can reach only the process that the handle started.
 	reapForTest(t)
-	cmd := exec.Command("sleep", "60")
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("creating the child's input pipe: %v", err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	// Keep the writer open so the child can only finish on a signal.
+	cmd := exec.Command("cat")
+	cmd.Stdin = reader
 	if err := deaths.start(cmd); err != nil {
-		t.Fatalf("starting the sleep process: %v", err)
+		t.Fatalf("starting the child: %v", err)
 	}
 	proc := supplicantHandle(cmd.Process)
 	died := make(chan unix.WaitStatus, 1)

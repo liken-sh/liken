@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"k8s.io/client-go/dynamic"
 
@@ -359,17 +358,4 @@ func idleWatcher(t *testing.T) dynamic.Interface {
 	return testWatcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	}))
-}
-
-// eventually polls reached until it returns true, and fails the test
-// after five seconds.
-func eventually(t *testing.T, what string, reached func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !reached() {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s did not happen within five seconds", what)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
 }

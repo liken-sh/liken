@@ -4,6 +4,9 @@
 # not read as a failure, and it copies its input behind a four-byte
 # marker so a test tells the encoder's output from the raw samples.
 set -eu
+if [ -n "${CAPTURE_FAKE_PID:-}" ]; then
+	echo "$$" > "$CAPTURE_FAKE_PID"
+fi
 printf '%s\n' "$@" > "$CAPTURE_FAKE_ENCODER_ARGS"
 printf 'WARNING, cannot write back MD5 sum when encoding to stdout\n' >&2
 # CAPTURE_FAKE_ENCODER_QUIET is how a test asks for what a real

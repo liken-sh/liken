@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	drav1 "k8s.io/kubelet/pkg/apis/dra/v1"
@@ -724,29 +725,34 @@ func TestPrepareRefusesToRestartTwiceForAModeTheCompositorDeclined(t *testing.T)
 	plugin, compositor := labPluginWithConfig(t, screenRequest(), claimMode(`{"mode": "1280x720"}`))
 	compositor.declines = true
 
-	first := prepare(t, plugin)
-	if first.Error == "" {
-		t.Fatal("prepare returned no error although the screen never switched to the mode")
-	}
-	if !strings.Contains(first.Error, "1280x720") {
-		t.Errorf("error = %q, want it to name the mode", first.Error)
-	}
-	if compositor.ended() != 1 {
-		t.Fatalf("the compositor was ended %d times, want once", compositor.ended())
-	}
+	// Start the real socket listeners outside the bubble. The fake
+	// API client and the deadline for the declined mode stay inside.
+	synctest.Test(t, func(t *testing.T) {
+		plugin.client = allocatedClaim(t, screenRequest(), claimMode(`{"mode": "1280x720"}`))
+		first := prepare(t, plugin)
+		if first.Error == "" {
+			t.Fatal("prepare returned no error although the screen never switched to the mode")
+		}
+		if !strings.Contains(first.Error, "1280x720") {
+			t.Errorf("error = %q, want it to name the mode", first.Error)
+		}
+		if compositor.ended() != 1 {
+			t.Fatalf("the compositor was ended %d times, want once", compositor.ended())
+		}
 
-	// The kubelet's retry fails without a second restart, because a
-	// restart blanks every screen on the card.
-	second := prepare(t, plugin)
-	if second.Error == "" {
-		t.Fatal("the retry returned no error although the screen never switched to the mode")
-	}
-	if !strings.Contains(second.Error, "declined") {
-		t.Errorf("error = %q, want it to say the compositor declined the mode", second.Error)
-	}
-	if compositor.ended() != 1 {
-		t.Errorf("the compositor was ended %d times, want the one restart", compositor.ended())
-	}
+		// The kubelet's retry fails without a second restart, because a
+		// restart blanks every screen on the card.
+		second := prepare(t, plugin)
+		if second.Error == "" {
+			t.Fatal("the retry returned no error although the screen never switched to the mode")
+		}
+		if !strings.Contains(second.Error, "declined") {
+			t.Errorf("error = %q, want it to say the compositor declined the mode", second.Error)
+		}
+		if compositor.ended() != 1 {
+			t.Errorf("the compositor was ended %d times, want the one restart", compositor.ended())
+		}
+	})
 }
 
 func TestUnprepareTakesTheModeOutOfTheRecord(t *testing.T) {

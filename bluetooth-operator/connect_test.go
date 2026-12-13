@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
@@ -264,58 +265,65 @@ func TestAConnectionResetsTheConnectWait(t *testing.T) {
 
 // The reconcile pass returns while a Connect call is still in flight.
 func TestTheReconcilePassDoesNotWaitForAConnect(t *testing.T) {
-	radio := testRadio(t, bondedSpeaker(t))
-	radio.connectBlocks = make(chan struct{})
-	now := testNow
-	connector := testConnector(radio, &now)
-	snapshot, err := radio.Snapshot()
-	if err != nil {
-		t.Fatalf("reading the radio snapshot: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		radio := testRadio(t, bondedSpeaker(t))
+		radio.connectBlocks = make(chan struct{})
+		now := testNow
+		connector := testConnector(radio, &now)
+		snapshot, err := radio.Snapshot()
+		if err != nil {
+			t.Fatalf("reading the radio snapshot: %v", err)
+		}
 
-	returned := make(chan struct{})
-	pass := connectPass()
-	go func() {
-		defer close(returned)
-		connector.reconcile(snapshot, &pass)
-	}()
-	select {
-	case <-returned:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the pass did not return within 5 seconds, want it to return while Connect is in flight")
-	}
+		returned := make(chan struct{})
+		pass := connectPass()
+		go func() {
+			defer close(returned)
+			connector.reconcile(snapshot, &pass)
+		}()
+		synctest.Wait()
+		select {
+		case <-returned:
+		default:
+			close(radio.connectBlocks)
+			t.Fatal("the pass blocked, want it to return while Connect is in flight")
+		}
 
-	// A second pass while the first call is in flight starts no
-	// second call.
-	second := connectPass()
-	connector.reconcile(snapshot, &second)
-	close(radio.connectBlocks)
-	connector.attempts.Wait()
+		// A second pass while the first call is in flight starts no
+		// second call.
+		second := connectPass()
+		connector.reconcile(snapshot, &second)
+		close(radio.connectBlocks)
+		connector.attempts.Wait()
 
-	if got := radio.counted("Connect"); got != 1 {
-		t.Fatalf("Connect ran %d times, want 1: %v", got, radio.calls)
-	}
+		if got := radio.counted("Connect"); got != 1 {
+			t.Fatalf("Connect ran %d times, want 1: %v", got, radio.calls)
+		}
+	})
 }
 
 // The goroutine that makes the call asks the reconcile loop for a pass
 // when the call returns, so the loop reads the new state.
 func TestAFinishedConnectWakesTheLoop(t *testing.T) {
-	radio := testRadio(t, bondedSpeaker(t))
-	now := testNow
-	connector := testConnector(radio, &now)
-	woke := make(chan struct{}, 1)
-	connector.wake = func() { woke <- struct{}{} }
-	snapshot, err := radio.Snapshot()
-	if err != nil {
-		t.Fatalf("reading the radio snapshot: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		radio := testRadio(t, bondedSpeaker(t))
+		now := testNow
+		connector := testConnector(radio, &now)
+		woke := make(chan struct{}, 1)
+		connector.wake = func() { woke <- struct{}{} }
+		snapshot, err := radio.Snapshot()
+		if err != nil {
+			t.Fatalf("reading the radio snapshot: %v", err)
+		}
 
-	pass := connectPass()
-	connector.reconcile(snapshot, &pass)
+		pass := connectPass()
+		connector.reconcile(snapshot, &pass)
 
-	select {
-	case <-woke:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no pass was requested within 5 seconds of Connect returning, want one")
-	}
+		connector.attempts.Wait()
+		select {
+		case <-woke:
+		default:
+			t.Fatal("no pass was requested after Connect returned, want one")
+		}
+	})
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,35 +43,30 @@ func copyingFFmpeg(t *testing.T) string {
 // than the header deadline is not cut off, and an upstream that sends
 // headers late gets a 504.
 func TestTheHeaderDeadlineBoundsOnlyTheWaitForHeaders(t *testing.T) {
-	// A synctest bubble cannot wait on the ffmpeg subprocess, so this
-	// case runs on the real clock with a short deadline.
 	t.Run("a stream that outlives the bound", func(t *testing.T) {
-		original := upstreamHeaderTimeout
-		upstreamHeaderTimeout = 50 * time.Millisecond
-		t.Cleanup(func() { upstreamHeaderTimeout = original })
-		fixture := newAPIFixture(t)
-		clock := &testClock{now: testAPIClock}
-		fixture.server.now = clock.read
-		fixture.server.ffmpeg = copyingFFmpeg(t)
-		fixture.display.body = []byte("frame")
-		fixture.display.chunks = 6
-		fixture.display.chunkGap = 40 * time.Millisecond
-		// Each chunk advances the server's clock by five seconds, so the
-		// stream spans thirty seconds of server time, and each gap stays
-		// under upstreamIdleTimeout.
-		fixture.display.onChunk = func() { clock.advance(5 * time.Second) }
+		synctest.Test(t, func(t *testing.T) {
+			fixture := newAPIFixture(t)
+			fixture.display.body = []byte("frame")
+			fixture.display.chunks = 6
+			fixture.display.afterChunk = func() { time.Sleep(5 * time.Second) }
+			began := time.Now()
 
-		recorder := fixture.get(playerPathFor("media.mp4"))
-
-		mustMatch(t, recorder.Code, http.StatusOK)
-		mustMatch(t, recorder.Body.String(), "frameframeframeframeframeframe")
-		mustMatch(t, clock.read().Sub(testAPIClock), 30*time.Second)
+			stream, fault := fixture.server.upstream.open(t.Context(), upstreamDisplay, fixture.display.url+"/capture", upstreamHeaderTimeout)
+			if fault != nil {
+				t.Fatalf("opening the display capture: %+v", fault)
+			}
+			defer stream.close()
+			body, err := io.ReadAll(stream.body)
+			mustSucceed(t, err)
+			mustMatch(t, string(body), "frameframeframeframeframeframe")
+			mustMatch(t, time.Since(began), 30*time.Second)
+		})
 	})
 
 	t.Run("headers that arrive after the bound", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fixture := newAPIFixture(t)
-			fixture.display.delay = upstreamHeaderTimeout + time.Second
+			fixture.display.headersReady = time.After(upstreamHeaderTimeout + time.Second)
 
 			recorder := fixture.get(playerPathFor("media.mp4"))
 

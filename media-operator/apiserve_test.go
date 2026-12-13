@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -153,29 +155,47 @@ func TestReadyOnceTheApiServerResponds(t *testing.T) {
 	mustMatch(t, apiServerResponds(newAuthorizer(apiclient.New(apiservertest.Host, downServer(t).Client(), ""))), false)
 }
 
-// When an upstream body sends nothing for longer than
-// upstreamIdleTimeout, the composition and the upstream request end, so
-// the client receives a truncated stream and does not wait forever.
-//
-// The test runs on the real clock, outside a synctest bubble, because
-// the composition reads a fake ffmpeg's output from an OS pipe. A read
-// on an OS pipe is not durably blocked, so the bubble's fake clock
-// would never reach the timeout.
+// A read from ffmpeg's OS pipe stops the synctest clock. Advance the
+// server's clock once the client has seen the display's first frame.
+type stalledCapture struct {
+	*httptest.ResponseRecorder
+	clock *testClock
+	ticks chan time.Time
+}
+
+func (c *stalledCapture) Write(p []byte) (int, error) {
+	n, err := c.ResponseRecorder.Write(p)
+	if c.Body.String() == "frame" {
+		c.clock.advance(upstreamIdleTimeout + time.Second)
+		c.ticks <- c.clock.read()
+	}
+	return n, err
+}
+
 func TestABodyThatStopsSendingEndsTheComposition(t *testing.T) {
-	saved := upstreamIdleTimeout
-	upstreamIdleTimeout = 50 * time.Millisecond
-	defer func() { upstreamIdleTimeout = saved }()
-
+	recorder := &stalledCapture{httptest.NewRecorder(), &testClock{now: testAPIClock}, make(chan time.Time, 1)}
 	fixture := newAPIFixture(t)
-	fixture.server.now = time.Now
-	fixture.display.stall = true
-	fixture.server.ffmpeg = recordingFFmpeg(t, filepath.Join(t.TempDir(), "arguments"))
+	fixture.server.now = recorder.clock.read
+	fixture.server.idleTicks = recorder.ticks
+	fixture.display.body = []byte("frame")
+	fixture.display.hungUp = make(chan struct{})
+	fixture.server.ffmpeg = copyingFFmpeg(t)
 
-	recorder := fixture.get(playerPathFor("media.mp4"))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, playerPathFor("media.mp4"), nil)
+	req.Header.Set("Authorization", "Bearer "+testAPIToken)
+	fixture.server.handler().ServeHTTP(recorder, req)
 
+	mustSucceed(t, ctx.Err())
 	mustMatch(t, recorder.Code, http.StatusOK)
-	mustMatch(t, fixture.display.ended(), true)
+	mustMatch(t, recorder.Body.String(), "frame")
 	mustMatch(t, len(fixture.lines), 1)
+	select {
+	case <-fixture.display.hungUp:
+	case <-ctx.Done():
+		t.Fatal("the display request remained open after the idle limit")
+	}
 }
 
 // media-api authenticates to a sibling with its leaf alone, so a

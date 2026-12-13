@@ -28,8 +28,9 @@ type captureHarness struct {
 	args    string
 	encoder string
 
-	mu    sync.Mutex
-	lines []string
+	mu       sync.Mutex
+	lines    []string
+	wroteLog chan struct{}
 }
 
 func (h *captureHarness) logged() []string {
@@ -56,9 +57,10 @@ func newCaptureHarness(t *testing.T, graph string, samples []byte) *captureHarne
 		t.Fatalf("finding the graph fixture: %v", err)
 	}
 	harness := &captureHarness{
-		samples: sampleFile,
-		args:    filepath.Join(work, "pw-record.args"),
-		encoder: filepath.Join(work, "encoder.args"),
+		samples:  sampleFile,
+		wroteLog: make(chan struct{}, 1),
+		args:     filepath.Join(work, "pw-record.args"),
+		encoder:  filepath.Join(work, "encoder.args"),
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CAPTURE_FAKE_ARGS", harness.args)
@@ -68,12 +70,33 @@ func newCaptureHarness(t *testing.T, graph string, samples []byte) *captureHarne
 	t.Setenv("CAPTURE_FAKE_TARGET", "46")
 
 	harness.server = newCaptureServer(newCaptureMetrics("dev"), 4)
+	// pw-dump reads the stream name from the recorder's arguments.
+	// Wait for that file before confirming the link, or a first read
+	// can miss the stream and send the handler into its retry delay.
+	ready := processFIFO(t, "CAPTURE_FAKE_READY")
+	harness.server.start = func(ctx context.Context, plan tapPlan) (*runningTap, error) {
+		tap, err := startTap(ctx, plan)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.ReadFull(ready, make([]byte, 1)); err != nil {
+			tap.stop(false)
+			_ = tap.Body.Close()
+			return nil, fmt.Errorf("waiting for pw-record to write its arguments: %w", err)
+		}
+		return tap, nil
+	}
 	harness.server.log = func(line string) {
 		harness.mu.Lock()
 		defer harness.mu.Unlock()
 		harness.lines = append(harness.lines, line)
+		select {
+		case harness.wroteLog <- struct{}{}:
+		default:
+		}
 	}
 	harness.serving = httptest.NewServer(harness.server.handler())
+	harness.serving.Client().Timeout = testTimeout
 	t.Cleanup(harness.serving.Close)
 	return harness
 }
@@ -172,13 +195,36 @@ func TestATapOnASourceOmitsTheSinkProperty(t *testing.T) {
 	}
 }
 
+// holdBegin stops the pump's clock at the first check after link
+// confirmation. Only the client receiving headers advances it to begin.
+// A handler that buffers headers until it has samples hits the client
+// timeout.
+func (h *captureHarness) holdBegin(begin time.Duration) func() {
+	headers := make(chan struct{})
+	origin := time.Unix(1789000000, 0)
+	h.server.now = func() time.Time { return origin }
+	start := h.server.start
+	h.server.start = func(ctx context.Context, plan tapPlan) (*runningTap, error) {
+		plan.Now = func() time.Time {
+			select {
+			case <-headers:
+			case <-ctx.Done():
+			}
+			return origin.Add(begin)
+		}
+		return start(ctx, plan)
+	}
+	return func() { close(headers) }
+}
+
 func TestASpanDiscardsAndThenDelivers(t *testing.T) {
 	// At 48000 Hz, 2 channels, and s16le, one second is 192,000 bytes.
-	// The span t=0.25,0.5 discards the first 48,000 bytes and delivers
-	// the next 48,000.
+	// The span t=0.25,0.5 delivers one quarter of a second.
 	harness := newCaptureHarness(t, "graph.json", silence(1, 48000, 2))
+	begin := harness.holdBegin(250 * time.Millisecond)
 	response := harness.call(t, http.MethodGet,
 		"/v1/audio/sinks/liken-1-usb-0573-1573-a34004801402-usb-audio/audio.wav?t=0.25,0.5")
+	begin()
 	body, _ := io.ReadAll(response.Body)
 	if len(body) != wavHeaderBytes+48000 {
 		t.Errorf("the body is %d bytes, want %d", len(body), wavHeaderBytes+48000)
@@ -707,9 +753,10 @@ func TestAClientThatHungUpEndsCleanly(t *testing.T) {
 	}
 	_ = response.Body.Close()
 
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && len(harness.logged()) == 0 {
-		time.Sleep(10 * time.Millisecond)
+	select {
+	case <-harness.wroteLog:
+	case <-time.After(testTimeout):
+		t.Fatal("the container logged nothing after the client hung up")
 	}
 	lines := harness.logged()
 	if len(lines) != 1 {
@@ -731,32 +778,18 @@ func TestTheContainerSendsItsHeadersBeforeTheDiscardIsOver(t *testing.T) {
 	// clock reaches begin.
 	t.Setenv("CAPTURE_FAKE_ENCODER_QUIET", "yes")
 
-	request, err := http.NewRequest(http.MethodGet, harness.serving.URL+
-		"/v1/audio/sinks/liken-1-usb-0573-1573-a34004801402-usb-audio/audio.flac?t=0.4,0.5", nil)
-	if err != nil {
-		t.Fatalf("building the request: %v", err)
-	}
-	request.Header.Set("Authorization", "Bearer a.b.c")
-	started := time.Now()
-	response, err := harness.serving.Client().Do(request)
-	if err != nil {
-		t.Fatalf("sending the request: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	waited := time.Since(started)
-
+	begin := harness.holdBegin(400 * time.Millisecond)
+	response := harness.call(t, http.MethodGet,
+		"/v1/audio/sinks/liken-1-usb-0573-1573-a34004801402-usb-audio/audio.flac?t=0.4,0.5")
+	begin()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("the tap returned %s, want 200 OK", response.Status)
-	}
-	if waited > 200*time.Millisecond {
-		t.Errorf("the headers took %s, want under 200 ms, before the clock reaches the begin at 400 ms", waited)
 	}
 	if got := response.Header.Get("Content-Type"); got != "audio/flac" {
 		t.Errorf("the Content-Type is %q, want audio/flac", got)
 	}
-	_, _ = io.Copy(io.Discard, response.Body)
-	if total := time.Since(started); total < 400*time.Millisecond {
-		t.Errorf("the whole tap took %s, want at least the 400 ms before begin", total)
+	if n, err := io.Copy(io.Discard, response.Body); err != nil || n != 19200 {
+		t.Errorf("the span delivered %d bytes, %v, want 19200 bytes after begin", n, err)
 	}
 }
 
@@ -769,15 +802,33 @@ func TestTheContainerSendsItsHeadersBeforeTheDiscardIsOver(t *testing.T) {
 // exits normally while its pipes are still open.
 func TestAFinishedOpusSpanEndsCleanlyOverHTTP2(t *testing.T) {
 	harness := newCaptureHarness(t, "graph.json", silence(2, 48000, 2))
-	// Like a real encoder, the fake writes its last page a moment after
-	// its stdin closes.
-	t.Setenv("CAPTURE_FAKE_ENCODER_LINGER", "0.1")
+	// Leave the process alive after stdout closes until the handler
+	// has read the entire response and asks the tap to drain.
+	finish := processFIFO(t, "CAPTURE_FAKE_FINISH")
+	start := harness.server.start
+	harness.server.start = func(ctx context.Context, plan tapPlan) (*runningTap, error) {
+		tap, err := start(ctx, plan)
+		if err != nil {
+			return nil, err
+		}
+		stop := tap.stop
+		tap.stop = func(drain bool) tapExit {
+			if drain {
+				if _, err := fmt.Fprintln(finish, "done"); err != nil {
+					t.Errorf("releasing the encoder: %v", err)
+				}
+			}
+			return stop(drain)
+		}
+		return tap, nil
+	}
 
 	// Serve over HTTP/2, because that is where the client sees the
 	// stream reset.
 	serving := httptest.NewUnstartedServer(harness.server.handler())
 	serving.EnableHTTP2 = true
 	serving.StartTLS()
+	serving.Client().Timeout = testTimeout
 	t.Cleanup(serving.Close)
 
 	request, err := http.NewRequest(http.MethodGet, serving.URL+
@@ -827,6 +878,7 @@ func TestAFinishedWAVSpanEndsCleanlyOverHTTP2(t *testing.T) {
 	serving := httptest.NewUnstartedServer(harness.server.handler())
 	serving.EnableHTTP2 = true
 	serving.StartTLS()
+	serving.Client().Timeout = testTimeout
 	t.Cleanup(serving.Close)
 
 	request, err := http.NewRequest(http.MethodGet, serving.URL+

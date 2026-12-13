@@ -21,6 +21,7 @@ func newCaptureFixture(t *testing.T) *captureServer {
 		socketPath: t.TempDir() + "/wayland-capture",
 		perOutput:  1,
 		now:        time.Now,
+		frames:     startFrameTicker,
 		running:    map[string][]*runningCapture{},
 	}
 }

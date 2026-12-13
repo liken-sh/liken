@@ -9,8 +9,10 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use rustix::event::{PollFd, PollFlags, poll};
 
 // The binary that cargo built for this test run. Under coverage it is the
 // instrumented one.
@@ -70,40 +72,30 @@ fn wired(dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
     let exit_path = dir.join("exit");
     let log_file = std::fs::File::create(&log_path).expect("creating the log file");
 
-    // The shell writes the client's exit status to a file, because cage
-    // exits with the compositor's status.
-    //
-    // The headless output starts at 1280x720, and `wlr-randr` can change it
-    // only after cage has started the command. So the shell prints the
-    // `WAYLAND_DISPLAY` that cage set, waits for the `ready` file that the
-    // test writes after it sets the mode, and only then starts the client. A
-    // client that opened its window at once would sometimes draw and capture
-    // at 1280x720.
-    //
-    // The wait checks every 50 ms for at most `CAP`, and then the shell exits
-    // with status 1.
-    let ready_path = dir.join("ready");
-    let mut line = format!(
-        "echo \"wayland: $WAYLAND_DISPLAY\"; waits=0; while [ ! -f {} ]; do \
-         waits=$((waits+1)); if [ $waits -gt {} ]; then exit 1; fi; sleep 0.05; done; ",
-        quoted(&text(&ready_path)),
-        CAP.as_secs() * 20
-    );
-    line.push_str(&quoted(BINARY));
-    for flag in flags {
-        line.push(' ');
-        line.push_str(&quoted(flag));
-    }
+    // Cage starts the shell with WAYLAND_DISPLAY set. Run the client only
+    // once wlr-randr has changed the headless output from 1280x720. A fresh
+    // shell keeps wlr-randr out of the client's CPU measurement. Cage reports
+    // its own exit status, so the shell records the client's separately.
     let times_path = dir.join("times");
-    line.push_str(&format!(
-        "; echo $? > {}; times > {}",
-        quoted(&text(&exit_path)),
-        quoted(&text(&times_path))
-    ));
-
     let started = Instant::now();
-    let child = Command::new("cage")
-        .args(["--", "sh", "-c", &line])
+    let status = Command::new("timeout")
+        .args([
+            "--kill-after=2",
+            &CAP.as_secs().to_string(),
+            "cage",
+            "--",
+            "sh",
+            "-c",
+            r#"wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 && "$@"; exit $?"#,
+            "mode",
+            "sh",
+            "-c",
+            r#"times_path=$1; shift; "$@"; echo $? > "$0"; times > "$times_path""#,
+        ])
+        .arg(&exit_path)
+        .arg(&times_path)
+        .arg(BINARY)
+        .args(flags)
         .envs(wiring.iter().map(|(name, value)| (*name, value.as_str())))
         .env_remove("WAYLAND_DISPLAY")
         .env("WLR_BACKENDS", "headless")
@@ -114,16 +106,13 @@ fn wired(dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
                 .expect("duplicating the log file handle"),
         ))
         .stderr(Stdio::from(log_file))
-        .spawn()
-        .expect("starting cage with the headless backend");
-
-    let mut run = Cage {
-        child,
-        ready_path: &ready_path,
-    };
-    set_the_mode(&log_path, &ready_path, &mut run.child);
-    finish(&mut run.child, &log_path, started);
-    drop(run);
+        .status()
+        .expect("running cage with the headless backend");
+    assert!(
+        status.success(),
+        "cage exited with {status}\n{}",
+        read(&log_path)
+    );
 
     Run {
         exit: read(&exit_path).trim().to_string(),
@@ -131,82 +120,6 @@ fn wired(dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
         log: read(&log_path),
         cpu: children_cpu(&read(&times_path)),
     }
-}
-
-// Owns cage and the shell under it. Every way out of a run, a panic
-// included, drops this, which writes the `ready` file so the shell stops
-// waiting, and kills and reaps the compositor.
-struct Cage<'a> {
-    child: Child,
-    ready_path: &'a Path,
-}
-
-impl Drop for Cage<'_> {
-    fn drop(&mut self) {
-        let _ = std::fs::write(self.ready_path, "");
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-// Sets the headless output to 1920x1080 once the shell prints the display
-// name, and then writes `ready_path` to start the client. When cage exits
-// before it prints a display name, this panics with cage's exit status and
-// does not wait out `CAP`.
-fn set_the_mode(log_path: &Path, ready_path: &Path, child: &mut Child) {
-    let deadline = Instant::now() + CAP;
-    while Instant::now() < deadline {
-        if let Some(display) = read(log_path)
-            .lines()
-            .find_map(|line| line.strip_prefix("wayland: "))
-        {
-            let randr = Command::new("wlr-randr")
-                .args(["--output", "HEADLESS-1", "--custom-mode", "1920x1080"])
-                .env("WAYLAND_DISPLAY", display)
-                .output()
-                .expect("running wlr-randr to set the headless mode");
-            assert!(
-                randr.status.success(),
-                "wlr-randr on {display} exited unsuccessfully: {}",
-                String::from_utf8_lossy(&randr.stderr)
-            );
-            std::fs::write(ready_path, "").expect("writing the file that releases the client");
-            return;
-        }
-        if let Some(status) = child.try_wait().expect("checking whether cage has exited") {
-            panic!(
-                "cage exited with {status} before the client printed its display name\n{}",
-                read(log_path)
-            );
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-
-    panic!(
-        "the client did not print its display name\n{}",
-        read(log_path)
-    );
-}
-
-// Waits for the run to end. At `CAP` it panics, and dropping `Cage` kills the
-// run, so a hung compositor cannot hang the suite.
-fn finish(child: &mut Child, log_path: &Path, started: Instant) {
-    while started.elapsed() < CAP {
-        if child
-            .try_wait()
-            .expect("checking whether cage has exited")
-            .is_some()
-        {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-
-    panic!(
-        "the run was still going after {} s\n{}",
-        CAP.as_secs(),
-        read(log_path)
-    );
 }
 
 // Asserts that a captured frame has a drawing in it. The elements are light
@@ -273,11 +186,6 @@ fn read(path: &Path) -> String {
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-// Quotes one argument for `sh -c`, which runs the client.
-fn quoted(argument: &str) -> String {
-    format!("'{}'", argument.replace('\'', r"'\''"))
 }
 
 #[test]
@@ -388,15 +296,24 @@ const COMMANDS_TOPIC: &str = "liken/media/players/default/player-one/commands";
 // subscribed to. It sends no SUBACK.
 //
 // The kernel picks the port, so two runs of this suite never collide.
-fn broker(messages: Vec<Vec<u8>>) -> u16 {
+fn broker(messages: Vec<Vec<u8>>) -> (u16, std::thread::JoinHandle<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("binding the broker to a port");
     let port = listener
         .local_addr()
         .expect("reading the broker port")
         .port();
 
-    std::thread::spawn(move || {
+    let connection = std::thread::spawn(move || {
+        listener.set_nonblocking(true).unwrap();
+        let mut ready = [PollFd::new(&listener, PollFlags::IN)];
+        assert_eq!(
+            poll(&mut ready, Some(&CAP.try_into().unwrap())).unwrap(),
+            1,
+            "the client never connected"
+        );
         let (mut client, _) = listener.accept().expect("accepting the client connection");
+        client.set_nonblocking(false).unwrap();
+        client.set_write_timeout(Some(CAP)).unwrap();
         // Read the CONNECT and then the client's subscription packet, and
         // parse neither, because this test checks how the client decodes the
         // messages and not the broker.
@@ -410,12 +327,11 @@ fn broker(messages: Vec<Vec<u8>>) -> u16 {
             client.write_all(&message).expect("writing a PUBLISH");
             client.flush().expect("flushing a PUBLISH");
         }
-        // The connection stays open for `CAP`, longer than any run, so the
-        // client reads one session and never reconnects.
-        std::thread::sleep(CAP);
+        // Keep the socket open until the client exits so it never reconnects.
+        client
     });
 
-    port
+    (port, connection)
 }
 
 // Reads one chunk of what the client writes and discards it. The 5 s read
@@ -425,7 +341,12 @@ fn read_a_packet(client: &mut TcpStream) {
     client
         .set_read_timeout(Some(Duration::from_secs(5)))
         .expect("setting the read timeout");
-    let _ = client.read(&mut [0_u8; 1024]);
+    assert!(
+        client
+            .read(&mut [0_u8; 1024])
+            .expect("reading the client packet")
+            > 0
+    );
 }
 
 // Encodes one QoS 0 PUBLISH. MQTT encodes a remaining length under 128 as one
@@ -457,7 +378,7 @@ fn the_client_reads_the_bus_and_draws_what_it_says() {
     let dir = workspace("bus");
     let stats = dir.join("stats.json");
 
-    let port = broker(vec![
+    let (port, connection) = broker(vec![
         // The unit's name and its activity, which the identity block draws.
         publish(
             STATUS_TOPIC,
@@ -504,6 +425,8 @@ fn the_client_reads_the_bus_and_draws_what_it_says() {
         "the client exited with {}, want 0\n{}",
         run.exit, run.log
     );
+
+    connection.join().expect("the broker sent all the messages");
 
     let measured = measurements(&stats, &run);
     assert!(

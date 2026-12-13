@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -85,40 +86,40 @@ func TestTheIndexDropsAPodThatLeft(t *testing.T) {
 // The watch selects the sidecar pods by label, its first list fills
 // the index, and each later change updates one pod.
 func TestTheIndexFollowsTheWatch(t *testing.T) {
-	pods := newObjectStore(t, "/api/v1/namespaces/"+sidecarNamespace+"/pods", "v1", "Pod")
-	pods.put(readySidecar("node-1", "10.42.0.7"))
-	index := newSidecarIndex()
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	t.Cleanup(func() {
-		stop()
-		<-done
-	})
-	go func() {
-		defer close(done)
-		index.run(ctx, pods.watcher(), sidecarNamespace)
-	}()
-	eventually(t, "the first read", func() bool {
-		_, held := index.on("node-1")
-		return held
-	})
-
-	pods.put(readySidecar("node-2", "10.42.1.3"))
-	eventually(t, "the new pod", func() bool {
-		pod, held := index.on("node-2")
-		return held && pod.IP == "10.42.1.3"
-	})
-	pods.remove("display-operator-node-1")
-	eventually(t, "the deletion", func() bool {
-		_, held := index.on("node-1")
-		return !held
-	})
-
-	for _, query := range pods.asked() {
-		if got := query.Get("labelSelector"); got != captureSelector {
-			t.Errorf("the request selects %q, want %q", got, captureSelector)
+	synctest.Test(t, func(t *testing.T) {
+		pods := newObjectStore(t, "/api/v1/namespaces/"+sidecarNamespace+"/pods", "v1", "Pod")
+		pods.put(readySidecar("node-1", "10.42.0.7"))
+		index := newSidecarIndex()
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		t.Cleanup(func() {
+			stop()
+			<-done
+		})
+		go func() {
+			defer close(done)
+			index.run(ctx, pods.watcher(), sidecarNamespace)
+		}()
+		synctest.Wait()
+		if _, held := index.on("node-1"); !held {
+			t.Fatal("the index has no pod for node-1 after the initial list")
 		}
-	}
+		pods.put(readySidecar("node-2", "10.42.1.3"))
+		synctest.Wait()
+		if pod, held := index.on("node-2"); !held || pod.IP != "10.42.1.3" {
+			t.Fatalf("node-2 has pod %+v, want the new pod at 10.42.1.3", pod)
+		}
+		pods.remove("display-operator-node-1")
+		synctest.Wait()
+		if _, held := index.on("node-1"); held {
+			t.Error("the index kept the deleted pod for node-1")
+		}
+		for _, query := range pods.asked() {
+			if got := query.Get("labelSelector"); got != captureSelector {
+				t.Errorf("the request selects %q, want %q", got, captureSelector)
+			}
+		}
+	})
 }
 
 // A deleted pod leaves the index whatever form the deletion takes. A

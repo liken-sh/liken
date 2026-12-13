@@ -50,18 +50,26 @@ func selfQuerier() (*querier, error) {
 	}, nil
 }
 
-// query runs the child and decodes its report. When the child fails or
-// is killed, the error includes the child's stderr.
-func (q *querier) query(ctx context.Context, path string) (report, error) {
-	ctx, cancel := context.WithTimeout(ctx, q.timeout)
-	defer cancel()
-	var stdout, stderr bytes.Buffer
+func (q *querier) run(ctx context.Context, path string, stdout, stderr io.Writer) error {
 	cmd := q.command(ctx, path)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// A process that the child started can keep the output pipes open
 	// after the child exits or is killed, and Run would wait for them.
 	cmd.WaitDelay = time.Second
-	err := cmd.Run()
+	return cmd.Run()
+}
+
+// query runs the child and decodes its report. When the child fails or
+// is killed, the error includes the child's stderr.
+func (q *querier) query(ctx context.Context, path string) (report, error) {
+	return q.queryWith(ctx, path, q.run)
+}
+
+func (q *querier) queryWith(ctx context.Context, path string, run func(context.Context, string, io.Writer, io.Writer) error) (report, error) {
+	ctx, cancel := context.WithTimeout(ctx, q.timeout)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	err := run(ctx, path, &stdout, &stderr)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return report{}, fmt.Errorf("the query of %s did not finish within %s and was killed, child stderr: %s",
 			path, q.timeout, strings.TrimSpace(stderr.String()))

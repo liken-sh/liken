@@ -99,7 +99,7 @@ func TestAGoneSurfaceLeavesTheOrderAndTheStatus(t *testing.T) {
 
 	// The pod ended and its client removed its surface.
 	fixture.module.send(fmt.Sprintf("surface-gone %d", above))
-	waitUntil(t, "the surface is gone", func() bool {
+	waitForLayout(t, fixture.link.reports, "the surface is gone", func() bool {
 		_, reported := fixture.link.state().Surfaces[above]
 		return !reported
 	})

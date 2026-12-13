@@ -46,8 +46,11 @@ fn wait_for_wakes(wakes: &Wakes, at_least: usize) {
     }
 }
 
-fn settled_wakes(wakes: &Wakes) -> usize {
-    std::thread::sleep(Duration::from_millis(150));
+// A drop joins the workers, but also discards queued requests. Check for
+// outstanding decodes first so a duplicate cannot disappear on drop.
+fn settled_wakes(store: Store, wakes: &Wakes) -> usize {
+    assert!(store.idle());
+    drop(store);
     *wakes.count.lock().unwrap()
 }
 
@@ -218,7 +221,7 @@ fn a_missing_file_is_cached_as_a_failure_and_never_retried() {
             .scaled("movies", "absent.jpg", 16, 16, Fit::Cover)
             .is_none()
     );
-    assert_eq!(settled_wakes(&wakes), 1);
+    assert_eq!(settled_wakes(store, &wakes), 1);
 }
 
 #[test]
@@ -254,7 +257,7 @@ fn a_corrupt_file_is_cached_as_a_failure_and_never_retried() {
             .scaled("movies", "bad.jpg", 16, 16, Fit::Cover)
             .is_none()
     );
-    assert_eq!(settled_wakes(&wakes), 1);
+    assert_eq!(settled_wakes(store, &wakes), 1);
 }
 
 #[test]
@@ -277,7 +280,7 @@ fn repeated_requests_for_one_key_decode_once() {
             .scaled("movies", "big.png", 300, 450, Fit::Cover)
             .is_some()
     );
-    assert_eq!(settled_wakes(&wakes), 1);
+    assert_eq!(settled_wakes(store, &wakes), 1);
 }
 
 #[test]
@@ -306,7 +309,7 @@ fn empty_art_answers_none_without_a_decode() {
     let (wakes, waker) = wakes();
     let mut store = volume.store(1 << 20, waker);
     assert!(store.scaled("movies", "", 16, 16, Fit::Cover).is_none());
-    assert_eq!(settled_wakes(&wakes), 0);
+    assert_eq!(settled_wakes(store, &wakes), 0);
 }
 
 #[test]
@@ -320,7 +323,7 @@ fn an_unknown_library_answers_none_without_a_decode() {
             .scaled("shows", "poster.jpg", 16, 16, Fit::Cover)
             .is_none()
     );
-    assert_eq!(settled_wakes(&wakes), 0);
+    assert_eq!(settled_wakes(store, &wakes), 0);
 }
 
 #[test]
@@ -339,7 +342,7 @@ fn a_zero_sized_box_answers_none_without_a_decode() {
             .scaled("movies", "poster.jpg", 16, 0, Fit::Cover)
             .is_none()
     );
-    assert_eq!(settled_wakes(&wakes), 0);
+    assert_eq!(settled_wakes(store, &wakes), 0);
 }
 
 #[test]
@@ -403,7 +406,7 @@ fn the_two_fits_of_one_file_are_two_cache_entries() {
             .scaled("movies", "wide.png", 30, 30, Fit::Contain)
             .is_some()
     );
-    assert_eq!(settled_wakes(&wakes), 2);
+    assert_eq!(settled_wakes(store, &wakes), 2);
 }
 
 // The page lane runs one decode at a time, and a pool asked for two

@@ -202,6 +202,11 @@ impl Store {
         std::mem::take(&mut shared.delivered)
     }
 
+    #[cfg(test)]
+    pub(super) fn idle(&self) -> bool {
+        self.shared.0.lock().unwrap().queue.idle()
+    }
+
     pub fn counts(&self) -> ArtCounts {
         let (lock, _) = &*self.shared;
         lock.lock()

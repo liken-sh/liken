@@ -99,7 +99,7 @@ type layoutLink struct {
 	// after each handshake, because a compositor restart closes every
 	// socket the module had opened. A nil replay does nothing.
 	replay func() error
-	// These are fields so that tests can shorten them.
+	// Tests can put these deadlines beyond the time they allow for an event.
 	replyTimeout  time.Duration
 	dialWait      time.Duration
 	dialWaitLimit time.Duration
@@ -306,6 +306,10 @@ func (l *layoutLink) connection(ctx context.Context) bool {
 		l.down(fmt.Sprintf("dialing the layout module: %v", err))
 		return false
 	}
+	return l.serve(ctx, socket)
+}
+
+func (l *layoutLink) serve(ctx context.Context, socket net.Conn) bool {
 	defer func() { _ = socket.Close() }()
 
 	// The scanner blocks in a read, so the socket must be closed when

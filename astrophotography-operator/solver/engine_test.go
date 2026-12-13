@@ -2,12 +2,17 @@ package solver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"math"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -70,12 +75,57 @@ func TestAnEngineThatFailsReturnsItsLog(t *testing.T) {
 }
 
 func TestAnEngineThatHangsIsStoppedAtTheTimeout(t *testing.T) {
-	engine := fakeEngineAt(t, engineHangs)
-	engine.Timeout = 200 * time.Millisecond
-	started := time.Now()
-	_, err := engine.Solve(t.Context(), readFixture(t, fixtureAXY))
-	if err == nil || time.Since(started) > 5*time.Second {
-		t.Errorf("Solve returned %v after %s, want an error within 5s of the 200ms timeout", err, time.Since(started))
+	synctest.Test(t, func(t *testing.T) {
+		engine := Engine{Work: t.TempDir(), Timeout: 200 * time.Millisecond}
+		hang := func(ctx context.Context, dir string) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		started := time.Now()
+		_, err := engine.solve(t.Context(), readFixture(t, fixtureAXY), hang)
+		if elapsed := time.Since(started); !errors.Is(err, context.DeadlineExceeded) || elapsed != engine.Timeout {
+			t.Errorf("Solve returned %v after %s, want the deadline error after %s", err, elapsed, engine.Timeout)
+		}
+	})
+}
+
+// The fake engine connects after reading the job. Cancelling earlier
+// could let the test pass without ever starting the child.
+func TestCancellingASolveKillsTheRunningEngine(t *testing.T) {
+	engine := fakeEngineAt(t, engineWaits)
+	path := filepath.Join(engine.Work, "ready")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	if err := listener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	axy := readFixture(t, fixtureAXY)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := engine.Solve(ctx, axy)
+		done <- err
+	}()
+
+	child, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Close()
+	cancel()
+	select {
+	case err := <-done:
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+			t.Fatalf("Solve returned %v, want the engine killed by SIGKILL", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the engine kept running after cancellation")
 	}
 }
 

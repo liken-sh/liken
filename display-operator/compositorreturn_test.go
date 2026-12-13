@@ -69,8 +69,7 @@ func TestAModeSwitchWaitsForTheCompositorToComeBack(t *testing.T) {
 				if errors.Is(err, errModeDeclined) != c.declined {
 					t.Errorf("applyMode returned %v, want errModeDeclined: %v", err, c.declined)
 				}
-				// The bench sets switchFallback to a millisecond, so
-				// modeSwitchFallback is a loose upper bound on the delay.
+				// The compositor can return just after a fallback check.
 				if waited := time.Since(start); waited < c.waited || waited > c.waited+modeSwitchFallback {
 					t.Errorf("applyMode waited %v, want %v", waited, c.waited)
 				}

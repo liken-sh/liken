@@ -107,14 +107,6 @@ func TestAShutdownDropsAWaitingLift(t *testing.T) {
 	})
 }
 
-// slowSessions makes each session write take delay, so the fake can
-// record how many writes run at the same time.
-func (a *cecAPI) slowSessions(delay time.Duration) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	a.sessionDelay = delay
-}
-
 // Each session write reads the Television and then applies what it
 // read with one change. A sleep and a wake that ran at the same time
 // could overwrite each other's change, so the writer runs them one at a
@@ -123,14 +115,31 @@ func TestSessionWritesGoOneAtATime(t *testing.T) {
 	t.Parallel()
 	api := startCECAPI(t)
 	api.showing(waking(wokeNow()), "acm-0001-receiver")
-	api.slowSessions(10 * time.Millisecond)
+	started, release := make(chan struct{}), make(chan struct{})
+	api.sessionStarted, api.sessionRelease = started, release
 	room := denRoom(api, &logBuffer{})
 	var writers sync.WaitGroup
 
+	// Hold the first request at the API while the other writers start.
+	writers.Go(func() { room.woke("a Play started on Player media/den") })
+	select {
+	case <-started:
+	case <-time.After(testTimeout):
+		close(release)
+		t.Fatal("no session write reached the API")
+	}
+	// A second goroutine can announce its start and then lose the CPU
+	// before it calls woke or slept. Try to enter the same critical
+	// section while the first write is still at the API.
+	if room.sessions.mutex.TryLock() {
+		room.sessions.mutex.Unlock()
+		t.Error("a second writer could enter before the API replied")
+	}
 	for range 5 {
 		writers.Go(func() { room.woke("a Play started on Player media/den") })
 		writers.Go(room.slept)
 	}
+	close(release)
 	writers.Wait()
 
 	api.mutex.Lock()

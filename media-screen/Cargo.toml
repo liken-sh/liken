@@ -40,6 +40,8 @@ metrics = { workspace = true }
 # DebuggingRecorder keeps gauge values in memory, so a test reads them
 # with no mock.
 [dev-dependencies]
+# The test broker waits for a client with a deadline.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "event"] }
 metrics-util = { version = "=0.20.4", default-features = false, features = ["debugging"] }
 # The TLS tests make a CA, a broker certificate, and client certificates
 # in the test, so no key or certificate is in the repository and none

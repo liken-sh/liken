@@ -706,18 +706,23 @@ mod tests {
 
     /// With no socket to connect to, the gate returns false at its
     /// deadline.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_gate_gives_up_at_its_deadline() {
         let ipc = Ipc::at("/nonexistent/mpv.sock");
-        assert!(
-            !ipc.playing(Duration::from_millis(1)).await,
-            "the gate reports playing with no socket, want false"
-        );
+        let started = tokio::time::Instant::now();
+        let within = DIAL_DELAY * 2;
+
+        let playing = tokio::time::timeout(DIAL_TIMEOUT, ipc.playing(within))
+            .await
+            .expect("the gate missed its deadline");
+
+        assert!(!playing, "the gate reports playing with no socket");
+        assert!(started.elapsed() >= within);
     }
 
     /// `serve` forwards mpv's events, sends `Detached` when the socket
     /// closes, and connects again.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn serve_forwards_events_reports_the_close_and_connects_again() {
         let dir = std::env::temp_dir().join(format!("media-display-serve-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -731,36 +736,41 @@ mod tests {
         let serving =
             tokio::spawn(async move { ipc.serve(sender, &commands, &Notes::default()).await });
 
-        let (mut mpv, _) = listener
-            .accept()
+        let (mut mpv, _) = tokio::time::timeout(DIAL_TIMEOUT, listener.accept())
             .await
+            .expect("waiting for the first connection")
             .expect("accepting the first connection");
-        let mut read = vec![0u8; 4096];
-        let mut sent = String::new();
-        while sent.lines().count() < OBSERVED.len() {
-            let count = mpv
-                .read(&mut read)
-                .await
-                .expect("reading the observe requests");
-            sent.push_str(&String::from_utf8_lossy(&read[..count]));
-        }
+        let requests = tokio::time::timeout(DIAL_TIMEOUT, read_lines(&mut mpv, OBSERVED.len() + 1))
+            .await
+            .expect("waiting for the observe requests");
+        assert_eq!(requests.len(), OBSERVED.len() + 1);
         mpv.write_all(b"{\"event\":\"client-message\",\"args\":[\"summon\"]}\n")
             .await
             .expect("writing one message to the display");
         assert_eq!(
-            events.recv().await,
+            tokio::time::timeout(DIAL_TIMEOUT, events.recv())
+                .await
+                .unwrap(),
             Some(Event::Message(vec!["summon".to_string()]))
         );
 
+        let closed = tokio::time::Instant::now();
         drop(mpv);
-        assert_eq!(events.recv().await, Some(Event::Detached));
+        assert_eq!(
+            tokio::time::timeout(DIAL_TIMEOUT, events.recv())
+                .await
+                .unwrap(),
+            Some(Event::Detached)
+        );
 
-        tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        tokio::time::timeout(DIAL_TIMEOUT, listener.accept())
             .await
             .expect("waiting for the second connection")
             .expect("accepting the second connection");
 
+        assert!(closed.elapsed() >= DIAL_DELAY);
         serving.abort();
+        let _ = serving.await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 

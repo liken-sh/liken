@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -314,67 +315,75 @@ func testSinks() map[pcmAddress]string {
 // PipeWire creates the declared nodes while it loads its
 // configuration, so the first graph read normally finds them all.
 func TestWaitForNodesReturnsAsSoonAsEveryOutputHasASink(t *testing.T) {
-	reads := 0
-	read := func(context.Context) (pwGraph, error) {
-		reads++
-		return outputGraph(testSinks()), nil
-	}
+	synctest.Test(t, func(t *testing.T) {
+		reads := 0
+		read := func(context.Context) (pwGraph, error) {
+			reads++
+			return outputGraph(testSinks()), nil
+		}
 
-	start := time.Now()
-	waitForNodes(context.Background(), read, testOutputs(), time.Minute)
+		start := time.Now()
+		waitForNodes(context.Background(), read, testOutputs(), time.Minute)
 
-	if reads != 1 {
-		t.Errorf("read the graph %d times, want one", reads)
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("waited %s for nodes that were already there, want no wait", elapsed)
-	}
+		if reads != 1 {
+			t.Errorf("read the graph %d times, want one", reads)
+		}
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Errorf("waited %s for nodes that were already there, want no wait", elapsed)
+		}
+	})
 }
 
 // An output whose node PipeWire could not create publishes with the
 // no-sink taint, so waitForNodes stops at the timeout. A longer wait
 // would keep the card's working outputs unpublished.
 func TestWaitForNodesGivesUpAtTheTimeout(t *testing.T) {
-	read := func(context.Context) (pwGraph, error) {
-		return outputGraph(map[pcmAddress]string{{Card: 0, PCM: 0}: sinkNodeName(0, 0)}), nil
-	}
+	synctest.Test(t, func(t *testing.T) {
+		read := func(context.Context) (pwGraph, error) {
+			return outputGraph(map[pcmAddress]string{{Card: 0, PCM: 0}: sinkNodeName(0, 0)}), nil
+		}
 
-	start := time.Now()
-	waitForNodes(context.Background(), read, testOutputs(), 50*time.Millisecond)
+		start := time.Now()
+		waitForNodes(context.Background(), read, testOutputs(), nodeReadyTimeout)
 
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("waited %s with a %s timeout, want under 5s", elapsed, 50*time.Millisecond)
-	}
+		if elapsed := time.Since(start); elapsed != nodeReadyTimeout {
+			t.Errorf("waited %s, want the timeout of %s", elapsed, nodeReadyTimeout)
+		}
+	})
 }
 
 // A graph read that keeps failing ends at the timeout too, and does
 // not hang.
 func TestWaitForNodesGivesUpWhenTheGraphNeverReads(t *testing.T) {
-	read := func(context.Context) (pwGraph, error) {
-		return pwGraph{}, errors.New("running pw-dump: no such file or directory")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		read := func(context.Context) (pwGraph, error) {
+			return pwGraph{}, errors.New("running pw-dump: no such file or directory")
+		}
 
-	start := time.Now()
-	waitForNodes(context.Background(), read, testOutputs(), 50*time.Millisecond)
+		start := time.Now()
+		waitForNodes(context.Background(), read, testOutputs(), nodeReadyTimeout)
 
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("waited %s with a %s timeout, want under 5s", elapsed, 50*time.Millisecond)
-	}
+		if elapsed := time.Since(start); elapsed != nodeReadyTimeout {
+			t.Errorf("waited %s, want the timeout of %s", elapsed, nodeReadyTimeout)
+		}
+	})
 }
 
 func TestWaitForNodesStopsWithItsContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	read := func(context.Context) (pwGraph, error) {
-		return pwGraph{}, errors.New("running pw-dump: no such file or directory")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		read := func(context.Context) (pwGraph, error) {
+			return pwGraph{}, errors.New("running pw-dump: no such file or directory")
+		}
 
-	start := time.Now()
-	waitForNodes(ctx, read, testOutputs(), time.Hour)
+		start := time.Now()
+		waitForNodes(ctx, read, testOutputs(), time.Hour)
 
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("a cancelled context waited %s, want under 5s", elapsed)
-	}
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Errorf("a cancelled context waited %s, want no delay", elapsed)
+		}
+	})
 }
 
 func TestMissingNodesNamesTheOutputsWithNoSink(t *testing.T) {

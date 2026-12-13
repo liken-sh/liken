@@ -92,6 +92,10 @@ func (r *draRegistrar) NotifyRegistrationStatus(ctx context.Context, status *reg
 // socket file before it listens, because a bind fails on a socket file
 // that an earlier pod left, even when nothing listens on it.
 func serveDRAPlugin(ctx context.Context) error {
+	return serveDRA(ctx, nil)
+}
+
+func serveDRA(ctx context.Context, ready chan<- struct{}) error {
 	if err := os.MkdirAll(draPluginDir, 0o755); err != nil {
 		return err
 	}
@@ -114,6 +118,9 @@ func serveDRAPlugin(ctx context.Context) error {
 	registrationServer := grpc.NewServer()
 	regv1.RegisterRegistrationServer(registrationServer, &draRegistrar{endpoint: pluginSocket})
 
+	if ready != nil {
+		close(ready)
+	}
 	errs := make(chan error, 2)
 	go func() { errs <- pluginServer.Serve(pluginListener) }()
 	go func() { errs <- registrationServer.Serve(registrationListener) }()
