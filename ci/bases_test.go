@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,38 +153,49 @@ func TestCIGetsTheOverrideFileAsAnOutputAndASummary(t *testing.T) {
 	}
 }
 
+func checkBaseBuildsFromTree(t *testing.T, root string, w Env, reason string) {
+	t.Helper()
+	if err := w.run([]string{"bases", "-root", root}); err != nil {
+		t.Fatalf("running bases: %v", err)
+	}
+	text := readFile(t, filepath.Join(root, overrideFile))
+	if !strings.Contains(text, "# base: builds from the tree") || !strings.Contains(text, reason) || strings.Contains(text, "variable \"") {
+		t.Errorf("want the base built from the tree because of %q, got this override file:\n%s", reason, text)
+	}
+}
+
+type unreachableRegistry struct{}
+
+func (unreachableRegistry) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("registry unreachable")
+}
+
 // When the registry cannot be read, the base builds from the tree and
 // the command still writes the file, so a registry outage slows a build
 // and does not fail it.
 func TestTheBaseBuildsFromTheTreeWhenTheRegistryCannotBeRead(t *testing.T) {
-	cases := []struct {
-		name   string
-		damage func(*fakeRegistry, *fakeEnv)
-		want   string
-	}{
-		{"unreachable", func(_ *fakeRegistry, w *fakeEnv) {
-			w.Published.Registry = Registry{Base: "http://127.0.0.1:1", Owner: "liken-sh"}
-		}, "# base: builds from the tree"},
-		{"image missing", func(f *fakeRegistry, _ *fakeEnv) {
-			delete(f.manifests, "base/sha256:base-image")
-		}, "# base: builds from the tree"},
+	root := baseTree(t)
+	registry := Registry{
+		Base:   "https://registry.example",
+		Owner:  "liken-sh",
+		Client: &http.Client{Transport: unreachableRegistry{}},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			root := baseTree(t)
-			fake := &fakeRegistry{manifests: map[string]string{}, blobs: map[string]string{}}
-			reference := publishBase(fake, "base", "20260928-2", treeRecipe(t, root, "base"))
-			w := newFakeEnv(t, fake)
-			w.signed[reference] = true
-			c.damage(fake, w)
-			if err := w.run([]string{"bases", "-root", root}); err != nil {
-				t.Fatalf("running bases: %v", err)
-			}
-			if text := readFile(t, filepath.Join(root, overrideFile)); !strings.Contains(text, c.want) || strings.Contains(text, "variable \"") {
-				t.Errorf("the override file lacks %q or pulls the base, want it to build from the tree:\n%s", c.want, text)
-			}
-		})
+	w := Env{
+		Published: Published{Registry: registry},
+		Getenv:    func(string) string { return "" },
+		Stdout:    io.Discard,
 	}
+	checkBaseBuildsFromTree(t, root, w, "registry unreachable")
+}
+
+func TestTheBaseBuildsFromTheTreeWhenTheImageIsMissing(t *testing.T) {
+	root := baseTree(t)
+	fake := &fakeRegistry{manifests: map[string]string{}, blobs: map[string]string{}}
+	reference := publishBase(fake, "base", "20260928-2", treeRecipe(t, root, "base"))
+	delete(fake.manifests, "base/sha256:base-image")
+	w := newFakeEnv(t, fake)
+	w.signed[reference] = true
+	checkBaseBuildsFromTree(t, root, w.Env, "reading the labels")
 }
 
 // -out writes the file elsewhere, such as into a job's temporary

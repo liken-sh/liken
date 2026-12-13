@@ -72,6 +72,20 @@ func TestTheChecksReadTheBuildersOfEveryWorkflowAndCompositeAction(t *testing.T)
 	}
 }
 
+func TestTheChecksRefuseADefaultBuilderWhenTheBuildKitPinIsMissing(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"toolchains/images.toml":                 "[build]\n",
+		".github/actions/build-setup/action.yml": "runs:\n  steps:\n    - uses: " + pinnedText("docker/setup-buildx-action") + "\n",
+	})
+	findings, err := checkBuildKit(root)
+	if err != nil {
+		t.Fatalf("checking the BuildKit pin: %v", err)
+	}
+	if len(findings) != 1 || !strings.Contains(findings[0], ".github/actions/build-setup/action.yml") || !strings.Contains(findings[0], imagesFile) {
+		t.Errorf("the findings are %v, want one that names the action and the file missing the BuildKit pin", findings)
+	}
+}
+
 func TestEveryGeneratedBuilderRunsThePinnedBuildKit(t *testing.T) {
 	root, components := everyJobFixture(t)
 	files, err := Workflows(root, components)

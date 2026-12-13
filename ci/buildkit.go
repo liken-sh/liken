@@ -42,9 +42,7 @@ func readBuildKit(root string) (string, error) {
 
 // checkBuildKit lists each setup-buildx-action step in a workflow or a
 // composite action under .github that does not run the BuildKit image
-// that imagesFile pins. When imagesFile pins no BuildKit image, each
-// step that sets an image in driver-opts is a finding, and a step that
-// sets none is not.
+// that imagesFile pins.
 func checkBuildKit(root string) ([]string, error) {
 	tools, err := readToolchains(root)
 	if err != nil {
@@ -109,6 +107,13 @@ func unpinnedBuilders(file string, data []byte, image string) ([]string, error) 
 			return nil, fmt.Errorf("decoding the step at %s:%d: %w", file, node.Line, err)
 		}
 		if !strings.HasPrefix(step.Uses, setupBuildx+"@") {
+			continue
+		}
+		// A missing pin and an omitted driver image both read as "".
+		// Comparing them would accept the moving default.
+		if image == "" {
+			findings = append(findings, fmt.Sprintf("%s:%d runs %s but %s has no %s image",
+				file, node.Line, setupBuildx, imagesFile, buildkitKey))
 			continue
 		}
 		named := driverImage(fmt.Sprint(step.With["driver-opts"]))
