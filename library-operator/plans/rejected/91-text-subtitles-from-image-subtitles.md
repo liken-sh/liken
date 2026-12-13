@@ -1,5 +1,11 @@
 # 91, Text subtitles from image subtitles
 
+Set aside on 2026-12-13. A separate tool can convert image tracks
+to text files beside the video. The library will keep measuring
+image tracks for playback as described in
+[plan 97](../completed/97-the-probe-measures-image-subtitle-tracks.md).
+The proposal and the OCR measurements follow.
+
 This plan, written on 2026-11-09, records an idea for later: turn the
 image subtitle streams inside a video, PGS and VobSub, into text
 subtitle files by optical character recognition (OCR). It extends
@@ -15,11 +21,11 @@ session of its own before anyone builds it.
 Status on 2026-11-22: still a stub. An experiment on a laptop on
 2026-11-21 measured two OCR engines on image cues from a home library,
 and "The experiment of 2026-11-21" below records it. It ran for the
-design of [root plan 95](../../plans/completed/95-subtitles-on-one-row-in-one-style.md),
+design of [root plan 95](../../../plans/completed/95-subtitles-on-one-row-in-one-style.md),
 which draws an image track on the row and at the size of a text track
 and leaves the disc's font. Text made from the image track would take
 the whole house style. Since
-[plan 97](completed/97-the-probe-measures-image-subtitle-tracks.md)
+[plan 97](../completed/97-the-probe-measures-image-subtitle-tracks.md)
 the probe reads a window of each image subtitle stream and decodes its
 bitmaps in Go, so a part of this plan's reader exists. Two sentences
 below are older than both: "No OCR has run on the home library yet",

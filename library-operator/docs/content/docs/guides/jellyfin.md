@@ -291,7 +291,10 @@ otherwise. For this operator to be the only writer of art and
 
 * Saving artwork into media folders. The art fact writes the images.
 * The NFO metadata saver. The nfo fact writes the `.nfo` file.
-* Any subtitle download plugin. Plan 60 covers subtitles.
+
+Use a Jellyfin plugin or another tool to download subtitles. To
+convert image subtitles to text, use an optical character recognition
+(OCR) tool. Save the text subtitle files beside the video.
 
 For this operator to be the only writer of the trickplay sheets, set
 these two options on each of those Jellyfin libraries:

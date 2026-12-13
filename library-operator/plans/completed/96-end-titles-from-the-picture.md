@@ -556,9 +556,9 @@ videos to trust.
   stays open for the main titles, where a title sequence shows few of
   the names the catalog holds.
 
-[Plan 91](../91-text-subtitles-from-image-subtitles.md) reads image
-subtitles with Tesseract. The reader here is PP-OCR on OpenVINO, and a
-build of plan 91 can weigh it against Tesseract.
+The reader here is PP-OCR on OpenVINO.
+[Plan 91](../rejected/91-text-subtitles-from-image-subtitles.md)
+compares PP-OCR and Tesseract on image subtitles.
 
 ## The tool, measured
 

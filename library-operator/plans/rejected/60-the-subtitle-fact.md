@@ -1,5 +1,10 @@
 # 60, A fact that fetches subtitles
 
+Set aside on 2026-12-13. A subtitle downloader can write files
+beside the video, where the library already finds them. That leaves
+provider accounts and download limits with the downloader. The
+proposal below is preserved for reference.
+
 This is a plan for later. Nothing here is built. The enricher gets a new
 fact that fetches the subtitles a video lacks in the household's
 languages. Then no other tool needs to write subtitle files beside the

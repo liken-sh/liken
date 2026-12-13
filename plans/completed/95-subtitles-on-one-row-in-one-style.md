@@ -72,11 +72,11 @@ Two operators build the rule, and one fact passes between them.
 ## What the rule leaves out
 
 An image track keeps the disc's font, because its cues are pictures.
-[`library-operator` plan 91](../../library-operator/plans/91-text-subtitles-from-image-subtitles.md)
-proposes text tracks made from image tracks by character recognition,
-and it stays a separate plan. A measurement on 2026-11-21 of 4,212
-image cues from 24 files is recorded there for the session that
-designs it.
+[`library-operator` plan 91](../../library-operator/plans/rejected/91-text-subtitles-from-image-subtitles.md)
+records an experiment on 2026-11-21 that compared character
+recognition engines on 4,212 image cues from 24 files. We set
+aside the proposal to convert image tracks to text in the library
+on 2026-12-13.
 
 ## How the work is proved
 

@@ -179,7 +179,7 @@ For a replaced file, the walk does four things:
 1. It does not lift the `probe`, `trickplay`, `episode-thumb`, or
    `marks` attempt keyed on the path. These are every fact whose
    attempt keys on the video's path, except `arrival`. A file fact
-   added later, such as the subtitle fact of plan 60, joins this list.
+   added later joins this list.
 2. It does not lift the marks spans of the path, so the spans of the
    old file leave the catalog. `UpsertMarks` (`markrows.go:26`) already
    deletes the rows of a file row that brings no spans.
