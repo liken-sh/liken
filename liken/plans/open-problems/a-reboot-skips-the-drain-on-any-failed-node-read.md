@@ -47,52 +47,9 @@ which the fix changes. This verifies only the gate's behavior. No live
 eviction or reboot drill ran. The defect is the decision to skip the
 drain, not the eviction step in `machine-operator/drain.go`.
 
-## The fix
+## The decision
 
-The fix holds the reboot when the Node read fails, unless an explicit,
-expected lifecycle state allows the bypass. A 404 during a demotion
-skips the drain. A bare 404 does not show that demotion caused the
-absence. Any other error stops the reboot, retries the read, and
-reports why through the convergence condition and `NodeObserved`.
-`NodeObserved` is a condition that says whether this pass read the
-Node, and it does not exist in the code today. The fix of 2026-11-17
-for the conditions that a pass did not check took the smaller form and
-did not add it (`machine-operator/observedgeneration.go`), so this fix
-adds it.
-
-The demotion path keeps its order. `carryOutDemotion`
-in `machine-operator/demotion.go` writes its reboot intent before it
-deletes the Node, because the deletion can terminate its own pod. That
-intent uses the runtime channel on tmpfs, so it does not survive a
-power loss. The fix must not strand a machine whose Node was removed
-on purpose.
-
-The fix needs no new user-facing disruption policy. The five-minute
-`drainDeadline` (`machine-operator/drain.go:55`) allows a reboot on
-purpose when workloads do not leave in time. The fix does not change
-that limit, `rebootPolicy`, or the conductor's grant rules. Whether a
-`PodDisruptionBudget` should block a reboot with no limit is a separate
-policy question.
-
-The tests cover a timeout, a `500`, an unrelated `404`, and the
-explicit demotion path. An unexpected read failure must hold the
-reboot and show in status. A successful retry must resume the drain,
-the existing deadline must still apply, and a demoted machine must
-still reboot and register again after its Node is deleted.
-
-This needs the maintainer's decision before the fix is built: how does
-the gate tell a Node that a demotion deleted on purpose from a Node
-read that failed? `carryOutDemotion` writes its own reboot intent, so
-a demotion does not depend on the gate to reboot. One option is that
-only a `404` on a machine whose demotion is under way skips the drain.
-Another is that every failed read holds the reboot, and the demotion
-reboots through its own intent alone.
-
-## What the lab can measure
-
-The drill runs under QEMU, and needs no metal. A guest whose API
-server returns 500 to the Node read for one pass while a reboot is
-approved: the reboot must hold, and the drain must not be skipped. The
-same drill checks that the Node conditions keep their previous
-`observedGeneration` on the failed read, as `stampObservedGeneration`
-has done since 2026-11-17.
+On 2026-12-13, [milestone 107](../107-a-reboot-waits-for-the-node.md)
+settled the design. Every failed Node read will hold an ordinary
+reboot on a granted turn, including a 404. Demotion will use its
+own reboot intent. The bug remains open until the fix lands.
