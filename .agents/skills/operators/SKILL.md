@@ -132,9 +132,9 @@ slowly, and cut a connection.
 - **Grant only the verbs that the code uses.** A grant that no code
   uses lets a stolen token read more. A person who reads the manifest
   also takes the grant as a statement of what the code does.
-  `display-operator/plans/open-problems/rbac-grants-watches-that-no-code-opens.md`
-  records the grants that remain. No unit test reads RBAC, so a run on
-  the `lab` fleet is the proof that a removal is safe.
+  Test the verbs in the shipped role, as in
+  `display-operator/claimrbac_test.go`. On the lab fleet, exercise
+  the operations that use the rule and check for forbidden requests.
 - **The Kubernetes API server refuses requests while a CRD changes.**
   During a rollout that changes a CRD, the API server reinitializes
   the storage of that kind. For a short time it responds to requests

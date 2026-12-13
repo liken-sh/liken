@@ -35,7 +35,7 @@ rules:
   # rule covers every namespace.
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
-    verbs: [get, list, watch]
+    verbs: [get, list]
   # The operator gets the `Layout` that a `Display` names (layouts.go),
   # and lists and watches `Layout` objects so that an edit to one starts
   # a new pass.

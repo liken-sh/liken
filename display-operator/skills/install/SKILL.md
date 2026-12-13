@@ -138,6 +138,14 @@ namespace than the one `-n` gives:
 
     kubectl apply -f https://liken.sh/display/deploy/api-authentication.yaml
 
+Pods in any namespace can claim a screen, so the `display-operator`
+`ClusterRole` in `rbac.yaml` grants `get` and `list` on `ResourceClaim`s
+in all namespaces. The operator gets a claim to read its allocation
+when the kubelet asks it to prepare the claim. It lists claims to
+place windows and to check which screens are in use before restarting
+the compositor. It reads claims on demand and needs no `watch`
+permission on them.
+
 `api.yaml` contains the `display-api` `Deployment`, its `Service`, and
 its RBAC. `display-api` runs once for the cluster and serves the
 routes in the [API reference](https://liken.sh/display/docs/reference/api/).
