@@ -120,7 +120,7 @@ operator publishes the compiled table there once.
 * **Home Assistant discovery.** The command topic is the surface a
   Home Assistant integration would publish a `media_player`'s commands
   to, and this plan publishes no discovery configs. That is
-  `open-problems/the-player-is-not-a-home-assistant-entity.md`.
+  [plan 51](../51-players-in-home-assistant.md).
 
 ## How it will be proved
 

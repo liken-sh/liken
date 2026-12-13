@@ -240,9 +240,8 @@ position keeps advancing across the restart.
 * **Home Assistant discovery.** The topic tree and the availability
   signal are chosen so Home Assistant can read them, and this plan
   publishes none of the discovery configs that would make a `Play`
-  visible in Home Assistant. That is
-  `open-problems/the-player-is-not-a-home-assistant-entity.md`, which
-  also covers each `Player` publishing its own retained status.
+  visible in Home Assistant. [Plan 51](../51-players-in-home-assistant.md)
+  covers the integration.
 * **Input that starts playback.** A standing remote pod now exists
   when nothing plays, so a button could create a `Play`. That is the
   first sliver of a frontend and stays out of scope until the
