@@ -464,9 +464,7 @@ writes the log line it writes today.
   split above states, so a credits mark at the end of the file moves
   only the last part's line.
 - The subtitle tracks and their event counts are facts of the file
-  (`catalog/local/play.rs:104-118`) and do not change. Plan 67's
-  saved subtitle offset is not built, and a file offset would apply to
-  every part of the file.
+  (`catalog/local/play.rs:104-118`) and do not change.
 
 ### Rows written before this change
 

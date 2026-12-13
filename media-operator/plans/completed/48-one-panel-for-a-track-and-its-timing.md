@@ -6,10 +6,8 @@ each state. No drill has run on a television.
 
 This plan replaces the control strip's stops and panels of
 [plan 07-h](07-h-the-control-strip.md). It closes the open problem
-"The track labels say too little and too much", and it builds the
-section "The strip names the direction" of
-[`library-operator` plan 67](../../../library-operator/plans/67-a-subtitle-offset-that-stays.md).
-Saving an offset between plays stays in that plan.
+"The track labels say too little and too much". The strip now says
+whether a track plays sooner or later.
 
 ## The problem
 
