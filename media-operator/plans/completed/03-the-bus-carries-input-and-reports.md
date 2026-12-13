@@ -46,13 +46,9 @@ namespace, named `bus`, separate from the operator's own
 dropping a message. The broker and the two pods that use it stay up,
 and a button press reaches `mpv` while the operator is down.
 
-An in-cluster `bus` is the default, and an external broker works too.
-Many homes
-already run one MQTT broker for Home Assistant and its devices, and a
-second broker beside it is waste. Pointing the operator at an existing
-broker is a mode this plan does not build. It is an open problem,
-[`open-problems/the-broker-is-not-ready-to-share.md`](../open-problems/the-broker-is-not-ready-to-share.md), and the topic and
-auth choices below are made so that mode stays reachable.
+This plan uses an in-cluster `bus`.
+[MQTT operator plan 03](../../../mqtt-operator/plans/completed/03-liken-s-clients-on-a-broker.md)
+later added support for choosing an external broker.
 
 MQTT is the choice over the one real alternative, NATS, for a reason
 outside this repository. MQTT is the native protocol of home
@@ -79,10 +75,8 @@ One configurable base is the shape
 [zigbee2mqtt](https://www.zigbee2mqtt.io/) uses, and it keeps a Home
 Assistant integration clean: the data topics stay under this one
 base, and Home Assistant's own discovery topics stay under
-`homeassistant/`, so neither tree constrains the other. A base that
-includes a cluster's name, so several clusters can share one broker
-without collision, is a later refinement the string already allows.
-That refinement is [`open-problems/the-broker-is-not-ready-to-share.md`](../open-problems/the-broker-is-not-ready-to-share.md).
+`homeassistant/`, so neither tree constrains the other. If several clusters
+use one broker, each can set its own base with `MEDIA_TOPIC_BASE`.
 
 * `liken/media/remotes/<namespace>/<name>/events` carries one
   `Remote`'s raw button and axis events. The standing remote pod
@@ -241,9 +235,6 @@ position keeps advancing across the restart.
   image.
 * **A configurable broker.** This plan stands up the in-cluster `bus`,
   points every pod at it, and roots every topic under one fixed base.
-  A broker a home already runs, and the cluster name in the base that
-  keeps two clusters on that broker apart, are
-  [`open-problems/the-broker-is-not-ready-to-share.md`](../open-problems/the-broker-is-not-ready-to-share.md).
 * **TLS on the bus.** The in-cluster network is the boundary, and the
   playback pod holds no credential a TLS session would protect.
 * **Home Assistant discovery.** The topic tree and the availability

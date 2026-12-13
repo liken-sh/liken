@@ -37,11 +37,9 @@ broker may publish to it, and that open surface is the design's intent:
 the command topic is the one place a program joins a `Play` in media
 terms.
 
-Nothing checks that a command came from a bound controller. The trust
-boundary is the whole cluster, and that is
-[`open-problems/the-broker-is-not-ready-to-share.md`](../open-problems/the-broker-is-not-ready-to-share.md). Broker access control
-is the answer when a cluster runs a workload its owner does not trust,
-and this plan does not build it.
+Nothing checks that a command came from a bound controller. This
+plan leaves [topic access](../open-problems/the-broker-does-not-limit-access-by-topic.md)
+to a separate design.
 
 ## The bridge splits into two sidecars
 
@@ -118,7 +116,7 @@ operator publishes the compiled table there once.
   subscribes to.
 * **Broker access control.** Any client may publish a command or a
   keymap or an event. That is
-  [`open-problems/the-broker-is-not-ready-to-share.md`](../open-problems/the-broker-is-not-ready-to-share.md).
+  [the topic access problem](../open-problems/the-broker-does-not-limit-access-by-topic.md).
 * **Home Assistant discovery.** The command topic is the surface a
   Home Assistant integration would publish a `media_player`'s commands
   to, and this plan publishes no discovery configs. That is

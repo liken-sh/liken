@@ -40,8 +40,10 @@ plays in every room.
 Nothing here is designed yet. Plan 03 leaves the option open: the base
 topic is configurable, the data topics stay outside `homeassistant/`,
 the reports are retained, and the sidecar's Last Will already
-publishes the availability topic that Home Assistant needs. One
-prerequisite is a shared broker. Home Assistant sees these entities
-only on the broker it already reads, so a tight integration needs
-`liken` to publish onto that broker, with a credential. That is
-[the broker is not ready to share](the-broker-is-not-ready-to-share.md).
+publishes the availability topic that Home Assistant needs.
+
+Home Assistant needs the discovery and state messages on the broker
+it reads. With separate brokers, a
+[Bridge](../../../mqtt-operator/plans/completed/02-bridges.md)
+can copy those topics out and bring commands back. The integration
+still needs to choose which topics to expose in each direction.
