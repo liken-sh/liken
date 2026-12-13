@@ -25,7 +25,7 @@ import (
 const upstreamHeaderTimeout = 10 * time.Second
 
 // upstreamIdleTimeout is how long an upstream body may go without
-// sending data, counted from the first body byte or from begin,
+// sending data, counted from the last body byte or from begin,
 // whichever is later.
 const upstreamIdleTimeout = 30 * time.Second
 

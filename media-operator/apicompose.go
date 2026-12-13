@@ -365,14 +365,11 @@ func copyToPipe(writer *os.File, body io.Reader, mark *atomic.Int64, clock func(
 	}
 }
 
-// watchIdle cancels the composition when any upstream body has sent no
-// bytes for upstreamIdleTimeout. It does not check before the begin
-// time of the span, because until then a sidecar discards what it
-// captures and sends nothing. Each mark starts when mux creates the
-// pipe, so a body that is still silent at begin counts as idle since
-// then. It returns a function that stops the watch.
+// A sidecar discards what it captures until begin. Counting that wait
+// as idle could cancel the composition before the first byte arrives.
+// Start the timeout at begin even if the upstream never sends a byte.
 func (s *apiServer) watchIdle(ctx context.Context, cancel context.CancelFunc, marks []*atomic.Int64, query captureQuery) func() {
-	floor := s.clock().Add(time.Duration(query.Begin * float64(time.Second)))
+	begin := s.clock().Add(time.Duration(query.Begin * float64(time.Second))).UnixNano()
 	done := make(chan struct{})
 	go func() {
 		ticks := s.idleTicks
@@ -389,11 +386,9 @@ func (s *apiServer) watchIdle(ctx context.Context, cancel context.CancelFunc, ma
 				return
 			case <-ticks:
 				now := s.clock()
-				if now.Before(floor) {
-					continue
-				}
 				for _, mark := range marks {
-					if now.Sub(time.Unix(0, mark.Load())) > upstreamIdleTimeout {
+					idleSince := time.Unix(0, max(begin, mark.Load()))
+					if now.Sub(idleSince) > upstreamIdleTimeout {
 						cancel()
 						return
 					}

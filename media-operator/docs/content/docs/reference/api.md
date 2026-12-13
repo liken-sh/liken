@@ -415,6 +415,11 @@ it. ffmpeg writes nothing until it has a keyframe from the video and
 a packet from each audio track, so the first byte arrives after the
 lead-in and the first keyframe of the screen capture.
 
+If any upstream sends no data for more than 30 seconds, `media-api`
+ends the composed stream. It starts counting at the `begin` you
+requested and restarts the count for each upstream whenever it reads
+data from that upstream.
+
 ## Examples
 
 These commands capture ten seconds of the `Player` `studio` in the
