@@ -11,31 +11,36 @@ import (
 	"os"
 )
 
-// reconcile brings the tree to upstream at stage. For a diverged
-// volume, stageDiverged runs in its place. Otherwise a tree equal to upstream or
-// ahead of it stays as it is, a tree behind upstream is
-// fast-forwarded, and a tree whose history split from upstream is
-// rebased onto it. A tree with uncommitted changes is not rewritten.
+// reconcile brings the tree to upstream at stage. A diverged volume
+// can return to its ref once upstream contains its commits. Otherwise
+// the driver fast-forwards a tree behind upstream or rebases local
+// commits when the histories split.
 func (n *node) reconcile(ctx context.Context, staging *volume, head, upstream, side string) error {
-	if branch := staging.work.divergedBranch(ctx); branch != "" {
-		return n.stageDiverged(ctx, staging, branch, head, upstream, side)
-	}
-	switch {
-	case head == upstream:
+	branch := staging.work.divergedBranch(ctx)
+	if branch != "" {
+		staging.reportDiverged(branch)
+		if !staging.work.ancestor(ctx, head, upstream) {
+			return nil
+		}
+	} else if head == upstream || staging.work.ancestor(ctx, upstream, head) {
 		return nil
-	case staging.work.ancestor(ctx, upstream, head):
-		return nil
 	}
-	// A reset or a rebase would overwrite uncommitted changes. An unarmed
-	// volume never commits, and an armed volume does not commit a write
-	// until the quiesce time has passed. So the tree stays as it is, and
-	// the volume reports that upstream moved. A later stage reconciles
-	// the tree after the changes are committed.
-	if pending, _ := staging.work.pending(ctx); len(pending) > 0 {
+
+	// A merge on the forge includes only committed work. Even on a
+	// merged side branch, a reset can discard later writes. Let the
+	// kubelet retry if git cannot tell us whether the tree is clean.
+	pending, err := staging.work.pending(ctx)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
 		staging.reportUpstreamMoved(fmt.Sprintf(
 			"Upstream moved: %s is at %s and the tree has %d uncommitted paths",
 			staging.attributes.ref, short(upstream), len(pending)))
 		return nil
+	}
+	if branch != "" {
+		return n.resetToUpstream(ctx, staging, branch, upstream, side)
 	}
 	if staging.work.ancestor(ctx, head, upstream) {
 		return n.fastForward(ctx, staging, upstream)

@@ -84,21 +84,6 @@ func (n *node) diverge(ctx context.Context, vol *volume) {
 	n.recordHealth(ctx, vol)
 }
 
-// stageDiverged runs when a stage finds a diverged volume. When
-// upstream contains the tree's HEAD, it returns the volume to its ref.
-// Otherwise it reports the volume as still diverged.
-func (n *node) stageDiverged(
-	ctx context.Context, staging *volume, branch, head, upstream, side string,
-) error {
-	if !staging.work.ancestor(ctx, head, upstream) {
-		staging.reportDiverged(branch)
-		n.metrics.record(staging)
-		n.recordHealth(ctx, staging)
-		return nil
-	}
-	return n.resetToUpstream(ctx, staging, branch, upstream, side)
-}
-
 // resetToUpstream resets the tree to upstream, moves pushedRef there,
 // and replays the file metadata that the reset dropped. Then it deletes the
 // side branch when the remote still has one, and clears the diverged

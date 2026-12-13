@@ -267,10 +267,16 @@ with the ref:
 - **Diverged.** Both have commits that the other lacks. The driver
   rebases the tree's commits onto upstream. When the rebase conflicts,
   the driver aborts it and moves the volume to a side branch.
-- **Uncommitted writes.** The tree has writes that are not committed yet.
-  The driver leaves the tree as it is, whatever upstream did, and the
-  gauge `git_csi_volume_abnormal` and the log report that upstream
-  moved.
+
+Before a reset or rebase at stage, the driver runs `git status`. If
+the command fails, the driver leaves the tree in place and fails the
+stage. The kubelet retries. Check the pod's events for the Git error.
+
+If Git reports uncommitted changes in the volume's paths, the pod can
+start with those files. The driver defers the update and reports
+`GitVolumeUpstreamMoved` on the claim. The gauge
+`git_csi_volume_abnormal` rises to 1. This check covers only changes
+Git reports. It misses changes to ownership and empty directories.
 
 When the forge rejects a push because the ref moved, the driver fetches,
 rebases the tree's commits onto upstream in a scratch copy of the tree,
@@ -284,10 +290,13 @@ The driver moves the volume to the side branch `<ref>.<volumeHandle>`
 when a push is still rejected after the third rebase, when a rebase
 fails and is aborted, or when the application and upstream changed the same file.
 Every push goes to that branch until a person merges it into the ref on
-the forge. The driver keeps committing, so no work is lost, and the
-events and the log name both branches. At the volume's next push after the merge, or at its
-next pod start, the volume is back on the ref and the driver deletes the
-side branch.
+the forge. The driver keeps committing. The events and the log name
+both branches.
+
+After the merge, the driver checks for a return to the ref at the
+next push or stage. If Git reports uncommitted changes at stage, the
+volume stays on its side branch. Look for `GitVolumeHealed` on the
+claim to confirm that the volume has returned to its ref.
 
 ## Many writers on one repository
 

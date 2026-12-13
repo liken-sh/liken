@@ -1,6 +1,6 @@
 # 18, Resolve volume conflicts on the forge
 
-Proposed on 2026-12-13. Nothing is built.
+Proposed on 2026-12-13. The forge workflow is still open.
 
 One writer adds `secret.yaml` with mode `0600`. The next writer
 rebases and pushes a record that omits its mode. The mounted file
@@ -135,11 +135,13 @@ will acknowledge only that destination.
 At the next push or stage, the driver will check for a resolution
 even with no new file commits. An idle volume can be unstaged and
 staged again. The driver won't poll the forge. It will rebase any
-later commits and check for new conflicts before returning. It
-will preserve uncommitted writes, including metadata changes, and
-defer any update that would overwrite them. A
-[failed status read](open-problems/a-failed-status-read-lets-a-stage-reset-uncommitted-work.md)
-will also block a rewrite.
+later commits and check for new conflicts before returning.
+
+At stage, the driver already defers a rewrite when Git reports
+uncommitted changes, including after a side branch merges.
+If `git status` fails, staging fails so the kubelet can retry.
+The forge workflow must extend that protection
+to metadata changes Git cannot see and to writes during resolution.
 
 In a local Git test on 2026-12-13, a push advanced `main` alone
 when the remote rejected stale metadata. With `git push --atomic`

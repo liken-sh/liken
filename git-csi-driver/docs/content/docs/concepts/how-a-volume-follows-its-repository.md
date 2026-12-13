@@ -80,9 +80,9 @@ work tree until the volume is staged on the same node again.
 When the pod starts, the driver fetches the ref. If upstream has
 moved and the volume also has commits of its own, the driver rebases
 the volume's commits onto upstream. When the rebase conflicts, the
-driver moves the volume to a side branch, so no write is lost. If the
-tree has writes that are not committed yet, the driver does not touch
-the tree at all.
+driver moves the volume to a side branch, so no write is lost. Before
+updating the tree at stage, the driver [checks for uncommitted
+changes](../../guides/writeable/#when-upstream-moves).
 
 While the pod runs, the driver changes files in the pod's tree only
 after a rejected push. When the forge rejects a push because

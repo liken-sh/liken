@@ -32,19 +32,28 @@ func stagedVolume(
 ) (*volume, *csi.NodeStageVolumeRequest) {
 	t.Helper()
 	request := stageRequest(t, id, url, nil)
+	return stageVolume(t, n, request), request
+}
+
+func stageVolume(t *testing.T, n *node, request *csi.NodeStageVolumeRequest) *volume {
+	t.Helper()
 	if _, err := n.NodeStageVolume(t.Context(), request); err != nil {
 		t.Fatalf("staging the volume: %v", err)
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.staged[id], request
+	return n.staged[request.GetVolumeId()]
 }
 
 // restaged repeats the stage call the kubelet makes when the pod
 // starts again, which is when the driver reconciles.
 func restaged(t *testing.T, n *node, request *csi.NodeStageVolumeRequest) *volume {
 	t.Helper()
-	id := request.GetVolumeId()
+	forgetStage(n, request.GetVolumeId())
+	return stageVolume(t, n, request)
+}
+
+func forgetStage(n *node, id string) {
 	n.mu.Lock()
 	// disarm stops the old volume's loops, as an unstage does. Without
 	// it, the old loop keeps writing the gauges of the new volume.
@@ -53,12 +62,6 @@ func restaged(t *testing.T, n *node, request *csi.NodeStageVolumeRequest) *volum
 	}
 	delete(n.staged, id)
 	n.mu.Unlock()
-	if _, err := n.NodeStageVolume(t.Context(), request); err != nil {
-		t.Fatalf("staging the volume again: %v", err)
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.staged[id]
 }
 
 // driverCommit makes the commit the driver makes after a pod writes,
@@ -127,6 +130,41 @@ func TestAStageReconcilesTheTreeWithUpstream(t *testing.T) {
 				t.Errorf("the reconciled volume reported %q, want nothing", message)
 			}
 		})
+	}
+}
+
+func checkStageWithFailedStatus(t *testing.T, n *node, request *csi.NodeStageVolumeRequest) {
+	t.Helper()
+	forgetStage(n, request.GetVolumeId())
+	refusingGit(t, "status")
+	_, err := n.NodeStageVolume(t.Context(), request)
+	if status.Code(err) != codes.Internal || !strings.Contains(err.Error(), "status") ||
+		!strings.Contains(err.Error(), "fatal: the repository was not read") {
+		t.Errorf("NodeStageVolume returned %v, want Internal with the git status error", err)
+	}
+}
+
+func TestAStageFailsBeforeFastForwardWhenStatusFails(t *testing.T) {
+	remote := bareRemote(t, map[string]string{"a.txt": "one"})
+	n, _ := testNode(t, io.Discard)
+	vol, request := stagedVolume(t, n, "config", fileURL(remote))
+	writeFiles(t, vol.tree, map[string]string{"a.txt": "unsaved"})
+	remoteCommit(t, remote, map[string]string{"b.txt": "two"})
+	want := map[string]string{"a.txt": "unsaved"}
+
+	t.Run("status fails", func(t *testing.T) {
+		checkStageWithFailedStatus(t, n, request)
+		if got := readTree(t, vol.tree); !sameTree(got, want) {
+			t.Errorf("the tree has %v after the failed stage, want %v", got, want)
+		}
+	})
+
+	again := stageVolume(t, n, request)
+	if got := readTree(t, again.tree); !sameTree(got, want) {
+		t.Errorf("the tree has %v after retry, want %v", got, want)
+	}
+	if abnormal, message := again.health(); !abnormal || !strings.Contains(message, "1 uncommitted paths") {
+		t.Errorf("the volume reported %v %q, want the uncommitted paths", abnormal, message)
 	}
 }
 

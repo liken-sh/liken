@@ -114,6 +114,54 @@ func waitForGauge(t *testing.T, registry *metrics, name, namespace, claim string
 	return value
 }
 
+func checkMergedSideBranch(t *testing.T, vol *volume, remote string) {
+	t.Helper()
+	if got := readTree(t, vol.tree)["c.txt"]; got != "unsaved" {
+		t.Errorf("c.txt holds %q after stage, want the uncommitted write %q", got, "unsaved")
+	}
+	if got := vol.work.divergedBranch(t.Context()); got != "main.config" {
+		t.Errorf("the git directory records %q, want main.config", got)
+	}
+	if got := branchesOn(t, remote); !strings.Contains(got, "main.config") {
+		t.Errorf("the remote has %q, want the side branch still on it", got)
+	}
+}
+
+func TestAStageFailsAfterAMergeWhenStatusFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, vol, remote, request := divergedVolume(t, io.Discard)
+		mergeSideBranch(t, remote, "main.config")
+		writeFiles(t, vol.tree, map[string]string{"c.txt": "unsaved"})
+
+		checkStageWithFailedStatus(t, n, request)
+		checkMergedSideBranch(t, vol, remote)
+	})
+}
+
+func TestAStageKeepsUncommittedWritesAfterAMerge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n, vol, remote, request := divergedVolume(t, io.Discard)
+		mergeSideBranch(t, remote, "main.config")
+		writeFiles(t, vol.tree, map[string]string{"c.txt": "unsaved"})
+
+		again := restaged(t, n, request)
+
+		checkMergedSideBranch(t, again, remote)
+		if got := again.sideBranch(); got != "main.config" {
+			t.Errorf("the volume pushes to %q, want main.config", got)
+		}
+		if abnormal, message := again.health(); !abnormal || !strings.Contains(message, "1 uncommitted paths") {
+			t.Errorf("the volume reported %v %q, want the uncommitted paths", abnormal, message)
+		}
+		if value := waitForGauge(t, n.metrics, "git_csi_diverged", "home", "config"); value != 1 {
+			t.Errorf("git_csi_diverged reads %v, want 1", value)
+		}
+		if got := reasonsOf(t, n); !strings.Contains(got, reasonUpstreamMoved) || strings.Contains(got, reasonHealed) {
+			t.Errorf("the events are %q, want %s without %s", got, reasonUpstreamMoved, reasonHealed)
+		}
+	})
+}
+
 func TestAStageReturnsAVolumeToItsRefWhenUpstreamHasMerged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n, _, remote, request := divergedVolume(t, io.Discard)
@@ -222,12 +270,8 @@ func TestAReturnToTheRefReportsAGitConfigItCannotWrite(t *testing.T) {
 		{
 			name: "a tree it cannot reset",
 			setup: func(t *testing.T, _ *node, vol *volume) {
-				// A reset that has to restore a deleted file fails on
-				// a read-only tree.
-				if err := os.Remove(filepath.Join(vol.tree, "b.txt")); err != nil {
-					t.Fatalf("removing the file: %v", err)
-				}
-				readOnlyDir(t, vol.tree)
+				// Status can read a locked index, but reset must write it.
+				writeFiles(t, vol.work.gitDir, map[string]string{"index.lock": ""})
 			},
 		},
 		{
