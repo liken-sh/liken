@@ -4,6 +4,7 @@
 # person sees a change work before it is installed on a real cluster.
 # The targets, disk names, firmware paths, and network devices follow
 # liken/dev-cluster/Makefile, for one node.
+# The host needs waitpid from util-linux and inotifywait from inotify-tools.
 
 # A recipe that fails or is killed can leave its target partly written
 # and newer than its inputs, so make deletes the target on failure.
@@ -175,22 +176,19 @@ run: $(GUEST)/state.qcow2 $(GUEST)/pods.qcow2 $(GUEST)/boot.qcow2 $(GUEST)/OVMF_
 		-pidfile $(PIDFILE) \
 		-daemonize
 
-# stop kills the guest by pid, not by a process name pattern, which
-# could match the calling shell. A running guest locks the disk images,
-# so this waits for it to exit.
-stop:
+# Wait for QEMU to release the disk locks and git daemon to free the port.
+forge-stop: PIDFILE := $(FORGE_PIDFILE)
+stop forge-stop:
 	@set -eu; \
 	test -f $(PIDFILE) || exit 0; \
 	pid="$$(cat $(PIDFILE))"; \
 	kill "$$pid" 2>/dev/null || true; \
-	deadline=$$(( $$(date +%s) + 30 )); \
-	while kill -0 "$$pid" 2>/dev/null; do \
-		if [ "$$(date +%s)" -ge "$$deadline" ]; then \
-			kill -9 "$$pid" 2>/dev/null || true; \
-			break; \
-		fi; \
-		sleep 1; \
-	done; \
+	waitpid --exited --timeout 30 "$$pid" || { \
+		status=$$?; \
+		test "$$status" -eq 3 || exit "$$status"; \
+		kill -9 "$$pid" 2>/dev/null || true; \
+		waitpid --exited --timeout 5 "$$pid"; \
+	}; \
 	rm -f $(PIDFILE)
 
 # kubeconfig creates the admin credential on the host from the identity,
@@ -199,46 +197,27 @@ kubeconfig:
 	@test -x $(LIKEN)
 	$(LIKEN) kubeconfig -server https://127.0.0.1:18443 .
 
-# wait polls the node's Ready condition until a deadline, and prints
-# the end of the console log if the deadline passes.
+# The API server has to accept requests before kubectl can watch the
+# node. Both steps share one deadline.
 wait:
-	@set -eu; \
-	deadline=$$(( $$(date +%s) + $(READY_DEADLINE) )); \
-	while [ "$$(date +%s)" -lt "$$deadline" ]; do \
-		if ./kubectl --request-timeout=5s get node $(NODE) --no-headers 2>/dev/null \
-			| awk '$$2 == "Ready" { found = 1 } END { exit !found }'; then \
-			exit 0; \
-		fi; \
-		sleep 5; \
-	done; \
-	echo "lab: $(NODE) not Ready within $(READY_DEADLINE)s" >&2; \
-	tail -n 40 $(GUEST)/console.log >&2; \
-	exit 1
+	@timeout $(READY_DEADLINE) sh -ec ' \
+		until ./kubectl --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; do \
+			sleep 1; \
+		done; \
+		exec ./kubectl wait node/$(NODE) --for=create --for=condition=Ready \
+			--timeout=$(READY_DEADLINE)s' || { \
+		echo "lab: $(NODE) not Ready within $(READY_DEADLINE)s" >&2; \
+		tail -n 40 $(GUEST)/console.log >&2; \
+		exit 1; \
+	}
 
 # forge serves the bare repositories under forge/ with git daemon, and
-# accepts pushes without credentials. The guest reaches it at
-# git://10.0.2.2:9418/, the user-mode network's gateway.
+# accepts pushes without credentials, so it binds only to loopback.
+# QEMU forwards git://10.0.2.2:9418/ from the guest to that address.
 forge: forge-stop
 	mkdir -p forge guests
 	git daemon --base-path=forge --export-all --enable=receive-pack --reuseaddr \
-		--listen=0.0.0.0 --port=9418 --detach --pid-file=$(FORGE_PIDFILE)
-
-# forge-stop kills the daemon by pid, so that the next forge can bind
-# the port.
-forge-stop:
-	@set -eu; \
-	test -f $(FORGE_PIDFILE) || exit 0; \
-	pid="$$(cat $(FORGE_PIDFILE))"; \
-	kill "$$pid" 2>/dev/null || true; \
-	deadline=$$(( $$(date +%s) + 30 )); \
-	while kill -0 "$$pid" 2>/dev/null; do \
-		if [ "$$(date +%s)" -ge "$$deadline" ]; then \
-			kill -9 "$$pid" 2>/dev/null || true; \
-			break; \
-		fi; \
-		sleep 1; \
-	done; \
-	rm -f $(FORGE_PIDFILE)
+		--listen=127.0.0.1 --port=9418 --detach --pid-file=$(FORGE_PIDFILE)
 
 # repo creates the bare repository forge/NAME.git, with one commit on
 # main that contains fixtures/NAME.
@@ -257,10 +236,7 @@ repo:
 		commit -q -m "$(NAME)"; \
 	git -C guests/seed-$(NAME) push -q "$(CURDIR)/forge/$(NAME).git" main
 
-# deploy applies this repository's deploy/ with the image pinned to a
-# build that CI pushed. The node is Ready before k3s creates the
-# liken-system namespace, so the apply retries until a deadline. Then it
-# waits for the rollout of every DaemonSet in the manifests.
+# A node can be Ready before k3s creates the namespace for the driver.
 deploy:
 	@set -eu; \
 	tag="$(IMAGE_TAG)"; \
@@ -278,14 +254,8 @@ deploy:
 		> guests/deploy/kustomization.yaml; \
 	echo "lab: $(IMAGE):$$tag"; \
 	kustomize build guests/deploy > guests/deploy/rendered.yaml; \
-	deadline=$$(( $$(date +%s) + $(DEPLOY_DEADLINE) )); \
-	until ./kubectl apply -f guests/deploy/rendered.yaml; do \
-		test "$$(date +%s)" -lt "$$deadline" || { \
-			echo "lab: deploy/ did not apply within $(DEPLOY_DEADLINE)s" >&2; \
-			exit 1; \
-		}; \
-		sleep 5; \
-	done; \
+	./kubectl wait namespace/liken-system --for=create --timeout=$(DEPLOY_DEADLINE)s; \
+	./kubectl apply -f guests/deploy/rendered.yaml --request-timeout=$(DEPLOY_DEADLINE)s; \
 	awk '/^---$$/ { n++; next } { print > sprintf("guests/deploy/doc-%02d.yaml", n) }' \
 		n=0 guests/deploy/rendered.yaml; \
 	for doc in guests/deploy/doc-*.yaml; do \
@@ -307,18 +277,18 @@ smoke:
 	$(MAKE) forge
 	$(MAKE) repo NAME=hello
 	$(MAKE) deploy
-	@# The kubelet registers the driver after the pod is ready, so the
-	@# CSINode entry appears a few seconds after the rollout.
-	@set -eu; \
-	deadline=$$(( $$(date +%s) + $(CSINODE_DEADLINE) )); \
-	until ./kubectl get csinode $(NODE) \
-		-o jsonpath='{.spec.drivers[*].name}' 2>/dev/null | grep -q git.liken.sh; do \
-		test "$$(date +%s)" -lt "$$deadline" || { \
-			echo "lab: git.liken.sh is not on csinode/$(NODE) within $(CSINODE_DEADLINE)s" >&2; \
-			exit 1; \
-		}; \
-		sleep 5; \
-	done
+	@# Watch the collection so a CSINode created during the wait counts.
+	@# The list of drivers can be null until the kubelet registers one.
+	@# Stop the watch on a match. A pipe to grep would wait for kubectl
+	@# to write again, and there may be no more changes.
+	@timeout $(CSINODE_DEADLINE) bash -ec ' \
+		exec 3< <(exec ./kubectl get csinodes --field-selector=metadata.name=$(NODE) --watch \
+			-o go-template="{{range .spec.drivers}}{{println .name}}{{end}}"); \
+		trap "kill $$! 2>/dev/null || true; wait $$! 2>/dev/null || true" EXIT; \
+		grep -Fxq git.liken.sh <&3' || { \
+		echo "lab: git.liken.sh is not on csinode/$(NODE) within $(CSINODE_DEADLINE)s" >&2; \
+		exit 1; \
+	}
 	./kubectl get csinode $(NODE) -o wide
 	@# A privileged pod reads the node's mount table for the store path,
 	@# so a change to liken's disk layout shows up here first. The image
@@ -338,7 +308,7 @@ smoke:
 		'  containers:' \
 		'    - name: store-check' \
 		'      image: debian:sid-slim' \
-		'      command: ["sh", "-c", "sleep infinity"]' \
+		'      command: ["sh", "-c", "trap \"exit 0\" TERM; sleep infinity & wait"]' \
 		'      securityContext: {privileged: true}' \
 		'      volumeMounts:' \
 		'        - name: host' \

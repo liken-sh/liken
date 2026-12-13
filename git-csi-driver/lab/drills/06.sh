@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 06. Divergence and restore against the host forge. A
 # conflicting push to the forge makes the driver push the volume to its
 # side branch. After a person merges that branch on the forge, the next
@@ -10,6 +11,9 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/forge.sh"
+source "$LAB/drills/metrics.sh"
 
 # The forge is a git daemon on the host. 10.0.2.2 is the host as a QEMU
 # guest sees it on user-mode networking.
@@ -57,92 +61,6 @@ trap cleanup EXIT
 
 driver_log() {
 	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=400 2>/dev/null || true
-}
-
-# driver_metrics reads the driver's metrics through the API server's pod
-# proxy, because the DaemonSet has no Service for the metrics port.
-driver_metrics() {
-	local pod
-	pod="$(kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
-		-o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
-	test -n "$pod" || return 0
-	kube get --raw "/api/v1/namespaces/$DRIVER_NAMESPACE/pods/$pod:9808/proxy/metrics" 2>/dev/null || true
-}
-
-wait_for_metric() {
-	local pattern="$1" deadline="$2" what="$3"
-	local limit
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		if driver_metrics | grep -qE "$pattern"; then
-			echo "drill 06: the metrics report $what"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 06: the metrics did not report $what within ${deadline}s" >&2
-	driver_metrics | grep git_csi >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
-wait_for_event() {
-	local pattern="$1" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" -o yaml 2>/dev/null | grep -qE "$pattern"; then
-			echo "drill 06: the events report $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 06: no event matched $pattern within ${EVENT_DEADLINE}s" >&2
-	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
-	return 1
-}
-
-# wait_for_content waits until the file on the forge's branch has a line
-# equal to the text, which shows that the push arrived.
-wait_for_content() {
-	local branch="$1" path="$2" want="$3" deadline="$4"
-	local limit
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		if git -C "$FORGE" show "$branch:$path" 2>/dev/null | grep -qxF "$want"; then
-			echo "drill 06: $branch has $want in $path"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 06: $branch did not hold $want in $path within ${deadline}s" >&2
-	git -C "$FORGE" log --oneline -5 --all >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
-# wait_for_branch waits until the branch is on the forge when the second
-# argument is "there", or until it is not when the argument is "gone".
-wait_for_branch() {
-	local branch="$1" state="$2" deadline="$3"
-	local limit found
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		found=no
-		if git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ |
-			grep -qxF "$branch"; then
-			found=yes
-		fi
-		if { [ "$state" = "gone" ] && [ "$found" = "no" ]; } ||
-			{ [ "$state" = "there" ] && [ "$found" = "yes" ]; }; then
-			echo "drill 06: the forge has $branch: $found"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 06: $branch was not $state within ${deadline}s" >&2
-	git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
 }
 
 # forge_clone clones the forge, so the drill can commit and merge as a
@@ -220,7 +138,7 @@ spec:
   containers:
     - name: writer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: config
           mountPath: /config
@@ -275,7 +193,7 @@ if git -C "$FORGE" show main:one.yaml | grep -qxF pod-two; then
 	exit 1
 fi
 echo "drill 06: main still has the forge's change"
-wait_for_event "GitVolumeDiverged" || true
+wait_for_event "$NAMESPACE" "GitVolumeDiverged" || true
 
 echo "drill 06: the volume is diverged in all three places"
 writer
@@ -303,7 +221,7 @@ writer
 wait_for_branch "$SIDE" gone "$HEAL_DEADLINE"
 wait_for_metric "git_csi_diverged\{claim=\"config\",namespace=\"$NAMESPACE\"\} 0" \
 	"$HEAL_DEADLINE" "the volume on main again"
-wait_for_event "GitVolumeHealed" || true
+wait_for_event "$NAMESPACE" "GitVolumeHealed" || true
 found="$(kube exec -n "$NAMESPACE" writer -- cat /config/one.yaml | tr -d '[:space:]')"
 if [ "$found" != "pod-two" ]; then
 	echo "drill 06: the tree on main has $found in one.yaml, want pod-two" >&2

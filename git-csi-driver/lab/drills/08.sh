@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 08. Two writers on one repository against the host forge. Each
 # pod mounts its own directory of the same ref through subPath and
 # writes in it. Both changes reach main with no side branch, and one
@@ -10,6 +11,8 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/forge.sh"
 
 # The forge is a git daemon on the host. 10.0.2.2 is the host as a QEMU
 # guest sees it on user-mode networking.
@@ -59,71 +62,6 @@ driver_log() {
 	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=400 2>/dev/null || true
 }
 
-wait_for_event() {
-	local pattern="$1" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" -o yaml 2>/dev/null | grep -qE "$pattern"; then
-			echo "drill 08: the events report $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 08: no event matched $pattern within ${EVENT_DEADLINE}s" >&2
-	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
-# wait_for_content waits until the file on the forge's branch has a line
-# equal to the text, which shows that the push arrived.
-wait_for_content() {
-	local branch="$1" path="$2" want="$3" deadline="$4"
-	local limit
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		if git -C "$FORGE" show "$branch:$path" 2>/dev/null | grep -qxF "$want"; then
-			echo "drill 08: $branch has $want in $path"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 08: $branch did not hold $want in $path within ${deadline}s" >&2
-	git -C "$FORGE" log --oneline -5 --all >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
-on_forge() {
-	local branch="$1"
-	git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ |
-		grep -qxF "$branch"
-}
-
-# wait_for_branch waits until the branch is on the forge when the second
-# argument is "there", or until it is not when the argument is "gone".
-wait_for_branch() {
-	local branch="$1" state="$2" deadline="$3"
-	local limit found
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		found=no
-		if on_forge "$branch"; then
-			found=yes
-		fi
-		if { [ "$state" = "gone" ] && [ "$found" = "no" ]; } ||
-			{ [ "$state" = "there" ] && [ "$found" = "yes" ]; }; then
-			echo "drill 08: the forge has $branch: $found"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 08: $branch was not $state within ${deadline}s" >&2
-	git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
 # side_branches prints how many of the two volumes have a side branch on
 # the forge.
 side_branches() {
@@ -136,20 +74,8 @@ side_branches() {
 	echo "$count"
 }
 
-wait_for_one_side_branch() {
-	local deadline
-	deadline=$(($(date +%s) + SIDE_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if [ "$(side_branches)" = "1" ]; then
-			echo "drill 08: one of the two volumes diverged to its side branch"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 08: $(side_branches) volumes diverged to a side branch within ${SIDE_DEADLINE}s, want 1" >&2
-	git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
+one_side_branch() {
+	[ "$(side_branches)" = 1 ]
 }
 
 # diverged_handle prints the handle of the volume that has a side branch.
@@ -280,7 +206,7 @@ spec:
   containers:
     - name: writer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: config
           mountPath: /config
@@ -323,7 +249,7 @@ wait_for_content main assistant/one.yaml pod-a "$PUSH_DEADLINE"
 wait_for_content main maps/one.yaml pod-b "$PUSH_DEADLINE"
 
 echo "drill 08: the writer whose push was rejected rebased and pushed to main"
-wait_for_event "GitVolumeRebased"
+wait_for_event "$NAMESPACE" "GitVolumeRebased"
 
 echo "drill 08: neither volume diverged to a side branch"
 wait_for_branch "main.$HANDLE_A" gone 1
@@ -334,8 +260,13 @@ kube exec -n "$NAMESPACE" writer-a -- sh -c 'echo pod-a > /shared/one.yaml'
 kube exec -n "$NAMESPACE" writer-b -- sh -c 'echo pod-b > /shared/one.yaml'
 
 echo "drill 08: one of the two volumes diverges to its side branch"
-wait_for_one_side_branch
-wait_for_event "GitVolumeDiverged"
+if ! wait_for_ref "$SIDE_DEADLINE" one_side_branch; then
+	echo "drill 08: $(side_branches) volumes diverged within ${SIDE_DEADLINE}s, want 1" >&2
+	git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/ >&2 || true
+	driver_log | tail -n 40 >&2
+	exit 1
+fi
+wait_for_event "$NAMESPACE" "GitVolumeDiverged"
 git -C "$FORGE" for-each-ref --format='%(refname:short)' refs/heads/
 driver_log | grep -iE "rebased|diverged" | tail -n 10
 
@@ -349,7 +280,7 @@ echo "drill 08: the volume returns to main at its next push, with no restart"
 kube exec -n "$NAMESPACE" "$POD" -- sh -c 'echo pod-healed > /shared/two.yaml'
 wait_for_content main shared/two.yaml pod-healed "$HEAL_DEADLINE"
 wait_for_branch "main.$DIVERGED" gone "$HEAL_DEADLINE"
-wait_for_event "GitVolumeHealed"
+wait_for_event "$NAMESPACE" "GitVolumeHealed"
 driver_log | grep -E "returned to its ref" | tail -n 5
 
 echo "drill 08: passed"

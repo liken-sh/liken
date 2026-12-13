@@ -4,6 +4,7 @@
 # before the driver goes on a real cluster. The targets, disk names,
 # firmware paths, and network devices follow liken's
 # dev-cluster/Makefile for a single node.
+# The host needs waitpid from util-linux to wait for QEMU to exit.
 
 # A recipe that fails, or a build that is killed during one, leaves its
 # target partly written and newer than its inputs. make deletes that
@@ -182,23 +183,18 @@ run: $(GUEST)/state.qcow2 $(GUEST)/pods.qcow2 $(GUEST)/boot.qcow2 $(GUEST)/OVMF_
 		-pidfile $(PIDFILE) \
 		-daemonize
 
-# stop kills the guest by its pid, not by a process name pattern, which
-# can match the calling shell. A running guest keeps the locks on the
-# disk images, so stop waits up to 30 seconds for it to exit and then
-# kills it with SIGKILL.
+# Wait for QEMU to release the disk locks before reusing the images.
 stop:
 	@set -eu; \
 	test -f $(PIDFILE) || exit 0; \
 	pid="$$(cat $(PIDFILE))"; \
 	kill "$$pid" 2>/dev/null || true; \
-	deadline=$$(( $$(date +%s) + 30 )); \
-	while kill -0 "$$pid" 2>/dev/null; do \
-		if [ "$$(date +%s)" -ge "$$deadline" ]; then \
-			kill -9 "$$pid" 2>/dev/null || true; \
-			break; \
-		fi; \
-		sleep 1; \
-	done; \
+	waitpid --exited --timeout 30 "$$pid" || { \
+		status=$$?; \
+		test "$$status" -eq 3 || exit "$$status"; \
+		kill -9 "$$pid" 2>/dev/null || true; \
+		waitpid --exited --timeout 5 "$$pid"; \
+	}; \
 	rm -f $(PIDFILE)
 
 # kubeconfig mints an admin credential on the host from the identity,
@@ -207,21 +203,19 @@ kubeconfig:
 	@test -x $(LIKEN)
 	$(LIKEN) kubeconfig -server https://127.0.0.1:18444 .
 
-# wait polls until the node is Ready. When READY_DEADLINE passes, it
-# prints the last 40 lines of the console and fails.
+# The API server has to accept requests before kubectl can watch the
+# node. Both steps share one deadline.
 wait:
-	@set -eu; \
-	deadline=$$(( $$(date +%s) + $(READY_DEADLINE) )); \
-	while [ "$$(date +%s)" -lt "$$deadline" ]; do \
-		if ./kubectl --request-timeout=5s get node $(NODE) --no-headers 2>/dev/null \
-			| awk '$$2 == "Ready" { found = 1 } END { exit !found }'; then \
-			exit 0; \
-		fi; \
-		sleep 5; \
-	done; \
-	echo "lab: $(NODE) not Ready within $(READY_DEADLINE)s" >&2; \
-	tail -n 40 $(GUEST)/console.log >&2; \
-	exit 1
+	@timeout $(READY_DEADLINE) sh -ec ' \
+		until ./kubectl --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; do \
+			sleep 1; \
+		done; \
+		exec ./kubectl wait node/$(NODE) --for=create --for=condition=Ready \
+			--timeout=$(READY_DEADLINE)s' || { \
+		echo "lab: $(NODE) not Ready within $(READY_DEADLINE)s" >&2; \
+		tail -n 40 $(GUEST)/console.log >&2; \
+		exit 1; \
+	}
 
 # registry starts the registry unless it is already running. The guest
 # pulls from it at http://10.0.2.2:5000 through the mirror in
@@ -248,10 +242,7 @@ image: registry
 		--set 'per-node-csi-driver.tags=$(REGISTRY_PUSH)/per-node-csi-driver:$(IMAGE_TAG)'
 	docker push $(REGISTRY_PUSH)/per-node-csi-driver:$(IMAGE_TAG)
 
-# deploy applies deploy/ with the lab's image and with the sweep
-# interval of sweep-every.yaml. The node can be Ready before k3s has
-# created the liken-system namespace, so the apply retries until
-# DEPLOY_DEADLINE. Then deploy waits for the rollout of each DaemonSet.
+# A node can be Ready before k3s creates the namespace for the driver.
 deploy:
 	@set -eu; \
 	tag="$(IMAGE_TAG)"; \
@@ -273,14 +264,8 @@ deploy:
 		> guests/deploy/kustomization.yaml; \
 	echo "lab: $(IMAGE):$$tag"; \
 	kustomize build guests/deploy > guests/deploy/rendered.yaml; \
-	deadline=$$(( $$(date +%s) + $(DEPLOY_DEADLINE) )); \
-	until ./kubectl apply -f guests/deploy/rendered.yaml; do \
-		test "$$(date +%s)" -lt "$$deadline" || { \
-			echo "lab: deploy/ did not apply within $(DEPLOY_DEADLINE)s" >&2; \
-			exit 1; \
-		}; \
-		sleep 5; \
-	done; \
+	./kubectl wait namespace/liken-system --for=create --timeout=$(DEPLOY_DEADLINE)s; \
+	./kubectl apply -f guests/deploy/rendered.yaml --request-timeout=$(DEPLOY_DEADLINE)s; \
 	awk '/^---$$/ { n++; next } { print > sprintf("guests/deploy/doc-%02d.yaml", n) }' \
 		n=0 guests/deploy/rendered.yaml; \
 	for doc in guests/deploy/doc-*.yaml; do \
@@ -302,18 +287,18 @@ smoke:
 	$(MAKE) wait
 	$(MAKE) image
 	$(MAKE) deploy
-	@# The kubelet registers the driver after the pod is Ready, so the
-	@# CSINode can lack the driver when the rollout ends.
-	@set -eu; \
-	deadline=$$(( $$(date +%s) + $(CSINODE_DEADLINE) )); \
-	until ./kubectl get csinode $(NODE) \
-		-o jsonpath='{.spec.drivers[*].name}' 2>/dev/null | grep -q per-node.liken.sh; do \
-		test "$$(date +%s)" -lt "$$deadline" || { \
-			echo "lab: per-node.liken.sh is not on csinode/$(NODE) within $(CSINODE_DEADLINE)s" >&2; \
-			exit 1; \
-		}; \
-		sleep 5; \
-	done
+	@# Watch the collection so a CSINode created during the wait counts.
+	@# The list of drivers can be null until the kubelet registers one.
+	@# Stop the watch on a match. A pipe to grep would wait for kubectl
+	@# to write again, and there may be no more changes.
+	@timeout $(CSINODE_DEADLINE) bash -ec ' \
+		exec 3< <(exec ./kubectl get csinodes --field-selector=metadata.name=$(NODE) --watch \
+			-o go-template="{{range .spec.drivers}}{{println .name}}{{end}}"); \
+		trap "kill $$! 2>/dev/null || true; wait $$! 2>/dev/null || true" EXIT; \
+		grep -Fxq per-node.liken.sh <&3' || { \
+		echo "lab: per-node.liken.sh is not on csinode/$(NODE) within $(CSINODE_DEADLINE)s" >&2; \
+		exit 1; \
+	}
 	./kubectl get csinode $(NODE) -o wide
 	@# A privileged pod runs findmnt on the store path in the node's
 	@# mount table, so a change to liken's disk layout shows in this
@@ -333,7 +318,7 @@ smoke:
 		'  containers:' \
 		'    - name: store-check' \
 		'      image: debian:sid-slim' \
-		'      command: ["sh", "-c", "sleep infinity"]' \
+		'      command: ["sh", "-c", "trap \"exit 0\" TERM; sleep infinity & wait"]' \
 		'      securityContext: {privileged: true}' \
 		'      volumeMounts:' \
 		'        - name: host' \

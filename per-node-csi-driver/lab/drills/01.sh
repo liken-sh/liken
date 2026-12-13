@@ -75,7 +75,7 @@ spec:
   containers:
     - name: sleeper
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: data
           mountPath: /data

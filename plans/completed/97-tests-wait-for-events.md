@@ -49,3 +49,9 @@ to subscribe to. A metric served only over HTTP may also need
 bounded retries. A drill that measures silence over an interval
 still needs that interval. These cases need separate checks on the
 machines where the drills run.
+
+The CSI labs also wait for events.
+[Git CSI driver plan 19](../../git-csi-driver/plans/completed/19-the-lab-waits-for-a-push.md)
+covers a push and what the reader sees.
+[Per-node CSI driver plan 03](../../per-node-csi-driver/plans/completed/03-the-lab-observes-a-sweep.md)
+covers how one copy's deletion proves the sweep ran.

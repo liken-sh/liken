@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 04. A writeable volume of a repository on the host's forge.
 #
 # A pod writes three files. The driver reports them as pending, and
@@ -10,6 +11,8 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/metrics.sh"
 
 # The forge runs on the host. The guest reaches it at the gateway
 # address of QEMU's user-mode network.
@@ -53,64 +56,6 @@ trap cleanup EXIT
 # Prints the last 200 log lines of the driver's node pod.
 driver_log() {
 	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=200 2>/dev/null || true
-}
-
-# Reads the metrics of the driver's node pod through the API server's
-# pod proxy, because the node DaemonSet has no Service.
-driver_metrics() {
-	local pod
-	pod="$(kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
-		-o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
-	test -n "$pod" || return 0
-	kube get --raw "/api/v1/namespaces/$DRIVER_NAMESPACE/pods/$pod:9808/proxy/metrics" 2>/dev/null || true
-}
-
-wait_for_metric() {
-	local pattern="$1" deadline="$2" what="$3"
-	local limit
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		if driver_metrics | grep -qE "$pattern"; then
-			echo "drill 04: the metrics report $what"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 04: the metrics did not report $what within ${deadline}s" >&2
-	driver_metrics | grep git_csi >&2 || true
-	driver_log | tail -n 40 >&2
-	return 1
-}
-
-wait_for_event() {
-	local pattern="$1" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" -o yaml 2>/dev/null | grep -qE "$pattern"; then
-			echo "drill 04: the events report $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 04: no event matched $pattern within ${EVENT_DEADLINE}s" >&2
-	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
-	return 1
-}
-
-wait_for_log() {
-	local pattern="$1" deadline="$2" what="$3"
-	local limit
-	limit=$(($(date +%s) + deadline))
-	while [ "$(date +%s)" -lt "$limit" ]; do
-		if driver_log | grep -qE "$pattern"; then
-			echo "drill 04: the driver reports $what"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 04: the driver did not report $what within ${deadline}s" >&2
-	driver_log | tail -n 40 >&2
-	return 1
 }
 
 echo "drill 04: the node"
@@ -164,7 +109,7 @@ spec:
   containers:
     - name: writer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: config
           mountPath: /config
@@ -183,14 +128,19 @@ kube exec -n "$NAMESPACE" writer -- sh -c \
 kube exec -n "$NAMESPACE" writer -- ls -1 /config
 
 echo "drill 04: the driver reports three paths pending, and unarmed"
-wait_for_log 'The volume tree has pending paths' "$PENDING_DEADLINE" "the work in the tree"
+if ! watch_match "$PENDING_DEADLINE" "The volume tree has pending paths.*volume=$HANDLE " \
+	"$KUBECTL" logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=-1 -f; then
+	echo "drill 04: the driver did not log pending paths for $HANDLE within ${PENDING_DEADLINE}s" >&2
+	driver_log | tail -n 40 >&2
+	exit 1
+fi
 wait_for_metric "git_csi_pending_paths\{claim=\"config\",namespace=\"$NAMESPACE\"\} 3" \
 	"$PENDING_DEADLINE" "three paths pending"
 wait_for_metric "git_csi_armed\{claim=\"config\",namespace=\"$NAMESPACE\"\} 0" \
 	"$PENDING_DEADLINE" "the volume unarmed"
 wait_for_metric "git_csi_volume_abnormal\{namespace=\"$NAMESPACE\",volume=\"$HANDLE\"\} 1" \
 	"$PENDING_DEADLINE" "the volume abnormal"
-wait_for_event 'GitVolumePending' || true
+wait_for_event "$NAMESPACE" 'GitVolumePending' || true
 
 echo "drill 04: a claim with ReadWriteOnce is refused"
 kube apply -f - >/dev/null <<YAML
@@ -232,7 +182,7 @@ spec:
   containers:
     - name: sharer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: config
           mountPath: /config
@@ -241,8 +191,10 @@ spec:
       persistentVolumeClaim:
         claimName: shared
 YAML
-wait_for_event 'SINGLE_NODE_SINGLE_WRITER|ReadWriteOncePod'
-if kube get -n "$NAMESPACE" pod/sharer -o jsonpath='{.status.phase}' | grep -q Running; then
+wait_for_event "$NAMESPACE" 'SINGLE_NODE_SINGLE_WRITER|ReadWriteOncePod' \
+	'involvedObject.kind=Pod,involvedObject.name=sharer'
+phase="$(kube get -n "$NAMESPACE" pod/sharer -o jsonpath='{.status.phase}')"
+if [ "$phase" = Running ]; then
 	echo "drill 04: the ReadWriteOnce pod is running, and it must not be" >&2
 	exit 1
 fi
@@ -279,7 +231,7 @@ kube patch -n "$NAMESPACE" pvc/config --type=merge \
 	-p "{\"spec\":{\"volumeAttributesClassName\":\"$CLASS\"}}"
 wait_for_metric "git_csi_armed\{claim=\"config\",namespace=\"$NAMESPACE\"\} 1" \
 	"$ARMED_DEADLINE" "the volume armed"
-wait_for_event "GitVolumeArmed" || true
+wait_for_event "$NAMESPACE" "GitVolumeArmed" || true
 
 echo "drill 04: the plugin's memory"
 kube top pod -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node ||

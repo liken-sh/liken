@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 03. Two pods in two namespaces mount one repository inline.
 #
 # A push to the forge reaches both pods within the pull interval. With
@@ -9,6 +10,8 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/greeting.sh"
 
 # The forge runs on the host. The guest reaches it at the gateway
 # address of QEMU's user-mode network.
@@ -65,7 +68,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: hello
           mountPath: /hello
@@ -83,44 +86,6 @@ spec:
 YAML
 }
 
-# Prints the greeting that the pod reads from the mounted checkout, or
-# nothing when it cannot read one.
-greeting() {
-	local namespace="$1"
-	kube exec -n "$namespace" reader -- \
-		sh -c 'sed -n "s/^greeting: //p" /hello/greeting.yaml' 2>/dev/null || true
-}
-
-wait_for_greeting() {
-	local namespace="$1" want="$2" deadline
-	deadline=$(($(date +%s) + REACH_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if [ "$(greeting "$namespace")" = "$want" ]; then
-			echo "drill 03: $namespace reads $want"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 03: $namespace did not read $want within ${REACH_DEADLINE}s" >&2
-	kube get events -n "$namespace" --sort-by=.lastTimestamp >&2 || true
-	return 1
-}
-
-wait_for_event() {
-	local namespace="$1" pattern="$2" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$namespace" -o yaml 2>/dev/null | grep -qE "$pattern"; then
-			echo "drill 03: $namespace reported $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 03: $namespace did not report $pattern within ${EVENT_DEADLINE}s" >&2
-	kube get events -n "$namespace" --sort-by=.lastTimestamp >&2 || true
-	return 1
-}
-
 echo "drill 03: the node"
 kube get nodes
 
@@ -134,8 +99,8 @@ reader drill-03-b refuse
 for namespace in drill-03-a drill-03-b; do
 	kube wait -n "$namespace" --for=condition=Ready pod/reader --timeout="${READY_DEADLINE}s"
 done
-wait_for_greeting drill-03-a hello
-wait_for_greeting drill-03-b hello
+watch_greeting drill-03-a reader hello
+watch_greeting drill-03-b reader hello
 
 echo "drill 03: a push to the forge"
 rm -rf "$WORK"
@@ -146,8 +111,8 @@ git -C "$WORK" -c user.name=lab -c user.email=lab@liken.sh commit --quiet -m "go
 git -C "$WORK" push --quiet origin main
 
 echo "drill 03: the push reaches both pods inside $PULL"
-wait_for_greeting drill-03-a goodbye
-wait_for_greeting drill-03-b goodbye
+watch_greeting drill-03-a reader goodbye
+watch_greeting drill-03-b reader goodbye
 
 echo "drill 03: the forge stops"
 make -C "$LAB" forge-stop
@@ -156,9 +121,10 @@ echo "drill 03: a stale publish starts, and a refused one does not"
 reader drill-03-stale allowStale
 reader drill-03-refuse refuse
 kube wait -n drill-03-stale --for=condition=Ready pod/reader --timeout="${READY_DEADLINE}s"
-wait_for_greeting drill-03-stale goodbye
-wait_for_event drill-03-refuse 'GitVolumeRefused|FailedMount'
-if kube get -n drill-03-refuse pod/reader -o jsonpath='{.status.phase}' | grep -q Running; then
+watch_greeting drill-03-stale reader goodbye
+wait_for_event drill-03-refuse '^GitVolumeRefused git fetch ' 'involvedObject.kind=Pod,involvedObject.name=reader'
+phase="$(kube get -n drill-03-refuse pod/reader -o jsonpath='{.status.phase}')"
+if [ "$phase" = Running ]; then
 	echo "drill 03: the refused pod is running, and it must not be" >&2
 	exit 1
 fi
@@ -166,7 +132,7 @@ fi
 echo "drill 03: the forge returns"
 make -C "$LAB" forge
 kube wait -n drill-03-refuse --for=condition=Ready pod/reader --timeout="${READY_DEADLINE}s"
-wait_for_greeting drill-03-refuse goodbye
+watch_greeting drill-03-refuse reader goodbye
 
 # kubectl top needs a metrics server. The drill passes without one.
 echo "drill 03: the plugin's memory"

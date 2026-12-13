@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 10. A ReadOnlyMany claim with pull on-demand on the forge's
 # repository. A push alone does not change what the pod reads. An
 # annotation on the PersistentVolume makes the driver pull within
@@ -10,6 +11,9 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/greeting.sh"
+source "$LAB/drills/metrics.sh"
 
 # The forge is a git daemon on the host. 10.0.2.2 is the host as a QEMU
 # guest sees it on user-mode networking.
@@ -77,38 +81,13 @@ fail() {
 }
 
 driver_log() {
-	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver 2>/dev/null || true
+	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=-1 2>/dev/null || true
 }
 
 # moves counts the driver log lines that report a pull moving this
 # volume's published tree to a new commit.
 moves() {
-	driver_log | grep -cE "the tree moved.*volume=$HANDLE" || true
-}
-
-# driver_pod prints the name of the node plugin pod. The lab has one
-# node, so it has one plugin pod.
-driver_pod() {
-	kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
-		-o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
-}
-
-# demanded_pulls prints git_csi_demanded_pulls_total for this volume.
-# It reads the metric through the API server's pod proxy, so no pod
-# needs curl. A series that does not exist yet counts as 0.
-demanded_pulls() {
-	local pod
-	pod="$(driver_pod)"
-	if [ -z "$pod" ]; then
-		echo 0
-		return 0
-	fi
-	{
-		kube get --raw \
-			"/api/v1/namespaces/$DRIVER_NAMESPACE/pods/$pod:9808/proxy/metrics" 2>/dev/null || true
-	} | awk -v ns="namespace=\"$NAMESPACE\"" -v vol="volume=\"$HANDLE\"" '
-		/^git_csi_demanded_pulls_total\{/ && index($0, ns) && index($0, vol) { value = $NF }
-		END { print value + 0 }'
+	driver_log | grep -cE "The tree of the volume moved.*volume=$HANDLE " || true
 }
 
 # claim creates a ReadOnlyMany PersistentVolume on the forge's
@@ -163,7 +142,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: hello
           mountPath: /hello
@@ -192,7 +171,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: hello
           mountPath: /hello
@@ -208,66 +187,6 @@ spec:
           pull: on-demand
           offline: refuse
 YAML
-}
-
-# greeting prints the greeting the pod reads from the mounted checkout.
-# It prints nothing when the kubectl call fails.
-greeting() {
-	local name="$1"
-	kube exec -n "$NAMESPACE" "$name" -- \
-		sh -c 'sed -n "s/^greeting: //p" /hello/greeting.yaml' 2>/dev/null || true
-}
-
-wait_for_greeting() {
-	local name="$1" want="$2" seconds="${3:-$REACH_DEADLINE}" deadline
-	deadline=$(($(date +%s) + seconds))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if [ "$(greeting "$name")" = "$want" ]; then
-			echo "drill 10: $name reads $want"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 10: $name did not read $want within ${seconds}s" >&2
-	return 1
-}
-
-# hold_greeting fails as soon as the pod reads a greeting other than
-# the expected one during the window. An empty read is a failed kubectl
-# call and does not count as a change.
-hold_greeting() {
-	local name="$1" want="$2" seconds="$3" deadline seen
-	deadline=$(($(date +%s) + seconds))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		seen="$(greeting "$name")"
-		if [ -n "$seen" ] && [ "$seen" != "$want" ]; then
-			echo "drill 10: $name reads $seen, and it has to still read $want" >&2
-			return 1
-		fi
-		sleep 3
-	done
-	echo "drill 10: $name still reads $want after ${seconds}s"
-	return 0
-}
-
-# wait_for_event waits until an Event on the pod matches the pattern. It
-# prints one line for each Event, because YAML output can fold a long
-# message across lines and split the pattern.
-wait_for_event() {
-	local name="$1" pattern="$2" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" \
-			--field-selector "involvedObject.kind=Pod,involvedObject.name=$name" \
-			-o jsonpath='{range .items[*]}{.reason} {.message}{"\n"}{end}' 2>/dev/null |
-			grep -qE "$pattern"; then
-			echo "drill 10: $name reported $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 10: $name did not report $pattern within ${EVENT_DEADLINE}s" >&2
-	return 1
 }
 
 running() {
@@ -309,17 +228,17 @@ claim "$HANDLE" hello on-demand
 reader reader hello
 kube wait -n "$NAMESPACE" --for=condition=Ready pod/reader --timeout="${READY_DEADLINE}s" ||
 	fail 1 "the reader pod was not Ready within ${READY_DEADLINE}s"
-wait_for_greeting reader "$FIRST" ||
+watch_greeting "$NAMESPACE" reader "$FIRST" ||
 	fail 1 "the pod reads the greeting"
 
 echo "drill 10: step 2, a push, and the pod still reads the old greeting"
 push "$SECOND"
-hold_greeting reader "$FIRST" "$HOLD_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader "$FIRST" "$HOLD_DEADLINE" hold ||
 	fail 2 "the pod still reads the old greeting, because nothing demanded a pull"
 
 echo "drill 10: step 3, an annotation on the PersistentVolume"
 demand "$HANDLE"
-wait_for_greeting reader "$SECOND" "$DEMAND_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader "$SECOND" "$DEMAND_DEADLINE" ||
 	fail 3 "the pod reads the new greeting within ${DEMAND_DEADLINE} seconds"
 
 # The drill reads each count before and after the burst, so the
@@ -330,18 +249,26 @@ before_moves="$(moves)"
 before_pulls="$(demanded_pulls)"
 push "$THIRD"
 started="$(date +%s)"
+requests=()
 for _ in $(seq 1 "$BURST"); do
 	demand "$HANDLE" &
+	requests+=("$!")
 done
-wait
+failed=0
+for pid in "${requests[@]}"; do
+	wait "$pid" || failed=$((failed + 1))
+done
+if (( failed )); then
+	fail 4 "$failed of $BURST requests failed"
+fi
 burst=$(($(date +%s) - started))
 echo "drill 10: $BURST demands ran for ${burst}s"
 if [ "$burst" -gt "$BURST_DEADLINE" ]; then
 	fail 4 "the $BURST annotations were written within $BURST_DEADLINE seconds"
 fi
-wait_for_greeting reader "$THIRD" ||
+watch_greeting "$NAMESPACE" reader "$THIRD" ||
 	fail 4 "the demanded pull reaches the pod"
-sleep "$SETTLE_SECONDS"
+watch_greeting "$NAMESPACE" reader "$THIRD" "$SETTLE_SECONDS" hold
 moved=$(($(moves) - before_moves))
 pulled=$(($(demanded_pulls) - before_pulls))
 echo "drill 10: the burst moved the tree $moved times and pulled $pulled times"
@@ -360,7 +287,7 @@ kube delete pod -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
 kube rollout status -n "$DRIVER_NAMESPACE" daemonset/git-csi-driver-node \
 	--timeout="${READY_DEADLINE}s" ||
 	fail 5 "the new driver pod is ready"
-wait_for_greeting reader "$FOURTH" ||
+watch_greeting "$NAMESPACE" reader "$FOURTH" ||
 	fail 5 "the pod reads the third greeting without an annotation"
 
 echo "drill 10: step 6, a second claim with pull never on the same repository"
@@ -369,16 +296,16 @@ reader reader-never never
 kube wait -n "$NAMESPACE" --for=condition=Ready pod/reader-never \
 	--timeout="${READY_DEADLINE}s" ||
 	fail 6 "the second reader pod was not Ready within ${READY_DEADLINE}s"
-wait_for_greeting reader-never "$FOURTH" ||
+watch_greeting "$NAMESPACE" reader-never "$FOURTH" ||
 	fail 6 "the second pod reads what it staged"
 push "$FIFTH"
 demand "$NEVER_HANDLE"
-hold_greeting reader-never "$FOURTH" "$HOLD_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader-never "$FOURTH" "$HOLD_DEADLINE" hold ||
 	fail 6 "its pod never reads the new greeting"
 
 echo "drill 10: step 7, an inline volume with pull on-demand is refused"
 inline_reader inline
-wait_for_event inline 'an inline volume has none' ||
+wait_for_event "$NAMESPACE" 'an inline volume has none' 'involvedObject.kind=Pod,involvedObject.name=inline' ||
 	fail 7 "the stage is refused, and the pod's Event gives the reason"
 if running inline; then
 	fail 7 "the refused pod is not running"

@@ -46,8 +46,8 @@ labs:
 | `run` | Boots from disk with 1 GiB, the API port forwarded to `127.0.0.1:18443`, and the console to `guests/node-1/console.log`. Runs QEMU in the background and writes its pid. |
 | `stop` | Stops the guest by pid. |
 | `kubeconfig` | `liken kubeconfig -server https://127.0.0.1:18443 .` into `identity/kubeconfig`. |
-| `wait` | Polls `kubectl get nodes` until `node-1` is `Ready`, with a five-minute deadline. |
-| `forge` | Starts `git daemon` on the host, serving `forge/` on port 9418 with `receive-pack` enabled, in the background with a pid file. `forge-stop` stops it. |
+| `wait` | Waits for the API server, then watches `node-1` for `Ready`, with a five-minute deadline. |
+| `forge` | Starts `git daemon` on the host, serving `forge/` on loopback port 9418 with `receive-pack` enabled, in the background with a pid file. `forge-stop` stops it. |
 | `repo NAME=<name>` | Creates `forge/<name>.git`, a bare repository seeded from `fixtures/<name>/` with one commit on `main`. |
 | `deploy` | Applies `deploy/` with the image pinned to `IMAGE_TAG`, and waits for the `DaemonSet` to be ready with a deadline. |
 | `smoke` | `clean`, `fetch`, `identity`, `media`, `install`, `run`, `kubeconfig`, `wait`, `forge`, `repo NAME=hello`, `deploy`, then `kubectl get csinode` shows `git.liken.sh`. Fails on the first deadline. |

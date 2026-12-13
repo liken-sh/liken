@@ -30,21 +30,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-wait_for_event() {
-	local pattern="$1" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" -o yaml 2>/dev/null | grep -qE "$pattern"; then
-			echo "drill 03: the events report $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 03: no event matched $pattern within ${EVENT_DEADLINE}s" >&2
+wait_for_refusal() (
+	local uid stream watcher
+	uid="$(kube get -n "$NAMESPACE" pod/reader -o jsonpath='{.metadata.uid}')"
+	# The driver can refuse the mount before we start watching. Include
+	# existing Events and match the message on the reader's own refusal.
+	exec {stream}< <(exec timeout --kill-after=2 "$EVENT_DEADLINE" "$KUBECTL" \
+		get events -n "$NAMESPACE" --watch \
+		--field-selector="involvedObject.uid=$uid,reason=PerNodeVolumeRefused" \
+		-o jsonpath='{.message}{"\n"}')
+	watcher=$!
+	trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
+	if grep -Fm1 'DNS-1123 subdomain name' <&"$stream"; then
+		return 0
+	fi
+	echo "drill 03: no PerNodeVolumeRefused Event mentioned DNS-1123 for pod/reader within ${EVENT_DEADLINE}s" >&2
 	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
 	echo "drill 03: FAIL" >&2
 	return 1
-}
+)
 
 echo "drill 03: the node"
 kube get nodes
@@ -90,7 +94,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: data
           mountPath: /data
@@ -101,8 +105,7 @@ spec:
 YAML
 
 echo "drill 03: the pod's Events give the reason"
-wait_for_event "PerNodeVolumeRefused"
-wait_for_event "DNS-1123 subdomain name"
+wait_for_refusal
 
 phase="$(kube get -n "$NAMESPACE" pod/reader -o jsonpath='{.status.phase}')"
 if [ "$phase" = "Running" ]; then

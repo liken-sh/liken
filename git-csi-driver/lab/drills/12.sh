@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 12: webhooks. The drill creates a webhook Secret in its own
 # namespace and a ReadOnlyMany claim with pull on-demand that names it,
 # then checks that:
@@ -16,6 +17,8 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/greeting.sh"
+source "$LAB/drills/metrics.sh"
 
 # The forge runs on the host. The guest reaches it at the user-mode
 # network's gateway.
@@ -93,34 +96,11 @@ fail() {
 }
 
 driver_log() {
-	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver 2>/dev/null || true
+	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node -c driver --tail=-1 2>/dev/null || true
 }
 
 controller_log() {
-	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-controller -c driver 2>/dev/null || true
-}
-
-driver_pod() {
-	kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
-		-o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
-}
-
-# demanded_pulls reads git_csi_demanded_pulls_total for this volume
-# through the API server's pod proxy, so no pod needs curl. A series
-# that does not exist yet counts as zero.
-demanded_pulls() {
-	local pod
-	pod="$(driver_pod)"
-	if [ -z "$pod" ]; then
-		echo 0
-		return 0
-	fi
-	{
-		kube get --raw \
-			"/api/v1/namespaces/$DRIVER_NAMESPACE/pods/$pod:9808/proxy/metrics" 2>/dev/null || true
-	} | awk -v ns="namespace=\"$NAMESPACE\"" -v vol="volume=\"$HANDLE\"" '
-		/^git_csi_demanded_pulls_total\{/ && index($0, ns) && index($0, vol) { value = $NF }
-		END { print value + 0 }'
+	kube logs -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-controller -c driver --tail=-1 2>/dev/null || true
 }
 
 webhook_secret() {
@@ -188,7 +168,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: hello
           mountPath: /hello
@@ -198,46 +178,6 @@ spec:
         claimName: $claimName
         readOnly: true
 YAML
-}
-
-# greeting prints the greeting in the pod's checkout, or nothing when
-# the exec call fails.
-greeting() {
-	local name="$1"
-	kube exec -n "$NAMESPACE" "$name" -- \
-		sh -c 'sed -n "s/^greeting: //p" /hello/greeting.yaml' 2>/dev/null || true
-}
-
-wait_for_greeting() {
-	local name="$1" want="$2" seconds="${3:-$REACH_DEADLINE}" deadline
-	deadline=$(($(date +%s) + seconds))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if [ "$(greeting "$name")" = "$want" ]; then
-			echo "drill 12: $name reads $want"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 12: $name did not read $want within ${seconds}s" >&2
-	return 1
-}
-
-# hold_greeting fails as soon as the greeting changes within the
-# window. An empty read means that the exec call failed, so it does not
-# count as a change.
-hold_greeting() {
-	local name="$1" want="$2" seconds="$3" deadline seen
-	deadline=$(($(date +%s) + seconds))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		seen="$(greeting "$name")"
-		if [ -n "$seen" ] && [ "$seen" != "$want" ]; then
-			echo "drill 12: $name reads $seen, and it has to still read $want" >&2
-			return 1
-		fi
-		sleep 3
-	done
-	echo "drill 12: $name still reads $want after ${seconds}s"
-	return 0
 }
 
 push() {
@@ -284,7 +224,7 @@ post() {
 	local path="$1" header="$2" value="$3" file="$4" body
 	body="$(cat "$file")"
 	kube exec -n "$NAMESPACE" "$POSTER" -- \
-		bash -c "$poster_script" post "$WEBHOOK_HOST" "$path" "$header" "$value" "$body" |
+		timeout -k 2 "$CALL_TIMEOUT" bash -c "$poster_script" post "$WEBHOOK_HOST" "$path" "$header" "$value" "$body" |
 		awk '
 			NR == 1 { sub(/\r$/, ""); split($0, line, " "); print line[2]; next }
 			body { sub(/\r$/, ""); print; next }
@@ -318,7 +258,7 @@ WEBHOOK_PATH="/webhook/$NAMESPACE/$SECRET_NAME"
 # request.
 kube run "$POSTER" -n "$NAMESPACE" --image="$IMAGE" --restart=Never \
 	--overrides='{"spec":{"tolerations":[{"operator":"Exists"}]}}' \
-	--command -- sleep infinity >/dev/null
+	--command -- sh -c "trap 'exit 0' TERM; sleep infinity & wait" >/dev/null
 kube wait -n "$NAMESPACE" --for=condition=Ready "pod/$POSTER" \
 	--timeout="${READY_DEADLINE}s" ||
 	fail 1 "the poster pod was not Ready within ${READY_DEADLINE}s"
@@ -329,7 +269,7 @@ claim "$HANDLE" hello
 reader reader hello
 kube wait -n "$NAMESPACE" --for=condition=Ready pod/reader --timeout="${READY_DEADLINE}s" ||
 	fail 1 "the reader pod was not Ready within ${READY_DEADLINE}s"
-wait_for_greeting reader "$FIRST" ||
+watch_greeting "$NAMESPACE" reader "$FIRST" ||
 	fail 1 "the pod reads the greeting"
 
 echo "drill 12: step 2, a push, and a signed GitHub payload that names one volume"
@@ -341,7 +281,7 @@ echo "drill 12: the listener responded $(status_code "$response") $(body "$respo
 	fail 2 "the response is 202"
 [ "$(body "$response")" = "marked 1" ] ||
 	fail 2 "the response counts one marked volume"
-wait_for_greeting reader "$SECOND" "$WEBHOOK_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader "$SECOND" "$WEBHOOK_DEADLINE" ||
 	fail 2 "the pod reads the new greeting within ${WEBHOOK_DEADLINE} seconds"
 
 echo "drill 12: step 3, a push, and the same payload with a wrong signature"
@@ -351,7 +291,7 @@ response="$(post "$WEBHOOK_PATH" X-Hub-Signature-256 "sha256=$WRONG_SIGNATURE" \
 echo "drill 12: the listener responded $(status_code "$response")"
 [ "$(status_code "$response")" = "401" ] ||
 	fail 3 "the response is 401"
-hold_greeting reader "$SECOND" "$HOLD_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader "$SECOND" "$HOLD_DEADLINE" hold ||
 	fail 3 "the tree does not move"
 
 echo "drill 12: step 4, the same payload to a path that names no Secret"
@@ -370,26 +310,40 @@ echo "drill 12: the listener responded $(status_code "$response") $(body "$respo
 	fail 5 "the response is 202"
 [ "$(body "$response")" = "marked 0" ] ||
 	fail 5 "the response counts zero marked volumes"
-hold_greeting reader "$SECOND" "$HOLD_DEADLINE" ||
+watch_greeting "$NAMESPACE" reader "$SECOND" "$HOLD_DEADLINE" hold ||
 	fail 5 "the tree does not move"
+
+post_push() {
+	local reply
+	reply="$(post "$WEBHOOK_PATH" X-Hub-Signature-256 "sha256=$HELLO_SIGNATURE" \
+		"$PAYLOADS/hello.json")" || return 1
+	[[ "$reply" == $'202\nmarked 1' ]]
+}
 
 echo "drill 12: step 6, twenty signed payloads at once"
 before_pulls="$(demanded_pulls)"
 push "$THIRD"
 started="$(date +%s)"
+requests=()
 for _ in $(seq 1 "$BURST"); do
-	post "$WEBHOOK_PATH" X-Hub-Signature-256 "sha256=$HELLO_SIGNATURE" \
-		"$PAYLOADS/hello.json" >/dev/null 2>&1 &
+	post_push &
+	requests+=("$!")
 done
-wait
+failed=0
+for pid in "${requests[@]}"; do
+	wait "$pid" || failed=$((failed + 1))
+done
+if (( failed )); then
+	fail 6 "$failed of $BURST requests failed"
+fi
 burst=$(($(date +%s) - started))
 echo "drill 12: $BURST posts ran for ${burst}s"
 if [ "$burst" -gt "$BURST_DEADLINE" ]; then
 	fail 6 "the $BURST posts were accepted within $BURST_DEADLINE seconds"
 fi
-wait_for_greeting reader "$THIRD" ||
+watch_greeting "$NAMESPACE" reader "$THIRD" ||
 	fail 6 "the demanded pull reaches the pod"
-sleep "$SETTLE_SECONDS"
+watch_greeting "$NAMESPACE" reader "$THIRD" "$SETTLE_SECONDS" hold
 pulled=$(($(demanded_pulls) - before_pulls))
 echo "drill 12: the burst pulled $pulled times"
 if [ "$pulled" -lt 1 ] || [ "$pulled" -gt 2 ]; then
@@ -404,7 +358,7 @@ kube delete pod -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-controller \
 kube rollout status -n "$DRIVER_NAMESPACE" deployment/git-csi-driver-controller \
 	--timeout="${READY_DEADLINE}s" ||
 	fail 7 "the new controller pod is ready"
-wait_for_greeting reader "$FOURTH" ||
+watch_greeting "$NAMESPACE" reader "$FOURTH" ||
 	fail 7 "the pod reads the fourth greeting without a webhook"
 
 echo "drill 12: step 8, a Gitea-shaped payload with X-Gitea-Signature"

@@ -41,27 +41,28 @@ import json, sys
 summary = json.load(sys.stdin)
 for pod in summary.get("pods", []):
     for volume in pod.get("volume", []):
-        if volume.get("pvcRef", {}).get("name") == "store":
+        claim = volume.get("pvcRef", {})
+        if claim.get("namespace") == sys.argv[1] and claim.get("name") == "store":
             print(volume.get("usedBytes", 0))
             raise SystemExit
 print(0)
-'
+' "$NAMESPACE"
 }
 
-# wait_for_stats waits until used_bytes is above 0, and fails at the
-# deadline.
+# The kubelet's stats summary has no watch, so retry the request
+# until it reports used bytes or the deadline passes.
 wait_for_stats() {
 	local deadline used
 	deadline=$(($(date +%s) + STATS_DEADLINE))
 	while [ "$(date +%s)" -lt "$deadline" ]; do
 		used="$(used_bytes || echo 0)"
-		if [ "${used:-0}" -gt 0 ]; then
+		if [ "${used:-0}" -eq 1048576 ]; then
 			echo "drill 05: the kubelet reports $used bytes used"
 			return 0
 		fi
 		sleep 5
 	done
-	echo "drill 05: the kubelet reported no bytes within ${STATS_DEADLINE}s" >&2
+	echo "drill 05: the kubelet did not report 1048576 bytes within ${STATS_DEADLINE}s" >&2
 	echo "drill 05: FAIL" >&2
 	return 1
 }
@@ -110,7 +111,7 @@ spec:
   containers:
     - name: writer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: data
           mountPath: /data
@@ -133,12 +134,14 @@ plugin="$(kube get pods -n "$DRIVER_NAMESPACE" -l app=per-node-csi-driver-node \
 	-o jsonpath='{.items[0].metadata.name}')"
 metrics="$(kube get --raw \
 	"/api/v1/namespaces/$DRIVER_NAMESPACE/pods/$plugin:9200/proxy/metrics")"
-if ! echo "$metrics" | grep -q "per_node_csi_copy_bytes{volume=\"$HANDLE\"}"; then
-	echo "drill 05: the metrics port serves no per_node_csi_copy_bytes series for $HANDLE" >&2
-	echo "$metrics" | grep per_node_csi_copy_bytes >&2 || true
+if ! awk -v series="per_node_csi_copy_bytes{volume=\"$HANDLE\"}" '
+	$1 == series && $2 == 1048576 { print; found = 1 }
+	END { exit !found }
+' <<<"$metrics"; then
+	echo "drill 05: the metrics port did not report 1048576 bytes for $HANDLE" >&2
+	grep per_node_csi_copy_bytes <<<"$metrics" >&2 || true
 	echo "drill 05: FAIL" >&2
 	exit 1
 fi
-echo "$metrics" | grep "per_node_csi_copy_bytes{volume=\"$HANDLE\"}"
 
 echo "drill 05: PASS"

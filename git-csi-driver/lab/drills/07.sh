@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR/..
 # Drill 07. A ReadOnlyMany claim on a repository of the host's forge.
 #
 # Two pods in one namespace mount the claim, and a push reaches both
@@ -13,6 +14,8 @@ set -euo pipefail
 
 LAB="$(cd "$(dirname "$0")/.." && pwd)"
 KUBECTL="$LAB/kubectl"
+source "$LAB/drills/events.sh"
+source "$LAB/drills/greeting.sh"
 
 # The forge runs on the host. The guest reaches it at the gateway
 # address of QEMU's user-mode network.
@@ -64,15 +67,6 @@ trap cleanup EXIT
 driver_pod() {
 	kube get pods -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node \
 		-o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
-}
-
-# Lists the volume handles under volumes/ in the node's store.
-store_volumes() {
-	local pod
-	pod="$(driver_pod)"
-	test -n "$pod" || return 0
-	kube exec -n "$DRIVER_NAMESPACE" "$pod" -c driver -- \
-		sh -c "ls -1 $STORE/volumes 2>/dev/null" 2>/dev/null || true
 }
 
 # Creates a ReadOnlyMany PersistentVolume and the PersistentVolumeClaim
@@ -129,7 +123,7 @@ spec:
   containers:
     - name: reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: hello
           mountPath: /hello
@@ -139,46 +133,6 @@ spec:
         claimName: $claimName
         readOnly: $readOnly
 YAML
-}
-
-# Prints the greeting that the pod reads from the mounted checkout, or
-# nothing when it cannot read one.
-greeting() {
-	local name="$1"
-	kube exec -n "$NAMESPACE" "$name" -- \
-		sh -c 'sed -n "s/^greeting: //p" /hello/greeting.yaml' 2>/dev/null || true
-}
-
-wait_for_greeting() {
-	local name="$1" want="$2" deadline
-	deadline=$(($(date +%s) + REACH_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if [ "$(greeting "$name")" = "$want" ]; then
-			echo "drill 07: $name reads $want"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 07: $name did not read $want within ${REACH_DEADLINE}s" >&2
-	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
-	return 1
-}
-
-# Waits for an event of the object that the field selector selects.
-wait_for_event() {
-	local selector="$1" pattern="$2" deadline
-	deadline=$(($(date +%s) + EVENT_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if kube get events -n "$NAMESPACE" --field-selector "$selector" -o yaml 2>/dev/null |
-			grep -qE "$pattern"; then
-			echo "drill 07: $selector reported $pattern"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 07: $selector did not report $pattern within ${EVENT_DEADLINE}s" >&2
-	kube get events -n "$NAMESPACE" --sort-by=.lastTimestamp >&2 || true
-	return 1
 }
 
 # Commits a new greeting to the forge's repository and pushes it.
@@ -208,25 +162,26 @@ reader reader-b hello
 for name in reader-a reader-b; do
 	kube wait -n "$NAMESPACE" --for=condition=Ready "pod/$name" --timeout="${READY_DEADLINE}s"
 done
-wait_for_greeting reader-a hello
-wait_for_greeting reader-b hello
+watch_greeting "$NAMESPACE" reader-a hello
+watch_greeting "$NAMESPACE" reader-b hello
 
 echo "drill 07: a push to the forge reaches both pods inside $PULL"
 push goodbye
-wait_for_greeting reader-a goodbye
-wait_for_greeting reader-b goodbye
+watch_greeting "$NAMESPACE" reader-a goodbye
+watch_greeting "$NAMESPACE" reader-b goodbye
 
 echo "drill 07: a write in one pod fails"
-if kube exec -n "$NAMESPACE" reader-a -- sh -c 'echo no > /hello/written.yaml' 2>/dev/null; then
-	echo "drill 07: the pod wrote in a read-only mount, and it must not" >&2
-	exit 1
-fi
+# Keep the negative assertion in the pod. A failed exec proves nothing
+# about whether the mount is read-only.
+kube exec -n "$NAMESPACE" reader-a -- sh -c \
+	'test -r /hello/greeting.yaml && ! echo no > /hello/written.yaml'
 echo "drill 07: the mount is read-only"
 
 echo "drill 07: a pod that does not ask for read-only is refused"
 reader writer hello false
-wait_for_event "involvedObject.kind=Pod,involvedObject.name=writer" 'GitVolumeRefused'
-if kube get -n "$NAMESPACE" pod/writer -o jsonpath='{.status.phase}' | grep -q Running; then
+wait_for_event "$NAMESPACE" '^GitVolumeRefused readOnly:' "involvedObject.kind=Pod,involvedObject.name=writer"
+phase="$(kube get -n "$NAMESPACE" pod/writer -o jsonpath='{.status.phase}')"
+if [ "$phase" = Running ]; then
 	echo "drill 07: the writer pod is running, and it must not be" >&2
 	exit 1
 fi
@@ -236,37 +191,33 @@ echo "drill 07: the driver's node pod is deleted"
 kube delete pod -n "$DRIVER_NAMESPACE" -l app=git-csi-driver-node --timeout="${READY_DEADLINE}s"
 kube rollout status -n "$DRIVER_NAMESPACE" daemonset/git-csi-driver-node \
 	--timeout="${READY_DEADLINE}s"
-wait_for_greeting reader-a goodbye
-wait_for_greeting reader-b goodbye
+watch_greeting "$NAMESPACE" reader-a goodbye
+watch_greeting "$NAMESPACE" reader-b goodbye
 
 echo "drill 07: a second push reaches both pods through the new driver pod"
 push hello-again
-wait_for_greeting reader-a hello-again
-wait_for_greeting reader-b hello-again
+watch_greeting "$NAMESPACE" reader-a hello-again
+watch_greeting "$NAMESPACE" reader-b hello-again
 
 echo "drill 07: both pods are deleted, and the store has no tree"
 kube delete -n "$NAMESPACE" pod/reader-a pod/reader-b --timeout="${READY_DEADLINE}s"
-deadline=$(($(date +%s) + STORE_DEADLINE))
-while [ "$(date +%s)" -lt "$deadline" ]; do
-	if ! store_volumes | grep -qx "$HANDLE"; then
-		echo "drill 07: the store has no tree for $HANDLE"
-		break
-	fi
-	sleep 3
-done
-if store_volumes | grep -qx "$HANDLE"; then
-	echo "drill 07: the store still has a tree for $HANDLE after ${STORE_DEADLINE}s" >&2
-	store_volumes >&2
-	exit 1
-fi
+pod="$(driver_pod)"
+watch_match "$STORE_DEADLINE" "Unstaged the volume.*volume=$HANDLE$" \
+	"$KUBECTL" logs -n "$DRIVER_NAMESPACE" "$pod" -c driver --tail=-1 -f
+# The driver image has a shell but no ls. A failed exec must fail the drill.
+# shellcheck disable=SC2016 # The remote shell expands the arguments.
+kube exec -n "$DRIVER_NAMESPACE" "$pod" -c driver -- \
+	sh -c 'test -d "$1" && test ! -e "$1/$2"' sh "$STORE/volumes" "$HANDLE"
+echo "drill 07: the store has no tree for $HANDLE"
 
 echo "drill 07: the forge stops, and a claim with offline refuse stays refused"
 make -C "$LAB" forge-stop
 claim "$OFFLINE_HANDLE" offline refuse
 reader reader-c offline
-wait_for_event "involvedObject.kind=PersistentVolumeClaim,involvedObject.name=offline" \
-	'GitVolumeRefused'
-if kube get -n "$NAMESPACE" pod/reader-c -o jsonpath='{.status.phase}' | grep -q Running; then
+wait_for_event "$NAMESPACE" '^GitVolumeRefused git fetch ' \
+	"involvedObject.kind=PersistentVolumeClaim,involvedObject.name=offline"
+phase="$(kube get -n "$NAMESPACE" pod/reader-c -o jsonpath='{.status.phase}')"
+if [ "$phase" = Running ]; then
 	echo "drill 07: the refused pod is running, and it must not be" >&2
 	exit 1
 fi
@@ -274,7 +225,7 @@ fi
 echo "drill 07: the forge returns, and the refused pod starts"
 make -C "$LAB" forge
 kube wait -n "$NAMESPACE" --for=condition=Ready pod/reader-c --timeout="${READY_DEADLINE}s"
-wait_for_greeting reader-c hello-again
+watch_greeting "$NAMESPACE" reader-c hello-again
 
 # kubectl top needs a metrics server. The drill passes without one.
 echo "drill 07: the plugin's memory"

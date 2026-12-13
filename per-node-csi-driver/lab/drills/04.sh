@@ -9,7 +9,9 @@ KUBECTL="$LAB/kubectl"
 
 IMAGE="${IMAGE:-debian:sid-slim}"
 NAMESPACE=drill-04
-HANDLE=drill-04-store
+# The driver log includes deletions from earlier runs of this drill.
+HANDLE="drill-04-store-$(cat /proc/sys/kernel/random/uuid)"
+ORPHAN="zz-$HANDLE"
 STORE=/host/var/lib/liken/pod-storage/per-node
 
 READY_DEADLINE="${READY_DEADLINE:-240}"
@@ -48,7 +50,7 @@ spec:
   containers:
     - name: store-reader
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       securityContext: {privileged: true}
       volumeMounts:
         - name: host
@@ -60,29 +62,28 @@ YAML
 	kube wait --for=condition=Ready pod/store-reader --timeout="${READY_DEADLINE}s"
 }
 
-# copy_is_there succeeds while the volume's copy exists in the store.
-copy_is_there() {
-	kube exec store-reader -- test -d "$STORE/copies/$HANDLE" 2>/dev/null
-}
-
-# wait_for_sweep waits until the copy is gone, and fails after
-# SWEEP_DEADLINE seconds.
-wait_for_sweep() {
-	local deadline
-	deadline=$(($(date +%s) + SWEEP_DEADLINE))
-	while [ "$(date +%s)" -lt "$deadline" ]; do
-		if ! copy_is_there; then
-			echo "drill 04: the copy is gone from the store"
-			return 0
-		fi
-		sleep 3
-	done
-	echo "drill 04: the copy is still on the node after ${SWEEP_DEADLINE}s" >&2
+wait_for_sweep() (
+	local handle="$1" stream watcher
+	# With a label selector, kubectl logs returns only ten old lines by
+	# default. A sweep can finish before we open the stream.
+	exec {stream}< <(exec timeout --kill-after=2 "$SWEEP_DEADLINE" "$KUBECTL" logs \
+		-n liken-system -l app=per-node-csi-driver-node -c driver --tail=-1 --follow)
+	watcher=$!
+	trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
+	# Test absence inside the pod so a failed exec cannot pass the drill.
+	# shellcheck disable=SC2016 # The remote shell expands the arguments.
+	if grep -Fq "Deleted the copy of a volume that no PersistentVolume names volume=$handle" <&"$stream" &&
+		kube exec store-reader -- sh -c \
+			'test -d "$1" && test ! -e "$1/$2"' sh "$STORE/copies" "$handle"; then
+		echo "drill 04: the copy of $handle is gone from the store"
+		return 0
+	fi
+	echo "drill 04: could not confirm deletion of $handle within ${SWEEP_DEADLINE}s" >&2
 	kube exec store-reader -- ls -l "$STORE/copies" >&2 || true
 	kube logs -n liken-system -l app=per-node-csi-driver-node -c driver --tail=40 >&2 || true
 	echo "drill 04: FAIL" >&2
 	return 1
-}
+)
 
 echo "drill 04: the node"
 kube get nodes
@@ -131,7 +132,7 @@ spec:
   containers:
     - name: writer
       image: $IMAGE
-      command: ["sh", "-c", "sleep infinity"]
+      command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
       volumeMounts:
         - name: data
           mountPath: /data
@@ -147,11 +148,12 @@ echo "drill 04: the copy is on the node"
 kube exec store-reader -- ls -l "$STORE/copies/$HANDLE"
 
 echo "drill 04: the sweep keeps a copy that a pod mounts"
-# The lab runs the sweep every 15 seconds (lab/sweep-every.yaml), so
-# the copy has been through at least one sweep after 30 seconds.
-sleep 30
-if ! copy_is_there; then
-	echo "drill 04: the sweep deleted the copy while a pod mounted it" >&2
+# The sweep visits copies in filename order. By the time it removes
+# this orphan, it has already visited the writer's mounted copy.
+kube exec store-reader -- mkdir "$STORE/copies/$ORPHAN"
+wait_for_sweep "$ORPHAN"
+if ! kube exec store-reader -- test -d "$STORE/copies/$HANDLE"; then
+	echo "drill 04: could not find the mounted copy of $HANDLE after the sweep" >&2
 	echo "drill 04: FAIL" >&2
 	exit 1
 fi
@@ -163,6 +165,6 @@ kube delete -n "$NAMESPACE" persistentvolumeclaim store --timeout="${GONE_DEADLI
 kube delete persistentvolume "$HANDLE" --timeout="${GONE_DEADLINE}s"
 
 echo "drill 04: the sweep deletes the copy"
-wait_for_sweep
+wait_for_sweep "$HANDLE"
 
 echo "drill 04: PASS"
