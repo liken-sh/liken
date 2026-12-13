@@ -1,10 +1,15 @@
 # System pods lag the release a machine booted
 
-Open problem, and an open design question. A system pod's image and
-its pod template can each differ from the release that its machine
-booted. During a rollout, a system pod can run the new OS binary with
-an older pod template. Milestone 54 fixed the recorded missing-mount
-failure. It is still an open question whether future changes to
+Open problem. [Milestone 108](../108-test-system-pods-across-releases.md)
+records the decision of 2026-12-13. Contributor guidance and a
+mixed-version upgrade drill will cover compatibility. The drill
+is still to be built.
+
+A system pod's image and its pod template can each differ from the
+release that its machine booted. During a rollout, a system pod can
+run the new OS binary with an older pod template. Milestone 54 fixed
+the recorded missing-mount failure. It is still an open question
+whether future changes to
 permissions, configuration, and other template fields stay compatible.
 
 System pods use the node-local `installed` image tag, so each node runs
@@ -15,8 +20,7 @@ references was reverted on 2026-08-26, after a review found three ways
 it could block a rollout. The constraints below record that review.
 They do not select a replacement.
 
-Both halves point to one candidate: OS-authored static pods for the
-node-critical components. The candidate is not a selected remedy.
+The static-pod design below records an alternative that we set aside.
 
 ## The recorded failure
 
@@ -188,34 +192,16 @@ A different certificate with no other change does not isolate nodes.
 `installed`. Until a replacement is designed, that tag helps a person
 inspect which build runs, and the running pod templates stay the same.
 
-## Remedy scope
+## Scope of the decision
 
-The near-term fix is targeted compatibility safeguards. A release can
-keep upgrades working by tolerating known older templates and by
-testing rollouts across mixed versions. Milestone 54 uses that
-approach.
+Keep the node-local image tag and the existing deployment model.
+Milestone 108 will test a newer binary with an older template and
+the reverse. The drill must exercise the permissions and configuration
+that changed and show that the rollout can finish.
 
-Removing the lag between the binary and the template entirely needs a
-broader design for deployment, scheduling, and credentials. A
-node-critical operator must still start from its own OS during upgrade
-and fallback, and the remedy must keep that behavior while it changes
-how images and manifests are selected.
-
-The decisions include which components should be static pods, how the
-movable cluster operator finds compatible nodes, and how credentials are
-bootstrapped and scoped. A changed tag string or added required affinity
-does not answer these questions.
-
-## Verification needed
-
-Future changes need mixed-version tests for permissions and configuration,
-a follower upgrading before a leader, and leaders unable to advance.
-A release that works on a single node can still fail on a fleet, as the
-recorded failure shows.
-
-Any candidate must cover the three failure paths in
-[Why version references can block a rollout](#why-version-references-can-block-a-rollout),
-fallback to an older slot, and container startup before import
-completes. Test loss and rotation of the proposed credentials as well.
-A solution must not depend on the machine operator already running to
-make its own image or initial credential available.
+If we revisit deployment or scheduling, check all three
+[rollout failures](#why-version-references-can-block-a-rollout),
+slot fallback and startup before image import finishes. A change
+to credentials would also need to test loss and rotation. The
+machine operator must be able to start before it can help supply
+its own image or credentials.
