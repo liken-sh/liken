@@ -202,13 +202,13 @@ licensing: licensing/dist/LICENSES.md
 # change the two together.
 
 # This is liken itself, the Go program that boots as PID 1. See
-# init/main.go's header comment. It reads the two document packages
-# and the hardware and disk packages, so a change to any of them
-# rebuilds it.
+# init/main.go's header comment.
 init/dist/liken: $(wildcard init/*.go) go.mod go.sum \
 		$(wildcard api/*.go) $(wildcard cluster/*.go) \
 		$(wildcard machine/*.go) $(wildcard disks/*.go) \
-		$(wildcard hardware/*.go) $(LIKEN_VERSION_STAMP)
+		$(wildcard hardware/*.go) \
+		$(wildcard ../kubernetes/conditions/*.go) ../kubernetes/go.mod \
+		$(LIKEN_VERSION_STAMP)
 	$(MAKE) -C init
 
 init: init/dist/liken
