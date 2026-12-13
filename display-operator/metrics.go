@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -25,6 +26,15 @@ const metricsDeadline = 30 * time.Second
 // The manifests set METRICS_ADDR too, so the default applies only to a
 // binary run outside them.
 const defaultMetricsAddr = ":9200"
+
+// An explicitly empty METRICS_ADDR disables the listener. Only an
+// unset variable selects the default port.
+func metricsAddress() string {
+	if address, set := os.LookupEnv("METRICS_ADDR"); set {
+		return address
+	}
+	return defaultMetricsAddr
+}
 
 // reconcileKind is the kind label of the reconcile and watch series.
 // It takes only the constants below, so the label's cardinality stays

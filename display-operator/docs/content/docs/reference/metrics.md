@@ -15,6 +15,12 @@ HTTP on port 9200 too, and serves the captures on port 9201 with
 mutual TLS. The `display-api` `Deployment` runs once for the cluster
 and serves plain HTTP on port 9200.
 
+Each process reads its listen address from `METRICS_ADDR`. If you
+leave it unset, the process listens on `:9200`. Set it to an empty
+string to turn off the listener. The kubelet probes `display-api`
+and `display-capture` on that port, so keep the listener enabled
+when you use the supplied manifests.
+
 The base in `deploy` needs no Prometheus. If you run the
 prometheus-operator, add the `deploy/monitoring` component beside the
 base. It has a `PodMonitor` for each port:

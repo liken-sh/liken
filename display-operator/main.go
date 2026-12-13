@@ -181,10 +181,8 @@ func operate() {
 	socketDir := envOr("SOCKET_DIR", defaultSocketDir)
 	fmt.Printf("%s: operating the monitors on %s\n", DriverName, nodeName)
 
-	// An empty METRICS_ADDR disables the listener, so a run on a
-	// workstation and every test in this repository listen on no port.
 	readings := newMetrics(componentName, version)
-	metricsListener, err := readings.listen(envOr("METRICS_ADDR", defaultMetricsAddr))
+	metricsListener, err := readings.listen(metricsAddress())
 	if err != nil {
 		fatal("opening the metrics listener: %v", err)
 	}

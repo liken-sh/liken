@@ -151,12 +151,13 @@ func serveCaptureSidecar() {
 	}
 	readings.converting(server.usesSoftwareConversion())
 
-	metricsAddress := envOr("METRICS_ADDR", defaultMetricsAddr)
-	metrics, err := net.Listen("tcp", metricsAddress)
-	if err != nil {
-		fatal("the metrics listener on %s: %v", metricsAddress, err)
+	if address := metricsAddress(); address != "" {
+		metrics, err := net.Listen("tcp", address)
+		if err != nil {
+			fatal("the metrics listener on %s: %v", address, err)
+		}
+		go serveProcess(ctx, metrics, processHandler(readings.registry, ready))
 	}
-	go serveProcess(ctx, metrics, processHandler(readings.registry, ready))
 
 	address := envOr("CAPTURE_ADDR", defaultCaptureAddr)
 	listener, err := net.Listen("tcp", address)

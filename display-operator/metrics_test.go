@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,25 @@ func TestTheRegistryServesTheGoRuntimeSeries(t *testing.T) {
 	}
 	if !strings.Contains(body, "process_start_time_seconds ") {
 		t.Error("the scrape has no process_start_time_seconds series, want one")
+	}
+}
+
+func TestMetricsAddress(t *testing.T) {
+	t.Setenv("METRICS_ADDR", "")
+	if got := metricsAddress(); got != "" {
+		t.Errorf("empty METRICS_ADDR selected %q, want no listener", got)
+	}
+
+	t.Setenv("METRICS_ADDR", "127.0.0.1:9300")
+	if got := metricsAddress(); got != "127.0.0.1:9300" {
+		t.Errorf("METRICS_ADDR selected %q, want 127.0.0.1:9300", got)
+	}
+
+	if err := os.Unsetenv("METRICS_ADDR"); err != nil {
+		t.Fatal(err)
+	}
+	if got := metricsAddress(); got != ":9200" {
+		t.Errorf("unset METRICS_ADDR selected %q, want :9200", got)
 	}
 }
 

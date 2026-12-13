@@ -175,7 +175,7 @@ func serveAPI() {
 		now:        time.Now,
 	}
 
-	if address := envOr("METRICS_ADDR", defaultMetricsAddr); address != "" {
+	if address := metricsAddress(); address != "" {
 		listener, err := net.Listen("tcp", address)
 		if err != nil {
 			fatal("metrics listener: %v", err)
