@@ -1,23 +1,39 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/liken-sh/liken/liken/api"
+	"github.com/liken-sh/liken/liken/machine"
 )
 
-// When the pass failed to read the Node, a granted reboot skips the
-// drain and goes ahead, because during a demotion or while the API
-// server is down there is no Node to cordon.
-func TestAGrantedRebootWithNoNodeSkipsTheDrain(t *testing.T) {
+func TestAStagedChangeWaitsForTheNodeBeforeRebooting(t *testing.T) {
 	client := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("the gate sent %s %s, want nothing", r.Method, r.URL.Path)
 	}))
+	m := labMachine()
+	m.Spec.RebootPolicy = machine.RebootAuto
+	m.Spec.Network.Interfaces[1].Address = "10.10.0.9/24"
+	store, runDir := machine.MachineManifests(t.TempDir()), t.TempDir()
+	conv := decideConvergence(m, labFacts(), nil, "", turnGranted)
 	var d disruptions
-	conv := d.gate(&reader{client: client}, nil, errors.New("the API server is down"), turnGranted, drainNow, rebootingConvergence())
-	if !conv.requestReboot || d.draining {
-		t.Errorf("requestReboot is %v and draining is %v, want the reboot and no drain", conv.requestReboot, d.draining)
+
+	conv = d.gate(&reader{client: client}, nil, context.DeadlineExceeded, turnGranted, drainNow, conv)
+	got := carryOutConvergence(conv, store, runDir, "spec", drainNow, nil)
+
+	if got.Status != api.ConditionFalse || got.Reason != "Draining" || !strings.Contains(got.Message, "Node") {
+		t.Errorf("SpecConverged = %+v, want False with reason Draining and the failed Node read", got)
+	}
+	if hash := readStagedHash(store); conv.pending == nil || hash == "" || hash != conv.pending.Hash {
+		t.Errorf("staged hash = %q, pending = %+v, want the staged change pending", hash, conv.pending)
+	}
+	if intent, err := machine.ReadRebootIntent(runDir); err != nil || intent != nil {
+		t.Errorf("reboot intent = %+v (%v), want none until the Node can be read", intent, err)
 	}
 }
 

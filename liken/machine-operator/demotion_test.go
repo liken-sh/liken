@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/machine"
@@ -121,6 +122,31 @@ func TestTheDemotionWritesTheRebootIntentAndDeletesTheNode(t *testing.T) {
 	if len(out.failures) != 0 || len(out.writes) != 1 {
 		t.Errorf("failures %v and writes %q, want the intent as the one write", out.failures, out.writes)
 	}
+}
+
+// Another pass can start after the Node is deleted but before init
+// acts on the demotion. A person's request for the same turn must
+// leave that intent in place.
+func TestAnOrdinaryRebootLeavesTheDemotionIntentAfterNodeDeletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		prepareReboot(t)
+		fake := newGrantedTurnAPI(t, staleLeaderNode())
+		r := &reader{client: testClient(t, fake)}
+
+		rebootPass(t, r)
+		before, err := machine.ReadRebootIntent(operatorRunDir)
+		if err != nil || before == nil || !slices.Contains(fake.Requests(), "DELETE /api/v1/nodes/node-1") {
+			t.Fatalf("demotion intent = %+v (%v), requests = %q, want the intent and a Node deletion", before, err, fake.Requests())
+		}
+		m, _ := rebootPass(t, r)
+
+		if c := api.FindCondition(m.Status.Conditions, "NodeObserved"); c == nil || c.Reason != "NodeNotFound" {
+			t.Errorf("after demotion, NodeObserved = %+v, want NodeNotFound", c)
+		}
+		if after, err := machine.ReadRebootIntent(operatorRunDir); err != nil || after == nil || *after != *before {
+			t.Errorf("intent after deletion = %+v (%v), want the original demotion intent %+v", after, err, before)
+		}
+	})
 }
 
 // A reboot intent that cannot be written leaves the Node in place,

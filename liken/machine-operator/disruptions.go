@@ -50,13 +50,9 @@ type disruptions struct {
 //
 // A granted reboot goes through the drain first (drain.go), so the
 // node's workloads move to other nodes before the reboot request is
-// written. The drain is skipped when the pass failed to read the Node.
-// During a demotion there is no Node to cordon and the reboot must
-// still happen. While the API server is down, the operator does not use
-// its cached Node (watches.go), so the read fails and the drain is
-// skipped the same way. When the Node reads but its pods do not list,
-// gateThroughDrain holds the reboot, because a slow API server must not
-// let a reboot kill pods past their disruption budgets.
+// written. Even a missing Node gives no evidence that the workloads
+// have left. A demotion writes its own intent before deleting the Node
+// (demotion.go).
 //
 // A request that holds the turn stops the reboot after the drain
 // finishes (hold.go). That turn ends in a reboot, which applies
@@ -71,12 +67,18 @@ type disruptions struct {
 func (d *disruptions) gate(r *reader, node *nodeObject, nodeErr error, t turn, now time.Time, conv convergence) convergence {
 	holding := t == turnGranted && len(d.holding) > 0
 	conv.requestRestart = conv.requestRestart && !d.rebooting && !holding
+	// The claim itself can publish RebootRequested, so check the Node
+	// before the claim, even when a requester already holds the turn.
+	if conv.requestReboot && t == turnGranted && nodeErr != nil {
+		d.draining = true
+		return holdForDrain(conv, "The reboot waits because the operator could not read the Node: "+nodeErr.Error())
+	}
 	// The claim comes before the drain, so a pass whose turn ended
 	// neither cordons the Node nor evicts a pod.
 	if d.claim != nil {
 		conv = d.claim.settle(conv, t, now)
 	}
-	if conv.requestReboot && t == turnGranted && nodeErr == nil {
+	if conv.requestReboot && t == turnGranted {
 		if !slices.ContainsFunc(d.holding, func(h disruption.Disruption) bool { return h.Held() }) {
 			conv = gateThroughDrain(r, node, conv, now, d.events, d.out)
 		}

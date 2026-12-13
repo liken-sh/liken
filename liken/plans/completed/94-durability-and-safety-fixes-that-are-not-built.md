@@ -37,7 +37,8 @@ that proves it:
   directory, and fails the boot when it cannot make the link.
 * [An empty device walk deletes the `ResourceSlice`](../open-problems/an-empty-device-walk-deletes-the-resourceslice.md),
   with open question 2.
-* [A reboot skips the drain on any failed Node read](../open-problems/a-reboot-skips-the-drain-on-any-failed-node-read.md).
+* A reboot skipped the drain on a failed Node read. Fixed on
+  2026-12-13 in [milestone 107](107-a-reboot-waits-for-the-node.md).
 * Conditions this pass did not check are stamped as current. Fixed on
   2026-11-17 in the smaller form: a pass that did not read the Node
   leaves the `observedGeneration` of the four Node conditions as it was.

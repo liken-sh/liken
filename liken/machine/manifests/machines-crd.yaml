@@ -1330,9 +1330,9 @@ spec:
               description: >-
                 What the machine observed about itself. Init writes
                 these facts as files under `/run/liken/facts`, and the `liken`
-                operator publishes them here. The operator derives every
-                field again on each reconcile pass and keeps no earlier
-                value, so status shows the current state only.
+                operator publishes them here. When the operator cannot
+                read the `Node`, it keeps the conditions that depend on
+                that read from the last pass that succeeded.
               properties:
                 phase:
                   type: string
@@ -1341,7 +1341,8 @@ spec:
                     The machine's state in one word. The operator
                     derives it from the conditions on each reconcile
                     pass, so the phase always agrees with them. `Ready`
-                    means that every condition holds. `Downloading`
+                    means that no condition indicates another phase.
+                    `Downloading`
                     means that a release is downloading to the slot that
                     the machine does not run from. The machine keeps
                     serving its workloads during the download, so the
@@ -1373,11 +1374,10 @@ spec:
                   description: >-
                     The `metadata.generation` of the spec that this
                     status reflects. The operator writes it on each
-                    pass. Each condition has the same value, but a
-                    client that only needs to know whether the operator
-                    has seen its edit can read it here, at the top of
-                    status, where Kubernetes controllers usually publish
-                    it.
+                    pass. To check whether the operator has seen your
+                    edit, compare this field with `metadata.generation`.
+                    A condition kept from an earlier pass keeps its own
+                    `observedGeneration`.
                 role:
                   type: string
                   description: >-
@@ -3731,11 +3731,11 @@ spec:
                   type: array
                   description: >-
                     The conditions that the operators keep on this
-                    machine, in the standard Kubernetes form. Each pass
-                    writes every condition again. `Ready` summarizes the
-                    others. It is `True` only when every other
-                    condition is `True`, except `SerioAttached`,
-                    `ClockSynchronized`, and `RebootApproved`. The other
+                    machine, in the standard Kubernetes form. `Ready`
+                    summarizes the others. It is `True` only when every
+                    other condition is `True`, except `SerioAttached`,
+                    `ClockSynchronized`, `NodeObserved`, and
+                    `RebootApproved`. The other
                     conditions each report one check. `FactsPublished`
                     reports the facts that init writes.
                     `SysctlsApplied`, `DiskSettingsApplied`,
@@ -3746,6 +3746,14 @@ spec:
                     that init or the operator applies. `NodeHealthy`
                     reports the `Ready` condition of the `Node`.
                     `NodeCurrent` reports the cleanup after a demotion.
+                    `NodeObserved` is `True` with reason `NodeRead` when
+                    the operator read the `Node` on this pass. It is
+                    `False` with `NodeNotFound` when the `Node` is missing
+                    and `NodeReadFailed` for any other read error.
+                    While it is `False`, `NodeHealthy`, `NodeCurrent`,
+                    `NodeLabelsApplied`, and `NodeTaintsApplied` keep
+                    their values and `observedGeneration` from the last
+                    successful read.
                     `RebootRequestHonored` reports the reboot that a
                     person's `Disruption` requests. `SpecConverged`,
                     `ClusterConverged`, `VersionConverged`,
@@ -3864,9 +3872,13 @@ spec:
                           reasons: `Converged`, `FactsIncomplete`,
                           `MachineStateEphemeral`, `StagingRejected`,
                           `RejectedLastBoot`, `AwaitingTurn`,
-                          `RebootPending`, `RebootRequested`,
+                          `RebootPending`, `Draining`, `Held`, `RebootRequested`,
                           `RestartPending`, `RestartRequested`, and
-                          `StagedForNextBoot`. `StagedForNextBoot` means
+                          `StagedForNextBoot`. `Draining` means the reboot
+                          waits for the operator to read the `Node` or
+                          finish the drain. `Held` means a requester has
+                          paused the turn after the drain.
+                          `StagedForNextBoot` means
                           that the machine has staged the change and
                           applies it at its next boot. Only a boot reads the
                           fields that changed, so the operator schedules

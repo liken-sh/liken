@@ -42,7 +42,7 @@ func (fake *nodeAPI) handler() http.Handler {
 func TestGetAndDeleteNode(t *testing.T) {
 	fake := &nodeAPI{}
 	client := testClient(t, fake.handler())
-	node, err := getNode(client, "node-1")
+	node, err := (&reader{client: client}).node("node-1")
 	if err != nil {
 		t.Fatalf("reading the Node: %v", err)
 	}

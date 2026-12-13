@@ -119,8 +119,11 @@ command of that release.
 The machine reboots the same way as for a staged change. It waits
 until the
 [`MachineDisruptionBudget`s](/docs/reference/machinedisruptionbudget/)
-give it a reboot turn, cordons its node, and drains its workloads. The
-reboot policy decides only whether you must approve:
+give it a reboot turn, cordons its node, and drains its workloads.
+If `machine-operator` cannot read the `Node`, `RebootRequestHonored`
+reports [`Draining`](/docs/guides/troubleshoot/#a-reboot-waits-for-the-node)
+and the request stays pending. The reboot policy decides only
+whether you must approve.
 
 * `rebootPolicy: Auto` needs no approval. The machine waits for its
   turn, drains, and reboots.

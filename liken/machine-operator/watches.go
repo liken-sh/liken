@@ -62,8 +62,8 @@ package main
 // reboot intent before a 409 stopped it. So the pass reads the API
 // server, and while the API server is down those reads fail. A failed
 // Machine read makes the pass use its last copy of the Machine
-// (loop.go). A failed Node read makes a granted reboot skip the drain,
-// as during a demotion (disruptions.go).
+// (loop.go). A failed Node read holds a granted reboot until the pass
+// can check the drain (disruptions.go).
 //
 // A watch that the API server accepts again reports synced before the
 // events that it missed arrive. So the next pass reads every kind from
@@ -146,13 +146,11 @@ type reader struct {
 	// moment after the API server responds to it, so without the
 	// record the next pass could read a copy older than the status it
 	// just wrote.
-	//
-	// The Node and the ResourceSlice need no such record. The pass
-	// writes the Node's taints and the ResourceSlice with the
-	// resourceVersion it read, so a write from a stale copy fails with
-	// 409 and the next pass retries. Its other Node writes are merge
-	// patches, which are safe to send again.
 	machineVersions *memo.Versions
+
+	// nodeVersions keeps a direct read of the Node across passes until
+	// the watch catches up. See node below.
+	nodeVersions *memo.Versions
 
 	// statusWritten records this operator's last status write to its
 	// Machine (kubernetes.OwnWrite), so the Machine watch starts no
@@ -224,7 +222,7 @@ func (r *reader) observedBy(out *passOutcome) *reader {
 // Secret, so it opens neither watch.
 func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *apiclient.Client,
 	name, clusterName string, wake func(), restarted func(kind string)) *reader {
-	r := &reader{client: client, machineVersions: memo.New(),
+	r := &reader{client: client, machineVersions: memo.New(), nodeVersions: memo.New(),
 		statusWritten: &kubernetes.OwnWrite{}, slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
 		waits: newWaits(ctx, watcher, wake, name), sysctls: newSysctlMemory(),
 		requestSizes: newRequestSizeMemory()}
@@ -355,11 +353,21 @@ func (r *reader) ownStatusWrites() *kubernetes.OwnWrite {
 	return r.statusWritten
 }
 
+// A watch can recover before it delivers a Node deletion. If a direct
+// read fails, the next pass must not reboot from a cached Node whose
+// drain deadline has passed. A 404 agrees with an empty store, but a
+// timeout or server error requires a retry even when the store is empty.
 func (r *reader) node(name string) (*nodeObject, error) {
 	if n, found, ok := watch.Get[nodeObject](r.view(r.nodes), name); ok {
-		return orNotFound(n, found)
+		if !found && r.nodeVersions.Current(name, "") {
+			return nil, apiclient.ErrNotFound
+		}
+		if found && r.nodeVersions.Current(name, n.Metadata.ResourceVersion) {
+			r.nodeVersions.ForgetAt(name, n.Metadata.ResourceVersion)
+			return n, nil
+		}
 	}
-	return getNode(r.client, name)
+	return informer.ReadFresh[nodeObject](r.client, r.nodeVersions, name, nodesPath+"/"+name)
 }
 
 func (r *reader) cluster(name string) (*cluster.Cluster, error) {

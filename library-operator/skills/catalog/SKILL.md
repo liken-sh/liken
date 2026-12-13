@@ -298,10 +298,9 @@ next pass writes it again:
 
     kubectl annotate catalog media library.liken.sh/suspend-disruption-budgets="replacing a node"
 
-`liken`'s own drain evicts through the same API, but it reboots the
-machine 5 minutes after the drain starts, whatever the budgets say. So
-in a `liken` rollout the budgets delay each machine by at most 5
-minutes.
+`liken`'s own drain evicts through the same API. It stops waiting
+for the budgets 5 minutes after the drain starts. The reboot can
+still [wait for the operator to read the `Node`](https://liken.sh/docs/guides/troubleshoot/#a-reboot-waits-for-the-node).
 
 ### Rolling back to an older operator
 

@@ -9,6 +9,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -17,20 +18,29 @@ import (
 
 const nodesPath = "/api/v1/nodes"
 
+const nodeObservedCondition = "NodeObserved"
+
+func nodeObserved(name string, err error) api.Condition {
+	if err == nil {
+		return api.Condition{Type: nodeObservedCondition, Status: api.ConditionTrue,
+			Reason: "NodeRead", Message: "The operator read Node " + name}
+	}
+	if errors.Is(err, apiclient.ErrNotFound) {
+		return api.Condition{Type: nodeObservedCondition, Status: api.ConditionFalse,
+			Reason: "NodeNotFound", Message: "The operator waits for Node " + name + " to register"}
+	}
+	return api.Condition{Type: nodeObservedCondition, Status: api.ConditionFalse,
+		Reason: "NodeReadFailed", Message: "The operator will retry reading Node " + name + ": " + err.Error()}
+}
+
 // nodeObject is the part of a Node that the operator reads. The
 // taints are written back as a whole list under the resourceVersion
 // that was read (taints.go). The UID is the precondition of
 // deleteNode and names the Node in the owner reference of the
 // machine's ResourceSlice (dra.go).
 type nodeObject struct {
-	Metadata struct {
-		Name            string            `json:"name"`
-		UID             string            `json:"uid"`
-		ResourceVersion string            `json:"resourceVersion"`
-		Labels          map[string]string `json:"labels"`
-		Annotations     map[string]string `json:"annotations"`
-	} `json:"metadata"`
-	Spec struct {
+	Metadata api.ObjectMeta `json:"metadata"`
+	Spec     struct {
 		Unschedulable bool        `json:"unschedulable"`
 		Taints        []nodeTaint `json:"taints"`
 	} `json:"spec"`
@@ -47,13 +57,7 @@ type nodeTaint struct {
 	Effect string `json:"effect"`
 }
 
-func getNode(c *apiclient.Client, name string) (*nodeObject, error) {
-	n := &nodeObject{}
-	if err := c.RequestJSON(http.MethodGet, nodesPath+"/"+name, nil, n); err != nil {
-		return nil, err
-	}
-	return n, nil
-}
+func (n *nodeObject) GetObjectMeta() api.Meta { return n.Metadata }
 
 // deleteNode deletes the Node only when it still has the UID that the
 // caller read. When k3s registers the Node again under the same name

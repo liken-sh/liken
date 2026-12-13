@@ -143,7 +143,12 @@ To roll such a machine back to a release up to and including
      <name>`.
    * `AwaitingTurn`: the machine waits for a reboot turn. This happens
      under both policies.
-   * `RebootRequested`: the machine has its turn and reboots now.
+   * With `Draining`, the machine has its turn and
+     [waits to read or drain the `Node`](https://liken.sh/docs/guides/troubleshoot/#a-reboot-waits-for-the-node).
+   * With `Held`, a [requester has paused the turn](https://liken.sh/docs/guides/troubleshoot/#a-machine-stays-drained-and-does-not-reboot)
+     after the drain.
+   * With `RebootRequested`, the operator has claimed the turn for
+     the reboot.
 
    Then wait until the condition is `True` after that reboot. The
    serial line stays attached until the boot that applies the
@@ -155,5 +160,6 @@ To roll such a machine back to a release up to and including
 The older release does not know the `SerioAttached` condition, so it
 leaves the condition as it was. If the condition was `False`, the
 machine shows `Degraded` after the rollback. The same is true of
-`ClockSynchronized`. To clear it, remove the condition from the
-status with `kubectl edit machine <name> --subresource=status`.
+`ClockSynchronized` and `NodeObserved`. To clear a stale condition,
+remove it from the status with
+`kubectl edit machine <name> --subresource=status`.

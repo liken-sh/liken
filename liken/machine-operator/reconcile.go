@@ -30,8 +30,8 @@ var sysctlRoot = machine.SysctlDir
 // reconcile runs one pass. It reads the facts that init published,
 // applies the spec's sysctls and the other live settings, reads back
 // the values, and publishes the result as the Machine's status. It
-// keeps no state between passes, so every value in the status was read
-// during this pass.
+// keeps the last observations of the Node when it cannot read the
+// Node on this pass (observedgeneration.go).
 //
 // A failure in a step before the status write becomes a condition,
 // because it describes the machine. reconcile returns only the error
@@ -228,6 +228,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// fails skips the steps that need the Node, and a later pass runs
 	// them.
 	node, nodeErr := r.node(m.Metadata.Name)
+	status.Conditions = api.SetCondition(status.Conditions, nodeObserved(m.Metadata.Name, nodeErr), now)
 
 	// The pass publishes the devices it finds in sysfs as this node's
 	// ResourceSlice (dra.go). The Node owns the slice, so the publish

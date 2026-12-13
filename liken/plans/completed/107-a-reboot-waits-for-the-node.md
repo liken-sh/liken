@@ -1,12 +1,11 @@
 # 107, A reboot waits for the Node
 
-Milestone 107. Proposed on 2026-12-13. Nothing is built.
+Milestone 107. Proposed and built on 2026-12-13.
 
-A cluster member with a reboot turn can skip the drain when
-`machine-operator` fails to read its Node. A single API error can
-then take down pods that a `PodDisruptionBudget` protects. The
-[open bug](open-problems/a-reboot-skips-the-drain-on-any-failed-node-read.md)
-records the failing test.
+Before this change, a test gave `machine-operator` a reboot turn
+and a 500 response when it read the Node. The operator requested
+the reboot without trying to evict any pods. A single API error
+could take down pods that a `PodDisruptionBudget` protected.
 
 ## When to wait
 
@@ -66,6 +65,21 @@ Verify that the boot ID stays the same until a successful read and
 that the drain respects a pod's budget. Separately demote a leader
 and verify that it registers again as a follower.
 
-When the fix lands, remove the linked bug report and point the link
-in [milestone 94](completed/94-durability-and-safety-fixes-that-are-not-built.md)
-to this milestone.
+## What the tests showed
+
+After a direct read failed, an unrelated event could wake the
+operator while its watch still held an older Node. With an expired
+drain that was enough to reboot. The operator now remembers the
+result of the direct read across passes until the watch catches up.
+
+On the QEMU lab fleet a test build failed one Node read on a granted
+turn. The Machine reported `NodeReadFailed`, then `NodeRead`. The
+boot ID and pod UID stayed the same while the budget allowed no
+evictions. Removing the budget let the machine reboot.
+
+The first demotion drill exposed a separate startup failure. The
+operator chose port 6443 from the image's original list of leaders
+after k3s had started a follower on port 6444. Both the client and
+the watches now use the role init recorded at boot. On a fresh fleet
+we promoted a fourth machine, then demoted one of the original
+leaders. It registered again with a new Node UID and no leader labels.

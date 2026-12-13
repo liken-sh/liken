@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 80
-description: "Diagnose a liken machine from its Machine resource: the phase, the condition that is False, and the status field it names, for each failure from the stick menu to a Pending device claim. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot."
+description: "Diagnose a liken machine from its Machine resource: the phase, the condition that is False, and the status field it names, for each failure from the stick menu to a Pending device claim. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining or NodeObserved False, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot."
 ---
 
 # Troubleshoot
@@ -13,7 +13,8 @@ the status field that the condition's message names.
     kubectl get machines
     kubectl describe machine <name>
 
-`Ready` means every condition is true. `Blocked` means the machine
+A machine can show `Ready` while an informational condition such as
+`NodeObserved` is `False`. `Blocked` means the machine
 refuses to apply a change, and waiting does not fix it. `Lost` means
 the machine stopped sending its heartbeat. Each section below starts
 from a symptom.
@@ -131,6 +132,9 @@ conditions:
 * `AwaitingTurn`: the machine waits for a reboot turn.
   [A machine waits for its reboot turn](#a-machine-waits-for-its-reboot-turn)
   shows how to find what it waits for.
+* If the reason is `Draining`, the machine has its turn.
+  [A reboot waits for the Node](#a-reboot-waits-for-the-node)
+  shows how to check whether the drain can proceed.
 * `Downloading`: the machine is still downloading or verifying the
   release. While it downloads, the machine takes no reboot turn for
   any other change, so the other changes and the release share one
@@ -244,6 +248,47 @@ while a leader on an older release restarts k3s. `cluster-operator`
 grants no turn until the newer CRD is back. Each leader applies it
 again when it boots the newer release.
 
+## A reboot waits for the Node
+
+When a machine has its turn but still reports `Draining`, read the
+message on the condition for the change, such as `VersionConverged`
+for an upgrade or `RebootRequestHonored` for a reboot you requested.
+It says how many pods remain or what prevents the drain.
+
+    kubectl describe machine <name>
+    kubectl get node <name>
+
+Check `NodeObserved` on the `Machine` to see whether
+`machine-operator` could read the `Node` on the last pass that
+reported status.
+
+* `False` with `NodeNotFound` means the `Node` was absent from the
+  watch or the API server returned a 404. The operator watches for
+  the `Node` to appear again.
+* `False` with `NodeReadFailed` means the read failed for another
+  reason. The message gives the error. The operator retries after
+  a timeout or server error.
+* `True` with `NodeRead` means the read succeeded. The operator checks
+  the turn again on each pass and can resume the drain if the
+  machine still has its turn.
+
+On a pass that cannot read the `Node`, the operator leaves any
+cordon in place, evicts no pods and keeps the reboot pending. An existing
+[hold](#a-machine-stays-drained-and-does-not-reboot) stays in effect.
+No new request gets `Held` set to `True`.
+
+`NodeObserved` records the current `Machine` generation even when
+the read fails. In that case, `NodeHealthy`, `NodeCurrent`,
+`NodeLabelsApplied`, and `NodeTaintsApplied` still describe the last
+successful read. Each keeps its own `observedGeneration`. A matching
+generation alone cannot tell you whether the read succeeded, because
+several passes can run between edits to the spec.
+
+Changes to `NodeObserved` produce `Normal` events. The condition
+alone changes neither `Ready` nor the phase. A machine with a reboot
+waiting on the drain shows `Updating` and still counts against its
+budgets.
+
 ## A k3s restart does not finish
 
 `init` applies a change to a cluster feature or to the registry
@@ -318,8 +363,9 @@ the component, remove the hold:
 
     kubectl patch disruption <request> --type=json -p '[{"op":"remove","path":"/spec/hold"}]'
 
-`Held` turns `False` with the reason `Released`, and the machine
-reboots.
+`Held` turns `False` with the reason `Released`. The reboot
+still [waits for the Node](#a-reboot-waits-for-the-node) if
+`machine-operator` cannot read it.
 
 ## A reboot did not keep a component's BootNext
 

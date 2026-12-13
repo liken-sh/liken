@@ -38,35 +38,46 @@ type endingTurnAPI struct {
 
 func newEndingTurnAPI(t *testing.T) *endingTurnAPI {
 	t.Helper()
-	m := machine.Machine{APIVersion: api.APIVersion, Kind: "Machine", Metadata: api.ObjectMeta{Name: "node-1"}}
+	return &endingTurnAPI{fake: newGrantedTurnAPI(t, staleLeaderNode())}
+}
+
+func staleLeaderNode() map[string]any {
+	node := readyNode()
+	node["metadata"].(map[string]any)["labels"] = map[string]any{"node-role.kubernetes.io/control-plane": "true"}
+	return node
+}
+
+func newGrantedTurnAPI(t *testing.T, nodes ...map[string]any) *fakeapi.Server {
+	t.Helper()
+	m := machine.Machine{APIVersion: api.APIVersion, Kind: "Machine", Metadata: api.ObjectMeta{Name: "node-1", Generation: 3}}
 	m.Spec.RebootPolicy = machine.RebootAuto
 	m.Status.Phase = api.PhaseUpdatePending
 	m.Status.Conditions = []api.Condition{
 		{Type: machine.RebootApprovedCondition, Status: api.ConditionTrue, Reason: "DisruptionBudgetAllows", LastTransitionTime: testNow},
+		{Type: "NodeHealthy", Status: api.ConditionTrue, Reason: "KubeletReady", ObservedGeneration: 2, LastTransitionTime: testNow},
 	}
 	lab := cluster.Cluster{APIVersion: api.APIVersion, Kind: "Cluster", Metadata: api.ObjectMeta{Name: "lab"}}
 	lab.Status.RebootTurns = []cluster.RebootTurn{{Machine: "node-1", MachineResourceVersion: "1", Since: testNow}}
 	boot := machine.BootID(machine.BootStatus{Time: &claimPassBoot})
 	request := disruption.New(disruption.RebootRequestName("node-1", boot), &m,
 		disruption.Spec{Machine: "node-1", Requester: "kubernetes-admin", Kind: disruption.KindReboot, Hash: boot})
-	node := readyNode()
-	node["metadata"].(map[string]any)["labels"] = map[string]any{"node-role.kubernetes.io/control-plane": "true"}
 	object := fakeapi.Object
 	fake := fakeapi.New(map[string]*fakeapi.Collection{
 		kubernetes.MachinesPath:                   {APIVersion: api.APIVersion, Kind: "Machine", Items: []map[string]any{toObject(t, m)}},
 		kubernetes.ClustersPath:                   {APIVersion: api.APIVersion, Kind: "Cluster", Items: []map[string]any{toObject(t, lab)}},
 		kubernetes.DisruptionsPath:                {APIVersion: api.APIVersion, Kind: "Disruption", Items: []map[string]any{toObject(t, request)}},
-		"/api/v1/nodes":                           {APIVersion: "v1", Kind: "Node", Items: []map[string]any{node}},
+		"/api/v1/nodes":                           {APIVersion: "v1", Kind: "Node", Items: nodes},
 		"/api/v1/namespaces/liken-system/secrets": {APIVersion: "v1", Kind: "Secret"},
 		"/api/v1/pods": {APIVersion: "v1", Kind: "Pod", Items: []map[string]any{
 			object("v1", "Pod", "default", "web", map[string]any{"spec": map[string]any{"nodeName": "node-1"}}),
 		}},
 		"/api/v1/namespaces/liken-system/pods":                        {APIVersion: "v1", Kind: "Pod"},
+		"/apis/policy/v1/poddisruptionbudgets":                        {APIVersion: "policy/v1", Kind: "PodDisruptionBudget"},
 		kubernetes.ResourceSlicesPath:                                 {APIVersion: "resource.k8s.io/v1", Kind: "ResourceSlice"},
 		"/apis/coordination.k8s.io/v1/namespaces/liken-system/leases": {APIVersion: "coordination.k8s.io/v1", Kind: "Lease"},
 	})
 	fake.CheckVersions()
-	return &endingTurnAPI{fake: fake}
+	return fake
 }
 
 func (e *endingTurnAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -142,6 +142,13 @@ the `RebootApproved` condition. When the `Machine` has the condition,
 `machine-operator` reads the `Cluster` from the API server, and not
 from its watch's copy, so it sees an entry that `cluster-operator`
 added or removed a moment ago.
+
+For a reboot you request or one that applies a staged change,
+`machine-operator` must read the `Node` on the same pass before it
+claims the turn for that reboot. Otherwise it reports
+[`Draining`](/docs/guides/troubleshoot/#a-reboot-waits-for-the-node)
+and leaves the reboot pending.
+
 Before it cordons the node or asks `init` to reboot or to restart k3s,
 it writes the `Machine`'s status from the version of the `Machine`
 that it read the condition from. That write sets the condition that
@@ -242,6 +249,13 @@ turn gives this toleration to its own controller and to the pod that
 works on the machine, so both keep running on a small cluster where
 no other node accepts them. A toleration with no key, which tolerates
 every taint, does not count, and that pod still moves.
+
+A `PodDisruptionBudget` can delay an eviction. After 5 minutes,
+`machine-operator` stops waiting for pods, even if a budget still
+prevents an eviction. The time runs from the `liken.sh/draining-since`
+annotation on the `Node`. A failed read neither starts nor resets
+the timer. Even after those 5 minutes, the reboot waits until the
+operator can read the `Node`.
 
 Only a person approves a request. A service account cannot set or
 change `spec.approvedHash`, so a component that files a request can

@@ -159,8 +159,9 @@ func decidePhase(conditions []api.Condition) api.Phase {
 // reportsOnly reports whether the phase and Ready ignore a condition
 // type. A machine with an unplugged or refused serio adapter keeps
 // working. An outage of the upstream time servers makes every leader
-// report ClockSynchronized False at once, and a fleet that turns
+// report ClockSynchronized False at once. An API outage can do the
+// same to NodeObserved. A fleet that turns
 // Degraded together gets no reboot turns.
 func reportsOnly(conditionType string) bool {
-	return conditionType == serioAttachedCondition || conditionType == clockSynchronizedCondition
+	return conditionType == serioAttachedCondition || conditionType == clockSynchronizedCondition || conditionType == nodeObservedCondition
 }

@@ -69,8 +69,10 @@ Each machine that runs a different version:
    verifies each artifact against the digest chain.
 2. Stages the change and requests a reboot turn from the cluster, with
    a `Disruption` named `<machine>.machine-operator`.
-3. Cordons and drains its node when the cluster grants the turn. The
-   drain respects the PodDisruptionBudgets of the workloads. It removes
+3. [Waits until it can read the `Node`](/docs/guides/troubleshoot/#a-reboot-waits-for-the-node)
+   once the cluster grants the turn, then cordons and drains it.
+   The drain waits up to 5 minutes for the workloads' disruption
+   budgets to allow evictions. It removes
    a pod that holds a DRA claim before the pod that runs the claim's
    driver, because the kubelet calls the driver to unprepare the
    claim's devices when that pod stops.

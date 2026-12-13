@@ -4,6 +4,7 @@ package main
 // reboot.
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -153,5 +154,34 @@ func TestNoHeldConditionBeforeTheDrainIsDone(t *testing.T) {
 
 	if d := storedRequests(t, c)[0]; d.Held() || len(d.Status.Conditions) != 0 {
 		t.Errorf("conditions = %+v, want none before the drain is done", d.Status.Conditions)
+	}
+}
+
+func TestAHeldRequestWaitsForTheNodeBeforeSharingItsDrain(t *testing.T) {
+	current := heldOn(firmwareRequest("b00t", true))
+	waiting := firmwareRequest("b00t", true)
+	waiting.Metadata.Name = "node-4.firmware-db"
+	holds := []disruption.Disruption{current, waiting}
+	requests := testClient(t, requestsAPI(holds...))
+	fake := &drainAPI{pods: []kubernetes.Pod{pod("firmware-apply", "liken-system")}}
+	r := &reader{client: testClient(t, fake.handler())}
+	d := &disruptions{holding: holds}
+
+	conv := d.gate(r, nil, context.DeadlineExceeded, turnGranted, drainNow, rebootingConvergence())
+	settleHolds(&reader{client: requests}, holds, holds, d.drained, drainNow)
+
+	if conv.requestReboot || conv.condition.Reason != "Draining" {
+		t.Errorf("on a failed Node read, convergence = %+v, want Draining and no reboot", conv)
+	}
+	if got := storedRequests(t, requests); !got[0].Held() || got[1].Held() {
+		t.Errorf("requests = %+v, want only the existing hold", got)
+	}
+
+	node := drainNode(true, true, drainNow.Format(time.RFC3339))
+	next := &disruptions{holding: holds}
+	conv = next.gate(r, node, nil, turnGranted, drainNow, rebootingConvergence())
+	settleHolds(&reader{client: requests}, holds, holds, next.drained, drainNow)
+	if got := storedRequests(t, requests); !got[0].Held() || !got[1].Held() || len(fake.evictions) != 0 || conv.requestReboot {
+		t.Errorf("after recovery, requests = %+v, evictions = %q, reboot = %v, want both held with no eviction or reboot", got, fake.evictions, conv.requestReboot)
 	}
 }
