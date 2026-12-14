@@ -63,9 +63,6 @@ func TestModuleParameterDriftSortsLinesByKey(t *testing.T) {
 	}
 }
 
-// machine-operator loads a spec change without a reboot only when the
-// drift has one line for each added module and no more, so a parameter
-// change on a loaded module must add a line of its own.
 func TestModulesDriftIncludesAParameterChangeBesideTheAddedModules(t *testing.T) {
 	desired := []string{"i915", "snd_hda_intel"}
 	booted := []string{"snd_hda_intel"}

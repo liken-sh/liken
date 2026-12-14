@@ -792,15 +792,9 @@ coverage-report:
 		-root .. -out ../coverage.html ../coverage.out
 
 test-docs:
-# The reference pages are generated and committed, so a checkout
-# carries them. make decides that a page is current by comparing file
-# times, and a fresh checkout gives each file the time that git wrote
-# it. So in CI, make cannot be trusted to rebuild a page, and a change
-# to a generator in brand/ can leave a stale page that the site
-# publishes. The check runs the generate target with -B, which
-# regenerates every page whatever the times say. It fails when the
-# result differs from what git has staged, or adds an untracked file,
-# as the skills check below does.
+# The OS ignores its generated CRD pages. Regenerate all of them
+# before checking the site, even when local timestamps look current.
+# Check the other reference pages for unstaged changes.
 	$(MAKE) -C docs -B generate
 	git diff --quiet -- docs/content/docs/reference \
 		&& test -z "$$(git ls-files --others --exclude-standard -- docs/content/docs/reference)" \

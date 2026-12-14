@@ -61,13 +61,11 @@ func newRestartFixture(t *testing.T) *restartFixture {
 			f.renderedCreds = append(f.renderedCreds, creds)
 			return machine.RegistriesStatus{}, true
 		},
-		publishCluster: func(raw []byte) {
+		publishCluster: func(raw []byte) error {
 			if f.onPublish != nil {
 				f.onPublish()
 			}
-			if err := os.WriteFile(f.published, raw, 0o644); err != nil {
-				t.Errorf("publishing the cluster document: %v", err)
-			}
+			return os.WriteFile(f.published, raw, 0o644)
 		},
 	}
 	return f
@@ -122,6 +120,15 @@ func (f *restartFixture) stageCredentialsWithPassword(t *testing.T, password str
 	return hash
 }
 
+func (f *restartFixture) apply(t *testing.T, reason string) bool {
+	t.Helper()
+	restart, err := f.state.apply(machine.RestartIntent{Reason: reason})
+	if err != nil {
+		t.Fatalf("applying the restart: %v", err)
+	}
+	return restart
+}
+
 func TestRestartAppliesAStagedFeatureToggle(t *testing.T) {
 	f := newRestartFixture(t)
 	hash := f.stageCluster(t, func(s *cluster.ClusterSpec) {
@@ -134,7 +141,7 @@ func TestRestartAppliesAStagedFeatureToggle(t *testing.T) {
 		t.Fatalf("writing the feature status: %v", err)
 	}
 
-	if !f.state.apply(machine.RestartIntent{Reason: "test"}) {
+	if !f.apply(t, "test") {
 		t.Fatal("apply returned false, want true for a staged document that changes only features")
 	}
 	f.state.complete()
@@ -171,7 +178,7 @@ func TestRestartAppliesStagedCredentialsAlone(t *testing.T) {
 	f := newRestartFixture(t)
 	hash := f.stageCredentials(t)
 
-	if !f.state.apply(machine.RestartIntent{Reason: "test"}) {
+	if !f.apply(t, "test") {
 		t.Fatal("apply returned false, want true for staged credentials")
 	}
 	f.state.complete()
@@ -181,8 +188,8 @@ func TestRestartAppliesStagedCredentialsAlone(t *testing.T) {
 	if len(f.renderedCreds) != 1 || f.renderedCreds[0] == nil {
 		t.Errorf("the rendered credentials are %+v, want the staged set", f.renderedCreds)
 	}
-	if staged, _ := machine.RegistryCredentialsStore(f.root).LoadStaged(); staged != nil {
-		t.Error("the credentials are still staged after the restart's k3s was ready, want them promoted")
+	if proven, err := machine.RegistryCredentialsStore(f.root).LoadProven(); err != nil || machine.ManifestHash(proven) != hash {
+		t.Errorf("the proven credentials have hash %s with %v, want %s", machine.ManifestHash(proven), err, hash)
 	}
 	record := f.factFile(t, "boot/credentials")
 	if !strings.Contains(record, "source=Staged") || !strings.Contains(record, "hash="+hash) {
@@ -205,7 +212,7 @@ func TestRestartAppliesANextBootDocumentWhenAnotherDocumentRaisesTheIntent(t *te
 	})
 	f.stageCredentials(t)
 
-	if !f.state.apply(machine.RestartIntent{Reason: "credentials"}) {
+	if !f.apply(t, "credentials") {
 		t.Fatal("apply returned false, want true for staged credentials")
 	}
 	if len(f.bootConfigs) != 1 || f.bootConfigs[0].Spec.Endpoint != "https://10.10.0.9:6443" {
@@ -218,7 +225,7 @@ func TestRestartAppliesANextBootDocumentWhenAnotherDocumentRaisesTheIntent(t *te
 
 func TestRestartRefusesWithNothingStaged(t *testing.T) {
 	f := newRestartFixture(t)
-	if f.state.apply(machine.RestartIntent{Reason: "duplicate"}) {
+	if f.apply(t, "duplicate") {
 		t.Error("apply returned true with nothing staged, want false and no restart")
 	}
 	if got := f.factFile(t, "boot/restarts"); got != "" {
@@ -236,7 +243,7 @@ func TestRestartRefusesAnAlreadyAttemptedDocument(t *testing.T) {
 	if err := machine.ClusterManifests(f.root).WriteAttempted(hash); err != nil {
 		t.Fatalf("marking the document attempted: %v", err)
 	}
-	if f.state.apply(machine.RestartIntent{Reason: "duplicate"}) {
+	if f.apply(t, "duplicate") {
 		t.Error("apply returned true for a document already attempted, want false")
 	}
 }
@@ -247,7 +254,7 @@ func TestRestartLeavesARebootClassDocumentStaged(t *testing.T) {
 		s.Network.ClusterCIDR = "10.44.0.0/16"
 	})
 
-	if f.state.apply(machine.RestartIntent{Reason: "racing intent"}) {
+	if f.apply(t, "racing intent") {
 		t.Error("apply returned true for a document that needs a reboot, want false")
 	}
 	if staged, _ := machine.ClusterManifests(f.root).LoadStaged(); staged == nil {
@@ -265,7 +272,7 @@ func TestRestartRejectsAGarbageStagedDocument(t *testing.T) {
 		t.Fatalf("staging the document: %v", err)
 	}
 
-	if f.state.apply(machine.RestartIntent{Reason: "test"}) {
+	if f.apply(t, "test") {
 		t.Error("apply returned true for a staged document that does not parse, want false")
 	}
 	if staged, _ := store.LoadStaged(); staged != nil {
@@ -342,7 +349,7 @@ func TestRestartDeletesFluxManifestsOnlyAfterK3sStops(t *testing.T) {
 		s.Features = nil
 	})
 
-	if !f.state.apply(machine.RestartIntent{Reason: "retraction"}) {
+	if !f.apply(t, "retraction") {
 		t.Fatal("apply returned false, want true for a flux retraction")
 	}
 	for _, file := range []string{"flux-system.yaml", "flux-sync.yaml"} {

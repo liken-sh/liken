@@ -67,8 +67,8 @@ content/docs/reference/machinedisruptionbudget.md: ../disruption/manifests/machi
 
 # The generate target builds every generated reference page and
 # nothing else. The test-docs target in ../Makefile runs it with -B,
-# so that every page is regenerated, and fails when one differs from
-# what git has staged.
+# so that every page is regenerated for the site and link checks.
+# The OS keeps the schemas and preambles in git.
 generate: $(GENERATED)
 
 # The built site. The find covers every content, layout, and theme

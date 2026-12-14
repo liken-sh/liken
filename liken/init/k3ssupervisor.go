@@ -42,16 +42,6 @@ type k3sProcess interface {
 	release()
 }
 
-// k3sRestarter applies a restart intent while k3s runs, and writes the
-// facts of the restart when the restarted k3s is ready. restartState
-// is the one in production (restart.go).
-type k3sRestarter interface {
-	apply(machine.RestartIntent) bool
-	readdress([]*connection) (bool, error)
-	complete()
-	removeQueuedRetractions()
-}
-
 // The deadlines of stopK3s. k3s gets 30 seconds to stop on SIGTERM,
 // and then SIGKILL. A process in uninterruptible sleep, such as on
 // hung storage, does not end on SIGKILL, so the wait after it has a
@@ -66,14 +56,14 @@ const (
 // function fields with fakes.
 type k3sSupervisor struct {
 	reboots        <-chan machine.RebootIntent
-	restarts       <-chan machine.RestartIntent
+	restarts       <-chan restartRequest
 	networkChanges <-chan []*connection
 	offline        bool
 	retryNetwork   <-chan time.Time
 	pendingNetwork []*connection
 	// ready receives the pid of each process that sends READY=1.
 	ready     <-chan int
-	restarter k3sRestarter
+	restarter *restartState
 	tree      machine.FactsTree
 
 	start func() (k3sProcess, error)
@@ -86,7 +76,9 @@ type k3sSupervisor struct {
 
 	// waiting is true from the start of a restart until the k3s that
 	// the restart started sends READY=1.
-	waiting bool
+	waiting       bool
+	restartResult chan<- error
+	retryFacts    <-chan time.Time
 	// readied is true after the first READY=1 of the boot.
 	readied bool
 }
@@ -122,7 +114,7 @@ type k3sSupervisor struct {
 // console, for debugging and for automated test runs. A reboot request
 // still works, and under QEMU's -no-reboot flag it is a clean exit.
 func superviseK3s(role api.Role, reboots <-chan machine.RebootIntent,
-	restarts <-chan machine.RestartIntent, ready <-chan int, restarter k3sRestarter,
+	restarts <-chan restartRequest, ready <-chan int, restarter *restartState,
 	tree machine.FactsTree, firstReady func(), networkChanges <-chan []*connection) {
 	s := &k3sSupervisor{
 		networkChanges: networkChanges, reboots: reboots, restarts: restarts, ready: ready,
@@ -186,7 +178,11 @@ func (s *k3sSupervisor) run(ctx context.Context) {
 		default:
 		}
 		started := time.Now()
-		p, err := s.start()
+		var p k3sProcess
+		err := s.restarter.repairBootConfig()
+		if err == nil {
+			p, err = s.start()
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "liken: k3s: %v\n", err)
 		} else {
@@ -254,13 +250,11 @@ func (s *k3sSupervisor) waitOut(ctx context.Context, delay time.Duration) bool {
 			if s.updateNetwork(conns) {
 				return true
 			}
-		case intent := <-s.restarts:
+		case intent := <-s.restartRequests():
 			// k3s is already down, so a restart that applies a change
 			// starts it without waiting out the backoff. An intent that
-			// applies nothing keeps the backoff. machine-operator writes
-			// an intent on each pass while a restart waits for READY=1,
-			// and those intents would otherwise start a k3s that crashes
-			// at once again and again with no wait.
+			// applies nothing keeps the backoff so repeated requests
+			// cannot start a crashing k3s again and again with no wait.
 			if !s.applyRestart(intent) {
 				continue
 			}
@@ -276,6 +270,9 @@ func (s *k3sSupervisor) waitOut(ctx context.Context, delay time.Duration) bool {
 // supervise waits on one running k3s until it exits, a reboot stops
 // it, or a restart stops it to start it again.
 func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome {
+	// If this child exits before publication succeeds, the next child
+	// has to report its own readiness before it can finish the restart.
+	defer func() { s.retryFacts = nil }()
 	for {
 		select {
 		case <-ctx.Done():
@@ -284,6 +281,9 @@ func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome 
 			p.release()
 			fmt.Printf("liken: k3s exited (%s)\n", describeExit(status))
 			return k3sExited
+		case <-s.retryFacts:
+			s.finishRestart()
+			continue
 		case pid := <-s.ready:
 			s.readyFrom(pid, p)
 			continue
@@ -302,7 +302,7 @@ func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome 
 				continue
 			}
 			fmt.Println("liken: restarting k3s after a network address change")
-		case intent := <-s.restarts:
+		case intent := <-s.restartRequests():
 			if !s.applyRestart(intent) {
 				continue
 			}
@@ -317,16 +317,26 @@ func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome 
 	}
 }
 
+func (s *k3sSupervisor) restartRequests() <-chan restartRequest {
+	if s.waiting {
+		return nil
+	}
+	return s.restarts
+}
+
 // applyRestart applies a restart intent, and reports whether k3s must
 // restart. When it must, applyRestart writes the restart state
 // WaitingForK3s to the facts. The state stays WaitingForK3s until the
 // new k3s sends READY=1, except while the old k3s does not exit after
 // SIGKILL: awaitStuck writes K3sDidNotStop then, and WaitingForK3s
 // again when the old k3s exits.
-func (s *k3sSupervisor) applyRestart(intent machine.RestartIntent) bool {
-	if !s.restarter.apply(intent) {
+func (s *k3sSupervisor) applyRestart(request restartRequest) bool {
+	restart, err := s.restarter.apply(request.RestartIntent)
+	if !restart {
+		request.result <- err
 		return false
 	}
+	s.restartResult = request.result
 	s.waiting = true
 	s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartWaiting})
 	return true
@@ -355,9 +365,26 @@ func (s *k3sSupervisor) readyFrom(pid int, p k3sProcess) {
 		fmt.Println("liken: fault injection: ignoring READY=1 after a restart, so the restart never finishes")
 		return
 	}
-	s.restarter.complete()
-	s.waiting = false
-	s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartReady})
+	s.finishRestart()
+}
+
+func (s *k3sSupervisor) finishRestart() {
+	err := s.restarter.complete()
+	if err == nil {
+		err = s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartReady})
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "liken: retrying publication of the restart in 10s: %v\n", err)
+		s.retryFacts = time.After(10 * time.Second)
+		return
+	}
+	s.waiting, s.retryFacts = false, nil
+	// A stuck k3s also enters WaitingForK3s after an address change.
+	// Only an operator request has an intent to acknowledge.
+	if s.restartResult != nil {
+		s.restartResult <- nil
+		s.restartResult = nil
+	}
 }
 
 // awaitStuck waits for a k3s that did not exit by the deadline after
@@ -366,8 +393,8 @@ func (s *k3sSupervisor) readyFrom(pid int, p k3sProcess) {
 // directory and the ports. A storage hang often clears in a minute or
 // two, so the wait has no deadline. A person who does not want to wait
 // reboots the machine, and a reboot intent is still carried out.
-// Restart intents are ignored until the old k3s exits, because a
-// restart has to stop the same process.
+// Restart intents wait until the old k3s exits, because a restart
+// has to stop the same process.
 func (s *k3sSupervisor) awaitStuck(ctx context.Context, p k3sProcess) bool {
 	s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartDidNotStop, StuckPID: p.pid()})
 	fmt.Fprintf(os.Stderr, "liken: init waits for the old k3s (pid %d) to exit before it starts k3s again\n", p.pid())
@@ -384,8 +411,6 @@ func (s *k3sSupervisor) awaitStuck(ctx context.Context, p k3sProcess) bool {
 			p.release()
 			s.reboot(intent)
 			return false
-		case intent := <-s.restarts:
-			fmt.Printf("liken: ignoring a restart intent (%s), because the old k3s (pid %d) has not exited\n", intent.Reason, p.pid())
 		case <-s.ready:
 		}
 	}

@@ -187,7 +187,7 @@ func decideClusterConvergence(reduced *cluster.Cluster, held []featureHold, m *m
 		apply = "a k3s restart"
 	}
 	gateDisruption(&c, "ClusterConverged", m.Spec.RebootPolicyOrDefault(), t, restart,
-		m.Metadata.Annotations[requestApprovalKey],
+		"",
 		"the cluster document",
 		pending,
 		fmt.Sprintf("The cluster document (%.12s) is staged and waits for a turn from the cluster to apply it with %s", hash, apply),
@@ -239,19 +239,25 @@ func withdrawableStaged(stagedHash, attemptedHash, bootHash string) string {
 // running is the pass's one read of the running document. The pass
 // read it before settleClusterLifecycle, so the promotion and this
 // decision agree on what the machine runs.
-func convergeClusterDocument(r *reader, store machine.ManifestStore, clusterName string, m *machine.Machine, facts *machine.MachineStatus, running runningCluster, t turn) (convergence, *cluster.Cluster) {
+func convergeClusterDocument(r *reader, d *document, clusterName string, m *machine.Machine, facts *machine.MachineStatus, running runningCluster, t turn) (convergence, *cluster.Cluster) {
 	liveCluster, err := r.cluster(clusterName)
 	if err != nil {
 		return convergence{condition: convergenceUnknown("ClusterConverged", "ClusterUnavailable",
 			fmt.Sprintf("The Cluster %s cannot be read: %v", clusterName, err))}, nil
 	}
-	rejection, _ := store.LoadRejection()
-	attempted, _ := store.LoadAttempted()
+	if d.err != nil {
+		return d.convergence, liveCluster
+	}
+	attempted, err := d.store.LoadAttempted()
+	if err != nil {
+		d.err = err
+		return d.convergence, liveCluster
+	}
 	reduced, held := reduceRetraction(running.doc, liveCluster, func(p cluster.Precondition) (bool, string, error) {
 		return evaluatePrecondition(r, p)
 	})
-	return decideClusterConvergence(reduced, held, m, facts, rejection,
-		running.doc, running.hash, readStagedHash(store), attempted, t), liveCluster
+	return decideClusterConvergence(reduced, held, m, facts, d.rejection,
+		running.doc, running.hash, d.before, attempted, t), liveCluster
 }
 
 // runningCluster is the cluster document that k3s runs now, as init
@@ -318,41 +324,46 @@ func readRunningCluster(path string) runningCluster {
 // The running document is proven as soon as init publishes it, which
 // for a restart is before k3s starts again under it. So a restart's
 // document gets no trial of its own (milestone 103).
-func settleClusterLifecycle(root string, facts *machine.MachineStatus, running runningCluster, notes machineEvents, out *passOutcome) {
+func settleClusterLifecycle(root string, facts *machine.MachineStatus, running runningCluster, notes machineEvents, out *passOutcome) error {
 	if facts == nil || facts.Storage.MachineState.Backing != machine.BackingPartition || running.raw == nil {
-		return // nothing durable to settle, or no document to settle to
+		return nil // nothing durable to settle, or no document to settle to
 	}
 	store := machine.ClusterManifests(root)
 	hash := machine.ManifestHash(running.raw)
 
 	staged, err := store.LoadStaged()
 	if err != nil {
-		return
+		out.fail("reading the staged cluster document", err)
+		return err
 	}
 	if staged != nil && bytes.Equal(staged, running.raw) {
 		if err := store.Promote(); err != nil {
 			fmt.Fprintf(os.Stderr, "promoting the cluster document: %v\n", err)
 			out.fail("promoting the cluster document", err)
-			return
+			return err
 		}
 		out.wrote("promoting the cluster document")
 		fmt.Printf("the staged cluster document is now proven (%.12s)\n", hash)
-		return
+		return nil
 	}
 
 	proven, err := store.LoadProven()
-	if err != nil || bytes.Equal(proven, running.raw) {
-		return
+	if err != nil {
+		out.fail("reading the proven cluster document", err)
+		return err
+	}
+	if bytes.Equal(proven, running.raw) {
+		return nil
 	}
 	switch facts.Boot.ClusterManifestSource {
 	case machine.ManifestSourceSeed:
 		if proven != nil {
-			return
+			return nil
 		}
 		if err := store.WriteProven(running.raw); err != nil {
 			fmt.Fprintf(os.Stderr, "recording the seed cluster document as proven: %v\n", err)
 			out.fail("recording the seed cluster document as proven", err)
-			return
+			return err
 		}
 		out.wrote("recording the seed cluster document as proven")
 		fmt.Printf("the seed cluster document is now proven (%.12s)\n", hash)
@@ -361,7 +372,7 @@ func settleClusterLifecycle(root string, facts *machine.MachineStatus, running r
 		if err := store.WriteProven(running.raw); err != nil {
 			fmt.Fprintf(os.Stderr, "recording the running cluster document as proven: %v\n", err)
 			out.fail("recording the running cluster document as proven", err)
-			return
+			return err
 		}
 		out.wrote("recording the running cluster document as proven")
 		had := "no proven cluster document"
@@ -373,4 +384,5 @@ func settleClusterLifecycle(root string, facts *machine.MachineStatus, running r
 		fmt.Println(message)
 		notes.normal(reasonClusterProvenRepaired, message)
 	}
+	return nil
 }

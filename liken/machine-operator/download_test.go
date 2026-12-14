@@ -187,6 +187,9 @@ func TestAMissingActiveLayerIsRejectedAndNotRetried(t *testing.T) {
 		if snap.state != fetchRejected {
 			t.Fatalf("the fetch state is %s (%s), want Rejected", snap.state, snap.detail)
 		}
+		if got := versionCondition(fetch, snap).Reason; got != "DeploymentLayerInvalid" {
+			t.Errorf("local layer failure reported as %s", got)
+		}
 		if !strings.Contains(snap.detail, "layer") {
 			t.Errorf("the rejection detail is %q, want it to name the layer", snap.detail)
 		}

@@ -151,8 +151,10 @@ spec:
                   type: string
                   description: >-
                     Identifies what the request applies. In a request
-                    from machine-operator, it is the hash of the
-                    documents that machine-operator staged. In a
+                    from machine-operator, the hash covers the staged
+                    inputs the action consumes, any demotion and any
+                    return to the proven slot. A reboot a person
+                    requests also applies all staged changes. In a
                     person's reboot request, it is the ID of the boot
                     that was running when the request was made: the
                     hex SHA-256 of the Machine's status.boot.time,

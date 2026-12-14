@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -142,24 +141,7 @@ func writeResolvConf(conns []*connection) error {
 // replaces the file in one step, so a reader sees the old content or
 // the new.
 func writeResolvConfAtomic(path string, raw []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".liken-*")
-	if err != nil {
-		return fmt.Errorf("creating a temporary file beside %s: %w", path, err)
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(raw); err != nil {
-		tmp.Close()
-		return fmt.Errorf("writing the new content of %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("closing the new content of %s: %w", path, err)
-	}
-	// CreateTemp creates the file with mode 0600, but every process on
-	// the machine must be able to read resolv.conf.
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return fmt.Errorf("setting the mode of the new content of %s: %w", path, err)
-	}
-	return os.Rename(tmp.Name(), path)
+	return writeBootFile(path, raw, 0o644)
 }
 
 // resolvConf renders resolv.conf from the nameservers of the

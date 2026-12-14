@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"golang.org/x/sys/unix"
@@ -113,7 +114,7 @@ func prepareHost(settled settledBoot) *preparedHost {
 	// promotes staged credentials, so no other step applies them
 	// (registries.go).
 	registries := writeRegistriesConfig(clusterDoc, creds,
-		machine.RegistryCredentialsStore(machine.MachineStateDir), boot.CredentialsSource)
+		machine.RegistryCredentialsStore(machine.MachineStateDir), &boot)
 	// k3s creates a node password when the machine first joins. Without
 	// it after a reboot, the machine cannot rejoin its own cluster, so a
 	// password that cannot be kept on machineState is a boot fault
@@ -160,7 +161,7 @@ func prepareHost(settled settledBoot) *preparedHost {
 	initialTime := timeStatus(firstSync, clk.sources)
 	// The boot publishes all its facts in one call, so the operator's
 	// first read of the facts tree finds a complete tree.
-	publishBootFacts(factsTree, bootFacts{
+	boot.Time = publishBootFacts(factsTree, bootFacts{
 		clusterDoc:   clusterDoc,
 		role:         role,
 		conns:        conns,
@@ -176,16 +177,14 @@ func prepareHost(settled settledBoot) *preparedHost {
 		lastFailStop: lastFailStop,
 	})
 	publishBootManifest(choice)
-	publishBootClusterManifest(clusterRaw)
+	if err := publishBootClusterManifest(clusterRaw); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: writing the boot cluster manifest: %v\n", err)
+	}
 	loader := &moduleLoader{
-		tree:           factsTree,
-		bootStorage:    boot.Storage,
-		bootNetwork:    m.Spec.Network,
-		bootModules:    boot.Modules,
-		bootParameters: boot.ModuleParameters,
-		bootSerio:      boot.Serio,
-		serio:          serioAttachments,
-		statuses:       moduleStatuses,
+		tree:     factsTree,
+		boot:     boot,
+		serio:    serioAttachments,
+		statuses: moduleStatuses,
 	}
 	restarter := newRestartState(machine.MachineStateDir, m, conns, factsTree,
 		clusterDoc, clusterRaw, creds, boot.CredentialsSource, boot.CredentialsHash)
@@ -262,4 +261,26 @@ func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage ma
 	boot.Rlimits = m.Spec.Rlimits
 
 	return moduleStatuses, featureStatuses
+}
+
+// Readers can open these files during a restart or lease renewal.
+// Rename a complete file over the old one so a failed write never
+// leaves an empty or partially written configuration.
+func writeBootFile(path string, raw []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".liken-*")
+	if err != nil {
+		return fmt.Errorf("creating a temporary file beside %s: %w", path, err)
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(raw); err != nil {
+		tmp.Close()
+		return fmt.Errorf("writing the new content of %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("closing the new content of %s: %w", path, err)
+	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return fmt.Errorf("setting the mode of the new content of %s: %w", path, err)
+	}
+	return os.Rename(tmp.Name(), path)
 }

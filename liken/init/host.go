@@ -88,9 +88,9 @@ func (h *preparedHost) supervise() {
 		fmt.Fprintf(os.Stderr, "liken: creating %s: %v\n", machine.OperatorRunDir, err)
 	}
 	rebootRequests := make(chan machine.RebootIntent, 1)
-	restartRequests := make(chan machine.RestartIntent, 1)
+	restartRequests := make(chan restartRequest, 1)
 	loadRequests := make(chan machine.ModulesIntent, 1)
-	intentRecord := &restartIntentRecord{tree: factsTree}
+	intentRecord := &intentDelivery{tree: factsTree}
 	plane.start("the intent watch", func(ctx context.Context) error {
 		return watchForOperatorIntents(ctx, machine.OperatorRunDir, intentRecord, rebootRequests, restartRequests, loadRequests)
 	})
@@ -101,14 +101,7 @@ func (h *preparedHost) supervise() {
 	plane.start("the module loader", func(ctx context.Context) error {
 		store := machine.MachineManifests(machine.MachineStateDir)
 		moduleBase := filepath.Join("/lib/modules", kernelRelease())
-		for {
-			select {
-			case <-ctx.Done():
-				return nil
-			case intent := <-loadRequests:
-				loader.apply(intent, store, moduleBase)
-			}
-		}
+		return loader.run(ctx, loadRequests, store, moduleBase)
 	})
 	// The wedge fault never starts k3s, so the release is never proven
 	// (fault.go). The machine plane keeps running, so the proving

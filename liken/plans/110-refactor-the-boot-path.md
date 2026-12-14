@@ -1,7 +1,7 @@
 # 110, Refactor the boot path one responsibility at a time
 
-Milestone 110. Proposed on 2026-12-14. Milestones 110a and 110b were built
-that day. Next is 110c, the machine operator handoff.
+Milestone 110. Proposed on 2026-12-14. Milestones 110a, 110b and 110c were
+built that day. Next is 110d, live inventory.
 
 ## Release order
 
@@ -18,6 +18,11 @@ that day. Next is 110c, the machine operator handoff.
 | 110c | One release if the old slots and both pod templates still work. | An old reader could act on a new request or a new writer requires a missing reader. |
 | 110d | One release using the existing mount, independently of 110c. | The pod needs a new mount. Ship it as optional first and keep the old owner until compatibility is proved. |
 | 110e | Budget two OS releases. Ship support everywhere, then retire the local files and activate the elected writer. | Any running, fallback, joining or recoverable boot source can restore the old writer. |
+
+**During a 110c upgrade keep the set of leaders fixed.** An older
+cluster operator can still give two voting machines turns at once.
+Wait for every machine to run the new release before editing the set.
+Pause live driver edits before rolling back to the previous operator.
 
 **Recommended rollout.** Run 110a on the baseline and candidate.
 Ship 110b and observe a normal upgrade and rollback. Ship 110c and
@@ -86,7 +91,7 @@ finishing the next row.
 | --- | --- | --- |
 | [110a, Boot and upgrade recovery](completed/110a-test-boot-and-upgrade-recovery.md) | Exercise both combinations of system pod image and template, an interrupted upgrade and fallback. This takes over milestone 108. | A repeatable check against the previous release, including evidence of which combinations ran. |
 | [110b, Boot and supervision](completed/110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
-| [110c, Machine changes](110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
+| [110c, Machine changes](completed/110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
 | [110d, Live inventory](110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
 | [110e, System manifests](110e-transfer-system-manifests.md) | Transfer the Flux sync objects from per-leader auto-deploy files to the elected cluster operator. | One writer will own the pair. The cluster will retain an offline path to start and repair its operators. Other objects can stay where they are. |
 
@@ -121,8 +126,8 @@ still boot.
 
 On 2026-12-14 we assigned the boot review findings to the milestones
 that change those paths. 110a supplies the baseline and the drills.
-110b separated boot and supervision. 110c will fix staging, proof and
-disruption turns, 110d will fix inventory and 110e will fix ownership
+110b separated boot and supervision. 110c fixed staging, proof and
+disruption turns. 110d will fix inventory and 110e will fix ownership
 of the Flux sync pair. Each milestone will include its fixes even if
 we stop before the next one.
 

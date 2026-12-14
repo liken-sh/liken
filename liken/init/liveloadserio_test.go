@@ -8,8 +8,8 @@ import (
 )
 
 // A live load applies an added serio entry the way it applies an added
-// module: it records the entry in the boot record, promotes the staged
-// manifest, and declares the entry to the serio registry.
+// module: it records the entry in the boot record, proves the applied
+// document, and declares the entry to the serio registry.
 func TestLiveLoadDeclaresAnAddedSerioEntry(t *testing.T) {
 	staged := liveLoadable()
 	staged.Serio = []machine.SerioAttachment{pulse8Entry}
@@ -32,7 +32,7 @@ func TestLiveLoadDeclaresAnAddedSerioEntry(t *testing.T) {
 // next boot.
 func TestLiveLoadRefusesASerioRetraction(t *testing.T) {
 	store, base, loader, hash := liveLoadFixture(t, liveLoadable(), []string{"loop"})
-	loader.bootSerio = []machine.SerioAttachment{pulse8Entry}
+	loader.boot.Serio = []machine.SerioAttachment{pulse8Entry}
 	loader.serio = newSerioRegistry(newFakeTTYs(t).open)
 
 	loader.apply(machine.ModulesIntent{ManifestHash: hash}, store, base)

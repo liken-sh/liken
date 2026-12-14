@@ -8,7 +8,6 @@ import (
 
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/cluster"
-	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -21,6 +20,8 @@ var factsTree = machine.FactsTree{Dir: machine.FactsDir}
 // restart intents to, for init to read. A test of a whole pass points
 // it at a temporary directory.
 var operatorRunDir = machine.OperatorRunDir
+var stateDir = machine.MachineStateDir
+var runningClusterPath = cluster.BootClusterManifestPath
 
 // sysctlRoot is the directory the pass writes kernel parameters to.
 // A test of a whole pass points it at a temporary directory, so the
@@ -43,10 +44,6 @@ var sysctlRoot = machine.SysctlDir
 // reads it to decide when to retry the pass (retry.go).
 func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm *machineMetrics, out *passOutcome) error {
 	now := time.Now()
-	// quiet reads and writes Disruptions without reporting into out. A
-	// cluster that runs an older release with no Disruption CRD or RBAC
-	// refuses those requests on every pass, and that refusal is not a
-	// failure of the pass (requests.go).
 	quiet := r
 	r = r.observedBy(out)
 	c := r.client
@@ -63,12 +60,25 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	stored.Conditions = slices.Clone(m.Status.Conditions)
 	notes := machineEvents{r.recorder, machineReference(m)}
 
-	status := &machine.MachineStatus{}
+	// Unreadable facts cannot establish that a leader stopped voting.
+	status := &machine.MachineStatus{Role: stored.Role}
 
+	host, intentErr := hostBusy()
 	facts, err := factsTree.Read()
 	if err == nil {
 		*status = *facts
+		if facts.Role != api.RoleFollower && facts.Role != api.RoleLeader {
+			status.Role = stored.Role
+		}
+		if intentErr == nil {
+			intentErr = host.checkLoad(facts.Boot)
+		}
 	}
+	if intentErr != nil {
+		out.failSoon("reading the host requests", intentErr)
+		host = hostRequest{message: "Cannot check the current host request: " + intentErr.Error()}
+	}
+	busy := host.message
 	out.failSoon("reading the facts", err)
 	// The pass keeps only the conditions that this release owns, so a
 	// condition that a newer release wrote is dropped (ownedconditions.go).
@@ -85,15 +95,18 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// restart, and a pass that read it twice could promote nothing
 	// under the first read and withdraw the staged copy under the
 	// second.
-	running := readRunningCluster(cluster.BootClusterManifestPath)
-	settleClusterLifecycle(machine.MachineStateDir, facts, running, notes, out)
-	settleSystemReleaseLifecycle(machine.MachineStateDir, facts, out)
+	running := readRunningCluster(runningClusterPath)
+	var clusterErr, releaseErr error
+	if busy == "" {
+		clusterErr = settleClusterLifecycle(stateDir, facts, running, notes, out)
+		releaseErr = settleSystemReleaseLifecycle(stateDir, facts, out)
+	}
 
 	// The pass promotes the record of the image tarballs that this boot
 	// imported only when every container on this node that runs a
 	// liken.sh/ image is Ready (imports.go).
 	status.Conditions = api.SetCondition(status.Conditions,
-		settleImportsLifecycle(r, machine.MachineStateDir, m.Metadata.Name, facts, out), now)
+		settleImportsLifecycle(r, stateDir, m.Metadata.Name, facts, out), now)
 
 	// Every pass applies both the default sysctls and the spec's, so a
 	// parameter that something else changed returns to its value within
@@ -140,12 +153,13 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	status.Conditions = api.SetCondition(status.Conditions,
 		hostEntriesCondition(m.Spec.Network.HostEntries, hostsErr, podStale), now)
 
-	// The modules condition reads what the boot reported, not the
-	// current spec. A module declared since the boot has no result yet,
-	// and SpecConverged reports it as pending until a reboot loads it.
-	// So SpecConverged can be True while this condition is False: the
-	// boot used the current manifest, and the booted image does not
-	// contain a module that the manifest lists.
+	// A failed live addition never entered the boot record. Init
+	// keeps the outcome until another load, but once the person
+	// withdraws the edit it no longer describes a requested driver.
+	status.Modules = slices.DeleteFunc(slices.Clone(status.Modules), func(s machine.ModuleStatus) bool {
+		return (s.State == machine.ModuleMissing || s.State == machine.ModuleFailed) &&
+			!slices.Contains(m.Spec.Modules, s.Name) && !slices.Contains(status.Boot.Modules, s.Name)
+	})
 	status.Conditions = api.SetCondition(status.Conditions,
 		modulesCondition(status.Modules), now)
 
@@ -229,6 +243,10 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// them.
 	node, networkWait, nodeErr := r.nodeForBoot(m.Metadata.Name, &status.Boot, out)
 	status.Conditions = api.SetCondition(status.Conditions, nodeObserved(m.Metadata.Name, nodeErr), now)
+	if stored.Role == api.RoleLeader && status.Role == api.RoleFollower && (nodeErr != nil || busy != "") {
+		status.Conditions = api.SetCondition(status.Conditions, convergenceUnknown("NodeCurrent", "CheckingDemotion", "Waiting to check the Node after the leader booted as a follower"), now)
+	}
+	node = drainForTurn(node, status.Boot.Time, stored.Conditions, now)
 
 	// The pass publishes the devices it finds in sysfs as this node's
 	// ResourceSlice (dra.go). The Node owns the slice, so the publish
@@ -255,117 +273,45 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		_ = publishDeviceInventory(r, node, facts, serio, mm)
 	}
 
-	// For each document, the pass compares the cluster's copy with the
-	// copy this boot used, and stages the new one for the next boot
-	// when they differ: converge.go for the Machine, cluster.go for the
-	// Cluster, release.go for the system release, and registries.go for
-	// the registry credentials. The decide functions have no side
-	// effects. disr.gate decides whether the machine may reboot or
-	// drain for the decision, and carryOutConvergence then writes the
-	// files. The order of the documents below matters to the gate
-	// (disruptions.go).
-	//
-	// The pass reads a rejection from the document's store and not from
-	// the facts, because init writes the facts' copy only at boot. When
-	// an edit that reverts a rejected spec clears the rejection during
-	// a boot, the store shows the change at once, and the retry starts
-	// at once.
-	//
-	// requests are the machine's Disruptions: requests from people and
-	// this operator's own request (requests.go). When the read fails,
-	// the pass acts on no request and leaves its own request unchanged.
-	// The decisions read a copy of the Machine that includes the
-	// approval of the operator's own request.
+	// A standalone machine can accept an explicit request but never
+	// depends on a Disruption API to apply its own edits.
 	requests, requestsErr := quiet.requests(m.Metadata.Name)
-	if requestsErr != nil {
+	if clusterName == "" {
+		requestsErr = nil
+	} else if requestsErr != nil {
 		fmt.Printf("reading the Disruptions of Machine %s: %v\n", m.Metadata.Name, requestsErr)
+		out.fail("reading the Disruptions", requestsErr)
 	}
-	decided := withRequestApprovals(m, requests)
-
-	bootID := ""
-	if facts != nil {
-		bootID = machine.BootID(facts.Boot)
-	}
+	bootID := machine.BootID(status.Boot)
 	disr := &disruptions{events: notes, out: out, claim: claim,
 		holding:  holdingRequests(requests, m.Spec.RebootPolicyOrDefault(), bootID),
 		handover: handoverRequest(requests, m.Spec.RebootPolicyOrDefault(), bootID)}
-	if networkWait != nil {
-		// A matching spec would withdraw the very document init is
-		// trying. A newer edit must wait for the same reason.
-		status.Conditions = api.SetCondition(status.Conditions, *networkWait, now)
+	if busy != "" {
+		status.Pending = slices.Clone(stored.Pending)
+		p := proposals{bootID: bootID, load: host.load, recovery: &host}
+		p.decideRecovery(m, facts, status, t, requests, requestsErr)
+		if p.person.requestReboot {
+			p.recoveryInputs(r, clusterName, m, facts, networkWait)
+		}
+		p.apply(r, m, facts, node, nodeErr, t, requestsErr, disr, now)
+		status.Conditions = api.SetCondition(status.Conditions, p.person.condition, now)
 	} else {
-		machineStore := machineFiles.store
-		machineRejection, _ := machineStore.LoadRejection()
-		conv := disr.gate(r, node, nodeErr, t, now,
-			decideConvergence(decided, facts, machineRejection, readStagedHash(machineStore), t))
-		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutConvergence(conv, machineStore, operatorRunDir, "spec", now, out), now)
-		// A document that waits for a reboot is also listed in
-		// status.pending, so a client reads the staged hash from a field
-		// and not from a condition message.
-		if conv.pending != nil {
-			status.Pending = append(status.Pending, *conv.pending)
+		p := proposals{bootID: bootID}
+		p.machine(m, facts, networkWait, t, out)
+		if clusterName != "" {
+			p.cluster(r, clusterName, m, facts, running, clusterErr, releaseErr, f, t, out)
+		}
+		p.decide(m, facts, node, t, requests, requestsErr)
+		p.apply(r, m, facts, node, nodeErr, t, requestsErr, disr, now)
+		p.report(status, now)
+		if clusterName != "" && nodeErr == nil && requestsErr == nil && facts != nil && p.live != nil && !slices.ContainsFunc(p.docs, func(d document) bool { return d.err != nil }) {
+			syncOwnRequest(r, m, requests, p.own)
 		}
 	}
-
-	// Each machine stages its own copy of the cluster document and
-	// reboots under its own rebootPolicy, so during a change the
-	// machines of a fleet can run different versions of the Cluster,
-	// and ClusterConverged shows which. The system release and the
-	// registry credentials come from the Cluster, so they converge only
-	// on a cluster member.
-	var liveCluster *cluster.Cluster
 	if clusterName != "" {
-		clusterStore := machine.ClusterManifests(machine.MachineStateDir)
-		var cconv convergence
-		cconv, liveCluster = convergeClusterDocument(r, clusterStore, clusterName, decided, facts, running, t)
-		cconv = disr.gate(r, node, nodeErr, t, now, cconv)
-		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutConvergence(cconv, clusterStore, operatorRunDir, "cluster document", now, out), now)
-		if cconv.pending != nil {
-			status.Pending = append(status.Pending, *cconv.pending)
-		}
-		// status.nextBoot and ClusterProven describe the store after
-		// this pass's promotion, staging, and withdraw (nextboot.go).
 		var proven api.Condition
-		status.NextBoot, proven = nextBootOfCluster(clusterStore, cluster.ClusterManifestPath, facts, running)
+		status.NextBoot, proven = nextBootOfCluster(machine.ClusterManifests(stateDir), cluster.ClusterManifestPath, facts, running)
 		status.Conditions = api.SetCondition(status.Conditions, proven, now)
-
-		// The target system release comes from the Cluster's release
-		// feed, so it converges only in a pass that read the Cluster.
-		if liveCluster != nil {
-			systemStore := machine.SystemReleases(machine.MachineStateDir)
-			vconv := disr.gate(r, node, nodeErr, t, now,
-				convergeSystemRelease(systemStore, liveCluster, decided, facts, f, t, out))
-			status.Conditions = api.SetCondition(status.Conditions,
-				carryOutConvergence(vconv, systemStore, operatorRunDir, "system release", now, out), now)
-			if vconv.pending != nil {
-				status.Pending = append(status.Pending, *vconv.pending)
-			}
-		}
-
-		credentialsStore := machine.RegistryCredentialsStore(machine.MachineStateDir)
-		rconv := disr.gate(r, node, nodeErr, t, now,
-			convergeRegistryCredentials(r, credentialsStore, decided, facts, t))
-		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutConvergence(rconv, credentialsStore, operatorRunDir, "registry credentials", now, out), now)
-		if rconv.pending != nil {
-			status.Pending = append(status.Pending, *rconv.pending)
-		}
-	}
-
-	// A person can request a reboot that no document needs
-	// (rebootrequest.go). It goes through disr.gate like a staged
-	// document, so it waits for its reboot turn, cordons, and drains.
-	// It comes last because `liken approve-reboot` offers the entries in
-	// this order, and approving a staged document first also satisfies
-	// the request with the same reboot. A machine with no cluster can
-	// take a reboot request too.
-	rreq := disr.gate(r, node, nodeErr, t, now, decideRebootRequest(m, facts, t, requests))
-	status.Conditions = api.SetCondition(status.Conditions,
-		carryOutRebootRequest(operatorRunDir, rreq, now, out), now)
-	if rreq.pending != nil {
-		status.Pending = append(status.Pending, *rreq.pending)
 	}
 
 	if nodeErr == nil {
@@ -392,39 +338,8 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		status.Conditions = api.SetCondition(status.Conditions,
 			carryOutNodeLabels(c, m.Metadata.Name, decideNodeLabels(m.Spec.NodeLabels, node)), now)
 
-		// A follower whose Node still has the control-plane label was a
-		// leader before this boot, and its etcd member is still
-		// registered. The operator deletes the Node, and k3s then
-		// removes the etcd member (demotion.go).
-		d := decideDemotion(status.Role, node.Metadata.Labels, m.Spec.RebootPolicyOrDefault(), t)
-		condition := carryOutDemotion(c, claim, t, operatorRunDir, node, d, now, out)
-		status.Conditions = api.SetCondition(status.Conditions, condition, now)
-		disr.rebooting = disr.rebooting || d.cleanup
-
-		// This operator's own Disruption lists what waits for a reboot
-		// in this pass. A pass that did not read the Node cannot decide
-		// the demotion, so it leaves the request unchanged. A machine
-		// with no cluster has no cluster-operator to grant a reboot
-		// turn, so it makes no request.
-		if clusterName != "" && requestsErr == nil {
-			syncOwnRequest(quiet, m, requests, ownRequest(m.Metadata.Name, status.Pending, d.condition))
-		}
-
-		// When no reboot or drain is in progress, the operator removes
-		// a cordon that it set. decideUncordon leaves a cordon that a
-		// person set.
-		if !disr.rebooting && !disr.draining && decideUncordon(node) {
-			if err := kubernetes.PatchJSON(c, nodesPath+"/"+node.Metadata.Name, uncordonPatch()); err != nil {
-				fmt.Printf("uncordoning Node %s: %v\n", node.Metadata.Name, err)
-			} else {
-				var boot *time.Time
-				if facts != nil {
-					boot = facts.Boot.Time
-				}
-				message := uncordonMessage(node, boot)
-				fmt.Println(message)
-				notes.normal(reasonUncordoned, message)
-			}
+		if busy == "" && requestsErr == nil && !disr.rebooting && !disr.draining && len(disr.holding) == 0 {
+			finishDrain(c, node, status.Boot.Time, notes, out)
 		}
 	}
 
@@ -444,7 +359,10 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// kept from an earlier pass, and cluster-operator's RebootApproved,
 	// keep their own (observedgeneration.go).
 	status.ObservedGeneration = m.Metadata.Generation
-	stampObservedGeneration(status.Conditions, m.Metadata.Generation, nodeErr == nil)
+	if busy != "" {
+		status.ObservedGeneration = stored.ObservedGeneration
+	}
+	stampObservedGeneration(status.Conditions, m.Metadata.Generation, nodeErr == nil, busy != "")
 
 	status.Phase = decidePhase(status.Conditions)
 

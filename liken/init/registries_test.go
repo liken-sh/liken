@@ -49,7 +49,7 @@ func TestWriteRegistriesConfigRendersMirrorsAndCredentials(t *testing.T) {
 	path := registriesTempPath(t)
 	store := machine.RegistryCredentialsStore(t.TempDir())
 
-	status := writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, machine.ManifestSourceProven)
+	status := writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, &machine.BootStatus{CredentialsSource: machine.ManifestSourceProven})
 
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -68,7 +68,7 @@ func TestWriteRegistriesConfigRendersMirrorsAndCredentials(t *testing.T) {
 
 func TestWriteRegistriesConfigIsOwnerOnly(t *testing.T) {
 	path := registriesTempPath(t)
-	writeRegistriesConfig(mirroredCluster(false), labCredentials(), machine.RegistryCredentialsStore(t.TempDir()), machine.ManifestSourceProven)
+	writeRegistriesConfig(mirroredCluster(false), labCredentials(), machine.RegistryCredentialsStore(t.TempDir()), &machine.BootStatus{CredentialsSource: machine.ManifestSourceProven})
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatalf("reading the mode of registries.yaml: %v", err)
@@ -80,7 +80,7 @@ func TestWriteRegistriesConfigIsOwnerOnly(t *testing.T) {
 
 func TestWriteRegistriesConfigEmbeddedAddsTheWildcard(t *testing.T) {
 	path := registriesTempPath(t)
-	status := writeRegistriesConfig(mirroredCluster(true), nil, machine.RegistryCredentialsStore(t.TempDir()), "")
+	status := writeRegistriesConfig(mirroredCluster(true), nil, machine.RegistryCredentialsStore(t.TempDir()), &machine.BootStatus{})
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), `"*"`) && !strings.Contains(string(raw), "'*'") {
 		t.Errorf("registries.yaml is\n%s\nwant a \"*\" mirror entry because the embedded registry is on", raw)
@@ -94,7 +94,7 @@ func TestWriteRegistriesConfigEmbeddedKeepsADeclaredWildcard(t *testing.T) {
 	path := registriesTempPath(t)
 	clusterDoc := mirroredCluster(true)
 	clusterDoc.Spec.Registries.Mirrors["*"] = []string{"http://10.10.0.100:5000"}
-	writeRegistriesConfig(clusterDoc, nil, machine.RegistryCredentialsStore(t.TempDir()), "")
+	writeRegistriesConfig(clusterDoc, nil, machine.RegistryCredentialsStore(t.TempDir()), &machine.BootStatus{})
 	raw, _ := os.ReadFile(path)
 	if strings.Count(string(raw), "*") != 1 {
 		t.Errorf("registries.yaml is\n%s\nwant exactly one \"*\" entry, the declared one", raw)
@@ -109,7 +109,7 @@ func TestWriteRegistriesConfigCredentialsAloneStillRender(t *testing.T) {
 	// limit. Pulls go straight to the registry, authenticated, and
 	// registries.yaml has only a configs section.
 	path := registriesTempPath(t)
-	status := writeRegistriesConfig(nil, labCredentials(), machine.RegistryCredentialsStore(t.TempDir()), machine.ManifestSourceProven)
+	status := writeRegistriesConfig(nil, labCredentials(), machine.RegistryCredentialsStore(t.TempDir()), &machine.BootStatus{CredentialsSource: machine.ManifestSourceProven})
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("reading registries.yaml: %v", err)
@@ -130,7 +130,7 @@ func TestWriteRegistriesConfigNothingDeclaredRemovesTheFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("mirrors: {}\n"), 0o600); err != nil {
 		t.Fatalf("writing the earlier registries.yaml: %v", err)
 	}
-	status := writeRegistriesConfig(nil, nil, machine.RegistryCredentialsStore(t.TempDir()), "")
+	status := writeRegistriesConfig(nil, nil, machine.RegistryCredentialsStore(t.TempDir()), &machine.BootStatus{})
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("the earlier registries.yaml still exists, want it removed because nothing is declared")
 	}
@@ -145,9 +145,9 @@ func TestWriteRegistriesConfigDeterministicBytes(t *testing.T) {
 	clusterDoc.Spec.Registries.Mirrors["quay.io"] = []string{"http://10.10.0.100:5000"}
 	store := machine.RegistryCredentialsStore(t.TempDir())
 
-	writeRegistriesConfig(clusterDoc, labCredentials(), store, machine.ManifestSourceProven)
+	writeRegistriesConfig(clusterDoc, labCredentials(), store, &machine.BootStatus{CredentialsSource: machine.ManifestSourceProven})
 	first, _ := os.ReadFile(path)
-	writeRegistriesConfig(clusterDoc, labCredentials(), store, machine.ManifestSourceProven)
+	writeRegistriesConfig(clusterDoc, labCredentials(), store, &machine.BootStatus{CredentialsSource: machine.ManifestSourceProven})
 	second, _ := os.ReadFile(path)
 	if string(first) != string(second) {
 		t.Errorf("two renderings of the same inputs differ:\n%s\n%s\nwant identical bytes", first, second)
@@ -165,7 +165,7 @@ func TestWriteRegistriesConfigPromotesStagedCredentialsOnSuccess(t *testing.T) {
 		t.Fatalf("writing the staged credentials: %v", err)
 	}
 
-	writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, machine.ManifestSourceStaged)
+	writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, &machine.BootStatus{CredentialsSource: machine.ManifestSourceStaged})
 
 	if staged, _ := store.LoadStaged(); staged != nil {
 		t.Error("the staged document still exists after the write, want it promoted")
@@ -188,7 +188,7 @@ func TestWriteRegistriesConfigFailedWriteLeavesStagedInPlace(t *testing.T) {
 		t.Fatalf("writing the staged credentials: %v", err)
 	}
 
-	writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, machine.ManifestSourceStaged)
+	writeRegistriesConfig(mirroredCluster(false), labCredentials(), store, &machine.BootStatus{CredentialsSource: machine.ManifestSourceStaged})
 
 	if staged, _ := store.LoadStaged(); staged == nil {
 		t.Error("the staged document is gone after a failed write, want it kept")
@@ -318,5 +318,46 @@ func TestChooseRegistryCredentialsFallsThroughACorruptProvenDocument(t *testing.
 	}
 	if boot.CredentialsSource != "" {
 		t.Errorf("the boot record is %+v, want no source because no credentials were chosen", boot)
+	}
+}
+
+func TestABootThatCannotRenderCredentialsLeavesThemUnproven(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hosts []machine.RegistryCredential
+	}{
+		{"rotation", labCredentials().Hosts},
+		{"removal", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := registriesTempPath(t)
+			if err := os.MkdirAll(filepath.Join(path, "busy"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			store := machine.RegistryCredentialsStore(root)
+			old, oldHash, _ := machine.RenderRegistryCredentials([]machine.RegistryCredential{{Host: "example.org", Username: "old"}})
+			raw, hash, _ := machine.RenderRegistryCredentials(tc.hosts)
+			if err := store.WriteProven(old); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.WriteStaged(raw); err != nil {
+				t.Fatal(err)
+			}
+
+			var boot machine.BootStatus
+			creds := chooseRegistryCredentials(root, true, &boot)
+			writeRegistriesConfig(nil, creds, store, &boot)
+
+			if boot.CredentialsHash != "" || boot.CredentialsSource != machine.ManifestSourceStaged {
+				t.Errorf("after a failed render, credentials source %q and hash %q, want Staged without an applied hash", boot.CredentialsSource, boot.CredentialsHash)
+			}
+			if got, err := store.LoadStaged(); err != nil || machine.ManifestHash(got) != hash {
+				t.Errorf("staged hash %q with %v, want %s for retry", machine.ManifestHash(got), err, hash)
+			}
+			if got, err := store.LoadProven(); err != nil || machine.ManifestHash(got) != oldHash {
+				t.Errorf("proven hash %q with %v, want the previous %s", machine.ManifestHash(got), err, oldHash)
+			}
+		})
 	}
 }

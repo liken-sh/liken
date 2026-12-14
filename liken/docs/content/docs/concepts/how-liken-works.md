@@ -40,6 +40,20 @@ change needs:
 * Some, such as a change to storage or the network, need a reboot of
   their own.
 
+The machine operator chooses one host action at a time. A reboot can
+apply settings that would otherwise restart k3s. A restart waits for
+the replacement k3s to report readiness before the operator asks
+for a live driver load.
+
+For example, add a module to `spec.modules` and leave the existing
+modules and their parameters in place. The host can load it live.
+If you also change `spec.rlimits`, the whole edit waits for a boot.
+For a live load, the host reads the staged Machine once. When all
+the additions succeed, it saves those same bytes as `proven.yaml`,
+the copy it can use again on the next boot. If you make another
+edit during the load, the operator compares it with what actually
+ran. A change in driver order still waits for the next boot.
+
 When an edit needs a reboot, the machine stages the change,
 reports it in the `Machine`'s
 `status.pending`, and waits until the cluster gives it a reboot turn.
@@ -158,9 +172,10 @@ and leaves the reboot pending.
 
 Before it cordons the node or asks `init` to reboot or to restart k3s,
 it writes the `Machine`'s status from the version of the `Machine`
-that it read the condition from. That write sets the condition that
-requests the reboot or the restart, so the phase is `Updating`, even
-when another change is `Blocked`. `cluster-operator` removes the
+that it read the condition from. The reason `TurnClaimed` puts
+the machine in `Updating` even when another change is `Blocked`.
+The operator reports the request only after it writes the file
+that asks `init` to act. `cluster-operator` removes the
 `RebootApproved` condition only from a machine that is available, and
 it also writes from the version of the `Machine` that it read. When
 the two writes

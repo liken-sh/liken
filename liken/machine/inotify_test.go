@@ -550,3 +550,16 @@ func TestSyncAfterTheReaderStoppedAddsNothing(t *testing.T) {
 		t.Errorf("Sync after the reader stopped returned %v, want errWatchClosed", err)
 	}
 }
+
+func TestWatchFactsTreeWakesWhenInitClearsTheLiveLoad(t *testing.T) {
+	root := t.TempDir()
+	writeClose(t, root, "moduleLoad")
+	w, err := WatchFactsTree(testCtx(t), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "moduleLoad")); err != nil {
+		t.Fatal(err)
+	}
+	awaitWake(t, w.Wake)
+}

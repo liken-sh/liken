@@ -230,7 +230,7 @@ Record unavailable measurements and their causes.
 | 110e | Leader manifest files, elected writer and live object UIDs and versions across an older leader restart |
 
 Stop on unexpected writes, missing evidence or a missed deadline.
-Compare against the recorded [slot](../open-problems/a-release-download-can-overwrite-the-proven-slot.md)
+Compare against the recorded [slot](110c-identify-each-machine-change.md#protect-the-proven-slot)
 and [trial](110b-separate-boot-from-supervision.md)
 failures. Preserve a reproduction for a separate fix. A known failure
 will never become a passing expectation. On failure, clear the

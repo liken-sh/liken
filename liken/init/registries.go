@@ -115,36 +115,32 @@ func chooseRegistryCredentials(stateRoot string, durable bool, boot *machine.Boo
 	return nil
 }
 
-// writeRegistriesConfig renders registries.yaml at boot. It renders
-// the file with renderRegistriesConfig, and after a successful
-// write it promotes the staged credentials (see the comment at the top
-// of the file). When the write fails, the credentials stay staged, so
-// the next boot tries again.
+// A boot can still start k3s without credentials. Keep the selected
+// source on a failed render so the operator can distinguish a failed
+// removal from a machine that never had credentials. Only an applied,
+// proven document gets a hash that authorizes cleanup.
 func writeRegistriesConfig(clusterDoc *cluster.Cluster, creds *machine.RegistryCredentials,
-	store machine.ManifestStore, source machine.ManifestSource) machine.RegistriesStatus {
+	store machine.ManifestStore, boot *machine.BootStatus) machine.RegistriesStatus {
 	status, written := renderRegistriesConfig(clusterDoc, creds)
-	if written && source == machine.ManifestSourceStaged {
-		promoteStagedCredentials(store)
+	if !written {
+		boot.CredentialsHash = ""
+		return machine.RegistriesStatus{}
+	}
+	if boot.CredentialsSource == machine.ManifestSourceStaged {
+		if err := store.Promote(); err != nil {
+			fmt.Fprintf(os.Stderr, "liken: registries: promoting the staged credentials: %v\n", err)
+			boot.CredentialsHash = ""
+		} else {
+			fmt.Println("liken: registries: the staged credentials are now proven")
+		}
 	}
 	return status
 }
 
-// promoteStagedCredentials makes the staged credentials the proven
-// copy, which every later boot renders.
-func promoteStagedCredentials(store machine.ManifestStore) {
-	if err := store.Promote(); err != nil {
-		fmt.Fprintf(os.Stderr, "liken: registries: promoting the staged credentials: %v\n", err)
-	} else {
-		fmt.Println("liken: registries: the staged credentials are now proven")
-	}
-}
-
 // renderRegistriesConfig renders registries.yaml from the cluster
 // document's mirrors and the chosen credentials. It returns what it
-// rendered for the facts, and whether it wrote the file. A caller
-// promotes staged credentials only when the file was written. When
-// nothing is declared,
-// it removes the file and writes no rendering, so that removing the
+// rendered for the facts, and whether the configuration took effect.
+// With no declarations it removes the file, so that removing the
 // last mirror or credential also removes the old rendering. k3s then
 // pulls from every registry directly and anonymously.
 //
@@ -186,8 +182,9 @@ func renderRegistriesConfig(clusterDoc *cluster.Cluster, creds *machine.Registry
 	if len(file.Mirrors) == 0 && len(file.Configs) == 0 {
 		if err := os.Remove(registriesConfigPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			fmt.Fprintf(os.Stderr, "liken: registries: removing the old rendering: %v\n", err)
+			return status, false
 		}
-		return status, false
+		return status, true
 	}
 
 	raw, err := yaml.Marshal(&file)
@@ -196,7 +193,7 @@ func renderRegistriesConfig(clusterDoc *cluster.Cluster, creds *machine.Registry
 		return status, false
 	}
 	// 0600 as for the join token, because the file contains passwords.
-	if err := os.WriteFile(registriesConfigPath, raw, 0o600); err != nil {
+	if err := writeBootFile(registriesConfigPath, raw, 0o600); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: registries: writing the rendering: %v\n", err)
 		return status, false
 	}

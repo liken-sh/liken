@@ -1,14 +1,8 @@
 package main
 
-// approve-reboot is the one cluster command that carries liken's own
-// meaning instead of handing the terminal to another tool. A machine
-// whose rebootPolicy is Manual stages a change and waits for a
-// person. This command is how the person answers: it reads
-// status.pending, reports what is waiting, and sets spec.approvedHash
-// to spec.hash on the Disruption that covers the change
-// (disruptions.go). The approval names the request's hash, so it
-// approves only the bytes the person saw, and setting it twice is the
-// same approval, so the command is repeatable.
+// The operator's Disruption names the exact staged inputs. A
+// person's reboot request instead names the running boot and applies
+// every change staged by the time that boot ends.
 
 import (
 	"flag"
@@ -24,9 +18,7 @@ import (
 // chooseApproval picks which pending entry to approve. A reboot
 // applies every staged document at once, so when a reboot-class
 // change is pending, approving it covers the rest. Otherwise the
-// first entry stands for the list: with several restart-class
-// changes pending, each applies on its own grant, and running the
-// command again approves the next.
+// first entry stands for the operator's aggregate restart request.
 func chooseApproval(pending []machine.PendingDisruption) *machine.PendingDisruption {
 	for i := range pending {
 		if pending[i].Kind == machine.DisruptionReboot {
@@ -92,12 +84,16 @@ func approveReboot(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(out, renderPending(m))
 	choice := chooseApproval(m.Status.Pending)
+	if current := api.FindCondition(m.Status.Conditions, "NodeCurrent"); choice == nil && current != nil && current.Reason == "DemotionPending" {
+		choice = &machine.PendingDisruption{Condition: "NodeCurrent", Kind: machine.DisruptionReboot}
+	} else {
+		fmt.Fprint(out, renderPending(m))
+	}
 	if choice == nil {
 		return nil
 	}
-	approved, err := approveRequest(c, m, choice)
+	approved, err := approveRequest(c, m, choice, out)
 	if err != nil {
 		return fmt.Errorf("approving the Disruption: %w", err)
 	}

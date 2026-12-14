@@ -214,6 +214,9 @@ func TestPublishBootFactsWritesTheBootFacts(t *testing.T) {
 		time:       timeStatus(nil, nil),
 	})
 	publishBootManifest(&manifestChoice{raw: raw})
+	if raw, err := os.ReadFile(filepath.Join(tree.Dir, "boot/restartProtocol")); string(raw) != "1\n" || err != nil {
+		t.Errorf("boot/restartProtocol is %q with %v, want 1", raw, err)
+	}
 
 	facts, err := tree.Read()
 	if err != nil {

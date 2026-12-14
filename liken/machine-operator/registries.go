@@ -114,22 +114,31 @@ func registryHost(key string) string {
 // so that decideRegistriesConvergence does no I/O. fetchErr is set
 // only when the read failed, and an absent Secret leaves it nil.
 type registriesInputs struct {
-	fetchErr error
-	parseErr error
-	desired  []machine.RegistryCredential
+	fetchErr       error
+	parseErr       error
+	desired        []machine.RegistryCredential
+	missingMirrors bool
 }
 
 // convergeRegistryCredentials runs the credentials part of one
 // reconcile pass.
-func convergeRegistryCredentials(r *reader, store machine.ManifestStore, m *machine.Machine, facts *machine.MachineStatus, t turn) convergence {
-	rejection, _ := store.LoadRejection()
-	in := registriesInputs{}
-	if secret, fetchErr := r.registryCredentials(); fetchErr != nil {
-		in.fetchErr = fetchErr
-	} else {
-		in.desired, in.parseErr = desiredRegistryCredentials(secret)
+func (p *proposals) convergeRegistryCredentials(r *reader, d *document, m *machine.Machine, facts *machine.MachineStatus, running runningCluster, t turn) convergence {
+	if d.err != nil {
+		return d.convergence
 	}
-	return decideRegistriesConvergence(in, m, facts, rejection, readStagedHash(store), t)
+	in := registriesInputs{}
+	// A mirror-only boot can fail to write registries.yaml without a
+	// credentials hash to clear. An empty credentials stage makes init
+	// render the file again from the running Cluster at the next restart.
+	if facts != nil && running.doc != nil && machine.ManifestHash(running.raw) == facts.Boot.ClusterManifestHash {
+		mirrors := running.doc.Spec.Registries
+		in.missingMirrors = len(facts.Registries.Mirrors) == 0 && (mirrors.Embedded || len(mirrors.Mirrors) > 0)
+	}
+	p.secret, in.fetchErr = r.registryCredentials()
+	if in.fetchErr == nil {
+		in.desired, in.parseErr = desiredRegistryCredentials(p.secret)
+	}
+	return decideRegistriesConvergence(in, m, facts, d.rejection, d.before, t)
 }
 
 // decideRegistriesConvergence decides what to do about the
@@ -156,7 +165,10 @@ func decideRegistriesConvergence(in registriesInputs, m *machine.Machine, facts 
 			fmt.Sprintf("The registry-credentials Secret is not valid, so the machine keeps its last good credentials: %v", in.parseErr))}
 	}
 
-	if in.desired == nil && facts.Boot.CredentialsHash == "" {
+	// A failed boot render keeps the source without an applied hash.
+	// Withdrawing a staged removal here would restore the old credentials
+	// on the next boot.
+	if !in.missingMirrors && in.desired == nil && facts.Boot.CredentialsHash == "" && facts.Boot.CredentialsSource == "" {
 		return convergedWithCleanup(
 			converged("CredentialsConverged", "NothingDeclared", "No registry credentials are declared"),
 			stagedHash, rejection)
@@ -189,9 +201,12 @@ func decideRegistriesConvergence(in registriesInputs, m *machine.Machine, facts 
 	what := fmt.Sprintf("registry credentials for %d hosts", len(in.desired))
 	if in.desired == nil {
 		what = "the retraction of the registry credentials"
+		if in.missingMirrors {
+			what = "the missing registry mirrors"
+		}
 	}
 	gateDisruption(&c, "CredentialsConverged", m.Spec.RebootPolicyOrDefault(), t, true,
-		m.Metadata.Annotations[requestApprovalKey],
+		"",
 		what,
 		fmt.Sprintf("The %s are staged (%.12s). rebootPolicy is Manual, so reboot the machine to apply them, or set rebootPolicy to Auto, which applies them with a k3s restart", what, hash),
 		fmt.Sprintf("The %s are staged (%.12s) and wait for a turn from the cluster to apply them with a k3s restart", what, hash),

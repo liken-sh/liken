@@ -7,13 +7,8 @@ import (
 	"github.com/liken-sh/liken/liken/disruption"
 )
 
-// disruptions records what one reconcile pass has done so far about
-// reboots and drains. Each document's convergence decision goes
-// through gate in this order: the Machine's spec, the cluster
-// document, the system release, the registry credentials, and the
-// demotion. The order matters because gate drops the restart of a
-// document that comes after a reboot it let through, but cannot take
-// back a restart it already let through.
+// A pass needs to know whether it can release the cordon and which
+// requesters to notify when the drain finishes.
 type disruptions struct {
 	draining  bool
 	rebooting bool
@@ -42,12 +37,6 @@ type disruptions struct {
 	claim *turnClaim
 }
 
-// gate takes one document's convergence decision and returns the
-// decision to carry out. It drops a restart when this pass already
-// requested a reboot, because the boot re-renders everything that the
-// restart would apply. Init also prefers the reboot file when both
-// exist, so the drop only avoids writing a second request.
-//
 // A granted reboot goes through the drain first (drain.go), so the
 // node's workloads move to other nodes before the reboot request is
 // written. Even a missing Node gives no evidence that the workloads
@@ -61,14 +50,15 @@ type disruptions struct {
 // because the requester's pod runs on the cordoned node.
 //
 // Every reboot that the gate lets through has the handover as its
-// keepBootNext, because init acts on whichever document's reboot
-// request it reads first, and the requester's BootNext must survive
-// that reboot (hold.go).
+// keepBootNext so the requester's BootNext survives (hold.go).
 func (d *disruptions) gate(r *reader, node *nodeObject, nodeErr error, t turn, now time.Time, conv convergence) convergence {
 	holding := t == turnGranted && len(d.holding) > 0
-	conv.requestRestart = conv.requestRestart && !d.rebooting && !holding
-	// The claim itself can publish RebootRequested, so check the Node
-	// before the claim, even when a requester already holds the turn.
+	if conv.requestRestart && holding {
+		conv.requestRestart = false
+		return holdForRequesters(conv, d.holding)
+	}
+	// The claim counts this machine against the budget. Check the
+	// Node first, even when a requester already holds the turn.
 	if conv.requestReboot && t == turnGranted && nodeErr != nil {
 		d.draining = true
 		return holdForDrain(conv, "The reboot waits because the operator could not read the Node: "+nodeErr.Error())

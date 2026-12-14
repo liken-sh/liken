@@ -124,7 +124,9 @@ machine's status only after it sees the machine renew its heartbeat
 lease, which a running machine does about every ten seconds. Until
 then, the machine counts against the budget, gets no turn, and keeps
 the turn it has. After 40 seconds with no heartbeat, the machine's
-status is `Lost`, and it still counts against the budget. The message
+status is `Lost`, and it still counts against the budget. A machine
+with a grant shows `Updating` during that silence until ten minutes
+after the grant. The message
 of the Cluster's `Progressing` condition names the machines that
 `cluster-operator` has not heard from yet, and the time when the 40
 seconds end. A `cluster-operator` that restarts more often than every
@@ -146,6 +148,20 @@ The machine then waits for its turn under the same budgets as an
 `Auto` machine, and it drains before it reboots. Set
 `rebootPolicy: Auto` on machines that should reboot without your
 approval.
+
+During an upgrade, wait for all machines to run the new release
+before changing the set of leaders. Older operators can grant a
+departing leader and a remaining leader turns at the same time.
+Before rolling back to a release without live load checks, pause
+driver edits. After each machine returns, check `status.pending` and
+the modules in `status.boot` before resuming edits.
+
+If you booted the other slot from the firmware menu, the inactive
+slot may be the only proven copy. The machine requests a turn to
+return to that copy before downloading an update. Under `Manual`,
+approve that return first. After the download, approve the trial
+separately. If the machine boots the wrong slot again, it stops
+with [`ReturnFailed`](/docs/guides/troubleshoot/#a-machine-shows-blocked).
 
 You can change `spec.version` again before every machine has
 rebooted. A machine that staged the earlier target unstages it, stops

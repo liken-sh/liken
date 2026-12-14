@@ -19,7 +19,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
@@ -32,24 +34,66 @@ import (
 // stops.
 var watchIntentDir = machine.WatchDir
 
-// watchForOperatorIntents sends each intent that the operator writes
-// to dir on the channel for its kind. It returns an error when the
-// watch cannot start or stops, so the machine plane reports it and
-// starts the watch again. It returns nil when ctx ends or after it
-// sends a reboot intent, which tells the plane not to restart it.
-// record is kept across the starts of the watch, so a start does not
-// send again a restart intent that an earlier start already sent.
-func watchForOperatorIntents(ctx context.Context, dir string, record *restartIntentRecord,
-	reboots chan<- machine.RebootIntent, restarts chan<- machine.RestartIntent,
+// The intent watch and the supervisor live across different failures.
+// Keep one reply channel per request. If the watch stops during a
+// restart, the supervisor can still reply, and the next watch picks up
+// that reply without asking for another restart.
+type restartRequest struct {
+	machine.RestartIntent
+	result chan error
+}
+
+type intentDelivery struct {
+	tree     machine.FactsTree
+	result   <-chan error
+	removing bool
+	retry    <-chan time.Time
+	delay    time.Duration
+	load     *machine.ModulesIntent
+}
+
+func watchForOperatorIntents(ctx context.Context, dir string, record *intentDelivery,
+	reboots chan<- machine.RebootIntent, restarts chan<- restartRequest,
 	loads chan<- machine.ModulesIntent) error {
 	wake, err := watchIntentDir(ctx, dir)
 	if err != nil {
 		return fmt.Errorf("watching %s: %w", dir, err)
 	}
-	if scanIntents(dir, record, reboots, restarts, loads) {
-		return nil
-	}
 	for {
+		reboot, err := machine.ReadRebootIntent(dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "liken: reading the reboot intent: %v\n", err)
+			reboot = &machine.RebootIntent{Reason: "an unreadable reboot intent"}
+		}
+		if reboot != nil {
+			select {
+			case reboots <- *reboot:
+			case <-ctx.Done():
+			}
+			return nil
+		}
+
+		// While a driver blocks in the kernel the load queue can fill.
+		// Leave the next request in the directory until this one goes
+		// through, and keep accepting reboots and cancellation.
+		if record.load == nil {
+			record.load, err = machine.TakeModulesIntent(dir)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "liken: reading the modules intent: %v\n", err)
+			}
+		}
+		var sendLoad chan<- machine.ModulesIntent
+		var load machine.ModulesIntent
+		if record.load != nil {
+			sendLoad, load = loads, *record.load
+		}
+		var sendRestart chan<- restartRequest
+		var request restartRequest
+		if intent := record.takeRestart(dir); intent != nil {
+			sendRestart = restarts
+			request = restartRequest{RestartIntent: *intent, result: make(chan error, 1)}
+		}
+
 		select {
 		case <-ctx.Done():
 			return nil
@@ -57,109 +101,57 @@ func watchForOperatorIntents(ctx context.Context, dir string, record *restartInt
 			if !ok {
 				return fmt.Errorf("the inotify watch on %s ended", dir)
 			}
+		case sendLoad <- load:
+			record.load = nil
+		case sendRestart <- request:
+			record.result = request.result
+		case err := <-record.result:
+			record.result = nil
+			if err != nil {
+				record.retryRestart(err)
+			} else {
+				record.removing = true
+			}
+		case <-record.retry:
+			record.retry = nil
 		}
-		if scanIntents(dir, record, reboots, restarts, loads) {
+	}
+}
+
+func (r *intentDelivery) retryRestart(err error) {
+	r.delay = min(30*time.Second, max(time.Second, 2*r.delay))
+	fmt.Fprintf(os.Stderr, "liken: retrying the restart request in %s: %v\n", r.delay, err)
+	r.retry = time.After(r.delay)
+}
+
+// A failed removal leaves a completed request in the directory.
+// Only retry the removal, even if the watch itself has restarted.
+func (r *intentDelivery) takeRestart(dir string) *machine.RestartIntent {
+	if r.result != nil || r.retry != nil {
+		return nil
+	}
+	if r.removing {
+		if err := machine.ClearRestartInProgress(dir); err != nil {
+			r.tree.WriteRestartIntentNotDeleted(err.Error())
+			r.retryRestart(err)
 			return nil
 		}
+		r.tree.WriteRestartIntentNotDeleted("")
+		r.removing, r.delay = false, 0
 	}
-}
-
-// restartIntentRecord records the RequestedAt of a restart intent
-// file that init scanned and could not delete. That file stays in the
-// directory, and without the record each later scan would send it
-// again. The operator writes each intent with the time of its pass, so
-// a new request has a new RequestedAt.
-//
-// A delete that succeeds clears the record, because a deleted file
-// cannot be scanned again. The next file is then a new request, even
-// when it has the same RequestedAt. This case matters for an
-// unreadable file, because it has no RequestedAt.
-//
-// The record is in memory, because the intent directory is on tmpfs,
-// and a reboot clears both.
-//
-// scanIntents writes the error of a failed delete to tree, and
-// machine-operator reports it with the reason IntentNotDeleted.
-type restartIntentRecord struct {
-	tree    machine.FactsTree
-	acted   bool
-	actedOn time.Time
-}
-
-// actOn reports whether init acts on intent, which is false when init
-// already acted on the same file. deleted is whether init deleted the
-// file in this scan.
-func (r *restartIntentRecord) actOn(intent machine.RestartIntent, deleted bool) bool {
-	seen := r.acted && r.actedOn.Equal(intent.RequestedAt)
-	r.acted, r.actedOn = !deleted, intent.RequestedAt
-	return !seen
-}
-
-// scanIntents reads the intent directory once and sends each intent it
-// finds. It returns true only after it sends a reboot intent.
-//
-// When both a reboot and a restart intent exist, it sends only the
-// reboot, because a reboot applies every change that a k3s restart
-// would. The restart file is on tmpfs, so the reboot deletes it.
-//
-// The machine keeps running after a restart or a modules intent, so
-// the scan deletes each of those files before it sends the intent.
-// When init crashes between the two steps, the request is lost, and
-// the operator writes it again on its next pass. Sending first would
-// restart k3s again after each crash, because the file would remain.
-// A restart intent whose delete fails is sent once, by its RequestedAt
-// (restartIntentRecord), and the error goes to the facts until a
-// delete succeeds.
-//
-// The existence of an intent file is the request, and its content
-// only supplies the reason that the console shows. A file that cannot
-// be read is sent with a placeholder reason, so a corrupt file cannot
-// stop a reboot.
-func scanIntents(dir string, record *restartIntentRecord, reboots chan<- machine.RebootIntent,
-	restarts chan<- machine.RestartIntent, loads chan<- machine.ModulesIntent) bool {
-	intent, err := machine.ReadRebootIntent(dir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: reading the reboot intent: %v\n", err)
-		intent = &machine.RebootIntent{Reason: "an unreadable reboot intent"}
+	err := machine.TakeRestartIntent(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrExist) {
+		r.retryRestart(err)
+		return nil
 	}
-	if intent != nil {
-		reboots <- *intent
-		return true
-	}
-
-	restart, err := machine.ReadRestartIntent(dir)
+	// The watch may have stopped after the rename, before delivery.
+	// A repeated intent from an older operator stays at the pending name.
+	restart, err := machine.ReadRestartInProgress(dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "liken: reading the restart intent: %v\n", err)
-		restart = &machine.RestartIntent{Reason: "an unreadable restart intent"}
+		return &machine.RestartIntent{Reason: "an unreadable restart intent"}
 	}
-	if restart != nil {
-		deleteError := ""
-		if err := machine.ClearRestartIntent(dir); err != nil {
-			fmt.Fprintf(os.Stderr, "liken: deleting the restart intent file: %v\n", err)
-			deleteError = err.Error()
-		}
-		record.tree.WriteRestartIntentNotDeleted(deleteError)
-		if record.actOn(*restart, deleteError == "") {
-			restarts <- *restart
-		}
-	}
-
-	// An unreadable modules intent is still sent, because the step that
-	// loads the modules reads the list from the staged manifest, not
-	// from the intent.
-	load, err := machine.ReadModulesIntent(dir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: reading the modules intent: %v\n", err)
-		load = &machine.ModulesIntent{Reason: "an unreadable modules intent"}
-	}
-	if load == nil {
-		return false
-	}
-	if err := machine.ClearModulesIntent(dir); err != nil {
-		fmt.Fprintf(os.Stderr, "liken: deleting the modules intent file: %v\n", err)
-	}
-	loads <- *load
-	return false
+	return restart
 }
 
 // rebootMachine stops the machine in the reverse of the order it

@@ -182,13 +182,12 @@ func ModuleSetDiff(desired, booted []string) (added, retracted []string) {
 // declared module that the image lacks is still in the booted list,
 // because another reboot with the same image would not load it. The
 // ModulesLoaded condition reports that module.
-//
-// decideConvergence in machine-operator/converge.go requests a live
-// load only when the drift has one line for each added module or
-// serio entry and no other lines. So a parameter line here makes a
-// changed parameter need a reboot.
 func ModulesDrift(desired, booted []string, desiredParameters, bootedParameters map[string]string) []string {
 	added, retracted := ModuleSetDiff(desired, booted)
+	return slices.Concat(moduleDifferences(added, retracted), ModuleParameterDrift(desired, booted, desiredParameters, bootedParameters))
+}
+
+func moduleDifferences(added, retracted []string) []string {
 	var diffs []string
 	for _, name := range added {
 		diffs = append(diffs, fmt.Sprintf("modules: %s declared but this boot ran without it", name))
@@ -196,7 +195,7 @@ func ModulesDrift(desired, booted []string, desiredParameters, bootedParameters 
 	for _, name := range retracted {
 		diffs = append(diffs, fmt.Sprintf("modules: %s no longer declared but this boot ran with it", name))
 	}
-	return append(diffs, ModuleParameterDrift(desired, booted, desiredParameters, bootedParameters)...)
+	return diffs
 }
 
 // ModuleOrderDrift returns one line when the declared order of the
@@ -353,10 +352,13 @@ func SerioSetDiff(desired, booted []SerioAttachment) (added, retracted []SerioAt
 }
 
 // SerioDrift returns one line for each added or retracted spec.serio
-// entry. decideConvergence counts these lines, as ModulesDrift
-// describes.
+// entry.
 func SerioDrift(desired, booted []SerioAttachment) []string {
 	added, retracted := SerioSetDiff(desired, booted)
+	return serioDifferences(added, retracted)
+}
+
+func serioDifferences(added, retracted []SerioAttachment) []string {
 	var diffs []string
 	for _, a := range added {
 		diffs = append(diffs, fmt.Sprintf("serio: %s declared but this boot ran without it", a))

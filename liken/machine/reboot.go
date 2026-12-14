@@ -6,8 +6,8 @@ package machine
 // because only init, as PID 1, can stop k3s and unmount the disks
 // before the reboot.
 //
-// The presence of an intent file is the request, so init acts on a
-// file that it cannot parse. Reason goes into the message that init
+// Init honors even a reboot file it cannot parse. A module load needs
+// the hash in its request. Reason goes into the message that init
 // prints on the console. /run is a new tmpfs on every boot, so a
 // reboot intent is gone after the reboot that it requested.
 
@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"sigs.k8s.io/yaml"
 )
 
@@ -83,7 +84,10 @@ func ReadRebootIntent(dir string) (*RebootIntent, error) {
 	return intent, nil
 }
 
-const restartIntentFile = "restart-intent.yaml"
+const (
+	restartIntentFile     = "restart-intent.yaml"
+	RestartInProgressFile = "restart-in-progress.yaml"
+)
 
 // A RestartIntent requests that init restart k3s without a reboot, for the
 // changes that k3s reads only at startup. cluster/changes.go lists
@@ -94,10 +98,9 @@ const restartIntentFile = "restart-intent.yaml"
 // init would fail to parse the new field and reboot the machine. It
 // does not look for restart-intent.yaml, so it ignores the file.
 //
-// Init deletes a restart intent, because the machine keeps running and
-// the next scan would restart k3s again. Init reads what to apply from
-// the staged stores on machineState and not from the intent, so a
-// duplicate intent is harmless.
+// Init moves this file to restart-in-progress.yaml before the supervisor
+// reads either stage. The operator checks the pending name first, then
+// the in-progress name, so a rename between the reads cannot hide it.
 type RestartIntent struct {
 	Reason      string    `json:"reason"`
 	RequestedAt time.Time `json:"requestedAt"`
@@ -118,12 +121,31 @@ func ReadRestartIntent(dir string) (*RestartIntent, error) {
 	return intent, nil
 }
 
-// ClearRestartIntent deletes the restart intent file. It succeeds when
-// the file does not exist.
-//
-// Init clears the file before it restarts k3s, so an interruption
-// between the two steps loses the request instead of repeating it. The
-// operator's next pass writes a lost request again.
+// TakeRestartIntent reserves the staged documents until the replacement
+// k3s is ready. An older operator can repeat a request during that wait.
+func TakeRestartIntent(dir string) error {
+	return unix.Renameat2(unix.AT_FDCWD, filepath.Join(dir, restartIntentFile),
+		unix.AT_FDCWD, filepath.Join(dir, RestartInProgressFile), unix.RENAME_NOREPLACE)
+}
+
+func ReadRestartInProgress(dir string) (*RestartIntent, error) {
+	intent := &RestartIntent{}
+	present, err := readIntent(dir, RestartInProgressFile, intent)
+	if !present || err != nil {
+		return nil, err
+	}
+	return intent, nil
+}
+
+func ClearRestartInProgress(dir string) error {
+	err := os.Remove(filepath.Join(dir, RestartInProgressFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// ClearRestartIntent removes a request that init has yet to take.
 func ClearRestartIntent(dir string) error {
 	err := os.Remove(filepath.Join(dir, restartIntentFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -139,10 +161,7 @@ const modulesIntentFile = "modules-intent.yaml"
 // runtime binds to hardware that is already plugged in, so the change
 // needs no drain and no reboot.
 //
-// It is its own file, and init deletes it, for the reasons given at
-// RestartIntent. Init reads the staged store to decide whether the
-// change can load without a reboot, and does nothing when it cannot,
-// so a stale or duplicate intent is harmless.
+// Init loads only a staged document that matches ManifestHash.
 type ModulesIntent struct {
 	Reason       string    `json:"reason"`
 	ManifestHash string    `json:"manifestHash,omitempty"`
@@ -164,9 +183,28 @@ func ReadModulesIntent(dir string) (*ModulesIntent, error) {
 	return intent, nil
 }
 
-// ClearModulesIntent deletes the modules intent file. It succeeds when
-// the file does not exist. Init clears the file before it loads the
-// modules, for the reason given at ClearRestartIntent.
+// TakeModulesIntent moves the request before reading it. Reading first
+// could delete the next request if the operator posts it during the read.
+func TakeModulesIntent(dir string) (*ModulesIntent, error) {
+	const taken = ".loading.yaml"
+	path := filepath.Join(dir, taken)
+	err := os.Rename(filepath.Join(dir, modulesIntentFile), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(path)
+	intent := &ModulesIntent{}
+	present, err := readIntent(dir, taken, intent)
+	if !present || err != nil {
+		return nil, err
+	}
+	return intent, nil
+}
+
+// ClearModulesIntent removes a request that init has yet to take.
 func ClearModulesIntent(dir string) error {
 	err := os.Remove(filepath.Join(dir, modulesIntentFile))
 	if errors.Is(err, fs.ErrNotExist) {

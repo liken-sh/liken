@@ -49,6 +49,7 @@ func readyNode() map[string]any {
 func newPassAPIWithNode(node map[string]any) *fakeapi.Server {
 	object := fakeapi.Object
 	return fakeapi.New(map[string]*fakeapi.Collection{
+		kubernetes.DisruptionsPath: {APIVersion: "liken.sh/v1alpha1", Kind: "Disruption"},
 		kubernetes.MachinesPath: {APIVersion: "liken.sh/v1alpha1", Kind: "Machine", Items: []map[string]any{
 			object("liken.sh/v1alpha1", "Machine", "", "node-1", nil),
 		}},
@@ -85,6 +86,11 @@ func isolatePass(t *testing.T) {
 		sysctlRoot, hostsPath, draSysfsRoot, cdiDir = saved[1].(string), saved[2].(string), saved[3].(string), saved[4].(string)
 		operatorRunDir = saved[5].(string)
 	})
+	savedFiles, savedState, savedCluster := machineFiles, stateDir, runningClusterPath
+	t.Cleanup(func() { machineFiles, stateDir, runningClusterPath = savedFiles, savedState, savedCluster })
+	stateDir = t.TempDir()
+	machineFiles.store = machine.MachineManifests(stateDir)
+	runningClusterPath = filepath.Join(t.TempDir(), "cluster.yaml")
 	protecting(t, protection{})
 	factsTree = machine.FactsTree{Dir: t.TempDir()}
 	sysctlRoot, draSysfsRoot, cdiDir, operatorRunDir = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()

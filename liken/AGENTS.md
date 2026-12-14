@@ -32,9 +32,13 @@ reboot queue to the supervisor. Recovery starts before network
 setup. Keep lease renewal, the clock, module loading and recovery
 alive across k3s exits.
 
-`machine-operator` applies `spec` changes immediately if they don't
-require a reboot. It writes changes that require a reboot to disk
-for the next boot. It installs a release only when the `Cluster`'s catalog
+`machine-operator` compares host settings with `machine.CompareHost`,
+as does `init` before a live load. Only the bytes that `init` applied
+can become proven. Keep a later staged edit for the operator to
+compare again. The operator stages the documents before it selects
+one action in `machine-operator/action.go`. A reboot applies all
+staged changes. A k3s restart reserves the Cluster and registry
+documents until the new k3s is ready. It installs a release only when the `Cluster`'s catalog
 lists the digest of the release's `release.yaml`. It renews the
 machine's heartbeat `Lease`, and `cluster-operator` marks the machine
 `Lost` when the `Lease` is stale.

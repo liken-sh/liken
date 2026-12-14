@@ -888,7 +888,8 @@ type PendingDisruption struct {
 	// reads when it starts.
 	Kind DisruptionKind `json:"kind"`
 
-	// Hash is the hash of the staged document. The spec.hash of the
+	// Hash identifies the staged document or, for a return to the
+	// proven slot, the proven record and the update target. The spec.hash of the
 	// Disruption that machine-operator creates covers the hash of each
 	// entry, so an approval of that Disruption approves exactly these
 	// bytes. For a requested reboot, Hash is the BootID of the running

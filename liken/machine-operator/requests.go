@@ -29,7 +29,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -46,23 +45,17 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// requests returns the Disruptions for this machine. When the cluster
-// does not serve the kind, or the operator's RBAC from an earlier
-// release does not let it read them, it returns no requests and no
-// error, so the operator asks for no turn.
+// An absent kind or missing permission leaves the operator unable to
+// rule out a hold. A direct list also detects a CRD that appeared
+// after the watch reported it absent.
 func (r *reader) requests(name string) ([]disruption.Disruption, error) {
 	view := r.view(r.disruptions)
-	if view.Ready() && view.Absent {
-		return nil, nil
+	if !view.Absent {
+		if held, ok := watch.List[disruption.Disruption](view); ok {
+			return held, nil
+		}
 	}
-	if held, ok := watch.List[disruption.Disruption](view); ok {
-		return held, nil
-	}
-	listed, err := kubernetes.List[disruption.Disruption](r.client, requestsPath(name))
-	if errors.Is(err, apiclient.ErrNotFound) || errors.Is(err, apiclient.ErrForbidden) {
-		return nil, nil
-	}
-	return listed, err
+	return kubernetes.List[disruption.Disruption](r.client, requestsPath(name))
 }
 
 // requestsPath is the path that lists one machine's Disruptions, using
@@ -89,12 +82,21 @@ func peopleRequests(requests []disruption.Disruption) []disruption.Disruption {
 // requestForBoot returns a person's request that is not complete and
 // asks to reboot the running boot, or nil when there is none.
 func requestForBoot(requests []disruption.Disruption, bootID string) *disruption.Disruption {
+	var waiting *disruption.Disruption
 	for _, d := range peopleRequests(requests) {
-		if d.Spec.Kind == disruption.KindReboot && !d.Complete() && machine.RebootRequestNames(d.Spec.Hash, bootID) {
+		if d.Spec.Kind != disruption.KindReboot || d.Complete() || !machine.RebootRequestNames(d.Spec.Hash, bootID) {
+			continue
+		}
+		// Any approved request for this boot suffices. A request that
+		// sorts earlier must not hide a turn the fleet already granted.
+		if d.ApprovedByHash() {
 			return &d
 		}
+		if waiting == nil {
+			waiting = &d
+		}
 	}
-	return nil
+	return waiting
 }
 
 // settlePeopleRequests updates each person's request to match the
@@ -158,7 +160,7 @@ func requestReference(d *disruption.Disruption) events.ObjectReference {
 // The request's hash is over the condition and hash of each covered
 // entry, so an approval of an earlier hash stops matching when the
 // request covers something different.
-func ownRequest(name string, pending []machine.PendingDisruption, demotion api.Condition) *disruption.Spec {
+func ownRequest(name string, pending []machine.PendingDisruption, demotion api.Condition, docs ...document) *disruption.Spec {
 	var lines, reasons []string
 	kind := disruption.KindRestart
 	for _, p := range pending {
@@ -166,7 +168,7 @@ func ownRequest(name string, pending []machine.PendingDisruption, demotion api.C
 			continue
 		}
 		lines = append(lines, p.Condition+"="+p.Hash)
-		reasons = append(reasons, p.Summary)
+		reasons = append(reasons, fmt.Sprintf("%s (%.12s)", p.Summary, p.Hash))
 		if p.Kind == machine.DisruptionReboot {
 			kind = disruption.KindReboot
 		}
@@ -180,6 +182,16 @@ func ownRequest(name string, pending []machine.PendingDisruption, demotion api.C
 	if len(lines) == 0 {
 		return nil
 	}
+	// A reorder waits for the next boot and never creates a turn.
+	// Include it when a reboot for another edit will apply it too.
+	// A restart consumes only Cluster and registry stages.
+	for _, d := range docs {
+		if d.pending != nil || d.hash == "" || (kind == disruption.KindRestart && !d.appliesOnRestart()) {
+			continue
+		}
+		lines = append(lines, d.condition.Type+"="+d.hash)
+		reasons = append(reasons, fmt.Sprintf("the staged %s (%.12s)", d.what, d.hash))
+	}
 	slices.Sort(lines)
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
 	return &disruption.Spec{
@@ -191,55 +203,21 @@ func ownRequest(name string, pending []machine.PendingDisruption, demotion api.C
 	}
 }
 
-// requestApprovalKey is the annotation that passes the approval of
-// this operator's own request to the convergence decisions. It is set
-// on the copy of the Machine that the decisions read, and its value is
-// the comma-separated hashes of the staged documents that the approved
-// request covers. The operator writes only the Machine's status
-// subresource, so the annotation is never sent to the API server.
-const requestApprovalKey = "machine-operator.liken.sh/request-approves"
-
-// withRequestApprovals returns the copy of the Machine that the
-// convergence decisions read. When a person approved the current hash
-// of the operator's own request, requestApprovalKey lists the hashes
-// of every staged document that the request covers.
-//
-// The approval counts only while the request covers what the last
-// pass recorded in status.pending. A document staged since then
-// changes the request's hash, so the approval no longer matches.
-func withRequestApprovals(m *machine.Machine, requests []disruption.Disruption) *machine.Machine {
-	decided := *m
-	decided.Metadata.Annotations = maps.Clone(m.Metadata.Annotations)
-	delete(decided.Metadata.Annotations, requestApprovalKey)
-	at := slices.IndexFunc(requests, func(d disruption.Disruption) bool { return d.Own() })
-	if at < 0 || !requests[at].ApprovedByHash() {
-		return &decided
+// Match this pass's proposed request, including any staged inputs
+// that do not need a turn on their own. The previous status can still
+// describe the edit that a person approved before the latest change.
+func approvedRequest(want *disruption.Spec, requests []disruption.Disruption) bool {
+	if want == nil {
+		return false
 	}
-	demotion := api.Condition{}
-	if c := api.FindCondition(m.Status.Conditions, "NodeCurrent"); c != nil {
-		demotion = *c
-	}
-	covered := ownRequest(m.Metadata.Name, m.Status.Pending, demotion)
-	if covered == nil || covered.Hash != requests[at].Spec.Hash {
-		return &decided
-	}
-	var hashes []string
-	for _, p := range m.Status.Pending {
-		if p.Condition != rebootRequestCondition {
-			hashes = append(hashes, p.Hash)
-		}
-	}
-	if decided.Metadata.Annotations == nil {
-		decided.Metadata.Annotations = map[string]string{}
-	}
-	decided.Metadata.Annotations[requestApprovalKey] = strings.Join(hashes, ",")
-	return &decided
+	return slices.ContainsFunc(requests, func(d disruption.Disruption) bool {
+		return d.Metadata.Name == disruption.OwnName(want.Machine) && d.Own() &&
+			d.Spec.Kind == want.Kind && d.Spec.Hash == want.Hash && d.ApprovedByHash() && !d.Complete()
+	})
 }
 
-// approvedByRequest reports whether the approval from
-// withRequestApprovals includes the staged document's hash.
 func approvedByRequest(approval, hash string) bool {
-	return hash != "" && slices.Contains(strings.Split(approval, ","), hash)
+	return hash != "" && approval == hash
 }
 
 // syncOwnRequest creates, updates, or deletes this operator's request

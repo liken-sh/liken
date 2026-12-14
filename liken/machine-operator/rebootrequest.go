@@ -20,10 +20,9 @@ package main
 // drain all apply, and the request is listed in status.pending, where
 // liken approve-reboot finds it.
 //
-// The reboot stages nothing. init arms a proving boot only from a staged
-// system release in machineState, never from the reboot intent
-// (armProvingBoot in init/proving.go), so the machine comes back on the
-// documents it already ran.
+// The reboot applies every staged document, including edits made
+// after the person granted approval. Init arms a proving boot only
+// from the staged system release (armProvingBoot in init/proving.go).
 
 import (
 	"fmt"
@@ -72,17 +71,16 @@ func decideRebootRequest(m *machine.Machine, facts *machine.MachineStatus, t tur
 	c := convergence{hash: bootID}
 	gateDisruption(&c, rebootRequestCondition, m.Spec.RebootPolicyOrDefault(), t, false,
 		approval,
-		"a reboot of this machine, with no change to apply",
+		"a reboot of this machine, including all staged changes",
 		fmt.Sprintf("A reboot is requested for this boot (%.12s). rebootPolicy is Manual, so approve the reboot or set rebootPolicy to Auto to let it run", bootID),
 		fmt.Sprintf("A reboot is requested for this boot (%.12s) and waits for a reboot turn from the cluster", bootID),
-		fmt.Sprintf("A reboot is requested for this boot (%.12s). Nothing is staged, so the machine comes back with the documents that it runs now", bootID))
+		fmt.Sprintf("A reboot is requested for this boot (%.12s). The reboot applies all staged changes", bootID))
 	return c
 }
 
 // carryOutRebootRequest writes the reboot intent into dir when conv
-// requests a reboot, and returns the condition to publish. Unlike
-// carryOutConvergence, it writes no store and leaves the intent's
-// ManifestHash empty, because the reboot applies no staged document.
+// requests a reboot. A personal request names the running boot, so
+// the intent has no single manifest hash.
 func carryOutRebootRequest(dir string, conv convergence, now time.Time, out *passOutcome) api.Condition {
 	if !conv.requestReboot {
 		return conv.condition
@@ -98,6 +96,6 @@ func carryOutRebootRequest(dir string, conv convergence, now time.Time, out *pas
 			Reason: "RequestFailed", Message: "The reboot intent is not written: " + err.Error()}
 	}
 	out.wrote("writing the requested reboot's intent")
-	fmt.Printf("requested the reboot that a Disruption asks for, with no staged change to apply (boot %.12s)\n", conv.hash)
+	fmt.Printf("requested the reboot that a Disruption asks for, including all staged changes (boot %.12s)\n", conv.hash)
 	return conv.condition
 }

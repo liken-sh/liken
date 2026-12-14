@@ -207,9 +207,8 @@ func TestATurnClaimedOnABlockedMachineReadsUpdating(t *testing.T) {
 	})
 }
 
-// The write records the generation of the spec, as the pass's status
-// write does, so the next pass's write does not change the condition
-// back and wake the pass again.
+// The claim names the generation it checked. The request can still
+// fail, so only the final status write can report it sent.
 func TestATurnClaimRecordsTheGeneration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := &reader{client: testClient(t, claimAPI(t))}
@@ -223,6 +222,9 @@ func TestATurnClaimRecordsTheGeneration(t *testing.T) {
 		stored, err := kubernetes.GetMachine(r.client, "node-1")
 		if err != nil {
 			t.Fatalf("reading Machine node-1: %v", err)
+		}
+		if c := api.FindCondition(stored.Status.Conditions, "CredentialsConverged"); c == nil || c.Reason != "TurnClaimed" {
+			t.Errorf("before publishing intent: %+v, want TurnClaimed", c)
 		}
 		if c := api.FindCondition(stored.Status.Conditions, "CredentialsConverged"); c == nil || c.ObservedGeneration != 3 {
 			t.Errorf("CredentialsConverged is %+v, want observedGeneration 3", c)

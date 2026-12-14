@@ -56,11 +56,12 @@ const (
 // first failure until a download of it verifies, including while a
 // retry runs.
 type fetchSnapshot struct {
-	fetch    releaseFetch
-	state    fetchState
-	detail   string
-	retryAt  time.Time
-	retrying bool
+	layerInvalid bool
+	fetch        releaseFetch
+	state        fetchState
+	detail       string
+	retryAt      time.Time
+	retrying     bool
 }
 
 const (
@@ -218,6 +219,7 @@ func (f *fetcher) run(ctx context.Context, fetch releaseFetch) {
 		f.snap.detail = fmt.Sprintf("%d artifacts fetched, the rest already verified in place", fetched)
 		f.retryDelay = 0
 	case errors.Is(err, errLayer):
+		f.snap.layerInvalid = true
 		f.snap.state = fetchRejected
 		f.snap.detail = fmt.Sprintf("Release %s cannot be downloaded to slot %s: %v", fetch.version, fetch.slot, err)
 	case errors.Is(err, errCorrupt):

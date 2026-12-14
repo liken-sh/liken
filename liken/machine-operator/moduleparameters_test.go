@@ -161,21 +161,12 @@ func TestDecideConvergenceLoadsAModuleAddedWithItsParameters(t *testing.T) {
 	}
 }
 
-// A live load promotes the manifest even when it cannot apply a
-// parameter because the module was already loaded. The boot then
-// reports the spec's hash with that parameter as drift, and only a
-// reboot applies it.
 func TestDecideConvergenceTakesTheRebootPathForAnUndeliveredParameter(t *testing.T) {
 	m := labMachine()
 	m.Spec.Modules = []string{"sunrpc"}
 	m.Spec.ModuleParameters = map[string]string{"sunrpc.tcp_slot_table_entries": "4"}
 	m.Spec.RebootPolicy = machine.RebootAuto
-	_, hash, err := renderManifest(m.Metadata.Name, m.Spec)
-	if err != nil {
-		t.Fatalf("rendering the manifest: %v", err)
-	}
 	facts := labFacts()
-	facts.Boot.ManifestHash = hash
 	facts.Boot.Modules = []string{"sunrpc"}
 
 	c := decideConvergence(m, facts, nil, "", turnAwaiting)
@@ -191,8 +182,24 @@ func TestDecideConvergenceTakesTheRebootPathForAnUndeliveredParameter(t *testing
 	}
 }
 
-// When the boot reports the spec's hash, only drift in module
-// parameters can lead to a reboot. Any other drift is BootMismatch.
+func TestDecideConvergenceBlocksOnAnOldProvenHashWithParameterDrift(t *testing.T) {
+	m := labMachine()
+	m.Spec.Modules = []string{"sunrpc"}
+	m.Spec.ModuleParameters = map[string]string{"sunrpc.tcp_slot_table_entries": "4"}
+	m.Spec.RebootPolicy = machine.RebootAuto
+	_, hash, err := renderManifest(m.Metadata.Name, m.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := labFacts()
+	facts.Boot.ManifestHash = hash
+	facts.Boot.Modules = []string{"sunrpc"}
+	c := decideConvergence(m, facts, nil, hash, turnGranted)
+	if c.condition.Reason != "BootMismatch" || c.requestReboot || c.withdraw {
+		t.Errorf("an unresolved parameter gave %+v, want BootMismatch without a reboot", c)
+	}
+}
+
 func TestDecideConvergenceStillBlocksOnAModuleSetMismatch(t *testing.T) {
 	m := labMachine()
 	m.Spec.Modules = []string{"sunrpc", "loop"}

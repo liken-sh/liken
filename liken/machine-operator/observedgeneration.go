@@ -21,13 +21,21 @@ var nodeConditions = []string{"NodeHealthy", "NodeTaintsApplied", "NodeLabelsApp
 //
 // RebootApprovedCondition always keeps its observedGeneration, because
 // cluster-operator sets it and not this operator.
-func stampObservedGeneration(conditions []api.Condition, generation int64, nodeRead bool) {
+func stampObservedGeneration(conditions []api.Condition, generation int64, nodeRead, busy bool) {
 	for i := range conditions {
 		if conditions[i].Type == machine.RebootApprovedCondition {
 			continue
 		}
 		if !nodeRead && slices.Contains(nodeConditions, conditions[i].Type) {
 			continue
+		}
+		if busy {
+			// A request already in progress defers the document comparisons.
+			// Keep the generation those comparisons actually evaluated.
+			switch conditions[i].Type {
+			case "SpecConverged", "ClusterConverged", "CredentialsConverged", "VersionConverged", "NodeCurrent":
+				continue
+			}
 		}
 		conditions[i].ObservedGeneration = generation
 	}

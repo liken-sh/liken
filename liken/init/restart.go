@@ -39,6 +39,7 @@ package main
 // (registries.go).
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,8 @@ type restartState struct {
 	m                  *machine.Machine
 	conns              []*connection
 	networkWriteFailed bool
+	bootConfigDirty    bool
+	restoreAttempt     *string
 	tree               machine.FactsTree
 
 	// restarts counts the k3s restarts since boot whose k3s became
@@ -85,7 +88,7 @@ type restartState struct {
 	writeBootConfig  func(*cluster.Cluster, *machine.Machine, []*connection) (api.Role, error)
 	actuateFeatures  func(*cluster.Cluster, string) []machine.FeatureStatus
 	renderRegistries func(*cluster.Cluster, *machine.RegistryCredentials) (machine.RegistriesStatus, bool)
-	publishCluster   func([]byte)
+	publishCluster   func([]byte) error
 }
 
 // restartFacts is the facts that a restart writes when its k3s is
@@ -94,35 +97,11 @@ type restartFacts struct {
 	features   []machine.FeatureStatus
 	registries machine.RegistriesStatus
 
-	// credsHash is the hash of the staged credentials that the restart
-	// applied, or empty when it applied none. promoteCreds is true when
-	// the restart wrote them to registries.yaml. complete promotes the
-	// staged credentials only then.
-	credsHash    string
-	promoteCreds bool
-
-	// clusterRaw and clusterHash are the staged cluster document that
-	// the restart applied, or empty when it applied none.
+	// A previous operator can overwrite the stage before READY=1.
+	// Keep the bytes that rendered the new child's registry settings.
+	credsRaw    []byte
 	clusterRaw  []byte
 	clusterHash string
-}
-
-// replacing is called on the facts of a new restart. earlier is the
-// facts of a restart that still waits for READY=1, which the new
-// restart replaces. replacing copies into f each document that only
-// earlier applied, and returns f. The new k3s runs the changes of both
-// restarts, so complete reports both when the new k3s is ready.
-func (f *restartFacts) replacing(earlier *restartFacts) *restartFacts {
-	if earlier == nil {
-		return f
-	}
-	if f.credsHash == "" {
-		f.credsHash, f.promoteCreds = earlier.credsHash, earlier.promoteCreds
-	}
-	if f.clusterHash == "" {
-		f.clusterRaw, f.clusterHash = earlier.clusterRaw, earlier.clusterHash
-	}
-	return f
 }
 
 func newRestartState(root string, m *machine.Machine, conns []*connection, tree machine.FactsTree,
@@ -144,118 +123,130 @@ func newRestartState(root string, m *machine.Machine, conns []*connection, tree 
 // while k3s is still running. It returns whether k3s needs to restart.
 // It keeps the facts of the restart in pending, and complete writes
 // them.
-func (s *restartState) apply(intent machine.RestartIntent) bool {
-	stagedCluster, stagedRaw, clusterHash := s.stagedClusterDocument()
-	stagedCreds, stagedCredsHash := s.stagedCredentials()
+func (s *restartState) apply(intent machine.RestartIntent) (bool, error) {
+	if err := s.repairBootConfig(); err != nil {
+		return false, err
+	}
+	stagedCluster, stagedRaw, err := s.stagedClusterDocument()
+	if err != nil {
+		return false, err
+	}
+	stagedCreds, credsRaw, err := s.stagedCredentials()
+	if err != nil {
+		return false, err
+	}
 	if stagedCluster == nil && stagedCreds == nil {
-		// machine-operator writes an intent on each pass while a
-		// restart waits for READY=1, so this case prints one line.
 		fmt.Printf("liken: restart requested (%s), but no staged document has a change that k3s does not already run, so k3s keeps running\n", intent.Reason)
-		return false
+		return false, nil
 	}
 	fmt.Printf("liken: restart requested: %s\n", intent.Reason)
 
-	// clusterDoc is the document that feature actuation and the
-	// registries render under: the staged one when its boot drop-in
-	// renders, the current one otherwise.
-	clusterDoc, clusterRaw := s.clusterDoc, s.clusterRaw
-	applyingCluster := stagedCluster != nil
-	if applyingCluster {
+	facts := &restartFacts{credsRaw: credsRaw}
+	clusterDoc, creds := s.clusterDoc, s.creds
+	if stagedCreds != nil {
+		creds = stagedCreds
+	}
+	if stagedCluster != nil {
+		clusterDoc = stagedCluster
+		facts.clusterRaw, facts.clusterHash = stagedRaw, machine.ManifestHash(stagedRaw)
+		store := machine.ClusterManifests(s.root)
+		previous, err := store.LoadAttempted()
+		if err != nil {
+			return false, err
+		}
+		s.bootConfigDirty = true
 		if _, err := s.writeBootConfig(stagedCluster, s.m, s.conns); err != nil {
-			// The next boot would fail to render this document too, so
-			// reject it now and keep running the current one.
-			rejectStagedDocument("cluster", "document", machine.ClusterManifests(s.root).Reject,
-				stagedRaw, fmt.Sprintf("the staged cluster document does not render a k3s configuration: %v", err))
-			applyingCluster = false
-		} else {
-			if err := machine.ClusterManifests(s.root).WriteAttempted(clusterHash); err != nil {
-				fmt.Fprintf(os.Stderr, "liken: restart: marking the staged document attempted: %v\n", err)
-			}
-			clusterDoc, clusterRaw = stagedCluster, stagedRaw
+			rejectStagedDocument("cluster", "document", store.Reject, stagedRaw,
+				fmt.Sprintf("the staged cluster document does not render a k3s configuration: %v", err))
+			return false, s.repairBootConfig()
+		}
+		s.restoreAttempt = &previous
+		if err := store.WriteAttempted(facts.clusterHash); err != nil {
+			return false, errors.Join(err, s.repairBootConfig())
 		}
 	}
 
-	// Credentials apply even when the cluster document does not.
-	creds, credsSource, credsHash := s.creds, s.credsSource, s.credsHash
-	if stagedCreds != nil {
-		creds, credsSource, credsHash = stagedCreds, machine.ManifestSourceStaged, stagedCredsHash
+	// Credentials and mirrors share one file. Replace it last, while
+	// the old k3s still runs, so a failed Cluster write cannot leave a
+	// new registry configuration for an unrelated child to pick up.
+	registries, ok := s.renderRegistries(clusterDoc, creds)
+	if !ok {
+		return false, errors.Join(errors.New("could not apply the registry configuration"), s.repairBootConfig())
 	}
-	if !applyingCluster && stagedCreds == nil {
-		return false
-	}
-
-	facts := &restartFacts{features: s.actuateFeatures(clusterDoc, s.m.Metadata.Name)}
-	if applyingCluster {
+	s.bootConfigDirty, s.restoreAttempt = false, nil
+	facts.registries = registries
+	facts.features = s.actuateFeatures(clusterDoc, s.m.Metadata.Name)
+	if stagedCluster != nil {
 		s.retractFeatureManifests(s.clusterDoc, clusterDoc)
-		facts.clusterRaw, facts.clusterHash = clusterRaw, clusterHash
+		s.clusterDoc, s.clusterRaw = stagedCluster, stagedRaw
 	}
-	var written bool
-	facts.registries, written = s.renderRegistries(clusterDoc, creds)
 	if stagedCreds != nil {
-		facts.credsHash, facts.promoteCreds = stagedCredsHash, written
+		s.creds, s.credsSource, s.credsHash = stagedCreds, machine.ManifestSourceStaged, machine.ManifestHash(credsRaw)
 	}
-	s.pending = facts.replacing(s.pending)
+	s.pending = facts
+	return true, nil
+}
 
-	// After these assignments, a duplicate intent applies nothing,
-	// because the staged cluster document matches its attempted marker
-	// and the staged credentials match credsHash.
-	s.clusterDoc, s.clusterRaw = clusterDoc, clusterRaw
-	s.creds, s.credsSource, s.credsHash = creds, credsSource, credsHash
-	return true
+// A failed registry write can leave boot.yaml and the attempted marker
+// ahead of the running child. Restore both before another restart or a
+// replacement after a crash, even if the first repair also fails.
+func (s *restartState) repairBootConfig() error {
+	if s.restoreAttempt != nil {
+		if err := machine.ClusterManifests(s.root).WriteAttempted(*s.restoreAttempt); err != nil {
+			return err
+		}
+		s.restoreAttempt = nil
+	}
+	if s.bootConfigDirty {
+		if _, err := s.writeBootConfig(s.clusterDoc, s.m, s.conns); err != nil {
+			return err
+		}
+		s.bootConfigDirty = false
+	}
+	return nil
 }
 
 // complete writes the facts of the pending restart. The supervisor
 // calls it when the restarted k3s sends READY=1, so the facts describe
 // a k3s that serves.
 //
-// The staged credentials are promoted before boot/credentials names
-// them. In the other order, a pass of the operator between the two
-// writes would find the machine converged and withdraw the staged
-// copy, and the promotion would then find nothing to promote.
-//
-// The operator promotes the staged cluster document when the document
-// that publishCluster writes has its bytes (machine-operator/cluster.go).
-// The operator watches the facts tree and not that file, so
-// boot/clusterManifest is written after it, as the last write. That
-// write starts a pass of the operator, and the pass reads the
-// published document. The other facts already describe the document
-// by then.
-func (s *restartState) complete() {
+// A pass of the operator can withdraw a stage as soon as the facts
+// match. Write proven credentials before publishing their hash, and
+// the running Cluster before publishing its hash.
+func (s *restartState) complete() error {
 	p := s.pending
 	if p == nil {
-		return
+		return nil
+	}
+	if p.credsRaw != nil {
+		if err := machine.RegistryCredentialsStore(s.root).WriteProven(p.credsRaw); err != nil {
+			return fmt.Errorf("proving the applied registry credentials: %w", err)
+		}
+	}
+	if err := errors.Join(
+		s.tree.WriteFeatures(p.features),
+		s.tree.WriteRegistries(p.registries),
+		s.tree.WriteRuntime(runtimeFacts(s.clusterDoc, s.clusterDoc.Role(s.m.Metadata.Name), machineMemoryBytes())),
+		s.tree.WriteBootRestarts(s.restarts+1),
+	); err != nil {
+		return err
+	}
+	if p.credsRaw != nil {
+		if err := s.tree.WriteBootCredentials(machine.ManifestSourceStaged, machine.ManifestHash(p.credsRaw)); err != nil {
+			return err
+		}
+	}
+	if p.clusterHash != "" {
+		if err := s.publishCluster(p.clusterRaw); err != nil {
+			return err
+		}
+		if err := s.tree.WriteBootClusterManifest(machine.ManifestSourceStaged, p.clusterHash); err != nil {
+			return err
+		}
 	}
 	s.pending = nil
-	if p.promoteCreds {
-		s.promoteAppliedCredentials(p.credsHash)
-	}
 	s.restarts++
-	s.tree.WriteFeatures(p.features)
-	s.tree.WriteRegistries(p.registries)
-	s.tree.WriteRuntime(runtimeFacts(s.clusterDoc, s.clusterDoc.Role(s.m.Metadata.Name), machineMemoryBytes()))
-	if p.credsHash != "" {
-		s.tree.WriteBootCredentials(machine.ManifestSourceStaged, p.credsHash)
-	}
-	s.tree.WriteBootRestarts(s.restarts)
-	if p.clusterHash != "" {
-		s.publishCluster(p.clusterRaw)
-		s.tree.WriteBootClusterManifest(machine.ManifestSourceStaged, p.clusterHash)
-	}
-}
-
-// promoteAppliedCredentials promotes the staged credentials when they
-// are the ones that the restart applied. The operator can stage newer
-// credentials while the restart waits for READY=1. k3s has not run
-// with those, so they stay staged, and their own restart intent
-// applies them.
-func (s *restartState) promoteAppliedCredentials(hash string) {
-	store := machine.RegistryCredentialsStore(s.root)
-	staged, err := store.LoadStaged()
-	if err != nil || staged == nil || machine.ManifestHash(staged) != hash {
-		fmt.Println("liken: restart: the staged credentials are not the ones that k3s runs, so they stay staged")
-		return
-	}
-	promoteStagedCredentials(store)
+	return nil
 }
 
 // stagedClusterDocument loads and checks the staged cluster document.
@@ -270,54 +261,54 @@ func (s *restartState) promoteAppliedCredentials(hash string) {
 //   - The document has changes that need a reboot. It stays staged
 //     for the boot path, so a restart intent that arrives beside the
 //     reboot request does not apply part of it.
-func (s *restartState) stagedClusterDocument() (*cluster.Cluster, []byte, string) {
+func (s *restartState) stagedClusterDocument() (*cluster.Cluster, []byte, error) {
 	store := machine.ClusterManifests(s.root)
 	raw, err := store.LoadStaged()
 	if err != nil || raw == nil {
-		return nil, nil, ""
+		return nil, nil, err
 	}
 	hash := machine.ManifestHash(raw)
-	if attempted, _ := store.LoadAttempted(); attempted == hash {
-		return nil, nil, ""
+	if attempted, err := store.LoadAttempted(); err != nil || attempted == hash {
+		return nil, nil, err
 	}
 	staged, perr := cluster.ParseCluster(raw)
 	if perr != nil {
 		rejectStagedDocument("cluster", "document", store.Reject,
 			raw, fmt.Sprintf("the staged cluster document does not parse: %v", perr))
-		return nil, nil, ""
+		return nil, nil, nil
 	}
 	if s.clusterDoc == nil {
-		return nil, nil, ""
+		return nil, nil, nil
 	}
 	if !cluster.RestartApplies(s.clusterDoc.Spec, staged.Spec) {
 		fmt.Println("liken: restart: the staged cluster document needs a reboot to apply, so it stays staged")
-		return nil, nil, ""
+		return nil, nil, nil
 	}
-	return staged, raw, hash
+	return staged, raw, nil
 }
 
 // stagedCredentials loads the staged credentials document and
-// returns it with its hash. It returns nil when none is staged, and
+// returns it with its bytes. It returns nil when none is staged, and
 // when the staged document is the one that k3s runs or that the
 // restarted k3s will run, so a duplicate intent restarts nothing. It
 // rejects a document that does not parse, as the boot path does.
-func (s *restartState) stagedCredentials() (*machine.RegistryCredentials, string) {
+func (s *restartState) stagedCredentials() (*machine.RegistryCredentials, []byte, error) {
 	store := machine.RegistryCredentialsStore(s.root)
 	raw, err := store.LoadStaged()
 	if err != nil || raw == nil {
-		return nil, ""
+		return nil, nil, err
 	}
 	hash := machine.ManifestHash(raw)
 	if hash == s.credsHash {
-		return nil, ""
+		return nil, nil, nil
 	}
 	creds, perr := machine.ParseRegistryCredentials(raw)
 	if perr != nil {
 		rejectStagedDocument("registries", "credentials", store.Reject,
 			raw, fmt.Sprintf("the staged credentials document does not parse: %v", perr))
-		return nil, ""
+		return nil, nil, nil
 	}
-	return creds, hash
+	return creds, raw, nil
 }
 
 // retractFeatureManifests deletes, from k3s's auto-deploy directory,

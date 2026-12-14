@@ -66,7 +66,7 @@ func conditionPhase(c api.Condition) api.Phase {
 		// The facts file has no boot record yet while init starts.
 		return api.PhaseBooting
 	case "RejectedLastBoot", "StagingRejected", "BootMismatch", "MachineStateEphemeral",
-		"NoSystemSlots", "NotInstalled", "NoReleaseSource", "VersionNotInCatalog", "DigestMismatch",
+		"NoSystemSlots", "NotInstalled", "NoReleaseSource", "VersionNotInCatalog", "DigestMismatch", "DeploymentLayerInvalid", "ReturnFailed", "SlotMismatch",
 		"CredentialsInvalid", "RetractionBlocked":
 		// The machine differs from its spec and cannot stage the
 		// change, and waiting does not fix it. A person has to change
@@ -82,7 +82,7 @@ func conditionPhase(c api.Condition) api.Phase {
 		// machine as available (cluster-operator/rollout.go), so a
 		// download uses none of the disruption budget.
 		return api.PhaseDownloading
-	case "RebootRequested", "RestartRequested", "DemotionRebooting", "Draining",
+	case "TurnClaimed", "HostBusy", "Held", "RebootRequested", "RestartRequested", "DemotionRebooting", "Draining",
 		"Proving", "LoadRequested", "WaitingForK3s", "K3sDidNotStop":
 		// A change is in progress. Draining happens only before a
 		// reboot, and a k3s restart keeps the pods running. Proving
@@ -93,6 +93,10 @@ func conditionPhase(c api.Condition) api.Phase {
 		// the machine is Updating, and keeps its turn, until the new
 		// k3s sends READY=1.
 		return api.PhaseUpdating
+	case "LoadRetrying":
+		// A missing driver can fail indefinitely. The retry uses no
+		// disruption budget and must let go of any finished turn.
+		return api.PhaseUpdatePending
 	case "RebootPending", "RestartPending", "DemotionPending", "AwaitingTurn",
 		"StagedForNextBoot", "AwaitingPodRefresh", "ChangeStaged":
 		// A change is staged and waits for a Manual reboot or for the
@@ -143,7 +147,13 @@ func readyCondition(conditions []api.Condition) api.Condition {
 // indicates, or Ready when none indicates a phase.
 func decidePhase(conditions []api.Condition) api.Phase {
 	indicated := map[api.Phase]bool{}
+	grant := api.FindCondition(conditions, machine.RebootApprovedCondition)
 	for _, c := range conditions {
+		// A failed list can hide a hold. Keep an existing turn
+		// charged to the budget until the operator can check it.
+		if c.Reason == "RequestsUnavailable" && grant != nil && grant.Status == api.ConditionTrue {
+			indicated[api.PhaseUpdating] = true
+		}
 		if phase := conditionPhase(c); phase != "" {
 			indicated[phase] = true
 		}

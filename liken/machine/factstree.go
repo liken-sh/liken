@@ -24,7 +24,7 @@ package machine
 //	hardware/blockDevices/         the hardware watch
 //	hardware/unclaimed/            the hardware watch
 //	boot/manifest, boot/modules    the module loader
-//	boot/serio/                    the module loader
+//	boot/moduleLoad, boot/serio/   the module loader
 //	modules/                       the module loader
 //	serio/                         the serio watch
 //	boot/clusterManifest           the restart path
@@ -80,8 +80,8 @@ package machine
 // fields that a reader must never see from two different writes,
 // because one rename replaces all of them. These are the records:
 //
-//   - boot/manifest, boot/clusterManifest, boot/credentials, and
-//     boot/imports
+//   - boot/manifest, boot/clusterManifest, boot/credentials,
+//     boot/imports, and boot/moduleLoad
 //   - k3sRestart/state, the state of the last k3s restart and the pid
 //     of a k3s that did not stop
 //   - time/standing, the state, source, stratum, and offset of the clock

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -54,11 +55,17 @@ func liveLoadFixture(t *testing.T, staged machine.MachineSpec, bootModules []str
 	if err := tree.WriteBootManifest(machine.ManifestSourceProven, "before"); err != nil {
 		t.Fatal(err)
 	}
+	now := time.Now()
+	if err := tree.WriteBootTime(&now); err != nil {
+		t.Fatal(err)
+	}
+	network := bootNetworkSpec()
 	loader := &moduleLoader{
-		tree:        tree,
-		bootStorage: bootStorageSpec(),
-		bootNetwork: bootNetworkSpec(),
-		bootModules: bootModules,
+		tree: tree,
+		boot: machine.BootStatus{
+			Time: &now, ManifestSource: machine.ManifestSourceProven, ManifestHash: "before",
+			Storage: bootStorageSpec(), Network: &network, Modules: bootModules,
+		},
 	}
 	return store, base, loader, machine.ManifestHash(raw)
 }
@@ -99,17 +106,56 @@ func bootNetworkSpec() machine.NetworkSpec {
 	}}
 }
 
+func assertLiveManifests(t *testing.T, store machine.ManifestStore, loader *moduleLoader, stagedHash, provenHash, reportedHash string) {
+	t.Helper()
+	staged, err := store.LoadStaged()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := machine.ManifestHash(staged); staged == nil || got != stagedHash {
+		t.Errorf("staged.yaml has hash %.12s, want %.12s", got, stagedHash)
+	}
+	proven, err := store.LoadProven()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if proven != nil {
+		got = machine.ManifestHash(proven)
+	}
+	if got != provenHash {
+		t.Errorf("proven.yaml has hash %.12s, want %.12s", got, provenHash)
+	}
+	if boot := bootManifestRecord(t, loader); boot.ManifestHash != reportedHash {
+		t.Errorf("boot/manifest reports %.12s, want %.12s", boot.ManifestHash, reportedHash)
+	}
+}
+
+func assertLoadResult(t *testing.T, loader *moduleLoader, requested, observed string, outcome machine.ModuleLoadOutcome) {
+	t.Helper()
+	got, err := loader.tree.ReadModuleLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome == "" {
+		if got != nil {
+			t.Errorf("after success, boot/moduleLoad is %+v, want no record", got)
+		}
+		return
+	}
+	want := machine.ModuleLoad{BootID: machine.BootID(bootManifestRecord(t, loader)), RequestedHash: requested, ObservedHash: observed, Outcome: outcome}
+	if got == nil || *got != want {
+		t.Errorf("boot/moduleLoad is %+v, want %+v", got, want)
+	}
+}
+
 func TestLiveLoadAppliesAnAdditiveSpec(t *testing.T) {
 	store, base, loader, hash := liveLoadFixture(t, liveLoadable(), nil)
 
 	loader.apply(machine.ModulesIntent{ManifestHash: hash}, store, base)
 
-	if staged, _ := store.LoadStaged(); staged != nil {
-		t.Error("the staged manifest is still staged, want it promoted")
-	}
-	if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != hash {
-		t.Error("the proven manifest hash differs from the staged manifest hash, want them equal")
-	}
+	assertLiveManifests(t, store, loader, hash, hash, hash)
+	assertLoadResult(t, loader, hash, hash, "")
 	boot := bootManifestRecord(t, loader)
 	if boot.ManifestHash != hash || boot.ManifestSource != machine.ManifestSourceProven {
 		t.Errorf("the boot record is %+v, want the hash %s and source Proven", boot, hash)
@@ -184,6 +230,7 @@ func TestLiveLoadToleratesAStaleIntent(t *testing.T) {
 
 	loader.apply(machine.ModulesIntent{ManifestHash: "whatever"}, store, base)
 
+	assertLoadResult(t, loader, "whatever", "", machine.ModuleLoadSuperseded)
 	if boot := bootManifestRecord(t, loader); boot.ManifestHash != "before" {
 		t.Errorf("the boot record is %+v after a stale intent, want it unchanged", boot)
 	}
@@ -291,7 +338,7 @@ func TestLiveLoadRecordsTheOrderTheMachineLoaded(t *testing.T) {
 }
 
 // The kernel ignores a resident module's parameters, so they stay out
-// of the boot record. The rest of the spec still loads and promotes.
+// of the boot record. Other drivers can still load.
 func TestLiveLoadAppliesAroundAResidentModule(t *testing.T) {
 	staged := liveLoadable()
 	staged.Modules = []string{"aardvark", "zebra"}
@@ -307,13 +354,9 @@ func TestLiveLoadAppliesAroundAResidentModule(t *testing.T) {
 	if !slices.Equal(*calls, want) {
 		t.Errorf("finit_module calls are %v, want %v", *calls, want)
 	}
-	if staged, _ := store.LoadStaged(); staged != nil {
-		t.Error("the manifest is still staged, want it promoted")
-	}
+	assertLiveManifests(t, store, loader, hash, "", "before")
+	assertLoadResult(t, loader, hash, hash, machine.ModuleLoadIncomplete)
 	boot := bootManifestRecord(t, loader)
-	if boot.ManifestHash != hash {
-		t.Fatalf("the boot record is %+v, want the hash of the applied spec", boot)
-	}
 	if _, ok := boot.ModuleParameters["aardvark.mode"]; ok {
 		t.Errorf("boot/moduleParameters is %v, want no aardvark.mode, which no load delivered", boot.ModuleParameters)
 	}
@@ -367,18 +410,70 @@ func TestLiveLoadRecordsAParameterItDelivered(t *testing.T) {
 	}
 }
 
-func TestLiveLoadAppliesAModuleAddedWithItsParameters(t *testing.T) {
+func TestLiveLoadCannotDeliverParametersToABuiltin(t *testing.T) {
 	staged := liveLoadable()
 	staged.ModuleParameters = map[string]string{"loop.max_part": "8"}
 	store, base, loader, hash := liveLoadFixture(t, staged, nil)
 
 	loader.apply(machine.ModulesIntent{ManifestHash: hash}, store, base)
 
+	assertLiveManifests(t, store, loader, hash, "", "before")
+	assertLoadResult(t, loader, hash, hash, machine.ModuleLoadIncomplete)
 	boot := bootManifestRecord(t, loader)
-	if boot.ManifestHash != hash {
-		t.Fatalf("the boot record is %+v, want the hash of the applied spec", boot)
+	if len(boot.ModuleParameters) != 0 {
+		t.Errorf("boot/moduleParameters is %v, want no undelivered parameter", boot.ModuleParameters)
 	}
-	if boot.ModuleParameters["loop.max_part"] != "8" {
-		t.Errorf("boot/moduleParameters is %v, want loop.max_part=8", boot.ModuleParameters)
+}
+
+func TestLiveLoadRefusesAnRlimitChange(t *testing.T) {
+	staged := liveLoadable()
+	staged.Rlimits = map[string]string{"nofile": "1048576"}
+	store, base, loader, hash := liveLoadFixture(t, staged, nil)
+
+	loader.apply(machine.ModulesIntent{ManifestHash: hash}, store, base)
+
+	assertLiveManifests(t, store, loader, hash, "", "before")
+	assertLoadResult(t, loader, hash, hash, machine.ModuleLoadRefused)
+}
+
+func TestLiveLoadRequiresTheRequestedHash(t *testing.T) {
+	for _, requested := range []string{"", "superseded"} {
+		t.Run("requested="+requested, func(t *testing.T) {
+			staged := liveLoadable()
+			staged.Modules = []string{"zebra"}
+			store, base, loader, hash := liveLoadFixture(t, staged, nil)
+			fakeModuleTree(t, base, "zebra")
+			calls := fakeFinitModule(t)
+
+			loader.apply(machine.ModulesIntent{ManifestHash: requested}, store, base)
+
+			assertLiveManifests(t, store, loader, hash, "", "before")
+			if len(*calls) != 0 {
+				t.Errorf("loaded %v without an intent for the staged hash", *calls)
+			}
+		})
 	}
+}
+
+func TestLiveLoadProvesOnlyTheDocumentItRead(t *testing.T) {
+	staged := liveLoadable()
+	staged.Modules = []string{"zebra"}
+	store, base, loader, hash := liveLoadFixture(t, staged, nil)
+	fakeModuleTree(t, base, "zebra")
+	staged.Rlimits = map[string]string{"nofile": "1048576"}
+	other, _, _, replacement := liveLoadFixture(t, staged, nil)
+	next, err := other.LoadStaged()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := finitModule
+	t.Cleanup(func() { finitModule = old })
+	finitModule = func(int, string, int) error {
+		assertLoadResult(t, loader, hash, hash, machine.ModuleLoadPending)
+		return store.WriteStaged(next)
+	}
+
+	loader.apply(machine.ModulesIntent{ManifestHash: hash}, store, base)
+
+	assertLiveManifests(t, store, loader, replacement, hash, hash)
 }

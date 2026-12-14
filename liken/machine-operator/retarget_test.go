@@ -23,6 +23,9 @@ func stagedStore(t *testing.T, version, digest string) (machine.ManifestStore, s
 	t.Helper()
 	root := t.TempDir()
 	store := machine.SystemReleases(root)
+	if err := settleSystemReleaseLifecycle(root, slotFacts("0.1.0", "A"), nil); err != nil {
+		t.Fatal(err)
+	}
 	raw, _, err := machine.RenderSystemRelease(version, "B", digest)
 	if err != nil {
 		t.Fatalf("rendering the SystemRelease of %s: %v", version, err)

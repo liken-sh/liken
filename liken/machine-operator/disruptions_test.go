@@ -2,13 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/liken/api"
+	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -50,15 +52,32 @@ func TestAGrantedRebootWithANodeWaitsForTheDrain(t *testing.T) {
 	}
 }
 
-// A reboot that an earlier document requested drops the restart of a
-// later document, and a restart does not drop a later reboot.
-func TestAnEarlierRebootSilencesALaterRestart(t *testing.T) {
-	var d disruptions
+func TestAnUnreadableRequestListKeepsTheCordonAndDefersTheReboot(t *testing.T) {
+	for _, code := range []int{http.StatusInternalServerError, http.StatusForbidden, http.StatusNotFound} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				prepareReboot(t)
+				fake := newGrantedTurnAPI(t, expiredDrainNode())
+				c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == kubernetes.DisruptionsPath {
+						http.Error(w, http.StatusText(code), code)
+						return
+					}
+					fake.ServeHTTP(w, r)
+				}))
 
-	first := d.gate(nil, nil, errors.New("no Node"), turnStandalone, drainNow, convergence{requestReboot: true})
-	second := d.gate(nil, nil, errors.New("no Node"), turnStandalone, drainNow, convergence{requestRestart: true})
+				m, out := rebootPass(t, &reader{client: c})
 
-	if !first.requestReboot || second.requestRestart {
-		t.Errorf("the first requestReboot is %v and the second requestRestart is %v, want the reboot and no restart", first.requestReboot, second.requestRestart)
+				if slices.Contains(fake.Requests(), "PATCH /api/v1/nodes/node-1") {
+					t.Error("the operator changed the cordon without checking for holds")
+				}
+				if out.failureCount() == 0 {
+					t.Error("the failed list scheduled no retry")
+				}
+				if c := api.FindCondition(m.Status.Conditions, rebootRequestCondition); c == nil || c.Status != api.ConditionUnknown {
+					t.Errorf("RebootRequestHonored = %+v, want Unknown", c)
+				}
+			})
+		})
 	}
 }

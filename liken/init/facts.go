@@ -64,8 +64,9 @@ type bootFacts struct {
 // the boot printed to the console, because a person who manages the
 // machine remotely cannot see its serial console. publishBootFacts
 // reads the version, firmware, CPU count, memory, and boot time itself.
-// Everything else comes in through in.
-func publishBootFacts(tree machine.FactsTree, in bootFacts) {
+// The loader needs the exact timestamp written here to identify
+// the boot when it reports a load.
+func publishBootFacts(tree machine.FactsTree, in bootFacts) *time.Time {
 	now := time.Now()
 	memoryBytes, bootedAt := machineUptimeFacts(now)
 
@@ -92,6 +93,7 @@ func publishBootFacts(tree machine.FactsTree, in bootFacts) {
 
 	tree.WriteBootTime(bootedAt)
 	tree.WriteBootSlot(in.boot.Slot)
+	tree.WriteRestartProtocol()
 	tree.WriteBootCommandLine(cmdlineRaw())
 	tree.WriteBootStorage(in.boot.Storage)
 	tree.WriteBootNetwork(in.boot.Network)
@@ -107,6 +109,7 @@ func publishBootFacts(tree machine.FactsTree, in bootFacts) {
 	tree.WriteRejection(machine.RejectCluster, in.boot.ClusterRejection)
 	tree.WriteRejection(machine.RejectSystem, in.boot.SystemRejection)
 	tree.WriteRejection(machine.RejectCredentials, in.boot.CredentialsRejection)
+	return bootedAt
 }
 
 // runtimeFacts returns the settings that init applies to k3s, the
@@ -210,13 +213,11 @@ func publishBootManifest(choice *manifestChoice) {
 // and renders it again before it compares it with the Cluster, so a
 // difference in formatting alone is not drift. A hash of the bytes
 // could not tell the two apart.
-func publishBootClusterManifest(raw []byte) {
+func publishBootClusterManifest(raw []byte) error {
 	if len(raw) == 0 {
-		return
+		return nil
 	}
-	if err := os.WriteFile(cluster.BootClusterManifestPath, raw, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "liken: writing the boot cluster manifest: %v\n", err)
-	}
+	return writeBootFile(cluster.BootClusterManifestPath, raw, 0o644)
 }
 
 // networkFacts builds the NetworkStatus from the connections. It reads

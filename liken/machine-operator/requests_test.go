@@ -37,11 +37,11 @@ func TestTheOwnRequestCoversWhatWaits(t *testing.T) {
 		reason   string
 	}{
 		{"a restart alone", []machine.PendingDisruption{stagedCluster}, noDemotion,
-			disruption.KindRestart, "the cluster document: k3s flags"},
+			disruption.KindRestart, "the cluster document: k3s flags (51f0e2d8aa90)"},
 		{"a reboot covers the restart", []machine.PendingDisruption{stagedSpec, stagedCluster}, noDemotion,
-			disruption.KindReboot, "the machine spec: modules; the cluster document: k3s flags"},
+			disruption.KindReboot, "the machine spec: modules (9d3b2a7c11e4); the cluster document: k3s flags (51f0e2d8aa90)"},
 		{"a person's reboot is left out", []machine.PendingDisruption{stagedCluster, personsReboot}, noDemotion,
-			disruption.KindRestart, "the cluster document: k3s flags"},
+			disruption.KindRestart, "the cluster document: k3s flags (51f0e2d8aa90)"},
 		{"a demotion", nil, api.Condition{Type: "NodeCurrent", Reason: "AwaitingTurn"},
 			disruption.KindReboot, "the demotion of this machine to follower"},
 	}
@@ -137,12 +137,11 @@ func TestTheOwnRequestFollowsWhatWaits(t *testing.T) {
 	}
 }
 
-// A cluster that does not serve the kind reads as no requests.
-func TestAClusterWithoutDisruptionsReadsAsNone(t *testing.T) {
+func TestAClusterWithoutDisruptionsCannotConfirmTheAbsenceOfHolds(t *testing.T) {
 	c := testClient(t, fakeapi.New(map[string]*fakeapi.Collection{}))
 
-	if held := storedRequests(t, c); held != nil {
-		t.Errorf("requests = %+v, want none", held)
+	if _, err := (&reader{client: c}).requests("node-4"); err == nil {
+		t.Error("an absent Disruption API looked like a successful empty list")
 	}
 }
 
@@ -207,49 +206,51 @@ func TestThePeoplesRequestsFollowTheBoot(t *testing.T) {
 	}
 }
 
-// The own request's approvedHash approves every staged document that
-// it covers. It counts only while the request covers what the last
-// pass found waiting, and the liken.sh/approve-disruption annotation
-// approves nothing.
-func TestTheOwnRequestsApprovalApprovesWhatItCovers(t *testing.T) {
+func TestApprovalNamesTheWholeProposal(t *testing.T) {
 	waiting := []machine.PendingDisruption{stagedCluster, stagedSpec}
 	covering := ownRequest("node-4", waiting, noDemotion)
-	request := func(hash, approved string) []disruption.Disruption {
-		d := disruption.New("node-4.machine-operator", requestingNode4(), *covering)
-		d.Spec.Hash, d.Spec.ApprovedHash = hash, approved
-		return []disruption.Disruption{*d}
-	}
-	cases := []struct {
-		name       string
-		requests   []disruption.Disruption
-		annotation string
-		approved   []string
+	d := disruption.New("node-4.machine-operator", requestingNode4(), *covering)
+	d.Spec.ApprovedHash = covering.Hash
+	for _, tc := range []struct {
+		name     string
+		pending  []machine.PendingDisruption
+		approved bool
 	}{
-		{"no request", nil, "", nil},
-		{"a request with no approval", request(covering.Hash, ""), "", nil},
-		{"an approved request", request(covering.Hash, covering.Hash), "", []string{stagedCluster.Hash, stagedSpec.Hash}},
-		{"an approval of other bytes", request("77aa0b1c2d3e4f", "77aa0b1c2d3e4f"), "", nil},
-		{"the approve annotation alone", request(covering.Hash, ""), stagedSpec.Hash, nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			m := requestingNode4()
-			m.Status.Pending = waiting
-			if c.annotation != "" {
-				m.Metadata.Annotations = map[string]string{"liken.sh/approve-disruption": c.annotation}
-			}
-
-			decided := withRequestApprovals(m, c.requests)
-
-			approval := decided.Metadata.Annotations[requestApprovalKey]
-			for _, hash := range []string{stagedCluster.Hash, stagedSpec.Hash} {
-				if got, want := approvedByRequest(approval, hash), slices.Contains(c.approved, hash); got != want {
-					t.Errorf("%s approved = %v, want %v", hash, got, want)
-				}
-			}
-			if _, ok := m.Metadata.Annotations[requestApprovalKey]; ok {
-				t.Error("the Machine itself changed")
+		{"unchanged", waiting, true},
+		{"withdrawn spec", waiting[:1], false},
+		{"nothing to apply", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proposal := ownRequest("node-4", tc.pending, noDemotion)
+			if got := approvedRequest(proposal, []disruption.Disruption{*d}); got != tc.approved {
+				t.Errorf("approved = %t, want %t", got, tc.approved)
 			}
 		})
+	}
+}
+
+func TestAnApprovalForThisBootCountsRegardlessOfRequestOrder(t *testing.T) {
+	requests := bootRequestFor(requestBootTime, true)
+	requests = append(requests, bootRequestFor(requestBootTime, false)...)
+	requests[0].Metadata.Name = "z"
+	requests[1].Metadata.Name = "a"
+
+	got := decideRebootRequest(requestingMachine(machine.RebootManual, nil), requestFacts(requestBootTime), turnGranted, requests)
+
+	if !got.requestReboot {
+		t.Errorf("got %s, want RebootRequested", got.condition.Reason)
+	}
+}
+
+func TestARestartApprovalExcludesInputsForTheNextBoot(t *testing.T) {
+	waiting := []machine.PendingDisruption{stagedCluster}
+	want := ownRequest("node-4", waiting, noDemotion)
+	spec := document{convergence: convergence{condition: api.Condition{Type: "SpecConverged"}, hash: "spec"}}
+	release := document{convergence: convergence{condition: api.Condition{Type: "VersionConverged"}, hash: "release"}}
+
+	got := ownRequest("node-4", waiting, noDemotion, spec, release)
+
+	if *got != *want {
+		t.Errorf("restart request = %+v, want %+v", got, want)
 	}
 }

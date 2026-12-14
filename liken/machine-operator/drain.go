@@ -17,6 +17,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/kubernetes"
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 const (
@@ -201,12 +203,28 @@ type drainStep struct {
 	deadline time.Time
 }
 
-// decideDrainStep returns what one pass of the drain does. When the
-// node is schedulable or has no valid draining-since annotation, the
-// step sets draining-since to now, and it cordons the node when it is
-// schedulable. At or after the deadline the step clears the node with
-// pods still on it, as Cluster API does when its drain timeout passes.
-func decideDrainStep(node *nodeObject, pods []kubernetes.Pod, now time.Time) drainStep {
+// Cleanup of an old drain can fail, or a reboot can skip the idle
+// pass entirely. An earlier turn cannot spend this turn's deadline.
+func drainForTurn(node *nodeObject, boot *time.Time, conditions []api.Condition, now time.Time) *nodeObject {
+	if node == nil {
+		return nil
+	}
+	since, err := time.Parse(time.RFC3339, node.Metadata.Annotations[drainingSinceAnnotation])
+	if err != nil {
+		return node
+	}
+	older := func(start time.Time) bool { return !start.After(now) && since.Before(start.Truncate(time.Second)) }
+	grant := api.FindCondition(conditions, machine.RebootApprovedCondition)
+	if (boot != nil && older(*boot)) || (grant != nil && older(grant.LastTransitionTime)) {
+		fresh := *node
+		fresh.Metadata.Annotations = maps.Clone(node.Metadata.Annotations)
+		fresh.Metadata.Annotations[drainingSinceAnnotation] = ""
+		return &fresh
+	}
+	return node
+}
+
+func beginDrain(node *nodeObject, now time.Time) drainStep {
 	var step drainStep
 
 	since, err := time.Parse(time.RFC3339, node.Metadata.Annotations[drainingSinceAnnotation])
@@ -222,15 +240,18 @@ func decideDrainStep(node *nodeObject, pods []kubernetes.Pod, now time.Time) dra
 	}
 
 	step.deadline = since.Add(drainDeadline)
+	return step
+}
+
+func (step *drainStep) checkPods(pods []kubernetes.Pod, now time.Time) {
 	if !now.Before(step.deadline) {
 		step.clear = true
-		return step
+		return
 	}
 	evictable := evictablePods(pods)
 	step.remaining = len(evictable)
 	step.evict = drainOrder(evictable)
 	step.clear = step.remaining == 0
-	return step
 }
 
 // gateThroughDrain withholds the reboot of conv until the node is
@@ -243,18 +264,26 @@ func decideDrainStep(node *nodeObject, pods []kubernetes.Pod, now time.Time) dra
 // deadline.
 func gateThroughDrain(r *reader, node *nodeObject, conv convergence, now time.Time, notes machineEvents, out *passOutcome) convergence {
 	r.watchBudgets()
-	pods, err := r.nodePods(node.Metadata.Name)
-	if err != nil {
-		fmt.Printf("listing the pods of Node %s for the drain: %v\n", node.Metadata.Name, err)
-		return holdForDrain(conv, fmt.Sprintf("The reboot waits because the pods of the Node cannot be listed: %v. The operator retries", err))
-	}
-	step := decideDrainStep(node, pods, now)
+	r.waits.use(waitPods)
+	step := beginDrain(node, now)
 	if step.patch != nil {
 		if err := kubernetes.PatchJSON(r.client, nodesPath+"/"+node.Metadata.Name, step.patch); err != nil {
+			out.fail("cordoning the Node", err)
 			fmt.Printf("cordoning Node %s: %v\n", node.Metadata.Name, err)
 			return holdForDrain(conv, fmt.Sprintf("The reboot waits because the Node is not cordoned: %v. The operator retries", err))
 		}
 		fmt.Printf("cordoned Node %s ahead of its reboot\n", node.Metadata.Name)
+	}
+	// A pod can bind during the cordon patch. Even after the patch returns,
+	// the watch may still show the pre-cordon list.
+	pods, err := kubernetes.ListPodsOnNode(r.client, node.Metadata.Name)
+	if err != nil {
+		out.fail("listing pods after the cordon", err)
+		fmt.Printf("listing the pods of Node %s for the drain: %v\n", node.Metadata.Name, err)
+		return holdForDrain(conv, fmt.Sprintf("The reboot waits because the pods of the Node cannot be listed: %v. The operator retries", err))
+	}
+	step.checkPods(pods, now)
+	if step.patch != nil && !node.Spec.Unschedulable {
 		notes.normal(reasonCordoned, fmt.Sprintf("Cordoned the Node %s before the reboot. Pods to evict: %d", node.Metadata.Name, step.remaining))
 	}
 	evict(r, step.evict, now, out)
@@ -333,4 +362,26 @@ func uncordonPatch() []byte {
 		}},
 	})
 	return patch
+}
+
+// A person's cordon can outlive several drains. Retire the timestamp
+// even when we must leave that cordon in place.
+func finishDrain(c *apiclient.Client, node *nodeObject, boot *time.Time, notes machineEvents, out *passOutcome) {
+	ours := decideUncordon(node)
+	patch := uncordonPatch()
+	if !ours {
+		if _, ok := node.Metadata.Annotations[drainingSinceAnnotation]; !ok {
+			return
+		}
+		patch, _ = json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]any{drainingSinceAnnotation: nil}}})
+	}
+	if err := kubernetes.PatchJSON(c, nodesPath+"/"+node.Metadata.Name, patch); err != nil {
+		out.fail("ending the drain", err)
+		return
+	}
+	if ours {
+		message := uncordonMessage(node, boot)
+		fmt.Println(message)
+		notes.normal(reasonUncordoned, message)
+	}
 }

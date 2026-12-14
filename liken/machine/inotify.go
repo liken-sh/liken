@@ -70,11 +70,12 @@ const goneMask = unix.IN_IGNORED | unix.IN_UNMOUNT | unix.IN_DELETE_SELF | unix.
 
 // treeMask is the event set for each directory of a TreeWatch. It adds
 // IN_CREATE to dirMask, because a new subdirectory raises IN_CREATE or
-// IN_MOVED_TO, and the next Sync adds a watch on it. IN_DELETE_SELF and
-// IN_MOVE_SELF stop the reader when the root raises them, and are a
-// wake when a subdirectory raises them.
+// IN_MOVED_TO, and the next Sync adds a watch on it. When init clears
+// boot/moduleLoad, IN_DELETE wakes the operator to finish the load.
+// IN_DELETE_SELF and IN_MOVE_SELF stop the reader when the root
+// raises them and wake the reader for a subdirectory.
 const treeMask = unix.IN_MOVED_TO | unix.IN_CLOSE_WRITE |
-	unix.IN_CREATE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_ONLYDIR
+	unix.IN_CREATE | unix.IN_DELETE | unix.IN_MOVED_FROM | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_ONLYDIR
 
 type watch struct {
 	fd      int

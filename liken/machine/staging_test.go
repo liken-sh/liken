@@ -429,3 +429,25 @@ func TestSyncDirReportsAMissingDirectory(t *testing.T) {
 		t.Error("syncDir of a missing directory returned nil, want an error")
 	}
 }
+
+func TestWithdrawingALiveStageKeepsAnUnrelatedAttempt(t *testing.T) {
+	s := MachineManifests(t.TempDir())
+	applied := []byte(sampleManifest)
+	if err := s.WriteStaged(applied); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteProven(applied); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteAttempted("other"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.WithdrawStaged(); err != nil {
+		t.Fatal(err)
+	}
+
+	if attempted, err := s.LoadAttempted(); err != nil || attempted != "other" {
+		t.Errorf("attempt after live cleanup was %q, %v, want other", attempted, err)
+	}
+}

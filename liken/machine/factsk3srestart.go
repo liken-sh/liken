@@ -96,3 +96,14 @@ func (t FactsTree) WriteRestartIntentNotDeleted(deleteError string) error {
 func (t FactsTree) ReadRestartIntentNotDeleted() (string, error) {
 	return t.readFact("k3sRestart/intentNotDeleted")
 }
+
+// WriteRestartProtocol tells the operator that init keeps each request
+// visible until it has published the replacement's running configuration.
+func (t FactsTree) WriteRestartProtocol() error {
+	return t.report(t.writeFact("boot/restartProtocol", "1"))
+}
+
+// ReadRestartProtocol returns an empty string on older hosts.
+func (t FactsTree) ReadRestartProtocol() (string, error) {
+	return t.readFact("boot/restartProtocol")
+}

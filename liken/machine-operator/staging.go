@@ -6,6 +6,7 @@ package main
 // that init reads.
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,47 +14,106 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// carryOutConvergence writes the files that a convergence decision
-// requires, to the document's store and to init's intent directory
-// runDir, and returns the condition to publish. When staging or an
-// intent fails to write, it returns a StagingFailed condition of the
-// decision's type, so the condition never reports a disruption that
-// will not happen. When the staged document cannot be deleted or the
-// rejection record cannot be cleared, it returns the decided condition.
-// Every failure goes to out, so the loop retries it.
-func carryOutConvergence(conv convergence, store machine.ManifestStore, runDir, what string, now time.Time, out *passOutcome) api.Condition {
-	step := "carrying out the " + what + "'s convergence"
-	failed := func(err error) api.Condition {
-		out.fail(step, err)
-		return api.Condition{Type: conv.condition.Type, Status: api.ConditionFalse, Reason: "StagingFailed", Message: "The convergence of the " + what + " is not carried out: " + err.Error()}
+// A document carries the stage observed during the comparison. A
+// second writer can replace it before this pass withdraws the edit.
+type document struct {
+	convergence
+	store     machine.ManifestStore
+	what      string
+	before    string
+	rejection *machine.Rejection
+	err       error
+}
+
+func readDocument(store machine.ManifestStore, what, condition string, err error) document {
+	d := document{store: store, what: what, err: err}
+	d.condition.Type = condition
+	if d.err == nil {
+		d.before, d.err = stagedHash(store)
 	}
+	if d.err == nil {
+		d.rejection, d.err = store.LoadRejection()
+	}
+	if d.err != nil {
+		d.condition = stageFailure(condition, what, d.err)
+	}
+	return d
+}
+
+func stagedHash(store machine.ManifestStore) (string, error) {
+	raw, err := store.LoadStaged()
+	if raw == nil || err != nil {
+		return "", err
+	}
+	return machine.ManifestHash(raw), nil
+}
+
+func stageFailure(condition, what string, err error) api.Condition {
+	return notConverged(condition, "StagingFailed", fmt.Sprintf("Cannot prepare the %s: %v", what, err))
+}
+
+func (d document) checkStage(want string) error {
+	got, err := stagedHash(d.store)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("the staged %s changed (got %.12q, expected %.12q)", d.what, got, want)
+	}
+	return nil
+}
+
+func (d *document) prepare(out *passOutcome) {
+	if d.err == nil && (d.withdraw || d.stage) {
+		d.err = d.checkStage(d.before)
+	}
+	if d.err == nil {
+		d.err = stageDocument(d.convergence, d.store, d.what, out)
+	}
+	if d.err != nil {
+		d.condition = stageFailure(d.condition.Type, d.what, d.err)
+		out.fail("preparing the "+d.what, d.err)
+	}
+}
+
+func stageDocument(conv convergence, store machine.ManifestStore, what string, out *passOutcome) error {
+	var err error
 	if conv.withdraw {
-		if err := store.WithdrawStaged(); err != nil {
-			fmt.Printf("withdrawing the staged %s: %v\n", what, err)
-			out.fail("withdrawing the staged "+what, err)
-		} else {
-			fmt.Printf("withdrew the staged %s, because this boot already runs the document that the pass would stage\n", what)
+		err = store.WithdrawStaged()
+		if err == nil {
 			out.wrote("withdrawing the staged " + what)
 		}
 	}
 	if conv.clearRejection {
-		if err := store.ClearRejection(); err != nil {
-			fmt.Printf("clearing the %s rejection record: %v\n", what, err)
-			out.fail("clearing the "+what+" rejection record", err)
+		if clearErr := store.ClearRejection(); clearErr != nil {
+			err = errors.Join(err, clearErr)
 		} else {
 			out.wrote("clearing the " + what + " rejection record")
 		}
 	}
-	if conv.stage {
-		if err := store.WriteStaged(conv.manifest); err != nil {
-			return failed(err)
+	if err == nil && conv.stage {
+		if err = store.WriteStaged(conv.manifest); err == nil {
+			out.wrote("staging the " + what)
+			fmt.Printf("staged %s %.12s for the next boot\n", what, conv.hash)
 		}
-		out.wrote(step)
-		fmt.Printf("staged %s %.12s for the next boot\n", what, conv.hash)
 	}
-	if conv.requestReboot {
+	return err
+}
+
+func publishIntent(conv convergence, runDir, what string, now time.Time, out *passOutcome) api.Condition {
+	step := "writing the intent for the " + what
+	failed := func(err error) api.Condition {
+		out.fail(step, err)
+		return stageFailure(conv.condition.Type, what, err)
+	}
+	switch {
+	case conv.requestReboot:
+		reason := "applying the staged " + what
+		if conv.returnsToProven() {
+			reason = conv.pending.Summary
+		}
 		intent := &machine.RebootIntent{
-			Reason:       "applying the staged " + what,
+			Reason:       reason,
 			ManifestHash: conv.hash,
 			KeepBootNext: conv.keepBootNext,
 			RequestedAt:  now,
@@ -62,9 +122,8 @@ func carryOutConvergence(conv convergence, store machine.ManifestStore, runDir, 
 			return failed(err)
 		}
 		out.wrote(step)
-		fmt.Printf("requested a reboot to apply %s %.12s\n", what, conv.hash)
-	}
-	if conv.requestRestart {
+		fmt.Printf("requested a reboot (%s, %.12s)\n", reason, conv.hash)
+	case conv.requestRestart:
 		intent := &machine.RestartIntent{
 			Reason:      "applying the staged " + what,
 			RequestedAt: now,
@@ -74,8 +133,7 @@ func carryOutConvergence(conv convergence, store machine.ManifestStore, runDir, 
 		}
 		out.wrote(step)
 		fmt.Printf("requested a k3s restart to apply %s %.12s\n", what, conv.hash)
-	}
-	if conv.requestLoad {
+	case conv.requestLoad:
 		intent := &machine.ModulesIntent{
 			Reason:       "loading the staged " + what + "'s added modules",
 			ManifestHash: conv.hash,
@@ -88,17 +146,4 @@ func carryOutConvergence(conv convergence, store machine.ManifestStore, runDir, 
 		fmt.Printf("requested a live module load to apply %s %.12s\n", what, conv.hash)
 	}
 	return conv.condition
-}
-
-// readStagedHash returns the hash of the staged document, or "" when
-// nothing is staged. It hashes the bytes even when they do not parse,
-// because the deciders compare this hash with the hash of the rendered
-// bytes (stagedHash != hash in converge.go) to skip writing a document
-// that is staged already.
-func readStagedHash(store machine.ManifestStore) string {
-	raw, _ := store.LoadStaged()
-	if raw == nil {
-		return ""
-	}
-	return machine.ManifestHash(raw)
 }

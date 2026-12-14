@@ -117,7 +117,7 @@ func loadDeclaredModulesFrom(base string, names []string, parameters map[string]
 	statuses := declaredModuleOutcomes(names, deps, builtin, parameters, declaredPass{
 		resident: func(name string) bool { return moduleIsResident(sysModuleDir, name) },
 		load: func(name, params string) error {
-			_, err := loadModule(base, name, params, deps, loaded)
+			_, err := loadModuleFiles(base, name, params, deps, loaded)
 			return err
 		},
 		readParameters: func(name string) map[string]string {
@@ -199,13 +199,16 @@ func declaredModuleOutcomes(names []string, deps map[string][]string,
 			if status.AlreadyResident {
 				params = ""
 			}
-			if err := pass.load(name, params); err != nil {
+			if err := pass.load(name, params); err != nil && !errors.Is(err, unix.EEXIST) {
 				status.State = machine.ModuleFailed
 				status.Message = err.Error()
 				if params != "" {
 					status.Message += fmt.Sprintf(" (parameters %s)", params)
 				}
 			} else {
+				// A dependency can become resident between the sysfs
+				// check and finit_module. Its parameters never took effect.
+				status.AlreadyResident = status.AlreadyResident || errors.Is(err, unix.EEXIST)
 				status.State = machine.ModuleLoaded
 				status.Parameters = pass.readParameters(name)
 			}
@@ -307,6 +310,16 @@ func moduleName(path string) string {
 // modprobe loads them. To set a dependency's parameters, declare that
 // module before the module that needs it.
 func loadModule(base, name, parameters string, deps map[string][]string, loaded map[string]bool) (int, error) {
+	count, err := loadModuleFiles(base, name, parameters, deps, loaded)
+	if errors.Is(err, unix.EEXIST) {
+		return count, nil
+	}
+	return count, err
+}
+
+// Only an already resident target prevents the kernel from applying
+// parameters. Its dependencies may have loaded in any earlier pass.
+func loadModuleFiles(base, name, parameters string, deps map[string][]string, loaded map[string]bool) (int, error) {
 	entry, ok := deps[strings.ReplaceAll(name, "-", "_")]
 	if !ok {
 		return 0, errors.New("modules.dep has no entry for the module, which can be built into the kernel")
@@ -315,6 +328,9 @@ func loadModule(base, name, parameters string, deps map[string][]string, loaded 
 	for i := len(entry) - 1; i >= 0; i-- {
 		file := entry[i]
 		if loaded[file] {
+			if i == 0 {
+				return count, unix.EEXIST
+			}
 			continue
 		}
 		f, err := os.Open(filepath.Join(base, file))
@@ -334,6 +350,9 @@ func loadModule(base, name, parameters string, deps map[string][]string, loaded 
 			count++
 		}
 		loaded[file] = true
+		if i == 0 && err != nil {
+			return count, err
+		}
 	}
 	return count, nil
 }

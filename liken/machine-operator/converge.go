@@ -22,7 +22,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -131,6 +130,8 @@ const (
 // A convergence is the result of one decision: the condition to
 // publish and the side effects that reconcile() performs.
 type convergence struct {
+	requested      string
+	awaiting       string
 	condition      api.Condition
 	stage          bool                       // write manifest to the machineState filesystem
 	requestReboot  bool                       // ask init to reboot
@@ -195,13 +196,9 @@ func convergedWithCleanup(cond api.Condition, stagedHash string, rejection *mach
 // passes its own messages, but the reasons and their order are the
 // same for all of them:
 //
-//   - With rebootPolicy: Manual, the condition stays RebootPending or
-//     RestartPending until a person approves the operator's
-//     Disruption. approval is the comma-separated list of document
-//     hashes that the approved Disruption covers, which
-//     withRequestApprovals (requests.go) writes. When it has c.hash,
-//     the machine continues as under Auto, with a turn and a drain,
-//     so the disruption budgets apply.
+//   - Under Manual, only a person's own reboot request supplies its
+//     approval here. Document approvals must cover the whole set of
+//     staged inputs. Save both messages for that later decision.
 //   - A cluster member without a turn gets AwaitingTurn, for a reboot
 //     and a restart alike, so cluster-operator orders both in one
 //     queue. A restart waits for a turn too, because on a leader it
@@ -209,6 +206,7 @@ func convergedWithCleanup(cond api.Condition, stagedHash string, rejection *mach
 //     reboot can.
 //   - Otherwise the result asks init to reboot or to restart k3s.
 func gateDisruption(c *convergence, condType string, policy machine.RebootPolicy, t turn, restart bool, approval, summary, pending, awaiting, requested string) {
+	c.requested, c.awaiting = requested, awaiting
 	kind := machine.DisruptionReboot
 	pendingReason, requestedReason := "RebootPending", "RebootRequested"
 	if restart {
@@ -232,51 +230,22 @@ func gateDisruption(c *convergence, condType string, policy machine.RebootPolicy
 
 // decideConvergence compares the Machine's spec with what this boot
 // applied, and decides what to stage and whether to request a reboot.
-// It returns at the first case that applies:
-//
-//  1. There are no facts, or they have no boot record: Unknown.
-//  2. There is no drift: True, with cleanup (convergedWithCleanup).
-//  3. Init rejected this exact spec at boot: refuse to stage it
-//     again. rejection comes from the record on machineState and not
-//     from the facts, which are a snapshot from boot, so a reverted
-//     edit clears its rejection at once. A different edit has a
-//     different hash and is not blocked.
-//  4. The boot reports this exact manifest's hash, but drift remains:
-//     BootMismatch, which is a bug in liken. Without this case the
-//     operator would request a reboot on every pass. The exception is
-//     drift in module parameters only, because a live load promotes
-//     the manifest and applies only the parameters it can
-//     (init/liveload.go). That drift continues to case 7.
-//  5. machineState is backed by memory, so nothing can be staged.
-//  6. The spec fails validation against this machine.
-//  7. Stage the manifest, unless these exact bytes are staged already.
-//     Then request a live load, or let gateDisruption decide the
-//     reboot.
-func decideConvergence(m *machine.Machine, facts *machine.MachineStatus, rejection *machine.Rejection, stagedHash string, t turn) convergence {
+func (d document) decideConvergence(m *machine.Machine, facts *machine.MachineStatus, load *machine.ModuleLoad, t turn) convergence {
+	rejection, stagedHash := d.rejection, d.before
 	if facts == nil || facts.Boot.ManifestSource == "" {
 		return factsIncomplete("SpecConverged")
 	}
 
-	storageDiffs := machine.StorageDrift(m.Spec.Storage, facts.Boot.Storage)
-	networkDiffs := machine.NetworkDrift(m.Spec.Network, facts.Boot.Network)
-	added, retracted := machine.ModuleSetDiff(m.Spec.Modules, facts.Boot.Modules)
-	parameterDiffs := machine.ModuleParameterDrift(m.Spec.Modules, facts.Boot.Modules,
-		m.Spec.ModuleParameters, facts.Boot.ModuleParameters)
-	serioAdded, serioRetracted := machine.SerioSetDiff(m.Spec.Serio, facts.Boot.Serio)
-	drift := slices.Concat(storageDiffs, networkDiffs,
-		machine.ModulesDrift(m.Spec.Modules, facts.Boot.Modules,
-			m.Spec.ModuleParameters, facts.Boot.ModuleParameters),
-		machine.SerioDrift(m.Spec.Serio, facts.Boot.Serio),
-		machine.RlimitDrift(m.Spec.Rlimits, facts.Boot.Rlimits))
-	// A change of module order is kept out of drift, because the checks
-	// below count drift lines, and a reorder is handled apart from them.
-	orderDiffs := machine.ModuleOrderDrift(m.Spec.Modules, facts.Boot.Modules)
-	if len(drift) == 0 && len(orderDiffs) == 0 {
+	changes := machine.CompareHost(m.Spec, facts.Boot)
+	diffs := strings.Join(changes.Differences, "; ")
+	switch changes.Kind {
+	case machine.HostUnknown:
+		return convergence{condition: convergenceUnknown("SpecConverged", "FactsIncomplete", diffs)}
+	case machine.HostUnchanged:
 		return convergedWithCleanup(
 			converged("SpecConverged", "Converged", "This boot applied the current spec"),
 			stagedHash, rejection)
 	}
-	diffs := strings.Join(slices.Concat(drift, orderDiffs), "; ")
 
 	manifest, hash, err := renderManifest(m.Metadata.Name, m.Spec)
 	if err != nil {
@@ -287,13 +256,13 @@ func decideConvergence(m *machine.Machine, facts *machine.MachineStatus, rejecti
 		return convergence{condition: notConverged("SpecConverged", "RejectedLastBoot",
 			fmt.Sprintf("init rejected this spec at boot: %s. The operator does not stage a rejected spec again, so change the spec", rejection.Reason))}
 	}
-	// After a live load, the boot reports the manifest's hash while
-	// drift remains in module parameters the load could not apply, or
-	// in module order. Order is not in drift. parametersOnly compares
-	// counts, so any other drift line still makes a BootMismatch.
-	parametersOnly := len(storageDiffs) == 0 && len(networkDiffs) == 0 &&
-		len(added) == 0 && len(retracted) == 0 && len(parameterDiffs) == len(drift)
-	if facts.Boot.ManifestHash == hash && !parametersOnly {
+	// A live load can leave a reorder pending. After a partial
+	// load the proven hash also stays unchanged while the running
+	// kernel has extra drivers. Reverting to the proven document
+	// must replace the abandoned stage and schedule their removal.
+	// Other drift under the same hash risks a reboot loop.
+	partial := changes.RemovalsOnly && load != nil && load.Outcome == machine.ModuleLoadIncomplete && load.Matches(facts.Boot, load.ObservedHash)
+	if facts.Boot.ManifestHash == hash && changes.Kind != machine.HostNextBoot && !partial {
 		return convergence{condition: notConverged("SpecConverged", "BootMismatch",
 			fmt.Sprintf("The facts report that this boot applied the spec, but the spec differs from the boot's record (%s). The operator does not reboot while the two disagree. This is a defect in liken", diffs))}
 	}
@@ -328,36 +297,12 @@ func decideConvergence(m *machine.Machine, facts *machine.MachineStatus, rejecti
 		stage:    stagedHash != hash, // skip the write when these exact bytes are staged already
 	}
 
-	// When only the module order changed, the manifest is staged and
-	// nothing is requested. A live load cannot reorder loaded modules,
-	// and a reorder alone does not justify a reboot, so the next boot,
-	// whatever its cause, loads the new order. cluster.go treats a
-	// change that only a boot reads the same way.
-	if len(drift) == 0 {
+	switch changes.Kind {
+	case machine.HostNextBoot:
 		c.condition = notConverged("SpecConverged", "StagedForNextBoot",
 			fmt.Sprintf("The spec (%.12s) is staged for the next boot. The machine loads the modules in the new order at its next boot, without a reboot turn: %s", hash, diffs))
 		return c
-	}
-
-	// When every drift line is an added module or an added serio
-	// entry, init can apply the change to the running kernel, which
-	// binds a newly loaded driver to hardware already plugged in. The
-	// operator requests a load with no rebootPolicy check and no turn.
-	// A removed module or serio entry still needs a reboot, because
-	// pods can hold the devices it created.
-	//
-	// The check compares counts and does not list the spec fields that
-	// must be unchanged. ModulesDrift and SerioDrift write one line for
-	// each addition, so the counts are equal only when additions are
-	// all of the drift, and a spec field added later needs a reboot by
-	// default. A list of fields would let a forgotten field take this
-	// path. Init's live loader promotes the staged manifest whether or
-	// not it applied everything, so the machine would report a spec
-	// that it never applied. cluster.RestartApplies protects the
-	// cluster document the same way.
-	//
-	// A reorder in the same edit applies at the next boot.
-	if len(retracted) == 0 && len(serioRetracted) == 0 && len(drift) == len(added)+len(serioAdded) {
+	case machine.HostLiveLoad:
 		c.requestLoad = true
 		c.condition = notConverged("SpecConverged", "LoadRequested",
 			fmt.Sprintf("A module load is requested to apply the staged spec (%.12s) in place: %s", hash, diffs))
@@ -365,10 +310,62 @@ func decideConvergence(m *machine.Machine, facts *machine.MachineStatus, rejecti
 	}
 
 	gateDisruption(&c, "SpecConverged", m.Spec.RebootPolicyOrDefault(), t, false,
-		m.Metadata.Annotations[requestApprovalKey],
+		"",
 		"the machine spec: "+diffs,
 		fmt.Sprintf("The spec (%.12s) is staged for the next boot. rebootPolicy is Manual, so reboot the machine or set rebootPolicy to Auto to apply it: %s", hash, diffs),
 		fmt.Sprintf("The spec (%.12s) is staged for the next boot and waits for a reboot turn from the cluster: %s", hash, diffs),
 		fmt.Sprintf("A reboot is requested to apply the staged spec (%.12s): %s", hash, diffs))
 	return c
+}
+
+// A live load can leave the running order different from the proven
+// one. A partial load can leave additions out of the proven document
+// altogether. If the person keeps what is running, withdrawing the
+// stage would undo that choice on the next boot.
+func (d *document) decideMachine(m *machine.Machine, facts *machine.MachineStatus, load *machine.ModuleLoad, t turn) {
+	if d.err != nil {
+		return
+	}
+	d.convergence = d.decideConvergence(m, facts, load, t)
+	if d.condition.Reason != "Converged" || (len(facts.Boot.Modules) == 0 && len(facts.Boot.Serio) == 0) {
+		return
+	}
+	proven, err := d.store.LoadProven()
+	if err != nil {
+		d.err = err
+		return
+	}
+	// A boot can use its seed even when saving the first proven
+	// manifest failed. Compare the original bytes before discarding
+	// a partially applied stage on that boot too.
+	if proven == nil && facts.Boot.ManifestSource == machine.ManifestSourceSeed && facts.Storage.MachineState.Backing == machine.BackingPartition {
+		proven, err = runningMachineManifest(facts.Boot.ManifestHash)
+		if err != nil {
+			d.err = err
+			return
+		}
+	}
+	if proven == nil || machine.ManifestHash(proven) != facts.Boot.ManifestHash {
+		return
+	}
+	doc, _, err := machine.ParseKnown(proven)
+	if err != nil {
+		d.err = err
+		return
+	}
+	drivers, _ := machine.ModuleSetDiff(facts.Boot.Modules, doc.Spec.Modules)
+	attachments, _ := machine.SerioSetDiff(facts.Boot.Serio, doc.Spec.Serio)
+	if len(drivers) == 0 && len(attachments) == 0 && len(machine.ModuleOrderDrift(facts.Boot.Modules, doc.Spec.Modules)) == 0 {
+		return
+	}
+	manifest, hash, err := renderManifest(m.Metadata.Name, m.Spec)
+	if err != nil {
+		d.err = err
+		return
+	}
+	d.convergence = convergence{
+		hash: hash, manifest: manifest, stage: d.before != hash,
+		condition: notConverged("SpecConverged", "StagedForNextBoot",
+			fmt.Sprintf("The running drivers or their order differ from the proven spec. The spec (%.12s) is staged to keep the running configuration at the next boot", hash)),
+	}
 }

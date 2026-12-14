@@ -31,7 +31,8 @@ type disruptionsServer struct {
 	// conflicts answers this many writes with 409, as the API server
 	// does for a write from a read that cluster-operator's status write
 	// made stale.
-	conflicts int
+	conflicts   int
+	replacement string
 }
 
 func (s *disruptionsServer) start(t *testing.T, dir string) *httptest.Server {
@@ -50,6 +51,9 @@ func (s *disruptionsServer) start(t *testing.T, dir string) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(s.held[at])
 		case strings.Contains(r.URL.Path, "/disruptions") && s.conflicts > 0:
 			s.conflicts--
+			if s.replacement != "" {
+				s.held[0].Spec.Hash = s.replacement
+			}
 			w.WriteHeader(http.StatusConflict)
 			fmt.Fprint(w, `{"kind":"Status","code":409}`)
 		case strings.Contains(r.URL.Path, "/disruptions"):
@@ -144,5 +148,25 @@ func TestApproveRebootApprovesTheDisruptionThatCoversTheChange(t *testing.T) {
 				t.Errorf("the output does not name the Disruption:\n%s", out.String())
 			}
 		})
+	}
+}
+
+func TestAnApprovalCannotFollowAChangedRequest(t *testing.T) {
+	dir := deploymentDirForTest(t)
+	m := &machine.Machine{}
+	m.Metadata.Name = "node-5"
+	own := disruption.New("node-5.machine-operator", m, disruption.Spec{Machine: "node-5", Requester: disruption.MachineOperator,
+		Kind: disruption.KindReboot, Hash: "aaaabbbbcccc0000", Reason: "the staged module order (bbbbccccdddd)"})
+	s := &disruptionsServer{
+		machine: `{"metadata":{"name":"node-5"},"status":{"pending":[{"condition":"ClusterConverged","kind":"Reboot","hash":"abcabcabcabcabc0","summary":"the cluster document"}]}}`,
+		held:    []disruption.Disruption{*own}, conflicts: 1, replacement: "bbbbccccdddd0000",
+	}
+	server := s.start(t, dir)
+
+	var out bytes.Buffer
+	err := approveReboot([]string{"-server", server.URL, dir, "node-5"}, &out)
+
+	if err == nil || len(s.written) != 0 || !strings.Contains(out.String(), own.Spec.Reason) {
+		t.Errorf("wrote %d requests (%v), report %q, want the original coverage and no approval", len(s.written), err, out.String())
 	}
 }

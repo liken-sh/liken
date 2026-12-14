@@ -1,6 +1,162 @@
 # 110c, Identify each Machine change from request to result
 
-Milestone 110c. Proposed on 2026-12-14. Nothing is built.
+Milestone 110c. Proposed and built on 2026-12-14.
+
+> [!WARNING]
+> **One release. Keep leader membership fixed throughout the upgrade.**
+> Check the running images and the cluster operator's Lease before
+> changing leaders. Old operators can grant overlapping leader turns.
+> The new controller can reclaim an unused grant, but it cannot undo
+> two claims that already won. Pause live driver edits before rolling
+> back and check the pending changes and running modules after rejoin.
+> **These lab builds are private to the drill.** Before publishing,
+> repeat the interrupted download, power cut and failed trial cases
+> from [the recovery drill](../../dev-cluster/recovery.md) on both
+> firmware types.
+
+## What changed
+
+The [host comparison](../../machine/changes.go) tells both `/liken`
+and `machine-operator` which settings the running host can apply.
+The [operator](../../machine-operator/proposals.go) stages each
+document, then [chooses one action](../../machine-operator/action.go)
+and checks the files, approval, turn and boot again before writing
+its request. A reboot applies all staged edits. An operator approval
+covers the exact inputs its action consumes, even a reorder that
+would have waited for another boot. A personal approval names the
+boot to end and includes edits staged later.
+
+The two approvals have different lifetimes. For example, adding
+a driver during a pending change to the file limit changes what
+the operator asks to apply.
+
+```mermaid
+sequenceDiagram
+    participant API as Kubernetes API
+    participant M as machine-operator
+    participant H as /liken
+    API->>M: Approve limit edit A
+    API->>M: Add a driver, making edit B
+    M->>API: Replace request A with B
+    Note over M,H: No intent for A
+    API->>M: Approve B and grant a turn
+    M->>API: Claim the turn and drain the Node
+    M->>M: Check boot, approval and staged bytes
+    M->>H: One reboot request
+    H->>M: Boot facts for B
+    M->>API: Report the applied hash and finish the turn
+```
+
+The [loader](../../init/liveloadproof.go) proves the bytes it read,
+even if another edit has already replaced the staged file. After
+a partial load it reports what ran and retries only missing work.
+Pending writes of module facts hold up comparison even if a later
+edit has a different hash. Failed loads can give back a finished
+turn. An approved personal reboot can interrupt a stuck load or
+restart after the operator checks the reserved inputs.
+
+The [restart](../../init/reboot.go) reserves the Cluster and registry
+files until the replacement k3s reports readiness or the host finishes
+a refusal or no-op. A failed render defers the restart. A successful
+retraction proves the empty credential document. The optional
+`restartProtocol` fact reports host support. The operator respects an
+existing reservation even if the fact is missing. Both programs use
+the existing mounts and intent formats.
+
+## Protect the proven slot
+
+[Release staging](../../machine-operator/release.go) requires a durable
+record that agrees with the running slot and version. An operator
+running on the other slot requests a normal turn to return before
+downloading. Under `Manual` the return and trial have separate
+approvals. The existing `attempted` file records `return:<boot ID>`
+just before the return request. A second boot on the wrong slot
+stops with `ReturnFailed`. Older trial readers compare only document
+hashes. A failed promotion preserves the stage. Changing the target
+withdraws the obsolete stage even without a download source.
+`DeploymentLayerInvalid` distinguishes a local failure from a bad
+catalog digest.
+
+## Protect a turn
+
+The [leader limit](../../cluster-operator/departure.go) includes
+desired and reported leaders. After a demotion it waits for the
+machine to report a follower with a clean Node. This uses the evidence
+available through Kubernetes. It does not query etcd directly.
+A pending grant can race a new controller, so `RebootTurnDeferred`
+advances the Machine version before another turn can use the budget.
+
+The [drain](../../machine-operator/drain.go) lists pods after the
+cordon and retries failed reads. A pod can still bind after that list.
+Each drain gets its own deadline, including on a person's cordon.
+Changing policy cannot release an active hold. A failed Disruption
+list cannot authorize a reboot or lift the cordon. The host keeps
+accepting a reboot even while the live load queue is full.
+
+## Measurements on 2026-12-14
+
+The previous release was `2026.12.14-001` at `770ed7f4b`. The lab
+builds used that commit with the 110c changes in progress. Each
+digest below is the SHA-256 of the served `release.yaml`.
+
+| Build | Version | SHA-256 |
+| --- | --- | --- |
+| Previous release | 2026.12.14-001 | `5685c28ab9a42e279d5cd0b133bab7d342ed9f628a8afce532a193cc8f317ec7` |
+| Missing mount | 2026.12.14-971 | `68b5c2478dcbdc09d312abdd464ff5b31085de45422637bc94cb78b201e5604e` |
+| First UEFI run | 2026.12.14-972 | `50c702cab50543ab0a977fb0dfbd4f01612ab2d0662178cbc09fc6613ce78ede` |
+| First BIOS run | 2026.12.14-973 | `ddbb8b72aa917c676e005252ce379bb06097b0d7b7e1c124d43438a363b9d1d6` |
+| Hold checks | 2026.12.14-975 | `12780b05f0268504e849bf13fe7a4f92da3b8d54fd15ded82f6d7d1deed1f050` |
+
+The single-machine smoke tests reached Ready after 13 seconds on
+UEFI, 16 on BIOS and 21 on the UEFI hardware guest. On both
+firmware types the negative control stopped on the old template with
+`missing mount /drill-required`. Only `node-4` had taken a turn.
+
+The [upgrade drill](../../dev-cluster/upgrade.md) used five guests
+with four virtual CPUs each, 4096 MiB during install and 1024 MiB
+on disk. On both UEFI and BIOS we checked the running images against
+their OCI digests, moved the cluster operator's Lease to each mixed
+combination and observed the next turn. To repeat the exercise,
+use the three hook calls in the drill.
+
+1. With the new image and old template on `node-4`, set `Manual` and
+   append `crc7` after `dummy`. The console reported a live load.
+   The proven Machine hash changed from `b8d90fbb62b9` to
+   `715aaef19cb9`. The boot time stayed the same.
+2. After the pod refresh, set `spec.rlimits.nofile` to `"1048576"`.
+   The Machine reported `RebootPending` for `93f904281132`.
+   `liken approve-reboot` approved request `5dc37ea9d551`. We saw
+   one turn, `TurnClaimed`, one reboot into B and the pending hash as
+   proven. The status watch did not capture a separate drain event
+   on this empty Node.
+3. On `node-5`, with the old image and new template, append `dummy`
+   to `usb-storage` and `uas`. The first UEFI edit replaced the old
+   list, so we restored the two entries before checking the addition.
+   The hash changed from `80448342e081` to `8965fbd02e36` without
+   a reboot. Allow `node-3` to upgrade and check its turn.
+
+The first two compatible runs each reached five Ready machines on B.
+We selected the previous release, watched all five return to A with
+the same Machine hashes, checked new heartbeats and found no remaining
+turn. The API watches reconnected when the founding leader rebooted.
+The drill cleared the target and restored the original policies.
+
+On both UEFI and BIOS we repeated the five-machine upgrade and
+rollback with build `2026.12.14-975` and an extra hold check.
+After the limit reboot we set `Auto` and submitted a separate reboot
+request with `spec.hold` set. Once `Held` was true we switched to
+`Manual`. The Node stayed unschedulable and the Machine stayed
+`Updating` with a turn. Deleting the request released the cordon and
+turn without changing the boot time. The API fixtures also checked
+the same switch during a stuck driver load and a failed request list.
+
+The race tests passed for `machine`, `cluster`, `init`, both operators
+and the CLI. `make test` passed with 87.7% total coverage in the OS
+module. The slot return, including a second boot that missed the
+proven slot, was exercised with disk stores and simulated boot facts.
+The firmware drills selected slots through normal releases.
+
+## Original proposal
 
 > [!WARNING]
 > **Release gate. One release only with compatible readers.**
@@ -17,7 +173,7 @@ order of the requests. While `/liken` loads a driver from Machine M1,
 the operator can write M2. `ManifestStore.Promote` will rename M2 to
 `proven.yaml` even though the host ran M1.
 
-This part of [milestone 110](110-refactor-the-boot-path.md) will select
+This part of [milestone 110](../110-refactor-the-boot-path.md) will select
 one host action per pass. For live Machine changes we will also match
 the result to the exact input. It will work with the existing boot
 sequence, inventory and cluster manifests. We can ship it without
@@ -25,8 +181,8 @@ changing any of them.
 
 ## 1. Give both callers the same answer
 
-Start with the [edit before a read](open-problems/a-live-load-promotes-a-spec-that-changes-rlimits.md)
-and the [edit during a load](open-problems/a-live-change-can-prove-a-document-the-machine-did-not-apply.md).
+Start with the edit before a read
+and the edit during a load.
 Reproduce both in `init/liveload_test.go`. Keep the operator's
 validation of the API input separate from the host's check of what
 the running kernel can apply.
@@ -111,7 +267,7 @@ path independent of the Disruption API.
 For a cluster member preserve the entry and grant checks and the
 resource version claim in `turn.go`.
 An ordinary reboot on a granted turn will still require the Node
-read from [milestone 107](completed/107-a-reboot-waits-for-the-node.md).
+read from [milestone 107](107-a-reboot-waits-for-the-node.md).
 One request per pass does not imply exactly one execution. On later
 passes account for outstanding work, including a pending restart.
 Do not overwrite a request in progress with a different action.
@@ -210,30 +366,30 @@ reboot on a parse failure.
 110c will fix each of these failures alongside the corresponding
 step above. Start with the reproduction in its open problem.
 
-1. Before starting a [release download](open-problems/a-release-download-can-overwrite-the-proven-slot.md),
+1. Before starting a release download,
    boot the other slot with the proven slot still intact and request a
    third release. Require zero fetches and unchanged bytes on both
    slots, including under `Manual`. Decide how to return to the proven
    release. Fail promotion and require the trial to survive for retry.
    Change the target without a source and prove an unrelated reboot
-   cannot arm the obsolete stage. Distinguish a [bad local deployment layer](open-problems/a-broken-deployment-layer-reports-digestmismatch.md)
+   cannot arm the obsolete stage. Distinguish a bad local deployment layer
    from a catalog digest failure in `VersionConverged`.
-2. Reproduce [concurrent leader grants](open-problems/a-departing-leader-can-reboot-alongside-another-leader.md)
+2. Reproduce concurrent leader grants
    with a budget of two. Decide what confirms a departing leader has
    stopped voting. Check existing turns, regrants and fresh grants
    through demotion. Only one voting leader may be down at a time.
    Verify the second can proceed once cleanup is confirmed.
-3. Run all four [drain and approval cases](open-problems/a-reboot-turn-can-skip-the-drain-or-miss-a-request.md).
+3. Run all four drain and approval cases.
    Preserve a person's cordon with a fresh deadline per drain. Check
    pods after cordoning, including a pod bound during the patch. Keep
    the hold on list failure. Require both operators to honor approval
    for the same boot regardless of request names. Document how the
    grant changes the silence threshold for `Lost`.
-4. Fill the [module queue](open-problems/a-full-module-queue-delays-a-reboot.md)
+4. Fill the module queue
    while the loader is blocked. Require reboot delivery and cancellation
    without draining it. In the absence of a reboot, unblock the loader
    and check that pending work is still accounted for.
-5. Repeat the [registry restart cases](open-problems/a-live-change-can-prove-a-document-the-machine-did-not-apply.md)
+5. Repeat the registry restart cases
    with the real renderer. Remove the last entry and verify the empty
    document survives readiness, cleanup and reboot. Fail the write
    and require the previous proof, accurate running facts and a retry.
@@ -261,7 +417,7 @@ step above. Start with the reproduction in its open problem.
   Node mutations through `kubernetes/apiservertest`. Count zero or
   one intent and verify which inputs it covers.
 - From `liken/` run `go test -race -count=1 ./machine ./cluster ./init ./machine-operator`
-  and `make test`. In the [upgrade drill](completed/110a-test-boot-and-upgrade-recovery.md)
+  and `make test`. In the [upgrade drill](110a-test-boot-and-upgrade-recovery.md)
   apply a harmless additive driver edit, then a boot-only edit on a
   Manual node. Observe a live change with no reboot, a pending edit,
   one approved turn and recovery on the previous release. Stop if a

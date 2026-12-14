@@ -8,7 +8,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,18 +16,18 @@ import (
 
 // intentRecord returns an empty record of the restart intents acted
 // on, whose facts go to a temporary tree.
-func intentRecord(t *testing.T) *restartIntentRecord {
+func intentRecord(t *testing.T) *intentDelivery {
 	t.Helper()
-	return &restartIntentRecord{tree: machine.FactsTree{Dir: t.TempDir()}}
+	return &intentDelivery{tree: machine.FactsTree{Dir: t.TempDir()}}
 }
 
 // watchIntents starts the watch on a temporary directory and returns
 // the directory and the channels the watch sends on.
-func watchIntents(t *testing.T) (string, chan machine.RebootIntent, chan machine.RestartIntent, chan machine.ModulesIntent) {
+func watchIntents(t *testing.T) (string, chan machine.RebootIntent, chan restartRequest, chan machine.ModulesIntent) {
 	t.Helper()
 	dir := t.TempDir()
 	reboots := make(chan machine.RebootIntent, 1)
-	restarts := make(chan machine.RestartIntent, 1)
+	restarts := make(chan restartRequest, 1)
 	loads := make(chan machine.ModulesIntent, 1)
 	// The scan reads modules last. Receiving this intent proves that
 	// the watch is open and the initial scan reached its end.
@@ -66,7 +65,7 @@ func watchIntents(t *testing.T) (string, chan machine.RebootIntent, chan machine
 func TestWatchReturnsAnErrorWhenTheDirectoryIsMissing(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "does-not-exist")
 	reboots := make(chan machine.RebootIntent, 1)
-	restarts := make(chan machine.RestartIntent, 1)
+	restarts := make(chan restartRequest, 1)
 	loads := make(chan machine.ModulesIntent, 1)
 
 	done := make(chan error, 1)
@@ -139,7 +138,7 @@ func TestWatchHonorsAnUnreadableRebootIntent(t *testing.T) {
 		t.Fatalf("writing the unreadable reboot intent file: %v", err)
 	}
 	reboots := make(chan machine.RebootIntent, 1)
-	restarts := make(chan machine.RestartIntent, 1)
+	restarts := make(chan restartRequest, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := watchForOperatorIntents(ctx, dir, intentRecord(t), reboots, restarts, make(chan machine.ModulesIntent, 1)); err != nil {
@@ -162,6 +161,7 @@ func TestWatchConsumesARestartIntentAndKeepsWatching(t *testing.T) {
 	}
 	select {
 	case got := <-restarts:
+		got.result <- nil
 		if got.Reason != want.Reason {
 			t.Errorf("the intent is %+v, want %+v", got, want)
 		}
@@ -228,7 +228,7 @@ func TestWatchPrefersARebootWhenBothIntentsExist(t *testing.T) {
 		t.Fatalf("writing the reboot intent: %v", err)
 	}
 	reboots := make(chan machine.RebootIntent, 1)
-	restarts := make(chan machine.RestartIntent, 1)
+	restarts := make(chan restartRequest, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := watchForOperatorIntents(ctx, dir, intentRecord(t), reboots, restarts, make(chan machine.ModulesIntent, 1)); err != nil {
@@ -255,7 +255,7 @@ func TestWatchHonorsAnUnreadableRestartIntent(t *testing.T) {
 		t.Fatalf("writing the unreadable restart intent file: %v", err)
 	}
 	reboots := make(chan machine.RebootIntent, 1)
-	restarts := make(chan machine.RestartIntent, 1)
+	restarts := make(chan restartRequest, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 
 	done := make(chan error, 1)
@@ -284,7 +284,7 @@ func TestTheIntentWatchEndsWithAnErrorWhenItsWatchStops(t *testing.T) {
 	}
 
 	err := watchForOperatorIntents(t.Context(), t.TempDir(), intentRecord(t),
-		make(chan machine.RebootIntent, 1), make(chan machine.RestartIntent, 1), make(chan machine.ModulesIntent, 1))
+		make(chan machine.RebootIntent, 1), make(chan restartRequest, 1), make(chan machine.ModulesIntent, 1))
 
 	if err == nil {
 		t.Error("the intent watch returned nil after its watch ended, want an error so the machine plane starts it again")
@@ -297,83 +297,5 @@ func unremovableIntent(t *testing.T, dir, name string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, name, "stuck"), 0o755); err != nil {
 		t.Fatalf("creating the undeletable intent directory: %v", err)
-	}
-}
-
-func TestScanIntentsDeliversIntentsItCannotConsume(t *testing.T) {
-	dir := t.TempDir()
-	unremovableIntent(t, dir, "restart-intent.yaml")
-	unremovableIntent(t, dir, "modules-intent.yaml")
-	restarts := make(chan machine.RestartIntent, 1)
-	loads := make(chan machine.ModulesIntent, 1)
-
-	ended := scanIntents(dir, intentRecord(t), make(chan machine.RebootIntent, 1), restarts, loads)
-
-	if ended || len(restarts) != 1 || len(loads) != 1 {
-		t.Fatalf("the scan returned %v with %d restarts and %d loads, want false with one of each", ended, len(restarts), len(loads))
-	}
-	if restart, load := <-restarts, <-loads; restart.Reason != "an unreadable restart intent" || load.Reason != "an unreadable modules intent" {
-		t.Errorf("the reasons are %q and %q, want the placeholders for unreadable restart and modules intents", restart.Reason, load.Reason)
-	}
-}
-
-func TestTwoScansOfAnUndeletableRestartIntentSendOneRestart(t *testing.T) {
-	dir := t.TempDir()
-	unremovableIntent(t, dir, "restart-intent.yaml")
-	record := intentRecord(t)
-	restarts := make(chan machine.RestartIntent, 2)
-
-	scanIntents(dir, record, make(chan machine.RebootIntent, 1), restarts, make(chan machine.ModulesIntent, 2))
-	scanIntents(dir, record, make(chan machine.RebootIntent, 1), restarts, make(chan machine.ModulesIntent, 2))
-
-	if len(restarts) > 1 {
-		t.Errorf("two scans of one restart intent that cannot be deleted sent %d restarts, want at most 1", len(restarts))
-	}
-	deleteError, err := record.tree.ReadRestartIntentNotDeleted()
-	if err != nil {
-		t.Fatalf("reading the delete error: %v", err)
-	}
-	if !strings.Contains(deleteError, "restart-intent.yaml") {
-		t.Errorf("the reported delete error is %q, want the error of the failed delete, for IntentNotDeleted", deleteError)
-	}
-}
-
-func TestADeleteThatSucceedsClearsTheReportedError(t *testing.T) {
-	dir := t.TempDir()
-	unremovableIntent(t, dir, "restart-intent.yaml")
-	record := intentRecord(t)
-	restarts := make(chan machine.RestartIntent, 2)
-	scanIntents(dir, record, make(chan machine.RebootIntent, 1), restarts, make(chan machine.ModulesIntent, 2))
-
-	if err := os.RemoveAll(filepath.Join(dir, "restart-intent.yaml")); err != nil {
-		t.Fatalf("removing the undeletable intent: %v", err)
-	}
-	if err := machine.WriteRestartIntent(dir, &machine.RestartIntent{Reason: "next pass", RequestedAt: time.Now()}); err != nil {
-		t.Fatalf("writing the next restart intent: %v", err)
-	}
-	scanIntents(dir, record, make(chan machine.RebootIntent, 1), restarts, make(chan machine.ModulesIntent, 2))
-
-	if len(restarts) != 2 {
-		t.Errorf("the scans sent %d restarts, want 2, because the second intent has a new RequestedAt", len(restarts))
-	}
-	if deleteError, _ := record.tree.ReadRestartIntentNotDeleted(); deleteError != "" {
-		t.Errorf("the reported delete error is %q after a delete succeeded, want none", deleteError)
-	}
-}
-
-func TestEachUnreadableRestartIntentThatIsDeletedSendsARestart(t *testing.T) {
-	dir := t.TempDir()
-	record := intentRecord(t)
-	restarts := make(chan machine.RestartIntent, 2)
-
-	for range 2 {
-		if err := os.WriteFile(filepath.Join(dir, "restart-intent.yaml"), []byte("reason: [unclosed"), 0o644); err != nil {
-			t.Fatalf("writing an unreadable restart intent: %v", err)
-		}
-		scanIntents(dir, record, make(chan machine.RebootIntent, 1), restarts, make(chan machine.ModulesIntent, 2))
-	}
-
-	if len(restarts) != 2 {
-		t.Errorf("two unreadable restart intents, each deleted, sent %d restarts, want 2, because each file is a new request", len(restarts))
 	}
 }

@@ -11,6 +11,10 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
+func decideConvergence(m *machine.Machine, facts *machine.MachineStatus, rejection *machine.Rejection, stagedHash string, t turn) convergence {
+	return (document{rejection: rejection, before: stagedHash}).decideConvergence(m, facts, nil, t)
+}
+
 func specWith(storage machine.StorageSpec) machine.MachineSpec {
 	return machine.MachineSpec{Storage: storage, Network: labNetwork()}
 }
@@ -283,7 +287,7 @@ func TestDecideConvergenceRefusesTwoInterfacesForOnePort(t *testing.T) {
 	}
 }
 
-func TestDecideConvergenceIgnoresANetworkTheBootNeverRecorded(t *testing.T) {
+func TestDecideConvergenceWaitsForANetworkTheBootNeverRecorded(t *testing.T) {
 	// Treating a missing record as an empty network would stage a
 	// reboot on every machine that declares an interface.
 	facts := labFacts()
@@ -291,8 +295,8 @@ func TestDecideConvergenceIgnoresANetworkTheBootNeverRecorded(t *testing.T) {
 	m := labMachine()
 	m.Spec.Network.Interfaces[0].Nameservers = []string{"10.10.0.1"}
 	conv := decideConvergence(m, facts, nil, "", turnStandalone)
-	if conv.condition.Reason != "Converged" {
-		t.Errorf("an unrecorded network is not drift: %+v", conv.condition)
+	if conv.condition.Reason != "FactsIncomplete" || conv.stage || conv.requestReboot || conv.requestLoad {
+		t.Errorf("an unrecorded network gives %+v, want FactsIncomplete and no host action", conv)
 	}
 }
 
@@ -681,6 +685,9 @@ func TestEveryGateRecordsAPendingEntry(t *testing.T) {
 		c := gateForTest()
 		gateDisruption(&c, "CredentialsConverged", tc.policy, tc.t, true,
 			"", "registry credentials for 2 hosts", "p", "a", "r")
+		if c.awaiting != "a" || c.requested != "r" {
+			t.Fatalf("messages for a later approval are %q and %q, want a and r", c.awaiting, c.requested)
+		}
 		if c.pending == nil {
 			t.Fatalf("policy %s turn %d: no pending entry", tc.policy, tc.t)
 		}

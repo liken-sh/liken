@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/machine"
@@ -279,4 +280,48 @@ func TestCredentialsStagingIsIdempotent(t *testing.T) {
 	if conv.stage {
 		t.Error("the convergence stages a document whose hash is already staged, want no write")
 	}
+}
+
+func TestAnUnrenderedRemovalNeedsARetryEvenWithNoSecret(t *testing.T) {
+	facts := credentialFacts("")
+	facts.Boot.CredentialsSource = machine.ManifestSourceStaged
+	_, empty, _ := machine.RenderRegistryCredentials(nil)
+	conv := decideRegistriesConvergence(registriesInputs{}, machineWithPolicy(machine.RebootAuto), facts, nil, empty, turnGranted)
+	if conv.withdraw || !conv.requestRestart || conv.hash != empty {
+		t.Errorf("after a failed removal the convergence is %+v, want the empty document retained for a restart", conv)
+	}
+}
+
+func TestAMissingMirrorWithoutCredentialsNeedsARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newChangePass(t, readyNode())
+		running := decisionCluster()
+		running.Spec.Registries.Embedded = true
+		raw, hash, err := renderCluster(running.Metadata.Name, running.Spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		facts := credentialFacts("")
+		facts.Boot.ClusterManifestHash = hash
+		proposals := proposals{}
+		propose := func() convergence {
+			proposals.docs = nil
+			proposals.cluster(p.reader, "lab", autoMachine(), facts, runningCluster{doc: running, raw: raw, hash: hash}, nil, nil, nil, turnGranted, &passOutcome{})
+			return proposals.docs[len(proposals.docs)-1].convergence
+		}
+		retry := propose()
+		if !retry.requestRestart || !retry.stage {
+			t.Fatalf("missing mirror with no Secret: %+v", retry)
+		}
+		creds, err := machine.ParseRegistryCredentials(retry.manifest)
+		if err != nil || len(creds.Hosts) != 0 {
+			t.Fatalf("expected anonymous pulls, got %+v, %v", creds, err)
+		}
+		facts.Registries.Mirrors = []string{"*"}
+		facts.Registries.Embedded = true
+		facts.Boot.CredentialsHash = retry.hash
+		if c := propose(); c.requestRestart || c.stage || c.condition.Reason != "Converged" {
+			t.Errorf("after retry: %+v", c)
+		}
+	})
 }

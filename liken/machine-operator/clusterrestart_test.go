@@ -45,7 +45,8 @@ func runClusterPass(t *testing.T, api *fakeapi.Server, root string, facts *machi
 	settleClusterLifecycle(root, facts, running, machineEvents{}, out)
 	r := &reader{client: testClient(t, api)}
 	store := machine.ClusterManifests(root)
-	conv, _ := convergeClusterDocument(r, store, "lab", machineWithPolicy(machine.RebootAuto), facts, running, turnGranted)
+	d := readDocument(store, "cluster document", "ClusterConverged", nil)
+	conv, _ := convergeClusterDocument(r, &d, "lab", machineWithPolicy(machine.RebootAuto), facts, running, turnGranted)
 	carryOutConvergence(conv, store, t.TempDir(), "cluster document", testNow, out)
 	return out
 }

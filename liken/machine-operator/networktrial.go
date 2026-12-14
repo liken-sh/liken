@@ -74,28 +74,44 @@ func networkTrialForBoot(boot *machine.BootStatus, out *passOutcome) (bool, *api
 		return false, &c
 	}
 
-	// A failed rename of an ordinary edit also leaves Staged in
-	// the facts. That boot never started a network trial.
-	return false, waitingForNetworkProof(out, checkUnchangedNetwork(previous, boot.ManifestHash))
+	// An ordinary boot can fail to promote its stage. Until its
+	// applied bytes are durable, a no-drift pass must not withdraw
+	// the only copy that survives a reboot.
+	if err := proveOrdinaryBoot(store, previous, boot.ManifestHash); err != nil {
+		return false, waitingForNetworkProof(out, err)
+	}
+	out.wrote("recording the running Machine manifest as proven")
+	boot.ManifestSource = machine.ManifestSourceProven
+	boot.Rejection = nil
+	return false, nil
 }
 
-func checkUnchangedNetwork(previous []byte, hash string) error {
-	old, _, err := machine.ParseKnown(previous)
-	if err != nil {
-		return err
-	}
+func proveOrdinaryBoot(store machine.ManifestStore, previous []byte, hash string) error {
 	raw, err := runningMachineManifest(hash)
 	if err != nil {
 		return err
+	}
+	staged, err := store.LoadStaged()
+	if err != nil {
+		return err
+	}
+	if staged == nil || machine.ManifestHash(staged) != hash {
+		return fmt.Errorf("the staged Machine no longer matches the running manifest %.12s", hash)
 	}
 	current, _, err := machine.ParseKnown(raw)
 	if err != nil {
 		return err
 	}
-	if len(machine.NetworkDrift(current.Spec.Network, &old.Spec.Network)) != 0 {
-		return fmt.Errorf("the attempted marker does not match the network edit %.12s", hash)
+	if previous != nil {
+		old, _, err := machine.ParseKnown(previous)
+		if err != nil {
+			return err
+		}
+		if len(machine.NetworkDrift(current.Spec.Network, &old.Spec.Network)) != 0 {
+			return fmt.Errorf("the attempted marker does not match the network edit %.12s", hash)
+		}
 	}
-	return nil
+	return store.WriteProven(raw)
 }
 
 func waitingForNetworkProof(out *passOutcome, err error) *api.Condition {

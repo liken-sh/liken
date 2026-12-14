@@ -141,6 +141,9 @@ at startup, so a changed lease address triggers a restart.
 
 `cluster-operator` marks a machine `Lost` when the machine's
 heartbeat lease in `liken-system` has not changed for 40 seconds.
+A granted machine can be silent while it reboots. It shows
+`Updating` until ten minutes after the grant. If its heartbeat is
+still stale then, it shows `Lost` and the rollout stalls.
 `cluster-operator` times this on its own clock, so a wrong clock on
 the machine does not cause `Lost`, and the `MachineLost` event gives
 the time of the last heartbeat on that clock. Either the machine is
@@ -180,6 +183,15 @@ again after that. The condition that is `False` gives the reason:
   until you correct the entry. Compute the digest again as
   [Upgrade the fleet](/docs/guides/upgrade/#1-find-the-release)
   shows.
+* `DeploymentLayerInvalid` means the machine could not verify its
+  local deployment layer. Check both slots. Repair the layer or
+  reinstall the machine. After repair, restart the machine operator
+  pod to retry the same target.
+* `ReturnFailed` means the machine tried to reboot to its proven slot
+  and came back on the other one. The operator stops trying. Check
+  the boot order and select the proven slot in the boot menu.
+* `SlotMismatch` means the proven slot reports a different version
+  from its record. Check the slot contents before upgrading.
 * Any other reason: the condition's message says what to change,
   such as the spec, the catalog, or a credentials `Secret`.
 
@@ -240,6 +252,31 @@ is. A k3s restart that does not finish stalls the rollout the same
 way, as [A k3s restart does not finish](#a-k3s-restart-does-not-finish)
 describes.
 
+## A machine waits for a change
+
+If a condition reports `RequestsUnavailable`, check that the
+machine operator can list and watch `Disruption` objects. A missing
+API or a denied read can hide a hold. The machine keeps its cordon
+and waits until it can read the requests again.
+
+`LoadRetrying` means some drivers or serial attachments failed.
+Check `status.modules` and `status.serio` on the Machine. The host
+retries the missing additions. An incomplete load leaves the previous
+manifest proven and releases any finished turn.
+
+`HostBusy` means the host is finishing an earlier action. For a k3s
+restart, check `K3sRestartSettled`. The operator leaves later edits in
+the API until the replacement k3s reports readiness. If the inputs
+changed during a drain, `InputsChanged` means the operator will read
+them again before it acts.
+
+If a driver load or a k3s restart stalls while the operator can
+still reach the API, you can request a reboot. Approving that reboot
+also approves the files already staged on this machine. The operator
+checks those files and leaves them in place for the reboot. Edits
+that arrived in the API during the stall can still be waiting when
+the machine returns.
+
 ## A machine waits for its reboot turn
 
 A machine that reports `AwaitingTurn` has a request that the cluster
@@ -296,6 +333,13 @@ the turn covers. Each entry counts against the budgets.
 machine has both an entry and the `RebootApproved` condition.
 `cluster-operator` writes the entry first and the condition second,
 so for a moment a machine can have an entry and no condition.
+
+`TurnClaimed` means the machine has reserved the turn and still has
+checks to make before asking the host to act. If a departing leader
+needs a cleanup turn, `RebootTurnDeferred` can briefly appear on
+another leader. It prevents a delayed grant from the previous
+cluster operator from taking effect. Check `NodeCurrent` on the
+departing leader and [finish its demotion](/docs/guides/remove-nodes/).
 
 `cluster-operator` removes an entry when the `Machine` no longer
 exists. It also removes an entry when the machine has no
@@ -421,7 +465,9 @@ have no such trial, so the boot applies them.
 
 A request with `spec.hold` pauses its machine's reboot turn after the
 drain, until the component that created the request removes the hold.
-The HELD column reads `True` for that request:
+Once the HELD column reads `True`, changing the reboot policy or
+withdrawing approval leaves the hold and cordon in place. Check the
+request with
 
     kubectl get disruptions
 
@@ -629,7 +675,7 @@ the condition's name. The other events are these:
 | `BackstopRepaired` | `Machine` | `Warning` | The operator's periodic backstop pass found and corrected a change that no event had started a pass for. The machine is correct again. A missed event is a bug in `liken`, so report it with the message, which names each step that wrote. |
 | `ClusterProvenRepaired` | `Machine` | `Normal` | The machine's proven copy of the `Cluster` document was not the document that the machine runs, so its next boot would have run another document. The operator wrote the running document as the proven copy. The message gives the hash of both documents. [The next boot would run another Cluster document](#the-next-boot-would-run-another-cluster-document) explains the copies. |
 | `RebootTurnGranted` | `Machine` | `Normal` | The cluster granted the machine a reboot turn. |
-| `RebootTurnReclaimed` | `Machine` | `Normal` | The machine no longer needs its reboot turn, so the turn no longer counts against the budgets. |
+| `RebootTurnReclaimed` | `Machine` | `Normal` | The cluster reclaimed a turn that finished or could conflict with another leader’s turn. |
 | `DisruptionDeleted` | `Disruption` | `Normal` | `cluster-operator` deleted a request that completed more than a day ago. |
 | `MachineDisruptionBudgetCreated` | `Cluster` | `Normal` | `cluster-operator` created the `default` budget, which allows one machine out of service at a time. Edit the budget to change that limit. |
 | `FluxDeployKeyMinted` | `Cluster` | `Normal` | The cluster operator created the deploy key. Register its public key at the forge. |

@@ -34,8 +34,9 @@ func slotBackedFacts(runningVersion, slot string) *machine.MachineStatus {
 	return &machine.MachineStatus{
 		Version: machine.VersionStatus{Liken: runningVersion},
 		Storage: machine.StorageStatus{
-			SystemA: machine.StorageRoleStatus{Backing: machine.BackingPartition},
-			SystemB: machine.StorageRoleStatus{Backing: machine.BackingPartition},
+			MachineState: machine.StorageRoleStatus{Backing: machine.BackingPartition},
+			SystemA:      machine.StorageRoleStatus{Backing: machine.BackingPartition},
+			SystemB:      machine.StorageRoleStatus{Backing: machine.BackingPartition},
 		},
 		Boot: machine.BootStatus{Slot: slot},
 	}

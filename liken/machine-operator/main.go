@@ -191,14 +191,15 @@ func main() {
 		fetcher:     f,
 		// The heartbeat keeps the lease it last wrote, so a renewal
 		// needs no read (kubernetes/heartbeat.go).
-		heartbeat: kubernetes.NewHeartbeat(name),
-		operator:  operatorMetrics,
-		layer:     machineLayer,
-		wakes:     wakes,
-		uevents:   uevents,
-		hosts:     hosts,
-		released:  released,
-		live:      live,
+		heartbeat:    kubernetes.NewHeartbeat(name),
+		operator:     operatorMetrics,
+		layer:        machineLayer,
+		wakes:        wakes,
+		uevents:      uevents,
+		hosts:        hosts,
+		released:     released,
+		live:         live,
+		watchRestart: watchRestart,
 		watchFactsTree: func(ctx context.Context) (*factsWatch, error) {
 			w, err := machine.WatchFactsTree(ctx, machine.FactsDir)
 			if err != nil {

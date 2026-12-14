@@ -266,3 +266,38 @@ func TestTheUnfinishedLineNamesThreeFailuresAndCountsTheRest(t *testing.T) {
 		t.Errorf("the description is %q, want three steps named and \"and 2 more\"", got)
 	}
 }
+
+func TestRestartWatchRecoveryChecksForCompletionAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isolatePass(t)
+		writeAppliedSysctls(t)
+		facts := &fakeFactsWatch{wake: make(chan struct{})}
+		l, _ := testLoop(t, newPassAPI(), facts)
+		first, second := make(chan struct{}), make(chan struct{}, 1)
+		var opens atomic.Int64
+		l.watchRestart = func(context.Context) (<-chan struct{}, error) {
+			switch opens.Add(1) {
+			case 1:
+				return first, nil
+			case 2:
+				return nil, os.ErrClosed
+			default:
+				return second, nil
+			}
+		}
+		_ = startLoop(t, l)
+		synctest.Wait()
+		close(first)
+		synctest.Wait()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got := facts.syncs.Load(); got != 3 || opens.Load() != 3 {
+			t.Fatalf("ran %d passes and opened the watch %d times, want a pass on failure and another on recovery", got, opens.Load())
+		}
+		second <- struct{}{}
+		synctest.Wait()
+		if got := facts.syncs.Load(); got != 4 {
+			t.Errorf("ran %d passes, want one more after the file was removed", got)
+		}
+	})
+}

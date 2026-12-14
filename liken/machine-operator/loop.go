@@ -76,6 +76,7 @@ type loop struct {
 	// watchFactsTree opens the facts watch. It is a field so that a
 	// test can pass a fake.
 	watchFactsTree func(ctx context.Context) (*factsWatch, error)
+	watchRestart   func(context.Context) (<-chan struct{}, error)
 
 	retry retrySchedule
 }
@@ -131,6 +132,7 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 	woke := time.Now()
 
 	var retry *time.Timer
+	var restart <-chan struct{}
 	sysctlChecks := time.NewTicker(sysctlCheckEvery)
 	defer sysctlChecks.Stop()
 	backstop := time.NewTimer(backstopDelay(l.backstopJitter))
@@ -144,12 +146,20 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 		// channel is closed, its file descriptor is closed too, and sync
 		// would add watches to a descriptor number that the process may
 		// have reused.
-		if watchStopped(factsWatch) {
+		if channelClosed(factsWatch.wake) {
 			return errFactsStopped
 		}
 		// When sync fails, writes in a new directory start no pass, so
 		// the failure schedules a retry soon.
 		out := &passOutcome{}
+		// Opening the watch before the pass checks the pending and
+		// in-progress names closes the gap between removal and sleep.
+		// If init finishes while the watch is down, the pass after
+		// reconnect observes the removal even without another event.
+		if l.watchRestart != nil && (restart == nil || channelClosed(restart)) {
+			restart, err = l.watchRestart(ctx)
+			out.failSoon("watching for restart completion", err)
+		}
 		if err := factsWatch.sync(); err != nil {
 			fmt.Fprintf(os.Stderr, "syncing the facts watch: %v\n", err)
 			out.failSoon("syncing the facts watch", err)
@@ -221,7 +231,7 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 
 		var stop bool
 		cause, stop, err = l.wait(ctx, waitSources{stopped: stopped, machineWakes: machineWakes, retry: retryC,
-			facts: factsWatch, sysctlChecks: sysctlChecks.C, backstop: backstop.C}, sysctls)
+			facts: factsWatch, restart: restart, sysctlChecks: sysctlChecks.C, backstop: backstop.C}, sysctls)
 		if stop {
 			if retry != nil {
 				retry.Stop()
@@ -251,6 +261,7 @@ type waitSources struct {
 	machineWakes <-chan struct{}
 	retry        <-chan time.Time
 	facts        *factsWatch
+	restart      <-chan struct{}
 	sysctlChecks <-chan time.Time
 	backstop     <-chan time.Time
 }
@@ -280,6 +291,9 @@ func (l *loop) wait(ctx context.Context, from waitSources, sysctls sysctlCheck) 
 		case <-from.retry:
 			l.live.markBusy()
 			return causeRetry, false, nil
+		case <-from.restart:
+			l.live.markBusy()
+			return causeMachine, false, nil
 		case _, ok := <-from.facts.wake:
 			l.live.markBusy()
 			// A closed channel means the watch stopped, and init's later
@@ -344,12 +358,12 @@ func relayError(reader string, err error) error {
 	return fmt.Errorf("%s: %w", reader, err)
 }
 
-// watchStopped reports whether the facts watch's channel is closed. It
+// channelClosed checks whether a watch has stopped. It
 // consumes a pending wake from an open channel, which loses nothing
 // because the pass that follows reads the whole tree.
-func watchStopped(w *factsWatch) bool {
+func channelClosed(wake <-chan struct{}) bool {
 	select {
-	case _, ok := <-w.wake:
+	case _, ok := <-wake:
 		return !ok
 	default:
 		return false

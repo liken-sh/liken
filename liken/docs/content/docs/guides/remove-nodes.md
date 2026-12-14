@@ -44,11 +44,14 @@ install image still lists the machine as a leader. The operator
 deletes the machine's Node, which makes k3s remove the etcd member.
 The machine reboots once more to register as a follower.
 
-The operator does this only when the machine's
-[`spec.rebootPolicy`](/docs/reference/machine/#spec--rebootpolicy) is
-`Auto`. Under `Manual`, the machine reports `NodeCurrent: False` with
-the reason `DemotionPending`, and it waits. Set the policy before you
-edit the leaders:
+The cluster counts the departing machine against the leader limit
+while it still runs as a leader or reports a stale control-plane
+Node. Wait for the machine to report `Follower` and `NodeCurrent=True`.
+
+Under `Manual`, approve the cleanup reboot with `liken approve-reboot
+mycluster <name>` when `NodeCurrent` reports `DemotionPending`. To
+let the machine take both turns automatically, set the policy before
+you edit the leaders:
 
     kubectl patch machine <name> --type merge -p '{"spec":{"rebootPolicy":"Auto"}}'
 
@@ -85,8 +88,10 @@ in [Upgrade the fleet](/docs/guides/upgrade/).
 
     kubectl get machine <name> -o jsonpath='{.status.conditions[?(@.type=="NodeCurrent")]}'
 
-After the machine reboots as a follower, the condition has the
-reason `AwaitingTurn` until the machine gets a reboot turn. The
+After the machine reboots as a follower, `CheckingDemotion` means
+the operator still needs the host role or a fresh look at the Node.
+Once the cleanup reboot has approval, the condition reports
+`AwaitingTurn` until the machine gets a reboot turn. The
 demotion belongs to the `Disruption` named `<name>.machine-operator`,
 which `kubectl get disruptions` lists. When the turn comes, the reason
 is `DemotionRebooting`, and the machine deletes its Node and reboots.

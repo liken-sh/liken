@@ -63,8 +63,8 @@ package main
 // such a Machine from the API server and not from the watch cache,
 // because a stale cached Machine also differs from the entry
 // (fleetReader.readTurns). When the Machine has no grant and is still
-// at the entry's version, this program confirms the entry by writing
-// the grant from that version. A late grant from the leader that wrote
+// at the entry's version, this program writes either the grant or a
+// deferral from that version. A late grant from the leader that wrote
 // the entry sends the same version, so the API server accepts only one
 // of the two. These rules read only API state, so a new leader applies
 // them to the previous leader's entries.
@@ -182,8 +182,9 @@ func machineNamed(machines []machine.Machine, name string) *machine.Machine {
 func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, trust heartbeatTrust,
 	clusterDoc *cluster.Cluster, appliedVersion string, q fleetRequests, now time.Time) rollout {
 	r := rollout{waits: map[string]string{}}
-	var outOfService []string  // unavailable machines and machines with a turn
-	var unheard []string       // machines that may be down whatever their status says
+	var outOfService []string // unavailable machines and machines with a turn
+	var unheard []string      // machines that may be down whatever their status says
+	voters := leaderTurns{members: map[string]bool{}}
 	leaderBusy := false        // a leader is out of service or has a turn
 	leaderUnheard := false     // a leader may be down whatever its status says
 	leaderTurnRunning := false // a leader has a turn whose boot will update the template
@@ -200,7 +201,7 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		m := &machines[i]
 		name := m.Metadata.Name
 		versions[name] = m.Metadata.ResourceVersion
-		leader := slices.Contains(clusterDoc.Spec.Leaders, name)
+		leader := voters.observe(m, clusterDoc.Spec.Leaders)
 		phase := effectivePhase(m, heartbeats, now)
 		grant := api.FindCondition(m.Status.Conditions, machine.RebootApprovedCondition)
 		if clusterDoc.Spec.Version != "" && m.Status.Version.Liken != clusterDoc.Spec.Version {
@@ -226,6 +227,12 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		// A pending entry has no grant on the Machine yet. The grant
 		// from the leader that wrote the entry can still arrive.
 		pending := recorded && grant == nil
+		// Only an entry with a grant or a grant that can still arrive
+		// can take a leader down. Regrants and grants missing an entry
+		// wait for the leader limit below.
+		if leader && (!available(phase) || recorded && (grant != nil || turn.MachineResourceVersion == m.Metadata.ResourceVersion)) {
+			voters.reserved++
+		}
 		silent := trust.unheard(name, now)
 		if silent {
 			unheard = append(unheard, name)
@@ -287,6 +294,8 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 			// changes the version anyway.
 			if pending && available(phase) && !silent {
 				r.confirm = append(r.confirm, name)
+			} else if leader && recorded && grant != nil && available(phase) && !silent {
+				voters.unclaimed = append(voters.unclaimed, name)
 			}
 			if leader {
 				leaderBusy = true
@@ -307,6 +316,7 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		}
 	}
 
+	voters.check(&r, leaderUnheard)
 	slices.Sort(workers)
 	slices.Sort(leaders)
 	budgetUse := newBudgetCounts(q.budgetsOf(), machines, outOfService, unheard)
@@ -333,6 +343,8 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 	// machine a turn, or "".
 	limitRefusal := func(name string, leader bool) string {
 		switch {
+		case leader && voters.blockedByCleanup(name):
+			return "A departing leader has not yet reported a clean follower Node"
 		case leader && leaderBusy:
 			return "Another leader is out of service, and only one leader is out of service at a time"
 		case leader && leaderUnheard:
@@ -362,7 +374,7 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 	// runs such a machine-operator reboots when it has an entry and no
 	// grant, until it boots the new release.
 	for _, name := range regranting {
-		leader := slices.Contains(clusterDoc.Spec.Leaders, name)
+		leader := voters.members[name]
 		if why := limitRefusal(name, leader); why != "" && noTurnBecause(name) == "" {
 			r.turns = slices.DeleteFunc(r.turns, func(turn cluster.RebootTurn) bool { return turn.Machine == name })
 			budgetUse.remove(name)
@@ -384,10 +396,15 @@ func decideRollout(machines []machine.Machine, heartbeats map[string]time.Time, 
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(unrecorded)) {
-		leader := slices.Contains(clusterDoc.Spec.Leaders, name)
+		leader := voters.members[name]
 		why := cmp.Or(noTurnBecause(name), limitRefusal(name, leader))
 		leaderBusy = leaderBusy || leader
 		if why != "" {
+			// A grant without an entry still uses the leader limit.
+			// Keeping it until cleanup would prevent cleanup itself.
+			if leader && voters.blockedByCleanup(name) {
+				r.revoke = append(r.revoke, name)
+			}
 			wait(name, why)
 			continue
 		}
@@ -512,10 +529,9 @@ func (r rollout) withoutGrants(err error) rollout {
 }
 
 // carryOutRollout writes the grants, confirms, and reclaims of
-// decideRollout to the Machines. Each write changes only the
-// RebootApproved condition, which this program owns, so writing
-// another operator's Machine status is safe. A write that gets 409
-// Conflict is not retried, because the next pass decides again.
+// decideRollout to the Machines. Each write changes only the grant
+// or the deferral. A write that gets 409 Conflict is not retried,
+// because the next pass decides again.
 //
 // stored is status.rebootTurns as the API server returned it after
 // this pass's write of the Cluster. A grant or confirm is written only
@@ -534,7 +550,8 @@ func carryOutRollout(reads *fleetReader, machines []machine.Machine, r rollout, 
 		})
 		switch {
 		case recorded && (slices.Contains(r.grant, name) || slices.Contains(r.confirm, name)):
-			status.Conditions = api.SetCondition(slices.Clone(m.Status.Conditions), api.Condition{
+			status.Conditions = api.RemoveCondition(slices.Clone(m.Status.Conditions), deferredTurn)
+			status.Conditions = api.SetCondition(status.Conditions, api.Condition{
 				Type: machine.RebootApprovedCondition, Status: api.ConditionTrue, Reason: "DisruptionBudgetAllows",
 				ObservedGeneration: m.Metadata.Generation,
 				Message:            "The disruption budgets allow this machine a reboot turn now",
@@ -550,13 +567,7 @@ func carryOutRollout(reads *fleetReader, machines []machine.Machine, r rollout, 
 				reads.recorder.Normal(machineReference(m), reasonRebootTurnGranted, message)
 			}
 		case slices.Contains(r.revoke, name):
-			status.Conditions = api.RemoveCondition(slices.Clone(m.Status.Conditions), machine.RebootApprovedCondition)
-			if err := reads.publishStatus(m, &status); err != nil {
-				fmt.Printf("removing the reboot turn grant from the status of Machine %s: %v\n", name, err)
-			} else {
-				reads.recorder.Normal(machineReference(m), reasonRebootTurnReclaimed,
-					"Removed the reboot turn grant, because the machine is available and requests no reboot")
-			}
+			reclaimTurn(reads, m, r.waits[name], now)
 		}
 	}
 }

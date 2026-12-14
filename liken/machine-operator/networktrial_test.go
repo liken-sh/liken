@@ -192,14 +192,49 @@ func TestAStagedNetworkEditWithTheWrongMarkerStaysUnproven(t *testing.T) {
 
 func TestAnUnchangedNetworkNeedsNoProofAfterAFailedPromotion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		store := stagedMachinePass(t, trialDocument+"# previous version\n")
-		client := testClient(t, newPassAPI())
-		m, _ := rebootPass(t, &reader{client: client})
+		store := stagedMachinePass(t, "kind: Machine\nmetadata: {name: node-1}\nspec: {network: {interfaces: [{name: eth1}]}, rlimits: {nofile: \"1048576\"}}\n")
+		r := &reader{client: testClient(t, newPassAPI())}
+		trial, _, err := machine.ParseKnown([]byte(trialDocument))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = factsTree.WriteBootNetwork(&trial.Spec.Network); err != nil {
+			t.Fatal(err)
+		}
+		changeMachine(t, r, func(s *machine.MachineSpec) { s.Network = trial.Spec.Network })
+		m, _ := rebootPass(t, r)
 		if c := api.FindCondition(m.Status.Conditions, "SpecConverged"); c == nil || c.Status != api.ConditionTrue {
 			t.Errorf("SpecConverged %v, want True", c)
 		}
+		if raw, err := store.LoadProven(); err != nil || string(raw) != trialDocument {
+			t.Errorf("proven %q with error %v, want the running manifest without the previous limit", raw, err)
+		}
 		if raw, err := store.LoadStaged(); err != nil || raw != nil {
 			t.Errorf("staged %q with error %v, want cleanup", raw, err)
+		}
+	})
+}
+
+func TestOrdinaryBootPromotionWaitsWhenTheStageChanged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		previous := trialDocument + "# previous version\n"
+		store := stagedMachinePass(t, previous)
+		replacement := []byte(trialDocument + "# next edit\n")
+		if err := store.WriteStaged(replacement); err != nil {
+			t.Fatal(err)
+		}
+		r := &reader{client: testClient(t, newPassAPI())}
+
+		m, out := rebootPass(t, r)
+
+		if c := api.FindCondition(m.Status.Conditions, "SpecConverged"); c == nil || c.Reason != "Proving" || out.failureCount() == 0 {
+			t.Errorf("after the stage changed, got %+v and %d failures, want a retry", c, out.failureCount())
+		}
+		if raw, err := store.LoadStaged(); err != nil || string(raw) != string(replacement) {
+			t.Errorf("stage after a failed promotion was %q, %v, want the next edit", raw, err)
+		}
+		if raw, err := store.LoadProven(); err != nil || string(raw) != previous {
+			t.Errorf("proof after a failed promotion was %q, %v, want the previous version", raw, err)
 		}
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -53,7 +54,7 @@ func fileRebootRequest(c *apiclient.Client, m *machine.Machine, bootID string) (
 		Machine:   m.Metadata.Name,
 		Requester: whoAmI(c),
 		Kind:      disruption.KindReboot,
-		Reason:    "a reboot that a person asked for, with no change to apply",
+		Reason:    "a reboot that a person requested, including all staged changes",
 		Hash:      bootID,
 	})
 	body, err := json.Marshal(request)
@@ -81,7 +82,7 @@ func fileRebootRequest(c *apiclient.Client, m *machine.Machine, bootID string) (
 // write moves the request's resourceVersion, so a write from an older
 // read gets 409. The command then reads the request again and writes
 // once more, a few times.
-func approveRequest(c *apiclient.Client, m *machine.Machine, choice *machine.PendingDisruption) (string, error) {
+func approveRequest(c *apiclient.Client, m *machine.Machine, choice *machine.PendingDisruption, out io.Writer) (string, error) {
 	path := kubernetes.DisruptionsPath + "?fieldSelector=" + url.QueryEscape("spec.machine="+m.Metadata.Name)
 	requests, err := kubernetes.List[disruption.Disruption](c, path)
 	if errors.Is(err, apiclient.ErrNotFound) {
@@ -94,14 +95,22 @@ func approveRequest(c *apiclient.Client, m *machine.Machine, choice *machine.Pen
 	if at < 0 {
 		return "", nil
 	}
-	name := requests[at].Metadata.Name
+	shown := requests[at]
+	name := shown.Metadata.Name
+	reason := shown.Spec.Reason
+	if choice.Condition == rebootRequestCondition {
+		reason = "a reboot with every staged change, including edits made after approval"
+	}
+	fmt.Fprintf(out, "Disruption %s (%.12s) covers %s\n", name, shown.Spec.Hash, reason)
 	for range approveAttempts {
 		d, err := apiclient.Get[disruption.Disruption](c, kubernetes.DisruptionsPath+"/"+name)
 		if err != nil {
 			return "", err
 		}
-		if !coversChoice(d, choice) {
-			return "", nil
+		// A status write may race the approval. A different set of
+		// inputs needs a new decision from the person running the CLI.
+		if !coversChoice(d, choice) || d.Spec.Hash != shown.Spec.Hash || d.Spec.Kind != shown.Spec.Kind || d.Metadata.UID != shown.Metadata.UID {
+			return "", fmt.Errorf("the Disruption %s changed after it was listed. Check its new contents before approving it", name)
 		}
 		d.Spec.ApprovedHash = d.Spec.Hash
 		body, err := json.Marshal(d)
@@ -126,13 +135,13 @@ const approveAttempts = 5
 // coversChoice reports whether a request covers the pending entry a
 // person approves.
 func coversChoice(d *disruption.Disruption, choice *machine.PendingDisruption) bool {
-	if d.Spec.Hash == "" {
+	if d.Spec.Hash == "" || d.Complete() {
 		return false
 	}
 	if choice.Condition == rebootRequestCondition {
 		return !d.Own() && d.Spec.Kind == disruption.KindReboot && machine.RebootRequestNames(d.Spec.Hash, choice.Hash)
 	}
-	return d.Own()
+	return d.Own() && d.Metadata.Name == disruption.OwnName(d.Spec.Machine)
 }
 
 // rebootRequestCondition is the condition machine-operator reports a

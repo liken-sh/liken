@@ -69,7 +69,8 @@ Prints the changes that a machine waits to apply, and approves them.
 A machine whose
 [`rebootPolicy`](/docs/reference/machine/#spec--rebootpolicy) is
 `Manual` stages each change and waits for approval. The command reads
-the machine's `status.pending`, prints each change, and sets
+the machine's `status.pending`, prints the request name, hash and
+covered changes, and sets
 [`spec.approvedHash`](/docs/reference/disruption/#spec--approvedhash)
 to `spec.hash` on the [`Disruption`](/docs/reference/disruption/) that
 covers the change. It changes nothing else, and it prints the name of
@@ -80,19 +81,36 @@ credentials, needs only a k3s restart.
 
 For staged changes, `machine-operator` creates one `Disruption`,
 `<machine>.machine-operator`, that covers all of them, so one approval
-approves them all. A reboot that you asked for with
+approves the changes the chosen action applies. A request to
+complete a demotion can appear in `NodeCurrent` even when
+`status.pending` is empty. The command can approve that cleanup
+too. A reboot that you asked for with
 [`liken request-reboot`](#liken-request-reboot) has its own
 `Disruption`, `<machine>.reboot-<boot>`. When `status.pending` lists a
-change that a reboot applies, the command approves that one, because
-the reboot applies every staged change. Otherwise it approves the
-first entry.
+reboot, the command approves the first reboot in the list.
+During a stalled load or restart the recovery request comes first.
+Otherwise, when all the entries need only a restart, the command
+approves the operator's restart request.
 
-An approval applies only to the changes that you saw. When
+Approving a personal reboot request authorizes ending the named boot. **That
+reboot applies every staged edit, including edits staged after you
+approved it.** Review the pending changes before you request a reboot.
+
+Approval of the machine operator's request covers the listed changes.
+A module reorder alone can wait for the next boot. When a reboot
+will apply it, its hash counts toward the approval too. When
 `machine-operator` stages another change, it sets a new `spec.hash`,
 so the old `spec.approvedHash` no longer matches and the machine waits
 for you again. After the changes are applied, `machine-operator`
-deletes the `Disruption`. You can run the command again safely,
-because it writes the same value.
+deletes the `Disruption`. If the request changes while the command
+is writing the approval, check the new contents before running the
+command again.
+
+For example, to check what a reboot would apply to `node-4`, inspect
+the request and then approve it.
+
+    kubectl get disruption node-4.machine-operator -o yaml
+    liken approve-reboot mycluster node-4
 
 When nothing is pending, the command says so and writes nothing. When
 no `Disruption` covers the change yet, the command fails and tells you
@@ -103,10 +121,10 @@ on its next pass.
 
     liken request-reboot [-server URL] <deployment-dir> <machine>
 
-Reboots a machine that has no staged change. A machine reboots on its
-own only to apply a change, and it has no shell where you could run
-`reboot`. Use this command when a kernel driver bound the wrong device
-and releases it only at boot, or when you experiment on a machine.
+Requests a reboot of the current boot. Use this command to release
+a device from the wrong driver or recover from a stalled driver
+load or k3s restart. The machine operator must still be able to reach
+the API. **The reboot applies the edits staged when it runs.**
 
 The command creates a [`Disruption`](/docs/reference/disruption/) named
 `<machine>.reboot-<boot>`, where `<boot>` is the first 12 characters of

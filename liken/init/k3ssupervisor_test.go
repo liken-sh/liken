@@ -74,7 +74,7 @@ func (k *fakeK3s) received() []os.Signal {
 type supervisorWorld struct {
 	*restartFixture
 	networkChanges chan []*connection
-	restarts       chan machine.RestartIntent
+	restarts       chan restartRequest
 	reboots        chan machine.RebootIntent
 	ready          chan int
 	rebooted       chan machine.RebootIntent
@@ -92,7 +92,7 @@ func startSupervisor(t *testing.T) *supervisorWorld {
 	w := &supervisorWorld{
 		restartFixture: newRestartFixture(t),
 		networkChanges: make(chan []*connection, 1),
-		restarts:       make(chan machine.RestartIntent, 1),
+		restarts:       make(chan restartRequest, 1),
 		reboots:        make(chan machine.RebootIntent, 1),
 		ready:          make(chan int),
 		rebooted:       make(chan machine.RebootIntent, 1),
@@ -178,7 +178,7 @@ func (w *supervisorWorld) starts() int {
 // restart sends a restart intent and waits until the supervisor has
 // acted on it.
 func (w *supervisorWorld) restart(reason string) {
-	w.restarts <- machine.RestartIntent{Reason: reason, RequestedAt: time.Now()}
+	w.restarts <- restartRequest{machine.RestartIntent{Reason: reason, RequestedAt: time.Now()}, make(chan error, 1)}
 	synctest.Wait()
 }
 
@@ -243,9 +243,6 @@ func (w *supervisorWorld) assertPreviousRun(t *testing.T, when string) {
 func (w *supervisorWorld) assertRestartReady(t *testing.T, credsHash, clusterHash string) {
 	t.Helper()
 	store := machine.RegistryCredentialsStore(w.root)
-	if staged, _ := store.LoadStaged(); staged != nil {
-		t.Error("after READY=1, the credentials are still staged, want them promoted")
-	}
 	if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != credsHash {
 		t.Errorf("after READY=1, the proven credentials have hash %s, want the staged %s", machine.ManifestHash(proven), credsHash)
 	}
@@ -339,32 +336,34 @@ func TestAnIntentThatAppliesNothingKeepsTheBackoff(t *testing.T) {
 	})
 }
 
-func TestANewerStagedDocumentDuringTheWaitRestartsK3sAtOnce(t *testing.T) {
+func TestANewerStagedDocumentWaitsForReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startSupervisor(t)
-		w.stageChange(t)
+		creds, first := w.stageChange(t)
 		w.restart("credentials and a feature")
 		newer := w.stageCluster(t, func(s *cluster.ClusterSpec) {
 			s.Features = map[string]*cluster.FeatureConfig{"traefik": {}, "servicelb": {}}
 		})
 
 		w.restart("a newer cluster document")
-
-		if got := w.k3s(t, 1).received(); !slices.Equal(got, []os.Signal{unix.SIGTERM}) {
-			t.Errorf("the k3s of the first restart received %v, want SIGTERM for the newer document", got)
+		if got := w.starts(); got != 2 {
+			t.Fatalf("before READY=1, %d processes started, want the first replacement to keep running", got)
 		}
-		if w.starts() != 3 {
-			t.Fatalf("%d k3s processes started, want 3 after the second restart", w.starts())
-		}
-		w.assertPreviousRun(t, "before READY=1 from the k3s of the second restart")
+		w.assertPreviousRun(t, "before READY=1")
 
+		w.sendReady(w.k3s(t, 1).pid())
+		if got := w.record(t, "boot/clusterManifest"); got != "source=Staged\nhash="+first {
+			t.Errorf("after the first restart, boot/clusterManifest is %q, want %s", got, first)
+		}
 		w.sendReady(w.k3s(t, 2).pid())
-
 		if got := w.record(t, "boot/clusterManifest"); got != "source=Staged\nhash="+newer {
-			t.Errorf("after READY=1, boot/clusterManifest is %q, want the newer hash %s", got, newer)
+			t.Errorf("after the second restart, boot/clusterManifest is %q, want %s", got, newer)
 		}
-		if got := w.record(t, "boot/restarts"); got != "1" {
-			t.Errorf("after READY=1, boot/restarts is %q, want 1, because one READY=1 completed both restarts", got)
+		if got := w.record(t, "boot/credentials"); got != "source=Staged\nhash="+creds {
+			t.Errorf("after both restarts, boot/credentials is %q, want %s", got, creds)
+		}
+		if got := w.record(t, "boot/restarts"); got != "2" {
+			t.Errorf("after both restarts, boot/restarts is %q, want 2", got)
 		}
 	})
 }
@@ -382,8 +381,8 @@ func TestReadyPromotesOnlyTheCredentialsThatTheRestartApplied(t *testing.T) {
 		if staged, _ := store.LoadStaged(); machine.ManifestHash(staged) != later {
 			t.Errorf("after READY=1, the staged credentials have hash %q, want the later %s left staged for its own restart", machine.ManifestHash(staged), later)
 		}
-		if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != w.previousCreds {
-			t.Errorf("after READY=1, the proven credentials have hash %s, want the previous %s, because k3s never ran the later ones", machine.ManifestHash(proven), w.previousCreds)
+		if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != applied {
+			t.Errorf("after READY=1, the proven credentials have hash %s, want the applied %s", machine.ManifestHash(proven), applied)
 		}
 		if got := w.record(t, "boot/credentials"); got != "source=Staged\nhash="+applied {
 			t.Errorf("after READY=1, boot/credentials is %q, want the applied hash %s", got, applied)

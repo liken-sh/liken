@@ -286,7 +286,10 @@ func fakeFinitModule(t *testing.T) *[][2]string {
 			name = ""
 		}
 		calls = append(calls, [2]string{filepath.Base(name), params})
-		return unix.EEXIST
+		if moduleIsResident(sysModuleDir, moduleName(name)) {
+			return unix.EEXIST
+		}
+		return nil
 	}
 	t.Cleanup(func() { finitModule = old })
 	return &calls

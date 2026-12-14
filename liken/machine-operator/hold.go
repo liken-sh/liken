@@ -34,12 +34,12 @@ import (
 )
 
 // holdingRequests returns, in name order, the requests that set
-// spec.hold, are approved, and are not done. An unapproved request is
-// not part of the turn, so its hold does not stop the reboot.
+// spec.hold and either have approval or already hold the drained
+// machine. A policy change cannot interrupt a requester at work.
 func holdingRequests(requests []disruption.Disruption, policy machine.RebootPolicy, bootID string) []disruption.Disruption {
 	var holding []disruption.Disruption
 	for _, d := range requests {
-		if d.Spec.Hold && d.Approved(policy) && !d.Done(bootID) {
+		if d.Spec.Hold && (d.Held() || d.Approved(policy)) && !d.Done(bootID) {
 			holding = append(holding, d)
 		}
 	}

@@ -16,6 +16,17 @@ import (
 	"github.com/liken-sh/liken/liken/kubernetes"
 )
 
+// decideDrainStep returns what one pass of the drain does. When the
+// node is schedulable or has no valid draining-since annotation, the
+// step sets draining-since to now, and it cordons the node when it is
+// schedulable. At or after the deadline the step clears the node with
+// pods still on it, as Cluster API does when its drain timeout passes.
+func decideDrainStep(node *nodeObject, pods []kubernetes.Pod, now time.Time) drainStep {
+	step := beginDrain(node, now)
+	step.checkPods(pods, now)
+	return step
+}
+
 var drainNow = time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
 
 func pod(name, ns string, opts ...func(*kubernetes.Pod)) kubernetes.Pod {
@@ -462,7 +473,11 @@ func TestTheDrainHoldGivesTheAnswerOfTheAPIServer(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			client := testClient(t, c.api.handler())
-			conv := gateThroughDrain(&reader{client: client}, c.node, rebootingConvergence(), drainNow, machineEvents{}, nil)
+			out := &passOutcome{}
+			conv := gateThroughDrain(&reader{client: client}, c.node, rebootingConvergence(), drainNow, machineEvents{}, out)
+			if out.failureCount() == 0 {
+				t.Error("no retry if no pod or budget changes after a failed API call")
+			}
 			if !strings.Contains(conv.condition.Message, "500") {
 				t.Errorf("the condition's message is %q, want it to give the status 500 that the API server answered", conv.condition.Message)
 			}

@@ -6,8 +6,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/machine"
 )
+
+func carryOutConvergence(conv convergence, store machine.ManifestStore, runDir, what string, now time.Time, out *passOutcome) api.Condition {
+	d := document{convergence: conv, store: store, what: what, before: readStagedHash(store)}
+	d.prepare(out)
+	if d.err != nil {
+		return d.condition
+	}
+	return publishIntent(conv, runDir, what, now, out)
+}
 
 var lifecycleNow = time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
 
@@ -176,9 +186,7 @@ func TestCarryOutConvergenceReportsAFailedIntent(t *testing.T) {
 	}
 }
 
-// A withdrawal or a cleared rejection that cannot write leaves the
-// condition as the decision gave it, because the cluster's copy still
-// matches this boot, and leaves a failure for the loop to retry.
+// A failed withdrawal leaves obsolete input for the next boot.
 func TestCarryOutConvergenceRetriesAFailedWithdrawal(t *testing.T) {
 	root := t.TempDir()
 	store := machine.ClusterManifests(root)
@@ -201,7 +209,12 @@ func TestCarryOutConvergenceRetriesAFailedWithdrawal(t *testing.T) {
 
 	condition := carryOutConvergence(conv, store, t.TempDir(), "cluster document", lifecycleNow, out)
 
-	if condition.Reason != "Converged" || len(out.failures) != 2 {
-		t.Errorf("condition %+v, failures %v; want Converged and two failures", condition, out.failures)
+	if condition.Reason != "StagingFailed" || len(out.failures) != 1 {
+		t.Errorf("condition %+v, failures %v; want StagingFailed and one retry", condition, out.failures)
 	}
+}
+
+func readStagedHash(store machine.ManifestStore) string {
+	hash, _ := stagedHash(store)
+	return hash
 }

@@ -39,8 +39,9 @@ var leaderNodeLabels = []string{
 // demotion is the result of decideDemotion: whether to run the cleanup,
 // and the NodeCurrent condition to publish in either case.
 type demotion struct {
-	cleanup   bool
-	condition api.Condition
+	cleanup      bool
+	keepBootNext string
+	condition    api.Condition
 }
 
 // decideDemotion acts only on a follower whose Node has a control-plane
@@ -55,7 +56,10 @@ func decideDemotion(role api.Role, nodeLabels map[string]string, rebootPolicy ma
 		return api.Condition{Type: "NodeCurrent", Status: status, Reason: reason, Message: message}
 	}
 
-	if role != api.RoleFollower {
+	if role != api.RoleFollower && role != api.RoleLeader {
+		return demotion{condition: nodeCurrent(api.ConditionUnknown, "CheckingDemotion", "Waiting for the host to report its role before checking the Node")}
+	}
+	if role == api.RoleLeader {
 		return demotion{condition: nodeCurrent("True", "NodeMatchesRole", "The Node matches the role of this machine")}
 	}
 	stale := false
@@ -70,7 +74,7 @@ func decideDemotion(role api.Role, nodeLabels map[string]string, rebootPolicy ma
 
 	if rebootPolicy != machine.RebootAuto {
 		return demotion{condition: nodeCurrent("False", "DemotionPending",
-			"This machine was demoted to follower, but its Node still has the control-plane role. Set rebootPolicy to Auto so that the operator deletes the Node and reboots to complete the demotion")}
+			"This machine was demoted to follower, but its Node still has the control-plane role. Approve the operator’s Disruption or set rebootPolicy to Auto so that the operator deletes the Node and reboots to complete the demotion")}
 	}
 	if t == turnAwaiting {
 		return demotion{condition: nodeCurrent("False", "AwaitingTurn",
@@ -95,7 +99,7 @@ func carryOutDemotion(c *apiclient.Client, claim *turnClaim, t turn, runDir stri
 	if !d.cleanup {
 		return d.condition
 	}
-	intent := &machine.RebootIntent{Reason: "completing the demotion to follower"}
+	intent := &machine.RebootIntent{Reason: "completing the demotion to follower", KeepBootNext: d.keepBootNext}
 	if err := machine.WriteRebootIntent(runDir, intent); err != nil {
 		out.fail("writing the demotion's reboot intent", err)
 		return api.Condition{Type: "NodeCurrent", Status: api.ConditionFalse, Reason: "DemotionFailed",

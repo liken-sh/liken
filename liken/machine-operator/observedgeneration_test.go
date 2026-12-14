@@ -46,7 +46,7 @@ func TestAPassStampsOnlyTheConditionsItSet(t *testing.T) {
 				{Type: machine.RebootApprovedCondition, ObservedGeneration: 2},
 			}
 
-			stampObservedGeneration(conditions, 4, each.nodeRead)
+			stampObservedGeneration(conditions, 4, each.nodeRead, false)
 
 			got := observedGenerations(conditions)
 			for name, want := range each.want {

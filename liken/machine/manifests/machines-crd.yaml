@@ -3787,9 +3787,11 @@ spec:
                     `IntentNotDeleted` when init could not delete a
                     restart intent file. That reason changes no phase,
                     because init acts once on each intent and the
-                    restart is not affected. `RebootApproved` is the
-                    only condition that another program writes. The
-                    cluster operator adds it when this machine holds a
+                    restart is not affected. The cluster operator can briefly
+                    set `RebootTurnDeferred` when a pending turn would
+                    conflict with another leader. This changes the Machine's
+                    version so a late grant cannot succeed. The cluster
+                    operator adds `RebootApproved` when this machine holds a
                     reboot turn, and removes it when the turn ends. The
                     cluster operator first adds the machine's entry to
                     the `status.rebootTurns` of the `Cluster`, and then
@@ -3895,13 +3897,12 @@ spec:
                 pending:
                   type: array
                   description: >-
-                    What this machine waits to apply: one entry for each
-                    staged document that needs a disruption. Each entry
-                    has the convergence condition that reported it, the
-                    kind of disruption that applies it, the hash of the
-                    staged document, and a one-line summary.
-                    machine-operator creates one `Disruption` for this
-                    machine that covers every entry. On a machine with
+                    Changes waiting for a reboot or a k3s restart.
+                    Each entry gives the condition, kind of disruption,
+                    hash and summary. The machine operator requests one
+                    `Disruption` for its changes. Its hash also covers any
+                    other staged files the action will apply, including
+                    a module reorder on a reboot. On a machine with
                     `rebootPolicy: Manual`, setting the
                     `spec.approvedHash` of that `Disruption` to its
                     `spec.hash` approves the disruption (the
@@ -3909,11 +3910,9 @@ spec:
                     this). The approval works once. When the changes are
                     applied, machine-operator deletes the `Disruption`,
                     and the next change creates a new one with a new
-                    hash, so an earlier approval approves nothing. A reboot that a person
-                    requested with a `Disruption` is also an entry here.
-                    It waits for the same policy, the same turn, and the
-                    same drain. It has no document, so its hash is the
-                    running boot's identity.
+                    hash. A reboot that a person requested has its own
+                    `Disruption` and approval. It follows the same turn
+                    and drain rules and applies all staged changes.
                   items:
                     type: object
                     required: [condition, kind, hash, summary]
@@ -3937,12 +3936,10 @@ spec:
                       hash:
                         type: string
                         description: >-
-                          The staged document's identity. The hash of
-                          the `Disruption` of machine-operator covers
-                          it, so an approval of that `Disruption`
-                          approves these bytes and no others. A requested reboot
-                          has no document, so this field has the running
-                          boot's identity instead.
+                          The staged document's identity. For a return to
+                          the proven slot, the hash identifies the proven
+                          record and update target. For a reboot a person
+                          requested, the hash identifies the running boot.
                       summary:
                         type: string
                         description: >-

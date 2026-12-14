@@ -17,7 +17,7 @@ package main
 
 import (
 	"fmt"
-	"os"
+	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/liken/api"
@@ -103,6 +103,9 @@ func releaseToFetch(clusterDoc *cluster.Cluster, facts *machine.MachineStatus) (
 func versionCondition(fetch releaseFetch, snap fetchSnapshot) api.Condition {
 	switch snap.state {
 	case fetchRejected:
+		if snap.layerInvalid {
+			return notConverged("VersionConverged", "DeploymentLayerInvalid", snap.detail)
+		}
 		return notConverged("VersionConverged", "DigestMismatch", snap.detail)
 	case fetchFailed:
 		return notConverged("VersionConverged", "DownloadRetrying",
@@ -133,24 +136,87 @@ func versionConvergence(cond api.Condition, stagedHash string, rejection *machin
 // reads the stored rejection and staged record, reads from the fetcher
 // the state of the download without waiting for it, and decides.
 func convergeSystemRelease(store machine.ManifestStore, liveCluster *cluster.Cluster, m *machine.Machine, facts *machine.MachineStatus, f *fetcher, t turn, out *passOutcome) convergence {
-	rejection, _ := store.LoadRejection()
-	stagedHash := readStagedHash(store)
-	fetch, cond, ok := releaseToFetch(liveCluster, facts)
-	if !ok {
-		return versionConvergence(cond, stagedHash, rejection)
-	}
-	stagedHash, err := withdrawOtherStage(store, fetch, stagedHash)
+	rejection, err := store.LoadRejection()
 	if err != nil {
-		out.fail("withdrawing another release's staged record", err)
-		return convergence{condition: notConverged("VersionConverged", "StagingFailed",
-			fmt.Sprintf("Release %s waits to download onto slot %s, because the staged record of another release cannot be withdrawn: %v",
-				fetch.version, fetch.slot, err))}
+		return releaseFailure(out, err)
+	}
+	staged, err := store.LoadStaged()
+	if err != nil {
+		return releaseFailure(out, err)
+	}
+	var stagedHash string
+	if staged != nil {
+		stagedHash = machine.ManifestHash(staged)
+	}
+	fetch, cond, ok := releaseToFetch(liveCluster, facts)
+	if facts == nil {
+		return convergence{condition: cond}
+	}
+	if !ok && cond.Reason != "NoReleaseSource" {
+		result := versionConvergence(cond, stagedHash, rejection)
+		if staged != nil && cond.Reason == "VersionNotInCatalog" {
+			result.withdraw = true
+		}
+		return result
+	}
+	if facts.Storage.MachineState.Backing != machine.BackingPartition {
+		return machineStateEphemeral("VersionConverged", "a system release")
+	}
+	proven, err := store.LoadProven()
+	if err != nil {
+		return releaseFailure(out, err)
+	}
+	if proven == nil {
+		return releaseFailure(out, fmt.Errorf("no proven release recorded for the running slot"))
+	}
+	record, err := machine.ParseSystemRelease(proven)
+	if err != nil {
+		return releaseFailure(out, err)
+	}
+	target := liveCluster.Spec.Version
+	digest := liveCluster.Spec.Releases.Entry(target).Digest
+	if record.Slot != facts.Boot.Slot {
+		// With no source we can still return to the target if we
+		// already have it. A different target must wait for a source.
+		if machine.InactiveSlot(facts.Boot.Slot) == "" || (!ok && record.Version != target) {
+			return convergence{condition: cond, withdraw: staged != nil}
+		}
+		result := returnToProven(store, proven, record, liveCluster, m, facts, t, out)
+		result.withdraw = staged != nil
+		return result
+	}
+	if record.Version != facts.Version.Liken {
+		return convergence{condition: notConverged("VersionConverged", "SlotMismatch", fmt.Sprintf("Slot %s runs %s but its proven record names %s. Check the slot before upgrading", record.Slot, facts.Version.Liken, record.Version))}
+	}
+	if !ok {
+		_, hash, err := machine.RenderSystemRelease(target, machine.InactiveSlot(facts.Boot.Slot), digest)
+		if err != nil {
+			return releaseFailure(out, err)
+		}
+		if stagedHash != hash {
+			return convergence{condition: cond, withdraw: staged != nil}
+		}
+		return convergence{condition: cond, manifest: staged, hash: hash}
+	}
+	stagedHash, err = withdrawOtherStage(store, fetch, stagedHash)
+	if err != nil {
+		return releaseFailure(out, fmt.Errorf("another release's staged record cannot be withdrawn: %w", err))
 	}
 	snap := f.Ensure(fetch)
 	if snap.state == fetchFailed {
 		out.wakeBy(snap.retryAt)
 	}
-	return decideSystemStaging(fetch, snap, m, rejection, stagedHash, t)
+	result := decideSystemStaging(fetch, snap, m, rejection, stagedHash, t)
+	// The previous pod already staged this exact release. A server outage
+	// during revalidation cannot undo it. Init rechecks the slot on reboot.
+	if stagedHash != "" && snap.state != fetchVerified {
+		if snap.state == fetchRejected {
+			result.withdraw = true
+		} else {
+			result.manifest, result.hash = staged, stagedHash
+		}
+	}
+	return result
 }
 
 // withdrawOtherStage withdraws a staged record for a different
@@ -198,7 +264,7 @@ func decideSystemStaging(fetch releaseFetch, snap fetchSnapshot, m *machine.Mach
 
 	c := convergence{manifest: record, hash: hash, stage: stagedHash != hash}
 	gateDisruption(&c, "VersionConverged", m.Spec.RebootPolicyOrDefault(), t, false,
-		m.Metadata.Annotations[requestApprovalKey],
+		"",
 		fmt.Sprintf("release %s on slot %s", fetch.version, fetch.slot),
 		fmt.Sprintf("Release %s is verified on slot %s and staged (%.12s). rebootPolicy is Manual, so reboot the machine or set rebootPolicy to Auto to prove it", fetch.version, fetch.slot, hash),
 		fmt.Sprintf("Release %s is verified on slot %s and staged (%.12s), and waits for a reboot turn from the cluster", fetch.version, fetch.slot, hash),
@@ -223,44 +289,67 @@ func decideSystemStaging(fetch releaseFetch, snap fetchSnapshot, m *machine.Mach
 // A machine whose slot has no record, because it was installed before
 // any catalog, writes its running release as the first proven record,
 // because init repairs BootOrder from the proven record on every boot.
-func settleSystemReleaseLifecycle(root string, facts *machine.MachineStatus, out *passOutcome) {
+func settleSystemReleaseLifecycle(root string, facts *machine.MachineStatus, out *passOutcome) error {
 	if facts == nil || facts.Storage.MachineState.Backing != machine.BackingPartition ||
 		facts.Boot.Slot == "" || facts.Version.Liken == "" {
-		return
+		return nil
 	}
 	store := machine.SystemReleases(root)
 
-	if staged, _ := store.LoadStaged(); staged != nil {
+	failed := func(err error) error { out.fail("recording the proven system release", err); return err }
+	staged, err := store.LoadStaged()
+	if err != nil {
+		return failed(err)
+	}
+	if staged != nil {
 		record, err := machine.ParseSystemRelease(staged)
 		if err != nil {
-			return // init checks staged records at boot
+			return nil // init checks staged records at boot
 		}
 		if record.Slot != facts.Boot.Slot || record.Version != facts.Version.Liken {
-			return // not this boot's trial
+			return nil // not this boot's trial
 		}
 		if err := store.Promote(); err != nil {
-			fmt.Fprintf(os.Stderr, "promoting the system release: %v\n", err)
 			out.fail("promoting the system release", err)
-			return
+			return err
 		}
 		out.wrote("promoting the system release")
-		fmt.Printf("promoted release %s on slot %s to the proven record\n",
-			record.Version, record.Slot)
-		return
+		fmt.Printf("promoted release %s on slot %s to the proven record\n", record.Version, record.Slot)
+		return nil
 	}
-
-	if proven, err := store.LoadProven(); proven != nil || err != nil {
-		return
+	proven, err := store.LoadProven()
+	if err != nil {
+		return failed(err)
+	}
+	if proven != nil {
+		record, err := machine.ParseSystemRelease(proven)
+		if err != nil {
+			return failed(err)
+		}
+		if record.Slot == facts.Boot.Slot && record.Version == facts.Version.Liken {
+			attempted, err := store.LoadAttempted()
+			if err != nil {
+				return failed(err)
+			}
+			if strings.HasPrefix(attempted, "return:") {
+				return failed(store.WriteAttempted(""))
+			}
+		}
+		return nil
 	}
 	raw, _, err := machine.RenderSystemRelease(facts.Version.Liken, facts.Boot.Slot, "")
 	if err != nil {
-		return
+		return failed(err)
 	}
 	if err := store.WriteProven(raw); err != nil {
-		fmt.Fprintf(os.Stderr, "recording the running release as proven: %v\n", err)
-		out.fail("recording the running release as proven", err)
-		return
+		return failed(err)
 	}
 	out.wrote("recording the running release as proven")
 	fmt.Printf("recorded the running release %s on slot %s as proven\n", facts.Version.Liken, facts.Boot.Slot)
+	return nil
+}
+
+func releaseFailure(out *passOutcome, err error) convergence {
+	out.fail("checking the system release", err)
+	return convergence{condition: notConverged("VersionConverged", "StagingFailed", "The system release cannot be staged: "+err.Error())}
 }

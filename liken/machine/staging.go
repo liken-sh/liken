@@ -176,8 +176,8 @@ func (s ManifestStore) WriteStaged(raw []byte) error {
 	return WriteDurable(filepath.Join(s.dir, stagedManifest), raw)
 }
 
-// WriteProven writes proven.yaml without a staged file to promote.
-// init calls it for the seed Machine manifest. The operator calls it
+// WriteProven writes proven.yaml from the bytes the caller applied.
+// Init calls it for a seed Machine or a live load. The operator calls it
 // for the system release that the machine runs, and for the Cluster
 // document that the machine runs when proven.yaml has none or has
 // another document.
@@ -262,24 +262,32 @@ func (s ManifestStore) LoadAttempted() (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
-// WithdrawStaged removes the staged document. The operator calls it
-// when the cluster's copy has been edited back to what the machine
-// already runs, so the next boot does not apply an edit that the
-// cluster no longer declares. The operator does not call it for a
-// staged document that the machine runs or that the attempted marker
-// names, because that document would then be in no file that a boot
-// reads. It also removes the attempted marker.
-// The marker belongs to the withdrawn document, and if it stayed, the
-// next staging of an identical document would look like a failed
-// proving boot and be rejected. It is not an error when nothing is staged.
+// WithdrawStaged removes a reverted edit or a live change that init
+// has already proven. A marker for that document would make the next
+// staging of identical bytes look like a failed boot. A marker for
+// another trial still belongs to that trial.
 func (s ManifestStore) WithdrawStaged() error {
+	attempt, err := s.LoadAttempted()
+	if err != nil {
+		return err
+	}
+	clearAttempt := false
+	if attempt != "" {
+		staged, err := s.LoadStaged()
+		if err != nil {
+			return err
+		}
+		clearAttempt = staged != nil && ManifestHash(staged) == attempt
+	}
 	if err := os.Remove(filepath.Join(s.dir, stagedManifest)); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
-	_ = os.Remove(filepath.Join(s.dir, attemptedMarker))
+	if clearAttempt {
+		return errors.Join(removeFile(filepath.Join(s.dir, attemptedMarker)), syncDir(s.dir))
+	}
 	return syncDir(s.dir)
 }
 

@@ -86,7 +86,7 @@ func hasEntry(c *cluster.Cluster, machineName string) bool {
 // resourceVersion. read is m's status as the pass read it, because
 // the pass changes m.Status.Conditions in place.
 //
-// The write contains read, with the condition of the intent and the
+// The write contains read, with TurnClaimed on the selected change and the
 // phase that follows from it. That phase is Updating, because an intent
 // comes before every phase that cluster-operator counts as available
 // (phasePrecedence in phase.go). A cluster-operator that reads the
@@ -105,8 +105,7 @@ func hasEntry(c *cluster.Cluster, machineName string) bool {
 //
 // After the claim, m has the version that the API server stored, so
 // the pass's own status write at the end does not conflict with the
-// claim. The condition records the generation of the spec, as the
-// final write does, so the final write does not change it back.
+// claim. The final write reports what happened after the claim.
 type turnClaim struct {
 	r     *reader
 	m     *machine.Machine
@@ -166,6 +165,8 @@ func (c *turnClaim) hold(condition api.Condition, now time.Time) bool {
 		c.state = claimHeld
 		return true
 	}
+	// The drain and final input checks can still stop the request.
+	condition = notConverged(condition.Type, "TurnClaimed", "The operator has claimed this turn and is checking the change before asking the host to act")
 	condition.ObservedGeneration = c.m.Metadata.Generation
 	status := c.read
 	status.Conditions = api.SetCondition(slices.Clone(c.read.Conditions), condition, now)

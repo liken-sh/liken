@@ -184,3 +184,25 @@ func TestReadRebootIntentReportsAnUnreadableFile(t *testing.T) {
 	_, err := ReadRebootIntent(dir)
 	wantSymlinkLoop(t, err)
 }
+
+func TestASecondIntentCannotReplaceTheRestartInProgress(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteRestartIntent(dir, &RestartIntent{Reason: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := TakeRestartIntent(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteRestartIntent(dir, &RestartIntent{Reason: "second"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := TakeRestartIntent(dir); !os.IsExist(err) {
+		t.Fatalf("taking a second restart returned %v, want the first to block it", err)
+	}
+	if got, err := ReadRestartInProgress(dir); err != nil || got == nil || got.Reason != "first" {
+		t.Errorf("the restart in progress is %+v with %v, want the first", got, err)
+	}
+	if got, err := ReadRestartIntent(dir); err != nil || got == nil || got.Reason != "second" {
+		t.Errorf("the pending restart is %+v with %v, want the second", got, err)
+	}
+}
