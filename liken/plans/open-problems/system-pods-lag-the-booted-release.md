@@ -1,9 +1,9 @@
 # System pods lag the release a machine booted
 
-Open problem. [Milestone 108](../108-test-system-pods-across-releases.md)
-records the decision of 2026-12-13. Contributor guidance and a
-mixed-version upgrade drill will cover compatibility. The drill
-is still to be built.
+Open problem. [Milestone 110a](../110a-test-boot-and-upgrade-recovery.md)
+carries forward the decision of 2026-12-13 from milestone 108.
+Contributor guidance and a mixed-version upgrade drill will cover
+compatibility. The drill is still to be built.
 
 A system pod's image and its pod template can each differ from the
 release that its machine booted. During a rollout, a system pod can
@@ -195,7 +195,7 @@ inspect which build runs, and the running pod templates stay the same.
 ## Scope of the decision
 
 Keep the node-local image tag and the existing deployment model.
-Milestone 108 will test a newer binary with an older template and
+Milestone 110a will test a newer binary with an older template and
 the reverse. The drill must exercise the permissions and configuration
 that changed and show that the rollout can finish.
 
