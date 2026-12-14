@@ -1,6 +1,47 @@
 # 110a, Test boot and upgrade recovery
 
-Milestone 110a. Proposed on 2026-12-14. Nothing is built.
+Milestone 110a. Proposed and built on 2026-12-14. The Go tests,
+[five-machine upgrade](../../dev-cluster/upgrade.md) and
+[recovery procedures](../../dev-cluster/recovery.md) are available.
+The interruption, power cut, panic, wedged k3s and deliberate downgrade
+drills have not run under either firmware. The incompatible operator
+ran only under UEFI. **These results do not clear the release gate.**
+
+## Measurements on 2026-12-14
+
+The OS at `15c30c24b` passed `make test`. In temporary builds, removing
+the attempted marker, skipping artifact checks or staging before
+verification each failed the corresponding test. The single-machine
+smokes reached Node Ready after 23 seconds under UEFI, 17 under BIOS
+and 18 on the UEFI hardware shape. All reported kernel settings and
+applied the k3s manifests.
+
+The five guests each used four virtual CPUs, 4096 MiB for installation
+and 1024 MiB on disk. Each release below names the SHA-256 digest of
+its served `release.yaml`.
+
+| Build | Version | SHA-256 |
+| --- | --- | --- |
+| Published baseline, `b673d51a1` | 2026.12.13-001 | `20704218150afde9744ffb68ba6bd4b713773bbda8c2f277b21ef93817a62155` |
+| Local build | 2026.12.14-901 | `762d2bc84e5d0adab5b9d195ea3432f80ea14b2f9975b01c03568d0227413fb0` |
+| Missing mount at startup | 2026.12.14-902 | `8603e45e5518b9c49a56434559da3a526258afd66c4c716dcedaf4b362797432` |
+
+Under UEFI the negative control stopped on `node-4` with
+`missing mount /drill-required` before a leader took a turn. With
+fresh disks and the compatible build, the follower promoted B under
+the old template. After `node-2` upgraded, the steward replaced the
+follower's pod. On `node-5` the old image ran with the new template
+without a reboot. All five machines reached Ready on B. Editing the
+script while it ran caused a shell error after the last watch. A
+separate verification on the same fleet confirmed all five running
+builds, templates, renewed leases, Ready status and no remaining turn.
+
+Under BIOS, `fleet.sh` ran from fresh disks through cleanup. It checked
+both combinations, reconnected when the founding leader rebooted,
+and confirmed five Ready machines on B with new templates, matching
+image IDs, renewed leases and no outstanding turn.
+
+## Original proposal
 
 > [!IMPORTANT]
 > **Release gate. No OS release is required for this milestone.**
@@ -8,7 +49,7 @@ Milestone 110a. Proposed on 2026-12-14. Nothing is built.
 > The tests may ship alongside 110b. A single-node smoke result or
 > a rollout that missed one mixed combination cannot clear this gate.
 
-This first part of [milestone 110](110-refactor-the-boot-path.md)
+This first part of [milestone 110](../110-refactor-the-boot-path.md)
 will give any OS change a repeatable test of what survives a restart
 and what still works during an upgrade. It will deliver Go regression
 tests, a QEMU drill under `liken/dev-cluster/`, and contributor
@@ -20,9 +61,9 @@ and reboot rules unchanged. Run commands from `liken/`.
 This carries forward the decision of milestone 108 on 2026-12-13.
 A follower can boot before a leader publishes the new pod templates.
 A pod recreated on an older node can get a newer template. In the
-[recorded failure](open-problems/system-pods-lag-the-booted-release.md),
+[recorded failure](../open-problems/system-pods-lag-the-booted-release.md),
 a new binary needed a missing mount. The rollout stopped before a
-leader could supply it. [Milestone 54](completed/54-system-pod-template-lag.md)
+leader could supply it. [Milestone 54](54-system-pod-template-lag.md)
 fixed that case.
 
 `AGENTS.md` will ask contributors changing a system pod or its binary
@@ -51,7 +92,7 @@ left for the boot after it. The tests will use temporary directories,
    Check the proven files byte for byte. Retry with the same target,
    then repeat with a different target. Only a complete verified slot
    matching the staged digest may boot. Include the mixed files from
-   [milestone 73](completed/73-a-staged-slot-stays-the-release-it-names.md).
+   [milestone 73](73-a-staged-slot-stays-the-release-it-names.md).
 2. Use `stagedRelease`, `slotFirmware` and `installedGRUBHome` in
    `init/`. Before the attempted marker, A will keep B pending. Between
    the marker and the one-shot write, A can reject B without B ever
@@ -66,7 +107,7 @@ left for the boot after it. The tests will use temporary directories,
    during a trial from a promotion before the deadline.
 
 These checks will cover logical state transitions. A temporary directory
-cannot establish [what survives a BIOS power cut](open-problems/the-bios-arm-has-no-device-flush.md).
+cannot establish [what survives a BIOS power cut](../open-problems/the-bios-arm-has-no-device-flush.md).
 For each passing characterization test, temporarily break the behavior,
 observe the failure and restore the code. Run `make test`. Keep the
 guest drills separate from Go tests and leave the single-node smoke
@@ -74,9 +115,9 @@ tests intact.
 
 ## Run a follower through both template combinations
 
-The [drill skill](../../.agents/skills/dev-cluster-drills/SKILL.md)
+The [drill skill](../../../.agents/skills/dev-cluster-drills/SKILL.md)
 will link to the new drill. It will extend the
-[cross-version procedure](../../.agents/skills/dev-cluster-drills/references/cross-version-drills.md).
+[cross-version procedure](../../../.agents/skills/dev-cluster-drills/references/cross-version-drills.md).
 Check that the lab is free first. Save logs outside the checkout.
 Run `make smoke-uefi`, `make smoke-bios` and `make smoke-hardware`
 separately before installing the fleet. Use fresh guest disks for each
@@ -189,8 +230,8 @@ Record unavailable measurements and their causes.
 | 110e | Leader manifest files, elected writer and live object UIDs and versions across an older leader restart |
 
 Stop on unexpected writes, missing evidence or a missed deadline.
-Compare against the recorded [slot](open-problems/a-release-download-can-overwrite-the-proven-slot.md)
-and [trial](open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md)
+Compare against the recorded [slot](../open-problems/a-release-download-can-overwrite-the-proven-slot.md)
+and [trial](../open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md)
 failures. Preserve a reproduction for a separate fix. A known failure
 will never become a passing expectation. On failure, clear the
 lab target before releasing any machines held on `Manual` so a bad

@@ -36,7 +36,7 @@ var (
 // it and starts in the given state.
 func watchedRadio(t *testing.T, current radio) (*connection, *supplicanttest.Supplicant) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := shortTempDir(t)
 	orig := wirelessRunDir
 	wirelessRunDir = dir
 	t.Cleanup(func() { wirelessRunDir = orig })

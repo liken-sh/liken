@@ -16,6 +16,53 @@ will give each boot path a visible end and separate the host's
 lifetime from a child's. The result will run with today's operators,
 install media and persistent state even if the other milestones stop.
 
+## Fix the boot failures before moving each path
+
+Each fix will have its own decision and regression tests. Compare
+the split below with the corrected behavior. If a fix requires a new
+reader on the other slot, stage that change separately under the
+compatibility rules in milestone 110.
+
+1. Reproduce the [disk probe and reinstall failures](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md).
+   Require evidence that a disk is safe to claim or resume. Short
+   reads, failed probes and unknown contents must leave data intact.
+   Before reinstall wipes anything, check every disk, layout and
+   payload. Fail a wipe and a reread in turn. Verify later disks stay
+   untouched and the console identifies what already changed.
+2. Reopen the store in the staged, seed and late-disk cases from
+   [Machine proof](open-problems/init-proves-a-machine-before-it-tries-the-network.md).
+   Preserve the last working bytes through disk discovery and a failed
+   join. Decide how to prove the exact network edit and recover locally,
+   including first installation and intentional offline use. Test a bad
+   interface, an API outage and a fallback boot. Require recovery without
+   a reboot loop or a seed overwriting an existing manifest.
+3. Fix [trial recovery](open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md).
+   Block Wi-Fi and fail subscriptions across the ten-minute deadline.
+   Require one reset for an unproven trial even before k3s starts.
+   Promote B and stage A before one wake. Confirm B stays preferred
+   without a reset, including at expiry. Decide how to handle unreadable
+   evidence. Run the missing-image and interrupted root-switch drills
+   separately from install, report and self-test. Correct the guidance
+   on local timeouts and what an offline radio can report.
+4. Test [child I/O](open-problems/init-can-finish-with-a-child-while-its-io-still-runs.md)
+   with a late supplicant attachment and a blocked final k3s log write.
+   Require no surviving attachment, the final line on a normal exit,
+   and bounded shutdown when a descendant holds the pipe open.
+5. Repeat the [DHCP lease test](open-problems/a-machine-keeps-its-address-past-the-dhcp-lease.md)
+   across a k3s restart. Exercise renewal, rebinding, expiry and a
+   changed address. Check the kernel configuration and reported facts.
+   Decide how k3s follows the change and prove the host can recover
+   without the API. Check that the host stops using an expired address.
+
+The firmware work will also cover the [BIOS writes](open-problems/the-bios-arm-has-no-device-flush.md).
+Cut guest power after arming, changing the default and repairing
+`grub.cfg` in separate runs. Check the actual next slot, subsequent
+default, rejection and bootable configuration on disk. Distinguish an
+interruption before the arm from a lost write after reported success.
+On UEFI, change `BootOrder` and check that `status.firmware.bootNext`
+still distinguishes [a pin to the proven slot](open-problems/bootnext-for-the-proven-slot-reads-as-a-pending-trial.md)
+from a pending trial.
+
 ## Split the paths in execution order
 
 Each step will keep the existing calls in order. Ordinary Go calls in
@@ -23,7 +70,8 @@ Each step will keep the existing calls in order. Ordinary Go calls in
 manager would have to transfer open connections and child ownership.
 
 1. Keep the startup fault and PID check ahead of `maybeSwitchRoot`.
-   Preserve the re-exec marker and the fallback to rootfs on failure.
+   Preserve the re-exec marker and test the agreed failure path for
+   each boot mode.
    In `switchroot.go` only the install and report flags bypass the
    switch. A lone `liken.reinstall` counts as installation later in
    `reinstall.go`. Test that difference before factoring out dispatch.
@@ -53,7 +101,8 @@ manager would have to transfer open connections and child ownership.
    sysctls, request sizes and limits before the world report and
    network setup. Keep reporting connections even after a network
    error. Only here will a failed `os.Stat(k3sBinary)` take the
-   existing self-test power-off path. One-shot k3s still starts k3s.
+   self-test power-off path on a self-test image. An installed trial
+   missing k3s will need its recovery path. One-shot k3s still starts k3s.
 5. Finish preparation once. Settle image imports, write k3s and
    registry settings, persist the node password and handle former
    leader state. Keep the initial clock step, resolver, mounts, logs
@@ -73,10 +122,11 @@ Installer choices and discarded storage candidates will end at boot.
 
 Keep the existing component guards and start order, including the
 hardware, disk link and serial watches. Keep the intent queues,
-module loader and restart state alive across child exits. Start
-`provingWatch` for a trial at its current point after networking and
-clock setup, before the `wedge-k3s` fault. The local timeout and the
-operator will still feed the same reboot path.
+module loader and restart state alive across child exits. Today
+`provingWatch` starts after networking and clock setup, before the
+`wedge-k3s` fault. The split will preserve the earlier deadline
+established by the trial fix and keep recovery available before
+supervision starts.
 
 Keep the notify socket and first-ready callback outside the child
 loop. `k3ssupervisor.go` will retain stop deadlines, retry delays and
@@ -93,8 +143,8 @@ overlapping flags and a bad seed. Check that the machine disks stay
 unchanged. Use the temporary mounts and stores in
 `manifestpeek_test.go` and `manifests_test.go` to compare selected
 bytes, rejection, published source and files after a failed promotion.
-A partition-backed boot can still promote a staged document or save
-a seed immediately after storage succeeds, before networking.
+Capture the original promotion of a staged document or seed before
+networking. After the fix, assert the agreed proof point instead.
 
 Use `startSupervisor` in `k3ssupervisor_test.go` with the fake clock.
 Exit a child during a restart, send readiness from the old PID, then
@@ -102,14 +152,10 @@ from its replacement. Check the running files and facts before and
 after readiness. Keep the original trial deadline across the restart
 and check that a reboot can still interrupt a stuck child. Run
 `make -C liken test` and compare the UEFI and BIOS boot, restart and
-fallback observations from [`liken` milestone 110a](110a-test-boot-and-upgrade-recovery.md).
+fallback observations from [`liken` milestone 110a](completed/110a-test-boot-and-upgrade-recovery.md).
 
 Stop at any changed disk write, proof point, deadline, message or
 terminal action. Undo the affected move and reproduce the difference
 separately. The completed split will require no migration or new file
-protocol. Booting the previous slot will use the same files. Leave
-[network proof and late storage](open-problems/init-proves-a-machine-before-it-tries-the-network.md),
-[trial recovery](open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md),
-[disk checks](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
-and [child I/O](open-problems/init-can-finish-with-a-child-while-its-io-still-runs.md)
-open. Any fix will need its own failing test and decision.
+protocol. Booting the previous slot will use the same files. Close each
+case with its fix and regression evidence as described in milestone 110.

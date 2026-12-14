@@ -91,7 +91,7 @@ func TestThePromotionRepublishesTheFirmwareFacts(t *testing.T) {
 // B, run as a component of its own machine plane, over a store whose
 // proven record is release 0.1.0 on slot A.
 type trialWatch struct {
-	root    string
+	releaseDisk
 	plane   *machinePlane
 	watches *releaseStoreWatches
 	reboots chan machine.RebootIntent
@@ -101,17 +101,14 @@ type trialWatch struct {
 func startTrialWatch(t *testing.T, reboots chan machine.RebootIntent) *trialWatch {
 	t.Helper()
 	w := &trialWatch{
-		root:    t.TempDir(),
-		plane:   newMachinePlane(),
-		watches: fakeReleaseStoreWatch(t),
-		reboots: reboots,
-		ended:   make(chan error, 1),
+		releaseDisk: stageB(t, "UEFI"),
+		plane:       newMachinePlane(),
+		watches:     fakeReleaseStoreWatch(t),
+		reboots:     reboots,
+		ended:       make(chan error, 1),
 	}
-	provenRelease(t, w.root, "0.1.0", "A")
-	stagedRelease(t, w.root, "0.2.0", "B")
-	firmware := slotFirmware(t, 0x0002, 0x0003)
-	watch := provingWatch(efiActuator{dir: firmware}, machine.SystemRelease{Version: "0.2.0", Slot: "B"},
-		w.root, machine.FactsTree{Dir: t.TempDir()}, reboots)
+	trial := w.tryB(t)
+	watch := provingWatch(w.actuator(), trial, w.root, machine.FactsTree{Dir: t.TempDir()}, reboots)
 	w.plane.start("the proving watch", func(ctx context.Context) error {
 		err := watch(ctx)
 		w.ended <- err
@@ -121,11 +118,22 @@ func startTrialWatch(t *testing.T, reboots chan machine.RebootIntent) *trialWatc
 	return w
 }
 
+func (w *trialWatch) beforeDeadline(t *testing.T) {
+	t.Helper()
+	time.Sleep(provingTimeout - time.Second)
+	synctest.Wait()
+	if len(w.reboots) != 0 || len(w.ended) != 0 {
+		t.Fatal("the proving watch ended or requested a reboot before the deadline")
+	}
+	w.checkBoot(t, "A", "A")
+}
+
 func TestTheWatchdogAsksForTheRebootAndReturns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
 
-		time.Sleep(provingTimeout)
+		w.beforeDeadline(t)
+		time.Sleep(time.Second)
 		synctest.Wait()
 
 		if len(w.reboots) != 1 {
@@ -137,12 +145,15 @@ func TestTheWatchdogAsksForTheRebootAndReturns(t *testing.T) {
 		// The supervisor reads the intent, stops k3s, and reboots, which
 		// shuts the plane down. The watch has returned, so the shutdown
 		// does not wait for it.
-		<-w.reboots
+		if intent := <-w.reboots; intent.Reason != "release 0.2.0 on slot B was not promoted within 10m0s" {
+			t.Fatalf("reboot reason is %q, want the proving timeout for 0.2.0 on B", intent.Reason)
+		}
 		started := time.Now()
 		w.plane.shutdown(10 * time.Second)
 		if waited := time.Since(started); waited != 0 {
 			t.Errorf("the shutdown waited %s for the proving watch, want no wait", waited)
 		}
+		w.checkFallback(t)
 	})
 }
 
@@ -187,15 +198,15 @@ func TestTheWatchdogReturnsOnCancellationWhenTheChannelIsFull(t *testing.T) {
 
 func TestTheProvingWatchStopsWithNoRebootWhenTheTrialEnds(t *testing.T) {
 	cases := []struct {
-		name string
-		end  func(t *testing.T, root string)
+		name, next string
+		end        func(t *testing.T, root string)
 	}{
-		{"withdrawn by a delete", func(t *testing.T, root string) {
+		{"withdrawn by a delete", "A", func(t *testing.T, root string) {
 			if err := machine.SystemReleases(root).WithdrawStaged(); err != nil {
 				t.Fatalf("withdrawing the trial: %v", err)
 			}
 		}},
-		{"promoted", func(t *testing.T, root string) {
+		{"promoted", "B", func(t *testing.T, root string) {
 			if err := machine.SystemReleases(root).Promote(); err != nil {
 				t.Fatalf("promoting the trial: %v", err)
 			}
@@ -205,7 +216,7 @@ func TestTheProvingWatchStopsWithNoRebootWhenTheTrialEnds(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
-				time.Sleep(time.Minute)
+				w.beforeDeadline(t)
 
 				c.end(t, w.root)
 				w.watches.wake()
@@ -214,7 +225,9 @@ func TestTheProvingWatchStopsWithNoRebootWhenTheTrialEnds(t *testing.T) {
 				if len(w.ended) != 1 {
 					t.Fatal("the watch still runs after the trial ended, want it to return")
 				}
-				time.Sleep(provingTimeout)
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				w.ordinaryBoot(t, c.next, c.next)
 				if len(w.reboots) != 0 {
 					t.Errorf("the watch sent %d reboot intents after the trial ended, want none", len(w.reboots))
 				}

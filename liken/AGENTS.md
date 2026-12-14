@@ -40,6 +40,24 @@ allow it. Its one other connection is to the release source that
 `releases.liken.sh`. It reads the channel there to report the newest
 release, and it makes no connection while the field is empty.
 
+## Check both versions of a system pod
+
+A follower can boot the new binary before a leader publishes the
+new pod template. Kubernetes can also replace a pod on an older
+machine after the template changes. Keep the local `:installed`
+images and the DaemonSets’ `OnDelete` strategy.
+
+When changing either side, compare mounts, arguments, environment,
+configuration and permissions with the previous published release.
+Explain how each pairing starts, keeps turns moving and completes
+deferred work when versions match. Run the [upgrade drill](dev-cluster/upgrade.md)
+and exercise the changed behavior in both directions.
+
+**Stop the rollout if either pairing fails or went untested.**
+Ship prerequisites first, such as a mount the binary can still do
+without. Test a skipped release and the older fallback slot before
+requiring it. Enforce any required intermediate release before staging.
+
 ## Design
 
 Each component of `init` runs as a goroutine in PID 1, as root.

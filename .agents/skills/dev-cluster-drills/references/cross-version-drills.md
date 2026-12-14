@@ -37,11 +37,15 @@ The media combines the old release with the current deployment layer,
 and the design allows that. The release contains no deployment, and
 the layer contains no OS.
 
-Install each node from that image. Set `INSTALL_CPIO` to the image's
-path, relative to `dev-cluster/`:
+Install each node with the kernel and modules from the same release.
+The install target passes `VMLINUZ` and `INSTALL_CPIO` to QEMU
+separately. If you set only `INSTALL_CPIO`, the current kernel can
+fail to load the older modules. Paths are relative to `dev-cluster/`
+unless you give absolute paths.
 
 ```bash
-make -C dev-cluster install NODE=node-1 FIRMWARE=bios \
+timeout 600 make -C dev-cluster install NODE=node-1 FIRMWARE=bios \
+    VMLINUZ="/tmp/oldchannel/$old/vmlinuz" \
     INSTALL_CPIO=image/old-install.cpio \
     CONSOLE=file:guests/node-1/install-console.log
 ```

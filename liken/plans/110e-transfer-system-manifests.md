@@ -58,7 +58,7 @@ controllers after the first sync.
 
 Ship the retirement and elected writer behavior below in this release
 too, dormant until requested. Test both binary and template combinations
-in [milestone 110a](110a-test-boot-and-upgrade-recovery.md). The
+in [milestone 110a](completed/110a-test-boot-and-upgrade-recovery.md). The
 `:installed` image comes from whichever machine runs the pod. Record
 the running binary's protocol version and pod UID when it takes the
 `liken-cluster-operator` Lease. A template annotation cannot prove
@@ -187,7 +187,7 @@ and disablement. Run from `liken/`.
     go test ./cluster ./init ./machine-operator ./cluster-operator
     make test
 
-Extend the [milestone 110a drills](110a-test-boot-and-upgrade-recovery.md)
+Extend the [milestone 110a drills](completed/110a-test-boot-and-upgrade-recovery.md)
 with a Git-managed workload. Watch both UIDs, inventory, workload UID,
 sync revision and the Lease before each transition. Bound every wait.
 Prove an old fallback and an incompatible join block transfer. Finish
@@ -197,6 +197,18 @@ Verify the same objects survive, Git advances, and rollback to the
 preparation release leaves local rendering off. Check removal separately
 with pruning enabled. Update the [GitOps guide](../docs/content/docs/guides/gitops.md)
 and API reference with the checks, blocked states and repair steps.
+
+Keep the older leader restart as a regression for the transferred
+pair. Compare both specs and UIDs before and after the forced pass.
+The preparation release alone cannot close this case. After activation
+remove only the resolved scope from the older leader problem. Keep
+the other files and their pruning risks open.
+
+For explicit removal, reproduce [a stuck teardown](open-problems/a-stuck-flux-teardown-shows-nothing-on-the-cluster.md)
+by refusing the pod list and the finalizer patch separately. Decide
+when to report a failure. Require the blocked stage and error on the
+`Cluster`, an event on transition, and progress after access returns.
+Close this case with the fix after testing retries and completion.
 
 ## Where this milestone ends
 

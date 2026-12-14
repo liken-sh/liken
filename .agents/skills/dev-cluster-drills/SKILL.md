@@ -217,6 +217,11 @@ and of `spec.registries`. Run it in its own task, like a node.
 
 ## The upgrade drill
 
+For boot or system pod changes, use the [five-machine upgrade drill](../../../liken/dev-cluster/upgrade.md)
+and its [recovery cases](../../../liken/dev-cluster/recovery.md).
+The ordinary rollout below can miss a new binary running with the old
+template or an older binary under the new template.
+
 This drill moves a running fleet forward to a new release. The
 baseline is the release that the fleet runs before the drill. A fleet
 that you install from the tree runs the tree's own build, with the

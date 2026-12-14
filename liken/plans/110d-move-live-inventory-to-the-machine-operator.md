@@ -105,6 +105,23 @@ refresh of the Container Device Interface (CDI) files.
   the previous schema accepts the status before relying on new fields.
   Update the manual and generated reference with the public contract.
 
+## Fix publication before switching owners
+
+Keep the failed, partial and successfully empty walks as regressions
+for [slice loss](open-problems/an-empty-device-walk-deletes-the-resourceslice.md).
+Verify the previous slice survives a failed first read after a pod
+restart and a confirmed unplug still reaches the API after recovery.
+
+Reproduce the [oversized modalias](open-problems/the-modalias-attribute-is-not-cut-to-the-api-limit.md).
+Decide how selectors should see a value beyond the API limit. Require
+a valid slice with the other offers intact. Exercise the
+[DisplayPort CEC case](open-problems/a-gpu-with-displayport-cec-publishes-whole.md)
+with and without the adapter. Check that render sharing and display
+claims survive, that only the adapter's own input follows it and that
+an unknown input still gets conservative treatment. Verify existing
+allocations separately. Fix each case with its regression before
+comparing the two owners so they cannot agree on a broken result.
+
 ## Prove and finish the transfer
 
 Use `fixtureModuleTree` from `init/hardware_test.go`, the cases in
@@ -115,7 +132,7 @@ a burst and restart the pod. Check the API objects, protected claims
 and disk decisions after each change. Exercise missing and corrupt
 catalogs separately. Run `make -C liken test`.
 
-Repeat the [`liken` milestone 110a](110a-test-boot-and-upgrade-recovery.md)
+Repeat the [`liken` milestone 110a](completed/110a-test-boot-and-upgrade-recovery.md)
 mixed-release drill with the previous published release. The node
 supplies the `:installed` image. Test the new host and image under
 the old template, then replace an `OnDelete` pod on the old host

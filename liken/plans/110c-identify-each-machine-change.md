@@ -205,6 +205,40 @@ will still receive the existing mounts. Never put a new field into
 `reboot-intent.yaml` to negotiate support. An older reader can
 reboot on a parse failure.
 
+## Fix the failures along the request path
+
+110c will fix each of these failures alongside the corresponding
+step above. Start with the reproduction in its open problem.
+
+1. Before starting a [release download](open-problems/a-release-download-can-overwrite-the-proven-slot.md),
+   boot the other slot with the proven slot still intact and request a
+   third release. Require zero fetches and unchanged bytes on both
+   slots, including under `Manual`. Decide how to return to the proven
+   release. Fail promotion and require the trial to survive for retry.
+   Change the target without a source and prove an unrelated reboot
+   cannot arm the obsolete stage. Distinguish a [bad local deployment layer](open-problems/a-broken-deployment-layer-reports-digestmismatch.md)
+   from a catalog digest failure in `VersionConverged`.
+2. Reproduce [concurrent leader grants](open-problems/a-departing-leader-can-reboot-alongside-another-leader.md)
+   with a budget of two. Decide what confirms a departing leader has
+   stopped voting. Check existing turns, regrants and fresh grants
+   through demotion. Only one voting leader may be down at a time.
+   Verify the second can proceed once cleanup is confirmed.
+3. Run all four [drain and approval cases](open-problems/a-reboot-turn-can-skip-the-drain-or-miss-a-request.md).
+   Preserve a person's cordon with a fresh deadline per drain. Check
+   pods after cordoning, including a pod bound during the patch. Keep
+   the hold on list failure. Require both operators to honor approval
+   for the same boot regardless of request names. Document how the
+   grant changes the silence threshold for `Lost`.
+4. Fill the [module queue](open-problems/a-full-module-queue-delays-a-reboot.md)
+   while the loader is blocked. Require reboot delivery and cancellation
+   without draining it. In the absence of a reboot, unblock the loader
+   and check that pending work is still accounted for.
+5. Repeat the [registry restart cases](open-problems/a-live-change-can-prove-a-document-the-machine-did-not-apply.md)
+   with the real renderer. Remove the last entry and verify the empty
+   document survives readiness, cleanup and reboot. Fail the write
+   and require the previous proof, accurate running facts and a retry.
+   Decide which other changes can proceed when rendering fails.
+
 ## Checks and stopping point
 
 - Use the same table of input pairs in `machine` and exercise the
@@ -227,7 +261,7 @@ reboot on a parse failure.
   Node mutations through `kubernetes/apiservertest`. Count zero or
   one intent and verify which inputs it covers.
 - From `liken/` run `go test -race -count=1 ./machine ./cluster ./init ./machine-operator`
-  and `make test`. In the [upgrade drill](110a-test-boot-and-upgrade-recovery.md)
+  and `make test`. In the [upgrade drill](completed/110a-test-boot-and-upgrade-recovery.md)
   apply a harmless additive driver edit, then a boot-only edit on a
   Manual node. Observe a live change with no reboot, a pending edit,
   one approved turn and recovery on the previous release. Stop if a
@@ -239,7 +273,9 @@ skills. The milestone will finish with a single action decision and
 exact live-load proof. Rolling back the binary will leave the same
 stores and request formats. It will also restore the old race, so
 pause live edits before rolling back and check pending changes after
-rejoin. Retain the [registry cases](open-problems/a-live-change-can-prove-a-document-the-machine-did-not-apply.md)
-and [independent drain bugs](open-problems/a-reboot-turn-can-skip-the-drain-or-miss-a-request.md)
-until their own tests pass. We can stop here without converting the
-other document stores.
+rejoin.
+
+Run the cluster operator tests for grant changes and repeat the
+mixed-version drill with a leadership change. Close each case in
+its fixing commit after its regression passes. We can stop here
+without converting the other document stores.
