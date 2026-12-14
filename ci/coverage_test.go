@@ -303,3 +303,28 @@ func TestAFetchRetriesAfterAServerError(t *testing.T) {
 		})
 	}
 }
+
+func TestAnEmptyProfileRetriesWithoutCompression(t *testing.T) {
+	const profile = "mode: atomic\n"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Encoding") == "identity" {
+			_, _ = w.Write([]byte(profile))
+		}
+	}))
+	defer server.Close()
+
+	got, err := fetchProfile(server.Client(), server.URL+"/coverage.out")
+	if err != nil || string(got) != profile {
+		t.Fatalf("fetchProfile = %q, %v, want %q", got, err, profile)
+	}
+}
+
+func TestAnEmptyProfileStopsTheDeploy(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+
+	_, err := fetchProfile(server.Client(), server.URL+"/coverage.out")
+	if err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("fetchProfile returned %v, want an error about the empty response", err)
+	}
+}

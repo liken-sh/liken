@@ -130,7 +130,7 @@ var fetchPause = 2 * time.Second
 // Last-Modified header.
 func fetchServed(client *http.Client, url string) (text []byte, modified string, err error) {
 	for try := 1; ; try++ {
-		text, modified, err = fetchOnce(client, url)
+		text, modified, err = fetchOnce(client, url, try)
 		if err == nil || errors.Is(err, errNotServed) || try == fetchTries {
 			return text, modified, err
 		}
@@ -138,8 +138,17 @@ func fetchServed(client *http.Client, url string) (text []byte, modified string,
 	}
 }
 
-func fetchOnce(client *http.Client, url string) (text []byte, modified string, err error) {
-	resp, err := client.Get(url)
+func fetchOnce(client *http.Client, url string, try int) (text []byte, modified string, err error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	// The CDN can cache an empty 200 response for clients that accept
+	// gzip while serving the complete profile without compression.
+	if try > 1 {
+		req.Header.Set("Accept-Encoding", "identity")
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, "", err
 	}
@@ -147,6 +156,9 @@ func fetchOnce(client *http.Client, url string) (text []byte, modified string, e
 	switch resp.StatusCode {
 	case http.StatusOK:
 		text, err = io.ReadAll(resp.Body)
+		if err == nil && len(text) == 0 {
+			return nil, "", fmt.Errorf("GET %s: empty response", url)
+		}
 		return text, resp.Header.Get("Last-Modified"), err
 	case http.StatusNotFound:
 		return nil, "", errNotServed
