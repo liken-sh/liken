@@ -69,11 +69,12 @@ func TestTheNotifySocketClosesOnlyAfterItsShutdown(t *testing.T) {
 		// kernel, where the bubble could not see it.
 		sendReadyFrom(t, path)
 		ctx, cancel := context.WithCancel(context.Background())
+		// With an already canceled context, AfterFunc starts the shutdown
+		// before returning. Otherwise the reader can stop the callback
+		// before it starts and safely close the socket immediately.
+		cancel()
 		done := make(chan error, 1)
 		go func() { done <- readNotifications(ctx, fd, make(chan int)) }()
-		synctest.Wait()
-
-		cancel()
 		synctest.Wait()
 		if closed, _ := calls.state(); closed {
 			t.Error("the reader closed the socket while its shutdown had not run, want the close after the shutdown")
