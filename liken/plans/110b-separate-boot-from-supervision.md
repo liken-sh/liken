@@ -1,6 +1,27 @@
 # 110b, Separate boot from supervision
 
-Milestone 110b. Proposed on 2026-12-14. Nothing is built.
+Milestone 110b. Proposed on 2026-12-14. In progress.
+
+On 2026-12-14 the first change separated report, install, reinstall
+and ordinary boot. It added preflight checks before the first wipe,
+stopped formatting existing roles, checked for a late state disk
+before using the seed and tested readiness across a child exit.
+A partition name cannot distinguish an unfinished install
+from a damaged filesystem. Only partitions created this boot may
+be formatted. A plain retry after an interruption can require recovery.
+
+The [whole-disk check](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
+remains open. So do network proof, trial recovery, child I/O,
+DHCP, firmware and the split between host setup and supervision.
+The release gate below still applies.
+
+During this change the QEMU smokes reached Node Ready after 15 seconds
+under UEFI, 14 under BIOS and 15 on the UEFI hardware shape. Explicit
+reinstall reclaimed the three disposable disks and installed slot A
+under both firmware types. These runs exercised the installer while
+the storage changes were in progress. The final Go suite covers the
+late-disk case. The five-machine upgrade and fallback drills have not
+run on this change.
 
 > [!WARNING]
 > **Release gate. This can ship in one OS release.** Capture the

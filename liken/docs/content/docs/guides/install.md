@@ -225,8 +225,19 @@ disks, and waits for you:
 
     liken: press Enter to power off
 
-Correct the cause and boot the installation again. An installation is
-idempotent, so a second attempt is safe.
+Check the disks named in the error before trying again. The installer
+formats only partitions it creates during this boot. If the machine
+lost power after partitioning but before formatting, a second install
+will stop at the unfinished partition. A damaged filesystem can look
+the same.
+
+* On an empty machine where you can erase **every** declared disk,
+  select `wipe and reinstall as <name>` to start over.
+* To keep data on any disk, boot rescue media and inspect the
+  affected partition first. Back up any data you need. If only a
+  new replacement disk was partly partitioned, return that disk
+  alone to a blank state and retry `install as <name>`. The stick
+  has no option to wipe just one disk.
 
 Use the same stick for each machine. Start with the first leader. Each
 machine contacts its peers at the addresses that you declared. The
@@ -234,15 +245,18 @@ leaders form the control plane, and the followers join it.
 
 ### To reinstall a machine that `liken` installed
 
-`install as <name>` claims only blank disks. It refuses a disk that it
-does not recognize, so it does not erase data that it did not write.
-This protects your data, but it also prevents the plain installation
-from replacing an installation that `liken` made. To replace one, select
-`wipe and reinstall as <name>`. In one boot, it erases the disks that
-this machine's manifest declares, then it installs the machine.
-Choosing the entry at the keyboard is the confirmation, and the boot
-asks for nothing more. It ends with the same messages as a plain
-installation.
+Use `install as <name>` only with disks you have checked. For a new
+claim, the installer refuses a disk with data in the first 2 KiB.
+A zero header alone cannot rule out data elsewhere. The installer
+recognizes existing roles by their partition names and checks the
+filesystem before mounting each one.
+
+To replace an installation, select `wipe and reinstall as <name>`.
+Choosing the entry at the keyboard is the confirmation. Before the
+first wipe, the installer locates all declared disks, checks that the
+layouts fit and verifies the installation payload. If a wipe or a
+partition table reread fails, it stops. Check the console for the
+disks it already changed. It cannot undo those writes.
 
 A reinstallation erases all the data that it claims, on each disk that
 the manifest declares. It erases the cluster state: this node's copy of

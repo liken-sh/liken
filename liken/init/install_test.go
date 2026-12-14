@@ -493,3 +493,25 @@ func TestConsoleArgsWithNoCommandLine(t *testing.T) {
 		t.Errorf("consoleArgs is %v, want nil for an empty command line", got)
 	}
 }
+
+func TestSlotARefusesAFileBeyondTheFAT32SizeLimit(t *testing.T) {
+	slot := disks.Partition{Name: "liken:systemA", FirstLBA: 1, LastLBA: (8 << 30) / disks.SectorSize}
+	err := checkSlotSizes([]disks.Partition{slot}, []slotFile{{"liken.sqfs", 1 << 32}})
+	if err == nil || !strings.Contains(err.Error(), "FAT32") {
+		t.Errorf("slot check returned %v, want the FAT32 file size limit", err)
+	}
+}
+
+func TestSlotAReservesRoomForLongNames(t *testing.T) {
+	const size = 64 << 20
+	free, unit, err := disks.FAT32Capacity(size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := disks.Partition{Name: "liken:systemA", FirstLBA: 1, LastLBA: size / disks.SectorSize}
+	files := []slotFile{{strings.Repeat("a", 100), free - unit}, {strings.Repeat("b", 100), 1}}
+	err = checkSlotSizes([]disks.Partition{slot}, files)
+	if err == nil || !strings.Contains(err.Error(), "slot A") {
+		t.Errorf("slot check returned %v, want the root directory to grow beyond the available space", err)
+	}
+}

@@ -74,6 +74,12 @@ const bootMountsDir = "/var/lib/liken/boot-mounts"
 // is in the program that writes under /, not a larger size.
 const writesSize = "128m"
 
+// A lone liken.reinstall selects the installer after the switch.
+// Only liken.install and liken.report keep the payload on rootfs.
+func stayOnRootfs() bool {
+	return bootParam(installParam) || bootParam(reportParam)
+}
+
 // maybeSwitchRoot runs first in init, and does nothing after the
 // switch. It must run before init mounts anything else, because the
 // switch moves only the staging tree into the new root, and before
@@ -100,7 +106,7 @@ func maybeSwitchRoot() {
 		fmt.Fprintf(os.Stderr, "liken: reading the boot module list: %v\n", err)
 	}
 
-	if bootParam(installParam) || bootParam(reportParam) {
+	if stayOnRootfs() {
 		fmt.Println("liken: install or report boot, so init stays on rootfs")
 		_ = unix.Unmount("/proc", unix.MNT_DETACH)
 		return

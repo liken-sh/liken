@@ -6,6 +6,8 @@ package main
 // mounted partition.
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,5 +270,16 @@ func TestLoadManifestCandidatesContinuesPastAFailedUnmount(t *testing.T) {
 	}
 	if recorded, _ := store.LoadRejection(); recorded == nil {
 		t.Error("the partition has no recorded rejection, want one despite the failed unmount")
+	}
+}
+
+func TestLoadManifestCandidatesReportsAnUnreadableSuperblock(t *testing.T) {
+	machineStateDisk(t)
+	if err := os.Truncate(filepath.Join(devRoot, "vda1"), 1081); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadManifestCandidates()
+	if !errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "vda1") {
+		t.Errorf("loading manifests returned %v, want the short read on vda1", err)
 	}
 }

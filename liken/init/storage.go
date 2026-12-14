@@ -8,9 +8,8 @@ package main
 //
 // It runs on every boot, so it follows two rules:
 //
-//   - It never destroys data. It claims only a disk with no partition
-//     table and no filesystem, and it refuses any other disk, with the
-//     reason on the console.
+//   - It claims a disk only if its first 2 KiB are zero. It formats
+//     only partitions created on this boot.
 //
 //   - A declared role that it cannot find or claim stops the boot, and
 //     the machine powers off. Otherwise k3s would start with that
@@ -28,7 +27,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -246,19 +244,30 @@ func discoverPartitions() []partition {
 // that leaves two partitions with one role's name, matchRoles refuses
 // both and the boot stops.
 func reconcileStorage(spec machine.StorageSpec) (machine.StorageStatus, error) {
-	status := machine.AllRolesInMemory()
+	if err := waitForStorage(spec); err != nil {
+		return machine.AllRolesInMemory(), err
+	}
+	return reconcileAttachedStorage(spec.Roles(), nil)
+}
+
+func waitForStorage(spec machine.StorageSpec) error {
+	if err := spec.Validate(); err != nil {
+		return err
+	}
 	roles := spec.Roles()
+	if len(roles) == 0 {
+		return nil
+	}
+	return awaitStorageDevices(roles)
+}
+
+// The seed can tell init which disks to wait for. Once they attach,
+// the manifests they hold decide which roles to reconcile.
+func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCandidates) (machine.StorageStatus, error) {
+	status := machine.AllRolesInMemory()
 	if len(roles) == 0 {
 		return status, nil
 	}
-	if err := spec.Validate(); err != nil {
-		return status, err
-	}
-
-	// This runs early in boot, while a SATA link or a USB disk can still
-	// take seconds to appear after its driver loads. A disk that has
-	// not appeared yet looks the same as one that does not exist.
-	awaitStorageDevices(roles)
 
 	// Roles are found by partition name, not by the device in the
 	// spec, so a disk that moved to another controller is still found.
@@ -280,9 +289,34 @@ func reconcileStorage(spec machine.StorageSpec) (machine.StorageStatus, error) {
 		return status, err
 	}
 
+	// A failed probe on one disk must stop the boot before a claim
+	// or growth rewrites the partition table on another. Check again
+	// at mount time because the kernel can reread the tables in between.
+	for _, role := range roles {
+		p, ok := found[role.Name]
+		if !ok || isRawRole(role.Name) {
+			continue
+		}
+		if err := checkRoleFilesystem(role.Name, devRoot+"/"+p.name); err != nil {
+			return status, err
+		}
+	}
+
+	// A disk can attach while init plans a claim. If it holds manifests
+	// we did not read, writing the seed's layout could destroy their data.
+	if seedPeek != nil {
+		current, err := findMachineStatePartition()
+		if err != nil {
+			return status, err
+		}
+		previous := seedPeek.part
+		if (previous == nil) != (current == nil) || (current != nil && *current != *previous) {
+			return status, fmt.Errorf("machineState changed during storage planning, so init cannot use the seed")
+		}
+	}
+
 	// The plans are already validated, so a failure from here is an
-	// I/O error. A partition that this boot created always gets a new
-	// filesystem (needsFilesystem).
+	// I/O error.
 	created := map[machine.StorageRoleName]bool{}
 	for _, plan := range claims {
 		if err := applyClaim(plan); err != nil {
@@ -381,11 +415,11 @@ func diskByPath(device string) *machine.BlockDevice {
 //
 // An error ends the wait at once, because another disk attaching
 // cannot fix two partitions with one role's name or a device name that
-// matches two disks. reconcileStorage gets the same error from
-// recognizeRoles or planAllClaims and returns it. After the deadline,
-// reconcileStorage reports what is missing.
-func awaitStorageDevices(roles []machine.DeclaredRole) {
-	const deadline = 30 * time.Second
+// matches two disks. At the deadline, report the missing device
+// before claim planning can start another wait for the same disk.
+func awaitStorageDevices(roles []machine.DeclaredRole) error {
+	const deadline = declaredDiskDeadline
+	var missing string
 	ready := func() (bool, error) {
 		found, err := recognizeRoles(roles)
 		if err != nil {
@@ -400,6 +434,7 @@ func awaitStorageDevices(roles []machine.DeclaredRole) {
 				return false, err
 			}
 			if disk == nil {
+				missing = role.Device
 				return false, nil
 			}
 		}
@@ -425,35 +460,31 @@ func awaitStorageDevices(roles []machine.DeclaredRole) {
 		fmt.Fprintf(os.Stderr, "liken: storage: %v\n", err)
 	case !found:
 		fmt.Fprintf(os.Stderr, "liken: storage: the declared disks did not all attach within %s\n", deadline)
+		return fmt.Errorf("declared device %s is not attached", missing)
 	}
+	return err
 }
 
-// needsFilesystem reports whether a partition needs a new filesystem
-// before it is mounted.
-//
-// A partition that this boot created always does. A reinstall blanks
-// the partition table and writes the same layout at the same offsets,
-// and blanking leaves the old filesystems, with their superblocks, in
-// place. Keeping one would carry the previous install's etcd database,
-// proven manifest, and node password into the new install.
-//
-// A found partition with no filesystem needs one too. That happens
-// when a boot stopped between partitioning and mkfs. The partition
-// table already has the role's name, so the next boot finds the
-// partition and makes the filesystem.
-func needsFilesystem(dev, fstype string, created bool) bool {
-	if created {
-		return true
+// A GPT name alone cannot distinguish an interrupted install from
+// a damaged filesystem. Leave either one intact for recovery.
+func checkRoleFilesystem(role machine.StorageRoleName, dev string) error {
+	fstype, probe := "ext4", probeExt4
+	if roleMounts[role].fstype == "vfat" {
+		fstype, probe = "FAT32", disks.ProbeFAT32
 	}
-	if fstype == "vfat" {
-		return !disks.HasFAT32(dev)
+	found, err := probe(dev)
+	if err != nil {
+		return fmt.Errorf("checking %s for %s on %s: %w", role, fstype, dev, err)
 	}
-	return !hasExt4(dev)
+	if !found {
+		return fmt.Errorf("init does not recognize %s on %s for role %s, so it leaves the partition intact for recovery", fstype, dev, role)
+	}
+	return nil
 }
 
-// mountRole makes a role's filesystem when needsFilesystem returns
-// true, and mounts it at the role's path. created is true when this
-// boot created the partition.
+// A reinstall can put a new partition at the same offset as the old
+// one. Format it even if an old superblock remains, or the new install
+// could inherit the old etcd database, proven manifest and node password.
 func mountRole(role machine.DeclaredRole, p partition, created bool) error {
 	// Refuse a role with no roleMounts entry before mke2fs writes to
 	// its partition.
@@ -466,7 +497,7 @@ func mountRole(role machine.DeclaredRole, p partition, created bool) error {
 	// formatSlot (slots.go) formats the FAT roles. Every other role gets
 	// ext4 from the static mke2fs that liken/userland builds.
 	dev := devRoot + "/" + p.name
-	if needsFilesystem(dev, rm.fstype, created) {
+	if created {
 		if rm.fstype == "vfat" {
 			fmt.Printf("liken: storage: making a FAT32 filesystem on %s for role %s\n", dev, role.Name)
 			if err := formatSlot(dev, p.sizeBytes, role.Name); err != nil {
@@ -478,6 +509,8 @@ func mountRole(role machine.DeclaredRole, p partition, created bool) error {
 				return fmt.Errorf("mke2fs did not make an ext4 filesystem on %s for role %s", dev, role.Name)
 			}
 		}
+	} else if err := checkRoleFilesystem(role.Name, dev); err != nil {
+		return err
 	}
 
 	// mountAndSeedClusterState (k3s.go) mounts clusterState, because

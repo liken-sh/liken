@@ -94,8 +94,8 @@ distribution can use different ones.
 ## Which menu entry to select
 
 The stick's menu has two entries for each machine.
-`install as <name>` claims blank disks only and refuses a disk it
-does not recognize. A machine that has another operating system
+Use `install as <name>` for a first install on blank disks.
+A machine that has another operating system
 on the disk the manifest declares needs `wipe and reinstall as
 <name>` for its first install, and so does a machine that `liken`
 installed before. The [install](/docs/guides/install/#5-boot-each-machine-from-the-stick)

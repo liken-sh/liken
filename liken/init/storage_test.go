@@ -8,10 +8,13 @@ package main
 // dev-cluster/.
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -198,6 +201,8 @@ func TestIsBlank(t *testing.T) {
 		blank bool
 	}{
 		{"zeros", nil, true},
+		{"unknown contents", func(b []byte) { copy(b, "unknown filesystem with existing contents") }, false},
+		{"last byte", func(b []byte) { b[len(b)-1] = 1 }, false},
 		{"mbr", func(b []byte) { b[510], b[511] = 0x55, 0xAA }, false},
 		{"gpt", func(b []byte) { copy(b[512:], "EFI PART") }, false},
 		{"ext4", func(b []byte) { b[1080], b[1081] = 0x53, 0xEF }, false},
@@ -426,7 +431,7 @@ func TestPlanClaimRefusesForeignDisks(t *testing.T) {
 			device := filepath.Join(dev, "vda")
 			mine := []machine.DeclaredRole{declared("clusterState", device, "")}
 			_, err := planClaim(device, diskByPath(device), mine)
-			if err == nil || !strings.Contains(err.Error(), "does not recognize") {
+			if err == nil || !strings.Contains(err.Error(), "first 2 KiB") {
 				t.Errorf("the error is %v, want a refusal to touch a foreign disk", err)
 			}
 		})
@@ -493,32 +498,23 @@ func TestWaitForPartitionsReportsStaleSizes(t *testing.T) {
 	})
 }
 
-func TestNeedsFilesystemKeepsAFilesystemItRecognizes(t *testing.T) {
-	ext4 := signedDevice(t, func(b []byte) { b[1080], b[1081] = 0x53, 0xEF })
-	if needsFilesystem(ext4, "", false) {
-		t.Error("needsFilesystem is true for an ext4 partition, want false")
-	}
-	if !needsFilesystem(signedDevice(t, nil), "", false) {
-		t.Error("needsFilesystem is false for a partition with no filesystem, want true")
-	}
-}
-
-func TestNeedsFilesystemRemakesAPartitionThisBootCreated(t *testing.T) {
-	// A reinstall writes the same layout at the same offsets, so the
-	// old ext4 or FAT32 filesystem is still on the partition.
-	ext4 := signedDevice(t, func(b []byte) { b[1080], b[1081] = 0x53, 0xEF })
-	if !needsFilesystem(ext4, "", true) {
-		t.Error("needsFilesystem is false for an ext4 partition that this boot created, want true")
-	}
-	fat := signedDevice(t, func(b []byte) {
-		b[510], b[511] = 0x55, 0xAA
-		copy(b[82:90], "FAT32   ")
-	})
-	if needsFilesystem(fat, "vfat", false) {
-		t.Error("needsFilesystem is true for a FAT32 slot that was found, want false")
-	}
-	if !needsFilesystem(fat, "vfat", true) {
-		t.Error("needsFilesystem is false for a FAT32 slot that this boot created, want true")
+func TestCheckRoleFilesystemRefusesAnUnreadablePartition(t *testing.T) {
+	for _, role := range []machine.StorageRoleName{machine.MachineStateRole, machine.SystemARole} {
+		for _, c := range []struct {
+			name, dev string
+			cause     error
+		}{
+			{"open", filepath.Join(t.TempDir(), "absent"), os.ErrNotExist},
+			{"read", t.TempDir(), syscall.EISDIR},
+			{"short", writeFile(t, "partition", "short read"), io.EOF},
+		} {
+			t.Run(string(role)+"/"+c.name, func(t *testing.T) {
+				err := checkRoleFilesystem(role, c.dev)
+				if !errors.Is(err, c.cause) {
+					t.Errorf("probing %s returned %v, want %v", c.dev, err, c.cause)
+				}
+			})
+		}
 	}
 }
 

@@ -18,11 +18,10 @@ package main
 // rebooting, because a reboot would start the installer again from the
 // install medium.
 //
-// When an install crashes, running it again gives the same result.
-// Storage reconciliation finds the slots it already claimed by their
-// partition names, a half-written file fails verification and is copied
-// again, and boot entries are found by description and rewritten in
-// place.
+// If an install stops after formatting finishes, a plain install can
+// find the slots by their partition names, copy the files again and
+// update the boot entries in place. If formatting was interrupted,
+// init refuses to reformat a partition it cannot recognize.
 
 import (
 	"fmt"
@@ -49,6 +48,18 @@ var releasePayloadDir = "/usr/share/liken/release"
 // until the first upgrade fills it.
 const installSlot = "A"
 
+func installRelease() (*machine.Release, error) {
+	raw, err := os.ReadFile(filepath.Join(releasePayloadDir, "release.yaml"))
+	if err != nil {
+		return nil, fmt.Errorf("install: reading the release document: %w", err)
+	}
+	release, err := machine.ParseRelease(raw)
+	if err != nil {
+		return nil, fmt.Errorf("install: parsing the release document: %w", err)
+	}
+	return release, nil
+}
+
 // installToDisk runs the whole install against the slots that storage
 // reconciliation just mounted, and returns the letter of the slot that
 // it wrote. It does not power off, so that main can apply the boot
@@ -70,13 +81,9 @@ func installToDisk(machineName string) (string, error) {
 		return "", err
 	}
 
-	raw, err := os.ReadFile(filepath.Join(releasePayloadDir, "release.yaml"))
+	release, err := installRelease()
 	if err != nil {
-		return "", fmt.Errorf("install: reading the release document: %w", err)
-	}
-	release, err := machine.ParseRelease(raw)
-	if err != nil {
-		return "", fmt.Errorf("install: %w", err)
+		return "", err
 	}
 	fmt.Printf("liken: install: installing release %s, which lists %d artifacts\n", release.Metadata.Name, len(release.Artifacts))
 
@@ -161,6 +168,22 @@ func installToDisk(machineName string) (string, error) {
 	return installSlot, nil
 }
 
+func planGRUBFrom(dir string, biosBoot *slotPartition) (*grubBootSectors, error) {
+	bootImg, err := os.ReadFile(filepath.Join(dir, "grub-boot.img"))
+	if err != nil {
+		return nil, fmt.Errorf("install: reading grub-boot.img, which a BIOS machine needs to boot: %w", err)
+	}
+	coreImg, err := os.ReadFile(filepath.Join(dir, "grub-core.img"))
+	if err != nil {
+		return nil, fmt.Errorf("install: reading grub-core.img, which a BIOS machine needs to boot: %w", err)
+	}
+	plan, err := planGRUBBootSectors(bootImg, coreImg, biosBoot)
+	if err != nil {
+		return nil, fmt.Errorf("install: %w", err)
+	}
+	return plan, nil
+}
+
 // installGRUB writes GRUB for a machine that boots by BIOS: the
 // patched boot code into the MBR and the biosBoot partition
 // (grubinstall.go computes the sector layout), and grub.cfg and the
@@ -177,17 +200,9 @@ func installGRUB(parts []partition, machineName, slotMount string) error {
 		return err
 	}
 
-	bootImg, err := os.ReadFile(filepath.Join(slotMount, "grub-boot.img"))
+	plan, err := planGRUBFrom(slotMount, biosBoot)
 	if err != nil {
-		return fmt.Errorf("install: reading grub-boot.img from the slot, which a BIOS machine needs to boot: %w", err)
-	}
-	coreImg, err := os.ReadFile(filepath.Join(slotMount, "grub-core.img"))
-	if err != nil {
-		return fmt.Errorf("install: reading grub-core.img from the slot, which a BIOS machine needs to boot: %w", err)
-	}
-	plan, err := planGRUBBootSectors(bootImg, coreImg, biosBoot)
-	if err != nil {
-		return fmt.Errorf("install: %w", err)
+		return err
 	}
 	disk, err := os.OpenFile(diskDev, os.O_RDWR, 0)
 	if err != nil {
@@ -257,38 +272,45 @@ func hasPartition(parts []partition, role machine.StorageRoleName) bool {
 	return false
 }
 
+func verifiedLayerDigest() (string, error) {
+	sidecar, err := os.ReadFile(filepath.Join(releasePayloadDir, machine.LayerSidecarName))
+	if err != nil {
+		return "", fmt.Errorf("install: reading the layer's sidecar: %w", err)
+	}
+	digest, err := machine.ParseLayerSidecar(sidecar)
+	if err != nil {
+		return "", fmt.Errorf("install: %w", err)
+	}
+	if err := verifyLayerFile(releasePayloadDir, digest); err != nil {
+		return "", fmt.Errorf("install: the layer in this image does not match its sidecar: %w", err)
+	}
+	return digest, nil
+}
+
+func verifyLayerFile(dir, digest string) error {
+	f, err := os.Open(filepath.Join(dir, machine.LayerName))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return machine.VerifyLayer(digest, f)
+}
+
 // installLayer copies the deployment layer and its sidecar from the
 // payload to the slot. The sidecar holds the layer's digest. When the
 // sidecar is missing, or the layer does not match it, the install fails
 // because no later boot could verify the layer.
 func installLayer(slotMount string) error {
-	sidecar, err := os.ReadFile(filepath.Join(releasePayloadDir, machine.LayerSidecarName))
+	digest, err := verifiedLayerDigest()
 	if err != nil {
-		return fmt.Errorf("install: reading the layer's sidecar: %w", err)
+		return err
 	}
-	digest, err := machine.ParseLayerSidecar(sidecar)
-	if err != nil {
-		return fmt.Errorf("install: %w", err)
-	}
-
-	verify := func(path string) error {
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		return machine.VerifyLayer(digest, f)
-	}
-
 	source := filepath.Join(releasePayloadDir, machine.LayerName)
-	if err := verify(source); err != nil {
-		return fmt.Errorf("install: the layer in this image does not match its sidecar: %w", err)
-	}
 	dest := filepath.Join(slotMount, machine.LayerName)
 	if err := copyDurably(source, dest); err != nil {
 		return fmt.Errorf("install: copying %s: %w", machine.LayerName, err)
 	}
-	if err := verify(dest); err != nil {
+	if err := verifyLayerFile(slotMount, digest); err != nil {
 		return fmt.Errorf("install: the layer on slot %s does not match its sidecar: %w", installSlot, err)
 	}
 	if err := copyDurably(filepath.Join(releasePayloadDir, machine.LayerSidecarName),

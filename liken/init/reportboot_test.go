@@ -498,6 +498,23 @@ func TestRunHardwareReportWritesTheProposalAndEnds(t *testing.T) {
 	}
 }
 
+func TestReportTakesPrecedenceOverBothInstallFlags(t *testing.T) {
+	_, dev := reportMachine(t)
+	writeSysfs(t, dev, "sda", "keep")
+	fakeCmdline(t, "liken.reinstall liken.install liken.report liken.machine=missing")
+
+	// The Cluster cannot parse and the named Machine is missing.
+	// The report must skip both installer checks and settlement.
+	settled, err := prepareBoot(chooseBootPath(), writeSeed(t, "kind: ["), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled.choice != nil {
+		t.Error("a report boot selected a machine manifest")
+	}
+	wantIntact(t, dev, "sda")
+}
+
 func TestReportPromptTellsThePersonWhereTheReportIs(t *testing.T) {
 	cases := []struct {
 		name     string

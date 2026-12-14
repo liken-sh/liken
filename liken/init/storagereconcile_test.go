@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -129,4 +130,23 @@ func TestAwaitStorageDevicesGivesUpAtTheDeadline(t *testing.T) {
 			t.Errorf("the console shows %q, want the line that says the declared disks did not attach", got)
 		}
 	})
+}
+
+func TestReconcileStorageChecksExistingRolesBeforeClaimingAnotherDisk(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "vda", 1<<30, nil)
+	addPartition(t, sys, "vda", "vda1", "liken:systemA", 64<<20)
+	writeSysfs(t, dev, "vda1", "short read")
+	addDisk(t, sys, dev, "vdb", 1<<30, make([]byte, 2048))
+	spec := machine.StorageSpec{
+		SystemA:      &machine.StorageRole{Device: filepath.Join(dev, "vda"), Size: "64Mi"},
+		ClusterState: &machine.StorageRole{Device: filepath.Join(dev, "vdb")},
+	}
+	_, err := reconcileStorage(spec)
+	if err == nil || !strings.Contains(err.Error(), "systemA") || !strings.Contains(err.Error(), "vda1") {
+		t.Errorf("reconciling storage returned %v, want the short read on systemA at vda1", err)
+	}
+	if info, err := os.Stat(filepath.Join(dev, "vdb")); err != nil || info.Size() != 2048 {
+		t.Errorf("vdb changed before init checked systemA: %v, %v", info, err)
+	}
 }

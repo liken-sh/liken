@@ -202,7 +202,7 @@ func TestSettleStorageFirstBootRunsTheSeed(t *testing.T) {
 	fakeMachine(t)
 	fakeCmdline(t, "console=ttyS0\n")
 
-	choice, status, boot, err := settleStorage()
+	choice, status, boot, err := settleStorage(t.TempDir())
 	if err != nil {
 		t.Fatalf("settling storage: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestSettleStorageRecordsTheBootsNetworkEvenWhenItIsEmpty(t *testing.T) {
 	fakeMachine(t)
 	fakeCmdline(t, "console=ttyS0\n")
 
-	_, _, boot, err := settleStorage()
+	_, _, boot, err := settleStorage(t.TempDir())
 	if err != nil {
 		t.Fatalf("settling storage: %v", err)
 	}
@@ -291,7 +291,7 @@ func TestSettleManifestsWithNoDurableStorageDoesNothing(t *testing.T) {
 	}
 }
 
-func TestLoadManifestCandidatesBeforeTheFilesystemExists(t *testing.T) {
+func TestLoadManifestCandidatesRefusesAnUnformattedMachineState(t *testing.T) {
 	// A boot that died between partitioning and mkfs leaves a
 	// machineState partition with no filesystem.
 	sys, dev := fakeMachine(t)
@@ -300,15 +300,9 @@ func TestLoadManifestCandidatesBeforeTheFilesystemExists(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dev, "vda1"), make([]byte, 4096), 0o600); err != nil {
 		t.Fatalf("writing the partition: %v", err)
 	}
-	c, err := loadManifestCandidates()
-	if err != nil {
-		t.Fatalf("loading the manifest candidates: %v", err)
-	}
-	if c.part == nil {
-		t.Error("the machineState partition was not found, want it found by its name even with no filesystem")
-	}
-	if c.staged != nil || c.proven != nil {
-		t.Errorf("the candidates are staged %v and proven %v, want none on a partition with no filesystem", c.staged, c.proven)
+	_, err := loadManifestCandidates()
+	if err == nil || !strings.Contains(err.Error(), "machineState") || !strings.Contains(err.Error(), "ext4") {
+		t.Errorf("loading the manifests returned %v, want a refusal to use machineState without ext4", err)
 	}
 }
 
@@ -370,7 +364,7 @@ func TestSettleStorageRefusesDuplicateMachineStatePartitions(t *testing.T) {
 	addPartition(t, sys, "vdb", "vdb1", "liken:machineState", 1<<30)
 	fakeCmdline(t, "console=ttyS0\n")
 
-	_, _, _, err := settleStorage()
+	_, _, _, err := settleStorage(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "vda1") {
 		t.Errorf("the error is %v, want one that names the partitions vda1 and vdb1", err)
 	}

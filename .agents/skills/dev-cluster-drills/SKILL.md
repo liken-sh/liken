@@ -410,8 +410,13 @@ make install NODE=node-2 FIRMWARE=bios CONSOLE=file:guests/node-2/install-consol
 make run NODE=node-2 FIRMWARE=bios
 ```
 
-**A reinstall does not clear cluster state.** The state disk survives
-a reinstall. A follower whose state disk has etcd members from an
+**Repeating `make install` keeps the existing state disk.**
+That target uses `liken.install`. An explicit `liken.reinstall`
+wipes all declared disks, including the state disk. A plain install
+stops if a previously named partition lacks a recognizable filesystem,
+even after an interrupted first install.
+
+A follower whose state disk has etcd members from an
 older instance of the cluster never rejoins a re-founded leader. It
 reports "failed to find remote peer in cluster" forever. Also, an old
 bootHome can set BootOrder back to the old proven slot right after the

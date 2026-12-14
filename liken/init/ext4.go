@@ -19,20 +19,27 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// hasExt4 reports whether the device has ext4's superblock magic
+// hasExt4 treats unreadable devices as unrecognized for UUID discovery.
+// Use probeExt4 when a read error must stop the boot.
+func hasExt4(devPath string) bool {
+	found, _ := probeExt4(devPath)
+	return found
+}
+
+// probeExt4 reports whether the device has ext4's superblock magic
 // (0xEF53, little-endian) at offset 1080, which is 56 bytes into the
 // superblock.
-func hasExt4(devPath string) bool {
+func probeExt4(devPath string) (bool, error) {
 	f, err := os.Open(devPath)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer f.Close()
 	magic := make([]byte, 2)
 	if _, err := f.ReadAt(magic, 1080); err != nil {
-		return false
+		return false, err
 	}
-	return magic[0] == 0x53 && magic[1] == 0xEF
+	return magic[0] == 0x53 && magic[1] == 0xEF, nil
 }
 
 // ext4Geometry is the block size and block count that a grow needs.

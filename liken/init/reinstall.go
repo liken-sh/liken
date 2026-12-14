@@ -3,12 +3,8 @@ package main
 // A reinstall writes a new liken install over a disk that already has
 // one.
 //
-// The installer claims only a blank disk (claim.go), so liken never
-// destroys data it did not write. The cost is that a disk that liken
-// wrote cannot be reinstalled until something else blanks it, and a
-// fresh machine has no shell, no second OS, and no network until its
-// install succeeds. A liken.reinstall boot blanks the disks that the
-// machine's manifest declares, and then installs as liken.install does.
+// A liken.reinstall boot blanks the disks that the machine's manifest
+// declares, and then installs as liken.install does.
 //
 // A person asks for this by choosing the stick's "wipe and reinstall
 // as <name>" menu entry, for a manifest that declares these disks.
@@ -23,16 +19,17 @@ package main
 // Blanking the partition table does not erase the file systems.
 // Partitions start a megabyte into the disk, so a claim that writes
 // the same layout puts the old file systems back at the same offsets.
-// The rule in storage.go completes the erasure: a partition that this
-// boot created always gets a new file system. So nothing of the
-// previous install survives on any declared disk.
+// Storage formats each partition created on this boot. Data in unused
+// sectors can still survive a reinstall.
 
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/liken-sh/liken/liken/disks"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -51,56 +48,122 @@ func installing() bool {
 	return bootParam(installParam) || bootParam(reinstallParam)
 }
 
-// wipeRegion is how many bytes blankDisk zeroes at each end of a
-// disk. isBlank reads only the first 2 KiB, and a claim rewrites the
-// whole GPT, so the front region is enough to reclaim the disk. The
-// back region covers the GPT's backup header in the last sectors, so
-// no tool later reports a damaged table.
+// The first MiB covers the primary GPT. The last covers the backup,
+// which would otherwise describe the old partitions after a wipe.
 const wipeRegion = 1 << 20
 
-// reclaimManifestDisks blanks every disk that the seed manifest
-// declares. It loads the seed with the same liken.machine= name that
-// the installer uses, so it reclaims the disks that the install will
-// claim. When a disk cannot be reclaimed, this function only logs it.
-// The claim that follows then refuses the disk it does not recognize
-// and stops the boot with its own message.
-func reclaimManifestDisks() {
-	seed, err := loadSeed(machine.MachineManifestDir, bootParamValue("liken.machine"))
+type wipeTarget struct {
+	declared  string
+	file      *os.File
+	sizeBytes int64
+}
+
+func reclaimManifestDisks(dir string) error {
+	seed, err := loadSeed(dir, bootParamValue("liken.machine"))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "liken: reinstall: reading the seed manifest for its disks: %v\n", err)
-		return
+		return fmt.Errorf("reading the seed manifest for its disks: %w", err)
+	}
+	if seed.m.Metadata.Name == "" {
+		return fmt.Errorf("%w: the seed manifest has no machine name", errIdentity)
+	}
+	spec := seed.m.Spec.Storage
+	if err := spec.Validate(); err != nil {
+		return err
+	}
+	if spec.SystemA == nil || spec.SystemB == nil {
+		return fmt.Errorf("the seed manifest must declare both system slots")
+	}
+	if (spec.BIOSBoot == nil) != (spec.BootHome == nil) {
+		return fmt.Errorf("the seed manifest must declare biosBoot and bootHome together")
+	}
+	if !firmwareIsUEFI() && spec.BIOSBoot == nil {
+		return fmt.Errorf("this machine boots by BIOS and its spec declares no biosBoot role")
 	}
 
-	var devices []string
-	seen := map[string]bool{}
-	for _, role := range seed.m.Spec.Storage.Roles() {
-		if role.Device != "" && !seen[role.Device] {
-			seen[role.Device] = true
-			devices = append(devices, role.Device)
+	// A stable name and a kernel name can refer to the same disk.
+	// Plan them together in the same role order as a fresh claim.
+	var order []string
+	resolved := make(map[string]string)
+	groups := make(map[string][]machine.DeclaredRole)
+	for _, role := range spec.Roles() {
+		node, ok := resolved[role.Device]
+		if !ok {
+			node, err = awaitDevice(role.Device)
+			if err != nil {
+				return err
+			}
+			resolved[role.Device] = node
 		}
-	}
-	if len(devices) == 0 {
-		fmt.Fprintln(os.Stderr, "liken: reinstall: the seed manifest declares no disks to reclaim")
-		return
+		if groups[node] == nil {
+			order = append(order, node)
+		}
+		groups[node] = append(groups[node], role)
 	}
 
-	for _, device := range devices {
-		node, err := awaitDevice(device)
+	files, err := installFileSizes(seed.m.Metadata.Name, spec.BIOSBoot != nil)
+	if err != nil {
+		return err
+	}
+
+	// Keep every device open through the wipe. A missing or read-only
+	// device must stop the reinstall while all disks are still intact.
+	var targets []wipeTarget
+	for _, node := range order {
+		roles := groups[node]
+		if err := oneSizelessRole(node, roles); err != nil {
+			return err
+		}
+		disk := diskByPath(node)
+		if disk == nil || disk.SizeBytes < 2*wipeRegion {
+			return fmt.Errorf("cannot reclaim %s: disk missing or too small for both wipe regions", node)
+		}
+		parts, err := planPartitions(node, roles, disk.SizeBytes/disks.SectorSize)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "liken: reinstall: %v\n", err)
-			continue
+			return err
 		}
-		if err := blankDisk(node); err != nil {
-			fmt.Fprintf(os.Stderr, "liken: reinstall: blanking %s: %v\n", device, err)
-			continue
+		if err := checkSlotSizes(parts, files); err != nil {
+			return err
 		}
-		fmt.Printf("liken: reinstall: reclaimed %s\n", device)
+		f, err := os.OpenFile(node, os.O_RDWR, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		targets = append(targets, wipeTarget{roles[0].Device, f, int64(disk.SizeBytes)})
 	}
+	// A second disk can attach with the same serial while another
+	// disk is still missing, or the kernel can reuse a device name.
+	for declared, node := range resolved {
+		disk, err := resolveDeclaredDisk(declared)
+		if err != nil {
+			return err
+		}
+		if disk == nil || devicePath(*disk) != node {
+			return fmt.Errorf("disk %s no longer resolves to %s", declared, node)
+		}
+	}
+	// Settlement finds partitions by their labels regardless of disk.
+	// It reads machineState even when the seed omits it, and the
+	// installer writes GRUB whenever it finds a biosBoot partition.
+	for _, part := range discoverPartitions() {
+		if groups[devRoot+"/"+part.disk] != nil {
+			continue
+		}
+		role, ok := strings.CutPrefix(part.partName, machine.PartitionPrefix)
+		if !ok {
+			continue
+		}
+		name := machine.StorageRoleName(role)
+		if name == machine.MachineStateRole || name == machine.BIOSBootRole || spec.Role(name) != nil {
+			return fmt.Errorf("partition %s on undeclared disk %s has the conflicting label %s", part.name, part.disk, part.partName)
+		}
+	}
+	return wipeDisks(targets, rereadTable)
 }
 
 // awaitDevice waits up to declaredDiskDeadline for a declared disk to
 // attach, as an install does (resolve.go), and returns the kernel
-// device node that blankDisk opens. The manifest declares the disk, so
+// device node to open. The manifest declares the disk, so
 // a disk that is still missing at the deadline is an error.
 func awaitDevice(declared string) (string, error) {
 	disk, err := awaitDeclaredDisk(declared,
@@ -114,37 +177,44 @@ func awaitDevice(declared string) (string, error) {
 	return devicePath(*disk), nil
 }
 
-// blankDisk zeroes the first and last wipeRegion bytes of the disk at
-// the kernel device node, then asks the kernel to re-read the
-// partition table. The kernel scanned the old table at boot, and its
-// partition nodes still carry the old GPT labels. Without the re-read,
-// storage would find the old machineState partition, mount it, and
-// load its proven manifest, so the machine would boot the install
-// that it should replace. After the re-read of a zeroed table, the
-// disk has no partitions and the claim finds a blank disk. A disk
-// smaller than two wipeRegions is zeroed only at the front, which
-// still covers every signature that isBlank reads.
-func blankDisk(device string) error {
-	f, err := os.OpenFile(device, os.O_RDWR, 0)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	zeros := make([]byte, wipeRegion)
-	if _, err := f.WriteAt(zeros, 0); err != nil {
-		return fmt.Errorf("zeroing the start of the disk: %w", err)
-	}
-
-	if d := diskByPath(device); d != nil && d.SizeBytes >= 2*wipeRegion {
-		if _, err := f.WriteAt(zeros, int64(d.SizeBytes)-wipeRegion); err != nil {
-			return fmt.Errorf("zeroing the end of the disk: %w", err)
+func wipeDisks(targets []wipeTarget, reread func(*os.File) error) error {
+	var changed []string
+	for _, target := range targets {
+		wrote, err := blankDisk(target, reread)
+		if wrote {
+			changed = append(changed, target.declared)
 		}
+		if err != nil {
+			if len(changed) == 0 {
+				return fmt.Errorf("blanking %s: %w", target.declared, err)
+			}
+			return fmt.Errorf("changed disks: %s. Error blanking %s: %w", strings.Join(changed, ", "), target.declared, err)
+		}
+		fmt.Printf("liken: reinstall: reclaimed %s\n", target.declared)
 	}
+	return nil
+}
 
-	if err := f.Sync(); err != nil {
-		return fmt.Errorf("flushing the disk: %w", err)
+// A partial first write can destroy the table even when WriteAt
+// returns an error. Include that disk in the report.
+func blankDisk(target wipeTarget, reread func(*os.File) error) (bool, error) {
+	f := target.file
+	zeros := make([]byte, wipeRegion)
+	if n, err := f.WriteAt(zeros, 0); err != nil {
+		return n > 0, fmt.Errorf("zeroing the start of the disk: %w", err)
 	}
+	if _, err := f.WriteAt(zeros, target.sizeBytes-wipeRegion); err != nil {
+		return true, fmt.Errorf("zeroing the end of the disk: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		return true, fmt.Errorf("flushing the disk: %w", err)
+	}
+	return true, reread(f)
+}
+
+// Without a reread the kernel can still expose the old machineState
+// partition. Settlement could then load the manifest we are replacing.
+func rereadTable(f *os.File) error {
 	if _, err := unix.IoctlRetInt(int(f.Fd()), unix.BLKRRPART); err != nil {
 		return fmt.Errorf("re-reading the partition table: %w", err)
 	}

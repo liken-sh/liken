@@ -32,17 +32,19 @@ own disk.
 
 ## The installation refuses a disk
 
-`install as <name>` uses blank disks only, so it never erases data
-that it did not write. To replace an installation that `liken` made,
-select `wipe and reinstall as <name>` instead.
+If the console names an existing partition, check that the disk is
+readable and the filesystem is intact. A partition named for a
+`liken` role can contain data even when the installer cannot recognize
+its filesystem. A plain install leaves that partition alone.
 [Install a cluster](https://liken.sh/docs/guides/install/#to-reinstall-a-machine-that-liken-installed)
 explains both entries and how to replace a disk.
 
 ## The installation fails and stops
 
 A failed installation prints its error, lists the machine's disks,
-and leaves the error on the console. Fix the cause and boot the
-installation again. It is safe to run an installation more than once.
+and leaves the error on the console. A failed reinstall can leave
+some disks erased. Inspect the named disks before retrying. If you
+need data from any declared disk, keep it out of a wipe and reinstall.
 
 If the error says that a disk needs a driver that the installer does
 not have, run the hardware report. It names the driver and leaves
@@ -54,6 +56,12 @@ describes the report.
 
 Install the first leader first. A follower that boots before any
 leader is running waits until one is.
+
+If the console reports a wait for declared disks, check which
+`Machine` manifest the boot selected. A state disk that attaches
+during the wait can supply the previous installation's configuration.
+The installer image's initial manifest cannot overwrite an existing
+`proven.yaml` during boot.
 
 A network port in the manifest with no cable delays each boot, because
 the machine waits up to 30 seconds for that port. Remove the port from

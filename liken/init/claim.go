@@ -5,21 +5,19 @@ package main
 // the role's PartitionName. Later boots find the partition by that
 // name (storage.go), and grow.go resizes it.
 //
-// Claiming runs on every boot. It is safe for these reasons:
+// Claiming runs on every boot, with these limits:
 //
-//   - init claims only a blank disk (isBlank). A disk with a partition
-//     table or a filesystem can hold someone's data, so planClaim
-//     refuses it with an error.
+//   - init refuses a disk with any nonzero byte in its first 2 KiB.
+//     A zero header cannot rule out data elsewhere on the disk.
 //
 //   - init writes nothing until it has planned the table of every disk
 //     in memory. A spec that does not fit fails while every disk is
 //     unchanged, so the boot can still fall back to the proven
 //     manifest after it rejects a staged one.
 //
-//   - The partition name is written before any filesystem. When a boot
-//     stops between partitioning and mkfs, the next boot recognizes
-//     the partition and makes its filesystem (needsFilesystem in
-//     storage.go).
+//   - A boot that stops between partitioning and mkfs leaves a
+//     named partition. The next boot cannot tell it from a damaged
+//     filesystem, so it leaves the partition for recovery.
 //
 // A new partition holds whatever bytes the disk held before, and those
 // can include an old filesystem's superblock. So storage.go makes a new
@@ -39,8 +37,8 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// isBlank reports whether the device has no MBR, no GPT, and no ext4
-// filesystem written directly to it.
+// isBlank checks the first 2 KiB for any data, including signatures
+// that init does not recognize.
 func isBlank(devPath string) (bool, error) {
 	f, err := os.Open(devPath)
 	if err != nil {
@@ -48,21 +46,11 @@ func isBlank(devPath string) (bool, error) {
 	}
 	defer f.Close()
 
-	// The MBR's 0x55AA is at byte 510, GPT's "EFI PART" at byte 512,
-	// and ext4's magic at byte 1080.
-	head := make([]byte, 2048)
-	if _, err := f.ReadAt(head, 0); err != nil {
+	var head [2048]byte
+	if _, err := f.ReadAt(head[:], 0); err != nil {
 		return false, err
 	}
-	switch {
-	case head[510] == 0x55 && head[511] == 0xAA:
-		return false, nil
-	case string(head[512:520]) == "EFI PART":
-		return false, nil
-	case head[1080] == 0x53 && head[1081] == 0xEF:
-		return false, nil
-	}
-	return true, nil
+	return head == [2048]byte{}, nil
 }
 
 // A claimPlan is the partition table that applyClaim writes to one
@@ -189,7 +177,7 @@ func planClaim(declared string, disk *machine.BlockDevice, roles []machine.Decla
 		return claimPlan{}, fmt.Errorf("examining %s: %w", device, err)
 	}
 	if !blank {
-		return claimPlan{}, fmt.Errorf("%s has a partition table or filesystem that liken does not recognize, so init does not change it. If its data is not needed, erase the disk yourself", device)
+		return claimPlan{}, fmt.Errorf("%s has data in its first 2 KiB, so init does not change it. If its data is not needed, erase the disk yourself", device)
 	}
 
 	totalSectors := disk.SizeBytes / disks.SectorSize

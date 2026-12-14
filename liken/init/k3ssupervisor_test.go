@@ -9,7 +9,6 @@ import (
 	"context"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -217,11 +216,11 @@ func (w *supervisorWorld) stageChange(t *testing.T) (string, string) {
 // document, and the stores still describe the previous run.
 func (w *supervisorWorld) assertPreviousRun(t *testing.T, when string) {
 	t.Helper()
-	if got := w.record(t, "boot/credentials"); !strings.Contains(got, "hash="+w.previousCreds) {
+	if got := w.record(t, "boot/credentials"); got != "source=Proven\nhash="+w.previousCreds {
 		t.Errorf("%s, boot/credentials is %q, want the previous hash %s", when, got, w.previousCreds)
 	}
 	previous := machine.ManifestHash(w.previousCluster)
-	if got := w.record(t, "boot/clusterManifest"); !strings.Contains(got, "hash="+previous) {
+	if got := w.record(t, "boot/clusterManifest"); got != "source=Proven\nhash="+previous {
 		t.Errorf("%s, boot/clusterManifest is %q, want the previous hash %s", when, got, previous)
 	}
 	if got := w.record(t, "boot/restarts"); got != "" {
@@ -230,8 +229,41 @@ func (w *supervisorWorld) assertPreviousRun(t *testing.T, when string) {
 	if published, _ := os.ReadFile(w.published); string(published) != string(w.previousCluster) {
 		t.Errorf("%s, the published cluster document is %q, want the previous bytes", when, published)
 	}
-	if staged, _ := machine.RegistryCredentialsStore(w.root).LoadStaged(); staged == nil {
+	store := machine.RegistryCredentialsStore(w.root)
+	if proven, err := store.LoadProven(); err != nil || machine.ManifestHash(proven) != w.previousCreds {
+		t.Errorf("%s, want the previous credentials to remain proven, got hash %s and error %v", when, machine.ManifestHash(proven), err)
+	}
+	if staged, _ := store.LoadStaged(); staged == nil {
 		t.Errorf("%s, no credentials are staged, want them staged until the restarted k3s is ready", when)
+	}
+}
+
+func (w *supervisorWorld) assertRestartReady(t *testing.T, credsHash, clusterHash string) {
+	t.Helper()
+	store := machine.RegistryCredentialsStore(w.root)
+	if staged, _ := store.LoadStaged(); staged != nil {
+		t.Error("after READY=1, the credentials are still staged, want them promoted")
+	}
+	if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != credsHash {
+		t.Errorf("after READY=1, the proven credentials have hash %s, want the staged %s", machine.ManifestHash(proven), credsHash)
+	}
+	if got := w.record(t, "boot/credentials"); got != "source=Staged\nhash="+credsHash {
+		t.Errorf("after READY=1, boot/credentials is %q, want the staged hash %s", got, credsHash)
+	}
+	if got := w.record(t, "boot/clusterManifest"); got != "source=Staged\nhash="+clusterHash {
+		t.Errorf("after READY=1, boot/clusterManifest is %q, want the staged hash %s", got, clusterHash)
+	}
+	if got := w.record(t, "boot/restarts"); got != "1" {
+		t.Errorf("after READY=1, boot/restarts is %q, want 1", got)
+	}
+	if got := w.record(t, "features/traefik/state"); got != "Active" {
+		t.Errorf("after READY=1, features/traefik/state is %q, want Active", got)
+	}
+	if published, _ := os.ReadFile(w.published); machine.ManifestHash(published) != clusterHash {
+		t.Error("after READY=1, the published cluster document is not the staged one, want it published")
+	}
+	if got := w.restartState(t); got.State != machine.K3sRestartReady {
+		t.Errorf("after READY=1, the restart state is %q, want Ready", got.State)
 	}
 }
 
@@ -256,36 +288,12 @@ func TestARestartWritesItsFactsWhenTheNewK3sIsReady(t *testing.T) {
 
 		w.sendReady(w.k3s(t, 1).pid())
 
-		store := machine.RegistryCredentialsStore(w.root)
-		if staged, _ := store.LoadStaged(); staged != nil {
-			t.Error("after READY=1, the credentials are still staged, want them promoted")
-		}
-		if proven, _ := store.LoadProven(); machine.ManifestHash(proven) != credsHash {
-			t.Errorf("after READY=1, the proven credentials have hash %s, want the staged %s", machine.ManifestHash(proven), credsHash)
-		}
-		if got := w.record(t, "boot/credentials"); got != "source=Staged\nhash="+credsHash {
-			t.Errorf("after READY=1, boot/credentials is %q, want the staged hash %s", got, credsHash)
-		}
-		if got := w.record(t, "boot/clusterManifest"); got != "source=Staged\nhash="+clusterHash {
-			t.Errorf("after READY=1, boot/clusterManifest is %q, want the staged hash %s", got, clusterHash)
-		}
-		if got := w.record(t, "boot/restarts"); got != "1" {
-			t.Errorf("after READY=1, boot/restarts is %q, want 1", got)
-		}
-		if got := w.record(t, "features/traefik/state"); got != "Active" {
-			t.Errorf("after READY=1, features/traefik/state is %q, want Active", got)
-		}
-		if published, _ := os.ReadFile(w.published); machine.ManifestHash(published) != clusterHash {
-			t.Error("after READY=1, the published cluster document is not the staged one, want it published")
-		}
+		w.assertRestartReady(t, credsHash, clusterHash)
 		// boot/clusterManifest is the last write, because the operator
 		// promotes the staged document when that record matches it.
 		wantAtPublish := "source=Staged\nhash=" + credsHash + "|source=Proven\nhash=" + machine.ManifestHash(w.previousCluster)
 		if atPublish != wantAtPublish {
 			t.Errorf("when the cluster document was published, the records were %q, want the new credentials and the previous cluster document", atPublish)
-		}
-		if got := w.restartState(t); got.State != machine.K3sRestartReady {
-			t.Errorf("after READY=1, the restart state is %q, want Ready", got.State)
 		}
 	})
 }
@@ -423,17 +431,23 @@ func TestReadyFromAnotherProcessDoesNotEndTheWait(t *testing.T) {
 func TestARestartWaitsAcrossAnExitOfTheNewK3s(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startSupervisor(t)
-		credsHash, _ := w.stageChange(t)
+		credsHash, clusterHash := w.stageChange(t)
 		w.restart("credentials and a feature")
 
-		w.k3s(t, 1).end()
+		exited := w.k3s(t, 1)
+		exited.end()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		w.sendReady(w.k3s(t, 2).pid())
+		replacement := w.k3s(t, 2)
 
-		if got := w.record(t, "boot/credentials"); got != "source=Staged\nhash="+credsHash {
-			t.Errorf("after READY=1 from the next k3s, boot/credentials is %q, want the staged hash %s", got, credsHash)
+		w.sendReady(exited.pid())
+		w.assertPreviousRun(t, "after READY=1 from the exited k3s")
+		if got := w.restartState(t); got.State != machine.K3sRestartWaiting {
+			t.Errorf("after READY=1 from the exited k3s, the restart state is %q, want WaitingForK3s", got.State)
 		}
+
+		w.sendReady(replacement.pid())
+		w.assertRestartReady(t, credsHash, clusterHash)
 	})
 }
 

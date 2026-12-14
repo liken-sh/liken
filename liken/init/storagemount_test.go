@@ -209,6 +209,40 @@ func volumeLabel(t *testing.T, path string) string {
 	return strings.TrimSpace(string(label))
 }
 
+func TestMountRoleRefusesAnUnrecognizedFilesystem(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		role          machine.StorageRoleName
+		content, want string
+	}{
+		{"empty data partition", machine.MachineStateRole, "", "ext4"},
+		{"unknown data partition", machine.MachineStateRole, "unknown data", "ext4"},
+		{"empty slot", machine.SystemARole, "", "FAT32"},
+		{"unknown slot", machine.SystemARole, "unknown data", "FAT32"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, dev := fakeMachine(t)
+			mounts := fakeStorageMounts(t)
+			fakeRoleMountPath(t, c.role)
+			p := partition{name: "vda1", sizeBytes: 64 << 20}
+			image := make([]byte, 2048)
+			copy(image, c.content)
+			writeSysfsBytes(t, dev, p.name, image)
+
+			err := mountRole(declared(c.role, "/dev/vda", ""), p, false)
+			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), string(c.role)) {
+				t.Errorf("mounting %s returned %v, want a refusal naming the role and %s", c.role, err, c.want)
+			}
+			if len(mounts.mounts) != 0 {
+				t.Errorf("mounted %v, want no mounts", mounts.mounts)
+			}
+			if readFile(t, filepath.Join(dev, p.name)) != string(image) {
+				t.Error("init changed an existing partition with an unrecognized filesystem")
+			}
+		})
+	}
+}
+
 // A partition that this boot created is formatted even when it still
 // holds an old file system. A reinstall writes the same layout at the
 // same offsets, so the old file system would bring the previous

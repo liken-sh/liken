@@ -292,3 +292,21 @@ func TestHasFAT32ReportsAMissingDevice(t *testing.T) {
 		t.Error("no device, no filesystem")
 	}
 }
+
+func TestFAT32CapacityMatchesTheFormattedVolume(t *testing.T) {
+	for _, size := range []uint64{64 << 20, testSlotBytes} {
+		volume, err := OpenFATVolume(formatTestPartition(t, size))
+		if err != nil {
+			t.Fatal(err)
+		}
+		free, unit, err := FAT32Capacity(size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUnit := uint64(volume.sectorsPerCluster) * SectorSize
+		wantFree := uint64(volume.FreeClusters) * wantUnit
+		if free != wantFree || unit != wantUnit {
+			t.Errorf("%d-byte volume has %d free bytes in %d-byte clusters, want %d in %d-byte clusters", size, free, unit, wantFree, wantUnit)
+		}
+	}
+}

@@ -76,3 +76,30 @@ func TestBootParam(t *testing.T) {
 		t.Error("bootParam(liken.inst) is true, want false because it is only a prefix of liken.install")
 	}
 }
+
+func TestBootPathAndRootSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		path bootPath
+		stay bool
+	}{
+		{"liken.slot=A", ordinaryBoot, false},
+		{"liken.install", installBoot, true},
+		{"liken.reinstall", reinstallBoot, false},
+		{"liken.install liken.reinstall", reinstallBoot, true},
+		{"liken.report", reportBoot, true},
+		{"liken.install liken.report", reportBoot, true},
+		{"liken.reinstall liken.report", reportBoot, true},
+		{"liken.reinstall liken.install liken.report", reportBoot, true},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			fakeCmdline(t, tc.line)
+			if got := chooseBootPath(); got != tc.path {
+				t.Errorf("boot path = %v, want %v", got, tc.path)
+			}
+			if got := stayOnRootfs(); got != tc.stay {
+				t.Errorf("stay on rootfs = %v, want %v", got, tc.stay)
+			}
+		})
+	}
+}

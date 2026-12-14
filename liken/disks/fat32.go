@@ -93,17 +93,22 @@ type Device interface {
 	Sync() error
 }
 
-// FormatFAT32 writes a fresh, empty FAT32 filesystem across the
-// given device. The volume ID is FAT's only identity field; FAT has
-// no UUIDs. The label is cosmetic, up to 11 bytes, and appears in
-// directory listings on other machines. Set it to something that
-// says whose partition this is.
-//
-// Write order does not matter for crash safety. FormatFAT32 only
-// ever runs against a partition being claimed or an image being
-// built. If a write is torn, the volume stays unformatted, and the
-// job simply runs again.
-func FormatFAT32(f Device, totalBytes uint64, label string, volumeID uint32) error {
+// FAT32Capacity reports the free bytes and allocation unit in bytes
+// after formatting. The root directory already occupies one cluster.
+func FAT32Capacity(totalBytes uint64) (freeBytes, clusterBytes uint64, err error) {
+	layout, err := planFAT32(totalBytes)
+	if err != nil {
+		return 0, 0, err
+	}
+	clusterBytes = layout.sectorsPerCluster * SectorSize
+	return (layout.clusters - 1) * clusterBytes, clusterBytes, nil
+}
+
+type fat32Layout struct {
+	sectorsPerCluster, fatSectors, dataStart, clusters uint64
+}
+
+func planFAT32(totalBytes uint64) (fat32Layout, error) {
 	totalSectors := totalBytes / SectorSize
 	sectorsPerCluster := fat32SectorsPerCluster(totalSectors)
 
@@ -119,11 +124,11 @@ func FormatFAT32(f Device, totalBytes uint64, label string, volumeID uint32) err
 
 	dataStart := uint64(fat32ReservedSectors) + fat32NumFATs*fatSectors
 	if totalSectors < dataStart {
-		return fmt.Errorf("a partition of %d bytes has no room for FAT32 data after its tables", totalBytes)
+		return fat32Layout{}, fmt.Errorf("a partition of %d bytes has no room for FAT32 data after its tables", totalBytes)
 	}
 	clusters := (totalSectors - dataStart) / sectorsPerCluster
 	if clusters < fat32MinClusters {
-		return fmt.Errorf(
+		return fat32Layout{}, fmt.Errorf(
 			"a partition of %d bytes has %d clusters, and FAT32 needs at least %d (about 33Mi at one sector per cluster), because a volume with fewer clusters reads as FAT16",
 			totalBytes, clusters, fat32MinClusters)
 	}
@@ -131,9 +136,28 @@ func FormatFAT32(f Device, totalBytes uint64, label string, volumeID uint32) err
 	// 0x0FFFFFF5 are reserved marks, such as bad cluster or end of
 	// chain, and are not addresses.
 	if clusters >= 0x0FFFFFF5 {
-		return fmt.Errorf("a partition with %d clusters is too large for FAT32, which addresses fewer than 0x0FFFFFF5", clusters)
+		return fat32Layout{}, fmt.Errorf("a partition with %d clusters is too large for FAT32, which addresses fewer than 0x0FFFFFF5", clusters)
 	}
 
+	return fat32Layout{sectorsPerCluster, fatSectors, dataStart, clusters}, nil
+}
+
+// FormatFAT32 writes a fresh, empty FAT32 filesystem across the
+// given device. The volume ID is FAT's only identity field; FAT has
+// no UUIDs. The label is cosmetic, up to 11 bytes, and appears in
+// directory listings on other machines. Set it to something that
+// says whose partition this is.
+//
+// An interrupted format can leave a boot sector alongside incomplete
+// tables. The boot sector alone cannot prove that formatting finished.
+func FormatFAT32(f Device, totalBytes uint64, label string, volumeID uint32) error {
+	layout, err := planFAT32(totalBytes)
+	if err != nil {
+		return err
+	}
+	totalSectors := totalBytes / SectorSize
+	sectorsPerCluster, fatSectors := layout.sectorsPerCluster, layout.fatSectors
+	dataStart, clusters := layout.dataStart, layout.clusters
 	boot := buildFAT32BootSector(totalSectors, fatSectors, sectorsPerCluster, label, volumeID)
 	// The FSInfo sector caches two hints: how many clusters are free,
 	// and where to start looking for one. Readers are allowed to
@@ -285,21 +309,28 @@ func zeroRange(f io.WriterAt, offset, length int64) error {
 	return nil
 }
 
-// HasFAT32 checks a device for a FAT32 filesystem that liken wrote:
+// HasFAT32 treats unreadable devices as unrecognized for UUID discovery.
+// Use ProbeFAT32 before deciding whether to format a partition.
+func HasFAT32(devPath string) bool {
+	found, _ := ProbeFAT32(devPath)
+	return found
+}
+
+// ProbeFAT32 checks a device for a FAT32 filesystem that liken wrote:
 // the boot signature plus the type string. Microsoft's specification
 // warns that the type string does not determine the FAT type;
 // cluster count does that. But the question here is narrower: has
 // liken already formatted this volume? liken writes both marks
 // itself, so checking for them is enough.
-func HasFAT32(devPath string) bool {
+func ProbeFAT32(devPath string) (bool, error) {
 	f, err := os.Open(devPath)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer f.Close()
 	head := make([]byte, SectorSize)
-	if _, err := io.ReadFull(io.NewSectionReader(f, 0, SectorSize), head); err != nil {
-		return false
+	if _, err := f.ReadAt(head, 0); err != nil {
+		return false, err
 	}
-	return head[510] == 0x55 && head[511] == 0xAA && string(head[82:90]) == "FAT32   "
+	return head[510] == 0x55 && head[511] == 0xAA && string(head[82:90]) == "FAT32   ", nil
 }

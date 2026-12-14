@@ -78,10 +78,9 @@ func findMachineStatePartition() (*partition, error) {
 }
 
 // loadManifestCandidates reads the staged and proven manifests and the
-// last rejection from machineState. A partition with no ext4
-// filesystem returns no candidates. A boot that died after it named
-// the partition and before mkfs leaves one, and the next boot then
-// uses the seed and creates the filesystem.
+// last rejection from machineState. If the partition exists but its
+// filesystem is unreadable, the seed could claim disks under an old
+// storage spec. Stop before selecting it.
 func loadManifestCandidates() (manifestCandidates, error) {
 	var c manifestCandidates
 	part, err := findMachineStatePartition()
@@ -93,8 +92,8 @@ func loadManifestCandidates() (manifestCandidates, error) {
 		return c, nil
 	}
 	dev := devRoot + "/" + part.name
-	if !hasExt4(dev) {
-		return c, nil
+	if err := checkRoleFilesystem(machine.MachineStateRole, dev); err != nil {
+		return c, err
 	}
 
 	if err := os.MkdirAll(manifestPeekPoint, 0o755); err != nil {
@@ -302,7 +301,7 @@ func attemptOrder(c manifestCandidates) []*manifestChoice {
 // select its seed. The caller then stops the boot. The returned
 // choice keeps its raw bytes, which init later publishes for the
 // operator.
-func settleStorage() (*manifestChoice, machine.StorageStatus, machine.BootStatus, error) {
+func settleStorage(machineDir string) (*manifestChoice, machine.StorageStatus, machine.BootStatus, error) {
 	status := machine.AllRolesInMemory()
 	boot := machine.BootStatus{}
 
@@ -310,21 +309,38 @@ func settleStorage() (*manifestChoice, machine.StorageStatus, machine.BootStatus
 	if err != nil {
 		return nil, status, boot, err
 	}
-	boot.Rejection = candidates.rejection
-
 	attempts := attemptOrder(candidates)
 	if len(attempts) == 0 {
-		seed, err := loadSeed(machine.MachineManifestDir, bootParamValue("liken.machine"))
+		seed, err := loadSeed(machineDir, bootParamValue("liken.machine"))
 		if err != nil {
 			return nil, status, boot, err
 		}
-		attempts = []*manifestChoice{seed}
-	}
-	for i, choice := range attempts {
-		if choice.source != machine.ManifestSourceSeed {
-			fmt.Printf("liken: storage: booting under the %s manifest (%.12s)\n", choice.source, choice.hash)
+
+		// The image can name a disk that has yet to attach. Give its
+		// manifests priority even if another disk in the seed is missing.
+		waitErr := waitForStorage(seed.m.Spec.Storage)
+		if candidates.part == nil {
+			candidates, err = loadManifestCandidates()
+			if err != nil {
+				return nil, status, boot, err
+			}
+			attempts = attemptOrder(candidates)
 		}
-		status, err = reconcileStorage(choice.m.Spec.Storage)
+		if len(attempts) == 0 {
+			if waitErr != nil {
+				return seed, status, boot, waitErr
+			}
+			attempts = []*manifestChoice{seed}
+		}
+	}
+	boot.Rejection = candidates.rejection
+	for i, choice := range attempts {
+		if choice.source == machine.ManifestSourceSeed {
+			status, err = reconcileAttachedStorage(choice.m.Spec.Storage.Roles(), &candidates)
+		} else {
+			fmt.Printf("liken: storage: booting under the %s manifest (%.12s)\n", choice.source, choice.hash)
+			status, err = reconcileStorage(choice.m.Spec.Storage)
+		}
 		if err == nil {
 			boot.ManifestSource = choice.source
 			boot.ManifestHash = choice.hash
@@ -335,7 +351,7 @@ func settleStorage() (*manifestChoice, machine.StorageStatus, machine.BootStatus
 			// interface received.
 			network := choice.m.Spec.Network
 			boot.Network = &network
-			settleManifests(machine.MachineManifests(machine.MachineStateDir), choice, status, &boot)
+			settleManifests(machine.MachineManifests(roleMounts[machine.MachineStateRole].path), choice, status, &boot)
 			return choice, status, boot, nil
 		}
 		if choice.source == machine.ManifestSourceStaged && i+1 < len(attempts) {
@@ -377,11 +393,31 @@ func settleManifests(store machine.ManifestStore, choice *manifestChoice, status
 		if len(choice.raw) == 0 {
 			return
 		}
+		// PID 1 is the only writer until k3s starts. Check the mounted
+		// store too, in case the disk changed since the read-only peek.
+		if err := checkSeedDestination(store); err != nil {
+			fmt.Fprintf(os.Stderr, "liken: storage: leaving the proven manifest intact: %v\n", err)
+			return
+		}
 		if err := store.WriteProven(choice.raw); err != nil {
 			fmt.Fprintf(os.Stderr, "liken: storage: recording the seed as proven: %v\n", err)
 			return
 		}
 		fmt.Printf("liken: storage: the seed manifest is now proven (%.12s)\n", choice.hash)
 		boot.ManifestSource = machine.ManifestSourceProven
+	}
+}
+
+// A dangling symlink also occupies the name. Reading through it would
+// make an existing proven.yaml look like a first boot.
+func checkSeedDestination(store machine.ManifestStore) error {
+	_, err := os.Lstat(filepath.Join(store.Dir(), "proven.yaml"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	default:
+		return fs.ErrExist
 	}
 }

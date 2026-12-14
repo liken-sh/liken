@@ -691,8 +691,8 @@ run-once: run
 # blank, verifies and copies the release into slot A, writes the
 # firmware's boot entries, and powers off, which ends QEMU. After
 # this, `make run BOOT=disk` boots the machine from its own disk. The
-# install is idempotent: if something interrupts it, running it again
-# finishes the job.
+# installer formats only partitions it created this boot. After an
+# interrupted format, check the disks before retrying.
 #
 # The command line carries liken.install alone. The stick's menu adds
 # liken.attended to say that a person picked the boot, and init then

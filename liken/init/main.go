@@ -96,80 +96,24 @@ func main() {
 	// second pass, because settleStorage chooses the manifest.
 	loadModules()
 
-	// A report boot changes nothing on the machine. It loads the drivers
-	// for this hardware, records which disks and interfaces appear,
-	// writes a proposed manifest to the install stick, and reboots. It
-	// runs before settleStorage so that it never claims, formats, or
-	// writes the machine's own disks (report.go).
-	if reporting() {
-		runHardwareReport() // reboots and never returns
-	}
-
-	// An install boot parses its cluster document before it touches a
-	// disk. The install copies the document into both slots, and every
-	// boot from the disk derives the machine's role from it, so a
-	// document that does not parse would fail every later boot.
-	//
-	// The check runs before reclaimManifestDisks blanks the disks and
-	// settleStorage formats them, so a typo in the document costs no
-	// data. failBoot holds the console on an install boot, so the person
-	// who chose the install entry sees the reason.
-	if installing() {
-		if err := checkSeedCluster(cluster.ClusterManifestPath); err != nil {
-			failBoot(err)
-		}
-	}
-
-	// A reinstall boot blanks the disks that its manifest declares, so
-	// you can install over a machine that already runs liken with no
-	// other tool. It runs after loadModules, which creates the device
-	// nodes, and before settleStorage, which then finds the disks blank
-	// and claims them. The boot then goes on to install (reinstall.go).
-	if bootParam(reinstallParam) {
-		reclaimManifestDisks()
-	}
-
-	// settleStorage also chooses the manifest that this boot runs under:
-	// the staged manifest that waits for its trial boot, the proven
-	// manifest, or, on the first boot only, the seed manifest in the
-	// image. When the image has manifests for many machines,
-	// liken.machine= selects one (manifests.go). It returns an error
-	// when it cannot select this machine's manifest, or when no manifest
-	// can satisfy its storage roles.
-	choice, storage, boot, err := settleStorage()
+	path := chooseBootPath()
+	settled, err := prepareBoot(path, cluster.ClusterManifestPath, machine.MachineManifestDir)
 	if err != nil {
 		failBoot(err)
 	}
+	switch path {
+	case reportBoot:
+		runHardwareReport()
+	case installBoot, reinstallBoot:
+		runInstaller(settled.choice.m.Metadata.Name)
+	case ordinaryBoot:
+		runOrdinaryBoot(settled)
+	}
+}
+
+func runOrdinaryBoot(settled settledBoot) {
+	choice, storage, boot := settled.choice, settled.storage, settled.boot
 	m := choice.m
-
-	// The installer writes liken.slot= into the command line of each
-	// boot entry from disk. The operator reads it from the boot record
-	// and downloads the next release into the other system slot.
-	if slot := bootParamValue("liken.slot"); slot != "" {
-		boot.Slot = slot
-		fmt.Printf("liken: running from system slot %s\n", slot)
-	}
-
-	// An install boot copies the running release onto the machine's own
-	// disk (install.go), before the network, the clock, and k3s, which
-	// it does not need. It powers off instead of rebooting, because the
-	// install stick is still first in the boot order and a reboot would
-	// run the installer again. On an install that a person chose from
-	// the menu, holdInstallerConsole waits for that person (attended.go).
-	if installing() {
-		slot, err := installToDisk(m.Metadata.Name)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "liken: %v\n", err)
-			fmt.Fprintln(os.Stderr, "liken: the install did not finish, so the machine is powering off. Running the installer again is safe: fix the cause and boot the installer again")
-			holdInstallerConsole("liken: press Enter to power off", true)
-		} else {
-			holdInstallerConsole(fmt.Sprintf("liken: installed to slot %s. Remove the stick, then press Enter to power off. The next power-on boots from the disk.", slot), false)
-		}
-		powerOff()
-		for {
-			time.Sleep(time.Hour) // PID 1 must not exit, even here
-		}
-	}
 
 	// A kernel crash in an earlier boot leaves a record in pstore.
 	// settleCrashRecords copies it to machineState and returns the
