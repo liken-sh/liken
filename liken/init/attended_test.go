@@ -62,7 +62,7 @@ func TestHoldInstallerConsoleReachesBothReadersWhenAttended(t *testing.T) {
 	// A server with two console= devices: the log copy reaches both
 	// through kmsg, and the direct copy reaches the one that
 	// /dev/console opens, so a person at either device sees the prompt.
-	fakeCmdline(t, "console=ttyS0 console=tty0 rdinit=/liken liken.install liken.attended\n")
+	fakeCmdline(t, "console=ttyS0 console=tty0 rdinit=/liken liken.install liken.reinstall liken.attended\n")
 	console := fakeConsole(t)
 	logs := fakeLogStream(t)
 
@@ -79,7 +79,7 @@ func TestHoldInstallerConsoleReachesBothReadersWhenAttended(t *testing.T) {
 func TestHoldInstallerConsoleDoesNotWaitOnAnUnattendedInstall(t *testing.T) {
 	// A scripted install, such as an image build or a PXE boot, has
 	// nobody to press a key, so the message is printed with no wait.
-	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.machine=node-1 liken.install\n")
+	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.machine=node-1 liken.install liken.reinstall\n")
 	console := fakeConsole(t)
 	logs := fakeLogStream(t)
 
@@ -94,7 +94,7 @@ func TestHoldInstallerConsoleDoesNotWaitOnAnUnattendedInstall(t *testing.T) {
 }
 
 func TestHoldInstallerConsoleGivesUpWhenTheConsoleWillNotOpen(t *testing.T) {
-	fakeCmdline(t, "rdinit=/liken liken.install liken.attended\n")
+	fakeCmdline(t, "rdinit=/liken liken.install liken.reinstall liken.attended\n")
 	pointConsoleAt(t, filepath.Join(t.TempDir(), "no-console-here"))
 	logs := fakeLogStream(t)
 
@@ -111,9 +111,9 @@ func TestAttendedReadsTheMenusWord(t *testing.T) {
 		cmdline string
 		want    bool
 	}{
-		{"rdinit=/liken liken.machine=node-1 liken.install liken.attended\n", true},
+		{"rdinit=/liken liken.machine=node-1 liken.install liken.reinstall liken.attended\n", true},
 		{"rdinit=/liken liken.report liken.attended\n", true},
-		{"rdinit=/liken liken.machine=node-1 liken.install\n", false},
+		{"rdinit=/liken liken.machine=node-1 liken.install liken.reinstall\n", false},
 		{"rdinit=/liken liken.slot=A\n", false},
 	}
 	for _, c := range cases {

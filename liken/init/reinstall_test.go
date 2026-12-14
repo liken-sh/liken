@@ -108,7 +108,7 @@ func TestReinstallChecksEveryDiskBeforeWiping(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				seed, dev := reinstallMachine(t, tc.extra)
-				err := reclaimManifestDisks(seed)
+				_, err := reclaimManifestDisks(seed)
 				wantIntact(t, dev, "vda")
 				wantIntact(t, dev, "vdb")
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -129,7 +129,7 @@ func TestReinstallChecksThePayloadBeforeWiping(t *testing.T) {
 		t.Run(tc.file, func(t *testing.T) {
 			seed, dev := reinstallMachine(t, "")
 			writeSysfs(t, releasePayloadDir, tc.file, "corrupt")
-			err := reclaimManifestDisks(seed)
+			_, err := reclaimManifestDisks(seed)
 			wantIntact(t, dev, "vda")
 			wantIntact(t, dev, "vdb")
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -141,7 +141,7 @@ func TestReinstallChecksThePayloadBeforeWiping(t *testing.T) {
 
 func TestReinstallStopsWhenTheKernelCannotRereadTheFirstTable(t *testing.T) {
 	seed, dev := reinstallMachine(t, "")
-	err := reclaimManifestDisks(seed)
+	_, err := reclaimManifestDisks(seed)
 	wantIntact(t, dev, "vdb")
 	if err == nil || !strings.Contains(err.Error(), "re-reading") || !strings.Contains(err.Error(), "changed disks: /dev/disk/by-id/virtio-vda") {
 		t.Errorf("reinstall returned %v, want a reread error naming vda as changed", err)
@@ -153,7 +153,7 @@ func TestReinstallOpensEveryDiskBeforeWiping(t *testing.T) {
 	if err := os.Remove(filepath.Join(dev, "vdb")); err != nil {
 		t.Fatal(err)
 	}
-	err := reclaimManifestDisks(seed)
+	_, err := reclaimManifestDisks(seed)
 	wantIntact(t, dev, "vda")
 	if err == nil || !strings.Contains(err.Error(), "vdb") {
 		t.Errorf("reinstall returned %v, want an error opening vdb", err)
@@ -200,7 +200,7 @@ func TestReinstallRefusesAPayloadThatWillNotFitOnSlotA(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeSysfsBytes(t, releasePayloadDir, machine.LayerSidecarName, machine.FormatLayerSidecar(digest))
-	err = reclaimManifestDisks(seed)
+	_, err = reclaimManifestDisks(seed)
 	wantIntact(t, dev, "vda")
 	wantIntact(t, dev, "vdb")
 	if err == nil || !strings.Contains(err.Error(), "slot A") {
@@ -214,7 +214,7 @@ func TestReinstallRechecksNamesAfterWaitingForAnotherDisk(t *testing.T) {
 		writeSysfs(t, filepath.Join(sysBlock, "vdb"), "serial", "other")
 		events := fakeBlockUevents(t)
 		done := make(chan error, 1)
-		go func() { done <- reclaimManifestDisks(seed) }()
+		go func() { _, err := reclaimManifestDisks(seed); done <- err }()
 		synctest.Wait()
 		writeSysfs(t, filepath.Join(sysBlock, "vda"), "serial", "replacement")
 		writeSysfs(t, filepath.Join(sysBlock, "vdb"), "serial", "vdb")
@@ -234,7 +234,7 @@ func TestReinstallRejectsAnExistingRoleOutsideTheDeclaredDisks(t *testing.T) {
 			seed, dev := reinstallMachine(t, "")
 			addDisk(t, sysBlock, dev, "vdc", 1<<30, []byte("keep"))
 			addPartition(t, sysBlock, "vdc", "vdc1", "liken:"+role, 64<<20)
-			err := reclaimManifestDisks(seed)
+			_, err := reclaimManifestDisks(seed)
 			wantIntact(t, dev, "vda")
 			wantIntact(t, dev, "vdb")
 			wantIntact(t, dev, "vdc")
@@ -249,10 +249,30 @@ func TestReinstallChecksGRUBFitsItsPartition(t *testing.T) {
 	seed, dev := reinstallMachine(t, `    biosBoot: {device: $dev/vda, size: 1Ki}
     bootHome: {device: $dev/vda, size: 64Mi}`)
 	fakeBIOSFirmware(t)
-	err := reclaimManifestDisks(seed)
+	_, err := reclaimManifestDisks(seed)
 	wantIntact(t, dev, "vda")
 	wantIntact(t, dev, "vdb")
 	if err == nil || !strings.Contains(err.Error(), "grub-core.img") {
 		t.Errorf("reinstall returned %v, want an error naming the oversized GRUB image", err)
+	}
+}
+
+func TestInstallRefusesConflictingLabelsAfterTheWipe(t *testing.T) {
+	for _, role := range []string{"systemA", "biosBoot"} {
+		t.Run(role, func(t *testing.T) {
+			dir, dev := reinstallMachine(t, "")
+			seed, err := loadSeed(dir, "node-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			addDisk(t, sysBlock, dev, "vdc", 1<<30, []byte("keep"))
+			addPartition(t, sysBlock, "vdc", "vdc1", "liken:"+role, 64<<20)
+			_, err = settleInstall(seed)
+			wantIntact(t, dev, "vda")
+			wantIntact(t, dev, "vdb")
+			if err == nil || !strings.Contains(err.Error(), role) {
+				t.Errorf("install returned %v, want a refusal naming %s", err, role)
+			}
+		})
 	}
 }

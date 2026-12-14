@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -11,10 +12,10 @@ import (
 type bootPath string
 
 const (
-	reportBoot    bootPath = "report"
-	reinstallBoot bootPath = "reinstall"
-	installBoot   bootPath = "install"
-	ordinaryBoot  bootPath = "ordinary"
+	reportBoot        bootPath = "report"
+	installBoot       bootPath = "install"
+	legacyInstallBoot bootPath = "legacy install"
+	ordinaryBoot      bootPath = "ordinary"
 )
 
 func chooseBootPath() bootPath {
@@ -22,13 +23,15 @@ func chooseBootPath() bootPath {
 	case reporting():
 		return reportBoot
 	case bootParam(reinstallParam):
-		return reinstallBoot
-	case bootParam(installParam):
 		return installBoot
+	case bootParam(installParam):
+		return legacyInstallBoot
 	default:
 		return ordinaryBoot
 	}
 }
+
+var errLegacyInstall = errors.New("liken.install alone cannot authorize a wipe. No disks changed. To erase every declared disk, rebuild the stick and choose wipe and install, or add liken.reinstall to the boot command")
 
 func prepareBoot(path bootPath, clusterPath, machineDir string) (settledBoot, error) {
 	switch path {
@@ -36,17 +39,19 @@ func prepareBoot(path bootPath, clusterPath, machineDir string) (settledBoot, er
 		// A report may write the stick. Even a conflicting install flag
 		// must never take it through storage settlement.
 		return settledBoot{}, nil
-	case installBoot, reinstallBoot:
+	case legacyInstallBoot:
+		// A plain install entry on an older stick never authorized a wipe.
+		return settledBoot{}, errLegacyInstall
+	case installBoot:
 		// A malformed Cluster would prevent every boot from disk.
-		// Refuse it before either installer can change a disk.
 		if err := checkSeedCluster(clusterPath); err != nil {
 			return settledBoot{}, err
 		}
-		if path == reinstallBoot {
-			if err := reclaimManifestDisks(machineDir); err != nil {
-				return settledBoot{}, fmt.Errorf("reinstall: %w", err)
-			}
+		seed, err := reclaimManifestDisks(machineDir)
+		if err != nil {
+			return settledBoot{}, fmt.Errorf("install: %w", err)
 		}
+		return settleInstall(seed)
 	}
 	return settleBoot(machineDir)
 }
@@ -78,8 +83,8 @@ func settleBoot(machineDir string) (settledBoot, error) {
 
 // A reboot could start the installer again while the stick is still
 // first in the boot order. Power off on both success and failure.
-func runInstaller(name string) {
-	showInstallResult(installToDisk(name))
+func runInstaller(name string, storage machine.StorageStatus) {
+	showInstallResult(installToDisk(name, storage))
 	powerOff()
 	for {
 		time.Sleep(time.Hour) // PID 1 must not exit, even here

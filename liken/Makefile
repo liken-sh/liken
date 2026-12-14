@@ -596,7 +596,8 @@ $(IMAGE_DIR)/stick.img: $(IMAGE_DIR)/channel/$(LAB_VERSION)/release.yaml \
 	cli/dist/liken stick -console ttyS0 $(IMAGE_DIR)/channel/$(LAB_VERSION) $(IMAGE_DIR)/deployment.cpio $@
 
 # To install a machine, boot it once from the "USB stick" (the
-# install image, loaded via -kernel). The machine writes this release
+# install image, loaded via -kernel). The machine wipes every declared
+# disk, including its state disk, then writes this release
 # onto its own system slots, then powers off. After that,
 # `make run NODE=x` boots the machine from that disk.
 install: $(IMAGE_DIR)/install.cpio

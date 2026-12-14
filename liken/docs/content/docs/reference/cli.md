@@ -262,6 +262,14 @@ Builds a bootable install image from a downloaded release and your
 deployment layer. Machines install themselves from it. Use this form
 for direct-kernel boots, for example QEMU or PXE.
 
+To install, include `liken.machine=<name> liken.install liken.reinstall`
+on the kernel command line. This erases every disk in the named
+machine's `spec.storage`. Remove the installer from the boot sequence
+after installation so that a reboot cannot repeat the wipe.
+`liken.reinstall` requests the wipe. Older releases also need
+`liken.install` to keep the installation files available.
+The current installer refuses `liken.install` alone.
+
 ## `liken stick`
 
     liken stick [-console ttyS0] <release-dir> <deployment.cpio> <output.img>
@@ -270,22 +278,18 @@ Builds the disk image for the USB install stick. One stick installs
 every machine in the deployment. Boot a machine from the stick, select
 an entry, and follow the instructions on the console.
 
-The menu has two entries for each machine in the deployment, sorted by
-machine name, and a last entry for the machine in front of you. For
-machines named `big` and `little`, the menu is:
+The menu lists each machine once in name order, followed by the
+hardware report. Here's the menu for machines named `big` and `little`.
 
-    install as big
-    wipe and reinstall as big
-    install as little
-    wipe and reinstall as little
+    wipe and install as big
+    wipe and install as little
     liken hardware report
 
-`install as <name>` installs only on blank disks. `wipe and reinstall as
-<name>` erases every disk that the machine's manifest declares, then
-installs. `liken hardware report` belongs to no machine. It describes
-the hardware of the machine that booted the stick, and it writes to no
-disk. The menu has no timeout, so a machine waits at the menu until a
-person selects an entry.
+`wipe and install as <name>` erases every disk in the selected
+machine's `spec.storage` without another prompt. The default entry,
+`liken hardware report`, writes a proposed manifest to the stick and
+leaves the machine's disks alone. The stick configures the menu to
+wait for a selection.
 
 `-console` can be given more than once. It adds a `console=` argument
 to the kernel command line of each installed machine, and the machines

@@ -8,8 +8,8 @@ package machine
 // its own field, not an entry in a list, because a machine has each
 // role at most once and a struct cannot hold a duplicate.
 //
-// init reads a role's device path only on the boot that claims a blank
-// disk. The path can be a kernel name such as /dev/vda, or a name under
+// Installation wipes each declared disk. Init uses the device path to
+// claim it. The path can be a kernel name such as /dev/vda, or a name under
 // /dev/disk/by-id/ or /dev/disk/by-path/. A kernel name can point to a
 // different disk on the next boot, because the kernel assigns names in
 // the order that drivers probe. A by-id name follows the disk, and a
@@ -129,8 +129,7 @@ type StorageSpec struct {
 // not an error, and its directory stays on the RAM root.
 type StorageRole struct {
 	// Device is the disk that holds this role, as a kernel name or a
-	// /dev/disk/by-id/ or /dev/disk/by-path/ name. init reads it only
-	// when it claims a blank disk.
+	// /dev/disk/by-id/ or /dev/disk/by-path/ name. Installation wipes this disk.
 	Device string `json:"device"`
 
 	// Size is the exact size of this role's partition, as a binary
@@ -235,7 +234,7 @@ func (s StorageSpec) Validate() error {
 			tree, name, _ := strings.Cut(suffix, "/")
 			if tree == "by-uuid" {
 				return fmt.Errorf(
-					"storage role %s: device %s is a by-uuid name, but a role claims a whole blank disk, and a blank disk has no filesystem to have a UUID. Use a by-id or by-path name",
+					"storage role %s: device %s is a by-uuid name, but a role needs a whole disk and a UUID names a filesystem. Use a by-id or by-path name",
 					role.Name, role.Device)
 			}
 			if tree != "by-id" && tree != "by-path" {

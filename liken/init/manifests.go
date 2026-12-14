@@ -273,6 +273,9 @@ func loadSeed(dir, requested string) (*manifestChoice, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: parsing %s: %v", errIdentity, path, err)
 	}
+	if requested != "" && requested != m.Metadata.Name {
+		return nil, fmt.Errorf("%w: liken.machine=%s selects %s, which declares metadata.name %q", errIdentity, requested, path, m.Metadata.Name)
+	}
 	fmt.Printf("liken: this is %s (manifest %s)\n", m.Metadata.Name, path)
 	choice.m, choice.raw, choice.hash = m, raw, machine.ManifestHash(raw)
 	return choice, nil

@@ -107,8 +107,7 @@ type storageLayout struct {
 
 // planStorageLayout fits the roles onto the disks. It puts the
 // machine's own roles on one disk and the cluster's data on another
-// when a second disk has more room, so the cluster's state survives a
-// reinstall that replaces the system disk.
+// when a second disk has more room.
 func planStorageLayout(measured []reportDisk, uefi bool) storageLayout {
 	candidates := placeableDisks(measured)
 	if len(candidates) == 0 {
@@ -133,10 +132,10 @@ func planStorageLayout(measured []reportDisk, uefi bool) storageLayout {
 	data, available := pickDataDisk(candidates, system, uefi)
 	if data.Path == system.Path {
 		layout.Notes = append(layout.Notes, fmt.Sprintf(
-			"Every role is on %s. No other disk here gives the cluster's data more room than this disk has left over. A reinstall replaces the system slots and the data roles together.", system.Path))
+			"Every role is on %s. No other disk here gives the cluster's data more room than this disk has left over. Installing erases this disk, including the cluster state and volumes.", system.Path))
 	} else {
 		layout.Notes = append(layout.Notes, fmt.Sprintf(
-			"The durable roles are on %s, so the cluster's state and its volumes survive an install onto a replaced system disk. A wipe and reinstall is the other case: it erases every disk this manifest declares, including this one.", data.Path))
+			"Installing erases every disk this manifest declares, including %s where the cluster stores its state and volumes.", data.Path))
 	}
 
 	roles, notes := dataRoles(data.deviceName(), available)

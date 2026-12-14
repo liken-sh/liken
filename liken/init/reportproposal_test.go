@@ -212,9 +212,6 @@ func TestProposalPlacesNoRoleOnADiskThatMightBeTheStick(t *testing.T) {
 
 func TestProposalPlacesDurableRolesOnTheSecondDisk(t *testing.T) {
 	m := mustInstall(t, sampleReport())
-	// The system roles go on the first disk and the durable roles on
-	// the second, so cluster state survives a reinstall of the system
-	// disk.
 	if m.Spec.Storage.SystemA.Device != "/dev/sda" {
 		t.Errorf("the systemA device is %q, want /dev/sda", m.Spec.Storage.SystemA.Device)
 	}

@@ -276,6 +276,14 @@ func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCa
 		return status, err
 	}
 
+	return reconcileRoles(roles, seedPeek, found)
+}
+
+// An installer has just wiped its disks, so it must create every
+// role. It passes no existing partitions, even if another disk with
+// matching labels appears after the wipe.
+func reconcileRoles(roles []machine.DeclaredRole, seedPeek *manifestCandidates, found map[machine.StorageRoleName]partition) (machine.StorageStatus, error) {
+	status := machine.AllRolesInMemory()
 	// A disk that holds a role that recognizeRoles found is not blank.
 	// So when a role that was not found declares the same disk,
 	// planAllClaims returns an error and leaves the disk unchanged.
@@ -315,15 +323,13 @@ func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCa
 		}
 	}
 
-	// The plans are already validated, so a failure from here is an
-	// I/O error.
-	created := map[machine.StorageRoleName]bool{}
+	claimed := map[machine.StorageRoleName]string{}
 	for _, plan := range claims {
 		if err := applyClaim(plan); err != nil {
 			return status, err
 		}
 		for _, role := range plan.roles {
-			created[role.Name] = true
+			claimed[role.Name] = plan.device
 		}
 	}
 	for _, plan := range grows {
@@ -332,32 +338,27 @@ func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCa
 		}
 	}
 	if len(claims) > 0 || len(grows) > 0 {
-		if found, err = recognizeRoles(roles); err != nil {
+		if found, err = recognizeChangedRoles(roles, claimed); err != nil {
 			return status, err
-		}
-		for _, role := range roles {
-			if _, ok := found[role.Name]; !ok {
-				return status, fmt.Errorf("partition %s of role %s did not appear on %s after its partition table was changed",
-					role.PartitionName(), role.Name, role.Device)
-			}
 		}
 	}
 
 	for _, role := range roles {
 		p := found[role.Name]
+		_, created := claimed[role.Name]
 		// Read whether a FAT role was cleanly unmounted at the last stop
 		// before mounting it, because a mount for writing sets the
 		// filesystem's dirty bit (fatstate.go).
 		var unclean bool
 		if roleMounts[role.Name].fstype == "vfat" {
-			unclean = readFATStop(role.Name, devRoot+"/"+p.name, created[role.Name])
+			unclean = readFATStop(role.Name, devRoot+"/"+p.name, created)
 		}
 		// A raw role is not mounted, but its status still records the
 		// partition that holds the boot code.
 		if isRawRole(role.Name) {
 			fmt.Printf("liken: storage: role %s is the raw partition %s/%s (%s)\n",
 				role.Name, devRoot, p.name, p.partName)
-		} else if err := mountRole(role, p, created[role.Name]); err != nil {
+		} else if err := mountRole(role, p, created); err != nil {
 			return status, err
 		}
 		*status.Role(role.Name) = machine.StorageRoleStatus{
@@ -369,6 +370,28 @@ func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCa
 		}
 	}
 	return status, nil
+}
+
+// A disk that attaches while the kernel rereads the table can supply
+// the expected label before the partition we created appears. Check
+// every claim against its resolved disk before formatting any of them.
+func recognizeChangedRoles(roles []machine.DeclaredRole, claimed map[machine.StorageRoleName]string) (map[machine.StorageRoleName]partition, error) {
+	found, err := recognizeRoles(roles)
+	if err != nil {
+		return nil, err
+	}
+	for _, role := range roles {
+		p, ok := found[role.Name]
+		if !ok {
+			return nil, fmt.Errorf("partition %s of role %s did not appear on %s after its partition table was changed",
+				role.PartitionName(), role.Name, role.Device)
+		}
+		if device, created := claimed[role.Name]; created && devRoot+"/"+p.disk != device {
+			return nil, fmt.Errorf("partition %s on %s has the name %s, but init claimed %s for that role",
+				p.name, p.disk, p.partName, device)
+		}
+	}
+	return found, nil
 }
 
 func recognizeRoles(roles []machine.DeclaredRole) (map[machine.StorageRoleName]partition, error) {

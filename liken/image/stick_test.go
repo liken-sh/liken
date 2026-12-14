@@ -22,13 +22,6 @@ import (
 // and runs Stick over them.
 func stickFixture(t *testing.T, consoles []string) (string, *disks.FATVolume) {
 	t.Helper()
-	return stickFixtureFor(t, consoles, "node-1", "node-2")
-}
-
-// stickFixtureFor is stickFixture over a named fleet, for the tests
-// that care which machine names the menu holds.
-func stickFixtureFor(t *testing.T, consoles []string, machines ...string) (string, *disks.FATVolume) {
-	t.Helper()
 	releaseDir := releaseFixtureWith(t, map[string]string{
 		"vmlinuz":             "kernel bytes",
 		"liken.sqfs":          "system image bytes",
@@ -38,7 +31,7 @@ func stickFixtureFor(t *testing.T, consoles []string, machines ...string) (strin
 		"systemd-bootx64.efi": "boot menu program bytes",
 	})
 	layer := filepath.Join(t.TempDir(), machine.LayerName)
-	if err := os.WriteFile(layer, mintedLayer(t, machines...), 0o644); err != nil {
+	if err := os.WriteFile(layer, mintedLayer(t, "node-1", "node-2"), 0o644); err != nil {
 		t.Fatalf("writing the layer: %v", err)
 	}
 
@@ -90,55 +83,58 @@ func TestStickBootsTheMenu(t *testing.T) {
 		t.Errorf("BOOTX64.EFI is not the release's systemd-boot, want the same bytes (read error: %v)", err)
 	}
 	conf, err := v.ReadFile("loader/loader.conf")
-	if err != nil || !strings.Contains(string(conf), "timeout menu-force") {
-		t.Errorf("loader.conf is %q (read error: %v), want timeout menu-force so that the menu waits for a person", conf, err)
+	if err != nil {
+		t.Fatalf("reading loader.conf: %v", err)
+	}
+	lines := strings.Split(string(conf), "\n")
+	for _, want := range []string{"timeout menu-force", "default hardware-report.conf"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("loader.conf is missing %q:\n%s", want, conf)
+		}
 	}
 }
 
-func TestStickGivesEachMachineInstallAndReinstall(t *testing.T) {
+func TestStickOffersOneWipeAndInstallPerMachine(t *testing.T) {
 	_, v := stickFixture(t, nil)
+	dir, err := v.Find("loader/entries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := v.Entries(dir.FirstCluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name, ".conf") {
+			names = append(names, entry.Name)
+		}
+	}
+	slices.Sort(names)
+	want := []string{"hardware-report.conf", "node-1-wipe.conf", "node-2-wipe.conf"}
+	if !slices.Equal(names, want) {
+		t.Errorf("menu entries are %v, want %v", names, want)
+	}
 
 	for _, name := range []string{"node-1", "node-2"} {
-		install, err := v.ReadFile("loader/entries/" + name + "-install.conf")
+		install, err := v.ReadFile("loader/entries/" + name + "-wipe.conf")
 		if err != nil {
 			t.Fatalf("%s has no install entry: %v", name, err)
 		}
+		lines := strings.Split(string(install), "\n")
 		for _, want := range []string{
-			"title install as " + name,
-			"sort-key " + name + "+install",
+			"title wipe and install as " + name,
+			"sort-key " + name,
 			"linux /vmlinuz",
 			"initrd /microcode.cpio",
 			"initrd /boot.cpio",
 			"initrd /deployment.cpio",
 			"initrd /payload.cpio",
-			"options rootfstype=ramfs rdinit=/liken liken.machine=" + name + " liken.install liken.attended",
+			"options rootfstype=ramfs rdinit=/liken liken.machine=" + name + " liken.install liken.reinstall liken.attended",
 		} {
-			if !strings.Contains(string(install), want) {
+			if !slices.Contains(lines, want) {
 				t.Errorf("%s's install entry is missing %q:\n%s", name, want, install)
 			}
-		}
-
-		reinstall, err := v.ReadFile("loader/entries/" + name + "-reinstall.conf")
-		if err != nil {
-			t.Fatalf("%s has no reinstall entry: %v", name, err)
-		}
-		for _, want := range []string{
-			"title wipe and reinstall as " + name,
-			"sort-key " + name + "+reinstall",
-			"options rootfstype=ramfs rdinit=/liken liken.machine=" + name + " liken.reinstall liken.attended",
-		} {
-			if !strings.Contains(string(reinstall), want) {
-				t.Errorf("%s's reinstall entry is missing %q:\n%s", name, want, reinstall)
-			}
-		}
-		// The reinstall entry differs from install in exactly one word:
-		// liken.reinstall in place of liken.install.
-		if strings.Contains(string(reinstall), "liken.install") {
-			t.Errorf("%s's reinstall entry has liken.install, want only liken.reinstall:\n%s", name, reinstall)
-		}
-
-		if strings.Contains(string(install), "console=") || strings.Contains(string(reinstall), "console=") {
-			t.Errorf("an entry has console= although no console flag was given")
 		}
 	}
 }
@@ -173,62 +169,9 @@ func TestStickCarriesTheHardwareReportEntry(t *testing.T) {
 	}
 }
 
-func TestStickSortKeysKeepEachMachinePairAdjacentAndOrdered(t *testing.T) {
-	_, v := stickFixture(t, nil)
-	// The install key sorts before the reinstall key within a machine,
-	// and both sort before the next machine's keys, so the menu reads
-	// install/reinstall for node-1, then install/reinstall for node-2.
-	// Go compares these strings by byte, and systemd-boot compares them
-	// by UTF-16 code unit; the keys are ASCII, so the two orders agree.
-	keys := []string{
-		sortKey(t, v, "node-1-install"),
-		sortKey(t, v, "node-1-reinstall"),
-		sortKey(t, v, "node-2-install"),
-		sortKey(t, v, "node-2-reinstall"),
-	}
-	if !slices.IsSorted(keys) {
-		t.Errorf("the sort-keys are %v, want the pairs in menu order", keys)
-	}
-}
-
-func TestStickSortKeysGroupNamesThatArePrefixesOfOtherNames(t *testing.T) {
-	// "node" is a prefix of "node-old", the case that a separator at or
-	// above "-" gets wrong: the four keys interleave, and the menu
-	// offers "wipe and reinstall as node-old" directly above "wipe and
-	// reinstall as node". Each machine's pair must stay whole.
-	_, v := stickFixtureFor(t, nil, "node", "node-old")
-	keys := []string{
-		sortKey(t, v, "node-install"),
-		sortKey(t, v, "node-reinstall"),
-		sortKey(t, v, "node-old-install"),
-		sortKey(t, v, "node-old-reinstall"),
-	}
-	if !slices.IsSorted(keys) {
-		t.Errorf("the sort-keys are %v, want one machine's pair not split by another's", keys)
-	}
-}
-
-// sortKey reads one entry's sort-key line back from the stick.
-func sortKey(t *testing.T, v *disks.FATVolume, entry string) string {
-	t.Helper()
-	raw, err := v.ReadFile("loader/entries/" + entry + ".conf")
-	if err != nil {
-		t.Fatalf("reading the entry: %v", err)
-	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		if key, ok := strings.CutPrefix(line, "sort-key "); ok {
-			return key
-		}
-	}
-	t.Fatalf("%s has no sort-key line:\n%s", entry, raw)
-	return ""
-}
-
 func TestStickBakesConsoles(t *testing.T) {
 	_, v := stickFixture(t, []string{"ttyS0", "tty0"})
-	// Consoles land on every entry: the machine's install and reinstall,
-	// and the stick-wide report.
-	for _, entry := range []string{"node-1-install", "node-1-reinstall", "hardware-report"} {
+	for _, entry := range []string{"node-1-wipe", "node-2-wipe", "hardware-report"} {
 		raw, err := v.ReadFile("loader/entries/" + entry + ".conf")
 		if err != nil {
 			t.Fatalf("reading the entry: %v", err)
@@ -291,10 +234,8 @@ func TestStickCarriesTheBootFilesAndPayload(t *testing.T) {
 }
 
 func TestStickRefusesAnIncompleteRelease(t *testing.T) {
-	// A release from before install sticks (no menu program) or from
-	// before early microcode (no microcode.cpio) must be refused by
-	// the name of what it lacks.
-	for _, missing := range []string{"systemd-bootx64.efi", "microcode.cpio"} {
+	// Report which file is missing so the operator can check the release.
+	for _, missing := range []string{"systemd-bootx64.efi", "microcode.cpio", "vmlinuz", "boot.cpio"} {
 		files := map[string]string{
 			"vmlinuz":             "kernel bytes",
 			"liken.sqfs":          "system image bytes",
@@ -364,7 +305,8 @@ func TestStickRefusesBadInputs(t *testing.T) {
 		{"missing layer", releaseDir, filepath.Join(t.TempDir(), "absent"), filepath.Join(t.TempDir(), "out.img")},
 		{"layer with no machines", releaseDir, emptyLayer, filepath.Join(t.TempDir(), "out.img")},
 		{"missing release", t.TempDir(), goodLayer, filepath.Join(t.TempDir(), "out.img")},
-		{"unwritable output", releaseDir, goodLayer, filepath.Join(t.TempDir(), "no-such-dir", "out.img")},
+		{"missing output directory", releaseDir, goodLayer, filepath.Join(t.TempDir(), "no-such-dir", "out.img")},
+		{"output is a directory", releaseDir, goodLayer, t.TempDir()},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -260,6 +260,9 @@ func TestLayoutPutsTheDataRolesOnASecondDisk(t *testing.T) {
 	if got := role(t, layout, machine.ClusterStateRole).Device; got != "/dev/sdb" {
 		t.Errorf("the clusterState device is %q, want /dev/sdb", got)
 	}
+	if got := notes(layout); !strings.Contains(got, "erases every disk") || strings.Contains(got, "survive an install") {
+		t.Errorf("notes %q, want a warning that install also erases the data disk", got)
+	}
 	if !hasRole(layout, machine.BIOSBootRole) || !hasRole(layout, machine.BootHomeRole) {
 		t.Error("the layout lacks biosBoot or bootHome, want both on a BIOS machine")
 	}

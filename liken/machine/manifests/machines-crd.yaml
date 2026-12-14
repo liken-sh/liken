@@ -901,9 +901,9 @@ spec:
                     disk and, when it shares the disk, how much of it to
                     take. One role on each disk can omit its size and
                     take the remainder. Init applies this configuration
-                    at boot, before k3s starts. The system reads the
-                    device path only on the boot that claims a blank
-                    disk. After that, it finds the role's partition by
+                    at boot, before k3s starts. Installation wipes
+                    every disk named here. Init uses the device path
+                    to claim a disk. Later it finds the partition by
                     the GPT partition name written on it. The operator
                     stages an edit, and the edit takes effect at the
                     next boot. When the machine cannot satisfy a staged
@@ -937,8 +937,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -978,8 +977,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1016,8 +1014,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1048,8 +1045,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1084,8 +1080,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1115,8 +1110,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1149,8 +1143,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1182,8 +1175,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the
@@ -1220,8 +1212,7 @@ spec:
                             The disk that this role is on: a device path
                             (`/dev/vda`), or a stable name under
                             `/dev/disk/by-id/` or `/dev/disk/by-path/`.
-                            The system reads this field only on the boot
-                            that claims a blank disk. A by-id name
+                            Installation wipes this disk. A by-id name
                             belongs to the disk and survives a move to
                             another port. A by-path name belongs to the
                             port. After the claim, the system finds the

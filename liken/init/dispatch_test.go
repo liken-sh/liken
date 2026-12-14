@@ -2,12 +2,40 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
+func TestPlainInstallRefusesBeforeReadingTheClusterOrChangingDisks(t *testing.T) {
+	seed, dev := reinstallMachine(t, "")
+	fakeCmdline(t, "liken.install liken.attended liken.machine=node-1")
+
+	_, err := prepareBoot(chooseBootPath(), writeSeed(t, "kind: ["), seed)
+
+	wantIntact(t, dev, "vda")
+	wantIntact(t, dev, "vdb")
+	if err == nil || !strings.Contains(err.Error(), "liken.install") || !strings.Contains(err.Error(), "wipe and install") {
+		t.Errorf("boot returned %v, want directions for replacing the plain install command", err)
+	}
+}
+
+func TestInstallerRejectsTheWrongMachineBeforeChangingDisks(t *testing.T) {
+	seed, dev := reinstallMachine(t, "")
+	writeSysfs(t, seed, "node-2.yaml", readFile(t, filepath.Join(seed, "node-1.yaml")))
+	fakeCmdline(t, "liken.install liken.reinstall liken.machine=node-2")
+
+	_, err := prepareBoot(chooseBootPath(), writeSeed(t, sampleCluster), seed)
+
+	wantIntact(t, dev, "vda")
+	wantIntact(t, dev, "vdb")
+	if !errors.Is(err, errIdentity) || !strings.Contains(err.Error(), "node-2") || !strings.Contains(err.Error(), "node-1") {
+		t.Errorf("boot returned %v, want an identity error naming both machines", err)
+	}
+}
+
 func TestInstallerRejectsABadClusterBeforeChangingDisks(t *testing.T) {
-	for _, flag := range []string{"liken.install", "liken.reinstall"} {
+	for _, flag := range []string{"liken.install liken.reinstall", "liken.reinstall"} {
 		t.Run(flag, func(t *testing.T) {
 			seed, dev := reinstallMachine(t, "")
 			fakeCmdline(t, flag+" liken.machine=node-1")
@@ -25,7 +53,7 @@ func TestInstallerRejectsABadClusterBeforeChangingDisks(t *testing.T) {
 
 func TestFailedInstallAsksToCheckTheDisksBeforeRetrying(t *testing.T) {
 	fakeMachine(t)
-	fakeCmdline(t, "liken.install liken.attended")
+	fakeCmdline(t, "liken.install liken.reinstall liken.attended")
 	console := fakeConsole(t)
 	logs := fakeLogStream(t)
 
@@ -65,5 +93,25 @@ func TestReinstallBootStopsWhenTheDiskCheckFails(t *testing.T) {
 	wantIntact(t, dev, "vdb")
 	if err == nil || !strings.Contains(err.Error(), "too small") {
 		t.Errorf("boot returned %v, want the disk size error", err)
+	}
+}
+
+func TestLateDiskCannotChooseTheInstallIdentity(t *testing.T) {
+	store, mounts := machineStateDisk(t)
+	if err := store.WriteProven([]byte("kind: Machine\nmetadata: {name: node-2}\n")); err != nil {
+		t.Fatal(err)
+	}
+	fakeCmdline(t, "liken.install liken.reinstall liken.machine=node-1")
+	path := writeFile(t, "node-1.yaml", provenNode1+"spec:\n  storage:\n    systemA: {device: /dev/vdb}\n    systemB: {device: /dev/vdc}\n")
+	seed, err := loadSeed(filepath.Dir(path), "node-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = settleInstall(seed)
+	if err == nil || !strings.Contains(err.Error(), "machineState") {
+		t.Errorf("install returned %v, want a refusal naming the late machineState", err)
+	}
+	if len(mounts.flags) > 0 {
+		t.Error("the installer mounted an undeclared state disk")
 	}
 }

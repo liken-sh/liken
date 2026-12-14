@@ -684,21 +684,14 @@ run-once: LIKEN_BOOT_ARGS = liken.oneshot
 run-once: QEMU_EXIT_ON_REBOOT := -no-reboot
 run-once: run
 
-# The install boot, the lab's equivalent of booting a physical
-# machine from a USB installer. It boots the install image
-# (boot.cpio, the layer, and the release payload) with liken.install
-# on the command line. init claims the boot disk if the disk is
-# blank, verifies and copies the release into slot A, writes the
-# firmware's boot entries, and powers off, which ends QEMU. After
-# this, `make run BOOT=disk` boots the machine from its own disk. The
-# installer formats only partitions it created this boot. After an
-# interrupted format, check the disks before retrying.
-#
-# The command line carries liken.install alone. The stick's menu adds
+# Each install wipes every disk declared for this guest, including
+# its state disk. Use make run BOOT=disk to keep the installed system.
+# Older releases need liken.install to stay on the installer root and
+# liken.reinstall to wipe the disks. The stick's menu adds
 # liken.attended to say that a person picked the boot, and init then
 # holds the console at the end instead of powering off. This target has
 # no person in it, so it must not claim one: the hold would keep QEMU
-# alive until something killed it. The install-from-stick target below
+# alive until something killed it. The install-stick target below
 # gets the hold, because a person drives that one.
 #
 # INSTALL_CPIO names the install image to boot. The default is the dev
@@ -709,7 +702,7 @@ run-once: run
 INSTALL_CPIO ?= image/install.cpio
 install: BOOT = kernel
 install: INITRD = $(INSTALL_CPIO)
-install: LIKEN_BOOT_ARGS = liken.install
+install: LIKEN_BOOT_ARGS = liken.install liken.reinstall
 install: QEMU_EXIT_ON_REBOOT := -no-reboot
 install: run
 

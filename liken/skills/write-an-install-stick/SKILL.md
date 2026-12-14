@@ -94,10 +94,10 @@ distribution can use different ones.
 
 ## Which menu entry to select
 
-The stick's menu has two entries for each machine.
-Use `install as <name>` for a first install on blank disks.
-A machine that has another operating system
-on the disk the manifest declares needs `wipe and reinstall as
-<name>` for its first install, and so does a machine that `liken`
-installed before. The [install](https://liken.sh/docs/guides/install/#5-boot-each-machine-from-the-stick)
-describes both entries and what each one erases.
+Start with `liken hardware report`, the default entry. It writes the
+machine's proposed layout to the stick. Check the disks in
+`spec.storage` and back up anything you need before choosing
+`wipe and install as <name>`. This entry wipes every disk in that
+layout without another prompt, even on a first install.
+[Install a cluster](https://liken.sh/docs/guides/install/#5-boot-each-machine-from-the-stick)
+explains how to use the report and install each machine.

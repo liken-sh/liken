@@ -2,7 +2,7 @@
 
 Open design question, low priority. A machine's storage roles
 are partitions, and their sizes are set at installation. The only way
-to change the split, or to shrink any role, is `wipe and reinstall`
+to change the split, or to shrink any role, is `wipe and install`
 from a stick, one machine at a time, with a person at each keyboard.
 
 ## Current behavior
@@ -18,7 +18,7 @@ The rejection is `StagingRejected`.
 The install guide says to reinstall the machine with the new layout.
 That works, but the order of steps is awkward. The person edits the manifest,
 builds a stick, drains the machine, powers it off, deletes the `Node`,
-walks the stick over, selects `wipe and reinstall as <name>`, waits for
+walks the stick over, selects `wipe and install as <name>`, waits for
 the boot, and only then can edit the `Machine` resource to the layout the
 machine now reports. Until that last edit, the cluster's document and
 the machine disagree.
@@ -52,7 +52,7 @@ machine, the first estimate is then wrong in the other direction.
 
 The best design needs no stick and no keyboard. A person declares the
 new layout, acknowledges that this machine's disks will be erased, and
-the machine does its own `wipe and reinstall` from the cluster, then
+the machine does its own `wipe and install` from the cluster, then
 rejoins under the same name. The design questions are what that
 reinstall boots from, and how the machine shows that it has the new
 layout before it takes workloads again.

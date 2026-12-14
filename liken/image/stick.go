@@ -11,12 +11,9 @@ package image
 // the files the menu entries boot) and the install payload that the
 // booted installer copies onto the machine's own disk.
 //
-// The menu is the deployment's machine list. Every entry boots the
-// same kernel and the same two initramfs archives. What differs is
-// one argument, liken.machine=<name>, so the operator standing at a
-// machine picks its name and everything else follows. One stick
-// serves the whole fleet, so nobody ever needs to reflash it between
-// machines.
+// Each machine has one entry that wipes its declared disks and
+// installs the OS. The hardware report lets a person check the
+// machine before choosing an install entry.
 //
 // The payload duplicates the OS files that also sit beside it on the
 // stick (about 160MB): the installer reads /usr/share/liken/release
@@ -84,11 +81,6 @@ const attendedParam = "liken.attended"
 // belong to the boot chain that init alone rewrites.
 const ramRootParam = "rootfstype=ramfs"
 
-// sortKeySeparator divides a machine name from the action in a menu
-// entry's sort-key. entryText explains why it must sort below every
-// character a machine name can hold.
-const sortKeySeparator = "+"
-
 // Stick builds the install image. releaseDir is a downloaded release
 // (artifacts beside their release.yaml), layerPath is the
 // deployment's layer, and out is the disk image to write. consoles
@@ -140,9 +132,10 @@ func Stick(releaseDir, layerPath, out string, consoles []string, log io.Writer) 
 	// loader files up front, so their sizes count too.
 	loaderConf := loaderConfText()
 	entries := map[string][]byte{}
+	// Give destructive entries their own IDs. A saved EFI preference
+	// for a plain install must never select a wipe.
 	for _, name := range machines {
-		entries["loader/entries/"+name+"-install.conf"] = entryText(name, false, consoles)
-		entries["loader/entries/"+name+"-reinstall.conf"] = entryText(name, true, consoles)
+		entries["loader/entries/"+name+"-wipe.conf"] = installEntryText(name, consoles)
 	}
 	entries["loader/entries/hardware-report.conf"] = reportEntryText(consoles)
 
@@ -277,79 +270,32 @@ func espSize(contentBytes int64) int64 {
 	return max(size, 300<<20)
 }
 
-// loaderConfText is the menu's one setting: wait for a person,
-// forever. An installer must never pick a machine by timeout. The
-// whole point of the menu is that a person says what this boot does.
+// Ask systemd-boot to wait for a choice and highlight the hardware
+// report so that pressing Enter alone leaves machine disks untouched.
 func loaderConfText() string {
-	return `# The liken installer's menu. Each machine has two entries: install
-# it onto blank disks, or wipe and reinstall it over an existing liken
-# install. The last entry is the hardware report, which writes a
-# proposed manifest for the machine you are standing at and changes
-# nothing on its disks. Pick the entry for what you mean to do. The
-# "e" key edits an entry's options for one boot, if you ever need to.
+	return `default hardware-report.conf
 timeout menu-force
 `
 }
 
-// entryText is one machine's menu entry, in systemd-boot's Boot Loader
-// Specification form. Each machine has two entries: install onto blank
-// disks (liken.install), and wipe and reinstall over an existing liken
-// install (liken.reinstall). The installer only ever claims a blank
-// disk, so reinstall is the escape hatch for a disk liken itself wrote;
-// picking the entry at the keyboard is the confirmation the reinstall
-// needs.
-//
-// The four initrd lines concatenate in order, microcode first because
-// the kernel scans the very start of its initrd for microcode. This is
-// the same composition an installed machine gets from the three initrd=
-// parameters in its boot entries, plus the installer's payload.
-//
-// Every entry also carries liken.attended, the word that tells init a
-// person is standing at this machine. The menu is the only thing that
-// can say this truthfully: it waits forever, so a boot that starts from
-// it started because somebody pressed a key. init holds the console at
-// the end of an attended boot, and powers off without a prompt when the
-// word is absent (init/attended.go).
-//
-// The sort-key keeps a machine's two entries together and in order.
-// Both keys begin with the machine name, so all of one machine's
-// entries sort before the next machine's, and "install" sorts before
-// "reinstall" within the pair. Without a sort-key, systemd-boot orders
-// entries the way it orders kernels, newest first, which would scatter
-// the pairs.
-//
-// The character between the name and the action determines whether
-// that grouping survives names that are prefixes of other names.
-// systemd-boot compares sort keys as plain UTF-16 code units
-// (strcmp16), and a machine name is an RFC-1123 label, so the lowest
-// character a name can contain is "-" at 0x2D. sortKeySeparator sits
-// one below it. That inequality is the whole mechanism: comparing
-// "node+install" against "node-old+install" ends at "+" against "-",
-// so both of node's keys land before both of node-old's. A separator at
-// or above "-" would interleave the two machines instead, and a menu
-// that shows "wipe and reinstall as node-old" directly above "wipe and
-// reinstall as node" invites the one misread that wipes the wrong
-// machine.
-func entryText(name string, reinstall bool, consoles []string) []byte {
-	word, action, sortSuffix := "liken.install", "install", "install"
-	if reinstall {
-		word, action, sortSuffix = "liken.reinstall", "wipe and reinstall", "reinstall"
-	}
-	options := []string{ramRootParam, "rdinit=/liken", "liken.machine=" + name, word, attendedParam}
+// Older releases use liken.install to stay on the installer root.
+// Only liken.reinstall authorizes wiping the machine's disks.
+// The kernel looks for microcode at the start of the combined initrd.
+func installEntryText(name string, consoles []string) []byte {
+	options := []string{ramRootParam, "rdinit=/liken", "liken.machine=" + name, "liken.install", "liken.reinstall", attendedParam}
 	for _, c := range consoles {
 		options = append(options, "console="+c)
 	}
-	return fmt.Appendf(nil, `# Boot this deployment's OS with the identity %q and %s
-# this machine's own disks.
-title %s as %s
-sort-key %s%s%s
+	return fmt.Appendf(nil, `# This wipes every disk declared by the Machine.
+title wipe and install as %s
+sort-key %s
 linux /vmlinuz
 initrd /microcode.cpio
 initrd /boot.cpio
 initrd /%s
 initrd /payload.cpio
 options %s
-`, name, action, action, name, name, sortKeySeparator, sortSuffix, machine.LayerName, strings.Join(options, " "))
+`, name, name, machine.LayerName, strings.Join(options, " "))
 }
 
 // reportEntryText is the stick-wide hardware report entry. It carries

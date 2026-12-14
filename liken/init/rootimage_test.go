@@ -358,7 +358,7 @@ func TestMaybeSwitchRootStaysPutForInstallBoots(t *testing.T) {
 	// The installer runs from rootfs and then powers off. After a
 	// switch, its large payload would not fit in the size-limited
 	// overlay.
-	fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken liken.install\n")
+	fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	maybeSwitchRoot() // must take the install branch and return
 }
 

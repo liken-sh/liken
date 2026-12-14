@@ -381,6 +381,8 @@ the slot, and promotes the slot.
 
 ## Install and reinstall machines
 
+**This wipes every disk declared for the guest.**
+
 **Install a machine.** Run this from `liken/`, once for each node,
 before its first disk boot:
 
@@ -390,7 +392,7 @@ make run NODE=node-2
 ```
 
 `make install` boots the install image through `-kernel`. The install
-claims the blank boot disk, copies the release into slot A, writes the
+wipes every declared disk, copies the release into slot A, writes the
 firmware's boot chain, and powers off. Before `make run`, check that
 the install console contains the line that a finished install prints:
 
@@ -410,27 +412,15 @@ make install NODE=node-2 FIRMWARE=bios CONSOLE=file:guests/node-2/install-consol
 make run NODE=node-2 FIRMWARE=bios
 ```
 
-**Repeating `make install` keeps the existing state disk.**
-That target uses `liken.install`. An explicit `liken.reinstall`
-wipes all declared disks, including the state disk. A plain install
-stops if a previously named partition lacks a recognizable filesystem,
-even after an interrupted first install.
+**Every `make install` wipes all declared disks, including state.**
+Use `make run` to keep the guest's data. Stop the guest before
+installing again. You can reuse the guest directory. To re-found
+a follower after replacing the leader, install the follower again
+so it starts without the old cluster's etcd membership.
 
-A follower whose state disk has etcd members from an
-older instance of the cluster never rejoins a re-founded leader. It
-reports "failed to find remote peer in cluster" forever. Also, an old
-bootHome can set BootOrder back to the old proven slot right after the
-reinstall wrote the new one.
-
-To re-found a follower, delete its whole guest directory, and install
-it again:
-
-```bash
-pgrep -x qemu-system-x86 -a | grep 'node-[4]' | awk '{print $1}' | xargs -r kill
-rm -rf dev-cluster/guests/node-4
-make install NODE=node-4 CONSOLE=file:guests/node-4/install-console.log
-make run NODE=node-4
-```
+Keep both flags on unattended installs. Older releases use
+`liken.install` to stay on the installer root and `liken.reinstall`
+to authorize the wipe. New releases refuse `liken.install` alone.
 
 **Keep the founding leader's disks.** `spec.endpoint` points at
 `node-1`. The join token that lets the followers join again comes from

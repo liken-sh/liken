@@ -541,6 +541,40 @@ func TestRecognizeRolesReadsTheFakeMachine(t *testing.T) {
 	}
 }
 
+func TestClaimRequiresTheNewPartitionOnTheClaimedDisk(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "vda", 2<<30, nil)
+	addDisk(t, sys, dev, "vdb", 2<<30, nil)
+	addPartition(t, sys, "vdb", "vdb1", "liken:clusterState", 1<<30)
+
+	roles := []machine.DeclaredRole{declared("clusterState", "/dev/disk/by-id/virtio-data", "")}
+	claimed := map[machine.StorageRoleName]string{"clusterState": filepath.Join(dev, "vda")}
+	_, err := recognizeChangedRoles(roles, claimed)
+	if err == nil || !strings.Contains(err.Error(), "vdb1") || !strings.Contains(err.Error(), "vda") {
+		t.Errorf("recognizing the claim returned %v, want a refusal naming vdb1 and the claimed disk vda", err)
+	}
+}
+
+func TestClaimAcceptsTheResolvedDiskAndLeavesExistingRolesFreeToMove(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "vda", 2<<30, nil)
+	addDisk(t, sys, dev, "vdb", 2<<30, nil)
+	addPartition(t, sys, "vda", "vda1", "liken:clusterState", 1<<30)
+	addPartition(t, sys, "vdb", "vdb1", "liken:machineState", 1<<30)
+	roles := []machine.DeclaredRole{
+		declared("clusterState", "/dev/disk/by-id/virtio-data", ""),
+		declared("machineState", "/dev/vdc", ""),
+	}
+	claimed := map[machine.StorageRoleName]string{"clusterState": filepath.Join(dev, "vda")}
+	found, err := recognizeChangedRoles(roles, claimed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found["clusterState"].name != "vda1" || found["machineState"].name != "vdb1" {
+		t.Errorf("found %+v, want clusterState on vda1 and machineState on vdb1", found)
+	}
+}
+
 func TestPlanClaimLaysOutABlankDisk(t *testing.T) {
 	sys, dev := fakeMachine(t)
 	addDisk(t, sys, dev, "vdb", 2<<30, make([]byte, 2_048)) // all zeros: blank

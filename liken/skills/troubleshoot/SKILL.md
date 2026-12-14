@@ -32,25 +32,44 @@ own disk.
 
 ## The installation refuses a disk
 
-If the console names an existing partition, check that the disk is
-readable and the filesystem is intact. A partition named for a
-`liken` role can contain data even when the installer cannot recognize
-its filesystem. A plain install leaves that partition alone.
-[Install a cluster](https://liken.sh/docs/guides/install/#to-reinstall-a-machine-that-liken-installed)
-explains both entries and how to replace a disk.
+Check that each disk named in `spec.storage` is present, writable
+and large enough for its roles. If the console reports a conflicting
+partition label on another disk, inspect that disk before proceeding.
+Use the hardware report to check disk names and sizes. Correct the
+machine manifest and rebuild the stick if the layout is wrong.
 
 ## The installation fails and stops
 
-A failed installation prints its error, lists the machine's disks,
-and leaves the error on the console. A failed reinstall can leave
-some disks erased. Inspect the named disks before retrying. If you
-need data from any declared disk, keep it out of a wipe and reinstall.
+If the selected machine name disagrees with `metadata.name`, check
+the filename and the name inside the manifest. They must match.
+Correct the manifest and rebuild the stick.
+
+If the menu has two entries per machine, an older toolkit built the
+stick. The current installer refuses the old `install as <name>`
+entry before changing disks. Rebuild the stick with the matching
+toolkit or use the old `wipe and reinstall as <name>` entry only if
+you can erase every disk in the machine's `spec.storage`.
+
+A failed installation prints its error, lists the machine's disks
+and leaves the error on the console. Some disks may already have
+been wiped. Inspect them with rescue media if you need data from
+them. [Trying again](https://liken.sh/docs/guides/install/#to-reinstall-a-machine-that-liken-installed)
+wipes every disk in the layout, even after a power loss.
 
 If the error says that a disk needs a driver that the installer does
 not have, run the hardware report. It names the driver and leaves
 that disk out of the layout it proposes.
 [Install a cluster](https://liken.sh/docs/guides/install/#first-run-the-hardware-report)
 describes the report.
+
+## An installed machine stops at an unrecognized filesystem
+
+If the console says that `init` leaves a partition intact for
+recovery, it found the partition for a storage role but could not
+recognize the expected filesystem. On an ordinary boot, `init`
+formats only partitions it creates during that boot. Use rescue
+media to inspect the disk and recover your data. Installing from
+the stick erases the disks in `spec.storage`.
 
 ## A machine does not join the cluster
 
@@ -60,8 +79,9 @@ leader is running waits until one is.
 If the console reports a wait for declared disks, check which
 `Machine` manifest the boot selected. A state disk that attaches
 during the wait can supply the previous installation's configuration.
-The installer image's initial manifest cannot overwrite an existing
-`proven.yaml` during boot.
+On an ordinary boot, the initial manifest cannot overwrite an
+existing `proven.yaml`. An install wipes the declared disks and
+uses the manifest selected on the stick.
 
 A network port in the manifest with no cable delays each boot, because
 the machine waits up to 30 seconds for that port. Remove the port from

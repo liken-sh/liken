@@ -84,9 +84,9 @@ func TestBootPathAndRootSwitch(t *testing.T) {
 		stay bool
 	}{
 		{"liken.slot=A", ordinaryBoot, false},
-		{"liken.install", installBoot, true},
-		{"liken.reinstall", reinstallBoot, false},
-		{"liken.install liken.reinstall", reinstallBoot, true},
+		{"liken.install", legacyInstallBoot, true},
+		{"liken.reinstall", installBoot, true},
+		{"liken.install liken.reinstall", installBoot, true},
 		{"liken.report", reportBoot, true},
 		{"liken.install liken.report", reportBoot, true},
 		{"liken.reinstall liken.report", reportBoot, true},

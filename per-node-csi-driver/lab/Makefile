@@ -151,7 +151,7 @@ install: install.cpio
 		-no-reboot \
 		-kernel $(RELEASE)/vmlinuz \
 		-initrd install.cpio \
-		-append "console=ttyS0 rootfstype=ramfs rdinit=/liken liken.machine=$(NODE) liken.install" \
+		-append "console=ttyS0 rootfstype=ramfs rdinit=/liken liken.machine=$(NODE) liken.install liken.reinstall" \
 		-serial file:$(GUEST)/install-console.log \
 		</dev/null >$(GUEST)/install-qemu.log 2>&1
 	grep -q "liken: installed to slot" $(GUEST)/install-console.log

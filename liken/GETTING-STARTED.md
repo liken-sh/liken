@@ -1,7 +1,7 @@
 # Getting started
 
 These steps take you from a downloaded `liken` release and a set of
-blank machines to `kubectl get nodes`. You do not need this repository
+machines to `kubectl get nodes`. You do not need this repository
 or a build. The release has every file you need, including the
 `liken` toolkit that runs these steps. The manual has the full
 procedure: <https://liken.sh/docs/guides/install/>.
@@ -102,39 +102,35 @@ screen, or a serial console. After the installation, it needs
 neither.
 
 Connect the stick and boot the machine. You may need the firmware's
-boot-device menu to boot from the stick. The stick's menu has two
-entries for each machine, then an entry for the hardware report:
+boot-device menu to boot from the stick. The stick lists each
+machine once, followed by the hardware report.
 
-    install as big
-    wipe and reinstall as big
-    install as little
-    wipe and reinstall as little
+    wipe and install as big
+    wipe and install as little
     liken hardware report
 
-The menu has no timeout, so nothing boots until you select an entry.
+The stick sets the hardware report as the default. Check the
+highlighted entry before pressing Enter.
 
 Run the hardware report before you install a machine: select `liken
-hardware report`. This boot changes no disk. It writes a proposed
+hardware report`. It leaves the machine's disks alone and writes a proposed
 manifest to the stick as `hardware-report.yaml`, with the machine's
 `spec.modules`, `spec.network`, and `spec.storage`. Copy those sections
 into the machine's manifest in `mycluster/`, then build the stick again
 with step 4. The manual gives the steps:
 <https://liken.sh/docs/guides/install/#first-run-the-hardware-report>.
 
-To install, select `install as <name>` for the machine in front of you.
-The machine partitions its blank disks, copies the operating system
-onto them, registers itself with its firmware, and then waits for you:
+Check the machine name and all disks in its `spec.storage`. Back up
+anything you need. Selecting `wipe and install as <name>` erases each
+of those disks without another prompt. The installer partitions the
+disks, copies the operating system, registers the boot entries and
+waits for you.
 
     liken: installed to slot A. Remove the stick, then press Enter to power off. The next power-on boots from the disk.
 
 Remove the stick and press Enter. The machine powers off, and when
 you power it on again, it boots from its own disk. Use the same stick
 for each machine, and start with the first leader.
-
-`install as <name>` uses only blank disks. To replace an earlier
-`liken` installation, select `wipe and reinstall as <name>`, which
-erases the disks that the machine's manifest declares and then
-installs the machine.
 
 Each machine connects to the others at the addresses you declared.
 The leaders form the control plane, and the followers join it.

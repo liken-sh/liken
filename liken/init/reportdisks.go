@@ -18,8 +18,8 @@ import (
 // installStick is the result of one lookup of the install stick,
 // which the report passes to every step that must leave the stick
 // alone. Separate lookups could disagree, and a stick that one of them
-// missed would be proposed as a data disk, which the "wipe and
-// reinstall" entry would then erase.
+// missed would be proposed as a data disk, which the installer would
+// then erase.
 type installStick struct {
 	// Disk is the kernel name of the stick's disk, and Path is its
 	// device node. Both are empty unless exactly one partition is

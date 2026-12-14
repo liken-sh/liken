@@ -104,8 +104,8 @@ func main() {
 	switch path {
 	case reportBoot:
 		runHardwareReport()
-	case installBoot, reinstallBoot:
-		runInstaller(settled.choice.m.Metadata.Name)
+	case installBoot:
+		runInstaller(settled.choice.m.Metadata.Name, settled.storage)
 	case ordinaryBoot:
 		runOrdinaryBoot(settled)
 	}
@@ -498,7 +498,9 @@ func powerOff() {
 // not undo.
 func failBoot(err error) {
 	rationale := "storage: a declared storage role cannot be satisfied, and a machine declared to have persistent state must not start with its state in memory. Powering off"
-	if errors.Is(err, errIdentity) {
+	if errors.Is(err, errLegacyInstall) {
+		rationale = "Powering off"
+	} else if errors.Is(err, errIdentity) {
 		rationale = "identity: one image boots many machines, and a machine that cannot tell which configuration is its own must not guess. Powering off"
 	}
 	fmt.Fprintf(os.Stderr, "liken: %v\n", err)

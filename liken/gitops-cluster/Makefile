@@ -123,12 +123,12 @@ run-once: LIKEN_BOOT_ARGS = liken.oneshot
 run-once: QEMU_EXIT_ON_REBOOT := -no-reboot
 run-once: run
 
-# The install boot: claim the boot disk, copy the release into slot
+# The install boot: wipe every declared disk, copy the release into slot
 # A, write the firmware's boot entries, and power off. After this,
 # `make run` boots the machine from its own disk.
 install: BOOT = kernel
 install: INITRD = image/install.cpio
-install: LIKEN_BOOT_ARGS = liken.install
+install: LIKEN_BOOT_ARGS = liken.install liken.reinstall
 install: QEMU_EXIT_ON_REBOOT := -no-reboot
 install: run
 

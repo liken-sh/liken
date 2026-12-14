@@ -131,8 +131,7 @@ the copy before a machine boots from it.
 
 ## 4. Boot the new machine from the stick
 
-The stick's menu now lists the new machine, with an `install as
-<name>` entry and a `wipe and reinstall as <name>` entry. If this is
+The stick's menu now lists the new machine. If this is
 hardware you have not used with `liken` before, boot
 `liken hardware report` first. It writes
 `hardware-report.yaml` to the stick, so you can correct the machine's
@@ -141,8 +140,10 @@ cluster](https://liken.sh/docs/guides/install/#5-boot-each-machine-from-the-stic
 describes the report and each console message that waits for you to
 press Enter.
 
-Select `install as <name>`. The machine installs itself and waits at the
-console:
+Check the machine name and back up anything you need from the disks
+in its `spec.storage`. Selecting `wipe and install as <name>` erases
+each of those disks without another prompt. The machine installs
+itself and waits at the console.
 
     liken: installed to slot A. Remove the stick, then press Enter to power off. The next power-on boots from the disk.
 

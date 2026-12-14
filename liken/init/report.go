@@ -52,9 +52,8 @@ import (
 // role may use the stick's disk.
 const stickCeiling = 15 * time.Second
 
-// reportParam is the kernel command-line word that selects the report
-// boot. Unlike installParam and reinstallParam (reinstall.go), it never
-// writes to a disk of the machine.
+// A report boot can write to the stick, even when the machine has
+// no disks of its own.
 const reportParam = "liken.report"
 
 // stickInstallPartition is the GPT partition name that image/stick.go

@@ -1,6 +1,6 @@
 ---
 name: install
-description: "Install a liken cluster from a downloaded release: describe the cluster, mint its identity, build the install stick, boot each machine from it, and reach the cluster with kubectl. Use when creating a cluster on blank x86-64 machines."
+description: "Install a liken cluster from a downloaded release: describe the cluster, mint its identity, build the install stick, boot each machine from it, and reach the cluster with kubectl. Use when creating a cluster on x86-64 machines."
 ---
 
 This skill is the guide at https://liken.sh/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -14,10 +14,10 @@ toolkit that does these steps.
 
 You need:
 
-* One or more x86-64 machines with blank disks. UEFI firmware and
+* One or more x86-64 machines with disks you can erase. UEFI firmware and
   BIOS firmware both work. A machine needs 1 GB of memory, and more
   for its workloads. The default disk layout asks for about 20 GB.
-  The installation erases the disks it claims.
+  Installation erases every disk named in the machine's `spec.storage`.
 * A USB stick. The installation image overwrites it.
 * A Linux workstation with `kubectl`.
 * A keyboard and a screen on each machine, for the installation. A
@@ -127,16 +127,15 @@ the copy before a machine boots from it.
 
 Connect the stick and boot the machine. For the first boot, you may
 have to open the firmware's boot-device menu. The stick's menu
-appears. It has two entries for each machine, and it ends with one
-entry for the report:
+appears. It lists each machine once, followed by the hardware report.
 
-    install as big
-    wipe and reinstall as big
-    install as little
-    wipe and reinstall as little
+    wipe and install as big
+    wipe and install as little
     liken hardware report
 
-The menu has no timeout. You must select an entry.
+The stick sets the hardware report as the default and asks the boot
+menu to wait for a selection. Check the highlighted entry before
+pressing Enter.
 
 ### First, run the hardware report
 
@@ -157,9 +156,8 @@ its hardware in `status.hardware.unclaimed`, and
 [Load the drivers for a machine's hardware](https://liken.sh/docs/guides/hardware-modules/)
 shows how to add their drivers.
 
-Press Enter to reboot the machine. The report changes no disk, so you
-can run it as many times as necessary: after you install a disk, after
-you connect a cable, or to examine a change before you install.
+Press Enter to reboot the machine. You can run the report again
+after you install a disk or connect a cable.
 
 Take the stick to your workstation and read `hardware-report.yaml`. The
 file is a valid Machine manifest. Each line has a comment with the data
@@ -210,35 +208,35 @@ names, and the drivers that a datasheet does not give.
 
 ### Then install the machine
 
-Select `install as <name>` for the machine in front of you. The machine
-partitions its blank disks, copies the operating system onto them,
-registers itself with its firmware, and then waits for you:
+Check the machine name and every disk in its `spec.storage` before
+you select `wipe and install as <name>`. Selecting the entry confirms
+the wipe. The installer erases each whole disk in that layout, even
+if you assigned only part of the disk to a storage role. Back up
+anything you need first.
+
+Use the current OS release as well as the current toolkit. Older
+installers may start wiping disks before they finish their checks.
+Before the first wipe, the current installer locates all the disks, checks
+that the layouts fit and verifies the installation payload. It clears
+the partition tables, creates and formats new partitions, copies the
+operating system, registers the boot entries and waits for you.
 
     liken: installed to slot A. Remove the stick, then press Enter to power off. The next power-on boots from the disk.
 
-Remove the stick before you press Enter. The stick is first in the boot
-order. If you power on the machine with the stick connected, the menu
-appears again. Press Enter. The machine powers off. Power it on again.
-From that time, it boots from its own disk.
+Remove the stick, then press Enter to power off. Power on the
+machine again to boot from its own disk. If you leave the stick
+connected, you may see the install menu again.
 
 If the installation fails, it prints the error, lists the machine's
 disks, and waits for you:
 
     liken: press Enter to power off
 
-Check the disks named in the error before trying again. The installer
-formats only partitions it creates during this boot. If the machine
-lost power after partitioning but before formatting, a second install
-will stop at the unfinished partition. A damaged filesystem can look
-the same.
-
-* On an empty machine where you can erase **every** declared disk,
-  select `wipe and reinstall as <name>` to start over.
-* To keep data on any disk, boot rescue media and inspect the
-  affected partition first. Back up any data you need. If only a
-  new replacement disk was partly partitioned, return that disk
-  alone to a blank state and retry `install as <name>`. The stick
-  has no option to wipe just one disk.
+If a wipe or a partition table reread fails, the installer stops.
+Check the console for the disks it already changed. It cannot undo
+those writes. After a failure or power loss, inspect the disks with
+rescue media if you need to recover data. Retrying the installation
+starts over and wipes every disk in the layout again.
 
 Use the same stick for each machine. Start with the first leader. Each
 machine contacts its peers at the addresses that you declared. The
@@ -246,30 +244,17 @@ leaders form the control plane, and the followers join it.
 
 ### To reinstall a machine that `liken` installed
 
-Use `install as <name>` only with disks you have checked. For a new
-claim, the installer refuses a disk with data in the first 2 KiB.
-A zero header alone cannot rule out data elsewhere. The installer
-recognizes existing roles by their partition names and checks the
-filesystem before mounting each one.
+Use the same `wipe and install as <name>` entry for a new disk or an
+existing installation. You lose this node's copy of the k3s database,
+its certificates, its unpacked images and its local workload volumes.
+The machine returns as a new member with the same name. Data may
+remain in unused sectors, so use a separate secure erase procedure
+before giving a disk away.
 
-To replace an installation, select `wipe and reinstall as <name>`.
-Choosing the entry at the keyboard is the confirmation. Before the
-first wipe, the installer locates all declared disks, checks that the
-layouts fit and verifies the installation payload. If a wipe or a
-partition table reread fails, it stops. Check the console for the
-disks it already changed. It cannot undo those writes.
-
-A reinstallation erases all the data that it claims, on each disk that
-the manifest declares. It erases the cluster state: this node's copy of
-the k3s database, its certificates, and the images that it unpacked. It
-also erases the volumes that your workloads claimed on this node. The
-machine returns as a new member with the same name.
-
-A disk replacement is different. Install a new blank system disk and
-select the plain `install as <name>`. The installation claims the
-blank disk and recognizes the data disk that it wrote before. So the
-cluster state on that disk stays. Only `wipe and reinstall` erases a
-disk that `liken` claimed.
+If you replace just the system disk, the installer also wipes any
+data disks in `spec.storage`. To preserve data on those disks, stop
+and recover it with rescue media before installing. The stick has
+no option to repair an installation in place.
 
 If you reinstall with a different storage layout, the `Machine`
 resource in the cluster still describes the old one. A storage role

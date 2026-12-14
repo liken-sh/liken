@@ -34,9 +34,8 @@ package main
 // replaces it. exec keeps PID 1. So "hello from userspace" shows
 // twice on the console.
 //
-// An install boot (liken.install) and a hardware report boot
-// (liken.report) stay on rootfs. The installer's release payload is
-// far bigger than writesSize.
+// Install and report boots stay on rootfs. The installer's release
+// payload is far bigger than writesSize.
 
 import (
 	"fmt"
@@ -74,10 +73,8 @@ const bootMountsDir = "/var/lib/liken/boot-mounts"
 // is in the program that writes under /, not a larger size.
 const writesSize = "128m"
 
-// A lone liken.reinstall selects the installer after the switch.
-// Only liken.install and liken.report keep the payload on rootfs.
 func stayOnRootfs() bool {
-	return bootParam(installParam) || bootParam(reportParam)
+	return chooseBootPath() != ordinaryBoot
 }
 
 // maybeSwitchRoot runs first in init, and does nothing after the

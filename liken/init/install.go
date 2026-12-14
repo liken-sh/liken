@@ -3,30 +3,17 @@ package main
 // The installer copies the release payload from external media onto the
 // machine's own disk.
 //
-// A machine boots in install mode when liken.install is on its kernel
-// command line, booted from QEMU's -kernel flag in the lab, or from an
-// install stick or PXE on real hardware. The installer verifies the
-// release payload in the image, copies it into system slot A, registers
-// both slots with the boot loader (firmware boot entries on a UEFI
-// machine, liken's GRUB on a machine that declares the biosBoot and
-// bootHome roles), and powers off. Every later boot comes from the
-// disk.
-//
-// The installer runs inside the normal init, after the same storage
-// reconciliation, which claims and formats the slots on a fresh
-// machine, and the same manifest selection. It powers off instead of
-// rebooting, because a reboot would start the installer again from the
-// install medium.
-//
-// If an install stops after formatting finishes, a plain install can
-// find the slots by their partition names, copy the files again and
-// update the boot entries in place. If formatting was interrupted,
-// init refuses to reformat a partition it cannot recognize.
+// The installer verifies the payload and wipes the declared disks
+// before storage reconciliation creates and formats the partitions.
+// It then copies the release to slot A and registers both slots with
+// the firmware or GRUB. It powers off because a reboot could start
+// another install from the same medium.
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -60,18 +47,44 @@ func installRelease() (*machine.Release, error) {
 	return release, nil
 }
 
+// A disk with matching labels can appear while the installer formats
+// its partitions. Only the devices storage set up may receive boot
+// entries or GRUB, which writes directly to the disk's boot sector.
+func installPartitions(storage machine.StorageStatus) ([]partition, error) {
+	roles := []machine.StorageRoleName{machine.SystemARole, machine.SystemBRole}
+	if storage.BIOSBoot.Backing == machine.BackingPartition {
+		roles = append(roles, machine.BIOSBootRole, machine.BootHomeRole)
+	}
+	visible := discoverPartitions()
+	var targets []partition
+	for _, role := range roles {
+		want := storage.Role(role)
+		i := slices.IndexFunc(visible, func(p partition) bool {
+			return p.name == want.Device && p.partName == want.Partition && p.sizeBytes == want.CapacityBytes
+		})
+		if i < 0 {
+			return nil, fmt.Errorf("install: the %s partition on %s changed or disappeared after storage setup", role, want.Device)
+		}
+		targets = append(targets, visible[i])
+	}
+	return targets, nil
+}
+
 // installToDisk runs the whole install against the slots that storage
 // reconciliation just mounted, and returns the letter of the slot that
 // it wrote. It does not power off, so that main can apply the boot
 // policy first.
-func installToDisk(machineName string) (string, error) {
+func installToDisk(machineName string, storage machine.StorageStatus) (string, error) {
 	if machineName == "" {
 		return "", fmt.Errorf("install: this machine has no name. Boot entries identify the machine, so set liken.machine= or declare the name in a manifest")
 	}
 
 	// Both slots must exist before anything is copied, because the
 	// fallback slot has to be registered from the first boot.
-	parts := discoverPartitions()
+	parts, err := installPartitions(storage)
+	if err != nil {
+		return "", err
+	}
 	slotA, err := findSlotPartition(parts, machine.SystemARole)
 	if err != nil {
 		return "", err
@@ -141,7 +154,7 @@ func installToDisk(machineName string) (string, error) {
 		}
 		actuators++
 	}
-	if hasPartition(parts, machine.BIOSBootRole) {
+	if storage.BIOSBoot.Backing == machine.BackingPartition {
 		if err := installGRUB(parts, machineName, slotMount); err != nil {
 			return "", err
 		}
@@ -257,19 +270,6 @@ func diskDevice(parts []partition, role machine.StorageRoleName) (string, error)
 		}
 	}
 	return "", fmt.Errorf("no partition is named %q, so its disk is unknown", name)
-}
-
-// hasPartition reports whether a partition for the role exists. Storage
-// reconciliation creates partitions only for the roles that the
-// machine's spec declares.
-func hasPartition(parts []partition, role machine.StorageRoleName) bool {
-	name := machine.DeclaredRole{Name: role}.PartitionName()
-	for _, p := range parts {
-		if p.partName == name {
-			return true
-		}
-	}
-	return false
 }
 
 func verifiedLayerDigest() (string, error) {

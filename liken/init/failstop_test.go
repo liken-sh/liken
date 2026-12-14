@@ -69,7 +69,8 @@ func TestRecordFailStopWritesNothingUnmountedOrInstalling(t *testing.T) {
 		cmdline string
 	}{
 		"machineState is not mounted": {mounted: false, cmdline: "liken.slot=A"},
-		"an install boot":             {mounted: true, cmdline: "liken.install"},
+		"a refused plain install":     {mounted: true, cmdline: "liken.install"},
+		"an install boot":             {mounted: true, cmdline: "liken.install liken.reinstall"},
 		"a reinstall boot":            {mounted: true, cmdline: "liken.reinstall"},
 	}
 	for name, tc := range cases {

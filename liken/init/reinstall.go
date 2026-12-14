@@ -1,15 +1,7 @@
 package main
 
-// A reinstall writes a new liken install over a disk that already has
-// one.
-//
-// A liken.reinstall boot blanks the disks that the machine's manifest
-// declares, and then installs as liken.install does.
-//
-// A person asks for this by choosing the stick's "wipe and reinstall
-// as <name>" menu entry, for a manifest that declares these disks.
-// Choosing it is the confirmation, because the console has no other
-// way to ask.
+// Choosing "wipe and install as <name>" confirms that the installer
+// may erase every disk the machine's manifest declares.
 //
 // A declared disk can be a name under /dev/disk/by-id/ or
 // /dev/disk/by-path/. The wipe resolves it as the claim does. When a
@@ -34,18 +26,17 @@ import (
 )
 
 const (
-	// installParam makes a boot install onto a blank disk.
-	installParam = "liken.install"
-	// reinstallParam makes a boot reclaim its manifest's disks first,
-	// then install.
+	// Older init needs liken.install to stay on rootfs. Only liken.reinstall
+	// authorizes a wipe.
+	installParam   = "liken.install"
 	reinstallParam = "liken.reinstall"
 )
 
-// installing reports whether this boot installs liken onto the
-// machine's disks, either onto blank disks (liken.install) or after
-// blanking them (liken.reinstall).
+// Even a refused install should show the installer prompt and leave
+// no failure record on the machine's disks.
 func installing() bool {
-	return bootParam(installParam) || bootParam(reinstallParam)
+	path := chooseBootPath()
+	return path == installBoot || path == legacyInstallBoot
 }
 
 // The first MiB covers the primary GPT. The last covers the backup,
@@ -58,15 +49,19 @@ type wipeTarget struct {
 	sizeBytes int64
 }
 
-func reclaimManifestDisks(dir string) error {
+func reclaimManifestDisks(dir string) (*manifestChoice, error) {
 	seed, err := loadSeed(dir, bootParamValue("liken.machine"))
 	if err != nil {
-		return fmt.Errorf("reading the seed manifest for its disks: %w", err)
+		return nil, fmt.Errorf("reading the seed manifest for its disks: %w", err)
 	}
-	if seed.m.Metadata.Name == "" {
+	return seed, reclaimDisks(seed.m)
+}
+
+func reclaimDisks(m *machine.Machine) error {
+	if m.Metadata.Name == "" {
 		return fmt.Errorf("%w: the seed manifest has no machine name", errIdentity)
 	}
-	spec := seed.m.Spec.Storage
+	spec := m.Spec.Storage
 	if err := spec.Validate(); err != nil {
 		return err
 	}
@@ -88,6 +83,7 @@ func reclaimManifestDisks(dir string) error {
 	for _, role := range spec.Roles() {
 		node, ok := resolved[role.Device]
 		if !ok {
+			var err error
 			node, err = awaitDevice(role.Device)
 			if err != nil {
 				return err
@@ -100,7 +96,7 @@ func reclaimManifestDisks(dir string) error {
 		groups[node] = append(groups[node], role)
 	}
 
-	files, err := installFileSizes(seed.m.Metadata.Name, spec.BIOSBoot != nil)
+	files, err := installFileSizes(m.Metadata.Name, spec.BIOSBoot != nil)
 	if err != nil {
 		return err
 	}
@@ -142,9 +138,29 @@ func reclaimManifestDisks(dir string) error {
 			return fmt.Errorf("disk %s no longer resolves to %s", declared, node)
 		}
 	}
-	// Settlement finds partitions by their labels regardless of disk.
-	// It reads machineState even when the seed omits it, and the
-	// installer writes GRUB whenever it finds a biosBoot partition.
+	if err := checkInstallLabels(spec, groups); err != nil {
+		return err
+	}
+	return wipeDisks(targets, rereadTable)
+}
+
+// An undeclared disk can attach during the wipe. Only the checked
+// seed can choose the machine and layout.
+func settleInstall(seed *manifestChoice) (settledBoot, error) {
+	spec := seed.m.Spec.Storage
+	if err := checkInstallLabels(spec, nil); err != nil {
+		return settledBoot{}, err
+	}
+	status, err := reconcileRoles(spec.Roles(), &manifestCandidates{}, nil)
+	if err != nil {
+		return settledBoot{}, err
+	}
+	boot := settledBoot{choice: seed, storage: status}
+	settleManifests(machine.MachineManifests(roleMounts[machine.MachineStateRole].path), seed, status, &boot.boot)
+	return boot, nil
+}
+
+func checkInstallLabels(spec machine.StorageSpec, groups map[string][]machine.DeclaredRole) error {
 	for _, part := range discoverPartitions() {
 		if groups[devRoot+"/"+part.disk] != nil {
 			continue
@@ -158,7 +174,7 @@ func reclaimManifestDisks(dir string) error {
 			return fmt.Errorf("partition %s on undeclared disk %s has the conflicting label %s", part.name, part.disk, part.partName)
 		}
 	}
-	return wipeDisks(targets, rereadTable)
+	return nil
 }
 
 // awaitDevice waits up to declaredDiskDeadline for a declared disk to
@@ -167,7 +183,7 @@ func reclaimManifestDisks(dir string) error {
 // a disk that is still missing at the deadline is an error.
 func awaitDevice(declared string) (string, error) {
 	disk, err := awaitDeclaredDisk(declared,
-		fmt.Sprintf("liken: reinstall: waiting for %s to attach", declared))
+		fmt.Sprintf("liken: install: waiting for %s to attach", declared))
 	switch {
 	case err != nil:
 		return "", err
@@ -190,7 +206,7 @@ func wipeDisks(targets []wipeTarget, reread func(*os.File) error) error {
 			}
 			return fmt.Errorf("changed disks: %s. Error blanking %s: %w", strings.Join(changed, ", "), target.declared, err)
 		}
-		fmt.Printf("liken: reinstall: reclaimed %s\n", target.declared)
+		fmt.Printf("liken: install: reclaimed %s\n", target.declared)
 	}
 	return nil
 }

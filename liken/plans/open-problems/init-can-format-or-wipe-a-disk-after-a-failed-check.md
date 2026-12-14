@@ -6,6 +6,11 @@ failed filesystem reads, formatting an existing role, nonzero unknown
 headers and continuing a reinstall after a failed check. The test
 below still fails on an otherwise unrecognized disk.
 
+[Milestone 111](../completed/111-one-install.md) gives every install
+explicit permission to erase the declared disks. The question here
+concerns an ordinary boot that finds a missing role. The installer
+needs no scan to decide whether an existing disk may be wiped.
+
 ## Evidence
 
 In [claim.go](../../init/claim.go) `isBlank` accepts a disk whose

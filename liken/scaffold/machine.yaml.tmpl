@@ -45,10 +45,9 @@ spec:
   # Storage is declared by purpose, not by mount path. Each role
   # names the device it lives on, and, when sharing a disk, how much
   # space to take. One role per disk may omit its size and take the
-  # remainder. The device path matters only on the boot that claims
-  # the disk. Claiming writes each role's name onto its partition,
-  # and every boot after that finds the partition by that name,
-  # wherever the disk enumerates. Only a blank disk is ever claimed.
+  # remainder. Installing wipes every disk named here, including
+  # any data already on it. Check these paths before installing.
+  # Later boots find each partition by its role name.
   storage:
 {{- if eq (len .Disks) 1 }}
 {{- $disk := index .Disks 0 }}

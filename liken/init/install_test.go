@@ -278,11 +278,24 @@ func fakeBootHomeMount(t *testing.T) string {
 	return dir
 }
 
+func installedRole(device, label string, size uint64) machine.StorageRoleStatus {
+	return machine.StorageRoleStatus{
+		Backing: machine.BackingPartition, Device: device, Partition: label, CapacityBytes: size,
+	}
+}
+
+func installStorage() machine.StorageStatus {
+	storage := machine.AllRolesInMemory()
+	storage.SystemA = installedRole("vdc1", "liken:systemA", 8<<20)
+	storage.SystemB = installedRole("vdc2", "liken:systemB", 8<<20)
+	return storage
+}
+
 func TestInstallToDisk(t *testing.T) {
 	installedDisk(t)
 	fakePayload(t)
 	slotMount := fakeSlotAMount(t)
-	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install\n")
+	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	// The firmware already has an entry of its own. It must stay in
 	// BootOrder, after this machine's entries.
 	firmware := fakeFirmware(t, map[string][]byte{
@@ -290,7 +303,7 @@ func TestInstallToDisk(t *testing.T) {
 		"BootOrder": u16le(0x0000),
 	})
 
-	slot, err := installToDisk("node-1")
+	slot, err := installToDisk("node-1", installStorage())
 	if err != nil {
 		t.Fatalf("installing: %v", err)
 	}
@@ -324,9 +337,18 @@ func TestInstallToDisk(t *testing.T) {
 }
 
 func TestInstallToDiskNeedsAName(t *testing.T) {
-	if _, err := installToDisk(""); err == nil {
+	if _, err := installToDisk("", machine.StorageStatus{}); err == nil {
 		t.Error("installToDisk returned no error for an empty machine name, want one")
 	}
+}
+
+func biosInstallStorage() machine.StorageStatus {
+	storage := machine.AllRolesInMemory()
+	storage.BIOSBoot = installedRole("vdc1", "liken:biosBoot", 1<<20)
+	storage.BootHome = installedRole("vdc2", "liken:bootHome", 8<<20)
+	storage.SystemA = installedRole("vdc3", "liken:systemA", 8<<20)
+	storage.SystemB = installedRole("vdc4", "liken:systemB", 8<<20)
+	return storage
 }
 
 func TestInstallToDiskLaysDownGRUB(t *testing.T) {
@@ -334,10 +356,10 @@ func TestInstallToDiskLaysDownGRUB(t *testing.T) {
 	fakePayload(t)
 	fakeSlotAMount(t)
 	home := fakeBootHomeMount(t)
-	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install\n")
+	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	fakeBIOSFirmware(t)
 
-	if _, err := installToDisk("node-1"); err != nil {
+	if _, err := installToDisk("node-1", biosInstallStorage()); err != nil {
 		t.Fatalf("installing: %v", err)
 	}
 
@@ -390,6 +412,40 @@ func TestInstallToDiskLaysDownGRUB(t *testing.T) {
 	}
 }
 
+func TestInstallIgnoresAnUndeclaredBIOSPartitionThatAppearsAfterMount(t *testing.T) {
+	sys, dev := installedDisk(t)
+	fakePayload(t)
+	fakeSlotAMount(t)
+	home := fakeBootHomeMount(t)
+	fakeFirmware(t, nil)
+	addDisk(t, sys, dev, "vda", 1<<30, []byte("keep"))
+	addPartition(t, sys, "vda", "vda1", "liken:biosBoot", 1<<20)
+
+	_, err := installToDisk("node-1", installStorage())
+	wantIntact(t, dev, "vda")
+	if err != nil {
+		t.Errorf("install returned %v, want UEFI only", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "grub")); !os.IsNotExist(err) {
+		t.Errorf("GRUB directory check returned %v, want no GRUB files", err)
+	}
+}
+
+func TestInstallRefusesAnotherDeviceWithTheSameLabel(t *testing.T) {
+	for _, role := range []machine.StorageRoleName{machine.SystemARole, machine.SystemBRole, machine.BIOSBootRole, machine.BootHomeRole} {
+		t.Run(string(role), func(t *testing.T) {
+			installedBIOSDisk(t)
+			storage := biosInstallStorage()
+			storage.Role(role).Device = "vda1"
+
+			_, err := installToDisk("node-1", storage)
+			if err == nil || !strings.Contains(err.Error(), "vda1") || !strings.Contains(err.Error(), string(role)) {
+				t.Errorf("install returned %v, want an error naming %s on vda1", err, role)
+			}
+		})
+	}
+}
+
 func TestInstallToDiskRefusesWithoutAnyActuator(t *testing.T) {
 	// A BIOS machine whose spec declares no GRUB roles has nothing that
 	// can boot the installed disk. The install must fail instead of
@@ -397,10 +453,10 @@ func TestInstallToDiskRefusesWithoutAnyActuator(t *testing.T) {
 	installedDisk(t)
 	fakePayload(t)
 	fakeSlotAMount(t)
-	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install\n")
+	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	fakeBIOSFirmware(t)
 
-	_, err := installToDisk("node-1")
+	_, err := installToDisk("node-1", installStorage())
 	if err == nil || !strings.Contains(err.Error(), "biosBoot") {
 		t.Errorf("the install error is %v, want one that mentions biosBoot", err)
 	}
@@ -416,7 +472,7 @@ func TestInstallToDiskRefusesACorruptPayload(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("the kernal"), 0o644); err != nil {
 		t.Fatalf("corrupting the kernel: %v", err)
 	}
-	if _, err := installToDisk("node-1"); err == nil {
+	if _, err := installToDisk("node-1", installStorage()); err == nil {
 		t.Error("installToDisk returned no error for a payload that does not match release.yaml, want one")
 	}
 }
@@ -429,7 +485,7 @@ func TestInstallToDiskNeedsBothSlots(t *testing.T) {
 	addDisk(t, sys, dev, "vdc", totalSectors*disks.SectorSize, make([]byte, totalSectors*disks.SectorSize))
 	addPartition(t, sys, "vdc", "vdc1", "liken:systemA", 16384*disks.SectorSize)
 	fakePayload(t)
-	if _, err := installToDisk("node-1"); err == nil {
+	if _, err := installToDisk("node-1", installStorage()); err == nil {
 		t.Error("installToDisk returned no error for a disk with only slot A, want one")
 	}
 }
@@ -442,7 +498,7 @@ func TestInstallToDiskNeedsTheLayerSidecar(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, machine.LayerSidecarName)); err != nil {
 		t.Fatalf("removing the layer sidecar: %v", err)
 	}
-	_, err := installToDisk("node-1")
+	_, err := installToDisk("node-1", installStorage())
 	if err == nil || !strings.Contains(err.Error(), "sidecar") {
 		t.Errorf("the install error is %v, want one that mentions the sidecar", err)
 	}
@@ -458,7 +514,7 @@ func TestInstallToDiskRefusesATornLayer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, machine.LayerName), nil, 0o644); err != nil {
 		t.Fatalf("truncating the layer: %v", err)
 	}
-	if _, err := installToDisk("node-1"); err == nil {
+	if _, err := installToDisk("node-1", installStorage()); err == nil {
 		t.Error("installToDisk returned no error for a layer that does not match its sidecar, want one")
 	}
 }
@@ -469,7 +525,7 @@ func TestInstallToDiskNeedsItsReleaseDocument(t *testing.T) {
 	releasePayloadDir = filepath.Join(t.TempDir(), "no-payload")
 	t.Cleanup(func() { releasePayloadDir = old })
 
-	_, err := installToDisk("node-1")
+	_, err := installToDisk("node-1", installStorage())
 	if err == nil || !strings.Contains(err.Error(), "release document") {
 		t.Errorf("the install error is %v, want one that mentions the release document", err)
 	}
@@ -482,7 +538,7 @@ func TestInstallToDiskRefusesAGarbageReleaseDocument(t *testing.T) {
 		t.Fatalf("writing release.yaml: %v", err)
 	}
 
-	if _, err := installToDisk("node-1"); err == nil {
+	if _, err := installToDisk("node-1", installStorage()); err == nil {
 		t.Error("installToDisk returned no error for a release document that is not valid YAML, want one")
 	}
 }

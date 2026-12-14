@@ -148,8 +148,8 @@ it with `kubectl`.
 
 Delete the machine's file from `mycluster/machines/`. While the file
 is there, `liken layer` includes it, and the stick's menu offers
-`install as <name>` and `wipe and reinstall as <name>` for the removed
-machine. Use the release that your fleet runs, which the VERSION
+`wipe and install as <name>` for the removed machine.
+Use the release that your fleet runs, which the VERSION
 column of `kubectl get clusters` shows. Build the layer and the stick
 again with
 [`liken layer`](https://liken.sh/docs/reference/cli/#liken-layer) and

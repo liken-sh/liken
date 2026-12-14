@@ -8,9 +8,10 @@ stopped formatting existing roles, checked for a late state disk
 before using the seed and tested readiness across a child exit.
 A partition name cannot distinguish an unfinished install
 from a damaged filesystem. Only partitions created this boot may
-be formatted. A plain retry after an interruption can require recovery.
+be formatted. [Plan 111](completed/111-one-install.md) combines the two install
+paths. Retrying an install wipes all declared disks.
 
-The [whole-disk check](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
+The [ordinary boot claim check](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
 remains open. So do network proof, trial recovery, child I/O,
 DHCP, firmware and the split between host setup and supervision.
 The release gate below still applies.
@@ -35,7 +36,8 @@ Today a reader has to follow both `main` and `clusterLife` in
 This part of [`liken` milestone 110](110-refactor-the-boot-path.md)
 will give each boot path a visible end and separate the host's
 lifetime from a child's. The result will run with today's operators,
-install media and persistent state even if the other milestones stop.
+persistent state and the explicit wipe option on older media. See
+[111](completed/111-one-install.md) before changing unattended installs.
 
 ## Fix the boot failures before moving each path
 
@@ -93,20 +95,21 @@ manager would have to transfer open connections and child ownership.
 1. Keep the startup fault and PID check ahead of `maybeSwitchRoot`.
    Preserve the re-exec marker and test the agreed failure path for
    each boot mode.
-   In `switchroot.go` only the install and report flags bypass the
-   switch. A lone `liken.reinstall` counts as installation later in
-   `reinstall.go`. Test that difference before factoring out dispatch.
+   Skip the root switch for reports and either installer flag.
+   Refuse the legacy flag alone before storage setup.
    After mounting essentials, redirect output before starting the
    one reaper. Start it before any child. Mount EFI variables and
    load the OS modules before choosing the path.
 2. Give report precedence even with conflicting flags. It will write
-   the proposal and end before storage settlement. Both installers
-   will check the seed `Cluster` before touching disks. Only reinstall
-   will reclaim disks, before settlement. After settlement and the
-   `liken.slot` override, installation will keep its console prompts
+   the proposal and end before storage settlement. The installer
+   will check the seed `Cluster` before touching disks and reclaim
+   the declared disks before settlement. Apply the `liken.slot`
+   override on ordinary boots. Installation will keep its prompts
    and power off. Preserve `failBoot`'s identity and storage messages,
    failure record and installer wait.
-3. Share storage settlement with ordinary boot. Keep the read-only
+3. Share partition creation and mounting. Installation must keep
+   the checked seed. Only ordinary boots may choose an on-disk
+   configuration. Keep the read-only
    peek and unmount in `manifests.go`. Try staged then proven, using
    the seed only when neither candidate is usable at selection.
    If staged storage fails and proven is available, tear down, record
