@@ -28,6 +28,10 @@ func slotHoldingRelease(t *testing.T, slot, version string) (string, string) {
 		sum := sha256.Sum256(contents)
 		document += fmt.Sprintf("  - name: %s\n    sha256: %s\n    size: %d\n", name, hex.EncodeToString(sum[:]), len(contents))
 	}
+	layer := []byte("the deployment layer")
+	digest := sha256.Sum256(layer)
+	writeSysfsBytes(t, mount, machine.LayerName, layer)
+	writeSysfsBytes(t, mount, machine.LayerSidecarName, machine.FormatLayerSidecar(hex.EncodeToString(digest[:])))
 	if err := os.WriteFile(filepath.Join(mount, "release.yaml"), []byte(document), 0o644); err != nil {
 		t.Fatalf("writing release.yaml: %v", err)
 	}
@@ -86,6 +90,51 @@ func TestArmProvingBootChecksTheSlotAgainstTheRecord(t *testing.T) {
 			if armed := attempted != "" && err == nil; armed != one.armed {
 				t.Errorf("armed = %v (marker %q, BootNext %v), want %v", armed, attempted, err, one.armed)
 			}
+		})
+	}
+}
+
+func TestTheTrialWaitsForTheTargetSlotToReachDisk(t *testing.T) {
+	for _, firmware := range []string{"UEFI", "BIOS"} {
+		t.Run(firmware, func(t *testing.T) {
+			d := stageB(t, firmware)
+			saved := flushTrialSlot
+			t.Cleanup(func() { flushTrialSlot = saved })
+			var flushed string
+			flushTrialSlot = func(mount string) error {
+				flushed = mount
+				d.checkStore(t, d.a, d.b, "")
+				d.checkBoot(t, "A", "A")
+				return os.ErrPermission
+			}
+			armProvingBoot(d.actuator(), d.root, "A")
+			if want := slotMountPath("B"); flushed != want {
+				t.Errorf("flushed %q, want the staged slot at %q", flushed, want)
+			}
+			d.checkStore(t, d.a, d.b, "")
+			d.checkBoot(t, "A", "A")
+		})
+	}
+}
+
+func TestTheTrialRequiresTheDeploymentLayerAndItsSidecar(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		damage     func(string) error
+	}{
+		{"missing layer", machine.LayerName, os.Remove},
+		{"truncated layer", machine.LayerName, func(path string) error { return os.Truncate(path, 2) }},
+		{"missing sidecar", machine.LayerSidecarName, os.Remove},
+		{"truncated sidecar", machine.LayerSidecarName, func(path string) error { return os.Truncate(path, 2) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := stageB(t, "UEFI")
+			if err := tc.damage(filepath.Join(slotMountPath("B"), tc.file)); err != nil {
+				t.Fatal(err)
+			}
+			armProvingBoot(d.actuator(), d.root, "A")
+			d.checkStore(t, d.a, d.b, "")
+			d.checkBoot(t, "A", "A")
 		})
 	}
 }

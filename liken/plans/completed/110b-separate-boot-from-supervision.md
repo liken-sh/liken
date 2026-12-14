@@ -1,9 +1,11 @@
 # 110b, Separate boot from supervision
 
 Milestone 110b. Proposed and built on 2026-12-14.
-**Do not roll out until the remaining 110a recovery drills pass.**
-No preparation release is required. Test upgrades from the previous
-release and boot its slot again before adopting 110c.
+**First upgrade from 2026.12.13-001 requires stable power.**
+No preparation release is required. The previous OS controls the
+first reboot. Its power cut failures and the passing tests with
+the fixed writer are [below](#which-release-prepares-the-next-boot).
+Exercise the new release in the fleet before adopting 110c.
 
 [Startup](../../init/main.go) dispatches report, install and ordinary
 boot. [Host preparation](../../init/prepare.go) runs once. The
@@ -58,17 +60,99 @@ updated the template, a held follower ran the old image under the new
 template without rebooting. On both firmware types all five machines
 finished Ready on B with matching operator images, renewed Node leases
 and no remaining turn. These leases show that the kubelets rejoined.
-The DHCP tests used a fake clock.
+The initial DHCP tests used a fake clock.
 
 The final fresh installs reached Ready in 15 seconds under UEFI,
 13 under BIOS and 15 on the UEFI hardware shape. All three reported
 the kernel settings and applied every k3s manifest. The simulated
 hardware report also wrote a proposal to the stick.
 
-The candidate still needs the interruption, power cut, panic, wedged
-k3s, incompatible operator, missing image, interrupted root switch and
-deliberate downgrade drills. Check lease expiry and bad network edits
-on guests too. No physical machine was tested.
+## Recovery measurements on 2026-12-14
+
+Each [case](../../dev-cluster/recovery.md) started on fresh disks
+under UEFI and BIOS with five guests, four virtual CPUs per guest and
+4096 MiB during installation, then 1024 MiB. The builds below used
+`37c685230`. Builds 917 and 918 include the trial flush described
+below. The two extra fault builds used Go overlays to require a pod
+mount that the old template lacks or to look for a missing system
+image. None of the trial builds was published.
+
+| Local build | Version | SHA-256 of release.yaml |
+| --- | --- | --- |
+| Interrupted root switch | 2026.12.14-912 | `8e8d39a625dfbaea180f43ada6fb2d4ab6ee77e12858075e429adcb413963ab9` |
+| Missing operator mount | 2026.12.14-913 | `a9eefe787649727d9b26367224b84f3b6778b5e68cf0930276b137c3b312c2ef` |
+| Panic at startup | 2026.12.14-914 | `bfeb6cbcba1e43e75c31f6305bd284388beca58af02a9fb9bc377c486a005d6a` |
+| Stalled k3s | 2026.12.14-915 | `e8368f8bc158125adb1cb461eec8a9a1716199160265ce97d16e1a28556ad7b4` |
+| Missing system image | 2026.12.14-916 | `cdf8b5649d529e6153e3f1565d92dd3f7765ab906dc1a4fb06056899873473b5` |
+| Flush before arming | 2026.12.14-917 | `e068063ced729954206144f0081b917e056d80dfb4ce119da621e9224a2bea89` |
+| Second build with the same fix | 2026.12.14-918 | `1363b5c18e230e030384c84ab8fe9584251cf3df9dcdc0f2b722a722ac89e689` |
+
+Under both firmware types the incompatible operator failed on the
+first follower. The old template lacked the mount and the heartbeat
+stopped. No leader upgraded. Interrupting the system image download
+produced an unexpected EOF. The old release kept renewing its heartbeat
+through retries. Restoring the server let B finish downloading, boot,
+earn promotion and boot again.
+
+A kernel panic caused a ten-second kernel reset. An interrupted root
+switch and a missing image reset before k3s. With k3s stalled, init
+requested a local reboot at 601 seconds on each firmware. In all
+eight cases the guest booted A, tried B once and booted A twice.
+Both boots of A after the trial had the same rejection, including
+the attempted hash and timestamp, and the original Machine and
+Cluster hashes.
+
+### Which release prepares the next boot
+
+**Keep the first upgrade from 2026.12.13-001 on stable power.**
+That version prepares the slot and selects the next boot. Installing
+an intermediate release would expose the same first transition.
+
+Cutting power as soon as the old release reported success under UEFI
+left BootNext set to B and the attempted hash on disk. B lacked
+`release.yaml` and `deployment.cpio`. The EFI stub could not load
+the initrd. A booted and rejected B. With the machine held on Manual
+for 90 seconds after staging, B survived the same cut in one UEFI run.
+A delay cannot guarantee a flush. Under BIOS the same hold left the
+files intact but GRUB still had an empty `try_slot`. A rejected B
+without trying it.
+
+Init now verifies the deployment archive against its sidecar and
+flushes the target filesystem before writing the attempted hash.
+With 917 preparing 918, an immediate power cut after the arm left
+the correct selection and files on both firmware types. The machine
+booted B, promoted it and booted B again. Separate BIOS cuts after
+writing the default and after repairing `grub.cfg` preserved both
+changes and the next two boots of B.
+
+### Network recovery on the five-machine fleet
+
+After a full upgrade to 917 on both firmware types, a follower
+promoted a valid network edit with the exact staged hash. The next
+edit named only `eth404`, a nonexistent interface. K3s restarted
+while the API was unreachable. The machine requested one reboot at
+601.5 seconds on UEFI and 601.4 seconds on BIOS. It returned with
+the preceding proven hash and the rejection of the attempted hash.
+Restoring the original network through the API succeeded.
+
+On a private QEMU link, a DHCP server issued an 80-second lease.
+We observed renewal and stopped the server. The leased address,
+gateway, nameservers and expiry disappeared from status while the
+other interface kept renewing the Node lease. The server returned
+with a different address. The guest acquired it without a change
+in the kernel boot ID. Both firmware types passed.
+
+### Deliberate downgrade
+
+We repeated the five-machine upgrade from 2026.12.13-001 to 917
+under each firmware. Changing only the target version back to
+2026.12.13-001 gave every machine a turn. All five machines per run
+booted A, promoted the old version and returned to Ready with the
+same proven Machine and Cluster hashes. Each renewed its Node lease.
+Neither run left a pending change or a reboot turn.
+
+After the fix, fresh installs of 917 reached Ready in 10 seconds on
+UEFI and 11 on BIOS. The hardware simulation took 16 seconds.
 
 > [!WARNING]
 > **Release gate. This can ship in one OS release.** Capture the

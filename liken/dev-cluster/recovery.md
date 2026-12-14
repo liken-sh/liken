@@ -110,6 +110,14 @@ boot described below.
 
 ## Cut power after arming B
 
+The release on A writes the files and selects B. Run this case with
+the published baseline as A to measure the first upgrade. To test a
+fix in the writer, also install the fixed build as A and target a
+second build with a different serial as B. Check both the GRUB or
+UEFI selection and the target files. A valid BootNext can select a
+slot that lacks the deployment archive. [Milestone 110b](../plans/completed/110b-separate-boot-from-supervision.md)
+records the two failures seen with the old writer.
+
 In another terminal run this watcher before targeting the candidate.
 Use the same exported variables. The serial log must belong to this
 run alone. GNU `tail` uses inotify on a local filesystem.

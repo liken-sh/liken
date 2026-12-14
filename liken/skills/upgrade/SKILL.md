@@ -64,6 +64,13 @@ machine checks every byte that it downloads.
 
 ## 3. The rollout
 
+Keep power connected throughout the upgrade. The OS you are running
+prepares the next boot. When upgrading from `2026.12.13-001`, a power
+cut just after the machine reports that it selected the trial can
+leave the new slot incomplete or lose the GRUB selection. The machine
+may report a rejected release even if its kernel never ran. The flush
+in step 4 protects upgrades started by a version that includes it.
+
 Each machine that runs a different version:
 
 1. Downloads the release into the boot slot it does not run from, and
@@ -77,7 +84,12 @@ Each machine that runs a different version:
    a pod that holds a DRA claim before the pod that runs the claim's
    driver, because the kubelet calls the driver to unprepare the
    claim's devices when that pod stops.
-4. Reboots into the new slot once, as a trial. The trial succeeds when
+4. Before asking the firmware to try the new slot, `init` checks
+   the release files and the machine's own deployment archive. It
+   flushes the slot to disk before recording an attempt. If a check
+   or the flush fails, the reboot leaves the proven slot selected.
+   Check the console for the file or disk error.
+5. Reboots into the new slot once, as a trial. The trial succeeds when
    the OS starts and rejoins the cluster, and the machine then boots
    from that slot. If the trial fails, the machine returns to the other
    slot on its own. [Roll back](https://liken.sh/docs/guides/rollback/) describes this.

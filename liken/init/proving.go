@@ -158,7 +158,8 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 		return
 	}
 
-	if err := checkStagedSlot(slotMountPath(record.Slot), record); err != nil {
+	mount := slotMountPath(record.Slot)
+	if err := checkStagedSlot(mount, record); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: system: slot %s does not hold release %s as staged: %v, so the reboot does not arm its trial\n",
 			record.Slot, record.Version, err)
 		return
@@ -179,6 +180,13 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 		return
 	}
 
+	// Verification reads the page cache. A reset after arming must
+	// find the release document and deployment layer on the disk.
+	if err := flushTrialSlot(mount); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: system: flushing slot %s before its trial: %v, so the reboot does not arm the trial\n", record.Slot, err)
+		return
+	}
+
 	if err := store.WriteAttempted(machine.ManifestHash(staged)); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: system: writing the attempted marker of the trial: %v, so the reboot does not arm it\n", err)
 		return
@@ -190,6 +198,21 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 	}
 	fmt.Printf("liken: system: %s, so the next boot tries release %s on slot %s once\n",
 		armed, record.Version, record.Slot)
+}
+
+// On FAT, syncfs writes the directory entries in the block device's
+// buffers and reports writeback errors for this filesystem. The final
+// fsync flushes the drive's write cache. Tests can refuse the flush.
+var flushTrialSlot = func(mount string) error {
+	dir, err := os.Open(mount)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err := unix.Syncfs(int(dir.Fd())); err != nil {
+		return err
+	}
+	return dir.Sync()
 }
 
 // checkStagedSlot returns an error unless the slot still has exactly
@@ -211,7 +234,21 @@ func checkStagedSlot(mount string, record *machine.SystemRelease) error {
 	if digest := "sha256:" + hex.EncodeToString(sum[:]); digest != record.ReleaseDigest {
 		return fmt.Errorf("release.yaml of the slot has digest %s, and the staged record names %s", digest, record.ReleaseDigest)
 	}
-	return verifySlotContents(mount)
+	if err := verifySlotContents(mount); err != nil {
+		return err
+	}
+
+	// release.yaml lists only public artifacts. Each cluster supplies
+	// its own deployment layer, which the kernel also needs at boot.
+	sidecar, err := os.ReadFile(filepath.Join(mount, machine.LayerSidecarName))
+	if err != nil {
+		return err
+	}
+	digest, err := machine.ParseLayerSidecar(sidecar)
+	if err != nil {
+		return err
+	}
+	return verifyLayerFile(mount, digest)
 }
 
 // verifyFallback makes the proven slot first in the default boot
