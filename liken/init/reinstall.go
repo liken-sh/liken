@@ -156,7 +156,7 @@ func settleInstall(seed *manifestChoice) (settledBoot, error) {
 		return settledBoot{}, err
 	}
 	boot := settledBoot{choice: seed, storage: status}
-	settleManifests(machine.MachineManifests(roleMounts[machine.MachineStateRole].path), seed, status, &boot.boot)
+	// The first boot from the installed layer will try the seed network.
 	return boot, nil
 }
 

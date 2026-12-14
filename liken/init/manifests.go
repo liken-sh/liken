@@ -16,9 +16,8 @@ package main
 // powers off only when the last manifest it tries fails too.
 //
 // The seed is the manifest in the image. init reads it only when
-// machineState holds no manifest, which is a first boot. Reconciling
-// storage under a seed that declares machineState creates the
-// partition, and the boot writes the seed as proven.yaml, so later
+// machineState holds no manifest, which is a first boot. After local
+// network setup, the boot writes the seed as proven.yaml, so later
 // boots never read the image's manifest. A first boot that crashes
 // before proven.yaml exists leaves no manifest, so the next boot
 // selects the seed again.
@@ -45,10 +44,11 @@ var manifestPeekPoint = "/.liken-machine-state"
 // parsed from. The boot record and each rejection include the hash of
 // those bytes, so the operator can tell which manifest a boot ran.
 type manifestChoice struct {
-	m      *machine.Machine
-	raw    []byte
-	source machine.ManifestSource
-	hash   string
+	m            *machine.Machine
+	raw          []byte
+	source       machine.ManifestSource
+	hash         string
+	networkTrial bool
 }
 
 type manifestCandidates struct {
@@ -107,6 +107,7 @@ func loadManifestCandidates() (manifestCandidates, error) {
 	store := machine.MachineManifests(manifestPeekPoint)
 	stagedRaw, stagedErr := store.LoadStaged()
 	provenRaw, provenErr := store.LoadProven()
+
 	c.rejection, _ = store.LoadRejection()
 	if err := unmountFilesystem(manifestPeekPoint, 0); err != nil {
 		// The boot continues. A later rewrite of this disk's
@@ -132,6 +133,8 @@ func loadManifestCandidates() (manifestCandidates, error) {
 		switch {
 		case err != nil:
 			c.rejection = rejectStaged(part, stagedRaw, fmt.Sprintf("the staged manifest does not parse: %v", err))
+		case c.proven == nil && (provenRaw != nil || provenErr != nil):
+			return c, fmt.Errorf("cannot try a staged Machine with an unreadable fallback")
 		case staged.Spec.Storage.MachineState == nil:
 			c.rejection = rejectStaged(part, stagedRaw, "the staged manifest does not declare the machineState role its own lifecycle lives on")
 		default:
@@ -354,7 +357,17 @@ func settleStorage(machineDir string) (*manifestChoice, machine.StorageStatus, m
 			// interface received.
 			network := choice.m.Spec.Network
 			boot.Network = &network
-			settleManifests(machine.MachineManifests(roleMounts[machine.MachineStateRole].path), choice, status, &boot)
+			store := machine.MachineManifests(roleMounts[machine.MachineStateRole].path)
+			if choice.source == machine.ManifestSourceStaged {
+				if candidates.proven != nil && len(machine.NetworkDrift(choice.m.Spec.Network, &candidates.proven.m.Spec.Network)) > 0 {
+					choice.networkTrial = true
+					if err := store.BeginNetworkTrial(choice.raw); err != nil {
+						return choice, status, boot, fmt.Errorf("recording the network trial: %w", err)
+					}
+				} else {
+					settleManifests(store, choice, status, &boot)
+				}
+			}
 			return choice, status, boot, nil
 		}
 		if choice.source == machine.ManifestSourceStaged && i+1 < len(attempts) {

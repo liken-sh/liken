@@ -377,37 +377,39 @@ func (p *supplicantProcess) run(ctx context.Context, proc runningSupplicant, con
 // and on the console and in the status that looks like a quiet radio.
 func (p *supplicantProcess) watch(ctx context.Context, proc runningSupplicant,
 	died <-chan unix.WaitStatus, attached bool) supplicantOutcome {
-	backoff := p.backoff
-	for {
-		if attached {
-			return p.await(ctx, proc, died, nil)
+	// Each process binds the same client path. Finish the old ATTACH
+	// and its event reader before a replacement can bind that path.
+	defer p.control.detach()
+	if !attached {
+		attempt, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			p.reattach(attempt)
+		}()
+		defer func() {
+			cancel()
+			<-done
+		}()
+	}
+	return p.await(ctx, proc, died, nil)
+}
+
+func (p *supplicantProcess) reattach(ctx context.Context) {
+	for backoff := p.backoff; ctx.Err() == nil; backoff = p.next(backoff) {
+		err := p.control.attach(ctx)
+		if ctx.Err() != nil {
+			return
 		}
-		// attach waits for the supplicant's socket to appear. It runs
-		// in a goroutine so that a stop does not have to wait for it.
-		attempt := make(chan error, 1)
-		go func() { attempt <- p.control.attach() }()
+		if err == nil {
+			fmt.Printf("liken: wireless: the control client of the supplicant on %s attached again\n", p.ifname)
+			return
+		}
+		fmt.Fprintf(os.Stderr, "liken: wireless: %s: %v\n", p.ifname, err)
 		select {
-		case err := <-attempt:
-			if err == nil {
-				fmt.Printf("liken: wireless: the control client of the supplicant on %s attached again\n", p.ifname)
-				attached = true
-				continue
-			}
-			fmt.Fprintf(os.Stderr, "liken: wireless: %s: %v\n", p.ifname, err)
-		case status := <-died:
-			fmt.Printf("liken: wireless: the supplicant on %s exited (%s)\n", p.ifname, describeExit(status))
-			return supplicantDied
-		case <-p.stop:
-			stopSupplicant(p.ifname, proc, died)
-			return supplicantEnded
 		case <-ctx.Done():
-			stopSupplicant(p.ifname, proc, died)
-			return supplicantEnded
-		}
-		delay := withJitter(backoff)
-		backoff = p.next(backoff)
-		if outcome := p.await(ctx, proc, died, time.After(delay)); outcome != supplicantWaited {
-			return outcome
+			return
+		case <-time.After(withJitter(backoff)):
 		}
 	}
 }

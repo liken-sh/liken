@@ -206,6 +206,7 @@ type wpaControl struct {
 
 	mu     sync.Mutex
 	conn   net.Conn
+	reader sync.WaitGroup
 	closed bool
 }
 
@@ -221,7 +222,7 @@ func attachWPAControl(socket string) (*wpaControl, error) {
 		out:     make(chan wpaEvent, 64),
 		timeout: wpaSocketTimeout,
 	}
-	if err := c.attach(); err != nil {
+	if err := c.attach(context.Background()); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -235,12 +236,12 @@ func attachWPAControl(socket string) (*wpaControl, error) {
 // is machine.WatchName outside tests. The
 // timeout is a deadline for a supplicant that never creates the
 // socket, such as one that exits at start.
-func waitForWPASocket(socket string, timeout time.Duration,
+func waitForWPASocket(ctx context.Context, socket string, timeout time.Duration,
 	watch func(ctx context.Context, dir, name string) (<-chan struct{}, error)) error {
 	if watch == nil {
 		watch = watchWPASocket
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events, err := watch(ctx, filepath.Dir(socket), filepath.Base(socket))
 	if err != nil {
@@ -257,6 +258,8 @@ func waitForWPASocket(socket string, timeout time.Duration,
 	defer expired.Stop()
 	for {
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-expired.C:
 			return fmt.Errorf("the supplicant did not create %s within %s", socket, timeout)
 		case _, open := <-events:
@@ -274,14 +277,14 @@ func waitForWPASocket(socket string, timeout time.Duration,
 // events. It is also how the client resubscribes after a supplicant
 // restart, because a new supplicant process has no record of the
 // clients that were attached to the old one.
-func (c *wpaControl) attach() error {
+func (c *wpaControl) attach(ctx context.Context) error {
 	c.mu.Lock()
 	closed := c.closed
 	c.mu.Unlock()
 	if closed {
 		return fmt.Errorf("the control client for %s is closed", c.socket)
 	}
-	if err := waitForWPASocket(c.socket, c.timeout, c.watch); err != nil {
+	if err := waitForWPASocket(ctx, c.socket, c.timeout, c.watch); err != nil {
 		return err
 	}
 	_ = os.Remove(c.local)
@@ -293,28 +296,44 @@ func (c *wpaControl) attach() error {
 	if err != nil {
 		return fmt.Errorf("dialing %s: %w", c.socket, err)
 	}
-	if err := attachRequest(conn); err != nil {
+	// A supplicant that died before replying cannot finish ATTACH.
+	// Closing the socket interrupts both the write and the read.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	err = attachRequest(conn)
+	stop()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil && c.closed {
+		err = fmt.Errorf("the control client for %s is closed", c.socket)
+	}
+	if err != nil {
 		conn.Close()
 		_ = os.Remove(c.local)
 		return err
 	}
 
-	c.mu.Lock()
-	old := c.conn
 	c.conn = conn
-	// The send is under the lock for the reason that read gives.
-	if !c.closed {
-		select {
-		case c.out <- wpaEvent{name: wpaAttached}:
-		default:
-		}
+	select {
+	case c.out <- wpaEvent{name: wpaAttached}:
+	default:
+	}
+	c.reader.Go(func() { c.read(conn) })
+	return nil
+}
+
+// detach keeps the events channel open across a process restart.
+func (c *wpaControl) detach() {
+	c.mu.Lock()
+	if c.conn != nil {
+		c.conn.Close()
+		c.conn = nil
+		_ = os.Remove(c.local)
 	}
 	c.mu.Unlock()
-	if old != nil {
-		old.Close()
-	}
-	go c.read(conn)
-	return nil
+	c.reader.Wait()
 }
 
 // dialWPASocket binds the client's socket at local and connects it to
@@ -396,14 +415,10 @@ func (c *wpaControl) events() <-chan wpaEvent {
 // events channel. It is safe to call more than once.
 func (c *wpaControl) close() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed {
-		return
+	if !c.closed {
+		c.closed = true
+		close(c.out)
 	}
-	c.closed = true
-	if c.conn != nil {
-		c.conn.Close()
-	}
-	_ = os.Remove(c.local)
-	close(c.out)
+	c.mu.Unlock()
+	c.detach()
 }

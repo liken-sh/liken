@@ -51,6 +51,7 @@ type connection struct {
 	// computed each time the facts are written, the expiry would move
 	// forward on every write although the lease did not renew.
 	leaseExpires time.Time
+	lease        *binding
 
 	// radio is the 802.11 session of an interface whose spec has a
 	// wireless entry. It is nil for a wired interface.
@@ -409,48 +410,6 @@ func acquireLease(ifname string) (*nclient4.Lease, error) {
 		return nil, fmt.Errorf("requesting a DHCP lease on %s: %w", ifname, err)
 	}
 	return lease, nil
-}
-
-// applyLease adds the leased address to the link and the lease's first
-// router as the default route. The connection's nameservers are those
-// of the lease followed by those of the manifest.
-func applyLease(link netlink.Link, lease *nclient4.Lease, ifc machine.InterfaceSpec) (*connection, error) {
-	ack := lease.ACK
-
-	addr := &net.IPNet{IP: ack.YourIPAddr, Mask: ack.SubnetMask()}
-	if err := addrAdd(link, &netlink.Addr{IPNet: addr}); err != nil {
-		return nil, fmt.Errorf("assigning %s: %w", addr, err)
-	}
-
-	leaseTime := ack.IPAddressLeaseTime(0)
-	conn := &connection{
-		ifname:       link.Attrs().Name,
-		mac:          link.Attrs().HardwareAddr,
-		addr:         addr,
-		method:       machine.MethodDHCP,
-		nameservers:  ack.DNS(),
-		leaseTime:    leaseTime,
-		leaseExpires: time.Now().Add(leaseTime),
-		server:       ack.ServerIdentifier(),
-	}
-	for _, raw := range ifc.Nameservers {
-		if ns := net.ParseIP(raw); ns != nil {
-			conn.nameservers = append(conn.nameservers, ns)
-		}
-	}
-
-	if routers := ack.Router(); len(routers) > 0 {
-		conn.gateway = routers[0]
-		route := &netlink.Route{
-			LinkIndex: link.Attrs().Index,
-			Gw:        conn.gateway,
-		}
-		if err := routeAdd(route); err != nil {
-			return nil, fmt.Errorf("default route via %s: %w", conn.gateway, err)
-		}
-	}
-
-	return conn, nil
 }
 
 // report prints the connection to the console.

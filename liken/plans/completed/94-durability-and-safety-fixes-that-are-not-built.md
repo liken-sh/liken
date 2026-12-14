@@ -15,8 +15,8 @@ own evidence, so each one continues as its own open problem, with its
 evidence, its fix, its design question if it has one, and the drill
 that proves it:
 
-* [The BIOS arm has no device flush](../open-problems/the-bios-arm-has-no-device-flush.md),
-  with the readback after the write that reads the page cache.
+* [The BIOS arm now flushes the device in 110b](../open-problems/a-power-cut-before-the-arm-can-reject-an-untried-release.md).
+  A cut before the arm remains possible.
 * Two comments state opposite rules about FAT. Fixed on 2026-11-19:
   the comment of `syncDirectory` states the rule that the lab showed,
   and `installGRUB` flushes the boot home with `flushSlot`.

@@ -26,6 +26,17 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
+// Tests replace the device flush to record the files visible at a
+// power cut and to simulate a drive that refuses a flush.
+var flushGRUB = flushSlot
+
+func writeGRUBFile(path string, data []byte) error {
+	if err := writeFileDurably(path, data); err != nil {
+		return err
+	}
+	return flushGRUB(filepath.Dir(path))
+}
+
 type grubActuator struct {
 	// grubDir is the boot home's grub directory, which has grub.cfg
 	// and grubenv.
@@ -160,7 +171,7 @@ func (a grubActuator) repairBootChain(slot string) {
 	if err == nil && bytes.Equal(current, want) {
 		return
 	}
-	if err := writeFileDurably(cfgPath, want); err != nil {
+	if err := writeGRUBFile(cfgPath, want); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: system: writing grub.cfg: %v\n", err)
 		return
 	}

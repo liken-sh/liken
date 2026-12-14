@@ -227,7 +227,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// API server is down the read fails (watches.go). A pass whose read
 	// fails skips the steps that need the Node, and a later pass runs
 	// them.
-	node, nodeErr := r.node(m.Metadata.Name)
+	node, networkWait, nodeErr := r.nodeForBoot(m.Metadata.Name, &status.Boot, out)
 	status.Conditions = api.SetCondition(status.Conditions, nodeObserved(m.Metadata.Name, nodeErr), now)
 
 	// The pass publishes the devices it finds in sysfs as this node's
@@ -289,17 +289,23 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	disr := &disruptions{events: notes, out: out, claim: claim,
 		holding:  holdingRequests(requests, m.Spec.RebootPolicyOrDefault(), bootID),
 		handover: handoverRequest(requests, m.Spec.RebootPolicyOrDefault(), bootID)}
-	machineStore := machine.MachineManifests(machine.MachineStateDir)
-	machineRejection, _ := machineStore.LoadRejection()
-	conv := disr.gate(r, node, nodeErr, t, now,
-		decideConvergence(decided, facts, machineRejection, readStagedHash(machineStore), t))
-	status.Conditions = api.SetCondition(status.Conditions,
-		carryOutConvergence(conv, machineStore, operatorRunDir, "spec", now, out), now)
-	// A document that waits for a reboot is also listed in
-	// status.pending, so a client reads the staged hash from a field
-	// and not from a condition message.
-	if conv.pending != nil {
-		status.Pending = append(status.Pending, *conv.pending)
+	if networkWait != nil {
+		// A matching spec would withdraw the very document init is
+		// trying. A newer edit must wait for the same reason.
+		status.Conditions = api.SetCondition(status.Conditions, *networkWait, now)
+	} else {
+		machineStore := machineFiles.store
+		machineRejection, _ := machineStore.LoadRejection()
+		conv := disr.gate(r, node, nodeErr, t, now,
+			decideConvergence(decided, facts, machineRejection, readStagedHash(machineStore), t))
+		status.Conditions = api.SetCondition(status.Conditions,
+			carryOutConvergence(conv, machineStore, operatorRunDir, "spec", now, out), now)
+		// A document that waits for a reboot is also listed in
+		// status.pending, so a client reads the staged hash from a field
+		// and not from a condition message.
+		if conv.pending != nil {
+			status.Pending = append(status.Pending, *conv.pending)
+		}
 	}
 
 	// Each machine stages its own copy of the cluster document and

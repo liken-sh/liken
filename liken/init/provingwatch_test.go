@@ -67,11 +67,11 @@ func TestThePromotionRepublishesTheFirmwareFacts(t *testing.T) {
 			"BootCurrent": u16le(0x0003),
 		})
 		tree := machine.FactsTree{Dir: t.TempDir()}
-		tree.WriteFirmware(firmwareFacts(dir))
+		tree.WriteFirmware(firmwareFacts(dir, root))
 		provenRelease(t, root, "0.2.0", "B")
 
 		trial := machine.SystemRelease{Version: "0.2.0", Slot: "B"}
-		provingWatch(efiActuator{dir: dir}, trial, root, tree, make(chan machine.RebootIntent, 1))(t.Context())
+		provingWatch(efiActuator{dir: dir}, trial, root, tree, &trialRecovery{reboots: make(chan machine.RebootIntent, 1)})(t.Context())
 
 		facts, err := tree.Read()
 		if err != nil {
@@ -108,7 +108,7 @@ func startTrialWatch(t *testing.T, reboots chan machine.RebootIntent) *trialWatc
 		ended:       make(chan error, 1),
 	}
 	trial := w.tryB(t)
-	watch := provingWatch(w.actuator(), trial, w.root, machine.FactsTree{Dir: t.TempDir()}, reboots)
+	watch := provingWatch(w.actuator(), trial, w.root, machine.FactsTree{Dir: t.TempDir()}, &trialRecovery{reboots: reboots})
 	w.plane.start("the proving watch", func(ctx context.Context) error {
 		err := watch(ctx)
 		w.ended <- err
@@ -163,9 +163,6 @@ func TestTheWatchdogKeepsItsDeadlineWhenTheWatchStartsAgain(t *testing.T) {
 		time.Sleep(provingTimeout / 2)
 		w.watches.end()
 		synctest.Wait()
-		if err := <-w.ended; err == nil {
-			t.Fatal("the watch returned nil when its inotify watch ended, want an error, so the plane starts it again")
-		}
 
 		time.Sleep(provingTimeout / 2)
 		synctest.Wait()
@@ -256,5 +253,52 @@ func TestTheReleaseStoreWatchWakesOnAWithdrawal(t *testing.T) {
 	case <-wake:
 	case <-ctx.Done():
 		t.Fatal("the watch of the release store sent no event for a deleted record, want one")
+	}
+}
+
+func TestTrialWatchFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		old := watchReleaseStore
+		watchReleaseStore = func(context.Context, string) (<-chan struct{}, error) {
+			return nil, os.ErrPermission
+		}
+		t.Cleanup(func() { watchReleaseStore = old })
+		d := stageB(t, "UEFI")
+		trial := d.tryB(t)
+		p := newMachinePlane()
+		defer p.shutdown(time.Second)
+		reboots := make(chan machine.RebootIntent, 2)
+		p.start("trial", provingWatch(d.actuator(), trial, d.root, machine.FactsTree{Dir: t.TempDir()}, &trialRecovery{reboots: reboots}))
+		time.Sleep(provingTimeout)
+		synctest.Wait()
+		if len(reboots) != 1 {
+			t.Errorf("received %d reboot requests at the deadline, want one", len(reboots))
+		}
+	})
+}
+
+func TestTrialRestaged(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		notify func(*releaseStoreWatches)
+	}{
+		{"on wake", (*releaseStoreWatches).wake},
+		{"at expiry", func(*releaseStoreWatches) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := startTrialWatch(t, make(chan machine.RebootIntent, 1))
+				w.beforeDeadline(t)
+				w.promoteB(t)
+				stagedRelease(t, w.root, "0.3.0", "A")
+				tc.notify(w.watches)
+				time.Sleep(time.Second)
+				synctest.Wait()
+				if len(w.reboots) != 0 {
+					t.Errorf("received %d reboot requests after promotion, want none", len(w.reboots))
+				}
+				w.checkBoot(t, "B", "B")
+			})
+		})
 	}
 }

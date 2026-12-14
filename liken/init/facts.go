@@ -80,7 +80,7 @@ func publishBootFacts(tree machine.FactsTree, in bootFacts) {
 	tree.WriteHardwareBasics(runtime.NumCPU(), memoryBytes)
 	tree.WriteBlockDevices(in.blockDevices)
 	tree.WriteUnclaimed(in.unclaimed)
-	tree.WriteFirmware(firmwareFacts(efiVarsDir))
+	tree.WriteFirmware(firmwareFacts(efiVarsDir, machine.MachineStateDir))
 	tree.WriteStorage(in.storage)
 	tree.WriteModules(in.modules)
 	tree.WriteFeatures(in.features)

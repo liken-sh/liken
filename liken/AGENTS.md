@@ -21,10 +21,16 @@ layer is the manifests and the cluster's identity.
 `init` and `machine-operator` pass state through files. `init` writes
 the facts it finds about the machine to `/run/liken`, and
 `machine-operator` reads them and writes the `Machine`'s status.
-`init` reboots the machine only when `machine-operator` writes the
-intent file that asks for a reboot. `machine-operator` writes that
-file after `cluster-operator` grants the machine's `Disruption` and
-the node is drained.
+For a planned reboot, `machine-operator` writes an intent after
+`cluster-operator` grants the machine's `Disruption` and the node
+drains. A failed release or network trial may leave no API to
+request a turn. PID 1 handles that recovery locally.
+
+`init/main.go` selects the boot path. `prepare.go` applies the host
+configuration once. `host.go` starts the watches and hands the
+reboot queue to the supervisor. Recovery starts before network
+setup. Keep lease renewal, the clock, module loading and recovery
+alive across k3s exits.
 
 `machine-operator` applies `spec` changes immediately if they don't
 require a reboot. It writes changes that require a reboot to disk

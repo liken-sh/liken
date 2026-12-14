@@ -19,11 +19,20 @@ the new slot once, as a trial:
 
 * If the new kernel panics, the machine resets, and the firmware boots
   the proven slot. No `liken` software runs for this.
-* If the new version boots but does not rejoin the cluster within ten
-  minutes, a watchdog reboots the machine, and it starts again from
-  the proven slot.
+* The ten-minute deadline starts when `init` identifies the trial,
+  before network setup. If the operator cannot prove the release in
+  time, `init` rechecks the records and reboots locally. A stalled
+  wifi join, a lost file watch or a k3s restart cannot extend it.
+* If the trial cannot load the system image, finish switching root
+  or find k3s, `init` can reset immediately when the disk records
+  confirm the attempt and a different proven slot.
 
-In both cases, the machine runs the version it ran before. Its phase
+If the records are unreadable, a running machine waits for evidence
+instead of guessing which slot to boot. A machine that cannot start
+and cannot identify a safe fallback powers off. Check the serial
+console. A machine without a connection cannot update its status.
+
+After a successful fallback, the machine runs the version it ran before. Its phase
 is Blocked, its `VersionConverged` condition has the reason
 `RejectedLastBoot`, and
 [`status.boot.systemRejection`](https://liken.sh/docs/reference/machine/#statusbootsystemrejection)

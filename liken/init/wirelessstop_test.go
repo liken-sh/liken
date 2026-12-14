@@ -228,11 +228,6 @@ func TestWatchEndsAReattachWhenTheProcessDiesOrTheLoopEnds(t *testing.T) {
 				if !slices.Equal(proc.sent, tc.signals) {
 					t.Errorf("signals %v, want %v", proc.sent, tc.signals)
 				}
-				// The watch returns without waiting for an attach that is
-				// still running, and that attach ends only when the timeout
-				// runs out. synctest requires every goroutine of the
-				// bubble to end before the test returns.
-				time.Sleep(2 * p.control.timeout)
 			})
 		})
 	}

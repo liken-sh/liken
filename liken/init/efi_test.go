@@ -44,7 +44,7 @@ func TestFirmwareFactsShowsBootEntriesByDescription(t *testing.T) {
 		"Boot0001":    slotB,
 	})
 
-	fw := firmwareFacts(dir)
+	fw := firmwareFacts(dir, t.TempDir())
 	if fw.Mode != machine.FirmwareUEFI {
 		t.Errorf("mode is %q, want UEFI", fw.Mode)
 	}
@@ -65,31 +65,31 @@ func TestFirmwareFactsShowsBootNextByDescription(t *testing.T) {
 		"BootNext": u16le(1),
 		"Boot0001": encodeLoadOption(loadOption{description: "liken slot B"}),
 	})
-	if got := firmwareFacts(dir).BootNext; got != "Boot0001 (liken slot B)" {
+	if got := firmwareFacts(dir, t.TempDir()).BootNext; got != "Boot0001 (liken slot B)" {
 		t.Errorf("BootNext is %q, want %q", got, "Boot0001 (liken slot B)")
 	}
 }
 
-func TestFirmwareFactsNotesBootNextThatRepeatsTheFirstBootOrderEntry(t *testing.T) {
-	cases := map[string]struct {
+func TestFirmwareFactsIdentifiesTheProvenSlotEvenWhenBootOrderChanged(t *testing.T) {
+	root := t.TempDir()
+	provenRelease(t, root, "0.1.0", "A")
+	for _, tc := range []struct {
+		name string
 		next uint16
 		want string
 	}{
-		"BootNext equals the first BootOrder entry": {
-			next: 1, want: "Boot0001 (liken slot B, pinned at the proven slot)",
-		},
-		"BootNext is the other slot": {next: 0, want: "Boot0000 (liken slot A)"},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
+		{"pin to proven slot", 2, "Boot0002 (liken slot A, pinned at the proven slot)"},
+		{"trial first in BootOrder", 3, "Boot0003 (liken slot B)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			dir := fakeEFIVars(t, map[string][]byte{
-				"BootOrder": u16le(1, 0),
-				"BootNext":  u16le(c.next),
-				"Boot0000":  encodeLoadOption(loadOption{description: "liken slot A"}),
-				"Boot0001":  encodeLoadOption(loadOption{description: "liken slot B"}),
+				"BootOrder": u16le(3, 2),
+				"BootNext":  u16le(tc.next),
+				"Boot0002":  encodeLoadOption(loadOption{description: "liken slot A"}),
+				"Boot0003":  encodeLoadOption(loadOption{description: "liken slot B"}),
 			})
-			if got := firmwareFacts(dir).BootNext; got != c.want {
-				t.Errorf("BootNext is %q, want %q", got, c.want)
+			if got := firmwareFacts(dir, root).BootNext; got != tc.want {
+				t.Errorf("BootNext is %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -102,13 +102,13 @@ func TestFirmwareFactsShowsOnlyTheVariableNameOfAnUndecodableEntry(t *testing.T)
 		"Boot2002":  {0xFF}, // too short to hold the attribute bytes
 	})
 	want := []string{"Boot2001", "Boot2002"}
-	if got := firmwareFacts(dir).BootOrder; !slices.Equal(got, want) {
+	if got := firmwareFacts(dir, t.TempDir()).BootOrder; !slices.Equal(got, want) {
 		t.Errorf("BootOrder is %v, want %v", got, want)
 	}
 }
 
 func TestFirmwareFactsOnABIOSMachine(t *testing.T) {
-	fw := firmwareFacts(filepath.Join(t.TempDir(), "nonexistent"))
+	fw := firmwareFacts(filepath.Join(t.TempDir(), "nonexistent"), t.TempDir())
 	if fw.Mode != machine.FirmwareBIOS {
 		t.Errorf("mode is %q, want BIOS", fw.Mode)
 	}
@@ -191,7 +191,7 @@ func TestReportFirmwareUEFI(t *testing.T) {
 	got := capturedStdout(t, reportFirmware)
 	want := "liken: firmware: UEFI\n" +
 		"liken: firmware: booted via Boot0002 (liken slot A)\n" +
-		"liken: firmware: BootNext is Boot0002 (liken slot A, pinned at the proven slot)\n" +
+		"liken: firmware: BootNext is Boot0002 (liken slot A)\n" +
 		"liken: firmware: boot order: Boot0002 (liken slot A)\n"
 	if got != want {
 		t.Errorf("reportFirmware printed\n%s\nwant\n%s", got, want)

@@ -511,3 +511,44 @@ func TestASupplicantThatNeverAttachesIsStoppedAndAwaited(t *testing.T) {
 		<-got
 	})
 }
+
+func TestAStoppedSupplicantCannotAttachWhenTheSocketAppears(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		starts := scriptStarts(t, 0)
+		p, s := supervisedWithoutSocket(t)
+		first := 999_007
+		go p.run(t.Context(), starts.process(first), "")
+		deaths.record(first, 0)
+		starts.started(t)
+		synctest.Wait()
+		end(t, p)
+		s.create(t)
+		synctest.Wait()
+		if len(p.control.events()) != 0 {
+			t.Error("the control client attached after supervision ended")
+		}
+	})
+}
+
+func TestProcessDeathInterruptsAnUnansweredAttach(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := supervised(t)
+		client, server := net.Pipe()
+		defer server.Close()
+		p.control.dial = func(string, string) (net.Conn, error) { return client, nil }
+		proc := wirelessDiesOn(unix.SIGTERM)
+		done := make(chan supplicantOutcome, 1)
+		go func() { done <- p.watch(t.Context(), proc.handle(), proc.died, false) }()
+		buf := make([]byte, 64)
+		if _, err := server.Read(buf); err != nil {
+			t.Fatal(err)
+		}
+		proc.died <- 0
+		if got := <-done; got != supplicantDied {
+			t.Fatalf("watch returned %d, want supplicantDied", got)
+		}
+		if _, err := server.Write([]byte("OK\n")); err == nil {
+			t.Error("the attachment still accepted a reply after the process died")
+		}
+	})
+}

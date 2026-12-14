@@ -1,22 +1,13 @@
 package main
 
-// This file reconciles spec.storage on every boot. It finds the
-// partition of each declared role by its GPT partition name, claims a
-// blank disk for a role that has no partition, and mounts every role.
-// claim.go partitions a blank disk, grow.go grows a partition, and
-// machine/storage.go defines the API.
+// Init finds each declared storage role by GPT partition name.
+// An installed machine can grow a partition but cannot claim a disk.
+// The installer and direct kernel boots without a slot can reach
+// claim.go. Only partitions created on this boot may be formatted.
 //
-// It runs on every boot, so it follows two rules:
-//
-//   - It claims a disk only if its first 2 KiB are zero. It formats
-//     only partitions created on this boot.
-//
-//   - A declared role that it cannot find or claim stops the boot, and
-//     the machine powers off. Otherwise k3s would start with that
-//     role's directories on the RAM root, and the next power cycle
-//     would lose the cluster's state with no warning. A role that the
-//     spec does not declare stays on the RAM root and does not stop
-//     the boot.
+// A missing role stops boot because k3s would otherwise write its
+// data to the RAM root and lose it on the next power cycle. A role
+// omitted from the spec intentionally stays on the RAM root.
 
 import (
 	"errors"
@@ -276,6 +267,15 @@ func reconcileAttachedStorage(roles []machine.DeclaredRole, seedPeek *manifestCa
 		return status, err
 	}
 
+	// An installed machine may grow a recognized role. A missing
+	// label cannot authorize replacing the disk's partition table.
+	if bootParamValue("liken.slot") != "" {
+		for _, role := range roles {
+			if _, ok := found[role.Name]; !ok {
+				return status, fmt.Errorf("missing partition %s for %s. An installed boot cannot claim %s. Check the disk and its partition table", role.PartitionName(), role.Name, role.Device)
+			}
+		}
+	}
 	return reconcileRoles(roles, seedPeek, found)
 }
 

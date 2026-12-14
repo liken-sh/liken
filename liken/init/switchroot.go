@@ -45,6 +45,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -83,11 +84,11 @@ func stayOnRootfs() bool {
 // init starts any process. It mounts /proc to read the liken.*
 // parameters from /proc/cmdline: the kernel treats a parameter with a
 // dot in its name as a module parameter, and passes it to init neither
-// as an argument nor in the environment. /proc is unmounted again on
-// every path, and mountEssentials mounts it later.
-func maybeSwitchRoot() {
+// as an argument nor in the environment. After a successful switch
+// mountEssentials mounts /proc again in the new root.
+func maybeSwitchRoot() error {
 	if slices.Contains(os.Args[1:], switchedMarker) {
-		return
+		return nil
 	}
 	if err := os.MkdirAll("/proc", 0o755); err == nil {
 		if err := unix.Mount("proc", "/proc", "proc", unix.MS_NOSUID|unix.MS_NOEXEC|unix.MS_NODEV, ""); err != nil {
@@ -106,12 +107,22 @@ func maybeSwitchRoot() {
 	if stayOnRootfs() {
 		fmt.Println("liken: install or report boot, so init stays on rootfs")
 		_ = unix.Unmount("/proc", unix.MNT_DETACH)
-		return
+		return nil
 	}
-	if err := switchRoot(); err != nil {
-		// The machine still works on rootfs, without the size limit.
-		fmt.Fprintf(os.Stderr, "liken: switching root: %v, continuing on rootfs\n", err)
-		_ = unix.Unmount("/proc", unix.MNT_DETACH)
+	return switchRoot()
+}
+
+func stopOnRootFailure(err error) {
+	// The move can fail after deleting the old root and detaching
+	// /proc, /dev and /sys. Restore access to the disks only to
+	// identify a trial. Never continue booting a partial root.
+	mountEssentials()
+	cause := fmt.Errorf("switching root: %w", err)
+	recoverEarlyTrial(cause)
+	fmt.Fprintf(os.Stderr, "liken: %v, powering off\n", cause)
+	powerOff()
+	for {
+		time.Sleep(time.Hour)
 	}
 }
 
@@ -196,6 +207,9 @@ func switchRoot() error {
 	target := filepath.Join(newRoot, bootMountsDir)
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return err
+	}
+	if fault == "switch-root" {
+		return fmt.Errorf("fault injection: interrupted before moving boot mounts into the new root")
 	}
 	if err := unix.Mount(stagingDir, target, "", unix.MS_MOVE, ""); err != nil {
 		return fmt.Errorf("moving boot mounts into the new root: %w", err)

@@ -178,7 +178,7 @@ entry numbers to descriptions and the serial log. Preserve any
 discrepancy. Restart with `dev-cluster/guests.sh start node-4` on
 the original disks and variable store. The first kernel command
 line after the cut must contain `liken.slot=B`. A lost arm, including
-[A rejecting B without B running](../plans/open-problems/the-bios-arm-has-no-device-flush.md),
+[A rejecting B without B running](../plans/open-problems/a-power-cut-before-the-arm-can-reject-an-untried-release.md),
 fails even if the machine later recovers. Check promotion and the
 second boot.
 
@@ -201,8 +201,8 @@ QEMU directly checks which slot the firmware prefers without giving
 
 ## Recover from a failed trial
 
-Build once per fault with a distinct `new` each time. Use `fault=panic`
-for one run and `fault=wedge-k3s` for the other.
+Build once per fault with a distinct `new` each time. Run each of
+`fault=panic`, `fault=switch-root` and `fault=wedge-k3s`.
 
 ```bash
 timeout 3000 make release VERSION="$new" FAULT="$fault" >"$logs/release.log" 2>&1
@@ -215,7 +215,8 @@ or wait for convergence to the faulted build.
 1. Require the arm, then `liken.slot=B` on the kernel command line.
    For `panic`, require `this release panics at startup`, a kernel
    panic and the ten-second kernel reset. The panic precedes slot
-   discovery. For `wedge-k3s`, require `not starting k3s, and staying
+   discovery. For `switch-root`, require `interrupted before moving
+   boot mounts` and a reset before k3s starts. For `wedge-k3s`, require `not starting k3s, and staying
    up`, then `was not promoted within 10m0s` and a local reboot.
 2. Require a disk boot on A, the old version and a fresh heartbeat.
    Save the rejection using the command below. Set `attempted` to

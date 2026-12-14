@@ -210,7 +210,7 @@ func writeBootOrder(dir string, order []uint16) error {
 // BootOrder, with each entry shown with its description. When dir does
 // not exist, the machine is BIOS, and biosFirmwareFacts reads the boot
 // facts from GRUB's environment block.
-func firmwareFacts(dir string) machine.FirmwareStatus {
+func firmwareFacts(dir, stateRoot string) machine.FirmwareStatus {
 	if _, err := os.Stat(dir); err != nil {
 		return biosFirmwareFacts()
 	}
@@ -221,14 +221,14 @@ func firmwareFacts(dir string) machine.FirmwareStatus {
 		fw.BootCurrent = describeBootEntry(dir, binary.LittleEndian.Uint16(b), "")
 	}
 	order := readBootOrder(dir)
-	// The firmware deletes BootNext when it boots from it.
-	// assertBootNext writes the proven slot to BootNext on every boot,
-	// so a BootNext equal to the first BootOrder entry is that copy.
-	// Any other value is a trial boot that has not happened yet.
+	// Some firmware restores its old BootOrder at reset but honors
+	// BootNext. Only the release store tells us which slot is proven.
 	if b, err := readEFIVar(dir, "BootNext"); err == nil && len(b) >= 2 {
 		next, note := binary.LittleEndian.Uint16(b), ""
-		if len(order) > 0 && order[0] == next {
-			note = "pinned at the proven slot"
+		if proven, err := readProvenRecord(stateRoot); err == nil && proven != nil {
+			if entry, found := findSlotEntry(dir, proven.Slot); found && entry == next {
+				note = "pinned at the proven slot"
+			}
 		}
 		fw.BootNext = describeBootEntry(dir, next, note)
 	}
@@ -260,7 +260,7 @@ func describeBootEntry(dir string, n uint16, note string) string {
 
 // reportFirmware prints the facts of firmwareFacts on the console.
 func reportFirmware() {
-	fw := firmwareFacts(efiVarsDir)
+	fw := firmwareFacts(efiVarsDir, machine.MachineStateDir)
 	if fw.Mode == machine.FirmwareUEFI {
 		fmt.Println("liken: firmware: UEFI")
 		if fw.BootCurrent == "" {

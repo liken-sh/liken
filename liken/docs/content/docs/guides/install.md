@@ -226,6 +226,14 @@ Remove the stick, then press Enter to power off. Power on the
 machine again to boot from its own disk. If you leave the stick
 connected, you may see the install menu again.
 
+On the first boot from disk, the machine saves its initial manifest
+after local network setup succeeds. A standalone machine with no
+`Cluster` manifest can save it offline. On this first boot there is
+no previous configuration to return to, so a network timeout does
+not trigger a reboot. Check the console if the machine cannot join.
+After a [network change](/docs/guides/troubleshoot/#a-machine-reverts-a-network-change),
+the machine must reach the cluster to keep the new configuration.
+
 If the installation fails, it prints the error, lists the machine's
 disks, and waits for you:
 

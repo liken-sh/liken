@@ -114,7 +114,7 @@ func updateGRUBEnv(path string, set map[string]string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileDurably(path, block)
+	return writeGRUBFile(path, block)
 }
 
 func readGRUBEnv(path string) (map[string]string, error) {

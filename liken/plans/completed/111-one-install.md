@@ -53,6 +53,6 @@ still match storage setup.
 
 These checks cannot distinguish a replacement with identical names,
 labels and sizes. Keep disks connected throughout the installation.
-The [ordinary boot claim question](../open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
+The [direct kernel boot claim question](../open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
 remains open. We did not run an upgrade drill or test on physical
 hardware.

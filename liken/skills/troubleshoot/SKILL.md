@@ -64,12 +64,18 @@ describes the report.
 
 ## An installed machine stops at an unrecognized filesystem
 
-If the console says that `init` leaves a partition intact for
-recovery, it found the partition for a storage role but could not
-recognize the expected filesystem. On an ordinary boot, `init`
-formats only partitions it creates during that boot. Use rescue
-media to inspect the disk and recover your data. Installing from
-the stick erases the disks in `spec.storage`.
+If the console reports a missing partition, check that the right
+disk is attached and that its partition table still names each
+storage role. If `init` leaves a partition intact for recovery, it
+found the partition but could not recognize its filesystem.
+
+An installed machine can grow an existing partition. It refuses to
+create a missing partition or format an unrecognized filesystem.
+The operator rejects adding a role that had no partition assigned
+on this boot, even if an attached disk has its old label.
+Use rescue media to inspect the disk and recover your data.
+[Reinstalling](https://liken.sh/docs/guides/install/#to-reinstall-a-machine-that-liken-installed)
+erases every disk in `spec.storage`.
 
 ## A machine does not join the cluster
 
@@ -90,6 +96,47 @@ the manifest, or connect the cable.
 If the machine still does not appear in `kubectl get machines`,
 watch its console. Each step of the boot prints there, and a boot
 that fails leaves its reason on the screen.
+
+## A machine reverts a network change
+
+When a staged `Machine` changes `spec.network`, the machine keeps
+its last working manifest and tries the new one once. The ten-minute
+deadline starts before network setup, so time spent waiting for wifi
+counts. If the machine cannot confirm the change in time, it rejects
+the edit and reboots using the previous manifest. A power loss during
+the trial also returns the machine to the previous manifest on the
+next boot.
+
+The machine operator reads the `Node` directly from the API. It checks
+that the kubelet reported the current kernel boot ID and that the
+running manifest matches the staged hash before it saves the change.
+While it waits, `SpecConverged` can show `Proving`. An API outage
+can cause a fallback even when the network settings are correct.
+
+Check the interface names, cabling and API availability before
+changing `spec.network` again. If the machine cannot reach the API,
+check its console. After it returns, look for `RejectedLastBoot` in
+the output of `kubectl describe machine <name>`.
+
+## A DHCP lease expires
+
+The machine first asks the server that issued the lease to renew it.
+If the server does not answer, the machine broadcasts a request to
+any server on the link. Check `status.network.interfaces` for the
+address, gateway, nameservers and lease expiry on each port.
+
+When the lease expires or the server rejects it, the machine removes
+the leased address, route and nameservers and tries to get a new
+lease locally. If it loses its last address, it stops k3s until it
+has an address again. Check the console and the DHCP server if the
+machine shows `Lost`. The API can only show the last status the
+machine sent.
+
+When the node address changes, the machine rewrites the k3s settings
+and restarts k3s. If `spec.network.nodeCIDR` on the `Cluster` selects
+the same address on the same port, changes on another port leave k3s
+running. Without a matching address, k3s chooses its own node address
+at startup, so a changed lease address triggers a restart.
 
 ## A machine shows Lost
 

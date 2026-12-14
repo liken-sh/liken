@@ -206,6 +206,14 @@ func (s ManifestStore) Promote() error {
 	return syncDir(s.dir)
 }
 
+func (s ManifestStore) writeRejection(r Rejection) error {
+	note, err := yaml.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return WriteDurable(filepath.Join(s.dir, rejectionNote), note)
+}
+
 // Reject moves the staged document to rejected.yaml. It writes
 // rejection.yaml durably first, then renames the staged file. A crash
 // between the two steps leaves staged.yaml in place, so the next boot
@@ -213,11 +221,7 @@ func (s ManifestStore) Promote() error {
 // repeats Reject, and succeeds for a transient one such as an
 // unplugged disk. Either way the store reaches a consistent state.
 func (s ManifestStore) Reject(r Rejection) error {
-	note, err := yaml.Marshal(r)
-	if err != nil {
-		return err
-	}
-	if err := WriteDurable(filepath.Join(s.dir, rejectionNote), note); err != nil {
+	if err := s.writeRejection(r); err != nil {
 		return err
 	}
 	if err := os.Rename(filepath.Join(s.dir, stagedManifest), filepath.Join(s.dir, rejectedManifest)); err != nil {

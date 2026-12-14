@@ -61,8 +61,12 @@ func validateStaging(spec machine.StorageSpec, facts *machine.MachineStatus) err
 			}
 			continue
 		}
-		// A role with no partition yet gets one at the next boot, on a
-		// disk that must be attached.
+		// An installed boot cannot claim a disk. The inventory lists
+		// attached disks, but only a role assigned this boot confirms
+		// that the machine has a partition for it.
+		if facts.Boot.Slot != "" {
+			return fmt.Errorf("storage role %s has no partition assigned this boot. An installed machine cannot create one on %s", role.Name, role.Device)
+		}
 		if !deviceAttached(role.Device, facts.Hardware.BlockDevices) {
 			return fmt.Errorf("storage role %s: device %s is not one of the block devices of this machine (%s)",
 				role.Name, role.Device, deviceNames(facts.Hardware.BlockDevices))

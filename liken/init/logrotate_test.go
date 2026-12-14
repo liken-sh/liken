@@ -302,9 +302,18 @@ func TestTeeOutputWritesTheLogFromOneGoroutine(t *testing.T) {
 		t.Fatalf("opening the capped log: %v", err)
 	}
 	cmd := exec.Command("sh", "-c", `for i in $(seq 1000); do echo "out $i"; echo "err $i" >&2; done`)
-	teeOutput(cmd, logf, io.Discard)
-
-	if err := cmd.Run(); err != nil {
+	reapForTest(t)
+	output, err := startWithK3sOutput(cmd, logf, io.Discard)
+	if err != nil {
 		t.Fatalf("running the command: %v", err)
+	}
+	child := &execK3s{cmd: cmd, output: output}
+	status := deaths.await(child.pid())
+	child.release()
+	if !status.Exited() || status.ExitStatus() != 0 {
+		t.Fatalf("child exited with %s", describeExit(status))
+	}
+	if got := readLog(t, logf.path); !strings.Contains(got, "err 1000") {
+		t.Errorf("last generation holds %q, want the last line of stderr", got)
 	}
 }

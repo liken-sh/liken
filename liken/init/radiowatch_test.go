@@ -214,7 +214,7 @@ func TestTheRadioWatchPublishesTheBaselineAndEndsWhenTheStreamCloses(t *testing.
 	tree := machine.FactsTree{Dir: filepath.Join(t.TempDir(), "facts")}
 	conn.radio.control.close()
 
-	if err := watchRadios([]*connection{conn}, nil, nil, tree, nil)(context.Background()); err != nil {
+	if err := watchRadios([]*connection{conn}, nil, nil, tree, nil, nil)(context.Background()); err != nil {
 		t.Fatalf("running the radio watch: %v", err)
 	}
 

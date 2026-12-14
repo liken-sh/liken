@@ -1,28 +1,74 @@
 # 110b, Separate boot from supervision
 
-Milestone 110b. Proposed on 2026-12-14. In progress.
+Milestone 110b. Proposed and built on 2026-12-14.
+**Do not roll out until the remaining 110a recovery drills pass.**
+No preparation release is required. Test upgrades from the previous
+release and boot its slot again before adopting 110c.
 
-On 2026-12-14 the first change separated report, install, reinstall
-and ordinary boot. It added preflight checks before the first wipe,
-stopped formatting existing roles, checked for a late state disk
-before using the seed and tested readiness across a child exit.
-A partition name cannot distinguish an unfinished install
-from a damaged filesystem. Only partitions created this boot may
-be formatted. [Plan 111](completed/111-one-install.md) combines the two install
-paths. Retrying an install wipes all declared disks.
+[Startup](../../init/main.go) dispatches report, install and ordinary
+boot. [Host preparation](../../init/prepare.go) runs once. The
+[host supervisor](../../init/host.go) keeps watches, leases and queues
+alive across k3s exits. The child owns its log drain. Shutdown gives it
+one second before proceeding. A blocked disk write can finish later.
 
-The [ordinary boot claim check](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
-remains open. So do network proof, trial recovery, child I/O,
-DHCP, firmware and the split between host setup and supervision.
-The release gate below still applies.
+An installed boot can grow a recognized partition. Missing roles stop
+the boot. Only a [deliberate install](111-one-install.md) may reclaim
+the declared disks on installed machines. The [direct kernel boot
+case](../open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md)
+remains open.
 
-During this change the QEMU smokes reached Node Ready after 15 seconds
-under UEFI, 14 under BIOS and 15 on the UEFI hardware shape. Explicit
-reinstall reclaimed the three disposable disks and installed slot A
-under both firmware types. These runs exercised the installer while
-the storage changes were in progress. The final Go suite covers the
-late-disk case. The five-machine upgrade and fallback drills have not
-run on this change.
+For a network edit with a working fallback, init leaves the previous
+Machine proven. It records the candidate as rejected before trying it
+so even an older slot boots the previous settings after interruption.
+The machine operator must read this node's current boot ID from the
+API and match the running bytes. After ten minutes without proof,
+init rejects the edit and requests one reboot. A first seed has no API deadline.
+A standalone machine can save its seed offline and later prove a
+staged edit through its own local API. See the [store](../../machine/networktrial.go)
+and [operator](../../machine-operator/networktrial.go).
+
+The release deadline starts before network waits. Init checks the
+trial again before resetting. BIOS writes now flush the boot device.
+A [cut before the arm](../open-problems/a-power-cut-before-the-arm-can-reject-an-untried-release.md)
+can still make a release look tried. UEFI classifies BootNext against
+the proven slot even if BootOrder changes.
+
+## Verification
+
+During the installer change the QEMU smokes reached Ready in 15 seconds
+under UEFI, 14 under BIOS and 15 on the UEFI hardware shape. Reinstall
+reclaimed three disposable disks and installed slot A on both firmware
+types. The final Go suite covers late disks, delayed Wi-Fi, promotion
+at expiry, trial interruption, DHCP renewal and expiry, child I/O
+and fallback with an older reader.
+
+On 2026-12-14, `make test` passed. We ran the [five-machine
+upgrade](../../dev-cluster/upgrade.md) twice on fresh disks, once
+under UEFI and once under BIOS. Both runs started from the published
+release and used the same local candidate built on `db36d7cb8`
+with the 110b changes. The digests identify the served `release.yaml`.
+
+| Build | Version | SHA-256 |
+| --- | --- | --- |
+| Published | 2026.12.13-001 | `20704218150afde9744ffb68ba6bd4b713773bbda8c2f277b21ef93817a62155` |
+| Local candidate | 2026.12.14-911 | `ee0d8ddefd45fb65b3668d4926a341d56b14aa1d9e83ff60ebff460ae9e510df` |
+
+A follower ran the new image under the old template. After a leader
+updated the template, a held follower ran the old image under the new
+template without rebooting. On both firmware types all five machines
+finished Ready on B with matching operator images, renewed Node leases
+and no remaining turn. These leases show that the kubelets rejoined.
+The DHCP tests used a fake clock.
+
+The final fresh installs reached Ready in 15 seconds under UEFI,
+13 under BIOS and 15 on the UEFI hardware shape. All three reported
+the kernel settings and applied every k3s manifest. The simulated
+hardware report also wrote a proposal to the stick.
+
+The candidate still needs the interruption, power cut, panic, wedged
+k3s, incompatible operator, missing image, interrupted root switch and
+deliberate downgrade drills. Check lease expiry and bad network edits
+on guests too. No physical machine was tested.
 
 > [!WARNING]
 > **Release gate. This can ship in one OS release.** Capture the
@@ -31,13 +77,15 @@ run on this change.
 > candidate with that baseline before rollout. We recommend running
 > this version in the fleet before adopting a new handoff.
 
+## Original proposal
+
 Today a reader has to follow both `main` and `clusterLife` in
-[`init/main.go`](../init/main.go) to see which work runs again when k3s exits.
-This part of [`liken` milestone 110](110-refactor-the-boot-path.md)
+[`init/main.go`](../../init/main.go) to see which work runs again when k3s exits.
+This part of [`liken` milestone 110](../110-refactor-the-boot-path.md)
 will give each boot path a visible end and separate the host's
 lifetime from a child's. The result will run with today's operators,
 persistent state and the explicit wipe option on older media. See
-[111](completed/111-one-install.md) before changing unattended installs.
+[111](111-one-install.md) before changing unattended installs.
 
 ## Fix the boot failures before moving each path
 
@@ -46,20 +94,20 @@ the split below with the corrected behavior. If a fix requires a new
 reader on the other slot, stage that change separately under the
 compatibility rules in milestone 110.
 
-1. Reproduce the [disk probe and reinstall failures](open-problems/init-can-format-or-wipe-a-disk-after-a-failed-check.md).
+1. Reproduce the disk probe and reinstall failures.
    Require evidence that a disk is safe to claim or resume. Short
    reads, failed probes and unknown contents must leave data intact.
    Before reinstall wipes anything, check every disk, layout and
    payload. Fail a wipe and a reread in turn. Verify later disks stay
    untouched and the console identifies what already changed.
 2. Reopen the store in the staged, seed and late-disk cases from
-   [Machine proof](open-problems/init-proves-a-machine-before-it-tries-the-network.md).
+   Machine proof.
    Preserve the last working bytes through disk discovery and a failed
    join. Decide how to prove the exact network edit and recover locally,
    including first installation and intentional offline use. Test a bad
    interface, an API outage and a fallback boot. Require recovery without
    a reboot loop or a seed overwriting an existing manifest.
-3. Fix [trial recovery](open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md).
+3. Fix trial recovery.
    Block Wi-Fi and fail subscriptions across the ten-minute deadline.
    Require one reset for an unproven trial even before k3s starts.
    Promote B and stage A before one wake. Confirm B stays preferred
@@ -67,23 +115,23 @@ compatibility rules in milestone 110.
    evidence. Run the missing-image and interrupted root-switch drills
    separately from install, report and self-test. Correct the guidance
    on local timeouts and what an offline radio can report.
-4. Test [child I/O](open-problems/init-can-finish-with-a-child-while-its-io-still-runs.md)
+4. Test child I/O
    with a late supplicant attachment and a blocked final k3s log write.
    Require no surviving attachment, the final line on a normal exit,
    and bounded shutdown when a descendant holds the pipe open.
-5. Repeat the [DHCP lease test](open-problems/a-machine-keeps-its-address-past-the-dhcp-lease.md)
+5. Repeat the DHCP lease test
    across a k3s restart. Exercise renewal, rebinding, expiry and a
    changed address. Check the kernel configuration and reported facts.
    Decide how k3s follows the change and prove the host can recover
    without the API. Check that the host stops using an expired address.
 
-The firmware work will also cover the [BIOS writes](open-problems/the-bios-arm-has-no-device-flush.md).
+The firmware work will also cover the BIOS writes.
 Cut guest power after arming, changing the default and repairing
 `grub.cfg` in separate runs. Check the actual next slot, subsequent
 default, rejection and bootable configuration on disk. Distinguish an
 interruption before the arm from a lost write after reported success.
 On UEFI, change `BootOrder` and check that `status.firmware.bootNext`
-still distinguishes [a pin to the proven slot](open-problems/bootnext-for-the-proven-slot-reads-as-a-pending-trial.md)
+still distinguishes a pin to the proven slot
 from a pending trial.
 
 ## Split the paths in execution order
@@ -157,7 +205,7 @@ loop. `k3ssupervisor.go` will retain stop deadlines, retry delays and
 one-shot shutdown. Only readiness from the current child will finish
 a pending restart. Only the first readiness on a leader will start
 its node report. Preserve work that runs at each k3s start, including
-[leader manifest handling](completed/101-a-leader-applies-its-manifests-once-at-each-k3s-start.md).
+[leader manifest handling](101-a-leader-applies-its-manifests-once-at-each-k3s-start.md).
 
 ## How to check the split
 
@@ -176,7 +224,7 @@ from its replacement. Check the running files and facts before and
 after readiness. Keep the original trial deadline across the restart
 and check that a reboot can still interrupt a stuck child. Run
 `make -C liken test` and compare the UEFI and BIOS boot, restart and
-fallback observations from [`liken` milestone 110a](completed/110a-test-boot-and-upgrade-recovery.md).
+fallback observations from [`liken` milestone 110a](110a-test-boot-and-upgrade-recovery.md).
 
 Stop at any changed disk write, proof point, deadline, message or
 terminal action. Undo the affected move and reproduce the difference

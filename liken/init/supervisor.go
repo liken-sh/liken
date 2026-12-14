@@ -38,18 +38,6 @@ type lineWriter struct {
 	buf    bytes.Buffer
 }
 
-// teeOutput sends a command's stdout and stderr to its log file and to
-// the console. Both get the same writer because the capped log file
-// has no lock. os/exec starts a copying goroutine for each distinct
-// writer, and a rotation in one goroutine would close the file while
-// the other writes to it. With one writer, os/exec uses one pipe and
-// one goroutine.
-func teeOutput(cmd *exec.Cmd, logf, console io.Writer) {
-	out := io.MultiWriter(logf, &lineWriter{dest: console, prefix: "k3s | "})
-	cmd.Stdout = out
-	cmd.Stderr = out
-}
-
 func (w *lineWriter) Write(p []byte) (int, error) {
 	w.buf.Write(p)
 	for {

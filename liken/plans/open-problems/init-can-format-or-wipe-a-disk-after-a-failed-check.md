@@ -1,15 +1,14 @@
-# Init can claim a disk with data beyond a zero header
+# A direct kernel boot can claim a disk with data beyond a zero header
 
 Open bug, recorded on 2026-12-14. A unit test reproduced it that day.
-[Milestone 110b](../110b-separate-boot-from-supervision.md) fixed
-failed filesystem reads, formatting an existing role, nonzero unknown
-headers and continuing a reinstall after a failed check. The test
-below still fails on an otherwise unrecognized disk.
+[Milestone 110b](../completed/110b-separate-boot-from-supervision.md)
+stops an installed boot with a missing partition before claim planning.
+[Milestone 111](../completed/111-one-install.md) requires explicit
+permission to erase the declared disks during installation.
 
-[Milestone 111](../completed/111-one-install.md) gives every install
-explicit permission to erase the declared disks. The question here
-concerns an ordinary boot that finds a missing role. The installer
-needs no scan to decide whether an existing disk may be wiped.
+This leaves a direct kernel boot without `liken.slot` and without
+the installer. Use only disposable disks on that path. A missing
+role can still reach the following check.
 
 ## Evidence
 

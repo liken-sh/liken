@@ -46,6 +46,9 @@ type nodeObject struct {
 	} `json:"spec"`
 	Status struct {
 		Conditions []api.Condition `json:"conditions"`
+		NodeInfo   struct {
+			BootID string `json:"bootID"`
+		} `json:"nodeInfo"`
 	} `json:"status"`
 }
 

@@ -328,7 +328,9 @@ func TestMaybeSwitchRootIsIdempotent(t *testing.T) {
 	os.Args = []string{"/liken", switchedMarker}
 	t.Cleanup(func() { os.Args = oldArgs })
 
-	maybeSwitchRoot() // must return without touching any mounts
+	if err := maybeSwitchRoot(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // fakeEarlyBoot points the early boot at fixtures: a command line
@@ -354,20 +356,20 @@ func fakeEarlyBoot(t *testing.T, cmdline string) {
 	})
 }
 
-func TestMaybeSwitchRootStaysPutForInstallBoots(t *testing.T) {
-	// The installer runs from rootfs and then powers off. After a
-	// switch, its large payload would not fit in the size-limited
-	// overlay.
-	fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
-	maybeSwitchRoot() // must take the install branch and return
+func TestMaybeSwitchRootStaysPutForInstallAndReportBoots(t *testing.T) {
+	for _, flag := range []string{"liken.install", "liken.reinstall", "liken.report"} {
+		t.Run(flag, func(t *testing.T) {
+			fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken "+flag+"\n")
+			if err := maybeSwitchRoot(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
-func TestMaybeSwitchRootDegradesWhenTheSwitchFails(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		// When the switch fails, init prints the error and the boot
-		// continues from rootfs. The slot never appears, so the wait
-		// runs to the deadline on the fake clock.
-		fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken liken.slot=A\n")
-		maybeSwitchRoot() // the switch fails (no privileges) and returns
-	})
+func TestMaybeSwitchRootStopsWhenTheSwitchFails(t *testing.T) {
+	fakeEarlyBoot(t, "console=ttyS0 rdinit=/liken liken.slot=A\n")
+	if err := maybeSwitchRoot(); err == nil {
+		t.Error("root switch returned nil without mount privileges, want a terminal error")
+	}
 }

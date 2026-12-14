@@ -15,7 +15,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -39,7 +38,7 @@ type k3sProcess interface {
 	signal(os.Signal) error
 	// died receives the exit status that the reaper collects.
 	died() <-chan unix.WaitStatus
-	// release frees the process handle and closes the log file.
+	// release frees the process handle and drains the output pipe.
 	release()
 }
 
@@ -48,6 +47,7 @@ type k3sProcess interface {
 // is the one in production (restart.go).
 type k3sRestarter interface {
 	apply(machine.RestartIntent) bool
+	readdress([]*connection) (bool, error)
 	complete()
 	removeQueuedRetractions()
 }
@@ -65,8 +65,12 @@ const (
 // k3sSupervisor holds what superviseK3s needs. Tests replace its
 // function fields with fakes.
 type k3sSupervisor struct {
-	reboots  <-chan machine.RebootIntent
-	restarts <-chan machine.RestartIntent
+	reboots        <-chan machine.RebootIntent
+	restarts       <-chan machine.RestartIntent
+	networkChanges <-chan []*connection
+	offline        bool
+	retryNetwork   <-chan time.Time
+	pendingNetwork []*connection
 	// ready receives the pid of each process that sends READY=1.
 	ready     <-chan int
 	restarter k3sRestarter
@@ -119,9 +123,9 @@ type k3sSupervisor struct {
 // still works, and under QEMU's -no-reboot flag it is a clean exit.
 func superviseK3s(role api.Role, reboots <-chan machine.RebootIntent,
 	restarts <-chan machine.RestartIntent, ready <-chan int, restarter k3sRestarter,
-	tree machine.FactsTree, firstReady func()) {
+	tree machine.FactsTree, firstReady func(), networkChanges <-chan []*connection) {
 	s := &k3sSupervisor{
-		reboots: reboots, restarts: restarts, ready: ready,
+		networkChanges: networkChanges, reboots: reboots, restarts: restarts, ready: ready,
 		restarter: restarter, tree: tree,
 		start:      func() (k3sProcess, error) { return startK3s(role) },
 		reboot:     rebootMachine,
@@ -149,6 +153,38 @@ const (
 func (s *k3sSupervisor) run(ctx context.Context) {
 	backoff := time.Second
 	for {
+		for s.offline {
+			select {
+			case <-ctx.Done():
+				return
+			case intent := <-s.reboots:
+				s.reboot(intent)
+				return
+			case conns := <-s.networkChanges:
+				s.updateNetwork(conns)
+			case <-s.retryNetwork:
+				s.updateNetwork(s.pendingNetwork)
+			case <-s.ready:
+			}
+		}
+		// Recovery can queue a reboot before supervision takes over.
+		// Starting a child first would delay the reset through its stop.
+		select {
+		case <-ctx.Done():
+			return
+		case intent := <-s.reboots:
+			s.reboot(intent)
+			return
+		default:
+		}
+		// A lease can change while the old child is stopping. Consume
+		// the newest snapshot before starting its replacement.
+		select {
+		case conns := <-s.networkChanges:
+			s.updateNetwork(conns)
+			continue
+		default:
+		}
 		started := time.Now()
 		p, err := s.start()
 		if err != nil {
@@ -186,6 +222,20 @@ func (s *k3sSupervisor) run(ctx context.Context) {
 	}
 }
 
+// Stop the child while the machine has no address or its settings
+// still name an expired address. Neither recovery needs the API.
+func (s *k3sSupervisor) updateNetwork(conns []*connection) bool {
+	changed, err := s.restarter.readdress(conns)
+	s.offline = err != nil || !anyAddressed(conns)
+	s.pendingNetwork, s.retryNetwork = nil, nil
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "liken: writing k3s settings after address change: %v\n", err)
+		s.pendingNetwork = conns
+		s.retryNetwork = time.After(10 * time.Second)
+	}
+	return changed
+}
+
 // waitOut waits out the backoff while k3s is down. It returns false
 // when the supervisor stops.
 func (s *k3sSupervisor) waitOut(ctx context.Context, delay time.Duration) bool {
@@ -200,6 +250,10 @@ func (s *k3sSupervisor) waitOut(ctx context.Context, delay time.Duration) bool {
 		case intent := <-s.reboots:
 			s.reboot(intent) // k3s has already exited
 			return false
+		case conns := <-s.networkChanges:
+			if s.updateNetwork(conns) {
+				return true
+			}
 		case intent := <-s.restarts:
 			// k3s is already down, so a restart that applies a change
 			// starts it without waiting out the backoff. An intent that
@@ -232,6 +286,7 @@ func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome 
 			return k3sExited
 		case pid := <-s.ready:
 			s.readyFrom(pid, p)
+			continue
 		case intent := <-s.reboots:
 			// When k3s does not stop, stopK3s prints it, and the
 			// reboot continues, because rebooting the machine ends
@@ -242,18 +297,23 @@ func (s *k3sSupervisor) supervise(ctx context.Context, p k3sProcess) k3sOutcome 
 			p.release()
 			s.reboot(intent)
 			return k3sEnded
+		case conns := <-s.networkChanges:
+			if !s.updateNetwork(conns) {
+				continue
+			}
+			fmt.Println("liken: restarting k3s after a network address change")
 		case intent := <-s.restarts:
 			if !s.applyRestart(intent) {
 				continue
 			}
 			fmt.Println("liken: restarting k3s to apply the staged changes")
-			if !stopK3s(p) && !s.awaitStuck(ctx, p) {
-				return k3sEnded
-			}
-			s.restarter.removeQueuedRetractions()
-			p.release()
-			return k3sRestarted
 		}
+		if !stopK3s(p) && !s.awaitStuck(ctx, p) {
+			return k3sEnded
+		}
+		s.restarter.removeQueuedRetractions()
+		p.release()
+		return k3sRestarted
 	}
 }
 
@@ -317,6 +377,7 @@ func (s *k3sSupervisor) awaitStuck(ctx context.Context, p k3sProcess) bool {
 			return false
 		case status := <-p.died():
 			fmt.Printf("liken: the old k3s exited (%s), so init starts k3s again\n", describeExit(status))
+			s.waiting = true
 			s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartWaiting})
 			return true
 		case intent := <-s.reboots:
@@ -400,9 +461,9 @@ var k3sMemoryDiscipline []string
 
 // execK3s is a k3s that startK3s started.
 type execK3s struct {
-	cmd  *exec.Cmd
-	logf io.Closer
-	exit chan unix.WaitStatus
+	cmd    *exec.Cmd
+	output *k3sOutput
+	exit   chan unix.WaitStatus
 }
 
 func (k *execK3s) pid() int                     { return k.cmd.Process.Pid }
@@ -410,7 +471,7 @@ func (k *execK3s) signal(sig os.Signal) error   { return k.cmd.Process.Signal(si
 func (k *execK3s) died() <-chan unix.WaitStatus { return k.exit }
 func (k *execK3s) release() {
 	_ = k.cmd.Process.Release()
-	k.logf.Close()
+	k.output.drain()
 }
 
 // startK3s starts k3s for the machine's role.
@@ -437,13 +498,12 @@ func startK3s(role api.Role) (k3sProcess, error) {
 	// READY=1 to init (readiness.go).
 	cmd.Env = append(os.Environ(), "NOTIFY_SOCKET="+k3sNotifySocket)
 	cmd.Env = append(cmd.Env, k3sMemoryDiscipline...)
-	teeOutput(cmd, logf, console)
-	if err := deaths.start(cmd); err != nil {
-		logf.Close()
+	output, err := startWithK3sOutput(cmd, logf, console)
+	if err != nil {
 		return nil, fmt.Errorf("starting k3s: %w", err)
 	}
 	fmt.Printf("liken: k3s %s started (pid %d), logs in %s\n", role, cmd.Process.Pid, k3sLog)
-	k := &execK3s{cmd: cmd, logf: logf, exit: make(chan unix.WaitStatus, 1)}
+	k := &execK3s{cmd: cmd, output: output, exit: make(chan unix.WaitStatus, 1)}
 	// The goroutine turns the blocking await into a channel for the
 	// supervisor's select.
 	go func() { k.exit <- deaths.await(cmd.Process.Pid) }()

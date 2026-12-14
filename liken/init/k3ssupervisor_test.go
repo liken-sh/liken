@@ -73,10 +73,11 @@ func (k *fakeK3s) received() []os.Signal {
 // facts and the stores record them.
 type supervisorWorld struct {
 	*restartFixture
-	restarts chan machine.RestartIntent
-	reboots  chan machine.RebootIntent
-	ready    chan int
-	rebooted chan machine.RebootIntent
+	networkChanges chan []*connection
+	restarts       chan machine.RestartIntent
+	reboots        chan machine.RebootIntent
+	ready          chan int
+	rebooted       chan machine.RebootIntent
 
 	previousCluster []byte
 	previousCreds   string
@@ -90,6 +91,7 @@ func startSupervisor(t *testing.T) *supervisorWorld {
 	t.Helper()
 	w := &supervisorWorld{
 		restartFixture: newRestartFixture(t),
+		networkChanges: make(chan []*connection, 1),
 		restarts:       make(chan machine.RestartIntent, 1),
 		reboots:        make(chan machine.RebootIntent, 1),
 		ready:          make(chan int),
@@ -98,7 +100,7 @@ func startSupervisor(t *testing.T) *supervisorWorld {
 	w.previousRun(t)
 
 	s := &k3sSupervisor{
-		reboots: w.reboots, restarts: w.restarts, ready: w.ready,
+		networkChanges: w.networkChanges, reboots: w.reboots, restarts: w.restarts, ready: w.ready,
 		restarter: w.state, tree: w.state.tree,
 		start: func() (k3sProcess, error) {
 			w.mu.Lock()
@@ -580,6 +582,26 @@ func TestARebootGoesOnWhenK3sDoesNotStop(t *testing.T) {
 
 		if len(w.rebooted) != 1 {
 			t.Errorf("the supervisor rebooted %d times a minute after SIGTERM to a stuck k3s, want once", len(w.rebooted))
+		}
+	})
+}
+
+// Recovery may already have requested a reset when the supervisor
+// takes over. Starting a child first can leave that request waiting
+// behind the child's startup and stop deadlines.
+func TestAQueuedTrialRebootPrecedesTheFirstChild(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reboots := make(chan machine.RebootIntent, 1)
+		reboots <- machine.RebootIntent{Reason: "expired trial"}
+		var started, rebooted bool
+		s := k3sSupervisor{
+			reboots: reboots,
+			start:   func() (k3sProcess, error) { started = true; return &fakeK3s{exit: make(chan unix.WaitStatus, 1)}, nil },
+			reboot:  func(intent machine.RebootIntent) { rebooted = true },
+		}
+		s.run(t.Context())
+		if started || !rebooted {
+			t.Fatalf("child started %t, rebooted %t", started, rebooted)
 		}
 	})
 }

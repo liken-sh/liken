@@ -26,10 +26,12 @@ import (
 // route that it adds, in the format that `ip` prints. A field that ends
 // in Err makes the matching call return that error.
 type netKernel struct {
-	links  []netlink.Link
-	raised []string
-	addrs  []string
-	routes []string
+	links   []netlink.Link
+	raised  []string
+	addrs   []string
+	routes  []string
+	deleted []string
+	valid   int
 
 	listErr  error
 	raiseErr error
@@ -57,9 +59,11 @@ func useNetKernel(t *testing.T, links ...netlink.Link) *netKernel {
 	t.Helper()
 	k := &netKernel{links: links}
 	origList, origByName, origSetUp := listLinks, linkByName, linkSetUp
+	origReplace, origDelete, origDelRoute := addrReplace, addrDel, routeDel
 	origAddr, origRoute := addrAdd, routeAdd
 	t.Cleanup(func() {
 		listLinks, linkByName, linkSetUp = origList, origByName, origSetUp
+		addrReplace, addrDel, routeDel = origReplace, origDelete, origDelRoute
 		addrAdd, routeAdd = origAddr, origRoute
 	})
 	listLinks = func() ([]netlink.Link, error) { return k.links, k.listErr }
@@ -82,9 +86,16 @@ func useNetKernel(t *testing.T, links ...netlink.Link) *netKernel {
 		if k.addrErr != nil {
 			return k.addrErr
 		}
+		k.valid = addr.ValidLft
 		k.addrs = append(k.addrs, fmt.Sprintf("%s %s", link.Attrs().Name, addr.IPNet))
 		return nil
 	}
+	addrReplace = addrAdd
+	addrDel = func(_ netlink.Link, addr *netlink.Addr) error {
+		k.deleted = append(k.deleted, addr.IPNet.String())
+		return nil
+	}
+	routeDel = func(r *netlink.Route) error { k.deleted = append(k.deleted, r.Gw.String()); return nil }
 	routeAdd = func(route *netlink.Route) error {
 		if k.routeErr != nil {
 			return k.routeErr

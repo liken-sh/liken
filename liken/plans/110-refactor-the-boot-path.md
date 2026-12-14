@@ -1,7 +1,7 @@
 # 110, Refactor the boot path one responsibility at a time
 
-Milestone 110. Proposed on 2026-12-14. Milestone 110a was built that day.
-The refactors and production fixes remain open.
+Milestone 110. Proposed on 2026-12-14. Milestones 110a and 110b were built
+that day. Next is 110c, the machine operator handoff.
 
 ## Release order
 
@@ -55,9 +55,9 @@ writer left running will not count as completing a transfer.
 ## Where the work is today
 
 On an installed boot, `init/main.go` switches root and runs `/liken`
-again. `main` and `clusterLife` share the work of preparing the host.
-`clusterLife` also starts the long-lived components and supervises
-k3s. k3s starts a `machine-operator` pod on each machine. One elected
+again. `prepareHost` prepares the machine once. The supervisor in
+`init/host.go` starts watches once and keeps them across k3s exits.
+k3s starts a `machine-operator` pod on each machine. One elected
 `cluster-operator` coordinates the fleet.
 
 `/liken` publishes observations in `/run/liken/facts`. The machine
@@ -68,9 +68,9 @@ of OS slot. Each document there has its own candidate (`staged.yaml`)
 and reusable copy (`proven.yaml`). The [store](../machine/staging.go)
 makes individual writes durable.
 
-A successful write alone tells us little about what ran. For example,
-`init/manifests.go` can promote a Machine after setting up storage,
-before trying its network. The machine operator promotes an OS
+For a staged network edit with a fallback, the machine operator must
+see the running manifest and this boot's Node through the API. Init
+keeps the previous configuration available until that happens. The machine operator promotes an OS
 release when its running slot and version match the trial. Image
 imports have a separate readiness check. We will preserve these
 distinctions when moving code and name each change to them separately.
@@ -85,7 +85,7 @@ finishing the next row.
 | Milestone | What will change | What we will have if we stop there |
 | --- | --- | --- |
 | [110a, Boot and upgrade recovery](completed/110a-test-boot-and-upgrade-recovery.md) | Exercise both combinations of system pod image and template, an interrupted upgrade and fallback. This takes over milestone 108. | A repeatable check against the previous release, including evidence of which combinations ran. |
-| [110b, Boot and supervision](110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
+| [110b, Boot and supervision](completed/110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
 | [110c, Machine changes](110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
 | [110d, Live inventory](110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
 | [110e, System manifests](110e-transfer-system-manifests.md) | Transfer the Flux sync objects from per-leader auto-deploy files to the elected cluster operator. | One writer will own the pair. The cluster will retain an offline path to start and repair its operators. Other objects can stay where they are. |
@@ -121,7 +121,7 @@ still boot.
 
 On 2026-12-14 we assigned the boot review findings to the milestones
 that change those paths. 110a supplies the baseline and the drills.
-110b will fix boot and supervision, 110c will fix staging, proof and
+110b separated boot and supervision. 110c will fix staging, proof and
 disruption turns, 110d will fix inventory and 110e will fix ownership
 of the Flux sync pair. Each milestone will include its fixes even if
 we stop before the next one.
@@ -151,8 +151,7 @@ the firmware actuator and the dependency checks in [the Makefile](../Makefile).
 [The console](97-a-kubernetes-native-boot-console.md) and
 [hardware watchdog](98-init-holds-the-hardware-watchdog.md) remain
 separate proposals. Neither will be required for this work. Network
-proof, release deadlines and disk preflight will each get a separate
-recovery decision in 110b.
+proof, release deadlines and disk preflight are covered by 110b.
 
 Each implementation will close its own milestone and update the links
 here. The last implementation will close this overview. If we stop

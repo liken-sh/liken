@@ -26,6 +26,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -64,13 +65,16 @@ type radioEvent struct {
 // radioWatch publishes conns as status. events merges the events of
 // every radio.
 type radioWatch struct {
-	ctx        context.Context
-	tree       machine.FactsTree
-	clusterDoc *cluster.Cluster
-	conns      []*connection
-	events     chan radioEvent
-	following  int
-	now        func() time.Time
+	ctx            context.Context
+	tree           machine.FactsTree
+	clusterDoc     *cluster.Cluster
+	conns          []*connection
+	events         chan radioEvent
+	following      int
+	leases         chan *connection
+	maintaining    map[string]bool
+	networkChanges chan []*connection
+	now            func() time.Time
 
 	// interfaces is the spec's list, which says how to address each
 	// radio. address does the addressing. It is a field so a test can
@@ -83,18 +87,20 @@ type radioWatch struct {
 	after func(time.Duration, func())
 }
 
-// watchRadios returns the function that watches every declared radio.
-// conns is the boot's connection list. pass is the background join, or
-// nil when every radio has a verdict from the boot. The function
-// returns when every radio has a verdict and every event stream has
-// closed. A radio whose configuration was refused has no supplicant and
-// no stream.
+// The radio watch owns network facts and the resolver after boot.
+// It stays alive for as long as any interface needs a lease, even on
+// a machine with no radios. The optional pass supplies late joins.
 func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.InterfaceSpec,
-	tree machine.FactsTree, clusterDoc *cluster.Cluster) func(context.Context) error {
+	tree machine.FactsTree, clusterDoc *cluster.Cluster, networkChanges chan []*connection) func(context.Context) error {
 	return func(ctx context.Context) error {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
 		w := &radioWatch{
-			ctx:  ctx,
-			tree: tree, clusterDoc: clusterDoc,
+			ctx:            ctx,
+			leases:         make(chan *connection),
+			maintaining:    make(map[string]bool),
+			networkChanges: networkChanges,
+			tree:           tree, clusterDoc: clusterDoc,
 			events:     make(chan radioEvent, 16),
 			now:        time.Now,
 			interfaces: interfaces,
@@ -115,6 +121,7 @@ func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.Inte
 
 		changed := false
 		for i, conn := range w.conns {
+			w.startLease(conn)
 			if next, follows := w.follow(conn); follows {
 				w.conns[i] = next
 				changed = true
@@ -124,16 +131,27 @@ func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.Inte
 			w.publish()
 		}
 
-		for pending > 0 || w.following > 0 {
+		for pending > 0 || w.following > 0 || len(w.maintaining) > 0 {
 			select {
 			case <-ctx.Done():
 				return nil
+			case change := <-w.leases:
+				next := *change
+				next.radio = w.conns[w.index(next.ifname)].radio
+				w.fold(&next)
+				if err := writeResolvConfAtomic(resolvConfPath, []byte(resolvConf(w.conns))); err != nil {
+					fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
+				}
+				w.publish()
+				w.notifySupervisor()
 			case conn := <-settled:
 				pending--
 				conn.report()
 				conn, _ = w.follow(conn)
 				w.fold(conn)
+				w.startLease(conn)
 				w.publish()
+				w.notifySupervisor()
 				if err := writeResolvConf(w.conns); err != nil {
 					fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
 				}
@@ -256,7 +274,7 @@ func (w *radioWatch) apply(e radioEvent) bool {
 // its message, which is the verdict the boot gives a radio that joined
 // and then failed DHCP. The next association tries again.
 func (w *radioWatch) addressLate(conn *connection) *connection {
-	if conn.addr != nil || conn.radio.state != machine.WirelessConnected {
+	if w.maintaining[conn.ifname] || conn.addr != nil || conn.radio.state != machine.WirelessConnected {
 		return conn
 	}
 	var spec machine.InterfaceSpec
@@ -274,6 +292,8 @@ func (w *radioWatch) addressLate(conn *connection) *connection {
 	// writeResolvConf orders the nameservers by interface and keeps at
 	// most three, the same as at boot.
 	w.fold(addressed)
+	w.startLease(addressed)
+	w.notifySupervisor()
 	if err := writeResolvConf(w.conns); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
 	}
@@ -418,4 +438,25 @@ func declaresRadio(conns []*connection) bool {
 		}
 	}
 	return false
+}
+
+func (w *radioWatch) startLease(c *connection) {
+	if c.lease == nil || w.maintaining[c.ifname] {
+		return
+	}
+	w.maintaining[c.ifname] = true
+	go keepLease(w.ctx, c, w.leases)
+}
+
+// Only the newest snapshot matters while k3s is stopping. The
+// network watch is the sole sender and the channel holds one entry.
+func (w *radioWatch) notifySupervisor() {
+	if w.networkChanges == nil {
+		return
+	}
+	select {
+	case <-w.networkChanges:
+	default:
+	}
+	w.networkChanges <- slices.Clone(w.conns)
 }

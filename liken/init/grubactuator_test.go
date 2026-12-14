@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -403,5 +406,44 @@ func TestSlotMountPathFollowsTheRoleMounts(t *testing.T) {
 				t.Errorf("slotMountPath(%q) = %q, want %q", c.slot, got, c.want)
 			}
 		})
+	}
+}
+
+// The files visible at each flush are what GRUB could read after a
+// reset. Only the power-cut drill checks what reaches a real device.
+func TestGRUBFlushesTheTrialDefaultAndRepairedConfiguration(t *testing.T) {
+	installedBIOSDisk(t)
+	grubArtifactsOnSlot(t)
+	act := installedGRUBHome(t, map[string]string{"default_slot": "B"})
+	var snapshots []string
+	saved := flushGRUB
+	t.Cleanup(func() { flushGRUB = saved })
+	flushGRUB = func(dir string) error {
+		env, err := readGRUBEnv(filepath.Join(dir, "grubenv"))
+		if err != nil {
+			return err
+		}
+		cfg, _ := os.ReadFile(filepath.Join(dir, "grub.cfg"))
+		snapshots = append(snapshots, fmt.Sprintf("default=%s try=%s config=%t", env["default_slot"], env["try_slot"], bytes.Contains(cfg, []byte("liken.machine=node-1"))))
+		return nil
+	}
+	if _, err := act.armTrial("A"); err != nil {
+		t.Fatal(err)
+	}
+	act.assertProven("A")
+	act.assertProven("A")
+	want := []string{"default=B try=A config=false", "default=A try= config=false", "default=A try= config=true"}
+	if !slices.Equal(snapshots, want) {
+		t.Errorf("flushed %q, want %q", snapshots, want)
+	}
+}
+
+func TestGRUBCannotConfirmATrialAfterAFlushError(t *testing.T) {
+	act := installedGRUBHome(t, map[string]string{"default_slot": "A"})
+	saved := flushGRUB
+	t.Cleanup(func() { flushGRUB = saved })
+	flushGRUB = func(string) error { return os.ErrPermission }
+	if _, err := act.armTrial("B"); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("arming returned %v, want the flush error", err)
 	}
 }

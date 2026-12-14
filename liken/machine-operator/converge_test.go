@@ -296,10 +296,37 @@ func TestDecideConvergenceIgnoresANetworkTheBootNeverRecorded(t *testing.T) {
 	}
 }
 
+func TestInstalledBootStagingRefusesANewRoleOnAnAttachedDisk(t *testing.T) {
+	m := labMachine()
+	m.Spec.RebootPolicy = machine.RebootAuto
+	facts := labFacts()
+	facts.Boot.Slot = "A"
+	facts.Boot.Storage.PodStorage = nil
+	facts.Storage.PodStorage = machine.StorageRoleStatus{Backing: machine.BackingMemory}
+	conv := decideConvergence(m, facts, nil, "", turnGranted)
+	if conv.condition.Reason != "StagingRejected" || conv.stage || conv.requestReboot || conv.pending != nil {
+		t.Fatalf("reason %s, stage %t, reboot %t, pending %+v, want StagingRejected without staging or a reboot", conv.condition.Reason, conv.stage, conv.requestReboot, conv.pending)
+	}
+	if !strings.Contains(conv.condition.Message, "podStorage") || !strings.Contains(conv.condition.Message, "/dev/vdb") {
+		t.Errorf("message %q, want the role and declared disk", conv.condition.Message)
+	}
+}
+
+func TestValidateStagingAcceptsANewRoleOnAnAttachedDiskWithoutASlot(t *testing.T) {
+	facts := labFacts()
+	facts.Boot.Storage.PodStorage = nil
+	facts.Storage.PodStorage = machine.StorageRoleStatus{Backing: machine.BackingMemory}
+	if err := validateStaging(labStorage(), facts); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestValidateStagingAcceptsAGrow(t *testing.T) {
 	spec := labStorage()
 	spec.PodStorage.Size = "3Gi"
-	if err := validateStaging(spec, labFacts()); err != nil {
+	facts := labFacts()
+	facts.Boot.Slot = "B"
+	if err := validateStaging(spec, facts); err != nil {
 		t.Error(err)
 	}
 }

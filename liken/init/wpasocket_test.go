@@ -54,7 +54,7 @@ func TestWaitForWPASocketLooksAgainOnAnInotifyEvent(t *testing.T) {
 		}()
 
 		begin := time.Now()
-		err := waitForWPASocket(socket, wpaSocketTimeout, watch.open)
+		err := waitForWPASocket(t.Context(), socket, wpaSocketTimeout, watch.open)
 		if err := <-created; err != nil {
 			t.Fatalf("creating the socket: %v", err)
 		}
@@ -72,7 +72,7 @@ func TestWaitForWPASocketReturnsAnErrorAtItsDeadline(t *testing.T) {
 		// A supplicant that failed to start must not block the boot.
 		absent := filepath.Join(t.TempDir(), "wlan0")
 		start := time.Now()
-		err := waitForWPASocket(absent, wpaSocketTimeout, (&socketWatch{}).open)
+		err := waitForWPASocket(t.Context(), absent, wpaSocketTimeout, (&socketWatch{}).open)
 		if err == nil {
 			t.Fatal("waitForWPASocket returned no error, want one for a socket that never appears")
 		}

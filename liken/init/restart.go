@@ -52,10 +52,11 @@ import (
 // function fields, so they run without a kernel to load modules into
 // or a network to get addresses from.
 type restartState struct {
-	root  string
-	m     *machine.Machine
-	conns []*connection
-	tree  machine.FactsTree
+	root               string
+	m                  *machine.Machine
+	conns              []*connection
+	networkWriteFailed bool
+	tree               machine.FactsTree
 
 	// restarts counts the k3s restarts since boot whose k3s became
 	// ready, for the boot/restarts fact. It is in memory, so each boot
@@ -377,4 +378,39 @@ func (s *restartState) removeQueuedRetractions() {
 		}
 	}
 	s.queuedRetractions = nil
+}
+
+// The supervisor serializes address changes with staged restarts.
+// Reuse the Cluster that the next child will read, even if the last
+// restart has yet to report readiness.
+func (s *restartState) readdress(conns []*connection) (bool, error) {
+	oldIP, oldPort := nodeAddress(s.clusterDoc, s.conns)
+	newIP, newPort := nodeAddress(s.clusterDoc, conns)
+	changed := oldIP != newIP || oldPort != newPort
+	// Without an explicit node IP, k3s chooses one at startup.
+	if oldIP == "" && newIP == "" {
+		changed = addressChanged(s.conns, conns)
+	}
+	// A failed write can truncate the settings file. Repair it even
+	// when the next lease restores the address from before the failure.
+	if (changed || s.networkWriteFailed) && anyAddressed(conns) {
+		if _, err := s.writeBootConfig(s.clusterDoc, s.m, conns); err != nil {
+			s.networkWriteFailed = true
+			return true, err
+		}
+		s.networkWriteFailed = false
+	}
+	s.conns = conns
+	return changed, nil
+}
+
+func addressChanged(old, next []*connection) bool {
+	for _, c := range next {
+		for _, prior := range old {
+			if c.ifname == prior.ifname && c.addr.String() != prior.addr.String() {
+				return true
+			}
+		}
+	}
+	return false
 }

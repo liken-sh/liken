@@ -150,3 +150,18 @@ func TestReconcileStorageChecksExistingRolesBeforeClaimingAnotherDisk(t *testing
 		t.Errorf("vdb changed before init checked systemA: %v, %v", info, err)
 	}
 }
+
+func TestInstalledBootNeverClaimsAnUnrecognizedDisk(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	fakeCmdline(t, "liken.slot=A")
+	addDisk(t, sys, dev, "vdb", 1<<30, make([]byte, 2048))
+	path := filepath.Join(dev, "vdb")
+	roles := []machine.DeclaredRole{declared("clusterState", path, "")}
+	_, err := reconcileAttachedStorage(roles, nil)
+	if err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("want missing role refusal, got %v", err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() != 2048 {
+		t.Errorf("disk changed %v %v", info, err)
+	}
+}

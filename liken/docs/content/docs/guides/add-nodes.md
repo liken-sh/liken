@@ -18,10 +18,11 @@ that `liken new` wrote. Copy an existing machine's file and change the
 name, the addresses, and the storage for the new hardware. The comments
 in the file describe each field.
 
-If an interface takes its address from DHCP, reserve a fixed address
-for the machine on your DHCP server. k3s reads the node's address only
-when it starts, so when the lease changes, the node keeps advertising
-its old address until k3s starts again.
+Reserve a fixed address on the DHCP server if other machines need to
+know this machine's address before it starts. A change to the node
+address restarts k3s. A renewal that keeps the address leaves k3s
+running. [If a lease expires](/docs/guides/troubleshoot/#a-dhcp-lease-expires),
+the machine can get a new address even while the API is unreachable.
 
 ### A machine on a wireless network
 
@@ -54,13 +55,15 @@ to create. A network with `security: open` needs no file.
 A machine with a working wired interface does not wait for its radio.
 It boots on the wired interface and joins the wifi in the background.
 Until the join finishes, the `WirelessJoined` condition is `False` with
-the reason `Joining`, and the machine stays `Ready`. Such a machine
-reports a wrong passphrase in that condition. If the radio is the
-machine's only interface and the passphrase is wrong, the machine
-stops booting and waits, and it reports the failure on the console and
-in `kubectl get machines`. In both cases the supplicant keeps retrying,
-and the machine configures the interface's address when the radio
-joins.
+the reason `Joining`, and the machine stays `Ready`. A wrong passphrase
+appears in that condition while the machine can still reach the API.
+
+If the radio is the only way to reach the cluster, check the console.
+The machine cannot report a failed join to the API over that radio.
+On the first boot it waits for the radio to join. The supplicant keeps
+retrying, and the machine configures the address when the radio joins.
+On a later boot, [a change to the network settings](/docs/guides/troubleshoot/#a-machine-reverts-a-network-change)
+can cause the machine to return to its previous configuration.
 
 A network can have several access points with the same SSID. The
 machine scans for a stronger one every 30 seconds while the signal is

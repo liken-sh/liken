@@ -40,8 +40,8 @@ change needs:
 * Some, such as a change to storage or the network, need a reboot of
   their own.
 
-A machine never reboots on its own schedule. When a change needs a
-reboot, the machine stages the change, reports it in the `Machine`'s
+When an edit needs a reboot, the machine stages the change,
+reports it in the `Machine`'s
 `status.pending`, and waits until the cluster gives it a reboot turn.
 With the default `rebootPolicy`, `Manual`, it also waits for you to
 approve the reboot, with
@@ -59,9 +59,16 @@ other.
 
 ## The reboot turn
 
-A reboot or a restart of k3s takes a machine out of service, so no
-machine does either until `cluster-operator` gives it a reboot turn.
-The turns keep enough of the fleet in service.
+For a planned reboot or restart of k3s, the machine waits for
+`cluster-operator` to give it a turn. The turns keep enough of the
+fleet in service.
+
+During recovery the machine can lose the connection it needs to ask
+for a turn. If [a release trial](/docs/guides/rollback/) or
+[a network edit](/docs/guides/troubleshoot/#a-machine-reverts-a-network-change)
+fails, `init` can reboot into the previous configuration without
+waiting for another approval or turn. It can also restart k3s locally
+when [DHCP changes the node address](/docs/guides/troubleshoot/#a-dhcp-lease-expires).
 
 Each request for a turn is a
 [`Disruption`](/docs/reference/disruption/). It records the machine,

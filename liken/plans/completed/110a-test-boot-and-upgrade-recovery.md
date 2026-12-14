@@ -107,7 +107,7 @@ left for the boot after it. The tests will use temporary directories,
    during a trial from a promotion before the deadline.
 
 These checks will cover logical state transitions. A temporary directory
-cannot establish [what survives a BIOS power cut](../open-problems/the-bios-arm-has-no-device-flush.md).
+cannot establish [what survives a BIOS power cut](../open-problems/a-power-cut-before-the-arm-can-reject-an-untried-release.md).
 For each passing characterization test, temporarily break the behavior,
 observe the failure and restore the code. Run `make test`. Keep the
 guest drills separate from Go tests and leave the single-node smoke
@@ -231,7 +231,7 @@ Record unavailable measurements and their causes.
 
 Stop on unexpected writes, missing evidence or a missed deadline.
 Compare against the recorded [slot](../open-problems/a-release-download-can-overwrite-the-proven-slot.md)
-and [trial](../open-problems/a-trial-can-miss-its-deadline-or-reboot-after-promotion.md)
+and [trial](110b-separate-boot-from-supervision.md)
 failures. Preserve a reproduction for a separate fix. A known failure
 will never become a passing expectation. On failure, clear the
 lab target before releasing any machines held on `Manual` so a bad
