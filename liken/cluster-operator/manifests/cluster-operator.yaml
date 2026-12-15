@@ -64,6 +64,15 @@ rules:
   - apiGroups: [liken.sh]
     resources: [machinedisruptionbudgets/status]
     verbs: [update]
+  # Before approving a Flux transfer, match every eligible operator
+  # host to a Machine and check for sync objects in any namespace's
+  # inventory. Neither list is needed to resume an approved transfer.
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [list]
   # After an upgrade, the operator (steward.go) evicts the OS
   # DaemonSets' pods that the old release created. It evicts, as a
   # drain does, instead of deleting, because the API server refuses an

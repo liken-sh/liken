@@ -13,12 +13,19 @@ you do not touch the machines.
 
 ## Prepare for Flux sync transfer
 
-**Use two releases before moving the Flux sync objects to the
-cluster operator.** This preparation release keeps the local files.
-A later activation release will allow you to request the change.
-If you use Flux, upgrade every machine through preparation and let
-each one prove the release before the next upgrade. Keep both
-releases in `spec.releases.catalog`.
+Upgrade every machine to the preparation release, `2026.12.15-001`.
+Wait for every machine to be Ready on that version with no trial or
+reboot turn outstanding. Check that Git still advances and
+`FluxSyncReady=True`. You can stay on this release indefinitely.
+
+Add the separate activation release to the catalog and upgrade the
+fleet again. Wait for every machine to prove it, leaving preparation
+in the fallback slot. Keep both catalog entries. Activation introduces
+Cluster schema revision 8. Check the live schema after the upgrade.
+
+    kubectl get crd clusters.liken.sh -o jsonpath='{.metadata.annotations.liken\.sh/schema-revision}{"\n"}'
+
+Ownership stays local until you [request the transfer](/docs/guides/gitops/#transfer-the-sync-objects).
 
 Check the installed slots and the elected operator.
 

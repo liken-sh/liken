@@ -5,6 +5,7 @@ Each leader still supplies the `GitRepository` and `Kustomization`
 to k3s. The elected cluster operator should report drift and leave
 the objects alone.
 **Keep `spec.fluxSyncTransfer` absent throughout this drill.**
+For the activation candidate, continue with the [transfer drill](flux-activation.md) after the mixed upgrade.
 
 ## Give the lab a Git repository
 

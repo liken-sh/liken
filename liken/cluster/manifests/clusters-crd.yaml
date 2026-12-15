@@ -24,7 +24,7 @@ metadata:
     # (init/schemarevision.go). Raise the number in every change to the
     # schema below. A test fails when the schema changes and the number does
     # not.
-    liken.sh/schema-revision: "7"
+    liken.sh/schema-revision: "8"
 spec:
   group: liken.sh
   names:
@@ -98,16 +98,7 @@ spec:
             A Cluster is the group that liken machines form together. It records
             the topology, which is the set of machines that run control planes,
             and the network settings that every node must agree on.
-          # A preparation release cannot start a transfer. A compatible
-          # fallback must still accept a request that already exists. This
-          # transition rule leaves creation from a recovery seed possible.
           x-kubernetes-validations:
-            - rule: >-
-                !has(self.spec) || !has(self.spec.fluxSyncTransfer) ||
-                (has(oldSelf.spec) && has(oldSelf.spec.fluxSyncTransfer))
-              message: >-
-                This release prepares Flux sync transfer. Wait for the
-                activation release before requesting it
             # Approval lets a machine commit the decision on disk. The
             # request must still identify the same objects and machines
             # if that machine loses contact immediately afterwards.

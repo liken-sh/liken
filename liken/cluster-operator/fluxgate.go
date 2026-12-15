@@ -8,16 +8,11 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// RELEASE GATE. Only an activation release may turn this on. The
-// preparation release must still finish an approved transfer when a
-// machine boots it as the fallback.
-const approveFluxTransfers = false
 const fluxTransferCondition = "FluxSyncTransferReady"
 
 type fluxGate struct {
 	holder   string
 	term     fluxTerm
-	approve  bool
 	wake     func()
 	pruned   bool
 	prunedAt int64
@@ -122,9 +117,6 @@ func (r *fleetReader) decideFlux(doc *cluster.Cluster, machines []machine.Machin
 		}
 	}
 	approved := d.status.ApprovedID == req.ID
-	if !approved && !g.approve {
-		return d.blocked("This preparation release cannot approve a new Flux transfer")
-	}
 	if len(doc.Status.RebootTurns) > 0 || len(turns) > 0 {
 		if approved {
 			return d.waitForRetirement()

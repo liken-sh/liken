@@ -61,15 +61,20 @@ release, and it makes no connection while the field is empty.
 
 ## Keep Flux transfer compatible across releases
 
-**The preparation release cannot approve new transfers.** Keep the
-admission rule and `approveFluxTransfers` closed until the
-[activation checks](plans/110e-transfer-system-manifests.md) pass.
+The activation build may approve an explicit request after preflight.
+Preserve compatibility with the preparation release, `2026.12.15-001`,
+the minimum rollback target after retirement starts.
 On an ordinary fleet `init` still seeds `flux-sync.yaml` and the
 elected operator compares the live pair. Use `FluxConfig.SyncObjects`
 for both paths. Flux's own conditions report whether the repository
 synced.
 
-A fallback to this release must continue an already approved
+Before initial approval, compare the Nodes eligible to run the operator
+with the requested Machines and check every Flux Kustomization inventory.
+The preparation release lacks both list permissions. Keep those reads
+out of the path that resumes an approved transfer.
+
+A fallback to preparation must continue an already approved
 transfer. The machine operator stages it only with matching approval.
 A replacement needs the same request in its seed, so its installer
 fills both slots. Keep `flux-sync-retired` on `machineState` and

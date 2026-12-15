@@ -49,7 +49,7 @@ image IDs, renewed leases and no outstanding turn.
 > The tests may ship alongside 110b. A single-node smoke result or
 > a rollout that missed one mixed combination cannot clear this gate.
 
-This first part of [milestone 110](../110-refactor-the-boot-path.md)
+This first part of [milestone 110](110-refactor-the-boot-path.md)
 will give any OS change a repeatable test of what survives a restart
 and what still works during an upgrade. It will deliver Go regression
 tests, a QEMU drill under `liken/dev-cluster/`, and contributor

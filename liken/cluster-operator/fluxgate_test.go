@@ -18,8 +18,16 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
+const (
+	gateNodes       = "/api/v1/nodes"
+	gateInventories = "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+)
+
 type gateLab struct {
-	alterLease func(*kubernetes.Lease)
+	nodes         []writerObject
+	owners        []writerObject
+	approvalReads []string
+	alterLease    func(*kubernetes.Lease)
 	*writerAPI
 	reads               *fleetReader
 	recorded            *eventstest.Events
@@ -47,7 +55,6 @@ func newGateLab(t *testing.T) *gateLab {
 	}
 	g.reads, g.recorded = recordingReader(t, g)
 	g.reads.gate.term = f.lease
-	g.reads.gate.approve = true
 	g.reads.gate.wake = func() { g.wakes++ }
 	for _, suffix := range []string{"a", "b"} {
 		name := "node-" + suffix
@@ -63,6 +70,7 @@ func newGateLab(t *testing.T) *gateLab {
 			SlotA: f.doc.Spec.Releases.Catalog[0].Digest, SlotB: f.doc.Spec.Releases.Catalog[1].Digest,
 		}
 		g.machines = append(g.machines, m)
+		g.nodes = append(g.nodes, writerObject{"metadata": map[string]any{"name": name}})
 		before := now.Add(-10 * time.Second)
 		g.reads.sightings.observe(name, before, before)
 		g.reads.sightings.observe(name, now, now)
@@ -72,11 +80,21 @@ func newGateLab(t *testing.T) *gateLab {
 
 func (g *gateLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	write := func(obj any) { _ = json.NewEncoder(w).Encode(obj) }
+	if r.URL.Path == gateNodes || r.URL.Path == gateInventories {
+		g.approvalReads = append(g.approvalReads, r.URL.Path)
+	}
 	if r.URL.Path == g.deniedPath {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	switch r.URL.Path {
+	case gateNodes:
+		if r.URL.Query().Get("labelSelector") != "liken.sh/machine=true" {
+			g.t.Errorf("unexpected Node selector %s", r.URL.RawQuery)
+		}
+		write(map[string]any{"items": g.nodes})
+	case gateInventories:
+		write(map[string]any{"items": append([]writerObject{g.target}, g.owners...)})
 	case kubernetes.MachinesPath:
 		write(map[string]any{"items": g.machines})
 	case kubernetes.DisruptionsPath:
@@ -129,11 +147,13 @@ func (g *gateLab) pass() *api.Condition {
 	return api.FindCondition(g.doc.Status.Conditions, "FluxSyncTransferReady")
 }
 
-func (g *gateLab) expect(reason string) {
+func (g *gateLab) expect(reason string) *api.Condition {
 	g.t.Helper()
-	if c := g.pass(); c == nil || c.Reason != reason || c.ObservedGeneration != g.doc.Metadata.Generation {
+	c := g.pass()
+	if c == nil || c.Reason != reason || c.ObservedGeneration != g.doc.Metadata.Generation {
 		g.t.Fatalf("got %+v, want FluxSyncTransferReady reason %s", c, reason)
 	}
+	return c
 }
 
 func TestFluxGatePersistsEachStepBeforeTheNext(t *testing.T) {
@@ -173,20 +193,48 @@ func TestFluxGatePersistsEachStepBeforeTheNext(t *testing.T) {
 	})
 }
 
-func TestFluxGateCannotCreateANewApprovalOnThePreparationRelease(t *testing.T) {
+func TestFluxGateNeedsAnExplicitRequestAndBothVerifiedSlots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := newGateLab(t)
-		g.reads.gate.approve = approveFluxTransfers
-		g.expect("FluxTransferBlocked")
-		if g.doc.Status.FluxSyncTransfer.ApprovedID != "" || len(g.attempts) != 0 {
-			t.Fatal("approval on the preparation release")
-		}
-		g.doc.Status.FluxSyncTransfer.ApprovedID = handoffID
-		g.expect("FluxTransferApproved")
+		request := g.doc.Spec.FluxSyncTransfer
+		g.doc.Spec.FluxSyncTransfer = nil
 		for i := range g.machines {
-			g.machines[i].Status.FluxSyncTransfer.RetiredID = handoffID
+			g.machines[i].Status.FluxSyncTransfer.CheckedID = ""
 		}
-		g.expect("FluxTransferActive")
+		if c := g.pass(); c != nil || g.doc.Status.FluxSyncTransfer.ApprovedID != "" || len(g.attempts) != 0 {
+			t.Fatalf("started a transfer with only Flux enabled: %+v", c)
+		}
+
+		g.doc.Spec.FluxSyncTransfer = request
+		g.doc.Metadata.Generation++
+		g.machines[0].Status.FluxSyncTransfer.CheckedID = request.ID
+		follower := g.machines[1].Status.FluxSyncTransfer
+		follower.Problem = "Check slot B for a complete release.yaml that supports Flux sync transfer"
+		c := g.expect("FluxTransferBlocked")
+		if !strings.Contains(c.Message, "node-b") || !strings.Contains(c.Message, "slot B") ||
+			g.doc.Status.FluxSyncTransfer.ApprovedID != "" || len(g.attempts) != 0 {
+			t.Fatalf("expected the follower's fallback to block approval, got %+v", c)
+		}
+
+		follower.Problem = ""
+		follower.CheckedID = request.ID
+		g.expect("FluxTransferApproved")
+		if s := g.doc.Status.FluxSyncTransfer; s.ApprovedID != request.ID || s.ActiveID != "" || len(g.attempts) != 0 {
+			t.Fatalf("expected only approval after verification, got %+v", s)
+		}
+	})
+}
+
+func TestFluxGateRechecksTheRequestBeforeApproval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newGateLab(t)
+		cached := *g.doc
+		g.doc.Spec.FluxSyncTransfer = nil
+		g.doc.Metadata.Generation++
+		got := g.reads.decideFlux(&cached, g.machines, g.changed, nil, time.Now())
+		if got.transfer == nil || got.transfer.Status != api.ConditionFalse || got.status.ApprovedID != "" || len(g.attempts) != 0 {
+			t.Fatalf("approved a withdrawn request: %+v", got)
+		}
 	})
 }
 

@@ -1,8 +1,11 @@
 # 110, Refactor the boot path one responsibility at a time
 
 Milestone 110. Proposed on 2026-12-14. Milestones 110a through 110d
-were built that day. On 2026-12-15 we built [110e1, preparation](completed/110e1-prepare-the-flux-sync-transfer.md).
-Activation of the elected writer remains in milestone 110e.
+were built that day. On 2026-12-15 we built [110e1, preparation](110e1-prepare-the-flux-sync-transfer.md).
+Built on 2026-12-15. [110e](110e-transfer-system-manifests.md) opens
+the opt-in transfer in a separate build. The preparation release
+`2026.12.15-001` is the minimum rollback target once retirement starts.
+The other system manifests remain local.
 
 ## Release order
 
@@ -71,7 +74,7 @@ operator reads them and writes requests in `/run/liken/operator`.
 Those files last one boot. When the machine has a `machineState`
 partition, `/var/lib/liken/machine` survives both reboot and a change
 of OS slot. Each document there has its own candidate (`staged.yaml`)
-and reusable copy (`proven.yaml`). The [store](../machine/staging.go)
+and reusable copy (`proven.yaml`). The [store](../../machine/staging.go)
 makes individual writes durable.
 
 For a staged network edit with a fallback, the machine operator must
@@ -90,10 +93,10 @@ finishing the next row.
 
 | Milestone | What will change | What we will have if we stop there |
 | --- | --- | --- |
-| [110a, Boot and upgrade recovery](completed/110a-test-boot-and-upgrade-recovery.md) | Exercise both combinations of system pod image and template, an interrupted upgrade and fallback. This takes over milestone 108. | A repeatable check against the previous release, including evidence of which combinations ran. |
-| [110b, Boot and supervision](completed/110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
-| [110c, Machine changes](completed/110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
-| [110d, Live inventory](completed/110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
+| [110a, Boot and upgrade recovery](110a-test-boot-and-upgrade-recovery.md) | Exercise both combinations of system pod image and template, an interrupted upgrade and fallback. This takes over milestone 108. | A repeatable check against the previous release, including evidence of which combinations ran. |
+| [110b, Boot and supervision](110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
+| [110c, Machine changes](110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
+| [110d, Live inventory](110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
 | [110e, System manifests](110e-transfer-system-manifests.md) | Transfer the Flux sync objects from per-leader auto-deploy files to the elected cluster operator. | One writer will own the pair. The cluster will retain an offline path to start and repair its operators. Other objects can stay where they are. |
 
 ## How we will decide to proceed
@@ -152,14 +155,14 @@ A new DaemonSet would need its own startup, status and recovery paths.
 Moving the serial holder would disconnect devices on a pod restart.
 Moving the only network recovery path would leave it waiting for the
 connection it has to repair. We will keep the single child reaper,
-the firmware actuator and the dependency checks in [the Makefile](../Makefile).
+the firmware actuator and the dependency checks in [the Makefile](../../Makefile).
 
-[The console](97-a-kubernetes-native-boot-console.md) and
-[hardware watchdog](98-init-holds-the-hardware-watchdog.md) remain
+[The console](../97-a-kubernetes-native-boot-console.md) and
+[hardware watchdog](../98-init-holds-the-hardware-watchdog.md) remain
 separate proposals. Neither will be required for this work. Network
 proof, release deadlines and disk preflight are covered by 110b.
 
 Each implementation will close its own milestone and update the links
 here. The last implementation will close this overview. If we stop
 earlier by design, we will record the stopping point and account for
-the remaining proposals under the [plan rules](../../plans/README.md).
+the remaining proposals under the [plan rules](../../../plans/README.md).

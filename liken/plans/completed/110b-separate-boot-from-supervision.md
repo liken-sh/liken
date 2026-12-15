@@ -165,7 +165,7 @@ UEFI and 11 on BIOS. The hardware simulation took 16 seconds.
 
 Today a reader has to follow both `main` and `clusterLife` in
 [`init/main.go`](../../init/main.go) to see which work runs again when k3s exits.
-This part of [`liken` milestone 110](../110-refactor-the-boot-path.md)
+This part of [`liken` milestone 110](110-refactor-the-boot-path.md)
 will give each boot path a visible end and separate the host's
 lifetime from a child's. The result will run with today's operators,
 persistent state and the explicit wipe option on older media. See

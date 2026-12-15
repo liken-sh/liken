@@ -701,8 +701,7 @@ Kustomization has `spec.prune: false` before changing its inventory.
 
 ## A Flux sync transfer stops
 
-This release can finish a transfer approved by a later release.
-It cannot approve a new one. Look for `FluxSyncTransferReady` on
+Read the reason and message for `FluxSyncTransferReady` on
 the Cluster and check [the installed slots](/docs/guides/upgrade/#prepare-for-flux-sync-transfer).
 
     kubectl describe cluster
@@ -718,8 +717,10 @@ adopted transfer and a matching local retirement can leave CHECKED
 empty. RETIRED records the handoff on the current boot.
 
 * `FluxTransferBlocked` names a failed check. Resolve the reported
-  problem on the named machine or object. Keep the request and its
-  ID intact. Do not edit status to advance the transfer.
+  problem on the named machine or object. Before approval you can
+  correct a wrong UID or withdraw the request. Once
+  `status.fluxSyncTransfer.approvedID` is set, keep the entire request
+  unchanged and resume that transfer. Do not edit status to advance it.
 * `FluxTransferApproved` means the operator is waiting for every
   participating host to stop writing the local file. The host
   reports the ID only after k3s starts without that file and signals
@@ -732,15 +733,41 @@ empty. RETIRED records the handoff on the current boot.
   `spec.version` to [roll back](/docs/guides/rollback/#flux-sync-transfer),
   use a compatible release. The transfer waits for the rollout.
 
-If k3s cannot start, read the console. A slot guard without its
-matching decision on `machineState` stops boot. Recovery media
-also check their own Cluster document. A restored disk with an
-older document must still have the matching retirement decision.
-A failed removal of `flux-sync.yaml` stops k3s from launching.
-Keep the machine off the cluster while you check its disks. Never delete the guards or
-boot an old stick. Follow the [recovery media requirements](/docs/guides/rollback/#flux-sync-transfer)
-for a replacement or reinstall. A wipe and install erases every
-declared disk.
+Keep a backup of the cluster datastore that includes the adopted
+Cluster status. Restoring just the original request loses the record
+of adoption. The operator then checks the original membership and
+object UIDs again. A replaced Machine or a pair recreated after
+disabling Flux can block those checks. Restore a consistent datastore
+backup before resuming. Never invent an approval from one machine's
+retirement record.
+
+If k3s cannot start, read the path and error on the console. A slot
+guard with a missing or different decision on `machineState` stops
+boot. A failed removal of `flux-sync.yaml` also stops k3s. Keep the
+machine offline while repairing it.
+
+1. Obtain the approved `spec.fluxSyncTransfer.id` from the live Cluster
+   and compare it with your current Cluster document. Use compatible
+   recovery media bearing that same request. Keep k3s stopped.
+2. Identify the affected machine's `machineState` volume and both
+   system slots from its disk configuration. Mount them offline. Read
+   `flux-sync-retired` at each volume root. Each surviving record must
+   contain exactly the approved lowercase UUID. If any surviving ID
+   disagrees, verify the machine, disks and backup before writing.
+3. For a lost or damaged `machineState` record, restore its
+   `flux-sync-retired` file from a verified matching slot guard or
+   backup. Its contents are the approved UUID followed by a newline.
+   Flush the restored file and filesystem, unmount cleanly and leave
+   the slot guards in place. For a manifest removal error, repair the
+   reported filesystem or permissions while offline. At launch `init`
+   removes the local sync file from both manifest directories.
+4. Boot a compatible installed slot. Verify that `RETIRED` matches
+   the request on this boot. The elected operator resumes the same
+   transfer. Preserve the live Flux objects and the k3s Addon inventory.
+
+A [replacement or reinstall](/docs/guides/rollback/#flux-sync-transfer)
+requires compatible media with the current request. A wipe and install
+erases every declared disk.
 
 ## Flux removal stops
 

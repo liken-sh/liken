@@ -98,12 +98,8 @@ func (p fluxPair) check(doc *cluster.Cluster, adopting bool) error {
 		if err := p.target.Metadata.check(fluxSyncKind, request.ID, request.SyncUID, adopting); err != nil {
 			return err
 		}
-		for _, entry := range p.target.Status.Inventory.Entries {
-			switch entry.ID {
-			case "flux-system_flux-system_source.toolkit.fluxcd.io_GitRepository",
-				"flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization":
-				return errors.New("the flux-system Kustomization inventories a sync object")
-			}
+		if err := p.target.checkInventory(); err != nil {
+			return err
 		}
 	}
 	if !adopting {
@@ -138,6 +134,17 @@ func (m fluxMetadata) check(kind, id, uid string, adopting bool) error {
 	}
 	if paused := m.Annotations[fluxSuspensionMark]; paused != "" && paused != id {
 		return fmt.Errorf("a different transfer suspended the flux-system %s", kind)
+	}
+	return nil
+}
+
+func (t *fluxTarget) checkInventory() error {
+	for _, entry := range t.Status.Inventory.Entries {
+		switch entry.ID {
+		case "flux-system_flux-system_source.toolkit.fluxcd.io_GitRepository",
+			"flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization":
+			return fmt.Errorf("the Kustomization %s/%s inventories a sync object", t.Metadata.Namespace, t.Metadata.Name)
+		}
 	}
 	return nil
 }

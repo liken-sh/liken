@@ -190,7 +190,7 @@ func watchFleet(ctx context.Context, watcher dynamic.Interface, client *apiclien
 		LabelSelector: appLabel + " in (" + strings.Join(refreshedDaemonSets, ",") + ")"}
 
 	r := &fleetReader{
-		gate:            fluxGate{approve: approveFluxTransfers, wake: wake},
+		gate:            fluxGate{wake: wake},
 		startFlux:       func(active bool) *fluxWatches { return watchFlux(ctx, watcher, wake, restarted, active) },
 		client:          client,
 		machineCache:    start(machineKind, machines, watch.WakeOnChange[machine.Machine](machines, wake), nil),

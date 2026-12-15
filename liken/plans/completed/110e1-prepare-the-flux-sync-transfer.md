@@ -1,16 +1,16 @@
 # 110e1, Prepare to transfer the Flux sync objects
 
 Milestone 110e1. Proposed and built on 2026-12-15. This is the first
-release of [milestone 110e](../110e-transfer-system-manifests.md).
+release of [milestone 110e](110e-transfer-system-manifests.md).
 The mixed-version drills passed on both firmware types. The second
 release will open the request and approval path.
 
 > [!WARNING]
 > **Keep activation closed in this release.** It must be possible to
 > boot either installed slot and elect any eligible operator after
-> the first host retires its file. The minimum compatible release tag
-> is still to be assigned. Publish it and prove the fallback before
-> enabling any new request.
+> the first host retires its file. The first compatible release is
+> [2026.12.15-001](https://github.com/liken-sh/liken/releases/tag/2026.12.15-001).
+> Prove it as the fallback before enabling any new request.
 
 ## What changes without a transfer
 
@@ -72,7 +72,7 @@ approved by a later release, including after a rollback.
    adoption it checks both original UIDs. Each stamp includes the
    `Lease` UID and transition count and the Cluster UID and generation.
    A delayed write can outlive an edit even within one election term.
-   The [activation plan](../110e-transfer-system-manifests.md) describes
+   The [activation plan](110e-transfer-system-manifests.md) describes
    conflicts, interruption and safe resumption.
 
 Keep leaders and features fixed between approval and adoption. Leave

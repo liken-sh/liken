@@ -197,7 +197,7 @@ can report an unclaimed device while `machine-operator/dra.go` offers
 it to pods. The host also starts its disk inventory watch only when
 it loads a driver catalog. A missing alias file can hide a late disk.
 
-This part of [`liken` milestone 110](../110-refactor-the-boot-path.md)
+This part of [`liken` milestone 110](110-refactor-the-boot-path.md)
 will leave one live inventory owner on each upgraded machine.
 `machine-operator` already receives kernel events and writes both
 `Machine` status and the Dynamic Resource Allocation (DRA)

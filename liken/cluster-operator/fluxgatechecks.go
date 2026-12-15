@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -71,10 +72,55 @@ func (r *fleetReader) confirmFluxTransfer(doc *cluster.Cluster, changedAt map[st
 			return fmt.Errorf("wait for the Disruption on Machine %s to finish", req.Spec.Machine)
 		}
 	}
+	// A compatible fallback can resume the transfer with the original
+	// permissions. Only initial approval needs these fleet-wide lists.
+	if !approved {
+		if err := r.checkFluxApproval(doc.Spec.FluxSyncTransfer); err != nil {
+			return err
+		}
+	}
 	if err := checkFluxAdoption(r.client, doc); err != nil {
 		return err
 	}
 	return r.gate.term.confirm(r.client, doc)
+}
+
+func (r *fleetReader) checkFluxApproval(req *cluster.FluxSyncTransfer) error {
+	// A Node can run the installed operator even if its Machine was
+	// deleted or its machine operator never created one.
+	nodes, err := kubernetes.List[struct {
+		Metadata fluxMetadata `json:"metadata"`
+	}](r.client, "/api/v1/nodes?labelSelector="+url.QueryEscape("liken.sh/machine=true"))
+	if err != nil {
+		return errors.New("cannot list Nodes with liken.sh/machine=true before approving Flux transfer")
+	}
+	missing := maps.Clone(req.Machines)
+	for _, node := range nodes {
+		name := node.Metadata.Name
+		if node.Metadata.DeletionTimestamp != "" {
+			return fmt.Errorf("the Node %s is leaving the fleet", name)
+		}
+		if req.Machines[name] == "" {
+			return fmt.Errorf("the Node %s can run the cluster operator but has no participating Machine", name)
+		}
+		delete(missing, name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(missing)) {
+		return fmt.Errorf("machine %s has no Node with liken.sh/machine=true", name)
+	}
+
+	// Removing the ownership labels from either object leaves it
+	// in its owner's inventory, where Flux can still prune it.
+	owners, err := kubernetes.List[fluxTarget](r.client, "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations")
+	if err != nil {
+		return errors.New("cannot list Flux Kustomizations in all namespaces before approving Flux transfer")
+	}
+	for i := range owners {
+		if err := owners[i].checkInventory(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *fleetReader) checkFluxParticipants(doc *cluster.Cluster, machines []machine.Machine, changedAt map[string]time.Time, now time.Time) error {

@@ -617,7 +617,7 @@ var schemaPins = map[string]struct {
 	fingerprint string
 }{
 	"machines-crd.yaml":                 {19, "d2ae653eda2cd8a6559db797f22060054ff1c8ee6276fe36ccce2cf660dab9ac"},
-	"clusters-crd.yaml":                 {7, "bbc331b8fdad718c8ee86157f10e71473fe4da8dd1d4b7a2659a1cc9ac61ea49"},
+	"clusters-crd.yaml":                 {8, "6c4e4d871ed4d31640b10440c8fa8cb86f4ceaf263668b450dce4e7792c951a2"},
 	"disruptions-crd.yaml":              {4, "a5539e639ddda2982951c5689ba937217f1c7f40bf52813a059fd68d58b6ec21"},
 	"machinedisruptionbudgets-crd.yaml": {2, "7daf916506a8b287eaeb73c1526935c33a2f60084dbebc5b32ca04c831462ac8"},
 }

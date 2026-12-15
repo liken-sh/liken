@@ -137,27 +137,81 @@ new catalog entry and `spec.version` in `liken/cluster.yaml`.
 
 ## Who updates the sync objects
 
-This release prepares a change of ownership. Each leader's k3s
-still applies the two objects from a local file. The elected
-cluster operator reports differences. A leader booting an older
-Cluster document can still undo an edit, so check `FluxSyncReady`
-after the rollout.
+By default, each leader's k3s applies the sync objects from a local
+file. The elected cluster operator reports differences. A leader booting
+an older Cluster document can undo a live edit. Upgrading the OS and
+enabling Flux both leave these local writers in place.
 
-**Wait for the activation release before requesting a transfer.**
-Upgrading and enabling Flux both leave ownership in place. The API
-refuses an edit that adds `spec.fluxSyncTransfer` in this release.
-See [Upgrade the fleet](https://liken.sh/docs/guides/upgrade/#prepare-for-flux-sync-transfer)
-for the required release order.
+### Transfer the sync objects
 
-If you roll back to this release after a later release approved a
-transfer, the cluster operator continues that same transfer. Keep
-`spec.fluxSyncTransfer` unchanged in git, even if you disable Flux.
-After the handoff, the elected cluster operator updates the two
-objects in place. If you edit only the branch or path, each machine
-that has confirmed the handoff keeps its proven document. It reports
-`ClusterConverged=True` with reason `HostSettingsMatch`. It neither
-stages a new document nor requests a restart. Enabling or disabling
-the feature still changes the local manifests and requires a restart.
+This optional, one-way change gives the elected operator ownership of the
+existing pair. First [prepare every machine and its fallback slot](https://liken.sh/docs/guides/upgrade/#prepare-for-flux-sync-transfer).
+Replace old installation and recovery media. Once the first local file
+retires, the minimum rollback release is `2026.12.15-001`.
+
+Confirm that `FluxSyncReady=True`, the namespace annotation is `flux`,
+and both original objects are Ready. Record their UIDs, the applied Git
+revision and the UID of a workload you expect to keep.
+
+    kubectl describe cluster
+    kubectl get ns flux-system -o jsonpath='{.metadata.annotations.liken\.sh/feature}{"\n"}'
+    kubectl -n flux-system get gitrepositories.source.toolkit.fluxcd.io,kustomizations.kustomize.toolkit.fluxcd.io -o wide
+    kubectl -n flux-system get kustomization.kustomize.toolkit.fluxcd.io flux-system -o jsonpath='{.status.lastAppliedRevision}{"\n"}'
+
+Before approval the operator lists Nodes and Flux Kustomizations across
+all namespaces. Each Node labelled `liken.sh/machine=true` must have a
+participating Machine and each participant must have such a Node.
+A terminating Node or a denied list blocks approval. The operator
+also checks every inventory, including those outside `flux-system`.
+
+Check the rendered manifests in Git too. A commit waiting to sync
+may declare an object before it appears in any inventory. In Bash,
+run both commands below and stop if either fails. Each inventory
+line names an owner and an object it applied.
+
+    set -o pipefail
+    kubectl get nodes -l liken.sh/machine=true
+
+    kubectl get kustomizations.kustomize.toolkit.fluxcd.io -A -o json | jq -r '.items[] | . as $owner | .status.inventory.entries[]? | [$owner.metadata.namespace, $owner.metadata.name, .id] | @tsv'
+
+Stop if the repository declares either sync object or the inventory
+contains `flux-system_flux-system_source.toolkit.fluxcd.io_GitRepository`
+or `flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization`.
+Leave that fleet on local writers. Removing a self-managed Kustomization
+from Git with pruning enabled can delete the workloads it manages.
+
+Generate one request from live UIDs. These commands use Bash, `jq` and
+`uuidgen`. They print JSON you can include directly as the YAML value
+of `spec.fluxSyncTransfer`.
+
+    transfer=$(uuidgen | tr '[:upper:]' '[:lower:]') &&
+    source_uid=$(kubectl -n flux-system get gitrepository.source.toolkit.fluxcd.io flux-system -o jsonpath='{.metadata.uid}') &&
+    sync_uid=$(kubectl -n flux-system get kustomization.kustomize.toolkit.fluxcd.io flux-system -o jsonpath='{.metadata.uid}') &&
+    kubectl get machines -o json | jq -ce --arg id "$transfer" --arg source "$source_uid" --arg sync "$sync_uid" '
+      {id: $id, sourceUID: $source, syncUID: $sync,
+       machines: (.items | map({key: .metadata.name, value: .metadata.uid}) | from_entries)}'
+
+Compare the map with your fleet inventory, including followers, offline
+machines and any departing leader. Resolve missing machines first.
+Add only this field to your Cluster document. If Git manages the
+Cluster, commit the edit there. Otherwise apply the change to the
+live Cluster and save the same request in your installation seed.
+Keep this ID for recovery. Build fresh compatible media with this Cluster document
+before booting a replacement. Detached media are your responsibility.
+
+Watch `kubectl describe cluster` and `kubectl get disruptions`. Each
+machine restarts k3s on its turn. The Cluster reports
+`FluxSyncTransferReady=True` with reason `FluxTransferAdopted` when the
+elected operator owns both objects. Check `FluxSyncReady=True`, compare
+both live UIDs with the request, then verify that a new Git commit shows
+up in `status.lastAppliedRevision` and the workload keeps its UID.
+[Diagnose an interrupted transfer](https://liken.sh/docs/guides/troubleshoot/#a-flux-sync-transfer-stops).
+
+Keep the approved request unchanged in Git, even if you disable Flux.
+After adoption the elected operator updates the pair in place. A branch
+or path edit alone needs no restart on a machine that confirmed retirement
+on this boot. It reports `ClusterConverged=True` with reason
+`HostSettingsMatch`. Enabling or disabling Flux still requires a restart.
 
 ## Rules for safe operation
 

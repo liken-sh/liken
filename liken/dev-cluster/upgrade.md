@@ -86,6 +86,7 @@ checks the machine operator's normal upgrade behavior only.
 For the Flux preparation release, use the [Flux drill](flux.md).
 It keeps a Git workload running through both upgrade windows, then
 checks drift reporting and recovery from a refused finalizer patch.
+Use the [activation drill](flux-activation.md) to hand the same live objects to the elected operator.
 
 For each other changed pod capture the template annotation, UID,
 startup version, configuration and runtime image ID on each relevant

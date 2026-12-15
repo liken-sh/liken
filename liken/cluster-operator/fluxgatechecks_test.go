@@ -57,6 +57,10 @@ func TestFluxGateRejectsIncompleteEvidence(t *testing.T) {
 		{"machine denied", func(g *gateLab) { g.deniedPath = kubernetes.MachinesPath }},
 		{"heartbeat denied", func(g *gateLab) { g.deniedPath = leasesPath }},
 		{"object replacement", func(g *gateLab) { g.source.metadata()["uid"] = "someone" }},
+		{"self-managed sync", func(g *gateLab) {
+			g.target["status"] = map[string]any{"inventory": map[string]any{"entries": []map[string]any{{"id": "flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization"}}}}
+		}},
+		{"target change", func(g *gateLab) { g.doc.Spec.Version = g.doc.Spec.Releases.Catalog[1].Version }},
 		{"unmarked", func(g *gateLab) { g.mark = "" }},
 		{"older Lease", func(g *gateLab) { g.lease.Transitions++ }},
 		{"no version", func(g *gateLab) { g.doc.Metadata.ResourceVersion = "" }},
@@ -144,6 +148,73 @@ func TestFluxGateReportsTheCurrentBinaryAndClearsAnOldPodUID(t *testing.T) {
 		g.pass()
 		if s := g.doc.Status.FluxSyncTransfer; s.PodUID != "" || s.Protocol != "" || g.writes != 2 {
 			t.Fatalf("stale capability: %+v, writes %d", s, g.writes)
+		}
+	})
+}
+
+func inventoryOwner(id string) writerObject {
+	return writerObject{
+		"metadata": map[string]any{"name": "fleet", "namespace": "ops"},
+		"status":   map[string]any{"inventory": map[string]any{"entries": []map[string]string{{"id": id}}}},
+	}
+}
+
+func TestFluxApprovalNeedsAllOperatorHostsAndInventories(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		change     func(*gateLab)
+	}{
+		{"missing Node", "node-b", func(g *gateLab) { g.nodes = g.nodes[:1] }},
+		{"missing Machine", "node-b", func(g *gateLab) {
+			g.machines = g.machines[:1]
+			delete(g.doc.Spec.FluxSyncTransfer.Machines, "node-b")
+		}},
+		{"departing Node", "node-b", func(g *gateLab) { g.nodes[1].metadata()["deletionTimestamp"] = "2026-01-01T00:00:00Z" }},
+		{"Nodes denied", "Node", func(g *gateLab) { g.deniedPath = gateNodes }},
+		{"inventories denied", "Kustomization", func(g *gateLab) { g.deniedPath = gateInventories }},
+		{"another owner of source", "ops/fleet", func(g *gateLab) {
+			g.owners = []writerObject{inventoryOwner("flux-system_flux-system_source.toolkit.fluxcd.io_GitRepository")}
+		}},
+		{"another owner of sync", "ops/fleet", func(g *gateLab) {
+			g.owners = []writerObject{inventoryOwner("flux-system_flux-system_kustomize.toolkit.fluxcd.io_Kustomization")}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := newGateLab(t)
+				tc.change(g)
+				c := g.expect("FluxTransferBlocked")
+				if !strings.Contains(c.Message, tc.want) || g.doc.Status.FluxSyncTransfer.ApprovedID != "" || len(g.attempts) > 0 {
+					t.Fatalf("expected %q to block approval, got %+v", tc.want, c)
+				}
+			})
+		})
+	}
+}
+
+func TestFluxListsOperatorHostsAndInventoriesOnlyForApproval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newGateLab(t)
+		request := g.doc.Spec.FluxSyncTransfer
+		g.doc.Spec.FluxSyncTransfer = nil
+		g.pass()
+		if len(g.approvalReads) != 0 {
+			t.Fatalf("read %v without a transfer", g.approvalReads)
+		}
+		g.doc.Spec.FluxSyncTransfer = request
+		g.owners = []writerObject{inventoryOwner("default_hello_apps_Deployment")}
+		g.expect("FluxTransferApproved")
+		slices.Sort(g.approvalReads)
+		if !slices.Equal(g.approvalReads, []string{gateNodes, gateInventories}) {
+			t.Fatalf("approval read %v", g.approvalReads)
+		}
+		g.approvalReads = nil
+		for i := range g.machines {
+			g.machines[i].Status.FluxSyncTransfer.RetiredID = handoffID
+		}
+		g.expect("FluxTransferActive")
+		if len(g.approvalReads) != 0 {
+			t.Fatalf("needed additional permissions to activate: %v", g.approvalReads)
 		}
 	})
 }

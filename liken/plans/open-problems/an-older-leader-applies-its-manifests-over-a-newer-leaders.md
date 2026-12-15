@@ -3,6 +3,13 @@
 Open problem, recorded on 2026-11-21. A `lab` drill on 2026-11-21
 showed it, in the form that it had before milestone 101.
 
+[Milestone 110e](../completed/110e-transfer-system-manifests.md) covers
+the Flux sync GitRepository and Kustomization only. After the fleet
+opts in and completes adoption, compatible leaders leave both objects
+to the elected operator, including on rollback to `2026.12.15-001`.
+The cases below still apply to other files. A fleet that has not
+transferred the pair still has a local writer on each leader.
+
 Each leader runs its own k3s deploy controller over the auto-deploy
 directory on its own disk. `init` fills `liken`'s subdirectory of that
 directory from the booted image at each boot (`seedClusterState` in

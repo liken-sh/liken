@@ -173,7 +173,7 @@ order of the requests. While `/liken` loads a driver from Machine M1,
 the operator can write M2. `ManifestStore.Promote` will rename M2 to
 `proven.yaml` even though the host ran M1.
 
-This part of [milestone 110](../110-refactor-the-boot-path.md) will select
+This part of [milestone 110](110-refactor-the-boot-path.md) will select
 one host action per pass. For live Machine changes we will also match
 the result to the exact input. It will work with the existing boot
 sequence, inventory and cluster manifests. We can ship it without
