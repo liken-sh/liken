@@ -254,6 +254,9 @@ func (d document) decideConvergence(m *machine.Machine, facts *machine.MachineSt
 		return convergence{condition: notConverged("SpecConverged", "StagingFailed", "The spec is not staged: "+err.Error())}
 	}
 
+	if err := validateFluxStorage(m.Spec.Storage, m.Status.FluxSyncTransfer); err != nil {
+		return convergence{withdraw: stagedHash == hash, condition: notConverged("SpecConverged", "StagingRejected", err.Error())}
+	}
 	if rejection != nil && rejection.Hash == hash {
 		return convergence{condition: notConverged("SpecConverged", "RejectedLastBoot",
 			fmt.Sprintf("init rejected this spec at boot: %s. The operator does not stage a rejected spec again, so change the spec", rejection.Reason))}

@@ -36,6 +36,7 @@ import (
 // MachinesReady condition, and the Cluster's phase. decideFleet
 // computes it and reconcileFleet writes it.
 type fleetDecision struct {
+	flux          fluxDecision
 	lost          []string
 	machineCounts cluster.MachineTally
 	condition     api.Condition
@@ -130,6 +131,7 @@ func awaitsApproval(m *machine.Machine) bool {
 func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available string, probe *fluxProbe,
 	overduePods *overduePodReports, cm *clusterMetrics, now time.Time) error {
 	c := reads.client
+	reads.trackFlux(clusterDoc.FeatureEnabled(cluster.FeatureFlux), fluxActive(clusterDoc))
 	machines, err := reads.machines()
 	if err != nil {
 		fmt.Printf("the pass stopped while listing the Machines: %v\n", err)
@@ -176,9 +178,12 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	// manifest file, so this program deletes the workloads of retracted
 	// features (janitor.go). tearDownFlux removes Flux one stage per
 	// pass, and returns a condition for the Cluster when it refuses
-	// because `liken` did not install that Flux.
+	// or cannot finish a stage.
 	deleteRetractedWorkloads(reads, clusterDoc)
-	fluxTeardown := tearDownFlux(c, clusterDoc)
+	var fluxTeardown *api.Condition
+	if fluxTeardownAllowed(clusterDoc) {
+		fluxTeardown = tearDownFlux(c, clusterDoc)
+	}
 
 	// The deploy key is created once and read on every pass, so the
 	// status always has its public key (flux.go). The Flux controllers
@@ -193,6 +198,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 		ensureFluxControllers(c, reads.recorder, clusterDoc, manifest, probe, now)
 	}
 
+	s.flux = reads.decideFlux(clusterDoc, machines, changedAt, r.turns, now)
 	stored := publishClusterStatus(reads, clusterDoc, s, r, fluxTeardown, available, publicKey, now)
 	carryOutRollout(reads, machines, r, stored, now)
 	markLost(reads, machines, s.lost, changedAt, now)
@@ -273,7 +279,18 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 	r.progressing.ObservedGeneration = clusterDoc.Metadata.Generation
 	conditions := api.SetCondition(slices.Clone(clusterDoc.Status.Conditions), s.condition, now)
 	conditions = api.SetCondition(conditions, r.progressing, now)
-	// FluxTeardown is present only while tearDownFlux refuses.
+	if sync := s.flux.sync; sync != nil {
+		sync.ObservedGeneration = clusterDoc.Metadata.Generation
+		conditions = api.SetCondition(conditions, *sync, now)
+	} else {
+		conditions = api.RemoveCondition(conditions, fluxSyncCondition)
+	}
+	if transfer := s.flux.transfer; transfer != nil {
+		transfer.ObservedGeneration = clusterDoc.Metadata.Generation
+		conditions = api.SetCondition(conditions, *transfer, now)
+	} else {
+		conditions = api.RemoveCondition(conditions, fluxTransferCondition)
+	}
 	if fluxTeardown != nil {
 		fluxTeardown.ObservedGeneration = clusterDoc.Metadata.Generation
 		conditions = api.SetCondition(conditions, *fluxTeardown, now)
@@ -296,6 +313,7 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 		clusterDoc.Status.Releases.Newest != newest ||
 		clusterDoc.Status.Releases.Available != available ||
 		clusterDoc.Status.Flux != flux ||
+		clusterDoc.Status.FluxSyncTransfer != s.flux.status ||
 		clusterDoc.Status.ObservedGeneration != clusterDoc.Metadata.Generation ||
 		!sameTurns(r.turns, clusterDoc.Status.RebootTurns) ||
 		!slices.Equal(conditions, clusterDoc.Status.Conditions) {
@@ -305,6 +323,7 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 		updated.Status.Releases.Newest = newest
 		updated.Status.Releases.Available = available
 		updated.Status.Flux = flux
+		updated.Status.FluxSyncTransfer = s.flux.status
 		updated.Status.ObservedGeneration = clusterDoc.Metadata.Generation
 		updated.Status.Conditions = conditions
 		updated.Status.RebootTurns = r.turns
@@ -312,6 +331,9 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 		if err != nil {
 			fmt.Printf("writing the status of Cluster %s: %v\n", clusterDoc.Metadata.Name, err)
 			return nil
+		}
+		if !reads.gate.stored(clusterDoc, stored, s.flux.status) {
+			conditions = api.RemoveCondition(slices.Clone(conditions), fluxTransferCondition)
 		}
 		postClusterTransitions(reads.recorder, clusterDoc, clusterDoc.Status.Conditions, conditions)
 		if stored == nil {

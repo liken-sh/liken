@@ -31,6 +31,18 @@ type Release struct {
 	Components []ReleaseComponent `json:"components,omitempty"`
 }
 
+// Older readers parse release.yaml strictly and already accept
+// annotations. They must be able to download the first release that
+// knows how to retire the local Flux sync file.
+const (
+	FluxSyncProtocolAnnotation = "liken.sh/flux-sync-protocol"
+	FluxSyncProtocol           = "1"
+)
+
+func (r *Release) SupportsFluxSyncTransfer() bool {
+	return r.Metadata.Annotations[FluxSyncProtocolAnnotation] == FluxSyncProtocol
+}
+
 // ReleaseArtifact is one file of the release. A download uses Size to
 // report progress and to stop reading a body that is longer, and
 // Verify compares it before the digest.

@@ -93,9 +93,8 @@ If the new machine will run a control plane, add its name to
 
 * On the live cluster, with `kubectl edit cluster`. Each machine reads
   the live Cluster to find its role.
-* In your `mycluster/cluster.yaml`. This file applies only when you
-  create a new cluster, but keep it current so that the install media
-  you build later matches the cluster that you run.
+* In your `mycluster/cluster.yaml`. A new machine reads this file
+  to learn its role before it can reach the cluster.
 
 Make the live edit before you install the machine. Keep an odd number
 of leaders, so that the datastore can always reach a majority.
@@ -113,6 +112,15 @@ with
 in [Upgrade the fleet](/docs/guides/upgrade/).
 
 ## 3. Rebuild the install stick
+
+If you transferred the Flux sync objects, wait for the transfer to
+finish before changing membership. Copy the approved
+`spec.fluxSyncTransfer` unchanged into the seed `cluster.yaml`.
+Keep the original participants even for a replacement with the
+same name. Use a [compatible release](/docs/guides/rollback/#flux-sync-transfer)
+and declare `machineState` on disk. The installer writes both
+system slots so the machine can retire the local file before its
+first k3s starts.
 
 A change to the deployment layer needs new install media. Use the
 release that your fleet runs, which `kubectl get clusters` shows in the

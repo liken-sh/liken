@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/disks"
 	"github.com/liken-sh/liken/liken/machine"
 )
@@ -49,21 +50,29 @@ type wipeTarget struct {
 	sizeBytes int64
 }
 
-func reclaimManifestDisks(dir string) (*manifestChoice, error) {
+func reclaimManifestDisks(dir string, transfer *cluster.FluxSyncTransfer) (*manifestChoice, error) {
 	seed, err := loadSeed(dir, bootParamValue("liken.machine"))
 	if err != nil {
 		return nil, fmt.Errorf("reading the seed manifest for its disks: %w", err)
 	}
-	return seed, reclaimDisks(seed.m)
+	return seed, reclaimDisks(seed.m, transfer)
 }
 
-func reclaimDisks(m *machine.Machine) error {
+func reclaimDisks(m *machine.Machine, transfer *cluster.FluxSyncTransfer) error {
 	if m.Metadata.Name == "" {
 		return fmt.Errorf("%w: the seed manifest has no machine name", errIdentity)
 	}
 	spec := m.Spec.Storage
 	if err := spec.Validate(); err != nil {
 		return err
+	}
+	if transfer != nil {
+		if spec.MachineState == nil {
+			return fmt.Errorf("a Flux sync transfer requires machineState on disk")
+		}
+		if _, _, err := machine.ReadFluxSlot(releasePayloadDir); err != nil {
+			return fmt.Errorf("checking the install release for Flux sync transfer: %w", err)
+		}
 	}
 	if spec.SystemA == nil || spec.SystemB == nil {
 		return fmt.Errorf("the seed manifest must declare both system slots")
@@ -101,6 +110,10 @@ func reclaimDisks(m *machine.Machine) error {
 		return err
 	}
 
+	if transfer != nil {
+		files = append(files, slotFile{machine.FluxSyncRetiredFile, uint64(len(transfer.ID) + 1)})
+	}
+
 	// Keep every device open through the wipe. A missing or read-only
 	// device must stop the reinstall while all disks are still intact.
 	var targets []wipeTarget
@@ -117,7 +130,7 @@ func reclaimDisks(m *machine.Machine) error {
 		if err != nil {
 			return err
 		}
-		if err := checkSlotSizes(parts, files); err != nil {
+		if err := checkSlotSizes(parts, files, transfer != nil); err != nil {
 			return err
 		}
 		f, err := os.OpenFile(node, os.O_RDWR, 0)

@@ -89,9 +89,9 @@ rules:
   # deletes that RBAC before it finishes. Each rule names the exact
   # objects, and none grants create or list. The CRD and RBAC names must match
   # seed/gotk-components.yaml, and flux_test.go checks that they do.
-  # The GitRepository and the Kustomization need patch, because the
-  # operator removes their finalizers once no Flux controller is left to
-  # do it. The flux-system Namespace needs get, because the operator
+  # The operator reads the GitRepository and the Kustomization
+  # before removing just the Flux finalizer at the version it read.
+  # The flux-system Namespace needs get, because the operator
   # deletes nothing unless the Namespace has a liken.sh/feature
   # annotation, which shows that liken installed this Flux.
   - apiGroups: [apps]
@@ -105,11 +105,11 @@ rules:
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [gitrepositories]
     resourceNames: [flux-system]
-    verbs: [patch, delete]
+    verbs: [get, patch, delete]
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]
     resourceNames: [flux-system]
-    verbs: [patch, delete]
+    verbs: [get, patch, delete]
   - apiGroups: [apiextensions.k8s.io]
     resources: [customresourcedefinitions]
     resourceNames:
@@ -268,6 +268,11 @@ spec:
           # machines on older releases.
           image: liken.sh/cluster-operator:installed
           imagePullPolicy: Never
+          env:
+            - name: LIKEN_POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
           # --metrics-address defaults to :9200, the port where every
           # liken process serves /metrics. The PodMonitor in
           # deploy/monitoring/podmonitors.yaml selects the port by its

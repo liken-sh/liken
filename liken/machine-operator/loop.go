@@ -47,7 +47,6 @@ type loop struct {
 	name        string
 	clusterName string
 	fetcher     *fetcher
-	heartbeat   *kubernetes.Heartbeat
 	operator    *metrics.Operator
 	layer       *machineMetrics
 
@@ -120,9 +119,16 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 	// Lost shows it is alive before its first status write. After this,
 	// only the timer renews the lease.
 	if l.live != nil {
+		// Machine status still describes the previous boot here.
+		// Its transfer proof cannot borrow this boot's first renewal.
+		bootID, err := factsTree.ReadBootID()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "reading the boot ID for the heartbeat: %v\n", err)
+		}
+		heartbeat := kubernetes.NewHeartbeat(l.name, bootID)
 		l.live.sawMachineOf(current)
-		l.live.renew(l.heartbeat, l.objects.client)
-		go l.live.renewUntil(ctx, l.heartbeat, l.objects.client)
+		l.live.renew(heartbeat, l.objects.client)
+		go l.live.renewUntil(ctx, heartbeat, l.objects.client)
 	}
 
 	// The loop is marked busy only after that renewal, because the

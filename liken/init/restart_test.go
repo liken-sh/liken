@@ -53,7 +53,7 @@ func newRestartFixture(t *testing.T) *restartFixture {
 			f.bootConfigs = append(f.bootConfigs, c)
 			return api.RoleLeader, nil
 		},
-		actuateFeatures: func(c *cluster.Cluster, _ string) []machine.FeatureStatus {
+		actuateFeatures: func(c *cluster.Cluster, _ string, _ bool) []machine.FeatureStatus {
 			f.actuations = append(f.actuations, c)
 			return []machine.FeatureStatus{{Name: "traefik", State: machine.FeatureActive}}
 		},

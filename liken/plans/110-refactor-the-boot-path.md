@@ -1,7 +1,8 @@
 # 110, Refactor the boot path one responsibility at a time
 
 Milestone 110. Proposed on 2026-12-14. Milestones 110a through 110d
-were built that day. Next is 110e, system manifests.
+were built that day. On 2026-12-15 we built [110e1, preparation](completed/110e1-prepare-the-flux-sync-transfer.md).
+Activation of the elected writer remains in milestone 110e.
 
 ## Release order
 

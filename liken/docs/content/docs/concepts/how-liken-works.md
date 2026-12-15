@@ -318,9 +318,10 @@ pinned digest, and reboots into it when its turn comes.
 
 Each machine keeps two copies of the operating system, in slots
 named A and B, so an upgrade never overwrites the copy that is
-running. The install writes slot A, and the first upgrade writes
-slot B. After that, each upgrade goes to the slot that is not
-running. The machine boots the new slot once, as a trial. If the
+running. An ordinary install writes slot A and leaves B for the first
+upgrade. An install with an approved [Flux sync transfer](/docs/guides/rollback/#flux-sync-transfer)
+writes the same release to both slots and starts with A. Each
+upgrade goes to the inactive slot. The machine boots the new slot once, as a trial. If the
 trial fails in any way, the machine boots the slot that it last
 booted successfully.
 [Roll back](/docs/guides/rollback/) describes each way back.

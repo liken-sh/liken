@@ -21,6 +21,7 @@ var factsTree = machine.FactsTree{Dir: machine.FactsDir}
 // it at a temporary directory.
 var operatorRunDir = machine.OperatorRunDir
 var stateDir = machine.MachineStateDir
+var systemSlotDir = machine.SystemSlotDir
 var runningClusterPath = cluster.BootClusterManifestPath
 
 // sysctlRoot is the directory the pass writes kernel parameters to.

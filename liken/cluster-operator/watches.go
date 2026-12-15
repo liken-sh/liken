@@ -32,9 +32,14 @@ package main
 //     heartbeat's age. The Lease handler records when each Lease's
 //     renewTime changed, on this program's clock, and the pass measures
 //     a heartbeat's age from that record.
+//   - While the Cluster declares Flux, an edit to either sync object
+//     starts a pass. After transfer the writer also needs status
+//     changes to see new artifacts and inventory.
 //   - Pods start nothing. refreshOSPods acts on a machine's version,
 //     which arrives as a Machine change.
 //
+// A failed Flux watch makes the comparison unknown. The rest of
+// the fleet can still make progress.
 // The pass reads a cache only while it has synced and its last watch
 // has not failed, and reads the API server otherwise. That covers the
 // first seconds after this process becomes leader, a binary that runs
@@ -99,7 +104,7 @@ const (
 
 // watchKinds lists every kind label, so the counter reports zero for
 // each watch before its first restart.
-var watchKinds = []string{machineKind, clusterKind, leaseKind, daemonSetKind, podKind, disruptionKind, budgetKind}
+var watchKinds = []string{machineKind, clusterKind, leaseKind, daemonSetKind, podKind, disruptionKind, budgetKind, fluxSourceKind, fluxSyncKind}
 
 // appLabel is the pod label that names a DaemonSet in
 // refreshedDaemonSets. The pod
@@ -118,6 +123,10 @@ type fleetReader struct {
 	// (events.go). It is here because every part of a pass that writes
 	// already has the fleetReader. A nil recorder posts nothing.
 	recorder *events.Recorder
+
+	gate      fluxGate
+	startFlux func(active bool) *fluxWatches
+	flux      *fluxWatches
 
 	machineCache    *informer.Collection
 	clusterCache    *informer.Collection
@@ -181,6 +190,8 @@ func watchFleet(ctx context.Context, watcher dynamic.Interface, client *apiclien
 		LabelSelector: appLabel + " in (" + strings.Join(refreshedDaemonSets, ",") + ")"}
 
 	r := &fleetReader{
+		gate:            fluxGate{approve: approveFluxTransfers, wake: wake},
+		startFlux:       func(active bool) *fluxWatches { return watchFlux(ctx, watcher, wake, restarted, active) },
 		client:          client,
 		machineCache:    start(machineKind, machines, watch.WakeOnChange[machine.Machine](machines, wake), nil),
 		clusterCache:    start(clusterKind, clusters, watch.WakeOnEdit[cluster.Cluster](clusters, wake), nil),

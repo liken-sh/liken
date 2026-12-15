@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -44,14 +45,17 @@ func prepareBoot(path bootPath, clusterPath, machineDir string) (settledBoot, er
 		return settledBoot{}, errLegacyInstall
 	case installBoot:
 		// A malformed Cluster would prevent every boot from disk.
-		if err := checkSeedCluster(clusterPath); err != nil {
+		transfer, err := checkSeedCluster(clusterPath)
+		if err != nil {
 			return settledBoot{}, err
 		}
-		seed, err := reclaimManifestDisks(machineDir)
+		seed, err := reclaimManifestDisks(machineDir, transfer)
 		if err != nil {
 			return settledBoot{}, fmt.Errorf("install: %w", err)
 		}
-		return settleInstall(seed)
+		boot, err := settleInstall(seed)
+		boot.installTransfer = transfer
+		return boot, err
 	}
 	return settleBoot(machineDir)
 }
@@ -59,9 +63,10 @@ func prepareBoot(path bootPath, clusterPath, machineDir string) (settledBoot, er
 // A staged manifest can become proven during settlement. Keep the
 // original choice alongside the boot record that reports the result.
 type settledBoot struct {
-	choice  *manifestChoice
-	storage machine.StorageStatus
-	boot    machine.BootStatus
+	choice          *manifestChoice
+	storage         machine.StorageStatus
+	boot            machine.BootStatus
+	installTransfer *cluster.FluxSyncTransfer
 }
 
 func settleBoot(machineDir string) (settledBoot, error) {
@@ -83,8 +88,8 @@ func settleBoot(machineDir string) (settledBoot, error) {
 
 // A reboot could start the installer again while the stick is still
 // first in the boot order. Power off on both success and failure.
-func runInstaller(name string, storage machine.StorageStatus) {
-	showInstallResult(installToDisk(name, storage))
+func runInstaller(boot settledBoot) {
+	showInstallResult(installToDisk(boot.choice.m.Metadata.Name, boot.storage, boot.installTransfer))
 	powerOff()
 	for {
 		time.Sleep(time.Hour) // PID 1 must not exit, even here

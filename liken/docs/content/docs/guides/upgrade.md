@@ -11,6 +11,33 @@ machine downloads the release, verifies every artifact, and reboots
 when the cluster grants its turn. You do not rebuild the media, and
 you do not touch the machines.
 
+## Prepare for Flux sync transfer
+
+**Use two releases before moving the Flux sync objects to the
+cluster operator.** This preparation release keeps the local files.
+A later activation release will allow you to request the change.
+If you use Flux, upgrade every machine through preparation and let
+each one prove the release before the next upgrade. Keep both
+releases in `spec.releases.catalog`.
+
+Check the installed slots and the elected operator.
+
+    kubectl get machines -o custom-columns='NAME:.metadata.name,A:.status.fluxSyncTransfer.slotA,B:.status.fluxSyncTransfer.slotB,PROBLEM:.status.fluxSyncTransfer.problem'
+    kubectl get clusters -o jsonpath='{.items[0].status.fluxSyncTransfer}{"\n"}'
+
+The slot values are release document digests. An empty fallback slot
+after a first install, an older slot or an unfinished trial can leave
+a problem here. Normal upgrades can still proceed. Both installed
+slots on every machine must support protocol `1` before transfer.
+The operator reports its protocol and pod UID. During an upgrade
+an older operator or schema can leave these fields absent.
+
+If you skipped preparation, keep the local files until both slots
+on every machine contain compatible releases. A release number alone
+cannot prove that. Once a machine retires its file, the
+[rollback limit](/docs/guides/rollback/#flux-sync-transfer)
+also applies to installation and recovery media.
+
 ## 1. Find the release
 
 The channel at [releases.liken.sh](https://releases.liken.sh/) lists
@@ -132,6 +159,14 @@ of the Cluster's `Progressing` condition names the machines that
 seconds end. A `cluster-operator` that restarts more often than every
 40 seconds still moves the rollout, as long as each run lasts long
 enough to see every machine renew its lease.
+
+Each machine renews a `Lease` with its name in `liken-system`.
+The lease's `spec.holderIdentity` is `boot-` followed by the boot ID
+that `init` reported. An older operator or one without a boot ID uses
+the machine name. Either form shows that the machine is alive. A
+Flux sync transfer also needs the boot ID to match the machine's
+acknowledgement, because the first heartbeat can arrive before the
+machine updates its status after a reboot.
 
 If a machine's
 [`rebootPolicy`](/docs/reference/machine/#spec--rebootpolicy) is

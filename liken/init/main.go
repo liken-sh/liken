@@ -106,7 +106,7 @@ func main() {
 	case reportBoot:
 		runHardwareReport()
 	case installBoot:
-		runInstaller(settled.choice.m.Metadata.Name, settled.storage)
+		runInstaller(settled)
 	case ordinaryBoot:
 		if host := prepareHost(settled); host != nil {
 			host.supervise()

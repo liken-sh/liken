@@ -30,24 +30,22 @@ import (
 	"github.com/liken-sh/liken/liken/machine"
 )
 
-// checkSeedCluster returns an error when the image's Cluster document
-// exists and cannot be read or parsed. An install boot calls it before
-// it touches a disk, because the install copies the document into both
-// slots, and chooseCluster fails every later boot on a seed that does
-// not parse. A missing document is valid, because a machine with no
-// Cluster document is its own cluster.
-func checkSeedCluster(seedPath string) error {
+// checkSeedCluster refuses a malformed seed before the installer
+// touches a disk. A replacement for a transferred cluster must have
+// two compatible slots on its first boot.
+func checkSeedCluster(seedPath string) (*cluster.FluxSyncTransfer, error) {
 	raw, err := os.ReadFile(seedPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("%w: reading %s: %v", errIdentity, seedPath, err)
+		return nil, fmt.Errorf("%w: reading %s: %v", errIdentity, seedPath, err)
 	}
-	if _, err := cluster.ParseCluster(raw); err != nil {
-		return fmt.Errorf("%w: parsing %s: %v", errIdentity, seedPath, err)
+	doc, err := cluster.ParseCluster(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: parsing %s: %v", errIdentity, seedPath, err)
 	}
-	return nil
+	return doc.Spec.FluxSyncTransfer, nil
 }
 
 // chooseCluster returns the Cluster document this boot runs under, both
@@ -86,7 +84,7 @@ func chooseCluster(stateRoot, seedPath string, durable bool, boot *machine.BootS
 				// join its cluster under it. A staged document gets one
 				// trial boot.
 				boot.ClusterRejection = rejectStagedDocument("cluster", "document", store.Reject,
-					raw, "the last boot ran this staged cluster document and never joined the cluster under it")
+					raw, cluster.InterruptedTrialReason)
 			default:
 				if err := store.WriteAttempted(hash); err != nil {
 					fmt.Fprintf(os.Stderr, "liken: cluster: marking the staged document attempted: %v\n", err)

@@ -38,7 +38,7 @@ var (
 	iscsiDir        = "/etc/iscsi"
 )
 
-func actuateFeatures(clusterDoc *cluster.Cluster, machineName string) []machine.FeatureStatus {
+func actuateFeatures(clusterDoc *cluster.Cluster, machineName string, fluxRetired bool) []machine.FeatureStatus {
 	slugs := clusterDoc.EnabledFeatures()
 	if len(slugs) == 0 {
 		return nil
@@ -78,7 +78,7 @@ func actuateFeatures(clusterDoc *cluster.Cluster, machineName string) []machine.
 		case def.Kind == cluster.FeatureVendored:
 			status = actuateVendoredFeature(moduleBase, slug, machineName)
 		case def.Kind == cluster.FeatureWorkload:
-			status = actuateWorkloadFeature(clusterDoc, slug)
+			status = actuateWorkloadFeature(clusterDoc, slug, fluxRetired)
 		default:
 			status = machine.FeatureStatus{Name: slug, State: machine.FeatureActive}
 		}
@@ -148,14 +148,13 @@ func actuateVendoredFeature(moduleBase, slug, machineName string) machine.Featur
 
 // actuateWorkloadFeature copies a workload feature's manifests for
 // k3s. An image that defines the slug always has its manifests, so
-// there is no modules.conf check. For flux it first renders the sync
-// objects from the parameters, so a Cluster with a missing parameter
-// reports Failed instead of starting Flux with nothing to sync.
-func actuateWorkloadFeature(clusterDoc *cluster.Cluster, slug string) machine.FeatureStatus {
+// there is no modules.conf check. Validate the Flux configuration
+// even after the operator takes over the two sync objects.
+func actuateWorkloadFeature(clusterDoc *cluster.Cluster, slug string, fluxRetired bool) machine.FeatureStatus {
 	status := machine.FeatureStatus{Name: slug, State: machine.FeatureActive}
 	if slug == cluster.FeatureFlux {
 		cfg, err := clusterDoc.FluxConfig()
-		if err == nil {
+		if err == nil && !fluxRetired {
 			err = seedFluxSync(cfg)
 		}
 		if err != nil {
@@ -173,8 +172,8 @@ func actuateWorkloadFeature(clusterDoc *cluster.Cluster, slug string) machine.Fe
 }
 
 // seedFluxSync writes the flux-system GitRepository and Kustomization
-// that `flux bootstrap` would commit to the repository. init writes
-// them from the Cluster on every boot, so the Cluster is the place to
+// that `flux bootstrap` would commit to the repository. Until retirement init writes
+// them from the Cluster on each boot, so the Cluster is the place to
 // change them, and a copy in the repository and this file would
 // overwrite each other. A repository that already has its own
 // flux-system Kustomization must set prune to "false". Otherwise the
@@ -184,48 +183,10 @@ func actuateWorkloadFeature(clusterDoc *cluster.Cluster, slug string) machine.Fe
 // liken/cluster-operator/flux.go creates them once, and the
 // repository owns them after that.
 func seedFluxSync(cfg *cluster.FluxConfig) error {
-	// Flux writes sync paths relative to the repository root with a
-	// "./" prefix.
-	path := "./"
-	if cfg.Path != "." {
-		path = "./" + strings.TrimPrefix(cfg.Path, "./")
-	}
-	// %q writes a JSON string, which is a valid YAML scalar, so YAML
-	// syntax in a URL, branch, or path cannot change the document.
-	rendered := fmt.Sprintf(`# Rendered by liken from the Cluster document's flux declaration.
-# liken re-renders these two objects on every boot, so a copy in git
-# would fight this one. A repository that carries its own copies must
-# declare prune: "false" in the Cluster document.
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: GitRepository
-metadata:
-  name: flux-system
-  namespace: flux-system
-spec:
-  interval: 1m0s
-  url: %q
-  ref:
-    branch: %q
-  secretRef:
-    name: flux-system
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: flux-system
-  namespace: flux-system
-spec:
-  interval: 10m0s
-  path: %q
-  prune: %t
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-`, cfg.Repository, cfg.Branch, path, cfg.Prune)
 	if err := os.MkdirAll(k3sManifestsDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(k3sManifestsDir, "flux-sync.yaml"), []byte(rendered), 0o644)
+	return os.WriteFile(filepath.Join(k3sManifestsDir, "flux-sync.yaml"), cfg.SyncManifest(), 0o644)
 }
 
 // featureBootHooks maps a feature's slug to a function that writes

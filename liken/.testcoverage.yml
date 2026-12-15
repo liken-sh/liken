@@ -90,13 +90,13 @@ override:
   # election run against miniature API servers. What stays untested is
   # main's setup, which needs a pod's in-cluster credentials.
   - path: ^cluster-operator$
-    threshold: 86
+    threshold: 91
   # Init: the boot machinery itself (mounting, DHCP, the reboot
   # syscall) is exercised by the QEMU harness, not unit tests. The
   # parsers, planners, derivations, and file-shaped actuators around
   # it are tested here against fakes.
   - path: ^init$
-    threshold: 80
+    threshold: 84
   # mount(8): the option parser, the command-line parser, and the
   # helper lookup are pure, and the tests cover them against the
   # command lines the kubelet really builds. What stays untested is

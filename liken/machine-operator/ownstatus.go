@@ -33,6 +33,15 @@ import (
 func publishOwnStatus(r *reader, m *machine.Machine, status *machine.MachineStatus, before []byte, inventory inventoryErrors) error {
 	compare := *status
 	compare.Hardware.InventoryTimes = m.Status.Hardware.InventoryTimes
+	// The first upgraded pod can run before the API server has the
+	// new Machine schema. If it pruned exactly this proof, send it
+	// again with the next real change. Another writer clearing it
+	// gives the Machine a new version and triggers a repair.
+	if m.Status.FluxSyncTransfer == nil && compare.FluxSyncTransfer != nil &&
+		r.fluxWritten != nil && *r.fluxWritten == *compare.FluxSyncTransfer &&
+		r.ownStatusWrites().Wrote(m.Metadata.ResourceVersion) {
+		compare.FluxSyncTransfer = nil
+	}
 	after, err := json.Marshal(&compare)
 	if err == nil && bytes.Equal(before, after) {
 		return nil

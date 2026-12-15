@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot, or when a pod with a device claim cannot start."
+description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot. Also use when a pod with a device claim cannot start, Flux reports drift, or Flux removal or transfer stops."
 ---
 
 This skill is the guide at https://liken.sh/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -76,6 +76,13 @@ on this boot, even if an attached disk has its old label.
 Use rescue media to inspect the disk and recover your data.
 [Reinstalling](https://liken.sh/docs/guides/install/#to-reinstall-a-machine-that-liken-installed)
 erases every disk in `spec.storage`.
+
+After a machine retires its local Flux sync file, keep `machineState`,
+`systemA` and `systemB` in `spec.storage`, even if you disable Flux.
+Each boot checks the retirement records on all three partitions. If
+`SpecConverged` reports `StagingRejected` after you remove one of
+these roles, restore it in the Machine spec. You can still grow the
+partitions.
 
 ## A machine does not join the cluster
 
@@ -457,10 +464,17 @@ document from before the restart, and
 
     kubectl get machine <name> -o jsonpath='{.status.boot.clusterRejection}{"\n"}'
 
-`ClusterConverged` is then `False` with `RejectedLastBoot`, and the
-machine does not stage that document again. Change the `Cluster`, and
-the machine stages the changed document. Staged registry credentials
-have no such trial, so the boot applies them.
+If `ClusterConverged` reports `RejectedLastBoot`, change the `Cluster`
+to correct the problem. The machine stages the changed document.
+Staged registry credentials have no such trial, so the boot applies
+them.
+
+If the only change was an approved [Flux sync transfer](#a-flux-sync-transfer-stops),
+leave the request in place. A power cut can interrupt the restart
+before the machine records success. On the previous proven document
+the machine checks the approval and both slots again, then requests
+a turn to retry the same transfer. Other rejected edits still need
+a correction.
 
 ## A machine stays drained and does not reboot
 
@@ -655,6 +669,108 @@ that machine has the error of each write that failed, as
 [Reading logs](#reading-logs) shows. Do not reboot the machine while
 `ClusterProven` is `NextBootDiffers`.
 
+## Flux does not follow the Cluster
+
+    kubectl describe cluster
+    kubectl -n flux-system get gitrepository flux-system -o yaml
+    kubectl -n flux-system get kustomization flux-system -o yaml
+
+Read `FluxSyncReady` on the Cluster. `FluxSyncMatches` means the two
+objects match the settings that `liken` manages. Check their own
+conditions and revisions for a failed fetch or apply.
+
+After the handoff, a Machine can report `ClusterConverged=True` with
+reason `HostSettingsMatch` while its proven document still names an
+older branch or path. The host settings match and this boot confirmed
+the handoff. The elected cluster operator reads Flux settings from
+the live Cluster. Check `FluxSyncReady` there before investigating
+the Flux controllers. You do not need to reboot for this difference.
+
+| Reason | What to check |
+| --- | --- |
+| `FluxSyncStarting` or `FluxSyncUnavailable` | Wait for the operator's first read. If the watch fails, check the Flux CRDs and the operator's access in `flux-system`. An older template can lack the grant during an upgrade. |
+| `FluxSyncMissing` | Check whether the named object is missing or being deleted. On first enablement, wait for the leader restarts to finish. |
+| `FluxConfigInvalid` | Correct the reported parameter in `spec.features.flux`. |
+| `FluxSyncDiffers` | Compare the named fields with the Cluster. Check for a second copy in git or a leader still running an older Cluster document. Before transfer the cluster operator only reports the difference. |
+| `FluxSyncPending` or `FluxSyncBlocked` | After activation, read the message for the object, source revision or permission the writer is waiting for. Check the transfer below. |
+
+If the repository manages its own `flux-system` Kustomization,
+**do not remove it from git while pruning is on**. Flux can prune
+the Kustomization itself and delete the workloads it applied. Set
+`spec.features.flux.prune` to `"false"` and verify the live
+Kustomization has `spec.prune: false` before changing its inventory.
+
+## A Flux sync transfer stops
+
+This release can finish a transfer approved by a later release.
+It cannot approve a new one. Look for `FluxSyncTransferReady` on
+the Cluster and check [the installed slots](https://liken.sh/docs/guides/upgrade/#prepare-for-flux-sync-transfer).
+
+    kubectl describe cluster
+    kubectl get machines -o custom-columns='NAME:.metadata.name,CHECKED:.status.fluxSyncTransfer.checkedID,RETIRED:.status.fluxSyncTransfer.retiredID,PROBLEM:.status.fluxSyncTransfer.problem'
+    kubectl get disruptions
+
+For a pending request, the machine operator checks each artifact
+against `release.yaml` and each deployment layer against its sidecar.
+The checks run in the background. CHECKED shows the transfer ID
+once both slots pass.
+If a slot changes, the operator checks again. A machine with an
+adopted transfer and a matching local retirement can leave CHECKED
+empty. RETIRED records the handoff on the current boot.
+
+* `FluxTransferBlocked` names a failed check. Resolve the reported
+  problem on the named machine or object. Keep the request and its
+  ID intact. Do not edit status to advance the transfer.
+* `FluxTransferApproved` means the operator is waiting for every
+  participating host to stop writing the local file. The host
+  reports the ID only after k3s starts without that file and signals
+  readiness. Check [a stalled restart](#a-k3s-restart-does-not-finish)
+  and any outstanding approval.
+* `FluxTransferActive` means the elected writer is marking both
+  original objects. Leave their UIDs, finalizers and annotations
+  alone. Keep membership and features fixed until
+  `FluxTransferAdopted` confirms the handoff. If you need to change
+  `spec.version` to [roll back](https://liken.sh/docs/guides/rollback/#flux-sync-transfer),
+  use a compatible release. The transfer waits for the rollout.
+
+If k3s cannot start, read the console. A slot guard without its
+matching decision on `machineState` stops boot. Recovery media
+also check their own Cluster document. A restored disk with an
+older document must still have the matching retirement decision.
+A failed removal of `flux-sync.yaml` stops k3s from launching.
+Keep the machine off the cluster while you check its disks. Never delete the guards or
+boot an old stick. Follow the [recovery media requirements](https://liken.sh/docs/guides/rollback/#flux-sync-transfer)
+for a replacement or reinstall. A wipe and install erases every
+declared disk.
+
+## Flux removal stops
+
+    kubectl describe cluster
+    kubectl -n flux-system get deployments,pods
+    kubectl -n flux-system get gitrepositories,kustomizations
+
+When `FluxTeardown` is `False`, read its reason and message.
+`NotPlantedByLiken` means the namespace lacks the
+[ownership annotation](https://liken.sh/docs/guides/gitops/#what-liken-owns).
+For a failed API request the first warning names the operation,
+path and HTTP status when available. For example, `FluxPodListFailed`
+can mean the operator cannot confirm the controller pods stopped.
+`FluxFinalizerPatchFailed` means it could not release a Flux
+finalizer. For HTTP 403, restore the cluster operator's permissions.
+It retries and checks ownership again.
+
+Before each removal the operator checks the current Cluster.
+`FluxClusterReadFailed` means it could not read that object. Check
+the reported API error. `FluxTeardownStale` means the live Cluster
+no longer confirms the removal. Check whether someone enabled Flux
+again or edited or replaced the Cluster. If a transfer is in progress,
+wait for adoption. The next pass checks the current declaration.
+
+With `FluxFinalizersPending`, inspect the remaining finalizers and
+the controller that owns each one. Do not force deletion or strip
+finalizers. Deleting a Kustomization while its controller still
+runs can remove everything the repository applied.
+
 ## A pod with a device claim stays Pending
 
 [Give a workload a device](https://liken.sh/docs/guides/devices/#when-a-claim-does-not-schedule)
@@ -739,6 +855,11 @@ the condition's name. The other events are these:
 | `RebootTurnReclaimed` | `Machine` | `Normal` | The cluster reclaimed a turn that finished or could conflict with another leader’s turn. |
 | `DisruptionDeleted` | `Disruption` | `Normal` | `cluster-operator` deleted a request that completed more than a day ago. |
 | `MachineDisruptionBudgetCreated` | `Cluster` | `Normal` | `cluster-operator` created the `default` budget, which allows one machine out of service at a time. Edit the budget to change that limit. |
+| `FluxSyncStamped` | `Cluster` | The elected operator marked one sync object for its current term. |
+| `FluxSyncCreated` | `Cluster` | The elected operator created a missing sync object after adoption. |
+| `FluxSyncSuspended` | `Cluster` | The operator paused the Kustomization before changing the source. |
+| `FluxSyncUpdated` | `Cluster` | The operator changed fields of one sync object. |
+| `FluxSyncResumed` | `Cluster` | The operator resumed the Kustomization after checking the source. |
 | `FluxDeployKeyMinted` | `Cluster` | `Normal` | The cluster operator created the deploy key. Register its public key at the forge. |
 | `FluxEngineSeeded` | `Cluster` | `Normal` | The Flux engine was missing, so the cluster operator installed it from the manifest that the release includes. |
 

@@ -12,6 +12,18 @@ import (
 	"github.com/liken-sh/liken/liken/api"
 )
 
+// FluxSyncTransferStatus reports which slots can honor retirement
+// and whether init observed k3s ready without the local sync file.
+type FluxSyncTransferStatus struct {
+	Protocol  string `json:"protocol,omitempty"`
+	BootID    string `json:"bootID,omitempty"`
+	CheckedID string `json:"checkedID,omitempty"`
+	RetiredID string `json:"retiredID,omitempty"`
+	SlotA     string `json:"slotA,omitempty"`
+	SlotB     string `json:"slotB,omitempty"`
+	Problem   string `json:"problem,omitempty"`
+}
+
 type MachineStatus struct {
 	// Phase summarizes the conditions in one word for a person who
 	// reads `kubectl get machines`. Each pass computes it from the
@@ -28,6 +40,8 @@ type MachineStatus struct {
 	// Version reports the version of liken and of each component that
 	// the OS image contains.
 	Version VersionStatus `json:"version,omitzero"`
+
+	FluxSyncTransfer *FluxSyncTransferStatus `json:"fluxSyncTransfer,omitempty"`
 
 	// Role is a leader, which runs a control plane, or a follower,
 	// which runs workloads. Init derives it at boot from the leaders

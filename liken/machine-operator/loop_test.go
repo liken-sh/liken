@@ -65,7 +65,6 @@ func testLoop(t *testing.T, api http.Handler, watches ...*fakeFactsWatch) (*loop
 		name:           "node-1",
 		clusterName:    "lab",
 		fetcher:        &fetcher{},
-		heartbeat:      kubernetes.NewHeartbeat("node-1"),
 		operator:       o,
 		layer:          newMachineMetrics(o, &fetcher{}),
 		retry:          retrySchedule{jitter: noJitter},
@@ -237,14 +236,29 @@ func TestTheLeaseIsRenewedFirstAndOwnedByTheMachine(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		isolatePass(t)
 		writeAppliedSysctls(t)
-		api := &leaseLog{next: newPassAPI()}
+		facts := labFacts()
+		facts.Boot.Time = &claimPassBoot
+		factsTree = writeFacts(t, facts)
+		server := newPassAPI()
+		client := testClient(t, server)
+		stale, err := kubernetes.GetMachine(client, "node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stale.Status.Boot.Time = &testNow
+		if _, err := kubernetes.PublishStatus(client, stale, &stale.Status); err != nil {
+			t.Fatal(err)
+		}
+		api := &leaseLog{next: server}
 		l, _ := testLoop(t, api, &fakeFactsWatch{wake: make(chan struct{}, 1)})
-
 		runLoop(t, l, time.Second)
 
 		lease := &kubernetes.Lease{}
 		if err := l.objects.client.RequestJSON(http.MethodGet, "/apis/coordination.k8s.io/v1/namespaces/liken-system/leases/node-1", nil, lease); err != nil {
 			t.Fatalf("reading the lease: %v", err)
+		}
+		if want := "boot-" + machine.BootID(facts.Boot); lease.Spec.HolderIdentity != want {
+			t.Errorf("holder = %q, want current boot %q", lease.Spec.HolderIdentity, want)
 		}
 		want := []kubernetes.OwnerReference{{APIVersion: "liken.sh/v1alpha1", Kind: "Machine", Name: "node-1", UID: "uid-node-1"}}
 		if !slices.Equal(lease.Metadata.OwnerReferences, want) || api.firstWrite() != "lease" {

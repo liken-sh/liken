@@ -38,9 +38,14 @@ func rebootPass(t *testing.T, r *reader) (*machine.Machine, *passOutcome) {
 
 func rebootPassFrom(t *testing.T, r *reader, current *machine.Machine) (*machine.Machine, *passOutcome) {
 	t.Helper()
-	mm := newMachineMetrics(metrics.NewOperator(component, machine.Version, []string{machineKind}, watchKinds), &fetcher{})
+	return rebootPassWithFetcher(t, r, current, &fetcher{})
+}
+
+func rebootPassWithFetcher(t *testing.T, r *reader, current *machine.Machine, f *fetcher) (*machine.Machine, *passOutcome) {
+	t.Helper()
+	mm := newMachineMetrics(metrics.NewOperator(component, machine.Version, []string{machineKind}, watchKinds), f)
 	out := &passOutcome{}
-	if err := reconcile(r, current, "lab", &fetcher{}, mm, out); err != nil {
+	if err := reconcile(r, current, "lab", f, mm, out); err != nil {
 		t.Fatalf("reconciling Machine node-1: %v", err)
 	}
 	written, err := kubernetes.GetMachine(r.client, "node-1")

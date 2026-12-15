@@ -49,7 +49,7 @@ const (
 )
 
 // electionOptions returns this program's election settings: its Lease,
-// the pod's name as its identity, and a Report that prefixes each log
+// the pod name used in its identity, and a Report that prefixes each log
 // line with the component name.
 func electionOptions(pod string, report func(string)) election.Options {
 	return election.Options{
@@ -62,8 +62,8 @@ func electionOptions(pod string, report func(string)) election.Options {
 
 // lead blocks until this process holds the Lease. It exits the process
 // when stop ends first, and later when the Lease is lost. The identity
-// is the pod's hostname, which is the pod's name, so `kubectl get lease`
-// shows which pod holds it.
+// combines the pod's name with a unique suffix so a restarted process
+// in the same pod cannot act as its predecessor.
 func lead(stop context.Context) *election.Lead {
 	pod, err := os.Hostname()
 	if err != nil {

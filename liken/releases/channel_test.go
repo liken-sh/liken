@@ -73,6 +73,9 @@ func TestBundleProducesAVerifiableRelease(t *testing.T) {
 	if release.Metadata.Name != "2026.07.11-001" {
 		t.Errorf("release name: %q", release.Metadata.Name)
 	}
+	if got := release.Metadata.Annotations["liken.sh/flux-sync-protocol"]; got != "1" {
+		t.Errorf("Flux sync protocol = %q, want 1 in metadata.annotations", got)
+	}
 	var names []string
 	for _, a := range release.Artifacts {
 		names = append(names, a.Name)

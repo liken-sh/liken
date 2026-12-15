@@ -108,7 +108,7 @@ func Bundle(vmlinuz, systemImage, bootArchive, microcode, cli, bootMenu, grubBoo
 		{licenses, "LICENSES.md"},
 		{sbom, "sbom.cdx.json"},
 	}
-	document := fmt.Sprintf("apiVersion: liken.sh/v1alpha1\nkind: Release\nmetadata:\n  name: %s\nartifacts:\n", version)
+	document := fmt.Sprintf("apiVersion: liken.sh/v1alpha1\nkind: Release\nmetadata:\n  name: %s\n  annotations:\n    %s: %q\nartifacts:\n", version, machine.FluxSyncProtocolAnnotation, machine.FluxSyncProtocol)
 	var slotPayload uint64
 	for _, s := range sources {
 		dst := filepath.Join(dest, s.name)

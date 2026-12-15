@@ -33,12 +33,13 @@ import (
 // field, so a changed catalog digest is a new fetch, and a new fetch
 // clears a Rejected state.
 type releaseFetch struct {
-	version       string
-	digest        string // the catalog's "sha256:<hex>" over release.yaml
-	source        string // the base URL releases are served under
-	slot          string // "A" or "B", as condition messages write it
-	slotDir       string // where the destination slot is mounted
-	activeSlotDir string // where the running slot is mounted. The download copies its deployment layer.
+	requireFluxProtocol bool
+	version             string
+	digest              string // the catalog's "sha256:<hex>" over release.yaml
+	source              string // the base URL releases are served under
+	slot                string // "A" or "B", as condition messages write it
+	slotDir             string // where the destination slot is mounted
+	activeSlotDir       string // where the running slot is mounted. The download copies its deployment layer.
 }
 
 type fetchState string
@@ -56,12 +57,12 @@ const (
 // first failure until a download of it verifies, including while a
 // retry runs.
 type fetchSnapshot struct {
-	layerInvalid bool
-	fetch        releaseFetch
-	state        fetchState
-	detail       string
-	retryAt      time.Time
-	retrying     bool
+	rejectionReason string
+	fetch           releaseFetch
+	state           fetchState
+	detail          string
+	retryAt         time.Time
+	retrying        bool
 }
 
 const (
@@ -71,9 +72,10 @@ const (
 
 // A fetcher downloads one release at a time. The zero value works.
 type fetcher struct {
-	mu   sync.Mutex
-	snap fetchSnapshot
-	busy bool
+	mu          sync.Mutex
+	snap        fetchSnapshot
+	busy        bool
+	fluxPayload fluxPayloadCheck
 
 	// cancel ends the running download, and is nil when none runs.
 	cancel context.CancelCauseFunc
@@ -104,6 +106,31 @@ type fetcher struct {
 	// the operator started. The snapshot covers only the current one.
 	downloaded int64
 	failures   int
+}
+
+// An in-flight download can change release.yaml after we read it.
+// Only the reconcile pass starts a download, so a quiescent slot
+// stays that way until the same pass decides to change the target.
+func (f *fetcher) writingSlot() bool {
+	if f == nil {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.busy
+}
+
+// Once a staged slot no longer matches its record, Ensure must
+// verify it again even if the catalog entry has not changed.
+func (f *fetcher) forgetVerification() {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.snap.state == fetchVerified {
+		f.snap = fetchSnapshot{}
+	}
 }
 
 // DownloadedBytes returns the bytes of release artifacts downloaded
@@ -137,6 +164,8 @@ var errCorrupt = errors.New("the bytes do not match the release's digests")
 // a person to repair or reinstall the machine, not to republish the
 // release, which is not at fault.
 var errLayer = errors.New("this machine's deployment layer is unusable")
+
+var errFluxIncompatible = errors.New("the release cannot retire the local Flux sync file")
 
 // errSuperseded is the cancellation cause of a download that Ensure
 // stopped for a new request. It does not count as a failure.
@@ -177,6 +206,7 @@ func (f *fetcher) Ensure(fetch releaseFetch) fetchSnapshot {
 		detail = "retrying after: " + f.snap.detail
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
+	f.fluxPayload.key = ""
 	f.busy, f.cancel = true, cancel
 	f.snap.state = fetchRunning
 	f.snap.detail = detail
@@ -218,8 +248,12 @@ func (f *fetcher) run(ctx context.Context, fetch releaseFetch) {
 		f.snap.retrying = false
 		f.snap.detail = fmt.Sprintf("%d artifacts fetched, the rest already verified in place", fetched)
 		f.retryDelay = 0
+	case errors.Is(err, errFluxIncompatible):
+		f.snap.rejectionReason = "FluxSyncIncompatible"
+		f.snap.state = fetchRejected
+		f.snap.detail = fmt.Sprintf("Release %s cannot retire the local Flux sync file. Choose a compatible release", fetch.version)
 	case errors.Is(err, errLayer):
-		f.snap.layerInvalid = true
+		f.snap.rejectionReason = "DeploymentLayerInvalid"
 		f.snap.state = fetchRejected
 		f.snap.detail = fmt.Sprintf("Release %s cannot be downloaded to slot %s: %v", fetch.version, fetch.slot, err)
 	case errors.Is(err, errCorrupt):

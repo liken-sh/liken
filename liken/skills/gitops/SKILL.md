@@ -1,6 +1,6 @@
 ---
 name: gitops
-description: "Run a liken fleet from a git repository with the flux feature: lay out the repository, register the deploy key, watch the first sync, and work by commit. Use when a cluster's machines and workloads should converge to git, or when rotating the deploy key or turning the feature off."
+description: "Run a liken fleet from a git repository with the flux feature: lay out the repository, register the deploy key, watch the first sync, and work by commit. Use when a cluster's machines and workloads should converge to git, when `FluxSyncReady` reports a difference, or when rotating the deploy key or turning the feature off."
 ---
 
 This skill is the guide at https://liken.sh/docs/guides/gitops/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -111,8 +111,18 @@ the key is created, rotated, and removed.
 
 ## 4. Watch the first sync
 
+    kubectl describe cluster
     kubectl --namespace flux-system get gitrepositories,kustomizations
 
+Read the Cluster's `FluxSyncReady` condition first. `True` means the
+`GitRepository` and `Kustomization` named `flux-system` match the
+Cluster's settings. The cluster operator checks the repository,
+branch, Secret and source references, path, intervals and pruning.
+[Check a difference](https://liken.sh/docs/guides/troubleshoot/#flux-does-not-follow-the-cluster)
+if it reports `False` or `Unknown`.
+
+The two objects have their own Ready conditions. They tell you
+whether Flux fetched the repository and applied the manifests.
 When both objects show Ready, the fleet follows the repository. The
 first sync also replaces the engine that `liken` installed with the
 copy from your repository.
@@ -124,6 +134,30 @@ under the synced path, and the cluster runs it. Edit a feature or a
 Machine's disks in `liken/`, and the fleet applies the change as it
 does for a live edit. To [upgrade the fleet](https://liken.sh/docs/guides/upgrade/), commit the
 new catalog entry and `spec.version` in `liken/cluster.yaml`.
+
+## Who updates the sync objects
+
+This release prepares a change of ownership. Each leader's k3s
+still applies the two objects from a local file. The elected
+cluster operator reports differences. A leader booting an older
+Cluster document can still undo an edit, so check `FluxSyncReady`
+after the rollout.
+
+**Wait for the activation release before requesting a transfer.**
+Upgrading and enabling Flux both leave ownership in place. The API
+refuses an edit that adds `spec.fluxSyncTransfer` in this release.
+See [Upgrade the fleet](https://liken.sh/docs/guides/upgrade/#prepare-for-flux-sync-transfer)
+for the required release order.
+
+If you roll back to this release after a later release approved a
+transfer, the cluster operator continues that same transfer. Keep
+`spec.fluxSyncTransfer` unchanged in git, even if you disable Flux.
+After the handoff, the elected cluster operator updates the two
+objects in place. If you edit only the branch or path, each machine
+that has confirmed the handoff keeps its proven document. It reports
+`ClusterConverged=True` with reason `HostSettingsMatch`. It neither
+stages a new document nor requests a restart. Enabling or disabling
+the feature still changes the local manifests and requires a restart.
 
 ## Rules for safe operation
 
@@ -155,7 +189,8 @@ stops, and the cluster removes the engine, its namespace, and the
 deploy key. The workloads that the repository deployed keep running.
 To turn the feature on again, declare it again and register the new
 key that the cluster creates. `liken` removes only a Flux that it
-installed, as the next section describes.
+installed, as the next section describes. If removal stops, check
+[the blocked step](https://liken.sh/docs/guides/troubleshoot/#flux-removal-stops).
 
 If someone deletes the engine while the feature is on, the cluster
 installs it again within about a minute, and the next sync replaces

@@ -78,7 +78,7 @@ func (fake *leaseAPI) store(l *Lease) {
 func TestHeartbeatCreatesTheFirstLease(t *testing.T) {
 	fake := &leaseAPI{}
 	client := testClient(t, fake.handler())
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 	if fake.lease == nil || fake.lease.Spec.HolderIdentity != "node-1" {
 		t.Fatalf("the first pass creates the machine's lease: %+v", fake.lease)
 	}
@@ -88,7 +88,7 @@ func TestHeartbeatRenewsAnAgedLease(t *testing.T) {
 	fake := &leaseAPI{}
 	fake.store(testLease("node-1", 30*time.Second))
 	client := testClient(t, fake.handler())
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 	if fake.lease.Spec.RenewTime != heartbeatNow.UTC().Format(microTime) {
 		t.Errorf("an aged lease should renew: %s", fake.lease.Spec.RenewTime)
 	}
@@ -111,7 +111,7 @@ func TestANewHeartbeatRenewsOnceWhateverTheLeaseSays(t *testing.T) {
 			fake := &leaseAPI{}
 			fake.store(testLease("node-1", c.renewedAgo))
 			client := testClient(t, fake.handler())
-			NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+			NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 			if fake.lease.Spec.RenewTime != heartbeatNow.UTC().Format(microTime) {
 				t.Errorf("renewTime = %s, want the renewal's time", fake.lease.Spec.RenewTime)
 			}
@@ -136,7 +136,7 @@ func TestAHeldLeaseRenewsWithNoRead(t *testing.T) {
 			fake := &leaseAPI{}
 			fake.store(testLease("node-1", 30*time.Second))
 			client := testClient(t, fake.handler())
-			h := NewHeartbeat("node-1")
+			h := NewHeartbeat("node-1", "")
 			h.Renew(client, testMachineOwner, heartbeatNow)
 			fake.requests = nil
 
@@ -168,7 +168,7 @@ func TestAHeldLeaseThatChangedIsReadAgain(t *testing.T) {
 			fake := &leaseAPI{}
 			fake.store(testLease("node-1", 30*time.Second))
 			client := testClient(t, fake.handler())
-			h := NewHeartbeat("node-1")
+			h := NewHeartbeat("node-1", "this-boot")
 			h.Renew(client, testMachineOwner, heartbeatNow)
 			c.change(fake)
 			fake.requests = nil
@@ -176,6 +176,9 @@ func TestAHeldLeaseThatChangedIsReadAgain(t *testing.T) {
 
 			h.Renew(client, testMachineOwner, later)
 
+			if got := fake.lease.Spec.HolderIdentity; got != "boot-this-boot" {
+				t.Errorf("renewed lease belongs to %q", got)
+			}
 			if !slices.Equal(fake.requests, c.want) || fake.lease.Spec.RenewTime != later.UTC().Format(microTime) {
 				t.Errorf("requests = %q, renewed at %s; want %q and a renewal at %s",
 					fake.requests, fake.lease.Spec.RenewTime, c.want, later.UTC().Format(microTime))
@@ -206,7 +209,7 @@ func TestTheLeaseIsOwnedByItsMachine(t *testing.T) {
 			}
 			client := testClient(t, fake.handler())
 
-			NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+			NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 
 			if fake.lease == nil || !slices.Equal(fake.lease.Metadata.OwnerReferences, []OwnerReference{testMachineOwner}) {
 				t.Errorf("the lease's owners are %+v, want %+v", fake.lease, testMachineOwner)
@@ -224,7 +227,7 @@ func TestAnOwnerWithNoUIDIsLeftOut(t *testing.T) {
 	owner := testMachineOwner
 	owner.UID = ""
 
-	NewHeartbeat("node-1").Renew(client, owner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, owner, heartbeatNow)
 
 	if fake.lease.Spec.RenewTime != heartbeatNow.UTC().Format(microTime) || fake.lease.Metadata.OwnerReferences != nil {
 		t.Errorf("the lease renewed at %s with owners %+v; want a renewal at %s with none",
@@ -256,7 +259,7 @@ func TestARenewalKeepsLabelsAndAnnotations(t *testing.T) {
 	fake.store(l)
 	client := testClient(t, fake.handler())
 
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 
 	if fake.lease.Metadata.Labels["team"] != "lab" || fake.lease.Metadata.Annotations["note"] != "kept" {
 		t.Errorf("the renewal left labels %v and annotations %v", fake.lease.Metadata.Labels, fake.lease.Metadata.Annotations)
@@ -283,7 +286,7 @@ func ownedLease(l *Lease, uid string) *Lease {
 func TestHeartbeatSurvivesARefusedRead(t *testing.T) {
 	fake := &leaseAPI{fail: map[string]int{http.MethodGet: http.StatusInternalServerError}}
 	client := testClient(t, fake.handler())
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 	if fake.lease != nil {
 		t.Errorf("an unreadable lease must not be rewritten: %+v", fake.lease)
 	}
@@ -292,7 +295,7 @@ func TestHeartbeatSurvivesARefusedRead(t *testing.T) {
 func TestHeartbeatSurvivesARefusedCreate(t *testing.T) {
 	fake := &leaseAPI{fail: map[string]int{http.MethodPost: http.StatusInternalServerError}}
 	client := testClient(t, fake.handler())
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 	if fake.lease != nil {
 		t.Errorf("a refused create leaves no lease behind: %+v", fake.lease)
 	}
@@ -303,7 +306,7 @@ func TestHeartbeatSurvivesARefusedRenewal(t *testing.T) {
 	fake.store(testLease("node-1", 30*time.Second))
 	client := testClient(t, fake.handler())
 	before := fake.lease.Spec.RenewTime
-	NewHeartbeat("node-1").Renew(client, testMachineOwner, heartbeatNow)
+	NewHeartbeat("node-1", "").Renew(client, testMachineOwner, heartbeatNow)
 	if fake.lease.Spec.RenewTime != before {
 		t.Errorf("a refused renewal changes nothing: %s", fake.lease.Spec.RenewTime)
 	}

@@ -1,15 +1,20 @@
 # 110e, Transfer the Flux sync objects to the elected cluster operator
 
-Milestone 110e. Proposed on 2026-12-14. Nothing is built.
+Milestone 110e. Proposed on 2026-12-14. On 2026-12-15 we built
+[110e1, the preparation release](completed/110e1-prepare-the-flux-sync-transfer.md).
+Activation is still open. The preparation release can resume an
+approved transfer. It cannot start one.
 
 > [!WARNING]
-> **Release gate. Plan for two releases on an existing fleet.**
+> **Two separate releases. Stop after preparation.**
 >
-> **Preparation release** will ship compatible readers, schemas,
+> **Preparation release** ships compatible readers, schemas,
 > permissions and dormant writer support. Keep local writers active.
 >
 > **Activation release** may request transfer only after checking every
-> running and fallback image, boot source and eligible operator host.
+> running and fallback image and eligible operator host. The fleet
+> owner must replace old removable media. No confirmation can prove
+> the contents of an offline stick.
 > A skipped preparation release or unknown slot blocks transfer.
 >
 > **Rollback limit** starts with the first local retirement. From
@@ -23,6 +28,26 @@ tag. The checks below will apply even to a fresh installation.
 
 The preparation release will remain useful on its own by detecting
 differences without taking ownership.
+
+## Where to stop between releases
+
+1. Tag preparation with the Cluster admission rule that rejects a new
+   request and [`approveFluxTransfers`](../cluster-operator/fluxgate.go)
+   set to `false`. Upgrade the fleet. Check every machine is Ready on
+   that release with no outstanding turn or trial. Compare the live
+   pair with the Cluster and check that Git still advances. An older
+   fallback is expected here. The fleet can stay here indefinitely.
+2. **Only after preparation has shipped and proved itself**, make a
+   separate change for activation. Publish the minimum rollback tag.
+   Remove only the preparation rule from the Cluster CRD, raise its
+   revision and update the fingerprint. Enable new approvals in the
+   elected operator and replace the preparation refusal test with
+   an explicit opt-in test. Keep every compatibility and recovery check.
+   Complete the drills below before tagging this release separately.
+3. Upgrade to activation and leave ownership unchanged. Check that
+   preparation is now the fallback on every machine. Keep both releases
+   in the catalog. Only the fleet owner's separate edit can start the
+   transfer. A failed preflight leaves the local files in charge.
 
 This part of [milestone 110](110-refactor-the-boot-path.md) will give
 the fleet one writer for the `GitRepository` and `Kustomization` named
@@ -38,6 +63,10 @@ without it. The [older leader problem](open-problems/an-older-leader-applies-its
 will stay open for the other manifests.
 
 ## Prepare a release that can also serve as the fallback
+
+Built on 2026-12-15 in [110e1](completed/110e1-prepare-the-flux-sync-transfer.md).
+Keep the following behavior during activation. The minimum compatible
+release tag is still to be assigned.
 
 Keep the local writer in charge. Have the elected operator use
 [`Cluster.FluxConfig`](../cluster/features.go) and the same rendering
@@ -66,6 +95,13 @@ which binary won.
 
 ## Retire the local files
 
+On 2026-12-15 we built the host and operator support needed to
+fall back after activation. The second release must still open the
+admission rule for a new request, implement approval and run the
+verification drills below. A fallback to the preparation release
+can continue an approved transfer through activation and adoption.
+Keep the approved request immutable.
+
 Plan on a second release so an upgraded machine can fall back to
 the first. Make transfer an explicit, one-way operation per fleet.
 Publish the minimum rollback version and the offline repair procedure
@@ -82,19 +118,23 @@ compatible builds. Do not automatically restore local files.
    machines that can run the operator. A missing machine, unknown slot
    or skipped preparation release will block the request. Show which
    machine and slot need attention.
-2. Exclude older boot media before enabling transfer.
+2. Use fresh installation and recovery media after transfer.
    The [shared cluster identity](open-problems/every-machine-carries-the-keys-of-the-whole-cluster-identity.md)
    lets an old stick start a server before a `Machine` status check.
-   Require an inventory of bootable copies, withdrawal of incompatible
-   media and control over new boots. If the fleet cannot enforce that
-   boundary, leave it in comparison mode. Reject incompatible targets
-   before staging. Require replacement and joining hosts to carry the
+   On 2026-12-15 we chose to leave removable media to the fleet owner.
+   Discard old copies and build fresh media from a compatible release
+   with the current Cluster document. The operator will check installed
+   slots. It cannot inventory detached media and will not ask for a
+   separate confirmation. Reject incompatible targets before staging.
+   Require replacement and joining hosts to carry the
    retirement decision before starting k3s, including on a promotion.
 3. Record a unique transfer ID and participating machine UIDs in
    a proposed immutable `Cluster.spec.fluxSyncTransfer` field.
    Teach [the classifier](../cluster/changes.go) to treat adding
    this field alone as a k3s restart.
-   Freeze membership and the Flux declaration during transfer.
+   Freeze membership and features during transfer. Keep `spec.version`
+   editable for a compatible rollback. Require every machine to run
+   the new target and verify its slots before activation can proceed.
    Record the two live object UIDs before retiring any file.
    Require a matching live pair, the namespace mark `liken.sh/feature=flux`
    and a repository that leaves both objects to `liken`. Stop if Flux
@@ -122,13 +162,10 @@ Keep the request across feature disablement. If status loses the ID,
 repeat the checks. Ship the schema and admission rules before use and
 raise the CRD revisions. A missing decision cannot authorize a write.
 A missing record and an old proven document must never silently
-restore rendering. Before transfer, provision each eligible boot source
-with a persistent instruction to require a valid retirement decision.
-Verify this independently of the record it protects. Until retirement
-it will explicitly permit local rendering. After retirement only the
-transfer ID will be valid. If a source cannot distinguish loss of
-the record from permission to render, block transfer. Exercise a lost
-record with the fallback slot and an older proven document.
+restore rendering. Keep a guard on each installed slot independent
+of the decision on machineState. If a guard survives but the decision
+is missing, stop before starting k3s. Exercise a lost record with the
+fallback slot and an older proven document.
 
 Restore a damaged retirement record from compatible recovery media
 bearing the same ID before restarting k3s. Keep the local writer off
@@ -145,11 +182,13 @@ during transfer, stop and report the conflict.
 
 Use the guarded client in [`run`](../cluster-operator/main.go). On
 activation and each election, read each object before reading the
-current `Cluster` and committed ID. Stamp both objects with the new
-election term (`Lease` UID and transition count) using object UID
-and resource version preconditions, even if their specs match. Read
+current `Cluster` and committed ID. Stamp both objects with the
+`Lease` UID and transition count plus the `Cluster` UID and generation.
+Refresh both stamps after a Cluster edit, even without an election.
+Use object UID and resource version preconditions even when the specs
+match. Read
 the live `Lease` after reading each target and abandon the pass if
-its term or holder changed. Require that term and the observed
+its term or holder changed. Require the full stamp and the observed
 resource version on each subsequent patch. A paused former leader
 cannot overwrite a stamped object. On conflict discard the pass and
 read again. A successor must finish both stamps and recheck both
@@ -204,11 +243,11 @@ The preparation release alone cannot close this case. After activation
 remove only the resolved scope from the older leader problem. Keep
 the other files and their pruning risks open.
 
-For explicit removal, reproduce [a stuck teardown](open-problems/a-stuck-flux-teardown-shows-nothing-on-the-cluster.md)
-by refusing the pod list and the finalizer patch separately. Decide
-when to report a failure. Require the blocked stage and error on the
-`Cluster`, an event on transition, and progress after access returns.
-Close this case with the fix after testing retries and completion.
+On 2026-12-15 [110e1](completed/110e1-prepare-the-flux-sync-transfer.md)
+closed the stuck teardown problem. The [teardown tests](../cluster-operator/fluxteardownerrors_test.go)
+refuse the pod list and finalizer patch separately. A failure now
+reports its stage and cause at once, and a retry can finish after
+permissions return.
 
 ## Where this milestone ends
 

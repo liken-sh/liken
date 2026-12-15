@@ -17,6 +17,7 @@ import (
 // The order in docs is the order of status.pending. It has no bearing
 // on which request reaches init.
 type proposals struct {
+	flux     *machine.FluxSyncTransferStatus
 	recovery *hostRequest
 	load     *machine.ModuleLoad
 	docs     []document
@@ -97,7 +98,7 @@ func (p *proposals) checkRunningBoot(boot machine.BootStatus) error {
 func (p *proposals) cluster(r *reader, name string, m *machine.Machine, facts *machine.MachineStatus,
 	running runningCluster, clusterErr, releaseErr error, f *fetcher, t turn, out *passOutcome) {
 	c := readDocument(machine.ClusterManifests(stateDir), "cluster document", "ClusterConverged", clusterErr)
-	c.convergence, p.live = convergeClusterDocument(r, &c, name, m, facts, running, t)
+	c.convergence, p.live, p.flux = convergeClusterDocument(r, &c, name, m, facts, running, f, t)
 	p.docs = append(p.docs, c)
 	if p.live != nil {
 		store := machine.SystemReleases(stateDir)
@@ -105,7 +106,16 @@ func (p *proposals) cluster(r *reader, name string, m *machine.Machine, facts *m
 		// reusing the slot. Snapshot the remaining stage afterwards.
 		var v convergence
 		if releaseErr == nil {
-			v = convergeSystemRelease(store, p.live, m, facts, f, t, out)
+			if waitForFluxWithdrawal(c, p.live, facts, running) {
+				// prepare withdraws the transfer after this comparison.
+				// Wait for a fresh read before touching the fallback.
+				v.condition = notConverged("VersionConverged", "FluxSyncTransferPending", "Waiting for the staged Flux transfer to clear before replacing the fallback")
+				if c.withdraw {
+					out.wakeBy(time.Now().Add(fetchFirstRetry))
+				}
+			} else {
+				v = convergeSystemRelease(store, p.live, m, facts, f, t, out)
+			}
 		}
 		d := readDocument(store, "system release", "VersionConverged", releaseErr)
 		if d.err == nil {
@@ -159,6 +169,7 @@ func (p *proposals) decide(m *machine.Machine, facts *machine.MachineStatus, nod
 }
 
 func (p *proposals) report(status *machine.MachineStatus, now time.Time) {
+	status.FluxSyncTransfer = p.flux
 	add := func(c convergence) {
 		if c.condition.Type != "" {
 			status.Conditions = api.SetCondition(status.Conditions, c.condition, now)

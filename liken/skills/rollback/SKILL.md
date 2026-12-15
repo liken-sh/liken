@@ -45,6 +45,28 @@ A release is never republished under the same version. To fix a bad
 release, publish a release with the next serial number, add it to the
 catalog, and point `spec.version` at it.
 
+## Flux sync transfer
+
+**Once the first machine retires its local Flux file, never boot
+a release that lacks Flux sync protocol `1`.** Check the
+[release document](https://liken.sh/docs/reference/release-channel/#the-release-document)
+before choosing a target. The minimum compatible version has yet
+to be assigned. The machine operator refuses an incompatible
+download. The host also checks a staged release before it arms
+a trial. An older release can recreate the file and overwrite the
+live sync settings.
+
+This preparation release can resume a transfer that a later release
+approved. Keep its ID and participants in `spec.fluxSyncTransfer`.
+Do not clear the request or recreate the two sync objects to repair
+a stalled transfer. [Check its progress](https://liken.sh/docs/guides/troubleshoot/#a-flux-sync-transfer-stops)
+first.
+
+Discard old installation and recovery media. Build fresh media with
+a compatible release and the current `cluster.yaml`, including the
+approved request. A detached stick can boot before any operator
+checks it. The cluster cannot verify it or ask for confirmation.
+
 ## Deliberate rollback
 
 To move the fleet back to an earlier release, point `spec.version` at

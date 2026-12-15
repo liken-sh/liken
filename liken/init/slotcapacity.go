@@ -94,7 +94,7 @@ func slotBytes(files []slotFile, unit uint64) (uint64, error) {
 	return data + roundUp(root+partial) - unit, nil
 }
 
-func checkSlotSizes(parts []disks.Partition, files []slotFile) error {
+func checkSlotSizes(parts []disks.Partition, files []slotFile, bothSlots bool) error {
 	for _, part := range parts {
 		role := machine.StorageRoleName(strings.TrimPrefix(part.Name, machine.PartitionPrefix))
 		if role == machine.BIOSBootRole {
@@ -110,7 +110,7 @@ func checkSlotSizes(parts []disks.Partition, files []slotFile) error {
 		if err != nil {
 			return fmt.Errorf("formatting %s: %w", role, err)
 		}
-		if role != machine.SystemARole {
+		if role != machine.SystemARole && !(bothSlots && role == machine.SystemBRole) {
 			continue
 		}
 		need, err := slotBytes(files, unit)
@@ -118,7 +118,8 @@ func checkSlotSizes(parts []disks.Partition, files []slotFile) error {
 			return err
 		}
 		if need > free {
-			return fmt.Errorf("the install image needs %d bytes on slot A, which has %d bytes free after formatting", need, free)
+			slot := strings.TrimPrefix(string(role), "system")
+			return fmt.Errorf("the install image needs %d bytes on slot %s, which has %d bytes free after formatting", need, slot, free)
 		}
 	}
 	return nil

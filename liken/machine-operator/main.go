@@ -163,6 +163,7 @@ func main() {
 	// queues a single wake (loop.go).
 	wakes := make(chan struct{}, 1)
 	f.wake = watch.Signal(wakes)
+	f.watchFluxSlots(context.Background())
 	objects := watchThisMachine(context.Background(), watcher, client, name, clusterName,
 		watch.Signal(wakes), operatorMetrics.WatchRestarted)
 	objects.recorder = recorder
@@ -185,13 +186,10 @@ func main() {
 	}
 
 	l := &loop{
-		objects:     objects,
-		name:        name,
-		clusterName: clusterName,
-		fetcher:     f,
-		// The heartbeat keeps the lease it last wrote, so a renewal
-		// needs no read (kubernetes/heartbeat.go).
-		heartbeat:    kubernetes.NewHeartbeat(name),
+		objects:      objects,
+		name:         name,
+		clusterName:  clusterName,
+		fetcher:      f,
 		operator:     operatorMetrics,
 		layer:        machineLayer,
 		wakes:        wakes,

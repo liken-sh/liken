@@ -88,9 +88,9 @@ func toObject(t *testing.T, v any) map[string]any {
 	return object
 }
 
-// The Cluster watch wakes a pass on an edit of the spec and not on a
-// change of status, so its copy can lack a new entry. A machine with
-// its grant reads the Cluster from the API server and finds the entry.
+// An edit to status.rebootTurns does not wake a pass, so the watch's
+// copy can lack a new entry. A machine with its grant reads the
+// Cluster from the API server and finds the entry.
 func TestAGrantedMachineReadsItsEntryFromTheAPIServer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		isolatePass(t)

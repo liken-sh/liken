@@ -5,7 +5,7 @@ package main
 //
 // The installer verifies the payload and wipes the declared disks
 // before storage reconciliation creates and formats the partitions.
-// It then copies the release to slot A and registers both slots with
+// It then copies the release and registers both slots with
 // the firmware or GRUB. It powers off because a reboot could start
 // another install from the same medium.
 
@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/disks"
 	"github.com/liken-sh/liken/liken/machine"
 )
@@ -31,8 +32,8 @@ import (
 // supply their own payload.
 var releasePayloadDir = "/usr/share/liken/release"
 
-// installSlot is the slot that an install writes. Slot B stays empty
-// until the first upgrade fills it.
+// installSlot is the default slot. An ordinary install leaves B
+// empty for the first upgrade.
 const installSlot = "A"
 
 func installRelease() (*machine.Release, error) {
@@ -74,7 +75,7 @@ func installPartitions(storage machine.StorageStatus) ([]partition, error) {
 // reconciliation just mounted, and returns the letter of the slot that
 // it wrote. It does not power off, so that main can apply the boot
 // policy first.
-func installToDisk(machineName string, storage machine.StorageStatus) (string, error) {
+func installToDisk(machineName string, storage machine.StorageStatus, transfer *cluster.FluxSyncTransfer) (string, error) {
 	if machineName == "" {
 		return "", fmt.Errorf("install: this machine has no name. Boot entries identify the machine, so set liken.machine= or declare the name in a manifest")
 	}
@@ -100,42 +101,23 @@ func installToDisk(machineName string, storage machine.StorageStatus) (string, e
 	}
 	fmt.Printf("liken: install: installing release %s, which lists %d artifacts\n", release.Metadata.Name, len(release.Artifacts))
 
-	slotMount := roleMounts[machine.SystemARole].path
-	for _, artifact := range release.Artifacts {
-		source := filepath.Join(releasePayloadDir, artifact.Name)
-		if err := verifyFile(artifact, source); err != nil {
-			return "", fmt.Errorf("install: %s in this image does not match the release document: %w", artifact.Name, err)
-		}
-		dest := filepath.Join(slotMount, artifact.Name)
-		if err := copyDurably(source, dest); err != nil {
-			return "", fmt.Errorf("install: copying %s: %w", artifact.Name, err)
-		}
-		// Hash the copy on the slot too, so that a torn or corrupted
-		// write fails the install now and not a later boot.
-		if err := verifyFile(artifact, dest); err != nil {
-			return "", fmt.Errorf("install: %s on slot %s does not match the release document: %w", artifact.Name, installSlot, err)
-		}
-		fmt.Printf("liken: install: verified and installed %s (%d bytes)\n", artifact.Name, artifact.Size)
+	// A replacement with a transferred seed must prove both slots
+	// understand retirement before its first k3s can start.
+	if transfer != nil && !release.SupportsFluxSyncTransfer() {
+		return "", fmt.Errorf("install: this release cannot retire the Flux sync file")
 	}
-
-	// The deployment layer is not an artifact of the release document,
-	// because that document is public and the layer belongs to one
-	// deployment. Its sidecar holds its digest instead. installLayer
-	// writes the sidecar last, so a slot that has a sidecar has a
-	// complete layer.
-	if err := installLayer(slotMount); err != nil {
+	if err := installReleaseSlot(release, installSlot); err != nil {
 		return "", err
 	}
-
-	// The release document goes on the slot after the artifacts it
-	// lists, so a slot that has release.yaml has every artifact.
-	// verifySlotContents (fatstate.go) reads it to check the slot on a
-	// later boot. machine-operator writes the same file last when it
-	// downloads a release into the other slot.
-	if err := copyDurably(filepath.Join(releasePayloadDir, "release.yaml"),
-		filepath.Join(slotMount, "release.yaml")); err != nil {
-		return "", fmt.Errorf("install: copying the release document to slot %s: %w", installSlot, err)
+	if transfer != nil {
+		if err := installReleaseSlot(release, "B"); err != nil {
+			return "", err
+		}
+		if err := flushTrialSlot(slotMountPath("B")); err != nil {
+			return "", fmt.Errorf("install: flushing slot B: %w", err)
+		}
 	}
+	slotMount := slotMountPath(installSlot)
 
 	// A UEFI machine gets firmware boot entries, and a machine whose
 	// spec declares the GRUB roles gets liken's GRUB. A machine can get
@@ -179,6 +161,46 @@ func installToDisk(machineName string, storage machine.StorageStatus) (string, e
 		return "", fmt.Errorf("install: flushing the directory of slot %s to the disk: %w", installSlot, err)
 	}
 	return installSlot, nil
+}
+
+func installReleaseSlot(release *machine.Release, slot string) error {
+	slotMount := slotMountPath(slot)
+	for _, artifact := range release.Artifacts {
+		source := filepath.Join(releasePayloadDir, artifact.Name)
+		if err := verifyFile(artifact, source); err != nil {
+			return fmt.Errorf("install: %s in this image does not match the release document: %w", artifact.Name, err)
+		}
+		dest := filepath.Join(slotMount, artifact.Name)
+		if err := copyDurably(source, dest); err != nil {
+			return fmt.Errorf("install: copying %s: %w", artifact.Name, err)
+		}
+		// Hash the copy on the slot too, so that a torn or corrupted
+		// write fails the install now and not a later boot.
+		if err := verifyFile(artifact, dest); err != nil {
+			return fmt.Errorf("install: %s on slot %s does not match the release document: %w", artifact.Name, slot, err)
+		}
+		fmt.Printf("liken: install: verified and installed %s (%d bytes)\n", artifact.Name, artifact.Size)
+	}
+
+	// The deployment layer is not an artifact of the release document,
+	// because that document is public and the layer belongs to one
+	// deployment. Its sidecar holds its digest instead. installLayer
+	// writes the sidecar last, so a slot that has a sidecar has a
+	// complete layer.
+	if err := installLayer(slotMount, slot); err != nil {
+		return err
+	}
+
+	// The release document goes on the slot after the artifacts it
+	// lists, so a slot that has release.yaml has every artifact.
+	// verifySlotContents (fatstate.go) reads it to check the slot on a
+	// later boot. machine-operator writes the same file last when it
+	// downloads a release into the other slot.
+	if err := copyDurably(filepath.Join(releasePayloadDir, "release.yaml"),
+		filepath.Join(slotMount, "release.yaml")); err != nil {
+		return fmt.Errorf("install: copying the release document to slot %s: %w", slot, err)
+	}
+	return nil
 }
 
 func planGRUBFrom(dir string, biosBoot *slotPartition) (*grubBootSectors, error) {
@@ -300,7 +322,7 @@ func verifyLayerFile(dir, digest string) error {
 // payload to the slot. The sidecar holds the layer's digest. When the
 // sidecar is missing, or the layer does not match it, the install fails
 // because no later boot could verify the layer.
-func installLayer(slotMount string) error {
+func installLayer(slotMount, slot string) error {
 	digest, err := verifiedLayerDigest()
 	if err != nil {
 		return err
@@ -311,7 +333,7 @@ func installLayer(slotMount string) error {
 		return fmt.Errorf("install: copying %s: %w", machine.LayerName, err)
 	}
 	if err := verifyLayerFile(slotMount, digest); err != nil {
-		return fmt.Errorf("install: the layer on slot %s does not match its sidecar: %w", installSlot, err)
+		return fmt.Errorf("install: the layer on slot %s does not match its sidecar: %w", slot, err)
 	}
 	if err := copyDurably(filepath.Join(releasePayloadDir, machine.LayerSidecarName),
 		filepath.Join(slotMount, machine.LayerSidecarName)); err != nil {

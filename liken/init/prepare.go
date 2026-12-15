@@ -65,6 +65,11 @@ func prepareHost(settled settledBoot) *preparedHost {
 		recovery.fail(fmt.Errorf("%w: %v", errIdentity, err))
 	}
 
+	flux, err := prepareFluxRetirement(machine.MachineStateDir, storage, clusterDoc, boot.ClusterManifestSource, cluster.ClusterManifestPath)
+	if err != nil {
+		recovery.fail(fmt.Errorf("checking the Flux sync transfer: %w", err))
+	}
+
 	// The registry credentials also have a staged and a proven copy
 	// (registries.go). The operator stages them from the
 	// registry-credentials Secret. A failure here does not stop the
@@ -73,7 +78,7 @@ func prepareHost(settled settledBoot) *preparedHost {
 	creds := chooseRegistryCredentials(machine.MachineStateDir,
 		storage.MachineState.Backing == machine.BackingPartition, &boot)
 
-	moduleStatuses, featureStatuses := applyHostPolicy(m, clusterDoc, storage, &boot)
+	moduleStatuses, featureStatuses := applyHostPolicy(m, clusterDoc, storage, &boot, flux.id != "")
 	worldReport()
 
 	conns, radios, err := bringUpNetwork(m.Spec.Network, clusterDoc)
@@ -188,13 +193,15 @@ func prepareHost(settled settledBoot) *preparedHost {
 	}
 	restarter := newRestartState(machine.MachineStateDir, m, conns, factsTree,
 		clusterDoc, clusterRaw, creds, boot.CredentialsSource, boot.CredentialsHash)
+	flux.bootID = machine.BootID(boot)
+	restarter.flux = flux
 	return &preparedHost{
 		role: role, loader: loader, restarter: restarter, recovery: recovery,
 		radios: radios, clk: clk, initialTime: initialTime,
 	}
 }
 
-func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage machine.StorageStatus, boot *machine.BootStatus) ([]machine.ModuleStatus, []machine.FeatureStatus) {
+func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage machine.StorageStatus, boot *machine.BootStatus, fluxRetired bool) ([]machine.ModuleStatus, []machine.FeatureStatus) {
 	// This is the second module pass, for the modules that spec.modules
 	// declares. The boot record keeps the requested modules, in the
 	// manifest's order, and the operator compares them with the spec to
@@ -218,7 +225,7 @@ func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage ma
 	// its boot files, and creates its workloads here. The boot record has
 	// no entry for features, because a change to the features shows
 	// in the hash of the whole cluster document.
-	featureStatuses := actuateFeatures(clusterDoc, m.Metadata.Name)
+	featureStatuses := actuateFeatures(clusterDoc, m.Metadata.Name, fluxRetired)
 
 	if name := m.Metadata.Name; name != "" {
 		if err := unix.Sethostname([]byte(name)); err != nil {

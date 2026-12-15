@@ -59,6 +59,33 @@ allow it. Its one other connection is to the release source that
 `releases.liken.sh`. It reads the channel there to report the newest
 release, and it makes no connection while the field is empty.
 
+## Keep Flux transfer compatible across releases
+
+**The preparation release cannot approve new transfers.** Keep the
+admission rule and `approveFluxTransfers` closed until the
+[activation checks](plans/110e-transfer-system-manifests.md) pass.
+On an ordinary fleet `init` still seeds `flux-sync.yaml` and the
+elected operator compares the live pair. Use `FluxConfig.SyncObjects`
+for both paths. Flux's own conditions report whether the repository
+synced.
+
+A fallback to this release must continue an already approved
+transfer. The machine operator stages it only with matching approval.
+A replacement needs the same request in its seed, so its installer
+fills both slots. Keep `flux-sync-retired` on `machineState` and
+at both slot roots. An older proven Cluster document must never
+restore rendering. Clean both manifest paths while k3s is stopped
+and publish `facts/fluxSyncTransfer` only after that child signals
+readiness. The [preparation plan](plans/completed/110e1-prepare-the-flux-sync-transfer.md)
+covers interrupted retirement and the release protocol.
+
+Once the elected operator has adopted the two sync objects and this
+boot confirms retirement, a change to Flux parameters alone needs
+no staged host document or disruption. The elected operator reads
+the live Cluster. Enabling or disabling Flux still needs a k3s
+restart. Keep deploy keys, engine bootstrap and teardown distinct
+from the two sync objects.
+
 ## Check both versions of a system pod
 
 A follower can boot the new binary before a leader publishes the

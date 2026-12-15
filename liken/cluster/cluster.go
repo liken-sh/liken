@@ -105,10 +105,11 @@ const (
 // server down with it, so nobody is left to write the status. When
 // quorum is lost, the symptom is a status that stops updating.
 type ClusterStatus struct {
-	Phase    api.Phase             `json:"phase,omitempty"`
-	Machines MachineTally          `json:"machines,omitzero"`
-	Releases ClusterReleasesStatus `json:"releases,omitzero"`
-	Flux     ClusterFluxStatus     `json:"flux,omitzero"`
+	FluxSyncTransfer FluxSyncTransferStatus `json:"fluxSyncTransfer,omitzero"`
+	Phase            api.Phase              `json:"phase,omitempty"`
+	Machines         MachineTally           `json:"machines,omitzero"`
+	Releases         ClusterReleasesStatus  `json:"releases,omitzero"`
+	Flux             ClusterFluxStatus      `json:"flux,omitzero"`
 
 	// RebootTurns is the grant ledger: each machine that holds a
 	// reboot turn, or is about to receive one. The cluster operator
@@ -256,6 +257,10 @@ type ClusterSpec struct {
 	// the document's hash and rolls through the fleet as staged
 	// changes and granted reboots.
 	Features map[string]*FeatureConfig `json:"features,omitempty"`
+
+	// FluxSyncTransfer stays in the document even when Flux is disabled.
+	// Once a machine stops seeding the two objects it cannot start again.
+	FluxSyncTransfer *FluxSyncTransfer `json:"fluxSyncTransfer,omitempty"`
 
 	// Runtime is the discipline the cluster imposes on the k3s process
 	// init launches, on the kubelet component inside it, and on
@@ -528,6 +533,9 @@ func ParseCluster(raw []byte) (*Cluster, error) {
 	}
 	if c.Kind != "Cluster" {
 		return nil, fmt.Errorf("the document has kind %q, not Cluster", c.Kind)
+	}
+	if err := c.Spec.FluxSyncTransfer.Validate(); err != nil {
+		return nil, fmt.Errorf("spec.fluxSyncTransfer: %w", err)
 	}
 	if err := validateFeatures(c.Spec.Features); err != nil {
 		return nil, err

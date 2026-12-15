@@ -197,6 +197,11 @@ func (p *proposals) validate(r *reader, m *machine.Machine, facts *machine.Machi
 		if !granted(current) || !hasEntry(live, m.Metadata.Name) || !reflect.DeepEqual(live.Spec, p.live.Spec) {
 			return errors.New("the Cluster or reboot turn changed")
 		}
+		if live.Status.FluxSyncTransfer.ApprovedID != p.live.Status.FluxSyncTransfer.ApprovedID ||
+			live.Status.FluxSyncTransfer.ActiveID != p.live.Status.FluxSyncTransfer.ActiveID ||
+			live.Status.FluxSyncTransfer.AdoptedID != p.live.Status.FluxSyncTransfer.AdoptedID {
+			return errors.New("the Flux sync transfer decision changed")
+		}
 		secret, err := kubernetes.GetRegistryCredentialsSecret(r.client)
 		if err != nil {
 			return err

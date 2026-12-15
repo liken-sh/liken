@@ -137,8 +137,9 @@ func newLease(name, holder string, owner OwnerReference, duration time.Duration,
 // Heartbeat for the life of the process, the same way it keeps one
 // release fetcher.
 type Heartbeat struct {
-	name string
-	held *Lease
+	holder string
+	name   string
+	held   *Lease
 
 	// wrote is the time of the last renewal this process wrote, as
 	// the caller's clock gave it. A time from time.Now carries the
@@ -147,10 +148,14 @@ type Heartbeat struct {
 	wrote time.Time
 }
 
-// NewHeartbeat returns the heartbeat of the named machine. It holds no
-// lease until its first renewal reads one.
-func NewHeartbeat(name string) *Heartbeat {
-	return &Heartbeat{name: name}
+// NewHeartbeat identifies the boot independently of Machine status.
+// An operator without a boot ID still proves liveness by name.
+func NewHeartbeat(name, bootID string) *Heartbeat {
+	holder := name
+	if bootID != "" {
+		holder = "boot-" + bootID
+	}
+	return &Heartbeat{name: name, holder: holder}
 }
 
 // Renew renews the lease once the last renewal this process wrote has
@@ -208,7 +213,7 @@ func (h *Heartbeat) read(c *apiclient.Client, owner OwnerReference, now time.Tim
 	err := c.RequestJSON(http.MethodGet, heartbeatDir+"/"+h.name, nil, l)
 	if errors.Is(err, apiclient.ErrNotFound) {
 		// A lease is a struct of strings and ints. Marshaling it cannot fail.
-		body, _ := json.Marshal(newLease(h.name, h.name, owner, HeartbeatStaleAfter, now))
+		body, _ := json.Marshal(newLease(h.name, h.holder, owner, HeartbeatStaleAfter, now))
 		created := &Lease{}
 		if err := c.RequestJSON(http.MethodPost, heartbeatDir, body, created); err != nil {
 			if !errors.Is(err, apiclient.ErrConflict) {
@@ -232,7 +237,7 @@ func (h *Heartbeat) read(c *apiclient.Client, owner OwnerReference, now time.Tim
 func (h *Heartbeat) write(c *apiclient.Client, path string, owner OwnerReference, now time.Time) error {
 	renewal := *h.held
 	renewal.Metadata.OwnerReferences = owners(owner)
-	renewal.Spec.HolderIdentity = h.name
+	renewal.Spec.HolderIdentity = h.holder
 	renewal.Spec.LeaseDurationSeconds = int(HeartbeatStaleAfter.Seconds())
 	renewal.Spec.RenewTime = now.UTC().Format(microTime)
 	// A lease is a struct of strings and ints. Marshaling it cannot fail.

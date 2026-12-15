@@ -5,23 +5,26 @@ package main
 // a real kernel can load a module.
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/machine"
+	"sigs.k8s.io/yaml"
 )
 
 func TestActuateFeaturesWithNoClusterReportsNothing(t *testing.T) {
-	if got := actuateFeatures(nil, "node-1"); got != nil {
+	if got := actuateFeatures(nil, "node-1", false); got != nil {
 		t.Errorf("the statuses are %v, want none for a machine that enables nothing", got)
 	}
 }
 
 func TestActuateFeaturesWithNoFeaturesReportsNothing(t *testing.T) {
-	if got := actuateFeatures(labCluster(), "node-1"); got != nil {
+	if got := actuateFeatures(labCluster(), "node-1", false); got != nil {
 		t.Errorf("the statuses are %v, want none for a cluster with no opt-ins", got)
 	}
 }
@@ -29,7 +32,7 @@ func TestActuateFeaturesWithNoFeaturesReportsNothing(t *testing.T) {
 func TestActuateFeaturesReportsSlugsFromANewerVocabulary(t *testing.T) {
 	c := labCluster()
 	c.Spec.Features = map[string]*cluster.FeatureConfig{"from-the-future": {}}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	if len(got) != 1 || got[0].State != machine.FeatureMissing {
 		t.Fatalf("the statuses are %+v, want one Missing for a slug this image does not define", got)
 	}
@@ -45,7 +48,7 @@ func TestActuateFeaturesReportsBundledFeaturesActive(t *testing.T) {
 		"metrics-server": {},
 		"traefik":        {},
 	}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	// traefik requires helm, so helm is reported too.
 	if len(got) != 3 {
 		t.Fatalf("the statuses are %v, want three", got)
@@ -96,7 +99,7 @@ func TestActuateFeaturesReportsUnknownParameters(t *testing.T) {
 	c.Spec.Features = map[string]*cluster.FeatureConfig{
 		"metrics-server": {"replicas": "2"},
 	}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	if len(got) != 1 || got[0].State != machine.FeatureFailed {
 		t.Fatalf("the statuses are %+v, want one Failed for an unknown parameter", got)
 	}
@@ -114,7 +117,7 @@ func TestWorkloadFeatureSeedsItsManifests(t *testing.T) {
 	c.Spec.Features = map[string]*cluster.FeatureConfig{
 		"flux": {"repository": "ssh://git@forge.example/fleet.git"},
 	}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	if len(got) != 1 || got[0].State != machine.FeatureActive {
 		t.Fatalf("the statuses are %+v, want one Active", got)
 	}
@@ -133,7 +136,7 @@ func TestWorkloadFeatureRendersTheFluxSyncObjects(t *testing.T) {
 			"branch":     "trunk",
 		},
 	}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	if len(got) != 1 || got[0].State != machine.FeatureActive {
 		t.Fatalf("the statuses are %+v, want one Active", got)
 	}
@@ -157,6 +160,49 @@ func TestWorkloadFeatureRendersTheFluxSyncObjects(t *testing.T) {
 	}
 }
 
+func TestFluxSeedMatchesTheOperatorComparison(t *testing.T) {
+	featureFixture(t)
+	c := labCluster()
+	c.Spec.Features = map[string]*cluster.FeatureConfig{
+		"flux": {
+			"repository": "ssh://git@forge.example/fleet.git",
+			"branch":     "lab",
+			"path":       "./clusters/lab #1",
+			"prune":      "false",
+		},
+	}
+	cfg, err := c.FluxConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seedFluxSync(cfg); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(k3sManifestsDir, "flux-sync.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second, ok := bytes.Cut(raw, []byte("\n---\n"))
+	if !ok {
+		t.Fatal("expected two YAML documents")
+	}
+	var source struct{ Spec cluster.FluxSourceSpec }
+	var sync struct{ Spec cluster.FluxSyncSpec }
+	if err := yaml.Unmarshal(first, &source); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(second, &sync); err != nil {
+		t.Fatal(err)
+	}
+	wantSource, wantSync := cfg.SyncObjects()
+	if source.Spec != wantSource {
+		t.Errorf("seeded GitRepository spec %+v, want %+v", source.Spec, wantSource)
+	}
+	if !reflect.DeepEqual(sync.Spec, wantSync) {
+		t.Errorf("seeded Kustomization spec %+v, want %+v", sync.Spec, wantSync)
+	}
+}
+
 func TestWorkloadFeatureRendersTheDeclaredPrune(t *testing.T) {
 	for declared, want := range map[string]string{
 		"":      "prune: true",
@@ -172,7 +218,7 @@ func TestWorkloadFeatureRendersTheDeclaredPrune(t *testing.T) {
 					"prune":      declared,
 				},
 			}
-			got := actuateFeatures(c, "node-1")
+			got := actuateFeatures(c, "node-1", false)
 			if len(got) != 1 || got[0].State != machine.FeatureActive {
 				t.Fatalf("the statuses are %+v, want one Active", got)
 			}
@@ -191,7 +237,7 @@ func TestWorkloadFeatureFailsOnABadConfiguration(t *testing.T) {
 	featureFixture(t)
 	c := labCluster()
 	c.Spec.Features = map[string]*cluster.FeatureConfig{"flux": {}}
-	got := actuateFeatures(c, "node-1")
+	got := actuateFeatures(c, "node-1", false)
 	if len(got) != 1 || got[0].State != machine.FeatureFailed {
 		t.Fatalf("the statuses are %+v, want one Failed for flux with no repository", got)
 	}

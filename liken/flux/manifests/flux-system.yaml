@@ -83,6 +83,23 @@ metadata:
   name: liken-engine-planter
   namespace: flux-system
 rules:
+  # The operator selects metadata.name=flux-system for both watches.
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [gitrepositories]
+    resourceNames: [flux-system]
+    verbs: [list, watch]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    resourceNames: [flux-system]
+    verbs: [list, watch]
+  # After transfer the writer can replace a missing pair. Kubernetes
+  # cannot restrict creates by name, so keep this grant namespaced.
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [gitrepositories]
+    verbs: [create]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [create]
   - apiGroups: [apps]
     resources: [deployments]
     resourceNames: [kustomize-controller]

@@ -76,11 +76,11 @@ func releaseToFetch(clusterDoc *cluster.Cluster, facts *machine.MachineStatus) (
 		digest:  entry.Digest,
 		source:  clusterDoc.Spec.Releases.Source,
 		slot:    slot,
-		slotDir: machine.SystemSlotDir(slot),
+		slotDir: systemSlotDir(slot),
 		// The deployment layer is specific to this machine, so the
 		// release does not contain it. The fetcher copies it from the
 		// running slot.
-		activeSlotDir: machine.SystemSlotDir(facts.Boot.Slot),
+		activeSlotDir: systemSlotDir(facts.Boot.Slot),
 	}, api.Condition{}, true
 }
 
@@ -103,10 +103,11 @@ func releaseToFetch(clusterDoc *cluster.Cluster, facts *machine.MachineStatus) (
 func versionCondition(fetch releaseFetch, snap fetchSnapshot) api.Condition {
 	switch snap.state {
 	case fetchRejected:
-		if snap.layerInvalid {
-			return notConverged("VersionConverged", "DeploymentLayerInvalid", snap.detail)
+		reason := snap.rejectionReason
+		if reason == "" {
+			reason = "DigestMismatch"
 		}
-		return notConverged("VersionConverged", "DigestMismatch", snap.detail)
+		return notConverged("VersionConverged", reason, snap.detail)
 	case fetchFailed:
 		return notConverged("VersionConverged", "DownloadRetrying",
 			fmt.Sprintf("Downloading release %s to slot %s, and the download retries at %s: %s",
@@ -151,6 +152,18 @@ func convergeSystemRelease(store machine.ManifestStore, liveCluster *cluster.Clu
 	fetch, cond, ok := releaseToFetch(liveCluster, facts)
 	if facts == nil {
 		return convergence{condition: cond}
+	}
+	if (ok || staged != nil) && needsFluxProtocol(liveCluster) {
+		fetch.requireFluxProtocol = true
+		if staged != nil {
+			if err := checkFluxTrial(staged); err != nil {
+				// Withdraw before reusing the slot. The next pass can
+				// fetch the target again even if its name did not change.
+				f.forgetVerification()
+				out.wakeBy(time.Now().Add(fetchFirstRetry))
+				return convergence{withdraw: true, condition: notConverged("VersionConverged", "FluxSyncIncompatible", err.Error())}
+			}
+		}
 	}
 	if !ok && cond.Reason != "NoReleaseSource" {
 		result := versionConvergence(cond, stagedHash, rejection)

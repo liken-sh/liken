@@ -67,7 +67,7 @@ func conditionPhase(c api.Condition) api.Phase {
 		return api.PhaseBooting
 	case "RejectedLastBoot", "StagingRejected", "BootMismatch", "MachineStateEphemeral",
 		"NoSystemSlots", "NotInstalled", "NoReleaseSource", "VersionNotInCatalog", "DigestMismatch", "DeploymentLayerInvalid", "ReturnFailed", "SlotMismatch",
-		"CredentialsInvalid", "RetractionBlocked":
+		"CredentialsInvalid", "RetractionBlocked", "FluxSyncIncompatible":
 		// The machine differs from its spec and cannot stage the
 		// change, and waiting does not fix it. A person has to change
 		// the spec, the catalog, the credentials Secret, or the
@@ -98,7 +98,7 @@ func conditionPhase(c api.Condition) api.Phase {
 		// disruption budget and must let go of any finished turn.
 		return api.PhaseUpdatePending
 	case "RebootPending", "RestartPending", "DemotionPending", "AwaitingTurn",
-		"StagedForNextBoot", "AwaitingPodRefresh", "ChangeStaged":
+		"StagedForNextBoot", "AwaitingPodRefresh", "ChangeStaged", "FluxSyncTransferPending":
 		// A change is staged and waits for a Manual reboot or for the
 		// cluster operator to grant this machine its turn.
 		// StagedForNextBoot needs no reboot of its own, because any

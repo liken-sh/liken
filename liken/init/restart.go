@@ -60,6 +60,7 @@ type restartState struct {
 	bootConfigDirty    bool
 	restoreAttempt     *string
 	tree               machine.FactsTree
+	flux               fluxRetirement
 
 	// restarts counts the k3s restarts since boot whose k3s became
 	// ready, for the boot/restarts fact. It is in memory, so each boot
@@ -86,7 +87,7 @@ type restartState struct {
 	queuedRetractions []string
 
 	writeBootConfig  func(*cluster.Cluster, *machine.Machine, []*connection) (api.Role, error)
-	actuateFeatures  func(*cluster.Cluster, string) []machine.FeatureStatus
+	actuateFeatures  func(*cluster.Cluster, string, bool) []machine.FeatureStatus
 	renderRegistries func(*cluster.Cluster, *machine.RegistryCredentials) (machine.RegistriesStatus, bool)
 	publishCluster   func([]byte) error
 }
@@ -166,6 +167,10 @@ func (s *restartState) apply(intent machine.RestartIntent) (bool, error) {
 		}
 	}
 
+	if err := s.flux.ensure(s.root, clusterDoc, stagedCluster != nil); err != nil {
+		return false, errors.Join(err, s.repairBootConfig())
+	}
+
 	// Credentials and mirrors share one file. Replace it last, while
 	// the old k3s still runs, so a failed Cluster write cannot leave a
 	// new registry configuration for an unrelated child to pick up.
@@ -175,7 +180,7 @@ func (s *restartState) apply(intent machine.RestartIntent) (bool, error) {
 	}
 	s.bootConfigDirty, s.restoreAttempt = false, nil
 	facts.registries = registries
-	facts.features = s.actuateFeatures(clusterDoc, s.m.Metadata.Name)
+	facts.features = s.actuateFeatures(clusterDoc, s.m.Metadata.Name, s.flux.id != "")
 	if stagedCluster != nil {
 		s.retractFeatureManifests(s.clusterDoc, clusterDoc)
 		s.clusterDoc, s.clusterRaw = stagedCluster, stagedRaw

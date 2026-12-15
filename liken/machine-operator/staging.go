@@ -85,6 +85,20 @@ func stageDocument(conv convergence, store machine.ManifestStore, what string, o
 		}
 	}
 	if conv.clearRejection {
+		// A crash during rejection can leave the attempt in place.
+		// Clear only this exact retry before removing its rejection,
+		// or init will skip it on restart and reject it on reboot.
+		if conv.stage && conv.condition.Type == "ClusterConverged" {
+			attempt, readErr := store.LoadAttempted()
+			if readErr != nil {
+				return readErr
+			}
+			if attempt == conv.hash {
+				if clearErr := store.WriteAttempted(""); clearErr != nil {
+					return clearErr
+				}
+			}
+		}
 		if clearErr := store.ClearRejection(); clearErr != nil {
 			err = errors.Join(err, clearErr)
 		} else {

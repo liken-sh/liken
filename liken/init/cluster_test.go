@@ -38,7 +38,7 @@ func writeSeed(t *testing.T, content string) string {
 }
 
 func TestCheckSeedClusterAcceptsAGoodDocument(t *testing.T) {
-	if err := checkSeedCluster(writeSeed(t, sampleCluster)); err != nil {
+	if _, err := checkSeedCluster(writeSeed(t, sampleCluster)); err != nil {
 		t.Errorf("checkSeedCluster = %v for a document that parses, want nil", err)
 	}
 }
@@ -46,7 +46,7 @@ func TestCheckSeedClusterAcceptsAGoodDocument(t *testing.T) {
 func TestCheckSeedClusterAcceptsAMissingDocument(t *testing.T) {
 	// A machine with no Cluster document is its own cluster, so a
 	// missing document is not an error.
-	if err := checkSeedCluster(filepath.Join(t.TempDir(), "absent.yaml")); err != nil {
+	if _, err := checkSeedCluster(filepath.Join(t.TempDir(), "absent.yaml")); err != nil {
 		t.Errorf("checkSeedCluster = %v for a missing document, want nil", err)
 	}
 }
@@ -59,7 +59,7 @@ func TestCheckSeedClusterRefusesTheDocumentAMachineWouldRefuse(t *testing.T) {
     mirrors:
       docker.io: []
 `)
-	err := checkSeedCluster(seed)
+	_, err := checkSeedCluster(seed)
 	if err == nil {
 		t.Fatal("checkSeedCluster = nil for a document that the machine would refuse, want an error")
 	}

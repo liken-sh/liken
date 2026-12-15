@@ -97,12 +97,14 @@ func TestDeleteRetractedWorkloadsDeletesThroughTheAPI(t *testing.T) {
 func retractedCluster() *cluster.Cluster {
 	c := &cluster.Cluster{}
 	c.Metadata.Name = "lab"
+	c.Metadata.UID = "cluster-uid"
+	c.Metadata.Generation = 3
 	return c
 }
 
 // annotatedFluxNamespace is the flux-system Namespace that liken's
 // flux manifest creates, with the feature annotation.
-const annotatedFluxNamespace = `{"metadata": {"name": "flux-system",
+const annotatedFluxNamespace = `{"metadata": {"name": "flux-system", "uid":"ns-id", "resourceVersion":"7",
 	"annotations": {"liken.sh/feature": "flux"}}}`
 
 func TestTearDownFluxLeavesADeclaredFeatureAlone(t *testing.T) {
@@ -155,8 +157,10 @@ func TestTearDownFluxDeletesTheControllersFirst(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == fluxNamespacePath:
 			w.Write([]byte(annotatedFluxNamespace))
+		case r.Method == http.MethodGet && r.URL.Path == clusterPath("lab"):
+			_ = json.NewEncoder(w).Encode(retractedCluster())
 		case r.Method == http.MethodGet:
-			w.Write([]byte(`{"metadata": {"name": "x"}}`))
+			w.Write([]byte(`{"metadata": {"name": "x","uid":"deployment-id","resourceVersion":"2"}}`))
 		case r.Method == http.MethodDelete:
 			deleted = append(deleted, r.URL.Path)
 			w.WriteHeader(http.StatusOK)
@@ -182,8 +186,10 @@ func TestTearDownFluxStopsWhenAControllerDeleteFails(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == fluxNamespacePath:
 			w.Write([]byte(annotatedFluxNamespace))
+		case r.Method == http.MethodGet && r.URL.Path == clusterPath("lab"):
+			_ = json.NewEncoder(w).Encode(retractedCluster())
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/deployments/"):
-			w.Write([]byte(`{"metadata": {"name": "x"}}`))
+			w.Write([]byte(`{"metadata": {"name": "x","uid":"deployment-id","resourceVersion":"2"}}`))
 		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/deployments/"):
 			w.WriteHeader(http.StatusInternalServerError)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pods"):
@@ -200,6 +206,8 @@ func TestTearDownFluxWaitsForTerminatingControllers(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == fluxNamespacePath:
 			w.Write([]byte(annotatedFluxNamespace))
+		case r.Method == http.MethodGet && r.URL.Path == clusterPath("lab"):
+			_ = json.NewEncoder(w).Encode(retractedCluster())
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/deployments/"):
 			http.NotFound(w, r)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pods"):
@@ -219,13 +227,21 @@ func TestTearDownFluxDeletesEverythingOnceTheControllersAreGone(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == fluxNamespacePath:
 			w.Write([]byte(annotatedFluxNamespace))
+		case r.Method == http.MethodGet && r.URL.Path == clusterPath("lab"):
+			_ = json.NewEncoder(w).Encode(retractedCluster())
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/deployments/"):
 			http.NotFound(w, r)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pods"):
 			w.Write([]byte(`{"items": []}`))
+		case r.Method == http.MethodGet && slices.Contains(fluxTeardownPaths[:2], r.URL.Path):
+			if slices.Contains(deleted, r.URL.Path) {
+				http.NotFound(w, r)
+				return
+			}
+			w.Write([]byte(`{"metadata":{"uid":"sync-id","resourceVersion":"5","finalizers":["finalizers.fluxcd.io"]}}`))
 		case r.Method == http.MethodPatch:
 			patched = append(patched, r.URL.Path)
-			w.Write([]byte(`{}`))
+			w.Write([]byte(`{"metadata":{"uid":"sync-id","resourceVersion":"6"}}`))
 		case r.Method == http.MethodDelete:
 			deleted = append(deleted, r.URL.Path)
 			w.Write([]byte(`{}`))
@@ -251,8 +267,8 @@ func TestTearDownFluxStopsWhenTheNamespaceReadFails(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
-	if got := tearDownFlux(c, retractedCluster()); got != nil {
-		t.Errorf("the condition is %+v, want nil when the Namespace cannot be read", got)
+	if got := tearDownFlux(c, retractedCluster()); got == nil || got.Reason != "FluxNamespaceReadFailed" || !strings.Contains(got.Message, "500") {
+		t.Errorf("the condition is %+v, want FluxNamespaceReadFailed with status code 500", got)
 	}
 }
 
@@ -282,4 +298,37 @@ func TestTheFluxManifestAnnotatesItsNamespace(t *testing.T) {
 		}
 	}
 	t.Fatalf("the flux feature manifest has no %s Namespace", fluxNamespace)
+}
+
+func TestTheFluxTeardownCanReadTheNamedFinalizers(t *testing.T) {
+	raw, err := os.ReadFile("manifests/cluster-operator.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, doc := range strings.Split(string(raw), "\n---\n") {
+		var obj struct {
+			Kind  string `json:"kind"`
+			Rules []struct {
+				APIGroups, Resources, ResourceNames, Verbs []string
+			} `json:"rules"`
+		}
+		if err := yaml.Unmarshal([]byte(doc), &obj); err != nil {
+			t.Fatal(err)
+		}
+		if obj.Kind != "ClusterRole" {
+			continue
+		}
+		for _, rule := range obj.Rules {
+			if !slices.Equal(rule.ResourceNames, []string{"flux-system"}) || !slices.Contains(rule.Verbs, "get") {
+				continue
+			}
+			for _, resource := range rule.Resources {
+				found[resource+"."+rule.APIGroups[0]] = true
+			}
+		}
+	}
+	if !found["gitrepositories.source.toolkit.fluxcd.io"] || !found["kustomizations.kustomize.toolkit.fluxcd.io"] {
+		t.Errorf("can read %v, want the two named Flux sync objects even while their namespace is being removed", found)
+	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/liken-sh/liken/liken/api"
@@ -62,7 +63,7 @@ func (p *proposals) recoveryInputs(r *reader, clusterName string, m *machine.Mac
 		}
 		spec.checkReserved(m, desired)
 		if spec.err == nil {
-			spec.err = validateRecoverySpec(spec.manifest, m.Metadata.Name, facts)
+			spec.err = validateRecoverySpec(spec.manifest, m, facts)
 		}
 	}
 	p.docs = append(p.docs, spec)
@@ -83,6 +84,9 @@ func (p *proposals) recoveryInputs(r *reader, clusterName string, m *machine.Mac
 				c.err = fmt.Errorf("invalid staged Cluster: %w", err)
 			} else if staged.Metadata.Name != clusterName {
 				c.err = errors.New("the staged document belongs to another Cluster")
+			} else if staged.Spec.FluxSyncTransfer != nil && (!reflect.DeepEqual(staged.Spec.FluxSyncTransfer, p.live.Spec.FluxSyncTransfer) ||
+				fluxApprovalWait(p.live, m) != "") {
+				c.err = errors.New("the staged Flux sync transfer lacks approval")
 			}
 		}
 	}
@@ -133,17 +137,17 @@ func (d *document) checkReserved(m *machine.Machine, desired string) {
 	d.hash = d.before
 }
 
-func validateRecoverySpec(raw []byte, name string, facts *machine.MachineStatus) error {
+func validateRecoverySpec(raw []byte, m *machine.Machine, facts *machine.MachineStatus) error {
 	staged, err := machine.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("invalid staged spec: %w", err)
 	}
-	if staged.Metadata.Name != name {
+	if staged.Metadata.Name != m.Metadata.Name {
 		return errors.New("the staged spec belongs to another Machine")
 	}
 	s := staged.Spec
 	return errors.Join(s.Network.Validate(), machine.ValidateRlimits(s.Rlimits),
-		machine.ValidateSerio(s.Serio), validateStaging(s.Storage, facts))
+		machine.ValidateSerio(s.Serio), validateFluxStorage(s.Storage, m.Status.FluxSyncTransfer), validateStaging(s.Storage, facts))
 }
 
 // A release is never an input of a live load or restart. A recovery
@@ -160,6 +164,11 @@ func (d *document) checkRecoveryRelease(live *cluster.Cluster, facts *machine.Ma
 	}
 	if hash != d.before || (d.rejection != nil && d.rejection.Hash == hash) {
 		return fmt.Errorf("staged release %.12s cannot be used for target %s on slot %s", d.before, target.version, target.slot)
+	}
+	if needsFluxProtocol(live) {
+		if err := checkFluxTrial(raw); err != nil {
+			return err
+		}
 	}
 	proven, err := d.store.LoadProven()
 	if err != nil {

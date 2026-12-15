@@ -48,13 +48,10 @@ var featureWorkloadKinds = []struct {
 	{"daemonset", daemonSetsPath},
 }
 
-// annotatedObject decodes the name and annotations of any object: a
-// DaemonSet, the flux-system Namespace, or a Flux controller pod.
+// The controller and Namespace reads also supply the UID and
+// resourceVersion for deletion preconditions.
 type annotatedObject struct {
-	Metadata struct {
-		Name        string            `json:"name"`
-		Annotations map[string]string `json:"annotations"`
-	} `json:"metadata"`
+	Metadata api.ObjectMeta `json:"metadata"`
 }
 
 // decideRetractions returns the workloads whose feature is not in
@@ -106,20 +103,17 @@ const (
 )
 
 // fluxTeardownCondition is the type of the Cluster condition that
-// reports a refused teardown. The publishClusterStatus function in
+// reports a refused or blocked teardown. The publishClusterStatus function in
 // fleet.go removes it from the Cluster when tearDownFlux returns nil.
 const fluxTeardownCondition = "FluxTeardown"
 
-// fluxTeardownPaths are the delete targets of stage 3, in order. The
-// sync objects come first, then the Namespace, whose deletion removes
-// everything namespaced that remains, including the deploy key
-// `Secret`. The cluster-scoped objects come last. The CRD and RBAC
-// names must match the Flux manifests that flux.go applies, and
+// Keep the Namespace until the last delete. Its annotation proves
+// that liken may retry if a cluster-scoped delete fails. The CRD
+// and RBAC names must match the Flux manifests that flux.go applies.
 // TestTheTeardownAndItsRightsCoverTheFluxManifest in flux_test.go checks them.
 var fluxTeardownPaths = []string{
 	"/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux-system/kustomizations/flux-system",
 	"/apis/source.toolkit.fluxcd.io/v1/namespaces/flux-system/gitrepositories/flux-system",
-	fluxNamespacePath,
 	"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/buckets.source.toolkit.fluxcd.io",
 	"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/externalartifacts.source.toolkit.fluxcd.io",
 	"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/gitrepositories.source.toolkit.fluxcd.io",
@@ -134,6 +128,7 @@ var fluxTeardownPaths = []string{
 	"/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/crd-controller-flux-system",
 	"/apis/rbac.authorization.k8s.io/v1/clusterroles/liken-engine-planter",
 	"/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/liken-engine-planter",
+	fluxNamespacePath,
 }
 
 // fluxControllerPodsPath lists the pods of the Flux controllers,
@@ -182,10 +177,9 @@ func declinedFluxTeardown() *api.Condition {
 //  1. A controller Deployment exists: delete it.
 //  2. A controller pod exists: wait, because a pod that is still
 //     terminating can still process a finalizer.
-//  3. No controller pod exists: remove the finalizers of the sync
-//     objects and delete them, then delete the Namespace, the CRDs,
-//     and the RBAC objects, including the ClusterRole and
-//     ClusterRoleBinding liken-engine-planter.
+//  3. No controller pod exists: remove Flux's finalizers and delete
+//     the sync objects. Once both are gone, delete the CRDs and RBAC,
+//     then the Namespace.
 //
 // Deleting the Namespace deletes the deploy key, so enabling the
 // feature again creates a new key to register. The workloads that the
@@ -196,91 +190,72 @@ func declinedFluxTeardown() *api.Condition {
 // because the teardown deletes the grants that the feature's own
 // manifests create.
 //
-// It returns the FluxTeardown condition when it refuses, and nil
-// otherwise.
+// The first failed step reports a condition. A later pass starts
+// with the ownership check again and clears the condition on success.
 func tearDownFlux(c *apiclient.Client, clusterDoc *cluster.Cluster) *api.Condition {
 	if clusterDoc.FeatureEnabled(cluster.FeatureFlux) {
 		return nil
 	}
 
-	// Stage 0: a missing Namespace means there is nothing to tear
-	// down. A failed read does not show who created the installation,
-	// so it ends the pass with no condition.
-	//
-	// A flux-system Namespace that liken created before its manifest
-	// set the annotation has none, so tearDownFlux refuses and deletes
-	// nothing until a person annotates it. Refusing is the safer
-	// mistake, because the other mistake deletes someone else's Flux.
-	namespace := &annotatedObject{}
-	err := c.RequestJSON(http.MethodGet, fluxNamespacePath, nil, namespace)
+	var last fluxRemovalRequest
+	c = c.WithObserver(func(o apiclient.Outcome) { last = fluxRemovalRequest(o) })
+	namespace, err := apiclient.Get[annotatedObject](c, fluxNamespacePath)
 	if errors.Is(err, apiclient.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
-		fmt.Printf("reading the %s Namespace to decide on the Flux teardown: %v\n", fluxNamespace, err)
-		return nil
+		return last.failed("FluxNamespaceReadFailed")
 	}
 	if namespace.Metadata.Annotations[featureAnnotation] != cluster.FeatureFlux {
 		return declinedFluxTeardown()
 	}
 
-	// Stage 1: any delete, failed or not, ends the pass. After a
-	// failed delete the Deployment still exists, and during its rollout
-	// the pods can be missing for a moment. Stage 2 would then find no
-	// pod, and stage 3 could remove the finalizers just before a
-	// controller starts again.
+	// During a rollout there may be no pods even though a Deployment
+	// can still start a controller. Require a fresh read of both
+	// Deployments after asking Kubernetes to delete either one.
 	stop := false
 	for _, name := range []string{"source-controller", "kustomize-controller"} {
 		path := "/apis/apps/v1/namespaces/flux-system/deployments/" + name
-		if err := c.RequestJSON(http.MethodGet, path, nil, nil); errors.Is(err, apiclient.ErrNotFound) {
+		deployment, err := apiclient.Get[annotatedObject](c, path)
+		if errors.Is(err, apiclient.ErrNotFound) {
 			continue
 		}
-		err := c.RequestJSON(http.MethodDelete, path+"?propagationPolicy=Background", nil, nil)
-		switch {
-		case err == nil:
-			fmt.Printf("deleted the %s Deployment, because liken installed Flux and the Cluster no longer declares the flux feature\n", name)
-			stop = true
-		case !errors.Is(err, apiclient.ErrNotFound):
-			fmt.Printf("deleting the %s Deployment for the Flux teardown: %v\n", name, err)
-			stop = true
+		if err != nil {
+			return last.failed("FluxDeploymentReadFailed")
 		}
+		if blocked := last.deleteObserved(c, clusterDoc, path+"?propagationPolicy=Background", deployment.Metadata, "FluxDeploymentDeleteFailed"); blocked != nil {
+			return blocked
+		}
+		stop = true
 	}
 	if stop {
 		return nil
 	}
 
-	// Stage 2: wait until no controller pod exists, terminating pods
-	// included.
 	pods, err := kubernetes.List[annotatedObject](c, fluxControllerPodsPath)
 	if err != nil {
-		fmt.Printf("listing the Flux controller pods for the Flux teardown: %v\n", err)
-		return nil
+		return last.failed("FluxPodListFailed")
 	}
 	if len(pods) > 0 {
 		return nil
 	}
 
-	// Stage 3: remove the sync objects' finalizers, because no
-	// controller is left to remove them, and their deletion and the
-	// Namespace's would wait forever. Each pass runs this stage again
-	// until the Namespace is gone. A 404 is not logged, because those
-	// passes find most objects already deleted. A 409 is not logged,
-	// because the API server returns one for a delete of a Namespace
-	// that is already terminating. A finalizer that stays keeps the
-	// Namespace in Terminating, so any other error of the patch is
-	// logged.
 	for _, path := range fluxTeardownPaths[:2] {
-		err := kubernetes.PatchJSON(c, path, []byte(`{"metadata": {"finalizers": null}}`))
-		if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Printf("removing the finalizers of %s for the Flux teardown: %v\n", path, err)
+		if blocked := last.removeSyncObject(c, clusterDoc, path); blocked != nil {
+			return blocked
 		}
 	}
-	for _, path := range fluxTeardownPaths {
+	for _, path := range fluxTeardownPaths[2:] {
+		if path == fluxNamespacePath {
+			return last.deleteObserved(c, clusterDoc, path, namespace.Metadata, "FluxObjectDeleteFailed")
+		}
+		// The named CRDs and RBAC objects have delete-only grants.
+		if blocked := last.checkRetraction(c, clusterDoc); blocked != nil {
+			return blocked
+		}
 		err := c.RequestJSON(http.MethodDelete, path, nil, nil)
-		if err == nil {
-			fmt.Printf("deleted %s, because liken installed Flux and the Cluster no longer declares the flux feature. The controllers are gone, so Flux cannot prune it\n", path)
-		} else if !errors.Is(err, apiclient.ErrNotFound) && !errors.Is(err, apiclient.ErrConflict) {
-			fmt.Printf("deleting %s for the Flux teardown: %v\n", path, err)
+		if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
+			return last.failed("FluxObjectDeleteFailed")
 		}
 	}
 	return nil

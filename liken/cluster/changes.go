@@ -15,8 +15,9 @@ package cluster
 // child process.
 //
 // Settings a boot reads to reach a decision it never revisits apply
-// by staging the document and waiting. The two are which datastore to
-// join, and the URL to join through. The machine's next boot reads the
+// by staging the document and waiting. These include which datastore
+// to join, the URL to join through, and the Flux parameters after
+// transfer to the operator. The machine's next boot reads the
 // staged copy, whenever that boot comes and for whatever reason. This
 // tier asks for no disruption at all. NextBootApplies below names
 // these fields and every reader of them. It also states the one value
@@ -41,7 +42,10 @@ package cluster
 // consults RestartApplies before it acts on a restart intent, so the
 // two programs can never disagree about what a restart may apply.
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"maps"
+)
 
 // RestartApplies reports whether a k3s restart is enough to move a
 // machine from the current spec to the desired one. The two specs
@@ -68,6 +72,7 @@ import "encoding/json"
 func RestartApplies(current, desired ClusterSpec) bool {
 	current.Version, desired.Version = "", ""
 	current.Releases, desired.Releases = ClusterReleasesSpec{}, ClusterReleasesSpec{}
+	ignoreTransferredFlux(&current, desired)
 	if jsonEqual(current, desired) {
 		return false
 	}
@@ -81,6 +86,11 @@ func RestartApplies(current, desired ClusterSpec) bool {
 	// stands without the controller that maintains it.
 	if RetractionLeavesHostState(&Cluster{Spec: current}, &Cluster{Spec: desired}) {
 		return false
+	}
+	// A restart lets init remove the seed while k3s is stopped. Only
+	// adding the request can transfer ownership. No restart reverses it.
+	if current.FluxSyncTransfer == nil {
+		desired.FluxSyncTransfer = nil
 	}
 	current.Features, desired.Features = nil, nil
 	current.Registries, desired.Registries = RegistriesSpec{}, RegistriesSpec{}
@@ -109,9 +119,12 @@ func RestartApplies(current, desired ClusterSpec) bool {
 // NextBootApplies reports whether a machine can adopt the desired
 // spec by staging it and waiting for its next boot, with no reboot
 // and no k3s restart. The two specs must differ, and the difference
-// must be confined to Origin and Endpoint.
+// must be confined to Origin, Endpoint and the Flux parameters
+// when both documents carry the same transfer. The machine operator
+// skips staging a Flux edit alone once it confirms both adoption and
+// retirement on this boot.
 //
-// These two fields have three readers, and all three run during a
+// Origin and Endpoint have three readers, and all three run during a
 // boot. leaderJoinConfig (init/k3s.go) reads Origin to decide whether
 // the founding leader renders cluster-init or joins a datastore that
 // already exists, and it reads Endpoint for the URL a joining leader
@@ -158,7 +171,36 @@ func NextBootApplies(current, desired ClusterSpec) bool {
 	}
 	current.Origin, desired.Origin = "", ""
 	current.Endpoint, desired.Endpoint = "", ""
+	ignoreTransferredFlux(&current, desired)
 	return jsonEqual(current, desired)
+}
+
+// TransferredFluxOnly reports whether the only difference in the host
+// documents is the parameters of an enabled, transferred Flux feature.
+// The caller must also confirm adoption and this boot's retirement.
+func TransferredFluxOnly(current, desired ClusterSpec) bool {
+	if jsonEqual(current.Features[FeatureFlux], desired.Features[FeatureFlux]) {
+		return false
+	}
+	current.Version, desired.Version = "", ""
+	current.Releases, desired.Releases = ClusterReleasesSpec{}, ClusterReleasesSpec{}
+	ignoreTransferredFlux(&current, desired)
+	return jsonEqual(current, desired)
+}
+
+// The elected operator reads the live Flux parameters. After transfer
+// init only validates them to report feature status. Keep enablement in
+// the comparison because it still controls the local feature manifests.
+func ignoreTransferredFlux(current *ClusterSpec, desired ClusterSpec) {
+	transfer := current.FluxSyncTransfer
+	if transfer == nil || transfer.Validate() != nil || !jsonEqual(transfer, desired.FluxSyncTransfer) {
+		return
+	}
+	if current.Features[FeatureFlux] == nil || desired.Features[FeatureFlux] == nil {
+		return
+	}
+	current.Features = maps.Clone(current.Features)
+	current.Features[FeatureFlux] = desired.Features[FeatureFlux]
 }
 
 // jsonEqual compares two values by their JSON bytes. A marshal error

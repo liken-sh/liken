@@ -77,8 +77,11 @@ func postClusterTransitions(recorder *events.Recorder, c *cluster.Cluster, store
 // create. MachinesReady is also False during a rollout, and that needs
 // no one.
 func clusterBadStatus(c api.Condition) conditions.Status {
+	if (c.Type == fluxTeardownCondition || c.Type == fluxSyncCondition || c.Type == fluxTransferCondition) && c.Status == api.ConditionFalse {
+		return c.Status
+	}
 	switch c.Reason {
-	case "MachinesDegraded", "RolloutStalled", "NotPlantedByLiken":
+	case "MachinesDegraded", "RolloutStalled", "FluxSyncUnavailable":
 		return c.Status
 	}
 	return ""

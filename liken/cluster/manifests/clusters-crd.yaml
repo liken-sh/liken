@@ -24,7 +24,7 @@ metadata:
     # (init/schemarevision.go). Raise the number in every change to the
     # schema below. A test fails when the schema changes and the number does
     # not.
-    liken.sh/schema-revision: "6"
+    liken.sh/schema-revision: "7"
 spec:
   group: liken.sh
   names:
@@ -98,6 +98,43 @@ spec:
             A Cluster is the group that liken machines form together. It records
             the topology, which is the set of machines that run control planes,
             and the network settings that every node must agree on.
+          # A preparation release cannot start a transfer. A compatible
+          # fallback must still accept a request that already exists. This
+          # transition rule leaves creation from a recovery seed possible.
+          x-kubernetes-validations:
+            - rule: >-
+                !has(self.spec) || !has(self.spec.fluxSyncTransfer) ||
+                (has(oldSelf.spec) && has(oldSelf.spec.fluxSyncTransfer))
+              message: >-
+                This release prepares Flux sync transfer. Wait for the
+                activation release before requesting it
+            # Approval lets a machine commit the decision on disk. The
+            # request must still identify the same objects and machines
+            # if that machine loses contact immediately afterwards.
+            - rule: >-
+                !has(oldSelf.spec) || !has(oldSelf.spec.fluxSyncTransfer) ||
+                !has(oldSelf.status) || !has(oldSelf.status.fluxSyncTransfer) ||
+                !has(oldSelf.status.fluxSyncTransfer.approvedID) ||
+                (has(self.spec) && has(self.spec.fluxSyncTransfer) &&
+                self.spec.fluxSyncTransfer == oldSelf.spec.fluxSyncTransfer)
+              message: Keep the approved Flux sync transfer unchanged
+            # Keep version editable so the fleet can return to the
+            # preparation release. Activation waits for every machine
+            # to run the target version.
+            - rule: >-
+                !has(oldSelf.spec) || !has(oldSelf.spec.fluxSyncTransfer) ||
+                !has(oldSelf.status) || !has(oldSelf.status.fluxSyncTransfer) ||
+                !has(oldSelf.status.fluxSyncTransfer.approvedID) ||
+                (has(oldSelf.status.fluxSyncTransfer.adoptedID) &&
+                oldSelf.status.fluxSyncTransfer.adoptedID == oldSelf.spec.fluxSyncTransfer.id) ||
+                (has(self.spec) &&
+                has(self.spec.leaders) == has(oldSelf.spec.leaders) &&
+                (!has(self.spec.leaders) || self.spec.leaders == oldSelf.spec.leaders) &&
+                has(self.spec.features) == has(oldSelf.spec.features) &&
+                (!has(self.spec.features) || self.spec.features == oldSelf.spec.features))
+              message: >-
+                Wait for the cluster operator to adopt the Flux sync
+                objects before changing leaders or features
           properties:
             spec:
               type: object
@@ -411,6 +448,35 @@ spec:
                         The leaders have a stricter limit that this number cannot raise: only
                         one leader is down at a time, because the datastore keeps quorum only
                         while most of the leaders are up.
+                fluxSyncTransfer:
+                  type: object
+                  description: >-
+                    The request to move the two Flux sync objects from the
+                    local k3s manifest to the elected cluster operator.
+                    Keep the approved request even when Flux is disabled.
+                  required: [id, machines, sourceUID, syncUID]
+                  properties:
+                    id:
+                      type: string
+                      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                      description: The lowercase UUID that identifies this transfer.
+                    machines:
+                      type: object
+                      minProperties: 1
+                      description: >-
+                        Each participating Machine name and its UID. A
+                        replacement can have the same name and a new UID.
+                      additionalProperties:
+                        type: string
+                        minLength: 1
+                    sourceUID:
+                      type: string
+                      minLength: 1
+                      description: The UID of the GitRepository to adopt.
+                    syncUID:
+                      type: string
+                      minLength: 1
+                      description: The UID of the Kustomization to adopt.
                 features:
                   type: object
                   description: >-
@@ -827,10 +893,11 @@ spec:
                   type: array
                   description: >-
                     What cluster-operator observes about the fleet, one entry for each
-                    type. It maintains two types. `MachinesReady` reports how many
-                    machines are ready and names each machine that is not. `Progressing`
-                    reports the reboot rollout, and is `False` when the rollout is
-                    stalled. `phase` summarizes these conditions in one word.
+                    type. `MachinesReady` reports which machines are ready and
+                    `Progressing` reports the reboot rollout. `FluxSyncReady`
+                    compares the Flux sync objects with the declaration.
+                    `FluxTeardown` reports what blocks removal of Flux and
+                    clears when removal succeeds.
                   # The same metav1.Condition schema as the conditions of Machine: a map
                   # keyed by type, validated like the conditions of Pods and Nodes.
                   # Progressing follows the convention of Deployments, where False means
@@ -847,8 +914,6 @@ spec:
                         pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
                         description: >-
                           The name of the condition, and the key of its entry in the list.
-                          `MachinesReady` is the count of ready machines, and `Progressing` is
-                          the state of the reboot rollout.
                       status:
                         type: string
                         enum: ["True", "False", "Unknown"]
@@ -1006,6 +1071,32 @@ spec:
                       description: >-
                         The two counts above in the form `4/5`, ready first. The `MACHINES`
                         column of `kubectl get clusters` shows this field.
+                fluxSyncTransfer:
+                  type: object
+                  description: >-
+                    Progress of the transfer from local Flux sync files to
+                    the elected cluster operator. Each decision names the
+                    transfer in `spec.fluxSyncTransfer.id`.
+                  properties:
+                    protocol:
+                      type: string
+                      description: The transfer protocol that the elected operator supports.
+                    podUID:
+                      type: string
+                      description: The UID of the operator pod reporting that protocol.
+                    approvedID:
+                      type: string
+                      description: The transfer whose participants may retire their local files.
+                    activeID:
+                      type: string
+                      description: >-
+                        The transfer for which all participants acknowledged
+                        retirement. The operator may now adopt the two objects.
+                    adoptedID:
+                      type: string
+                      description: >-
+                        The transfer whose original pair the operator adopted.
+                        The fleet may change its leaders and features again.
                 flux:
                   type: object
                   description: >-

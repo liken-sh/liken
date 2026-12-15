@@ -18,9 +18,9 @@ package main
 //     status write. cluster-operator's reboot grant and the Lost
 //     phase that its sweep writes are status writes too, and the pass
 //     must act on them.
-//   - A Cluster change only when its spec changed. The cluster
-//     operator rewrites the Cluster's status after each change in the
-//     fleet.
+//   - A Cluster edit or a change to the Flux sync transfer decision.
+//     The cluster operator updates other status fields after each
+//     change in the fleet.
 //   - A Node change unless only the heartbeat times of its conditions
 //     changed (withoutHeartbeats). The kubelet rewrites them every five
 //     minutes. A pass for each of those writes would keep resetting the
@@ -157,6 +157,10 @@ type reader struct {
 	// pass for the echo of that write.
 	statusWritten *kubernetes.OwnWrite
 
+	// The pass compares the proof it sent with the stored copy of
+	// this exact write to detect an older schema (ownstatus.go).
+	fluxWritten *machine.FluxSyncTransferStatus
+
 	// slicesWritten records this operator's last write of its
 	// ResourceSlice (kubernetes.SliceWriter), so the slice watch starts
 	// no pass for the echo of that write.
@@ -184,6 +188,16 @@ type reader struct {
 	// waits runs the watches that the waits use (waits.go). A nil value
 	// starts no watch, and those reads go to the API server.
 	waits *waits
+}
+
+// keepClusterInputs excludes fleet observations. Approval and activation
+// arrive on the status subresource without changing the generation.
+func keepClusterInputs(fields map[string]any) {
+	metadata, _ := fields["metadata"].(map[string]any)
+	fields["metadata"] = []any{metadata["uid"], metadata["generation"], metadata["deletionTimestamp"]}
+	status, _ := fields["status"].(map[string]any)
+	transfer, _ := status["fluxSyncTransfer"].(map[string]any)
+	fields["status"] = []any{transfer["approvedID"], transfer["activeID"], transfer["adoptedID"]}
 }
 
 // withoutHeartbeats removes lastHeartbeatTime from each of a Node's
@@ -227,7 +241,8 @@ func (r *reader) observedBy(out *passOutcome) *reader {
 func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *apiclient.Client,
 	name, clusterName string, wake func(), restarted func(kind string)) *reader {
 	r := &reader{client: client, machineVersions: memo.New(), nodeVersions: memo.New(),
-		statusWritten: &kubernetes.OwnWrite{}, slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
+		statusWritten: &kubernetes.OwnWrite{}, fluxWritten: new(machine.FluxSyncTransferStatus),
+		slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
 		waits: newWaits(ctx, watcher, wake, name), sysctls: newSysctlMemory(),
 		requestSizes: newRequestSizeMemory(), inventory: &inventoryMemory{}}
 	start := func(kind string, source informer.Source, handler cache.ResourceEventHandler) *informer.Collection {
@@ -268,7 +283,7 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 		clusters := informer.Source{Resource: clusterResource, FieldSelector: named(clusterName)}
 		secrets := informer.Source{Resource: secretResource, Namespace: "liken-system",
 			FieldSelector: named(kubernetes.RegistryCredentialsSecret)}
-		r.clusters = start(clusterWatchKind, clusters, watch.WakeOnEdit[cluster.Cluster](clusters, wake))
+		r.clusters = start(clusterWatchKind, clusters, watch.WakeOnContent[cluster.Cluster](clusters, wake, keepClusterInputs))
 		r.credentials = start(secretKind, secrets, watch.WakeOnChange[kubernetes.Secret](secrets, wake))
 	}
 	return r
@@ -345,6 +360,12 @@ func (r *reader) writeStatus(m *machine.Machine, status *machine.MachineStatus) 
 		})
 		return version, err
 	})
+	if err == nil && r.fluxWritten != nil {
+		*r.fluxWritten = machine.FluxSyncTransferStatus{}
+		if status.FluxSyncTransfer != nil {
+			*r.fluxWritten = *status.FluxSyncTransfer
+		}
+	}
 	return version, err
 }
 

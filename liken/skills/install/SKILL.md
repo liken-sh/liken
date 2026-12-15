@@ -97,6 +97,11 @@ cluster](https://liken.sh/docs/guides/adopt/) gives the steps.
 
 ## 4. Build the install stick
 
+For a replacement or reinstall in a fleet that transferred its
+Flux sync objects, follow the [media requirements](https://liken.sh/docs/guides/add-nodes/#3-rebuild-the-install-stick)
+before building the stick. An old seed can overwrite the fleet's
+sync settings on the first boot.
+
     ./liken layer mycluster mycluster/identity mycluster/deployment.cpio
     ./liken stick channel/<version> mycluster/deployment.cpio mycluster/install.img
 

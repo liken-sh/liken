@@ -64,6 +64,12 @@ func fetchRelease(ctx context.Context, client *http.Client, fetch releaseFetch) 
 		return 0, 0, fmt.Errorf("the release document names version %s, not %s: %w", release.Metadata.Name, fetch.version, errCorrupt)
 	}
 
+	// Preserve the fallback, including its release.yaml, if the
+	// requested release would start writing the sync file again.
+	if fetch.requireFluxProtocol && !release.SupportsFluxSyncTransfer() {
+		return 0, 0, errFluxIncompatible
+	}
+
 	if err := removeStaleSlotDocument(fetch.slotDir, raw); err != nil {
 		return 0, 0, fmt.Errorf("removing the slot's previous release document: %w", err)
 	}

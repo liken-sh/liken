@@ -113,6 +113,7 @@ func run(stop, watches context.Context, leader *election.Lead, client *apiclient
 	// once, and that pass reads the newest state.
 	wakes := make(chan struct{}, 1)
 	fleet := watchFleet(watches, watcher, client, watch.Signal(wakes), om.WatchRestarted)
+	fleet.gate.holder = leader.Identity()
 	// The recorder posts the Events about the Machines and the Cluster
 	// (events.go). It writes through the guarded client, so a copy that
 	// lost the Lease posts nothing. It sends from its own goroutine, so a

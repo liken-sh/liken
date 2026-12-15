@@ -27,7 +27,7 @@ metadata:
     # (init/schemarevision.go). Raise the revision in
     # the same change that changes the schema. A test checks that the
     # two change together.
-    liken.sh/schema-revision: "18"
+    liken.sh/schema-revision: "19"
 spec:
   group: liken.sh
   names:
@@ -1378,6 +1378,45 @@ spec:
                     workloads. Init derives it at boot from the list of
                     leaders in the `Cluster` manifest, and no field
                     declares it.
+                fluxSyncTransfer:
+                  type: object
+                  description: >-
+                    What this machine can prove about retiring its local Flux
+                    sync file. The operator checks both installed releases
+                    because a failed upgrade can boot the other slot.
+                  properties:
+                    protocol:
+                      type: string
+                      description: The transfer protocol that the machine operator supports.
+                    bootID:
+                      type: string
+                      description: The boot on which the operator checked the slots.
+                    checkedID:
+                      type: string
+                      description: >-
+                        The transfer for which the operator verified the
+                        release artifacts on both system slots.
+                    retiredID:
+                      type: string
+                      description: >-
+                        The transfer that init acknowledged after k3s
+                        reported readiness without the local sync file
+                        on this boot.
+                    slotA:
+                      type: string
+                      pattern: '^sha256:[a-f0-9]{64}$'
+                      description: >-
+                        The digest of release.yaml in slot A when that
+                        release supports the transfer protocol.
+                    slotB:
+                      type: string
+                      pattern: '^sha256:[a-f0-9]{64}$'
+                      description: >-
+                        The digest of release.yaml in slot B when that
+                        release supports the transfer protocol.
+                    problem:
+                      type: string
+                      description: What prevents the machine from proving readiness for transfer.
                 version:
                   type: object
                   description: >-

@@ -303,7 +303,7 @@ func TestInstallToDisk(t *testing.T) {
 		"BootOrder": u16le(0x0000),
 	})
 
-	slot, err := installToDisk("node-1", installStorage())
+	slot, err := installToDisk("node-1", installStorage(), nil)
 	if err != nil {
 		t.Fatalf("installing: %v", err)
 	}
@@ -337,7 +337,7 @@ func TestInstallToDisk(t *testing.T) {
 }
 
 func TestInstallToDiskNeedsAName(t *testing.T) {
-	if _, err := installToDisk("", machine.StorageStatus{}); err == nil {
+	if _, err := installToDisk("", machine.StorageStatus{}, nil); err == nil {
 		t.Error("installToDisk returned no error for an empty machine name, want one")
 	}
 }
@@ -359,7 +359,7 @@ func TestInstallToDiskLaysDownGRUB(t *testing.T) {
 	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	fakeBIOSFirmware(t)
 
-	if _, err := installToDisk("node-1", biosInstallStorage()); err != nil {
+	if _, err := installToDisk("node-1", biosInstallStorage(), nil); err != nil {
 		t.Fatalf("installing: %v", err)
 	}
 
@@ -421,7 +421,7 @@ func TestInstallIgnoresAnUndeclaredBIOSPartitionThatAppearsAfterMount(t *testing
 	addDisk(t, sys, dev, "vda", 1<<30, []byte("keep"))
 	addPartition(t, sys, "vda", "vda1", "liken:biosBoot", 1<<20)
 
-	_, err := installToDisk("node-1", installStorage())
+	_, err := installToDisk("node-1", installStorage(), nil)
 	wantIntact(t, dev, "vda")
 	if err != nil {
 		t.Errorf("install returned %v, want UEFI only", err)
@@ -438,7 +438,7 @@ func TestInstallRefusesAnotherDeviceWithTheSameLabel(t *testing.T) {
 			storage := biosInstallStorage()
 			storage.Role(role).Device = "vda1"
 
-			_, err := installToDisk("node-1", storage)
+			_, err := installToDisk("node-1", storage, nil)
 			if err == nil || !strings.Contains(err.Error(), "vda1") || !strings.Contains(err.Error(), string(role)) {
 				t.Errorf("install returned %v, want an error naming %s on vda1", err, role)
 			}
@@ -456,7 +456,7 @@ func TestInstallToDiskRefusesWithoutAnyActuator(t *testing.T) {
 	fakeCmdline(t, "console=ttyS0 rdinit=/liken liken.install liken.reinstall\n")
 	fakeBIOSFirmware(t)
 
-	_, err := installToDisk("node-1", installStorage())
+	_, err := installToDisk("node-1", installStorage(), nil)
 	if err == nil || !strings.Contains(err.Error(), "biosBoot") {
 		t.Errorf("the install error is %v, want one that mentions biosBoot", err)
 	}
@@ -472,7 +472,7 @@ func TestInstallToDiskRefusesACorruptPayload(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("the kernal"), 0o644); err != nil {
 		t.Fatalf("corrupting the kernel: %v", err)
 	}
-	if _, err := installToDisk("node-1", installStorage()); err == nil {
+	if _, err := installToDisk("node-1", installStorage(), nil); err == nil {
 		t.Error("installToDisk returned no error for a payload that does not match release.yaml, want one")
 	}
 }
@@ -485,7 +485,7 @@ func TestInstallToDiskNeedsBothSlots(t *testing.T) {
 	addDisk(t, sys, dev, "vdc", totalSectors*disks.SectorSize, make([]byte, totalSectors*disks.SectorSize))
 	addPartition(t, sys, "vdc", "vdc1", "liken:systemA", 16384*disks.SectorSize)
 	fakePayload(t)
-	if _, err := installToDisk("node-1", installStorage()); err == nil {
+	if _, err := installToDisk("node-1", installStorage(), nil); err == nil {
 		t.Error("installToDisk returned no error for a disk with only slot A, want one")
 	}
 }
@@ -498,7 +498,7 @@ func TestInstallToDiskNeedsTheLayerSidecar(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, machine.LayerSidecarName)); err != nil {
 		t.Fatalf("removing the layer sidecar: %v", err)
 	}
-	_, err := installToDisk("node-1", installStorage())
+	_, err := installToDisk("node-1", installStorage(), nil)
 	if err == nil || !strings.Contains(err.Error(), "sidecar") {
 		t.Errorf("the install error is %v, want one that mentions the sidecar", err)
 	}
@@ -514,7 +514,7 @@ func TestInstallToDiskRefusesATornLayer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, machine.LayerName), nil, 0o644); err != nil {
 		t.Fatalf("truncating the layer: %v", err)
 	}
-	if _, err := installToDisk("node-1", installStorage()); err == nil {
+	if _, err := installToDisk("node-1", installStorage(), nil); err == nil {
 		t.Error("installToDisk returned no error for a layer that does not match its sidecar, want one")
 	}
 }
@@ -525,7 +525,7 @@ func TestInstallToDiskNeedsItsReleaseDocument(t *testing.T) {
 	releasePayloadDir = filepath.Join(t.TempDir(), "no-payload")
 	t.Cleanup(func() { releasePayloadDir = old })
 
-	_, err := installToDisk("node-1", installStorage())
+	_, err := installToDisk("node-1", installStorage(), nil)
 	if err == nil || !strings.Contains(err.Error(), "release document") {
 		t.Errorf("the install error is %v, want one that mentions the release document", err)
 	}
@@ -538,7 +538,7 @@ func TestInstallToDiskRefusesAGarbageReleaseDocument(t *testing.T) {
 		t.Fatalf("writing release.yaml: %v", err)
 	}
 
-	if _, err := installToDisk("node-1", installStorage()); err == nil {
+	if _, err := installToDisk("node-1", installStorage(), nil); err == nil {
 		t.Error("installToDisk returned no error for a release document that is not valid YAML, want one")
 	}
 }
@@ -552,7 +552,7 @@ func TestConsoleArgsWithNoCommandLine(t *testing.T) {
 
 func TestSlotARefusesAFileBeyondTheFAT32SizeLimit(t *testing.T) {
 	slot := disks.Partition{Name: "liken:systemA", FirstLBA: 1, LastLBA: (8 << 30) / disks.SectorSize}
-	err := checkSlotSizes([]disks.Partition{slot}, []slotFile{{"liken.sqfs", 1 << 32}})
+	err := checkSlotSizes([]disks.Partition{slot}, []slotFile{{"liken.sqfs", 1 << 32}}, false)
 	if err == nil || !strings.Contains(err.Error(), "FAT32") {
 		t.Errorf("slot check returned %v, want the FAT32 file size limit", err)
 	}
@@ -566,8 +566,19 @@ func TestSlotAReservesRoomForLongNames(t *testing.T) {
 	}
 	slot := disks.Partition{Name: "liken:systemA", FirstLBA: 1, LastLBA: size / disks.SectorSize}
 	files := []slotFile{{strings.Repeat("a", 100), free - unit}, {strings.Repeat("b", 100), 1}}
-	err = checkSlotSizes([]disks.Partition{slot}, files)
+	err = checkSlotSizes([]disks.Partition{slot}, files, false)
 	if err == nil || !strings.Contains(err.Error(), "slot A") {
 		t.Errorf("slot check returned %v, want the root directory to grow beyond the available space", err)
+	}
+}
+
+func TestOnlyTransferredInstallsNeedRoomForTheReleaseOnSlotB(t *testing.T) {
+	slot := disks.Partition{Name: "liken:systemB", FirstLBA: 1, LastLBA: (64 << 20) / disks.SectorSize}
+	files := []slotFile{{"liken.sqfs", 128 << 20}}
+	if err := checkSlotSizes([]disks.Partition{slot}, files, false); err != nil {
+		t.Fatalf("ordinary install refused its empty fallback, %v", err)
+	}
+	if err := checkSlotSizes([]disks.Partition{slot}, files, true); err == nil || !strings.Contains(err.Error(), "slot B") {
+		t.Fatalf("transferred install returned %v, want a slot B error", err)
 	}
 }

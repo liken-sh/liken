@@ -19,13 +19,13 @@ package main
 // Convergence takes the same steps as decideConvergence for the
 // Machine. The operator reads the Cluster resource, renders it in
 // canonical form, compares it with the document this boot ran, and
-// stages it for the next boot when they differ. Each machine converges
-// on its own schedule, so machines can run different cluster documents
-// for a while, and each Machine's `ClusterConverged` condition shows
-// whether it runs the current one.
+// stages it for the next boot when host settings differ. After Flux
+// adoption, the elected operator applies parameter edits directly.
+// The Machine's ClusterConverged condition then reports whether the
+// host settings match, even if the proven Flux parameters are older.
 //
 // This file does not order the rollout across the fleet. After a
-// Cluster edit, every machine stages the change and requests the
+// host setting changes, every machine stages the change and requests the
 // disruption it needs, if any. With rebootPolicy Auto, a cluster
 // member then waits for cluster-operator to give it a reboot turn
 // (turn.go), and cluster-operator gives turns within
@@ -239,25 +239,49 @@ func withdrawableStaged(stagedHash, attemptedHash, bootHash string) string {
 // running is the pass's one read of the running document. The pass
 // read it before settleClusterLifecycle, so the promotion and this
 // decision agree on what the machine runs.
-func convergeClusterDocument(r *reader, d *document, clusterName string, m *machine.Machine, facts *machine.MachineStatus, running runningCluster, t turn) (convergence, *cluster.Cluster) {
+func convergeClusterDocument(r *reader, d *document, clusterName string, m *machine.Machine, facts *machine.MachineStatus, running runningCluster, f *fetcher, t turn) (convergence, *cluster.Cluster, *machine.FluxSyncTransferStatus) {
 	liveCluster, err := r.cluster(clusterName)
 	if err != nil {
 		return convergence{condition: convergenceUnknown("ClusterConverged", "ClusterUnavailable",
-			fmt.Sprintf("The Cluster %s cannot be read: %v", clusterName, err))}, nil
+			fmt.Sprintf("The Cluster %s cannot be read: %v", clusterName, err))}, nil, nil
 	}
+	proof := fluxSyncProof(liveCluster, facts, f)
 	if d.err != nil {
-		return d.convergence, liveCluster
+		return d.convergence, liveCluster, proof
 	}
 	attempted, err := d.store.LoadAttempted()
 	if err != nil {
 		d.err = err
-		return d.convergence, liveCluster
+		return d.convergence, liveCluster, proof
+	}
+	if wait := fluxTransferWait(liveCluster, running.doc, m, proof); wait != "" {
+		return convergence{
+			condition: notConverged("ClusterConverged", "FluxSyncTransferPending", wait),
+			withdraw:  withdrawableStaged(d.before, attempted, running.hash) != "",
+		}, liveCluster, proof
+	}
+	if facts != nil && facts.Boot.ManifestSource != "" && running.hash != "" &&
+		fluxParametersBelongToOperator(liveCluster, running, proof) {
+		return convergedWithCleanup(
+			converged("ClusterConverged", "HostSettingsMatch",
+				"The host settings match. The elected cluster operator applies the Flux parameters from the live Cluster"),
+			withdrawableStaged(d.before, attempted, running.hash), d.rejection), liveCluster, proof
 	}
 	reduced, held := reduceRetraction(running.doc, liveCluster, func(p cluster.Precondition) (bool, string, error) {
 		return evaluatePrecondition(r, p)
 	})
-	return decideClusterConvergence(reduced, held, m, facts, d.rejection,
-		running.doc, running.hash, d.before, attempted, t), liveCluster
+	rejection := d.rejection
+	retry := len(held) == 0 && retryInterruptedTransfer(d, liveCluster, facts, running)
+	if retry {
+		rejection = nil
+	}
+	result := decideClusterConvergence(reduced, held, m, facts, rejection,
+		running.doc, running.hash, d.before, attempted, t)
+	if retry && result.hash == d.rejection.Hash {
+		result.clearRejection = true
+		result.stage = true
+	}
+	return result, liveCluster, proof
 }
 
 // runningCluster is the cluster document that k3s runs now, as init

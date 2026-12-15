@@ -165,6 +165,11 @@ func armProvingBoot(act bootActuator, stateRoot, runningSlot string) {
 		return
 	}
 
+	if err := checkFluxTrial(stateRoot, mount, record); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: system: cannot try slot %s after Flux sync transfer: %v\n", record.Slot, err)
+		return
+	}
+
 	if err := act.canArmTrial(record.Slot); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: system: %v, so the reboot does not arm the trial\n", err)
 		return

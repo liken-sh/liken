@@ -181,6 +181,9 @@ func (s *k3sSupervisor) run(ctx context.Context) {
 		var p k3sProcess
 		err := s.restarter.repairBootConfig()
 		if err == nil {
+			err = s.restarter.prepareFluxLaunch()
+		}
+		if err == nil {
 			p, err = s.start()
 		}
 		if err != nil {
@@ -358,10 +361,7 @@ func (s *k3sSupervisor) readyFrom(pid int, p k3sProcess) {
 			s.firstReady()
 		}
 	}
-	if !s.waiting {
-		return
-	}
-	if fault == "restart-never-ready" {
+	if s.waiting && fault == "restart-never-ready" {
 		fmt.Println("liken: fault injection: ignoring READY=1 after a restart, so the restart never finishes")
 		return
 	}
@@ -369,8 +369,18 @@ func (s *k3sSupervisor) readyFrom(pid int, p k3sProcess) {
 }
 
 func (s *k3sSupervisor) finishRestart() {
-	err := s.restarter.complete()
-	if err == nil {
+	var err error
+	if s.waiting {
+		err = s.restarter.complete()
+	}
+	flux := &s.restarter.flux
+	if err == nil && flux.launchID != "" {
+		err = s.tree.WriteFluxSyncTransfer(machine.FluxSyncAck{ID: flux.launchID, BootID: flux.bootID})
+		if err == nil {
+			flux.launchID = ""
+		}
+	}
+	if err == nil && s.waiting {
 		err = s.tree.WriteK3sRestart(machine.K3sRestart{State: machine.K3sRestartReady})
 	}
 	if err != nil {

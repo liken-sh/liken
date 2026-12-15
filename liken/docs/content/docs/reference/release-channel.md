@@ -67,6 +67,12 @@ liken.sh/v1alpha1`). It has two lists:
   `name` and `version`. These are the kernel, k3s, and the other
   components.
 
+A release that supports [Flux sync transfer](/docs/guides/upgrade/#prepare-for-flux-sync-transfer)
+carries `liken.sh/flux-sync-protocol: "1"` in `metadata.annotations`.
+This value covers the host and the installed operators. The machine
+operator checks each slot's release document against the catalog
+digest. A missing or unknown protocol cannot establish compatibility.
+
 ## The channel document
 
 `channel.yaml` is a `Channel` document. Its `latest` field records
