@@ -164,3 +164,27 @@ fn a_press_on_an_episode_they_are_in_the_middle_of_publishes_the_second() {
     );
     assert_eq!(published(&bus)["start"], "900");
 }
+
+// A series in a franchise strip of a film's page draws how far the room got
+// in the whole series, as every series poster does.
+#[test]
+fn a_series_in_the_franchise_strip_of_a_films_page_draws_its_bar() {
+    let (mut browser, _bus) = watching(None, Vec::new());
+    browser.source.orders = true;
+    browser
+        .source
+        .series_reached
+        .insert((SERIALS.to_string(), LAST_SERIAL.to_string()), 0.5);
+
+    on_the_film(&mut browser);
+
+    let shares: Vec<Option<f32>> = showing_page(&browser)
+        .franchises
+        .bands()
+        .iter()
+        .flat_map(|band| band.members.iter())
+        .filter(|member| member.id == LAST_SERIAL)
+        .map(|member| member.reached.share)
+        .collect();
+    assert_eq!(shares, [Some(0.5)]);
+}

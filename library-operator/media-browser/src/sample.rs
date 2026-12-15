@@ -335,6 +335,10 @@ impl Source for Catalog {
         careers::reach(people)
     }
 
+    fn series_reach(&mut self, people: &[String]) -> crate::catalog::SeriesReaches {
+        careers::series_reach(people).into()
+    }
+
     // The invented main file of one movie, so a select on Play enters
     // the loading state on a run with no catalog. The path names a file
     // that does not exist: the browser resolves the choice and publishes

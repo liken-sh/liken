@@ -6,9 +6,7 @@ use super::banner::{Banner, Title};
 use super::{Block, Row, Strip, rows};
 use crate::audience::Viewer;
 use crate::catalog::draw::{self, Date};
-use std::collections::HashMap;
-
-use crate::catalog::{Query, Reach, Source, Work};
+use crate::catalog::{Query, Source};
 use crate::screens::{Item, reached};
 
 /// Every row of the home page as one read answered them, with the date
@@ -74,7 +72,7 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
             strip.reread(source, seconds, &released, people, viewers);
         }
     }
-    let reach = source.film_reach(people);
+    let reach = reached::Reaches::read(source, people);
     reach_rows(&mut blocks, &reach, people, viewers);
     let titles = titles(&blocks, source);
     if let Some(Block::Banner(banner)) = blocks
@@ -92,31 +90,33 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
 }
 
 /// The continue-watching row, read alone, and how far the audience got in
-/// every film, which the other rows' posters draw.
+/// every film and series, which the other rows' posters draw.
 #[derive(Debug)]
 pub struct RowRead {
     pub row: Strip,
-    pub reach: HashMap<Work, Reach>,
+    // Boxed, because the two maps would make every message the reader
+    // thread sends as large as this one.
+    pub reach: Box<reached::Reaches>,
 }
 
 /// Read the continue-watching row alone, and the reach the other rows
 /// draw, for a change the progress store made. A change can add, move, or
-/// remove a card of the row, and move the bar or the faces of a film on
-/// any row. No progress change moves a card of any other row.
+/// remove a card of the row, and move the bar or the faces of a film or a
+/// series on any row. No progress change moves a card of any other row.
 pub fn read_row(source: &mut dyn Source, people: &[String], viewers: &[Viewer]) -> RowRead {
     let mut row = Strip::new(Row::Continue);
     row.reread(source, 0, &[], people, viewers);
     RowRead {
         row,
-        reach: source.film_reach(people),
+        reach: Box::new(reached::Reaches::read(source, people)),
     }
 }
 
-/// Hang how far the audience got on the films of every row but the
-/// continue-watching row, whose cards carry the play they resume.
+/// Hang how far the audience got on the films and series of every row but
+/// the continue-watching row, whose cards carry the play they resume.
 pub fn reach_rows(
     blocks: &mut [Block],
-    reach: &HashMap<Work, Reach>,
+    reach: &reached::Reaches,
     people: &[String],
     viewers: &[Viewer],
 ) {
@@ -156,4 +156,94 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
         })
         .partition(|strip| strip.row.recency());
     Banner::read(drawn.into_iter().chain(recency), source)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::{SeriesReach, Slot};
+
+    const SHOWS: &str = "screening/shows";
+    const SHOW: &str = "series:1";
+
+    // A strip of this row that holds one poster of the show.
+    fn holding_the_show(row: Row) -> Block {
+        holding_the_show_played(row, None)
+    }
+
+    // The same strip, where the poster carries the one play a card of the
+    // continue-watching row resumes.
+    fn holding_the_show_played(row: Row, progress: Option<crate::catalog::Played>) -> Block {
+        let mut strip = Strip::new(row);
+        let query = Query::studio("A Network");
+        let slot = Slot {
+            library: SHOWS.into(),
+            kind: "series".into(),
+            id: SHOW.into(),
+            ..Slot::default()
+        };
+        let mut item = Item::of(&query, slot);
+        item.progress = progress;
+        strip.items = vec![item];
+        Block::Strip(strip)
+    }
+
+    // Two people a quarter and halfway through the show.
+    fn started() -> reached::Reaches {
+        let reach = SeriesReach {
+            people: vec![
+                ("first".into(), [((1, 1), 0.5)].into()),
+                ("second".into(), [((1, 1), 0.25)].into()),
+            ],
+            held: [(1, 1)].into(),
+        };
+        reached::Reaches {
+            series: std::sync::Arc::new([((SHOWS.into(), SHOW.into()), reach)].into()),
+            ..reached::Reaches::default()
+        }
+    }
+
+    fn room() -> (Vec<String>, Vec<Viewer>) {
+        let people = vec!["first".to_string(), "second".to_string()];
+        let viewers = people
+            .iter()
+            .map(|name| Viewer {
+                name: name.clone(),
+                letter: name[..1].to_uppercase(),
+            })
+            .collect();
+        (people, viewers)
+    }
+
+    // A series poster on a drawn row carries how far the room got in the
+    // whole series, and the faces of the room.
+    #[test]
+    fn a_series_poster_on_a_drawn_row_draws_its_bar_and_the_faces_of_the_room() {
+        let mut blocks = vec![holding_the_show(Row::Query(Query::studio("A Network")))];
+        let (people, viewers) = room();
+
+        reach_rows(&mut blocks, &started(), &people, &viewers);
+
+        let item = &blocks[0].strip().expect("a strip").items[0];
+        assert_eq!(item.reached.share, Some(0.25));
+        assert_eq!(item.reached.faces, viewers);
+    }
+
+    // A card of the continue-watching row keeps the bar of the one play it
+    // resumes, and draws no faces.
+    #[test]
+    fn a_card_of_the_continue_watching_row_keeps_the_bar_of_its_one_play() {
+        let played = crate::catalog::Played {
+            position: 900,
+            duration: 1_200,
+        };
+        let mut blocks = vec![holding_the_show_played(Row::Continue, Some(played))];
+        let (people, viewers) = room();
+
+        reach_rows(&mut blocks, &started(), &people, &viewers);
+
+        let item = &blocks[0].strip().expect("a strip").items[0];
+        assert_eq!(crate::views::Card::watched(item), Some(0.75));
+        assert!(item.reached.faces.is_empty());
+    }
 }

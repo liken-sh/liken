@@ -224,19 +224,30 @@ restarts inside those hours draws the same room and asks nobody.
 [The library bus](https://liken.sh/library/docs/reference/bus/#who-is-watching) gives the
 message.
 
-Every film poster shows who at the screen has seen the film, so you can
-pick a film that nobody has to watch again, or one that everyone has
-started. This covers the walls, the rows of the home page, the strips of
-a title's page, and the franchise page. The bar under the poster shows
-how far everyone at the screen got. Each person's share is their
-furthest play of the film, alone or with anyone, and a play past the
-finished point counts as the whole film. A clear takes back that
-person's earlier plays, so only the plays after it count. The bar shows the least of
-those shares, so a film that one person has not started draws no bar.
-When two or more people are at the screen, a face for each of them who
-has a play of the film draws along the foot of the poster. A person with
-no picture draws as the first letter of their name. A series poster
-draws neither.
+Every poster of a film or a series shows who at the screen has seen it,
+so you can pick a title that nobody has to watch again, or one that
+everyone has started. This covers the walls, search, the rows of the
+home page, the strips of a title's page, a person's page, and the
+franchise page. The bar under the poster shows how far everyone at the
+screen got. Each person's share of a film is their furthest play of it,
+alone or with anyone, and a play past the finished point counts as the
+whole film. A clear takes back that person's earlier plays, so only the
+plays after it count. The bar shows the least of those shares, so a
+title that one person has not started draws no bar. When two or more
+people are at the screen, a face for each of them who has a play of the
+title draws along the foot of the poster. A person with no picture
+draws as the first letter of their name.
+
+A series is shared out by episode. Each person's share of an episode is
+their furthest play of it after their latest clear of it, so a rewatch
+never takes back an episode they finished. Their share of the series is
+the sum of those shares over the episodes the library holds, divided by
+the count of those episodes. Specials, season 0, and plays of an episode
+the library no longer holds do not count. A series whose only episodes
+are specials draws no bar. The card of the continue-watching row, and an
+episode's still, keep the bar of the one play they name. The series
+page's stills show the latest play in the room of each episode, which
+is where the room resumes it, so a still can differ from the poster.
 
 A movie's page shows its art, its facts, its people, and the set or
 franchise it is part of. Under the plot, the playback row holds Play,
@@ -441,7 +452,8 @@ of one year stack. An open ring is a credit nobody at the screen has
 seen, a ring with its left half filled is one that some of them have
 seen, and a full dot is one that everyone at the screen has seen. A
 person has seen a film when they finished it, and a series when they
-finished every episode the library holds. When any one year has more
+finished every episode the library holds, specials aside. A rewatch of
+an episode does not take a finished series back. When any one year has more
 than 5 credits, the axis draws one bar per year instead: the bright
 part at the bottom is what everyone has seen, and the lighter part over
 it what only some have seen. The axis starts at the birth when the
@@ -488,6 +500,13 @@ as a smaller line under it. While the wall scrolls inside an era, one
 line held over the cards names the eras around it, outer to inner. Left
 and right jump an era at a time. The wall moves only when the row in
 focus would leave the screen.
+
+The bar under a film of the order is the film's poster bar. The bar
+under a series member covers the episodes that member names, specials
+included, because an order can name a special as a member of its own.
+It is the least share of that run across the people at the screen,
+each from their furthest plays of each episode, and a face draws for
+each of them with a play of an episode in that run.
 
 Search is a wall like any other. Every typed character rereads it.
 The heading over the wall reads the text and the count of hits, such

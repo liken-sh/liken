@@ -267,8 +267,19 @@ fn each_credit_is_seen_by_nobody_by_some_or_by_everyone() {
         page.facts,
         "died 2019 · 3 credits from 1997 to 1999 · you've seen 2"
     );
-    assert_eq!(page.credits[2].item.reached.share, Some(1.0));
-    assert_eq!(page.credits[0].item.reached.share, None);
+    let shares: Vec<(&str, Option<f32>)> = page
+        .credits
+        .iter()
+        .map(|credit| (credit.item.id.as_str(), credit.item.reached.share))
+        .collect();
+    assert_eq!(
+        shares,
+        [
+            ("title:3", Some(1.0)),
+            ("title:2", None),
+            ("title:1", Some(1.0))
+        ]
+    );
 
     page.read_progress(&mut source, &[], &[]);
     let seen: Vec<Seen> = page.credits.iter().map(|credit| credit.seen).collect();
@@ -347,4 +358,24 @@ fn a_person_with_no_biography_file_reads_nothing() {
     page.biography = "stale".into();
     page.read_biography(&Volume::default());
     assert_eq!(page.biography, "");
+}
+
+// A series one person at the screen finished is seen by some of them, and
+// its poster draws no bar, because the other person has no play of it.
+#[test]
+fn a_series_one_person_finished_is_seen_by_some_and_draws_no_shared_bar() {
+    let (mut page, mut source) = opened(People {
+        works: 3,
+        finished: vec![("first", 3)],
+        ..People::default()
+    });
+
+    page.read_progress(&mut source, &audience(&["first", "second"]), &[]);
+    let series = page
+        .credits
+        .iter()
+        .find(|credit| credit.item.id == "title:3")
+        .expect("the series is credited");
+    assert_eq!(series.seen, Seen::Some);
+    assert_eq!(series.item.reached.share, None);
 }

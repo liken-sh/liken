@@ -227,9 +227,10 @@ impl Screen {
     }
 
     /// Whether this screen draws how far someone reached in this work: the
-    /// film or the series of a page, a film slot of a wall, or a held member
-    /// of a franchise. The browser reads a screen's progress again only for
-    /// a change to a work it draws. The home page answers no, because the
+    /// film or the series of a page, a poster in one of its strips, a film
+    /// or series slot of a wall, or a held member of a franchise. The
+    /// browser reads a screen's progress again only for a change to a work
+    /// it draws. The home page answers no, because the
     /// browser reads its continue-watching row on terms of its own.
     pub fn draws_progress_of(&self, library: &str, item: &str) -> bool {
         match self {
@@ -240,10 +241,22 @@ impl Screen {
                         .as_ref()
                         .is_some_and(|set| reached::draws(&set.members, library, item))
                     || screen.franchises.draws(library, item)
+                    || screen
+                        .like
+                        .as_ref()
+                        .is_some_and(|like| reached::draws(&like.members, library, item))
+                    || screen
+                        .more
+                        .as_ref()
+                        .is_some_and(|more| reached::draws(&more.members, library, item))
             }
             Self::Series(screen) => {
                 (screen.library == library && screen.id == item)
                     || screen.franchises.draws(library, item)
+                    || screen
+                        .more
+                        .as_ref()
+                        .is_some_and(|more| reached::draws(&more.members, library, item))
             }
             Self::Wall(screen) => reached::draws(&screen.slots.items, library, item),
             Self::Person(screen) => screen.draws_progress_of(library, item),
@@ -255,17 +268,14 @@ impl Screen {
     /// Read how far these people reached in what this screen draws. The
     /// browser calls it at every open and at every re-read, the way it
     /// reads a screen's volume files, because only the browser holds the
-    /// audience.
-    /// Read how far these people reached in what this screen draws. The
-    /// browser calls it at every open and at every re-read, the way it
-    /// reads a screen's volume files, because only the browser holds the
     /// audience. The two pages a title plays from read it, and so does
-    /// every wall, whose film slots draw a bar under the art. The home page
-    /// is the one screen that reads its own, through the reader thread.
+    /// every wall, whose film and series slots draw a bar under the art.
+    /// The home page is the one screen that reads its own, through the
+    /// reader thread.
     ///
-    /// `viewers` are those people as a circle draws them, in the same order. The
-    /// franchise page draws them as the circles of the room. Every other
-    /// screen reads none.
+    /// `viewers` are those people as a circle draws them, in the same
+    /// order. Every poster draws them as its faces, and the franchise page
+    /// also draws them as the circles of the room.
     pub fn read_progress(
         &mut self,
         source: &mut dyn Source,
@@ -276,8 +286,11 @@ impl Screen {
             Self::Movie(screen) => screen.read_progress(source, people, viewers),
             Self::Series(screen) => {
                 series::progress::read(screen, source, people);
-                let reach = source.film_reach(people);
+                let reach = reached::Reaches::read(source, people);
                 screen.franchises.reach(&reach, people, viewers);
+                if let Some(more) = screen.more.as_mut() {
+                    reached::fill(&mut more.members, &reach, people, viewers);
+                }
             }
             Self::Wall(screen) => screen.read_progress(source, people, viewers),
             Self::Franchise(screen) => franchise::progress::read(screen, source, people, viewers),

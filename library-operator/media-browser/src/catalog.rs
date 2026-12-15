@@ -79,7 +79,9 @@ pub use audio::Audio;
 pub use franchise::{Calendar, Entry, Era, Franchise, Held, Membership};
 pub use identity::Identity;
 pub use mark::Mark;
-pub use progress::{Place, Played, Progress, Reach, Resume, Seen, Touched, Work};
+pub use progress::{
+    Place, Played, Progress, Reach, Resume, Seen, SeriesReach, SeriesReaches, Touched, Work,
+};
 pub use query::{Answer, Counts, Fold, GenreSort, InSeries, Order, Query, Slot, Sort};
 pub use studio::Studio;
 pub use subtitle::{Subtitle, SubtitleImage, Track};
@@ -659,6 +661,37 @@ pub trait Source {
     /// A source with no progress store answers an empty map.
     fn film_reach(&mut self, _people: &[String]) -> HashMap<Work, Reach> {
         HashMap::new()
+    }
+
+    /// How far each of these people got in every series any of them has a
+    /// counted play of, across every library, keyed by the series' library
+    /// and id. A source with no progress store answers an empty map.
+    fn series_reach(&mut self, _people: &[String]) -> SeriesReaches {
+        SeriesReaches::default()
+    }
+
+    /// The versions of this source's files as its own connection reads
+    /// them, or nothing for a source that keeps no copy of the plays.
+    fn versions(&mut self) -> Option<local::Versions> {
+        None
+    }
+
+    /// Read every play these people are on, and what the series rule
+    /// builds on them, as a copy another source over the same files can
+    /// adopt. The reader thread reads it so the frame thread never runs
+    /// the progress statement for a touch. A source that keeps no copy
+    /// answers nothing.
+    fn read_plays(&mut self, _people: &[String]) -> Option<local::Kept> {
+        None
+    }
+
+    /// Take this copy as the answer of the progress read while the files
+    /// stand at `at`, the versions this source read before the copy was
+    /// asked for. The copy was read after that, so it holds every play up
+    /// to `at`. Where the files have moved since, the copy may miss a
+    /// write, so it is refused, and the answer is whether it was taken.
+    fn adopt_plays(&mut self, _plays: local::Kept, _at: local::Versions) -> bool {
+        false
     }
 
     /// Where these people reached in each episode of one series: the latest

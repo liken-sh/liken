@@ -239,6 +239,28 @@ fn a_play_of_a_film_on_a_wall_draws_its_bar_with_no_press() {
     );
 }
 
+// A play of any episode moves the bar of the whole series, so a wall of
+// series reads again for it as a wall of films does for a film.
+#[test]
+fn a_play_of_a_series_on_a_wall_draws_its_bar_with_no_press() {
+    let mut browser = opened(&["right", "enter"]);
+    browser
+        .source
+        .series_reached
+        .insert((SERIALS.to_string(), SERIAL.to_string()), 0.5);
+    browser.source.touched = vec![Touched {
+        works: vec![(SERIALS.to_string(), SERIAL.to_string())],
+        people: vec!["first".into()],
+    }];
+
+    assert!(browser.pump(1.0));
+
+    assert_eq!(
+        showing_wall(&browser).slots.items[0].reached.share,
+        Some(0.5)
+    );
+}
+
 #[test]
 fn a_play_of_an_episode_draws_its_bar_on_the_series_page_with_no_press() {
     let mut browser = opened(&["right", "enter", "enter"]);

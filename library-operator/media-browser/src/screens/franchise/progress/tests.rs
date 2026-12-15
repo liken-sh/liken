@@ -144,27 +144,6 @@ fn every_held_member_draws_the_bar_the_room_reached_and_a_gap_draws_none() {
 }
 
 #[test]
-fn a_run_counts_a_finished_episode_whole_and_the_one_in_the_middle_by_its_share() {
-    let reached = |position: i64| Progress {
-        position,
-        duration: RUNTIME,
-        finished: crate::catalog::progress::finished(position, RUNTIME, &[]),
-        ..Progress::default()
-    };
-    let cases = [
-        (vec![RUNTIME, RUNTIME, RUNTIME, RUNTIME / 2], 5, Some(0.7)),
-        (vec![RUNTIME / 2], 5, Some(0.1)),
-        (vec![RUNTIME], 1, Some(1.0)),
-        (Vec::new(), 5, None),
-        (vec![RUNTIME], 0, None),
-    ];
-    for (positions, covered, share) in cases {
-        let inside: Vec<Progress> = positions.iter().map(|at| reached(*at)).collect();
-        assert_eq!(run(&inside, covered), share, "{positions:?} of {covered}");
-    }
-}
-
-#[test]
 fn a_film_draws_the_least_share_anyone_in_the_room_reached_and_their_faces() {
     let page = page(&[
         night(FIRST, (0, 0), "AB", 10, RUNTIME / 2),
@@ -181,4 +160,35 @@ fn a_film_one_person_of_the_room_has_not_played_draws_no_bar() {
 
     assert_eq!(page.marks.bar(0), None);
     assert_eq!(page.marks.faces(0), [viewer("A"), viewer("B")]);
+}
+
+// A series member draws the least share of its run anyone in the room
+// reached, each from their own furthest plays, and the face of everyone
+// with a counted play, as a film does.
+#[test]
+fn a_series_member_draws_the_least_share_anyone_in_the_room_reached_and_their_faces() {
+    let page = page(&[
+        night(SHOW, (1, 1), "ABC", 10, RUNTIME),
+        night(SHOW, (1, 2), "AB", 20, RUNTIME),
+        night(SHOW, (1, 2), "A", 30, RUNTIME / 4),
+    ]);
+
+    assert_eq!(page.marks.bar(1), Some(0.2));
+    assert_eq!(page.marks.faces(1), viewers());
+    assert_eq!(page.marks.bar(3), None);
+}
+
+// A face on a series member means a counted play of an episode the member
+// covers, as its bar counts, so a person who watched only the first
+// season draws no face on the member of the second.
+#[test]
+fn a_series_member_draws_the_faces_of_those_who_played_its_own_run() {
+    let page = page(&[
+        night(SHOW, (1, 1), "C", 10, RUNTIME),
+        night(SHOW, (2, 1), "AB", 20, RUNTIME),
+    ]);
+
+    assert_eq!(page.marks.faces(1), [viewer("C")]);
+    assert_eq!(page.marks.faces(3), [viewer("A"), viewer("B")]);
+    assert_eq!(page.marks.bar(3), None);
 }

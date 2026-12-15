@@ -10,9 +10,9 @@ use super::{Franchise, leaves};
 use crate::audience::Viewer;
 use crate::catalog::franchise::Entry;
 use crate::catalog::progress::thread;
-use crate::catalog::{Progress, Resume, Source};
+use crate::catalog::{Resume, Source};
 use crate::screens::home::resume::containers::{Episodes, Leaf, Work, on_leaves};
-use crate::screens::reached::Reached;
+use crate::screens::reached::{Reached, Reaches};
 
 // The kind word a held series carries.
 const SERIES: &str = "series";
@@ -25,9 +25,9 @@ pub struct Marks {
     /// The share of each row's member the room reached, in the wall's
     /// own order, and none for a row no play of theirs names.
     pub bars: Vec<Option<f32>>,
-    /// The people of the room with a play of each row's film, which draw
-    /// along the foot of its poster, in the wall's own order. A series
-    /// row and a gap draw none, and nor does any row of a room of one.
+    /// The people of the room with a counted play of each row's film or
+    /// series, which draw along the foot of its poster, in the wall's own
+    /// order. A gap draws none, and nor does any row of a room of one.
     pub faces: Vec<Vec<Viewer>>,
     /// The row the room's thread stands on, and none where no thread of
     /// theirs stands, or the room finished the story.
@@ -70,12 +70,13 @@ pub fn read(page: &mut Franchise, source: &mut dyn Source, people: &[String], vi
     let rows = rows(&page.entries, &leaves);
     let played = plays(source, &page.entries, people);
     let room = stands(&leaves, &rows, &played);
-    let films = films(source, &page.entries, people, viewers);
-    let bars = bars(source, &page.entries, &leaves, &films, people);
+    let reach = Reaches::read(source, people);
+    let posters = posters(&reach, &page.entries, people, viewers);
+    let bars = posters.iter().map(|poster| poster.share).collect();
     let solo = solo(source, &page.entries, people, viewers, &leaves, &rows, room);
     page.marks = Marks {
         bars,
-        faces: films.into_iter().map(|film| film.faces).collect(),
+        faces: posters.into_iter().map(|poster| poster.faces).collect(),
         viewers: match room {
             Some(_) => viewers.to_vec(),
             None => Vec::new(),
@@ -161,77 +162,30 @@ fn plays(
     played
 }
 
-// How far the room got in the film of every row, the way every film
-// poster draws it, and nothing for a series row or a gap.
-fn films(
-    source: &mut dyn Source,
+// How far the room got in the title of every row: a film as its poster
+// draws it, the run of the series a series member covers, and nothing for
+// a gap. A member's run is the episodes the entry covers, specials
+// included, because a franchise can name a special as a member of its
+// own. So a member's bar and faces are not those of the series' poster,
+// which counts every season but the specials.
+fn posters(
+    reach: &Reaches,
     entries: &[Entry],
     people: &[String],
     viewers: &[Viewer],
 ) -> Vec<Reached> {
-    let reach = source.film_reach(people);
     entries
         .iter()
         .map(|entry| match entry.held.as_ref() {
-            Some(held) if held.kind != SERIES => {
+            Some(held) if held.kind == SERIES => {
                 let work = (held.library.clone(), held.id.clone());
-                Reached::of(reach.get(&work), people, viewers)
+                let covers = |(season, episode)| entry.covers(season, episode);
+                Reached::run(reach.series.get(&work), covers, people, viewers)
             }
-            _ => Reached::default(),
+            Some(held) => reach.at(&held.kind, &held.library, &held.id, people, viewers),
+            None => Reached::default(),
         })
         .collect()
-}
-
-// The bar under every row: the share of a film the room reached, the
-// share of a series member's own run they reached, and nothing under a
-// row no library holds.
-fn bars(
-    source: &mut dyn Source,
-    entries: &[Entry],
-    leaves: &[Leaf],
-    films: &[Reached],
-    people: &[String],
-) -> Vec<Option<f32>> {
-    entries
-        .iter()
-        .zip(films)
-        .map(|(entry, film)| {
-            let held = entry.held.as_ref()?;
-            if held.kind != SERIES {
-                return film.share;
-            }
-            let covered = leaves
-                .iter()
-                .filter(|leaf| leaf.member == entry.position)
-                .count();
-            let inside: Vec<Progress> = source
-                .episode_progress(&held.library, &held.id, people)
-                .into_iter()
-                .filter(|row| entry.covers(row.season, row.episode))
-                .collect();
-            run(&inside, covered)
-        })
-        .collect()
-}
-
-/// The share of one series member's run the room reached: an episode
-/// they finished counts whole, the episode they are in the middle of
-/// counts its own share, and the total is the episodes of the run the
-/// catalog holds. A count stands in for a share of the running time
-/// because the catalog holds no duration for many episodes. A run no
-/// play of theirs names draws no bar.
-pub fn run(inside: &[Progress], covered: usize) -> Option<f32> {
-    if covered == 0 {
-        return None;
-    }
-    let reached: f32 = inside
-        .iter()
-        .map(|row| match row.finished {
-            true => 1.0,
-            false => row.played().fraction(),
-        })
-        .sum();
-    (reached > 0.0).then(|| reached / covered as f32)
 }
 
 #[cfg(test)]

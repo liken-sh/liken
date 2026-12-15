@@ -292,19 +292,19 @@ impl Movie {
         people: &[String],
         viewers: &[Viewer],
     ) {
-        let reach = source.film_reach(people);
+        let reach = reached::Reaches::read(source, people);
         if let Some(set) = self.set.as_mut() {
             reached::fill(&mut set.members, &reach, people, viewers);
         }
         self.franchises.reach(&reach, people, viewers);
         if let Some(like) = self.like.as_mut() {
-            like.order(&reach);
+            like.order(&reach.films);
             reached::fill(&mut like.members, &reach, people, viewers);
         }
         if let Some(more) = self.more.as_mut() {
             reached::fill(&mut more.members, &reach, people, viewers);
         }
-        let film = reach.get(&(self.library.clone(), self.id.clone()));
+        let film = reach.films.get(&(self.library.clone(), self.id.clone()));
         self.people = match people.len() > 1 {
             true => viewers
                 .iter()

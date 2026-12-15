@@ -7,7 +7,15 @@
 // the event reads the row.
 //
 // A change is matched against the screen on top, and only that screen's
-// progress is read again. A page reads its one work and the films of its
+// progress is read again. The statement that reads the plays runs on the
+// reader thread. media-operator writes a `Play`'s position about every
+// 10 s, each write makes the next read run the whole statement again, and
+// a screen that ran it on the frame thread would stall its frames that
+// often while someone in the room watches elsewhere. So a touch asks the
+// reader for the plays, and the screen keeps the bars it has. When the
+// copy lands, the browser's source adopts it, and the screen reads its
+// progress from it in memory. A source with no reader thread reads in
+// place. A page reads its one work and the films of its
 // strips, a wall reads the bars of its films, and a franchise page reads its
 // members, because where the room stands in a franchise depends on every
 // member. The home page reads its continue-watching row and the reach of
@@ -16,8 +24,9 @@
 // does not draw costs the resolve of the play and nothing more.
 
 use super::Browser;
+use super::reader::Plays;
 use crate::art::Art;
-use crate::catalog::{Change, Source, Touched};
+use crate::catalog::{Change, Source, Touched, Work};
 
 impl<S: Source, A: Art> Browser<S, A> {
     // Read the progress of the screen on top again, where a play the stream
@@ -46,19 +55,65 @@ impl<S: Source, A: Art> Browser<S, A> {
         let Some(top) = self.stack.last_mut() else {
             return false;
         };
-        let drawn = touched.iter().any(|play| {
-            play.reaches(&people)
-                && play
-                    .works
-                    .iter()
-                    .any(|(library, item)| top.draws_progress_of(library, item))
-        });
-        if !drawn {
+        let drawn: Vec<Work> = touched
+            .iter()
+            .filter(|play| play.reaches(&people))
+            .flat_map(|play| play.works.iter())
+            .filter(|(library, item)| top.draws_progress_of(library, item))
+            .cloned()
+            .collect();
+        if drawn.is_empty() {
+            return false;
+        }
+        if self.reader.threaded()
+            && let Some(at) = self.source.versions()
+        {
+            self.reader.ask_plays(at, people, drawn);
             return false;
         }
         let viewers = self.audience.viewers(self.clock);
         top.read_progress(&mut self.source, &people, &viewers);
         true
+    }
+
+    // The plays a touch asked the reader for, landed. The screen on top
+    // reads its progress from them, where it still draws one of the works
+    // and the room is the one they were read for. An answer for a room that
+    // changed, or for a screen that was left, is dropped: the screen on top
+    // read its own progress when it opened or when the room changed.
+    //
+    // The source refuses a copy when either file moved after the ask. The
+    // write that moved it can be any play of anyone, or a commit the agent
+    // synced with no event, and nothing else asks again for it, so the
+    // browser asks again at the versions of now. Each further refusal needs
+    // another write inside the next read, so the asking ends when the
+    // writes pause for one read.
+    pub(super) fn landed_plays(&mut self, plays: Plays) {
+        let people = self.audience.current(self.clock).to_vec();
+        if plays.people != people {
+            return;
+        }
+        let Some(copy) = plays.copy else {
+            return;
+        };
+        let Some(top) = self.stack.last_mut() else {
+            return;
+        };
+        if !plays
+            .works
+            .iter()
+            .any(|(library, item)| top.draws_progress_of(library, item))
+        {
+            return;
+        }
+        if !self.source.adopt_plays(copy, plays.at) {
+            if let Some(at) = self.source.versions() {
+                self.reader.ask_plays(at, people, plays.works);
+            }
+            return;
+        }
+        let viewers = self.audience.viewers(self.clock);
+        top.read_progress(&mut self.source, &people, &viewers);
     }
 
     // Read every progress the screen on top draws, for a change no play

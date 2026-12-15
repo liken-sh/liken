@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use super::{FEATURES, MOVIES, SERIALS, SERIALS_LIBRARY, movie, serial_slot};
-use crate::catalog::{Reach, Slot, Work};
+use crate::catalog::{Reach, SeriesReach, Slot, Work};
 
 const CONTRIBUTORS: &str = ".contributors/";
 
@@ -216,6 +216,28 @@ pub fn reach(people: &[String]) -> HashMap<Work, Reach> {
         }
     }
     reach
+}
+
+/// How far each person of an audience got in the series of the careers.
+/// The sample states it as it states the films: the first person of the
+/// audience is halfway through every series, so a series poster draws its
+/// bar on a run with no catalog, and everyone else has not started.
+pub fn series_reach(people: &[String]) -> HashMap<Work, SeriesReach> {
+    let Some(first) = people.first() else {
+        return HashMap::new();
+    };
+    let episodes = [(1, 1), (1, 2)];
+    ALL.iter()
+        .flat_map(|name| works(name))
+        .filter(|slot| slot.kind == "series")
+        .map(|slot| {
+            let reach = SeriesReach {
+                people: vec![(first.clone(), [((1, 1), 1.0)].into())],
+                held: episodes.into(),
+            };
+            ((slot.library, slot.id), reach)
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ pub mod watched;
 
 pub use finish::{Finish, Origin};
 pub use parts::Place;
-pub use seen::{Reach, Seen, Work};
+pub use seen::{Reach, Seen, SeriesReach, SeriesReaches, Work};
 pub use touched::Touched;
 pub use watched::{Credits, finished};
 
