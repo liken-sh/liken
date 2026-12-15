@@ -483,3 +483,29 @@ func TestAPassReadsTheFleetDirectlyAfterAWatchFails(t *testing.T) {
 		}
 	})
 }
+
+func TestAWatchAndATickEachStartOneFleetPass(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stop, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		wakes := make(chan struct{})
+		ticks := make(chan time.Time)
+		o, cm := serveMetrics("")
+		r := &fleetReader{client: testClient(t, newFleetAPI(time.Now()))}
+		go operate(stop, r, wakes, ticks, o, cm)
+
+		wakes <- struct{}{}
+		ticks <- time.Now()
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+
+		body := scrapeHandler(t, o.Handler())
+		requireSeries(t, body, `liken_cluster_passes_total{cause="start"} 1`)
+		requireSeries(t, body, `liken_cluster_passes_total{cause="watch"} 1`)
+		requireSeries(t, body, `liken_cluster_passes_total{cause="tick"} 1`)
+		requireSeries(t, body, `liken_work_total{domain="fleet"} 3`)
+		requireSeries(t, body, `liken_work_total{domain="flux"} 3`)
+		requireSeries(t, body, `liken_work_total{domain="status"} 3`)
+	})
+}

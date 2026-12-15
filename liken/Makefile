@@ -203,7 +203,7 @@ licensing: licensing/dist/LICENSES.md
 
 # This is liken itself, the Go program that boots as PID 1. See
 # init/main.go's header comment.
-init/dist/liken: $(wildcard init/*.go) go.mod go.sum \
+init/dist/liken: $(wildcard init/*.go) $(wildcard profile/*.go) go.mod go.sum \
 		$(wildcard api/*.go) $(wildcard cluster/*.go) \
 		$(wildcard machine/*.go) $(wildcard disks/*.go) \
 		$(wildcard hardware/*.go) \
@@ -232,7 +232,7 @@ mount: mount/dist/mount
 # liken's resources over the raw API client, and the shared module
 # kubernetes/ at the top of the repository, which holds the client,
 # the watch, and the cache. So both rebuild when either one changes.
-machine-operator/dist/liken-machine-operator-image.tar: $(wildcard machine-operator/*.go) \
+machine-operator/dist/liken-machine-operator-image.tar: $(wildcard machine-operator/*.go) $(wildcard profile/*.go) $(wildcard metrics/*.go) \
 		go.mod go.sum image/oci.sh \
 		$(wildcard api/*.go) $(wildcard cluster/*.go) \
 		$(wildcard machine/*.go) $(wildcard kubernetes/*.go) $(wildcard kubernetes/*/*.go) \
@@ -243,7 +243,7 @@ machine-operator/dist/liken-machine-operator-image.tar: $(wildcard machine-opera
 machine-operator: machine-operator/dist/liken-machine-operator-image.tar
 
 cluster-operator/dist/liken-cluster-operator-image.tar: flux/VERSION flux/pin.toml flux/fetch.sh \
-		$(wildcard cluster-operator/*.go) \
+		$(wildcard cluster-operator/*.go) $(wildcard profile/*.go) $(wildcard metrics/*.go) \
 		go.mod go.sum image/oci.sh \
 		$(wildcard api/*.go) $(wildcard cluster/*.go) \
 		$(wildcard machine/*.go) $(wildcard kubernetes/*.go) $(wildcard kubernetes/*/*.go) \

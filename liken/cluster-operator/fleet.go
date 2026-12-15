@@ -29,6 +29,7 @@ import (
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/machine"
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // A fleetDecision is what one pass decides about the whole fleet: the
@@ -130,6 +131,8 @@ func awaitsApproval(m *machine.Machine) bool {
 // the grant's turn in the Cluster's status.rebootTurns (rollout.go).
 func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available string, probe *fluxProbe,
 	overduePods *overduePodReports, cm *clusterMetrics, now time.Time) error {
+	defer profile.Label("")
+	cm.work.Begin("fleet")
 	c := reads.client
 	reads.trackFlux(clusterDoc.FeatureEnabled(cluster.FeatureFlux), fluxActive(clusterDoc))
 	machines, err := reads.machines()
@@ -180,6 +183,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	// pass, and returns a condition for the Cluster when it refuses
 	// or cannot finish a stage.
 	deleteRetractedWorkloads(reads, clusterDoc)
+	cm.work.Begin("flux")
 	var fluxTeardown *api.Condition
 	if fluxTeardownAllowed(clusterDoc) {
 		fluxTeardown = tearDownFlux(c, clusterDoc)
@@ -199,7 +203,9 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	}
 
 	s.flux = reads.decideFlux(clusterDoc, machines, changedAt, r.turns, now)
+	cm.work.Begin("status")
 	stored := publishClusterStatus(reads, clusterDoc, s, r, fluxTeardown, available, publicKey, now)
+	profile.Label("")
 	carryOutRollout(reads, machines, r, stored, now)
 	markLost(reads, machines, s.lost, changedAt, now)
 

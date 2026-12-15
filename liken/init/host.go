@@ -8,6 +8,7 @@ import (
 
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/machine"
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // The supervisor owns one set of watches and queues across child exits.
@@ -62,6 +63,7 @@ func (h *preparedHost) startWatches(networkChanges chan []*connection) {
 }
 
 func (h *preparedHost) supervise() {
+	profile.Start("/run/liken-profile")
 	networkChanges := make(chan []*connection, 1)
 	h.startWatches(networkChanges)
 	role, loader, restarter := h.role, h.loader, h.restarter

@@ -47,6 +47,7 @@ import (
 	"github.com/liken-sh/liken/liken/kubernetes/watch"
 	"github.com/liken-sh/liken/liken/machine"
 	"github.com/liken-sh/liken/liken/metrics"
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // component is this program's name in every metric that has one.
@@ -60,6 +61,7 @@ var metricsAddress = flag.String("metrics-address", ":9200",
 
 func main() {
 	flag.Parse()
+	profile.Start("/run/liken-profile")
 	fmt.Println(component, machine.Version)
 
 	// On SIGTERM the loop finishes the pass in flight and the process
@@ -77,6 +79,7 @@ func main() {
 	if err != nil {
 		fatal("reading the in-cluster configuration: %v", err)
 	}
+	client = client.WithRequestCounter(operatorMetrics.CountRequest)
 	watcher, err := informer.InCluster()
 	if err != nil {
 		fatal("reading the in-cluster configuration for the watches: %v", err)
@@ -162,13 +165,17 @@ func operate(stop context.Context, fleet *fleetReader,
 	probe := &fluxProbe{}
 	overduePods := &overduePodReports{}
 
+	cause := "start"
 	for stop.Err() == nil {
+		cm.passes.WithLabelValues(cause).Inc()
 		started := time.Now()
 		err := reconcile(fleet, name, poller, probe, overduePods, cm)
 		om.ObserveReconcile(clusterKind, time.Since(started), err)
 		select {
 		case <-wakes:
+			cause = "watch"
 		case <-ticks:
+			cause = "tick"
 		case <-stop.Done():
 		}
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/kubernetes/watch"
 	"github.com/liken-sh/liken/liken/machine"
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // component is this program's name, which liken_build_info reports
@@ -43,6 +44,7 @@ var metricsAddress = flag.String("metrics-address", ":9200",
 
 func main() {
 	flag.Parse()
+	profile.Start("/run/liken-profile")
 	fmt.Println(component, machine.Version)
 
 	// The boot manifest is the Machine manifest that init booted with,
@@ -79,6 +81,20 @@ func main() {
 	if err != nil {
 		fatal("building the in-cluster client: %v", err)
 	}
+
+	// A release download takes minutes and a pass takes milliseconds,
+	// so the fetcher keeps its state across passes (fetch.go).
+	f := &fetcher{}
+
+	// The metrics registry also lives for the whole process, because
+	// counters accumulate across passes (metrics.go). The liveness
+	// check fails when the loop has been busy too long. The renewal
+	// timer then exits the process, and the kubelet starts it again
+	// (liveness.go).
+	live := newLiveness()
+	operatorMetrics, machineLayer := serveMetrics(*metricsAddress, f, live.check)
+
+	client = client.WithRequestCounter(operatorMetrics.CountRequest)
 
 	// The DRA plugin serves the kubelet for the life of the process
 	// (draplugin.go). When it fails to start, the operator logs the
@@ -142,18 +158,6 @@ func main() {
 	if clusterDoc != nil {
 		clusterName = clusterDoc.Metadata.Name
 	}
-
-	// A release download takes minutes and a pass takes milliseconds,
-	// so the fetcher keeps its state across passes (fetch.go).
-	f := &fetcher{}
-
-	// The metrics registry also lives for the whole process, because
-	// counters accumulate across passes (metrics.go). The liveness
-	// check fails when the loop has been busy too long. The renewal
-	// timer then exits the process, and the kubelet starts it again
-	// (liveness.go).
-	live := newLiveness()
-	operatorMetrics, machineLayer := serveMetrics(*metricsAddress, f, live.check)
 
 	watcher, err := informer.InClusterAt(endpoint)
 	if err != nil {

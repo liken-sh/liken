@@ -22,13 +22,13 @@ seed/gotk-components.yaml: ../flux/dist/$(FLUX_VERSION)/gotk-components.yaml
 ../flux/dist/$(FLUX_VERSION)/gotk-components.yaml: ../flux/VERSION ../flux/pin.toml ../flux/fetch.sh
 	$(MAKE) -C ../flux
 
-$(DIST)/liken-cluster-operator: ../go.mod ../go.sum $(wildcard *.go) \
+$(DIST)/liken-cluster-operator: ../go.mod ../go.sum $(wildcard *.go) $(wildcard ../profile/*.go) \
 		$(wildcard ../api/*.go) $(wildcard ../cluster/*.go) \
 		$(wildcard ../machine/*.go) $(wildcard ../kubernetes/*.go) $(wildcard ../kubernetes/*/*.go) \
 		$(wildcard ../../kubernetes/*/*.go) ../../kubernetes/go.mod \
 		$(wildcard ../metrics/*.go) \
 		seed/gotk-components.yaml $(LIKEN_VERSION_STAMP)
-	CGO_ENABLED=0 go build -trimpath \
+	CGO_ENABLED=0 go build $(LIKEN_PROFILE_FLAGS) -trimpath \
 		-ldflags "-X github.com/liken-sh/liken/liken/machine.Version=$(LIKEN_VERSION)" \
 		-o $(DIST)/liken-cluster-operator .
 

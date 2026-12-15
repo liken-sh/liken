@@ -22,13 +22,13 @@ LIKEN_FAULT ?=
 # CGO_ENABLED=0 makes a static binary. PID 1 needs one because the
 # initramfs has no libc and no dynamic loader. -trimpath keeps the
 # build machine's paths out of the binary.
-$(DIST)/liken: ../go.mod ../go.sum $(wildcard *.go) \
+$(DIST)/liken: ../go.mod ../go.sum $(wildcard *.go) $(wildcard ../profile/*.go) \
 		$(wildcard ../api/*.go) $(wildcard ../cluster/*.go) \
 		$(wildcard ../machine/*.go) $(wildcard ../disks/*.go) \
 		$(wildcard ../hardware/*.go) \
 		$(wildcard ../../kubernetes/conditions/*.go) ../../kubernetes/go.mod \
 		$(LIKEN_VERSION_STAMP)
-	CGO_ENABLED=0 go build -trimpath \
+	CGO_ENABLED=0 go build $(LIKEN_PROFILE_FLAGS) -trimpath \
 		-ldflags "-X github.com/liken-sh/liken/liken/machine.Version=$(LIKEN_VERSION) -X main.fault=$(LIKEN_FAULT)" \
 		-o $(DIST)/liken .
 

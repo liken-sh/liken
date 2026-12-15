@@ -71,3 +71,29 @@ func TestAnObserverReceivesOneOutcomeForARequestThat429Delayed(t *testing.T) {
 		}
 	})
 }
+
+func TestTheRequestCounterSeesRetriesEvenWithAnOutcomeObserver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, _ := testClient(t, &throttling{refusals: 1, retryAfter: "1"})
+		var attempts []string
+		var outcomes []Outcome
+		counted := client.WithRequestCounter(func(method string) { attempts = append(attempts, method) })
+		observed := counted.WithObserver(func(o Outcome) { outcomes = append(outcomes, o) })
+
+		err := observed.RequestJSON(http.MethodGet, "/api/v1/nodes/node-1", nil, nil)
+
+		if err != nil || len(outcomes) != 1 || len(attempts) != 2 || attempts[0] != http.MethodGet || attempts[1] != http.MethodGet {
+			t.Errorf("attempts %v and outcomes %v with error %v, want two GET attempts and one success", attempts, outcomes, err)
+		}
+	})
+}
+
+func TestTheRequestCounterSkipsWritesThatTheGuardRefused(t *testing.T) {
+	client, _ := testClient(t, http.NotFoundHandler())
+	counted := client.WithRequestCounter(func(method string) { t.Errorf("counted a refused %s", method) })
+	guarded := counted.WithWriteGuard(func() error { return context.Canceled })
+
+	if err := guarded.RequestJSON(http.MethodPut, "/api/v1/nodes/node-1", nil, nil); err == nil {
+		t.Fatal("the guard allowed a write")
+	}
+}

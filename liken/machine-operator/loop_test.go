@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -157,6 +158,14 @@ func TestASettledLoopRunsOnlyTheBackstopAndKeepsItsLeaseFresh(t *testing.T) {
 		start := time.Now()
 
 		runLoop(t, l, time.Hour-time.Second)
+		answer := httptest.NewRecorder()
+		l.operator.Handler().ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		body := answer.Body.String()
+		requireSeries(t, body, `liken_machine_passes_total{cause="backstop"} 11`)
+		requireSeries(t, body, `liken_work_total{domain="facts"} 12`)
+		requireSeries(t, body, `liken_work_total{domain="disks"} 12`)
+		requireSeries(t, body, `liken_work_total{domain="devices"} 12`)
+		requireSeries(t, body, `liken_work_total{domain="status"} 12`)
 
 		if passes := watch.syncs.Load(); passes != 12 {
 			t.Errorf("the loop ran %d passes in an hour, want 12: the first and one every five minutes", passes)

@@ -84,8 +84,9 @@ type Client struct {
 	// wait after a 429.
 	waitCtx context.Context
 
-	writeGuard func() error
-	observer   func(Outcome)
+	writeGuard   func() error
+	observer     func(Outcome)
+	countRequest func(method string)
 }
 
 // Outcome is the final result of one request, as WithObserver reports
@@ -221,6 +222,16 @@ func (c *Client) WithWriteGuard(guard func() error) *Client {
 	return &guarded
 }
 
+// WithRequestCounter calls count with the method before each HTTP
+// attempt, including retries. Replacing the outcome observer for an
+// individual operation leaves the counter in place. Like the client,
+// count must be safe for concurrent use.
+func (c *Client) WithRequestCounter(count func(method string)) *Client {
+	counted := *c
+	counted.countRequest = count
+	return &counted
+}
+
 // WithObserver returns a client that calls observe with the Outcome of
 // each request, after any wait for a 429. A program can use it to see
 // every failed write in one place, including a write whose caller only
@@ -332,6 +343,9 @@ func (c *Client) send(method, path, contentType string, body []byte, out any) (i
 		req.Header.Set("Content-Type", contentType)
 	}
 
+	if c.countRequest != nil {
+		c.countRequest(req.Method)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return 0, err

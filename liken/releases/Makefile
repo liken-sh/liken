@@ -134,6 +134,9 @@ SLOT_SIZE := 1Gi
 # is the release's input, and nothing else's: deployments never
 # build.
 build:
+ifeq ($(LIKEN_PROFILE),1)
+	$(error LIKEN_PROFILE=1 is for local lab builds. Unset it before building a release)
+endif
 	@test -n "$(VERSION)" || { echo "usage: make build VERSION=yyyy.mm.dd-nnn"; exit 1; }
 	@echo "$(VERSION)" | grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{3}$$' \
 		|| { echo "VERSION must be yyyy.mm.dd-nnn (for example 2026.07.11-001)"; exit 1; }

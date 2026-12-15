@@ -43,6 +43,8 @@ func serveMetrics(address string) (*metrics.Operator, *clusterMetrics) {
 }
 
 type clusterMetrics struct {
+	work      metrics.Work
+	passes    *prometheus.CounterVec
 	machines  *prometheus.GaugeVec
 	approvals prometheus.Gauge
 	behind    prometheus.Gauge
@@ -54,6 +56,11 @@ type clusterMetrics struct {
 // it appears with no earlier sample to compare against.
 func newClusterMetrics(o *metrics.Operator) *clusterMetrics {
 	m := &clusterMetrics{
+		work: o.Work("fleet", "flux", "status"),
+		passes: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: metrics.Prefix + "cluster_passes_total",
+			Help: "Fleet reconcile passes by cause.",
+		}, []string{"cause"}),
 		machines: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: metrics.Prefix + "machines",
 			Help: "Machines in the fleet, by the phase that cluster-operator uses for each.",
@@ -67,7 +74,10 @@ func newClusterMetrics(o *metrics.Operator) *clusterMetrics {
 			Help: "Machines that do not run the release in the Cluster's spec.version.",
 		}),
 	}
-	o.Registry().MustRegister(m.machines, m.approvals, m.behind)
+	o.Registry().MustRegister(m.machines, m.approvals, m.behind, m.passes)
+	for _, cause := range []string{"start", "watch", "tick"} {
+		m.passes.WithLabelValues(cause)
+	}
 	for _, phase := range fleetPhases {
 		m.machines.WithLabelValues(string(phase)).Set(0)
 	}

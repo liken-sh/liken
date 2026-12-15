@@ -32,8 +32,10 @@
 package metrics
 
 import (
+	"net/http"
 	"time"
 
+	"github.com/liken-sh/liken/liken/profile"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 )
@@ -54,6 +56,7 @@ type Operator struct {
 	reconcileDuration *prometheus.HistogramVec
 	reconcileErrors   *prometheus.CounterVec
 	watchRestarts     *prometheus.CounterVec
+	reads, writes     prometheus.Counter
 
 	// health is the program's liveness check, which /healthz answers.
 	// Nil serves no /healthz.
@@ -85,8 +88,14 @@ var reconcileBuckets = prometheus.ExponentialBuckets(0.001, 4, 8)
 // from the first scrape. A kind that a program never serves is left
 // out, so a series that is always zero never appears at all.
 func NewOperator(component, version string, reconciles, watches []string) *Operator {
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: Prefix + "api_requests_total",
+		Help: "Direct API request attempts, including retries, by operation.",
+	}, []string{"operation"})
 	o := &Operator{
 		registry: prometheus.NewRegistry(),
+		reads:    requests.WithLabelValues("read"),
+		writes:   requests.WithLabelValues("write"),
 		reconcileDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    Prefix + "reconcile_duration_seconds",
 			Help:    "How long one reconcile pass takes, by resource kind.",
@@ -117,6 +126,7 @@ func NewOperator(component, version string, reconciles, watches []string) *Opera
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		buildInfo,
+		requests,
 		o.reconcileDuration,
 		o.reconcileErrors,
 		o.watchRestarts,
@@ -157,4 +167,36 @@ func (o *Operator) ObserveReconcile(kind string, took time.Duration, err error) 
 // than the loop can use it.
 func (o *Operator) WatchRestarted(kind string) {
 	o.watchRestarts.WithLabelValues(kind).Inc()
+}
+
+// CountRequest records one direct API attempt. The operator uses
+// GET for both individual reads and lists.
+func (o *Operator) CountRequest(method string) {
+	if method == http.MethodGet {
+		o.reads.Inc()
+	} else {
+		o.writes.Inc()
+	}
+}
+
+// Work counts entries into each part of a pass. Every domain has
+// a series before the first pass so a scrape can see its first use.
+type Work map[string]prometheus.Counter
+
+func (o *Operator) Work(domains ...string) Work {
+	vec := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: Prefix + "work_total",
+		Help: "Times a reconcile pass started work in a domain.",
+	}, []string{"domain"})
+	o.registry.MustRegister(vec)
+	work := Work{}
+	for _, domain := range domains {
+		work[domain] = vec.WithLabelValues(domain)
+	}
+	return work
+}
+
+func (w Work) Begin(domain string) {
+	w[domain].Inc()
+	profile.Label(domain)
 }

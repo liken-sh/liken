@@ -48,6 +48,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // plane is the machine plane of this boot. It is a package variable
@@ -96,6 +98,7 @@ func (p *machinePlane) start(name string, run func(context.Context) error) {
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
+		profile.Label(name)
 		defer func() {
 			p.mu.Lock()
 			delete(p.running, name)

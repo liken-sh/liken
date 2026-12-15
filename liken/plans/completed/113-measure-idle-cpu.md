@@ -1,6 +1,7 @@
 # 113, Measure where an idle machine spends its CPU time
 
-Milestone 113. Proposed on 2026-12-15. Nothing is built.
+Milestone 113. Proposed and built on 2026-12-15. The idle hour and
+the comparison of memory limits are still in progress.
 
 The elected cluster operator checks the fleet every ten seconds.
 A change to a clock fact can make the machine operator walk the
@@ -49,3 +50,22 @@ a device walk from the rest of a pass. We will keep the capture
 mechanism in a lab build. We will avoid an HTTP listener in PID 1
 and keep profiling out of the idle interval. If an idle process
 produces too few samples we will say so.
+
+## The first drill
+
+The [lab guide](../../dev-cluster/idle.md) gives the commands and
+explains what each counter measures. On five UEFI guests the short
+drill captured CPU and allocation profiles from all eleven processes.
+Three annotation writes led to three watch passes in each operator.
+
+In the first quiet 15 seconds, k3s used 3.5 cores on the founding
+leader and about 0.1 on each of the other leaders. At the next
+reading its Go heap goal equaled its live heap, and it had collected
+garbage 2,299 times since startup. The other leaders had each
+collected 71 times. These readings include startup and the drill.
+
+We added readings of the Go runtime through each kubelet so we can
+compare the same counters over a quiet interval. We will try the
+lab's 25% memory limit, raise it to 35% and restore 25%, leaving
+GOGC at 50. A change of limit restarts k3s. We will check which
+limit each guest applied and let it settle before measuring again.

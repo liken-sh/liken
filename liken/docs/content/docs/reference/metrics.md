@@ -52,6 +52,8 @@ Each operator also serves metrics of its own:
 
 | Component | Metric | Type | Meaning |
 | --- | --- | --- | --- |
+| both | `liken_api_requests_total{operation}` | counter | attempts to `read` or `write` through the operator's direct Kubernetes client, including retries. The counter excludes cache reads, informer traffic and leader election |
+| both | `liken_work_total{domain}` | counter | times a pass started work in a [domain](#work-in-a-pass) |
 | machine-operator | `liken_release_info{version, slot}` | gauge, info | the release and boot slot that each machine runs, so you can see when machines run different releases |
 | machine-operator | `liken_machine_boot_timestamp_seconds` | gauge | when the machine booted, as a Unix timestamp, so you can graph uptime and reboots |
 | machine-operator | `liken_machine_change_pending{tier}` | gauge | staged changes that wait for a disruption, by the `tier` that applies them (`restart` or `reboot`) |
@@ -67,9 +69,27 @@ Each operator also serves metrics of its own:
 | machine-operator | `liken_time_last_sync_timestamp_seconds` | gauge | when a time source last responded, as a Unix timestamp |
 | machine-operator | `liken_wireless_signal_dbm{interface,bssid}` | gauge | the signal level of each radio's access point. See [the radios](#the-radios) |
 | machine-operator | `liken_wireless_tx_bitrate_bits_per_second{interface,bssid}` | gauge | the bitrate that each radio last sent at |
+| cluster-operator | `liken_cluster_passes_total{cause}` | counter | fleet passes started at startup (`start`), by a watch (`watch`) or by the ten-second timer (`tick`) |
 | cluster-operator | `liken_machines{phase}` | gauge | the number of machines in each phase |
 | cluster-operator | `liken_disruption_approvals_pending` | gauge | machines that have a staged change and wait for a person to approve it |
 | cluster-operator | `liken_machines_behind_target` | gauge | machines that do not run the target release yet |
+
+## Work in a pass
+
+A watch can deliver several changes before one pass starts.
+The `cause` label identifies what woke the loop. To see how often
+that loop reaches a step, graph `liken_work_total` by `domain`.
+
+The machine operator counts reads of the boot facts (`facts`),
+checks of kernel parameters (`settings`) and disks (`disks`),
+device scans and publication (`devices`), decisions about applying
+changes (`converge`) and preparation and publication of the
+`Machine` status (`status`).
+
+The cluster operator counts fleet checks and rollout decisions
+(`fleet`), Flux checks including removal (`flux`), and attempts to
+publish `Cluster` status (`status`). Both operators count the status
+step even when the current status needs no write.
 
 ## The clock
 

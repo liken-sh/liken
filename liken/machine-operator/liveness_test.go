@@ -328,9 +328,9 @@ func TestNoBackstopRunsWhileARetryIsDue(t *testing.T) {
 
 		runLoop(t, l, 30*time.Minute)
 
-		if strings.Contains(scrape(), `liken_machine_passes_total{cause="backstop"}`) || !strings.Contains(scrape(), `liken_machine_passes_total{cause="retry"}`) {
-			t.Errorf("want retry passes and no backstop pass:\n%s", scrape())
-		}
+		body := scrape()
+		requireSeries(t, body, `liken_machine_passes_total{cause="backstop"} 0`)
+		requireSeries(t, body, `liken_machine_passes_total{cause="retry"} 9`)
 	})
 }
 

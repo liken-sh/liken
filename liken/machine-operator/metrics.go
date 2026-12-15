@@ -47,6 +47,7 @@ func serveMetrics(address string, f *fetcher, health func() error) (*metrics.Ope
 
 // machineMetrics holds the layer 3 metrics for the life of the process.
 type machineMetrics struct {
+	work          metrics.Work
 	release       *prometheus.GaugeVec
 	bootTimestamp optionalGauge
 	changePending *prometheus.GaugeVec
@@ -91,6 +92,7 @@ var pendingTiers = []machine.DisruptionKind{machine.DisruptionReboot, machine.Di
 
 func newMachineMetrics(o *metrics.Operator, f *fetcher) *machineMetrics {
 	m := &machineMetrics{
+		work: o.Work("facts", "settings", "disks", "devices", "converge", "status"),
 		release: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: metrics.Prefix + "release_info",
 			Help: "The release this machine runs and the slot it booted from, as labels on a gauge that is always 1.",
@@ -140,10 +142,19 @@ func newMachineMetrics(o *metrics.Operator, f *fetcher) *machineMetrics {
 		m.converged.vec, m.devices, m.lastCrash.vec, downloadBytes, downloadFailures,
 		m.longestPass, m.repairs, m.passes)
 
+	for _, cause := range []string{causeStart, causeWatch, causeMachine, causeRetry, causeFacts, causeSysctls, causeDisks, causeBackstop} {
+		m.passes.WithLabelValues(cause)
+	}
 	for _, kind := range pendingTiers {
 		m.changePending.WithLabelValues(tierOf(kind)).Set(0)
 	}
 	return m
+}
+
+func (m *machineMetrics) begin(domain string) {
+	if m != nil {
+		m.work.Begin(domain)
+	}
 }
 
 // observePass raises the longest pass when took is longer. Only the

@@ -31,8 +31,15 @@ GIT_VERSION := $(shell git -C $(VERSION_MK_DIR) describe --tags --exclude '*/*' 
 LIKEN_VERSION ?= $(GIT_VERSION)
 LIKEN_VERSION_STAMP := $(VERSION_MK_DIR)/.version
 
+# Changing the build tag must invalidate a previous lab build even
+# when git describe still reports the same version.
+ifeq ($(LIKEN_PROFILE),1)
+LIKEN_PROFILE_FLAGS := -tags=likenprofile
+endif
+STAMP_VALUE := $(GIT_VERSION)$(if $(LIKEN_PROFILE_FLAGS),+likenprofile)
+
 $(LIKEN_VERSION_STAMP): liken-version-probe
-	@echo "$(GIT_VERSION)" | cmp -s - $@ || echo "$(GIT_VERSION)" > $@
+	@echo "$(STAMP_VALUE)" | cmp -s - $@ || echo "$(STAMP_VALUE)" > $@
 
 liken-version-probe:
 .PHONY: liken-version-probe

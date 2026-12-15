@@ -9,6 +9,7 @@ import (
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/machine"
+	"github.com/liken-sh/liken/liken/profile"
 )
 
 // factsTree reads the facts that init publishes, through the
@@ -67,6 +68,8 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// Unreadable facts cannot establish that a leader stopped voting.
 	status := &machine.MachineStatus{Role: stored.Role}
 
+	defer profile.Label("")
+	mm.begin("facts")
 	host, intentErr := hostBusy()
 	facts, err := factsTree.ReadHost()
 	if err == nil {
@@ -84,6 +87,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	}
 	busy := host.message
 	out.failSoon("reading the facts", err)
+	profile.Label("")
 	// The pass keeps only the conditions that this release owns, so a
 	// condition that a newer release wrote is dropped (ownedconditions.go).
 	status.Conditions = api.SetCondition(ownedConditions(m.Status.Conditions), factsCondition(err), now)
@@ -120,6 +124,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// yet is not a failure. It goes in the missing list, and the sysctl
 	// check (backstop.go) starts a pass when the module loads and the
 	// file appears.
+	mm.begin("settings")
 	defaults, absent := machine.DefaultSysctls(sysctlRoot, m.Spec.Sysctls)
 	sysctls, missing, defaultsErr, specErr := applySysctls(sysctlRoot, defaults, m.Spec.Sysctls, out, r.sysctls)
 	missing = append(missing, absent...)
@@ -131,9 +136,11 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 
 	// Only this pass's disk list can authorize writes or staging.
 	// The previous list, if needed, belongs in status alone.
+	mm.begin("disks")
 	inventory := inventoryErrors{serial: err}
 	disks := inventory.applyDisks(m.Spec.Disks, facts, &status.Hardware, out, r.requestSizes)
 	status.Conditions = api.SetCondition(status.Conditions, diskSettingsCondition(disks), now)
+	profile.Label("")
 
 	// podStale is true when this pod's template is older than the
 	// release it runs. A follower that reboots into a new release
@@ -261,6 +268,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// Node. It runs before the slice is published, because it marks the
 	// claims whose device was unplugged, and the publish taints those
 	// devices (unplugged.go).
+	mm.begin("devices")
 	devices := refreshDeviceInventory(draSysfsRoot, out, notes)
 	if nodeErr == nil {
 		_ = devices.publishDeviceInventory(r, node, facts, serio, mm)
@@ -268,9 +276,11 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	inventory.buses, inventory.delivery = devices.busErr, devices.deliveryErr
 	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, stored.Hardware, status.Boot.Serio, now)
 	status.Conditions = api.SetCondition(status.Conditions, inventory.condition(out), now)
+	profile.Label("")
 
 	// A standalone machine can accept an explicit request but never
 	// depends on a Disruption API to apply its own edits.
+	mm.begin("converge")
 	requests, requestsErr := quiet.requests(m.Metadata.Name)
 	if clusterName == "" {
 		requestsErr = nil
@@ -347,6 +357,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// Ready is True when every other condition is True, and False
 	// otherwise. It skips RebootApproved and the conditions that
 	// reportsOnly lists. Its reason matches the phase (phase.go).
+	mm.begin("status")
 	status.Conditions = api.SetCondition(status.Conditions, readyCondition(status.Conditions), now)
 
 	// Each condition that this pass set records the generation of the
