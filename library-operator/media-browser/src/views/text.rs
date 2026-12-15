@@ -15,6 +15,10 @@ use crate::look;
 // The cut of a block to its cap of lines, with the ellipsis or the
 // sentence's end that the last line ends on.
 mod clamp;
+// The bounded caches for the widths and cuts a frame asks for again.
+mod memo;
+
+use self::memo::Memo;
 
 /// The height of one line as a share of its size. Every block of text on
 /// a page is measured in it.
@@ -37,13 +41,31 @@ pub fn width(content: &str, size: f32) -> f32 {
     content.chars().count() as f32 * size * ADVANCE
 }
 
+// How many values each cache keeps. A screen draws a few dozen strings,
+// and a page that opens shapes its own, so these cover the frames a
+// screen draws and the screens around it.
+const MEASURED_WIDTHS_KEPT: usize = 512;
+const MEASURED_CUTS_KEPT: usize = 128;
+const SENTENCES_KEPT: usize = 32;
+
+thread_local! {
+    static MEASURED_WIDTHS: Memo<(String, u32), f32> = Memo::new(MEASURED_WIDTHS_KEPT);
+    static MEASURED_CUTS: Memo<(String, u32, u32), String> = Memo::new(MEASURED_CUTS_KEPT);
+    static SENTENCES: Memo<(String, u32, u32, usize), String> = Memo::new(SENTENCES_KEPT);
+}
+
 /// The width this content draws at, from the shaper's own paragraph over
 /// the display's font, so a line placed after it never drifts with the
-/// glyphs the estimate cannot see. The shaper runs on the draw path
-/// already, and one paragraph of a short line costs less than a frame.
-/// The measure shapes with the brand's faces, loaded once on the first
-/// call, so a test and the screen measure the same face.
+/// glyphs the estimate cannot see. The measure shapes with the brand's
+/// faces, loaded once on the first call, so a test and the screen measure
+/// the same face. A frame measures the same lines again, so the width is
+/// kept and a miss shapes it.
 pub fn measured(content: &str, size: f32) -> f32 {
+    let key = (content.to_string(), size.to_bits());
+    MEASURED_WIDTHS.with(|widths| widths.get(key, || shaped_width(content, size)))
+}
+
+fn shaped_width(content: &str, size: f32) -> f32 {
     use iced_winit::core::text::{Paragraph, Text, Wrapping};
     static FACES: std::sync::Once = std::sync::Once::new();
     FACES.call_once(liken_iced::font::load);
@@ -77,8 +99,14 @@ pub fn cut(content: &str, size: f32, width: f32) -> String {
 /// The content cut to the widest prefix the shaper sets inside this
 /// width, with the same ellipsis `cut` leaves. The estimate under `cut`
 /// can call a caption short enough that the shaper sets wider than its
-/// band, so a caption that has to fit exactly is cut here.
+/// band, so a caption that has to fit exactly is cut here. The cut is
+/// kept because a page measures the same facts line on every frame.
 pub fn measured_cut(content: &str, size: f32, width: f32) -> String {
+    let key = (content.to_string(), size.to_bits(), width.to_bits());
+    MEASURED_CUTS.with(|cuts| cuts.get(key, || cut_to_width(content, size, width)))
+}
+
+fn cut_to_width(content: &str, size: f32, width: f32) -> String {
     if measured(content, size) <= width {
         return content.to_string();
     }
@@ -129,8 +157,14 @@ pub fn wrapped(content: &str, size: f32, width: f32) -> Vec<String> {
 ///
 /// The lines wrap the way [`wrapped`] wraps, one word at a time, so the
 /// lines of the answer are the first lines of the whole content and the
-/// walk stops at the first word past the cap.
+/// walk stops at the first word past the cap. The answer is kept because
+/// the banner draws the same plot on every frame.
 pub fn sentences(content: &str, size: f32, width: f32, cap: usize) -> String {
+    let key = (content.to_string(), size.to_bits(), width.to_bits(), cap);
+    SENTENCES.with(|sentences| sentences.get(key, || sentences_of(content, size, width, cap)))
+}
+
+fn sentences_of(content: &str, size: f32, width: f32, cap: usize) -> String {
     let words: Vec<&str> = content.split_whitespace().collect();
     let mut lines: Vec<String> = Vec::new();
     let mut whole = 0;
@@ -600,5 +634,38 @@ mod tests {
     #[test]
     fn a_line_is_as_tall_as_its_size_and_its_leading() {
         assert_eq!(height(2, 30.0), 2.0 * 30.0 * LEADING);
+    }
+
+    // One facts line and one plot, the two strings a title's page measures
+    // on every frame. The test repeats the frame's measurements a hundred
+    // times, so the shaper's cost stands well above the noise of a test
+    // machine and a cache that answers them runs well under the ceiling.
+    const FACTS: &str = "Science Fiction, Thriller, Adventure · 2027 · 1h 42m · PG-13";
+    const PLOT: &str = "A young woman insists that her father is trapped somewhere below the \
+                        old house on the hill and that the doctor who runs the hospital knows \
+                        more than he says about the box her father bought from a stranger in \
+                        a market. She goes after him with only a map and a lantern. Then the \
+                        story turns.";
+
+    #[test]
+    fn a_frame_that_measures_the_same_text_again_answers_from_the_cache() {
+        // Load the faces and shape the strings once before the clock starts.
+        let _ = measured(FACTS, look::FACTS);
+        let _ = sentences(PLOT, look::TAGLINE, 700.0, 2);
+
+        let started = std::time::Instant::now();
+        let (mut widths, mut cut, mut shown) = (0.0_f32, 0_usize, 0_usize);
+        for _ in 0..100 {
+            widths += measured(FACTS, look::FACTS);
+            cut += measured_cut(FACTS, look::FACTS, 420.0).len();
+            shown += sentences(PLOT, look::TAGLINE, 700.0, 2).len();
+        }
+        let elapsed = started.elapsed();
+
+        assert!(widths > 0.0 && cut > 0 && shown > 0);
+        assert!(
+            elapsed < std::time::Duration::from_millis(250),
+            "100 frames measured in {elapsed:?}"
+        );
     }
 }
