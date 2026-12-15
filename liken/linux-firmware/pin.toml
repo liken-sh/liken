@@ -22,8 +22,8 @@ type = "firmware"
 # document, and the source mirror. Its LICENSE is the ISC license.
 [wireless-regdb]
 version = "2026.09.03"
-url = "https://mirrors.edge.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz"
+url = "https://cdn.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz"
 sha256 = "b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d"
-purl = "pkg:generic/wireless-regdb@2026.09.03?download_url=https://mirrors.edge.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz&checksum=sha256:b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d"
+purl = "pkg:generic/wireless-regdb@2026.09.03?download_url=https://cdn.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz&checksum=sha256:b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d"
 license = "ISC"
 type = "data"

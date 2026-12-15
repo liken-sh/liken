@@ -45,7 +45,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/../../toolchains/pin.sh"
 
 archive="https://cdn.kernel.org/pub/linux/kernel/firmware"
-regdb_archive="https://mirrors.edge.kernel.org/pub/software/network/wireless-regdb"
+regdb_archive="https://cdn.kernel.org/pub/software/network/wireless-regdb"
 
 pinned="$(cat "$here/VERSION")"
 # The regulatory database is a nested pin: its entry in pin.toml holds
