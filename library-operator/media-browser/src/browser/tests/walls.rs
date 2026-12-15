@@ -117,22 +117,35 @@ fn a_wall_reads_its_bars_again_for_the_people_a_new_answer_names() {
     assert_eq!(barred(&browser), [HALFWAY]);
 }
 
+// A series poster draws the bar of how far the audience got in the whole
+// series, on its library's wall as on any other.
 #[test]
-fn a_wall_of_series_carries_no_bar() {
+fn a_wall_of_series_carries_the_bar_of_each_series() {
     let mut browser = halfway(&["first"], &["first"]);
-    browser.source.reached = HashMap::from([(
-        (SERIALS.to_string(), SERIAL.to_string()),
-        Progress {
-            play: "one".into(),
-            position: 300,
-            duration: 1_320,
-            ..Progress::default()
-        },
-    )]);
+    browser
+        .source
+        .series_reached
+        .insert((SERIALS.to_string(), SERIAL.to_string()), 0.25);
 
     browser.key("right");
     browser.key("enter");
 
     assert_eq!(showing_wall(&browser).slots.name, "serials");
-    assert_eq!(barred(&browser), Vec::<String>::new());
+    assert_eq!(barred(&browser), [SERIAL]);
+}
+
+// A search can answer series alone, and those posters draw their bars as
+// the library wall's do.
+#[test]
+fn a_search_that_finds_only_series_carries_their_bars() {
+    let mut browser = halfway(&["first"], &["first"]);
+    browser.source.finds_series = true;
+    browser
+        .source
+        .series_reached
+        .insert((SERIALS.to_string(), SERIAL.to_string()), 0.25);
+
+    browser.key("e");
+
+    assert_eq!(barred(&browser), [SERIAL]);
 }

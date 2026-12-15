@@ -1,8 +1,9 @@
-// The home page's reader. The browser asks it for a page, or for the
-// continue-watching row alone, and takes what landed. A source that gives
-// a second read of its own reads on a thread and wakes the loop when the
-// read is in hand, and a source that gives none reads in place on the ask,
-// so a test reads the same way with no thread.
+// The home page's reader. The browser asks it for a page, for the
+// continue-watching row alone, or for the plays a touch needs read, and
+// takes what landed. A source that gives a second read of its own reads on
+// a thread and wakes the loop when the read is in hand, and a source that
+// gives none reads in place on the ask, so a test reads the same way with
+// no thread.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -11,8 +12,9 @@ use std::thread;
 use std::time::Instant;
 
 use crate::audience::Viewer;
-use crate::catalog::Source;
 use crate::catalog::draw::Date;
+use crate::catalog::local::{Kept, Versions};
+use crate::catalog::{Source, Work};
 use crate::harness::Waker;
 use crate::screens::home::{self, Page};
 
@@ -32,6 +34,10 @@ pub struct Reader {
     // The date and the audience of the read that is due after the one in
     // flight.
     due: Option<Ask>,
+    // The read of the plays that is due after the one in flight. It is
+    // held apart from `due`, so a touch never takes the place of a page,
+    // and every touch made while a read runs folds into this one.
+    due_plays: Option<Ask>,
     // Whether each read prints the milliseconds it took.
     timed: Arc<AtomicBool>,
 }
@@ -45,6 +51,7 @@ impl Reader {
             landed: Vec::new(),
             reading: false,
             due: None,
+            due_plays: None,
             timed,
         }
     }
@@ -71,6 +78,8 @@ impl Reader {
                 date: today,
                 people,
                 viewers,
+                at: (0, 0),
+                works: Vec::new(),
             },
         );
     }
@@ -84,8 +93,55 @@ impl Reader {
                 date: Date::today(),
                 people,
                 viewers,
+                at: (0, 0),
+                works: Vec::new(),
             },
         );
+    }
+
+    /// Whether reads run on a thread of their own. Where they do not, a
+    /// read of the plays would run on the frame thread anyway, so the
+    /// browser reads the screen in place.
+    pub fn threaded(&self) -> bool {
+        self.thread.is_some()
+    }
+
+    /// Ask for the plays these people are on, for a touch of these works.
+    /// `at` is the versions the browser's own source read before asking,
+    /// which the copy that lands is adopted at. A read already in flight
+    /// is left to land, and every ask made meanwhile folds into one read
+    /// after it.
+    pub fn ask_plays(&mut self, at: Versions, people: Vec<String>, works: Vec<Work>) {
+        let ask = Ask {
+            what: What::Plays,
+            date: Date::today(),
+            people,
+            viewers: Vec::new(),
+            at,
+            works,
+        };
+        let Some(thread) = &self.thread else {
+            return;
+        };
+        if !self.reading {
+            self.reading = true;
+            let _ = thread.asks.send(ask);
+            return;
+        }
+        self.due_plays = Some(match self.due_plays.take() {
+            // The later ask's versions hold every write the earlier one's
+            // did, and its read lands for the works of both.
+            Some(held) if held.people == ask.people => {
+                let mut works = held.works;
+                for work in ask.works {
+                    if !works.contains(&work) {
+                        works.push(work);
+                    }
+                }
+                Ask { works, ..ask }
+            }
+            _ => ask,
+        });
     }
 
     fn send(&mut self, source: &mut dyn Source, ask: Ask) {
@@ -119,7 +175,7 @@ impl Reader {
                 self.reading = false;
             }
             if !self.reading
-                && let Some(ask) = self.due.take()
+                && let Some(ask) = self.due.take().or_else(|| self.due_plays.take())
             {
                 self.reading = true;
                 let _ = thread.asks.send(ask);
@@ -137,11 +193,21 @@ impl Reader {
     }
 }
 
-/// What one read answered: a whole page, or the continue-watching row.
-#[derive(Debug)]
+/// What one read answered: a whole page, the continue-watching row, or
+/// the plays a touch asked for.
 pub enum Landed {
     Page(Page),
     Row(home::RowRead),
+    Plays(Plays),
+}
+
+/// The plays one audience is on, read on the thread for a touch of these
+/// works, and the versions the browser's source stood at when it asked.
+pub struct Plays {
+    pub people: Vec<String>,
+    pub works: Vec<Work>,
+    pub at: Versions,
+    pub copy: Option<Kept>,
 }
 
 // Which read an ask is for.
@@ -149,6 +215,7 @@ pub enum Landed {
 enum What {
     Page,
     Row,
+    Plays,
 }
 
 // What one read is asked for: the page or the row, the date the day's draw
@@ -159,6 +226,10 @@ struct Ask {
     people: Vec<String>,
     // Those people as the row's heading draws them.
     viewers: Vec<Viewer>,
+    // For a read of the plays, the versions to adopt the copy at and the
+    // works the touch named.
+    at: Versions,
+    works: Vec<Work>,
 }
 
 // The thread over the second source: the asks it reads on, the pages
@@ -208,6 +279,15 @@ fn read(source: &mut dyn Source, ask: &Ask, timed: &AtomicBool) -> Landed {
         What::Row => (
             Landed::Row(home::read_row(source, &ask.people, &ask.viewers)),
             "continue-watching row",
+        ),
+        What::Plays => (
+            Landed::Plays(Plays {
+                people: ask.people.clone(),
+                works: ask.works.clone(),
+                at: ask.at,
+                copy: source.read_plays(&ask.people),
+            }),
+            "progress",
         ),
     };
     if timed.load(Ordering::Relaxed) {

@@ -46,6 +46,8 @@ pub struct Serials {
     // and the people the last read of it named.
     pub progress: Vec<crate::catalog::Progress>,
     pub watching: Vec<String>,
+    // How far the audience got in each series a strip of the page draws.
+    pub series_reach: std::collections::HashMap<crate::catalog::Work, crate::catalog::SeriesReach>,
     // The episodes, by season and episode, the catalog holds no running
     // time for.
     pub untimed: Vec<(i64, i64)>,
@@ -308,6 +310,10 @@ impl Source for Serials {
 
     fn changed(&mut self) -> Change {
         Change::None
+    }
+
+    fn series_reach(&mut self, _people: &[String]) -> crate::catalog::SeriesReaches {
+        self.series_reach.clone().into()
     }
 
     fn episode_progress(

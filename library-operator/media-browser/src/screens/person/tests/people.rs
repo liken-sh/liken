@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use crate::catalog::Person as Entry;
 use crate::catalog::{
     Answer, Change, Credits, Episode, FileFacts, Franchise, GenreEntry, LibraryEntry, Membership,
-    MovieDetails, MovieSet, PlayItem, Progress, Query, Reach, Selection, SeriesDetails, Slot,
-    Source, Work,
+    MovieDetails, MovieSet, PlayItem, Progress, Query, Reach, Selection, SeriesDetails,
+    SeriesReach, Slot, Source, Work,
 };
 use crate::harness::Waker;
 
@@ -175,6 +175,20 @@ impl Source for People {
                 ((LIBRARY.to_string(), id(number)), reach)
             })
             .collect()
+    }
+
+    // Each person who finished the series finished both its episodes.
+    fn series_reach(&mut self, people: &[String]) -> crate::catalog::SeriesReaches {
+        let episodes = [(1, 1), (1, 2)];
+        let reach = SeriesReach {
+            people: people
+                .iter()
+                .filter(|person| self.finished(person, SERIES))
+                .map(|person| (person.clone(), episodes.map(|at| (at, 1.0)).into()))
+                .collect(),
+            held: episodes.into(),
+        };
+        std::sync::Arc::new(HashMap::from([((LIBRARY.to_string(), id(SERIES)), reach)]))
     }
 
     fn episode_progress(

@@ -173,3 +173,13 @@ fn a_title_someone_at_the_screen_reached_draws_their_progress() {
     assert_eq!(ids(&page)[1], "four");
     assert_eq!(more.members[1].reached.share, Some(0.5));
 }
+
+// A play of a title of the strip reaches the page with no press, so the
+// strip's bar moves while the page is open.
+#[test]
+fn the_page_draws_the_progress_of_every_title_of_the_strip() {
+    let (page, _) = made();
+    let screen = crate::screens::Screen::Movie(Box::new(page));
+
+    assert!(screen.draws_progress_of("screening/films", "four"));
+}

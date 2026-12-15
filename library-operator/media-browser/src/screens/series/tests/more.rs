@@ -138,3 +138,32 @@ fn the_outline_goes_around_the_focused_slot_of_the_strip() {
     assert!(marked.x + marked.width <= frame.width);
     assert!(name.y + name.height <= frame.height);
 }
+
+// One person halfway through a series of one held episode.
+fn halfway() -> crate::catalog::SeriesReach {
+    crate::catalog::SeriesReach {
+        people: vec![("person-a".to_string(), [((1, 1), 0.5)].into())],
+        held: [(1, 1)].into(),
+    }
+}
+
+#[test]
+fn a_series_of_the_strip_draws_the_progress_of_the_people_at_the_screen() {
+    let (page, mut source) = made(Serials::default());
+    let library = page.more.as_ref().expect("the strip").members[1]
+        .library
+        .clone();
+    source
+        .series_reach
+        .insert((library.clone(), "series:two".to_string()), halfway());
+    let mut screen = crate::screens::Screen::Series(Box::new(page));
+
+    screen.read_progress(&mut source, &["person-a".to_string()], &[]);
+
+    assert!(screen.draws_progress_of(&library, "series:two"));
+    let crate::screens::Screen::Series(page) = &screen else {
+        panic!("the screen is the series page");
+    };
+    let more = page.more.as_ref().expect("the strip");
+    assert_eq!(more.members[1].reached.share, Some(0.5));
+}

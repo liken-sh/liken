@@ -6,12 +6,10 @@
 // Every function here is pure over the rows, so the two pages share one
 // ladder.
 
-use std::collections::HashMap;
-
 use super::wall;
 use crate::audience::Viewer;
 use crate::catalog::franchise::Entry;
-use crate::catalog::{Query, Reach, Source, Work, franchise};
+use crate::catalog::{Query, Source, franchise};
 use crate::focus;
 use crate::screens::{self, Item, facts, reached};
 #[cfg(test)]
@@ -127,14 +125,15 @@ impl Strips {
         Self { bands }
     }
 
-    /// Hang how far these people got on the films of every strip.
-    pub fn reach(&mut self, reach: &HashMap<Work, Reach>, people: &[String], viewers: &[Viewer]) {
+    /// Hang how far these people got on the films and series of every
+    /// strip.
+    pub fn reach(&mut self, reach: &reached::Reaches, people: &[String], viewers: &[Viewer]) {
         for band in &mut self.bands {
             reached::fill(&mut band.members, reach, people, viewers);
         }
     }
 
-    /// Whether a strip draws the reach of this film.
+    /// Whether a strip draws the reach of this title.
     pub fn draws(&self, library: &str, id: &str) -> bool {
         self.bands
             .iter()

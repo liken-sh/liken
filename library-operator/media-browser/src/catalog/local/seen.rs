@@ -8,22 +8,49 @@
 // the catalog agent or the progress agent, because this connection only
 // reads. So the copy is dropped on the first read after any write, whether
 // or not the update streams delivered that write's event.
+//
+// The copy also keeps the episodes the catalog holds of each series the
+// plays name, because the series rule needs them and they change with the
+// same catalog file. Keeping them here lets the same check drop them, so
+// no second copy has to know when it is stale. So does the series rule's
+// answer for each audience asked of the copy, because a wall reads it on
+// every re-read and the rule walks every play.
+//
+// A copy can be read on the reader thread's own source and handed to the
+// browser's source, so a touch never runs the statement on the frame
+// thread. See `read_plays` and `adopt_plays` in `catalog/local.rs`.
 
 use std::sync::Arc;
 
 use rusqlite::Connection;
 
-use crate::catalog::Seen;
+use crate::catalog::progress::seen::HeldEpisodes;
+use crate::catalog::{Seen, SeriesReaches};
 
-pub(super) struct Kept {
+/// One answer of the progress read, with what the series rule built on it.
+#[derive(Clone)]
+pub struct Kept {
     // The audience the copy was read for, sorted.
     people: Vec<String>,
     versions: Versions,
-    pub seen: Arc<Vec<Seen>>,
+    pub(super) seen: Arc<Vec<Seen>>,
+    // The episodes the catalog holds of each series the plays name. They
+    // are read on the first series read after the plays, so a screen that
+    // draws films alone never reads them.
+    pub(super) held: Option<Arc<HeldEpisodes>>,
+    // The series rule's answer for each audience it was asked for, in the
+    // order the audience was named, because the answer lists people in
+    // that order.
+    pub(super) series: Vec<(Vec<String>, SeriesAnswer)>,
 }
 
-// The `data_version` of the catalog file and of the attached progress file.
-pub(super) type Versions = (i64, i64);
+/// The series rule's answer for one audience, shared by the copy and its
+/// readers.
+pub(super) type SeriesAnswer = SeriesReaches;
+
+/// The `data_version` of the catalog file and of the attached progress
+/// file, as one connection reads them.
+pub type Versions = (i64, i64);
 
 pub(super) fn versions(connection: &Connection) -> rusqlite::Result<Versions> {
     let catalog = connection.query_row("PRAGMA main.data_version", [], |row| row.get(0))?;
@@ -37,7 +64,26 @@ impl Kept {
             people: sorted(people),
             versions,
             seen: Arc::new(seen),
+            held: None,
+            series: Vec::new(),
         }
+    }
+
+    /// The copy as another connection's: the same plays, checked against
+    /// that connection's versions from here on. A connection numbers its
+    /// `data_version` from its own start, so the versions of the source
+    /// that read the copy mean nothing to the one that adopts it.
+    pub(super) fn adopted(self, versions: Versions) -> Self {
+        Self { versions, ..self }
+    }
+
+    /// The series rule's answer for this audience, where the copy has
+    /// built it.
+    pub(super) fn series(&self, people: &[String]) -> Option<SeriesAnswer> {
+        self.series
+            .iter()
+            .find(|(asked, _)| asked == people)
+            .map(|(_, answer)| answer.clone())
     }
 
     /// Whether the copy answers this audience at these versions. A copy

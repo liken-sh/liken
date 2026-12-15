@@ -28,6 +28,7 @@ pub const ORDERS: &str = "screening/orders";
 pub const CYCLE: &str = "franchise:name:the-cycle";
 
 const FILMS: &str = "screening/films";
+const SHOWS: &str = "screening/shows";
 const COPPICE: &str = "The Coppice";
 const FEN: &str = "The Fen";
 const MARSH: &str = "The Marsh";
@@ -101,7 +102,7 @@ fn held(number: i64, kind: &str) -> Held {
         arts: Vec::new(),
         library: match kind {
             "movies" => FILMS.into(),
-            _ => "screening/shows".into(),
+            _ => SHOWS.into(),
         },
         id: format!("{kind}:{number}"),
         kind: kind.into(),
@@ -187,6 +188,25 @@ pub fn split() -> Vec<Entry> {
 }
 
 impl Orders {
+    // The nights of the works whose ids start with `prefix`, as the store's
+    // read answers them under its own kind word.
+    fn seen(&self, prefix: &str, library: &str, kind: &str) -> Vec<Seen> {
+        self.nights
+            .iter()
+            .filter(|night| night.work.starts_with(prefix))
+            .map(|night| Seen {
+                resume: Resume {
+                    library: library.to_string(),
+                    kind: kind.to_string(),
+                    id: night.work.to_string(),
+                    progress: night.progress(),
+                    ..Resume::default()
+                },
+                people: night.people.chars().map(String::from).collect(),
+            })
+            .collect()
+    }
+
     fn page(&self) -> Option<crate::catalog::Franchise> {
         if self.empty {
             return None;
@@ -288,22 +308,22 @@ impl Source for Orders {
     // The films' reach by the rule the store's answer goes through, over
     // the same nights.
     fn film_reach(&mut self, people: &[String]) -> HashMap<Work, Reach> {
-        let seen: Vec<Seen> = self
-            .nights
-            .iter()
-            .filter(|night| night.work.starts_with("movies:"))
-            .map(|night| Seen {
-                resume: Resume {
-                    library: FILMS.to_string(),
-                    kind: "movie".to_string(),
-                    id: night.work.to_string(),
-                    progress: night.progress(),
-                    ..Resume::default()
-                },
-                people: night.people.chars().map(String::from).collect(),
+        crate::catalog::progress::seen::films(&self.seen("movies:", FILMS, "movie"), people)
+    }
+
+    // The series' reach by the rule the store's answer goes through, over
+    // the same nights and the episodes the fake airs.
+    fn series_reach(&mut self, people: &[String]) -> crate::catalog::SeriesReaches {
+        let seen = self.seen("series:", SHOWS, "series");
+        let held = crate::catalog::progress::seen::named(&seen)
+            .into_iter()
+            .map(|work| {
+                let episodes = self.episodes(&work.0, &work.1);
+                let numbers = episodes.iter().map(|it| (it.season, it.episode)).collect();
+                (work, numbers)
             })
             .collect();
-        crate::catalog::progress::seen::films(&seen, people)
+        crate::catalog::progress::seen::series(&seen, &held, people).into()
     }
 
     fn plays_of(&mut self, library: &str, id: &str, people: &[String]) -> Vec<Resume> {

@@ -17,6 +17,7 @@ mod identity;
 mod keys;
 mod lines;
 mod live;
+mod live_reader;
 mod loading;
 mod marks;
 mod moments;
@@ -52,7 +53,7 @@ use crate::catalog::{
     Answer, Change, Credit, CreditSlot, Credits, Entry, Episode, FileFacts, Fold, Franchise,
     FranchiseEntry, GenreEntry, GenreSort, Held, Identity, InSeries, LibraryEntry, Membership,
     MovieDetails, MovieSet, Order, Person, Place, PlayItem, Presentation, Progress, Query, Reach,
-    Resume, SeriesDetails, Slot, Title, Touched, Work,
+    Resume, SeriesDetails, SeriesReach, Slot, Title, Touched, Work,
 };
 use crate::screens::home::Home;
 use crate::screens::movie::Focus;
@@ -134,6 +135,14 @@ struct Fake {
     // How many home pages this catalog read, which every clone of it
     // counts into.
     reads: Arc<AtomicUsize>,
+    // How many reads of the plays the reader thread's copy ran, and the
+    // lock each of them takes first, which a test holds to keep a read in
+    // flight.
+    plays_reads: Arc<AtomicUsize>,
+    plays_gate: Arc<Mutex<()>>,
+    // How many copies of the plays the browser's source refuses before it
+    // takes one, as a source does when its files moved after the ask.
+    refusals: usize,
     // What the audience is in the middle of, which the continue-watching
     // row reads.
     continues: Vec<Resume>,
@@ -142,6 +151,12 @@ struct Fake {
     // them.
     reached: HashMap<(String, String), Progress>,
     episodes_reached: Vec<Progress>,
+    // How far the audience got in each series, by its library and id, as
+    // the share of the one episode the fake holds of it.
+    series_reached: HashMap<(String, String), f32>,
+    // Whether a search finds the serials library's shows in place of the
+    // films.
+    finds_series: bool,
     // Where each episode of the fake serial is in its file, by its numbers.
     // An episode not named here is the whole of its file.
     places: Vec<((i64, i64), Place)>,
@@ -513,6 +528,15 @@ impl Source for Fake {
             // alone. That is enough to test that a search result is a wall
             // like any other; the tests of the search itself run over the
             // sample source.
+            Query::Search { .. } if self.finds_series => Answer {
+                name: String::new(),
+                slots: self
+                    .wall(&Query::Library {
+                        library: SERIALS.into(),
+                        sort: Default::default(),
+                    })
+                    .slots,
+            },
             Query::Search { text } => Answer {
                 name: String::new(),
                 slots: (1..=self.movies)
@@ -701,6 +725,29 @@ impl Source for Fake {
             .collect()
     }
 
+    // The reach of every series the fixture names: every person of the
+    // audience reached the series' share of its one held episode.
+    fn series_reach(&mut self, people: &[String]) -> crate::catalog::SeriesReaches {
+        self.calls.push("series_reach");
+        self.watching = people.to_vec();
+        let audience = match people.is_empty() {
+            true => vec![String::new()],
+            false => people.to_vec(),
+        };
+        self.series_reached
+            .iter()
+            .map(|(work, share)| {
+                let people = audience
+                    .iter()
+                    .map(|name| (name.clone(), [((1, 1), *share)].into()))
+                    .collect();
+                let held = [(1, 1)].into();
+                (work.clone(), SeriesReach { people, held })
+            })
+            .collect::<HashMap<Work, SeriesReach>>()
+            .into()
+    }
+
     fn episode_progress(
         &mut self,
         _library: &str,
@@ -792,6 +839,35 @@ impl Source for Fake {
 
     fn touched(&mut self) -> Vec<Touched> {
         std::mem::take(&mut self.touched)
+    }
+
+    // The fake keeps no plays of its own, so the copy is empty, and the
+    // frame thread's reads answer from the fixture's fields once it is
+    // adopted.
+    fn versions(&mut self) -> Option<crate::catalog::local::Versions> {
+        Some((0, 0))
+    }
+
+    fn read_plays(&mut self, people: &[String]) -> Option<crate::catalog::local::Kept> {
+        let _held = self
+            .plays_gate
+            .lock()
+            .expect("no test panics with the gate");
+        self.plays_reads.fetch_add(1, Ordering::SeqCst);
+        Some(crate::catalog::local::Kept::new(people, (0, 0), Vec::new()))
+    }
+
+    fn adopt_plays(
+        &mut self,
+        _plays: crate::catalog::local::Kept,
+        _at: crate::catalog::local::Versions,
+    ) -> bool {
+        self.calls.push("adopt_plays");
+        if self.refusals > 0 {
+            self.refusals -= 1;
+            return false;
+        }
+        true
     }
 
     fn wake_by(&mut self, _wake: Waker) {

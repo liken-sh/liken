@@ -131,3 +131,11 @@ fn a_film_someone_at_the_screen_finished_goes_last() {
     let like = page.like.as_ref().expect("the strip");
     assert_eq!(like.members[1].reached.share, Some(1.0));
 }
+
+#[test]
+fn the_page_draws_the_progress_of_every_film_of_the_strip() {
+    let (page, _) = alike();
+    let screen = crate::screens::Screen::Movie(Box::new(page));
+
+    assert!(screen.draws_progress_of("screening/films", "three"));
+}

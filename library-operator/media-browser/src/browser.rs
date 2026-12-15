@@ -716,6 +716,13 @@ impl<S: Source, A: Art> Browser<S, A> {
         let landed = self.reader.take();
         let changed = !landed.is_empty();
         for read in landed {
+            let read = match read {
+                reader::Landed::Plays(plays) => {
+                    self.landed_plays(plays);
+                    continue;
+                }
+                read => read,
+            };
             let screens::Screen::Home(home) = &mut self.home else {
                 continue;
             };
@@ -726,6 +733,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                     home.apply(page);
                 }
                 reader::Landed::Row(row) => home.apply_row(row),
+                reader::Landed::Plays(_) => {}
             }
         }
         changed

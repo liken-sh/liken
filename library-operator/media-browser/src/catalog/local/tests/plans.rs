@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-use super::super::{alike, details, files, item, people, place, progress, series, studios};
+use super::super::{alike, details, files, held, item, people, place, progress, series, studios};
 use super::SCHEMA;
 use super::progress::PROGRESS_SCHEMA;
 
@@ -164,6 +164,31 @@ fn the_episodes_read_searches_the_shipped_aired_order_index() {
             .all(|line| !line.starts_with("SCAN") && !line.contains("TEMP B-TREE")),
         "{plan:#?}"
     );
+}
+
+// Every series poster's share needs the episodes the catalog holds of the
+// series, and the read after every write takes them for each series the
+// plays name. So each one is a search of the aired-order index, which
+// holds both numbers, and never a walk of the episodes table, which holds
+// every episode of every series library.
+#[test]
+fn the_held_episodes_read_searches_the_shipped_aired_order_index() {
+    let plan = held::plan(&shipped_schema()).unwrap();
+
+    assert!(
+        plan.iter().all(|line| line
+            == "SEARCH episodes USING COVERING INDEX \
+                episodes_library_series_season_episode (library=? AND series=?)"),
+        "{plan:#?}"
+    );
+}
+
+#[test]
+fn the_held_episodes_read_requires_the_shipped_aired_order_index() {
+    let series = [("test/shows".to_string(), "series:1".to_string())].into();
+    requires_index("episodes_library_series_season_episode", |connection| {
+        held::held(connection, &series).map(|_| ())
+    });
 }
 
 // The More like this read runs once on every movie page that opens, so

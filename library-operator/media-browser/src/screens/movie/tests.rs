@@ -57,6 +57,8 @@ struct Films {
     solo: bool,
     // How far the people at the screen got in each film.
     reach: std::collections::HashMap<crate::catalog::Work, crate::catalog::Reach>,
+    // How far the people at the screen got in each series.
+    series_reach: std::collections::HashMap<crate::catalog::Work, crate::catalog::SeriesReach>,
     // Every play of every film of this catalog, as the store answers them,
     // and the people the last read of it named.
     plays: Vec<crate::catalog::Resume>,
@@ -290,6 +292,10 @@ impl Source for Films {
         _people: &[String],
     ) -> std::collections::HashMap<crate::catalog::Work, crate::catalog::Reach> {
         self.reach.clone()
+    }
+
+    fn series_reach(&mut self, _people: &[String]) -> crate::catalog::SeriesReaches {
+        self.series_reach.clone().into()
     }
 
     fn credits(&mut self, _library: &str, _id: &str) -> Credits {

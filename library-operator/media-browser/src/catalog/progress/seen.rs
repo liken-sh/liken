@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, HashMap};
 use super::finish::{Finish, finish};
 use super::{Progress, Resume};
 
+mod series;
+pub use series::{Episode, HeldEpisodes, SeriesReach, SeriesReaches, named, series};
+
 // The kind word the store's reads give a film's plays.
 const MOVIE: &str = "movie";
 
@@ -257,7 +260,7 @@ pub fn since_clear<'a>(plays: &[&'a Progress]) -> Vec<&'a Progress> {
 
 // The furthest share of one person's plays of a film after their latest
 // clear, and nothing where no play follows it.
-fn furthest(plays: &[&Progress]) -> Option<f32> {
+pub(super) fn furthest(plays: &[&Progress]) -> Option<f32> {
     plays.iter().map(|play| share(play)).reduce(f32::max)
 }
 

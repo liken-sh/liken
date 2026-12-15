@@ -12,13 +12,14 @@ use rusqlite::{Connection, OpenFlags, Row};
 use self::clock::{Clock, Monotonic};
 use crate::catalog::franchise;
 use crate::catalog::pool::Candidate;
+use crate::catalog::progress::seen::HeldEpisodes;
 use crate::catalog::recency::DRAWN;
 use crate::catalog::stream::Tracks;
 use crate::catalog::{
     Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
     Identity, LibraryEntry, Membership, MovieDetails, MovieSet, Order, Person, Place, PlayItem,
-    Progress, Query, Reach, Resume, Seen, Selection, SeriesDetails, Slot, Sort, Source, Studio,
-    TILES, Touched, Work, library_name, recency,
+    Progress, Query, Reach, Resume, Seen, Selection, SeriesDetails, SeriesReaches, Slot, Sort,
+    Source, Studio, TILES, Touched, Work, library_name, recency,
 };
 use crate::harness::Waker;
 use crate::tracks::Preferences;
@@ -29,6 +30,7 @@ mod details;
 mod files;
 mod franchises;
 mod genres;
+mod held;
 mod identity;
 mod item;
 mod people;
@@ -45,6 +47,8 @@ mod studios;
 mod subtitles;
 mod touched;
 mod updates;
+
+pub use seen::{Kept, Versions};
 
 // The file opens read-only because only scanners write, through their
 // agents. A write from here would bypass the agent's CRDT bookkeeping,
@@ -234,6 +238,30 @@ impl LocalCatalog {
                 let answer = kept.seen.clone();
                 self.kept = Some(kept);
                 answer
+            }
+            Err(_) => Arc::default(),
+        }
+    }
+
+    // The episodes the catalog holds of each series the kept plays name,
+    // from the kept copy where it has them, and read into it otherwise. It
+    // follows a call to `seen`, which leaves the copy current. A failed
+    // read answers nothing and keeps nothing, so the next call reads again.
+    fn held(&mut self) -> Arc<HeldEpisodes> {
+        let Some(kept) = self.kept.as_ref() else {
+            return Arc::default();
+        };
+        if let Some(held) = &kept.held {
+            return held.clone();
+        }
+        let series = crate::catalog::progress::seen::named(&kept.seen);
+        match self.read_result(|connection| held::held(connection, &series)) {
+            Ok(episodes) => {
+                let episodes = Arc::new(episodes);
+                if let Some(kept) = self.kept.as_mut() {
+                    kept.held = Some(episodes.clone());
+                }
+                episodes
             }
             Err(_) => Arc::default(),
         }
@@ -641,6 +669,54 @@ impl Source for LocalCatalog {
 
     fn film_reach(&mut self, people: &[String]) -> HashMap<Work, Reach> {
         crate::catalog::progress::seen::films(&self.seen(people), people)
+    }
+
+    // The answer is kept with the plays it was built from, so a wall that
+    // reads it again on every re-read walks the plays once per write. The
+    // copy holds one answer for each audience asked of it, and a write
+    // drops them all with the plays.
+    fn series_reach(&mut self, people: &[String]) -> SeriesReaches {
+        let seen = self.seen(people);
+        if seen.is_empty() {
+            return SeriesReaches::default();
+        }
+        if let Some(answer) = self.kept.as_ref().and_then(|kept| kept.series(people)) {
+            return answer;
+        }
+        let held = self.held();
+        let answer = Arc::new(crate::catalog::progress::seen::series(&seen, &held, people));
+        if let Some(kept) = self.kept.as_mut() {
+            kept.series.push((people.to_vec(), answer.clone()));
+        }
+        answer
+    }
+
+    fn versions(&mut self) -> Option<Versions> {
+        self.store.as_ref()?;
+        self.read_result(seen::versions).ok()
+    }
+
+    // Everything a progress read of this audience needs, read here: the
+    // plays, the episodes held of each series they name, and the series
+    // rule's answer. A read that fails leaves the copy of an earlier read
+    // in place, so the copy is answered only where it answers this
+    // audience at the files' versions now.
+    fn read_plays(&mut self, people: &[String]) -> Option<Kept> {
+        self.store.as_ref()?;
+        self.series_reach(people);
+        let now = self.versions()?;
+        self.kept
+            .as_ref()
+            .filter(|kept| kept.answers(people, now))
+            .cloned()
+    }
+
+    fn adopt_plays(&mut self, plays: Kept, at: Versions) -> bool {
+        if self.versions() != Some(at) {
+            return false;
+        }
+        self.kept = Some(plays.adopted(at));
+        true
     }
 
     fn episode_progress(

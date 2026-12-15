@@ -1,9 +1,11 @@
 // The continue-watching read over a real catalog file and a real progress
 // file, and the fixtures every progress read is tested from.
 
+mod adopt;
 mod arrivals;
 mod credits;
 mod doubles;
+mod series;
 mod store;
 mod touched;
 mod work;

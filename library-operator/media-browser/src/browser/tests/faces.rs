@@ -164,3 +164,25 @@ fn a_picture_is_cut_once_for_each_size_it_draws_at() {
     assert_eq!(browser.faces.get("first", CIRCLE).cloned(), strip);
     assert_eq!(browser.faces.get("first", FACE).cloned(), tile);
 }
+
+// A series poster draws the face of each person in the room with a play of
+// the series, as a film poster does.
+#[test]
+fn a_series_poster_draws_the_faces_of_the_room() {
+    let mut browser = a_room_with_one_picture();
+    browser
+        .source
+        .series_reached
+        .insert((SERIALS.to_string(), SERIAL.to_string()), 0.5);
+
+    browser.key("right");
+    browser.key("enter");
+
+    let faces: Vec<&str> = showing_wall(&browser).slots.items[0]
+        .reached
+        .faces
+        .iter()
+        .map(|viewer| viewer.name.as_str())
+        .collect();
+    assert_eq!(faces, ["first", "second"]);
+}
