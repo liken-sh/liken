@@ -103,6 +103,12 @@ slots and versions with the serial logs. A proven release is the
 one the operator recorded on disk as the fallback for future boots.
 The `:installed` tag alone tells you nothing about its version.
 
+Save `promotion.log` from the first follower before releasing the
+first leader. The steward can replace the pod that promoted a
+release. Its replacement logs its own startup and may have no
+promotion line. For the [rollback](recovery.md#roll-the-fleet-back-deliberately),
+keep each guest's serial log through the return to A.
+
 Save the [milestone measurements](../plans/completed/110a-test-boot-and-upgrade-recovery.md#what-will-count-as-done)
 before and after each change. Record unavailable measurements and why.
 Stop on a missing observation, an unexpected write or a deadline.

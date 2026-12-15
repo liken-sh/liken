@@ -7,29 +7,24 @@ import (
 	"path/filepath"
 
 	"github.com/liken-sh/liken/liken/api"
-	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
 // The supervisor owns one set of watches and queues across child exits.
 // Each restart uses the current configuration held by restartState.
 type preparedHost struct {
-	role         api.Role
-	loader       *moduleLoader
-	restarter    *restartState
-	recovery     *trialRecovery
-	radios       *radioPass
-	clk          *clock
-	initialTime  machine.TimeStatus
-	catalog      *hardware.Catalog
-	unclaimed    []machine.UnclaimedDevice
-	blockDevices []machine.BlockDevice
+	role        api.Role
+	loader      *moduleLoader
+	restarter   *restartState
+	recovery    *trialRecovery
+	radios      *radioPass
+	clk         *clock
+	initialTime machine.TimeStatus
 }
 
 func (h *preparedHost) startWatches(networkChanges chan []*connection) {
 	conns, radios := h.restarter.conns, h.radios
 	m, clusterDoc := h.restarter.m, h.restarter.clusterDoc
-	catalog, unclaimed, blockDevices := h.catalog, h.unclaimed, h.blockDevices
 	role, clk, initialTime := h.role, h.clk, h.initialTime
 	// The network watch renews DHCP leases, reports wireless joins,
 	// and then keeps each radio's access point current (radiowatch.go).
@@ -38,16 +33,6 @@ func (h *preparedHost) startWatches(networkChanges chan []*connection) {
 	// the pending state.
 	if radios != nil || declaresRadio(conns) || hasLease(conns) {
 		plane.start("the network watch", watchRadios(conns, radios, m.Spec.Network.Interfaces, factsTree, clusterDoc, networkChanges))
-	}
-	// The hardware watch reads uevents and updates the published
-	// hardware report when a device is plugged in or removed
-	// (hardware.go). Without the catalog, init cannot tell which devices
-	// lack a driver, so it starts no watch.
-	if catalog != nil {
-		for _, line := range hardwareTransitions(nil, unclaimed, nil) {
-			fmt.Println(line)
-		}
-		plane.start("the hardware watch", watchHardware(catalog, factsTree, unclaimed, blockDevices))
 	}
 	// The disk links watch writes the /dev/disk/by-path, by-id, and
 	// by-uuid links that CSI drivers, mount tools, and people use to find

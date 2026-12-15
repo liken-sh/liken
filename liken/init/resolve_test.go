@@ -174,3 +174,18 @@ func TestPlanAllClaimsGroupsTwoSpellingsOfOneDiskIntoOneClaim(t *testing.T) {
 		t.Errorf("the claim has roles %+v, want both roles", claims[0].roles)
 	}
 }
+
+func TestAStableNameCannotChooseBetweenADiskAndAnUnreadableID(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "sda", 1<<30, nil)
+	addDisk(t, sys, dev, "sdb", 1<<30, nil)
+	writeSysfs(t, sys, "sda/device/wwid", "naa.1234\n")
+	if err := os.Mkdir(filepath.Join(sys, "sdb/device/wwid"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	disk, err := resolveDeclaredDisk("/dev/disk/by-id/wwn-0x1234")
+	if err == nil || disk != nil {
+		t.Errorf("got disk %+v and error %v, want a failed lookup", disk, err)
+	}
+}

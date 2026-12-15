@@ -70,7 +70,7 @@ func (p *proposals) machine(m *machine.Machine, facts *machine.MachineStatus, ne
 }
 
 func (p *proposals) checkRunningBoot(boot machine.BootStatus) error {
-	current, err := factsTree.Read()
+	current, err := factsTree.ReadHost()
 	if err != nil {
 		return err
 	}

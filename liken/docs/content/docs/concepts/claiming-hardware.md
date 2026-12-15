@@ -7,12 +7,11 @@ weight: 30
 
 `display-operator`, `audio-operator`, and `bluetooth-operator` let a
 pod claim one monitor output, one speaker, or one game controller,
-without a privileged container. The operating system publishes whole
-pieces of hardware as devices, such as a sound card, a GPU, or a
-Bluetooth radio, as [Devices](/docs/reference/devices/) describes.
-A pod usually needs one output of a card, not the whole card. So each
-operator claims the whole piece of hardware for its own pod, and
-publishes each output as a device that your pod can claim.
+without a privileged container. The operating system publishes
+[devices](/docs/reference/devices/) such as a sound card, a GPU's
+render node or a Bluetooth radio. Each operator claims the devices
+its own pod needs, then publishes individual outputs or controllers
+that your pod can claim.
 
 For example, a pod that plays a film can claim one monitor output at
 `1280x720` and one Bluetooth speaker with the `aptx` codec. The pod

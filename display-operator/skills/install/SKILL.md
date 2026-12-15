@@ -43,9 +43,12 @@ device. Look for a `displayNode` attribute in that node's
 
 If no device has `displayNode`, the operator's own claim cannot be
 allocated and its pod stays `Pending`.
-[Claiming hardware](https://liken.sh/docs/concepts/claiming-hardware/)
-explains why: `liken` publishes the whole card, and this operator
-claims it and publishes each of its outputs.
+Check the machine's
+[hardware inventory](https://liken.sh/docs/guides/troubleshoot/#the-hardware-inventory-looks-out-of-date).
+On a GPU with DisplayPort CEC, look for a separate `-display` device
+beside the render node and the `-cec` device. If an older claim
+holds the whole GPU, [replace that claim](https://liken.sh/docs/guides/devices/#when-a-claim-does-not-schedule)
+so the operator can share the render node.
 
 ## 2. The device classes
 

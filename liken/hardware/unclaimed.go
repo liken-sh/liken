@@ -15,6 +15,7 @@ package hardware
 // that ships the module, would change something.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,9 +29,9 @@ import (
 // could drive a device. It holds the shipped set, which lists which
 // of those modules this image carries. It holds the builtin set,
 // which lists the drivers that are resident in vmlinuz and need no
-// loading. It optionally holds the PCI naming database. The catalog
-// loads once at boot, and the judgments run again each time the
-// hardware changes.
+// loading. It optionally holds the PCI naming database. Init writes
+// the module catalog at boot. The operator loads that catalog and
+// supplies its own PCI names when it reads the buses.
 type Catalog struct {
 	Aliases *AliasTable
 	Shipped map[string]bool
@@ -38,31 +39,96 @@ type Catalog struct {
 	PCI     *PCIIDs
 }
 
-// LoadCatalog assembles the catalog from a module directory
-// (/lib/modules/<release>) and a pci.ids path. Only the alias table
-// is essential. Without it, no candidate can be named, and the
-// report would produce nothing. For this reason, only a missing
-// alias table is an error. When the naming database is missing, it
-// falls back to numeric IDs.
+// LoadCatalog needs every depmod index used to make a recommendation.
+// Only the PCI names are optional. A missing name falls back to the ID.
 func LoadCatalog(moduleDir, pciIDsPath string) (*Catalog, error) {
 	aliases, err := LoadAliasTable(filepath.Join(moduleDir, "modules.alias"))
 	if err != nil {
 		return nil, err
 	}
-	c := &Catalog{
-		Aliases: aliases,
-		Shipped: LoadShippedModules(moduleDir),
-		Builtin: LoadModuleSet(filepath.Join(moduleDir, "modules.builtin")),
+	builtin, err := moduleIndex(filepath.Join(moduleDir, "modules.builtin"), false)
+	if err != nil {
+		return nil, err
 	}
-	c.PCI, _ = LoadPCIIDs(pciIDsPath)
-	return c, nil
+	paths, err := moduleIndex(filepath.Join(moduleDir, "modules.dep"), true)
+	if err != nil {
+		return nil, err
+	}
+	shipped := make(map[string]bool)
+	indexed := make(map[string]bool)
+	for path := range paths {
+		module := moduleName(path)
+		indexed[module] = true
+		// A composed image may omit the file but keep the full index.
+		// Only a missing file establishes absence.
+		file := filepath.Join(moduleDir, path)
+		info, err := os.Stat(file)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a regular module file", file)
+		}
+		shipped[module] = true
+	}
+	resident := make(map[string]bool)
+	for path := range builtin {
+		resident[moduleName(path)] = true
+	}
+	for _, alias := range aliases.entries {
+		key := strings.ReplaceAll(alias.Module, "-", "_")
+		if !indexed[key] && !resident[key] {
+			return nil, fmt.Errorf("%s in modules.alias is missing from modules.dep and modules.builtin", alias.Module)
+		}
+	}
+	names, _ := LoadPCIIDs(pciIDsPath)
+	return &Catalog{Aliases: aliases, Shipped: shipped, Builtin: resident, PCI: names}, nil
 }
 
-// Discover walks sysfs and returns the machine's current unclaimed
-// devices. init makes this one call at boot, and again each time a
-// uevent reports that the hardware changed. serio is the machine's
-// spec.serio list, which decides whether a serial-line adapter is
-// finished (unclaimedserio.go).
+func moduleName(path string) string {
+	name := strings.TrimSuffix(filepath.Base(path), ".zst")
+	return strings.ReplaceAll(strings.TrimSuffix(name, ".ko"), "-", "_")
+}
+
+func moduleIndex(file string, dependencies bool) (map[string]bool, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	paths := make(map[string]bool)
+	required := make(map[string]bool)
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if line == "" {
+			continue
+		}
+		path, deps, found := strings.Cut(line, ":")
+		if found != dependencies || !filepath.IsLocal(path) || filepath.Clean(path) != path ||
+			!strings.HasSuffix(strings.TrimSuffix(path, ".zst"), ".ko") || moduleName(path) == "" {
+			return nil, fmt.Errorf("invalid module entry %q in %s", line, file)
+		}
+		paths[path] = true
+		for dep := range strings.FieldsSeq(deps) {
+			required[dep] = true
+		}
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no modules listed in %s", file)
+	}
+	for dep := range required {
+		if !paths[dep] {
+			return nil, fmt.Errorf("no entry for dependency %s in %s", dep, file)
+		}
+	}
+	return paths, nil
+}
+
+// Discover walks sysfs for init's boot report. The spec.serio entries
+// tell it which serial-line adapters already have a declaration
+// (unclaimedserio.go). The operator calls Unclaimed with the devices
+// it found while reading the buses for DRA.
 func (c *Catalog) Discover(sysRoot string, serio []machine.SerioAttachment) []machine.UnclaimedDevice {
 	return c.Unclaimed(DiscoverDevices(sysRoot, c.PCI), serio)
 }
@@ -141,61 +207,4 @@ func unclaimedMessage(candidates, aboard []string) string {
 	}
 	return strings.Join(candidates, " or ") +
 		" would drive it, but this image " + verb + ", so use an image that does"
-}
-
-// LoadShippedModules finds which modules are actually present on
-// the machine. It does this by checking, with stat, every file that
-// modules.dep names, instead of trusting the index. This distinction
-// matters on composed systems. A deployment layer that adds modules
-// ships the kernel's complete index, so that dependency resolution
-// covers everything present. This makes index membership mean
-// "exists in the kernel build", not "exists on this machine".
-// Telling a person to declare a module that the machine does not
-// carry would send them through the same failed fix twice.
-func LoadShippedModules(moduleDir string) map[string]bool {
-	set := map[string]bool{}
-	raw, err := os.ReadFile(filepath.Join(moduleDir, "modules.dep"))
-	if err != nil {
-		return set
-	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		path, _, found := strings.Cut(line, ":")
-		if !found {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(moduleDir, path)); err != nil {
-			continue
-		}
-		name := strings.TrimSuffix(filepath.Base(path), ".zst")
-		name = strings.TrimSuffix(name, ".ko")
-		set[strings.ReplaceAll(name, "-", "_")] = true
-	}
-	return set
-}
-
-// LoadModuleSet reads a depmod module list into a set of normalized
-// names. The list can be modules.builtin, or any file of module
-// paths, one per line, with optional ':'-terminated fields. A
-// normalized name is the file's base name with its extensions
-// dropped, and its hyphens changed to underscores. This is the same
-// equivalence that the kernel applies. A missing file reads as an
-// empty set. Judgment then degrades, so that every module looks
-// unshipped, but reporting still continues.
-func LoadModuleSet(path string) map[string]bool {
-	set := map[string]bool{}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return set
-	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		name, _, _ := strings.Cut(line, ":")
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-		name = strings.TrimSuffix(filepath.Base(name), ".zst")
-		name = strings.TrimSuffix(name, ".ko")
-		set[strings.ReplaceAll(name, "-", "_")] = true
-	}
-	return set
 }

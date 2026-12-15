@@ -83,10 +83,12 @@ All three have the same `address`, because they are one card. A claim
 can use that to request two devices of the same GPU. See
 [Two requests, one card](#two-requests-one-card).
 
-If the hardware you expect is not in the list, usually no driver is
-bound to it. Look at the hardware the machine reports that it cannot
-drive:
+If a device is missing, check the machine's
+[hardware inventory](/docs/guides/troubleshoot/#the-hardware-inventory-looks-out-of-date)
+before changing its drivers. A failed read can leave an old slice
+in place. Look for a driver suggestion in the machine's status.
 
+    kubectl describe machine <name>
     kubectl get machine <name> -o jsonpath='{.status.hardware.unclaimed}'
 
 ## 2. Declare the driver
@@ -489,5 +491,21 @@ usually no device matched the claim. Do these checks in this order:
 
        kubectl get resourceclaims -A -o wide
 
-   A device that is not shareable can be allocated to only one claim, and the second
-   claim waits until the first claim releases it.
+   An exclusive device can be allocated to only one claim. A
+   second claim waits until the first releases it.
+
+   On a GPU with [DisplayPort CEC](/docs/reference/devices/#sharing),
+   an older claim can hold the whole GPU exclusively even when the
+   slice now shows `allowMultipleAllocations: true` on the render
+   node. Check the GPU's entry in `status.allocation.devices.results`.
+   An exclusive allocation has no `shareID`.
+
+       kubectl get resourceclaim <claim> -n <namespace> -o yaml
+
+   To share the render node, replace the pod that owns the claim.
+   For a named `ResourceClaim`, stop the pods that use it, delete and
+   recreate the claim, then start the pods again. If a pod also
+   needs the card node, [request both](#two-requests-one-card).
+
+If the claim is already allocated and the pod cannot start, check
+[the pod's events](/docs/guides/troubleshoot/#a-pod-with-an-allocated-claim-stays-in-containercreating).

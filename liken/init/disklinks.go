@@ -14,8 +14,8 @@ package main
 //
 //	ip-<persistent_address>:<persistent_port>-iscsi-<targetname>-lun-<lun>
 //
-// iscsiPaths and localPaths build /dev/disk/by-path, which names a
-// disk by the port it is reached on. idPaths builds /dev/disk/by-id
+// iscsiPaths and stableLinks build /dev/disk/by-path, which names a
+// disk by the port it is reached on. stableLinks also builds /dev/disk/by-id
 // from the identity values that the disk's firmware reports.
 // uuidPaths builds /dev/disk/by-uuid from the filesystem UUID that
 // mke2fs or liken's FAT formatter wrote into each partition.
@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/liken/hardware"
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // The roots this file reads and writes. Tests replace them to build a
@@ -55,9 +56,8 @@ var (
 )
 
 // diskLinksQuiet is how long watchDiskLinks waits for a burst of
-// uevents to stop before it walks. It is shorter than the hardware
-// watch's interval because a CSI driver is blocked until the name
-// appears, while the unclaimed-device report is read later by a person.
+// uevents to stop before it walks. Keep it short because a CSI
+// driver waits for the name to appear before mounting the disk.
 const diskLinksQuiet = 250 * time.Millisecond
 
 // watchDiskLinks keeps the three link trees matching the disks
@@ -65,13 +65,18 @@ const diskLinksQuiet = 250 * time.Millisecond
 // uevents settles. Each walk reads all of sysfs again, so an event
 // that Settle coalesced loses nothing.
 func watchDiskLinks(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	uevents, err := listenForUevents(ctx)
 	if err != nil {
 		return err
 	}
 	var seen diskLinkSeen
 	for {
-		seen = walkDiskLinks(seen)
+		seen, err = walkDiskLinks(seen)
+		if err != nil {
+			return err
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -100,24 +105,41 @@ type diskLinkSeen struct {
 // walkDiskLinks reconciles all three trees and returns this walk's
 // collisions for the next call. Tests call it directly, without a
 // uevent socket.
-func walkDiskLinks(seen diskLinkSeen) diskLinkSeen {
-	pathLinks, pathCollisions := localPaths()
-	idLinks, idCollisions := idPaths()
+func walkDiskLinks(seen diskLinkSeen) (diskLinkSeen, error) {
+	disks, err := hardware.IdentifyBlockDevices(sysBlock)
+	pathLinks, pathCollisions := stableLinks(disks, hardware.DiskByPath, iscsiPaths())
+	idLinks, idCollisions := stableLinks(disks, hardware.DiskByID, nil)
 	uuidLinks, uuidCollisions := uuidPaths()
-	reconcileDiskLinks(diskLinksDir, pathLinks)
-	reconcileDiskLinks(diskIDsDir, idLinks)
-	reconcileDiskLinks(diskUUIDsDir, uuidLinks)
+	complete := err == nil
+	reconcileDiskLinks(diskLinksDir, pathLinks, complete)
+	reconcileDiskLinks(diskIDsDir, idLinks, complete)
+	reconcileDiskLinks(diskUUIDsDir, uuidLinks, complete)
+	if err != nil {
+		// The supervisor retries the walk on a fresh listener.
+		return seen, fmt.Errorf("identifying disks: %w", err)
+	}
 	return diskLinkSeen{
 		path: reportNewCollisions(pathCollisions, seen.path),
 		id:   reportNewCollisions(idCollisions, seen.id),
 		uuid: reportNewCollisions(uuidCollisions, seen.uuid),
-	}
+	}, nil
 }
 
 // reconcileDiskLinks prints a failure to stderr instead of returning
 // it, so a failure in one tree, such as a full /dev, does not stop the
 // other trees from reconciling.
-func reconcileDiskLinks(dir string, want map[string]string) {
+func reconcileDiskLinks(dir string, want map[string]string, complete bool) {
+	if !complete {
+		// A disk we could not identify might claim the same name.
+		// Keep only links whose targets we confirmed. Even leaving
+		// an old link in place can point it at the wrong disk when
+		// the kernel reuses a name such as sda.
+		for name, target := range want {
+			if current, err := os.Readlink(filepath.Join(dir, name)); err != nil || current != target {
+				delete(want, name)
+			}
+		}
+	}
 	if err := reconcileLinks(dir, want); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: disk links: %v\n", err)
 	}
@@ -254,41 +276,23 @@ func addDiskLinks(links map[string]string, name, deviceDir string) {
 	}
 }
 
-// localPaths returns the whole by-path tree: the local disks, named by
-// diskPathName, and the iSCSI LUNs from iscsiPaths, merged into one map
-// so that a local disk and a LUN with the same name collide.
-func localPaths() (map[string]string, []diskLinkCollision) {
+// stableLinks merges iSCSI LUNs with the local disks so identical
+// names on different disks still collide.
+func stableLinks(disks []machine.BlockDevice, prefix string, extra map[string]string) (map[string]string, []diskLinkCollision) {
 	links := map[string]string{}
 	blocked := map[string]bool{}
 	var collisions []diskLinkCollision
-	for _, disk := range discoverBlockDevices() {
-		path := diskPathName(disk.Name)
-		if path == "" {
-			continue
-		}
-		one := map[string]string{}
-		addDiskLinks(one, path, filepath.Join(sysBlock, disk.Name))
-		collisions = mergeDiskLinks(links, blocked, collisions, one)
-	}
-	collisions = mergeDiskLinks(links, blocked, collisions, iscsiPaths())
-	return links, collisions
-}
-
-// idPaths returns the by-id links for the machine's local disks: each
-// name that diskIDNames returns for a disk, with the disk's partitions
-// under each name.
-func idPaths() (map[string]string, []diskLinkCollision) {
-	links := map[string]string{}
-	blocked := map[string]bool{}
-	var collisions []diskLinkCollision
-	for _, disk := range discoverBlockDevices() {
+	for _, disk := range disks {
 		dir := filepath.Join(sysBlock, disk.Name)
 		one := map[string]string{}
-		for _, id := range diskIDNames(disk.Name) {
-			addDiskLinks(one, id, dir)
+		for _, path := range disk.StableNames {
+			if name, ok := strings.CutPrefix(path, prefix); ok {
+				addDiskLinks(one, name, dir)
+			}
 		}
 		collisions = mergeDiskLinks(links, blocked, collisions, one)
 	}
+	collisions = mergeDiskLinks(links, blocked, collisions, extra)
 	return links, collisions
 }
 

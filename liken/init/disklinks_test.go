@@ -4,12 +4,14 @@ package main
 // iSCSI session or a local disk in temporary directories.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/liken-sh/liken/liken/disks"
+	"github.com/liken-sh/liken/liken/hardware"
 )
 
 // fakeInitiator points the three link trees and the two iSCSI class
@@ -306,6 +308,10 @@ func TestAnUnwritableTreeReportsAndDoesNotPanic(t *testing.T) {
 // The tests below build local disks with fakeDisk from
 // diskids_test.go. addLUNPartition works on any disk directory.
 
+func localPaths() (map[string]string, []diskLinkCollision) {
+	return stableLinks(discoverBlockDevices(), hardware.DiskByPath, iscsiPaths())
+}
+
 func TestALocalDiskSharesByPathWithAnISCSISession(t *testing.T) {
 	sys, _ := fakeMachine(t)
 	links := fakeInitiator(t)
@@ -325,6 +331,10 @@ func TestALocalDiskSharesByPathWithAnISCSISession(t *testing.T) {
 	if target := linkTarget(t, links, iscsiName); target != "../../sdb" {
 		t.Errorf("the iSCSI session's link points at %q, want ../../sdb", target)
 	}
+}
+
+func idPaths() (map[string]string, []diskLinkCollision) {
+	return stableLinks(discoverBlockDevices(), hardware.DiskByID, nil)
 }
 
 func TestByIDLinksIncludeTheirPartitions(t *testing.T) {
@@ -523,7 +533,10 @@ func TestWalkDiskLinksPrintsAPersistentCollisionOnceOnItsFirstWalk(t *testing.T)
 	threeSlotsSharingAVolumeID(t)
 	logs := fakeLogStream(t)
 
-	seen := walkDiskLinks(diskLinkSeen{})
+	seen, err := walkDiskLinks(diskLinkSeen{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got := strings.Count(logs(), "would point at both"); got != 1 {
 		t.Fatalf("the first walk printed %d lines, want 1", got)
 	}
@@ -566,5 +579,109 @@ func TestAStaleLinkInEachNewTreeIsPruned(t *testing.T) {
 				t.Errorf("the %s tree has %v with no disks behind them, want none", c.name, names)
 			}
 		})
+	}
+}
+
+func unreadableWWID(t *testing.T, sys, dev string) string {
+	t.Helper()
+	addDisk(t, sys, dev, "sdb", 1<<30, nil)
+	path := filepath.Join(sys, "sdb/device/wwid")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDiskLinksRetryAnIncompleteWalkWithoutReplacingExistingLinks(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	fakeInitiator(t)
+	addDisk(t, sys, dev, "sda", 1<<30, nil)
+	writeSysfs(t, sys, "sda/device/wwid", "naa.1234\n")
+	stoppedListener(t)
+	_ = watchDiskLinks(t.Context())
+	unreadableWWID(t, sys, dev)
+
+	if err := watchDiskLinks(t.Context()); err == nil || errors.Is(err, errUeventsStopped) {
+		t.Errorf("got %v, want the disk read failure before waiting for the next event", err)
+	}
+	if target := linkTarget(t, diskIDsDir, "wwn-0x1234"); target != "../../sda" {
+		t.Errorf("got link target %q after a failed read, want ../../sda", target)
+	}
+}
+
+func TestAPartialWalkRemovesNamesThatWouldReachAReplacementDisk(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	fakeInitiator(t)
+	addDisk(t, sys, dev, "sda", 1<<30, nil)
+	writeSysfs(t, sys, "sda/device/wwid", "naa.1234\n")
+	addPartition(t, sys, "sda", "sda1", "", 1<<20)
+	seen, err := walkDiskLinks(diskLinkSeen{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := linkTarget(t, diskIDsDir, "wwn-0x1234-part1"); got != "../../sda1" {
+		t.Fatalf("got %q, want ../../sda1", got)
+	}
+
+	// The disk returns as sdc. Its replacement at sda has the same
+	// WWID as sdb, but the kernel cannot read sdb's WWID yet.
+	writeSysfs(t, sys, "sda/device/wwid", "naa.5678\n")
+	addDisk(t, sys, dev, "sdc", 1<<30, nil)
+	writeSysfs(t, sys, "sdc/device/wwid", "naa.1234\n")
+	unreadable := unreadableWWID(t, sys, dev)
+	if _, err := walkDiskLinks(seen); err == nil {
+		t.Error("a partial walk should return an error to retry")
+	}
+	if got := publishedNames(t, diskIDsDir); len(got) != 0 {
+		t.Errorf("published %v on a partial walk, want no new, redirected or stale names", got)
+	}
+
+	if err := os.Remove(unreadable); err != nil {
+		t.Fatal(err)
+	}
+	writeSysfs(t, sys, "sdb/device/wwid", "naa.5678\n")
+	if _, err := walkDiskLinks(seen); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkTarget(t, diskIDsDir, "wwn-0x1234"); got != "../../sdc" {
+		t.Errorf("got %q after recovery, want ../../sdc", got)
+	}
+	if got, err := os.Readlink(filepath.Join(diskIDsDir, "wwn-0x5678")); !os.IsNotExist(err) {
+		t.Errorf("duplicate WWID published %q with error %v", got, err)
+	}
+}
+
+func TestAPartialWalkRemovesThePathsAndUUIDsOfALoggedOutSession(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	fakeInitiator(t)
+	target := addSession(t, "1", "iqn.2026-07.sh.liken.lab:storage", "10.10.0.100", "3260")
+	addLUN(t, target, "2", "1", "sda")
+	addDisk(t, sys, dev, "sda", 1<<30, nil)
+	addPartition(t, sys, "sda", "sda1", "", 1<<20)
+	if err := os.WriteFile(filepath.Join(dev, "sda1"), ext4DeviceWithUUID([]byte("0123456789abcdef")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seen, err := walkDiskLinks(diskLinkSeen{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(publishedNames(t, diskLinksDir)) != 1 || len(publishedNames(t, diskUUIDsDir)) != 1 {
+		t.Fatal("expected one path and one UUID before logout")
+	}
+	if err := os.RemoveAll(filepath.Join(iscsiSessionClass, "session1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(sys, "sda")); err != nil {
+		t.Fatal(err)
+	}
+	unreadableWWID(t, sys, dev)
+	if _, err := walkDiskLinks(seen); err == nil {
+		t.Error("a partial walk should return an error to retry")
+	}
+	if got := publishedNames(t, diskLinksDir); len(got) != 0 {
+		t.Errorf("paths left after logout: %v", got)
+	}
+	if got := publishedNames(t, diskUUIDsDir); len(got) != 0 {
+		t.Errorf("UUIDs left after logout: %v", got)
 	}
 }

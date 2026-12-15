@@ -121,7 +121,7 @@ func TestPublishOwnStatusSkipsAnUnchangedStatus(t *testing.T) {
 		t.Fatalf("encoding the status: %v", err)
 	}
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, before); err != nil {
+	if err := publishOwnStatus(&reader{client: client}, m, status, before, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if fake.puts != 0 {
@@ -143,7 +143,7 @@ func TestPublishOwnStatusResolvesAConflictWithAFreshRead(t *testing.T) {
 	status := &machine.MachineStatus{Phase: api.PhaseReady, Conditions: []api.Condition{
 		{Type: "Ready", Status: api.ConditionTrue, Reason: "Reconciled"},
 	}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, nil); err != nil {
+	if err := publishOwnStatus(&reader{client: client}, m, status, nil, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if fake.published.Metadata.ResourceVersion != "9" {
@@ -166,7 +166,7 @@ func TestPublishOwnStatusHonorsAReclaimedGrant(t *testing.T) {
 
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
 	status := &machine.MachineStatus{Conditions: []api.Condition{grantCondition(testNow)}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, nil); err != nil {
+	if err := publishOwnStatus(&reader{client: client}, m, status, nil, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if c := api.FindCondition(fake.published.Status.Conditions, machine.RebootApprovedCondition); c != nil {
@@ -182,11 +182,56 @@ func TestPublishOwnStatusRetriesOnlyOnce(t *testing.T) {
 	client := testClient(t, fake.handler())
 
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
-	err := publishOwnStatus(&reader{client: client}, m, &machine.MachineStatus{}, nil)
+	err := publishOwnStatus(&reader{client: client}, m, &machine.MachineStatus{}, nil, inventoryErrors{})
 	if !errors.Is(err, apiclient.ErrConflict) {
 		t.Errorf("the second conflict returned %v, want apiclient.ErrConflict", err)
 	}
 	if fake.puts != 2 {
 		t.Errorf("the pass sent %d writes, want 2: the first and one retry", fake.puts)
+	}
+}
+
+func TestAnObservationTimeAloneCannotCauseAStatusWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stored *time.Time
+	}{
+		{"the previous schema dropped the field", nil},
+		{"the current schema stored the field", &testNow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := freshMachine()
+			m.Status.Hardware.BlockDevicesObservedAt = tc.stored
+			before, err := json.Marshal(&m.Status)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observed := testNow.Add(time.Minute)
+			status := m.Status
+			isolatePass(t)
+			var inventory inventoryErrors
+			inventory.applyDisks(nil, memoryBacked(), &status.Hardware, nil, nil)
+			if inventory.disks != nil {
+				t.Fatal(inventory.disks)
+			}
+			status.Hardware.BlockDevicesObservedAt = &observed
+			fake := &conflictAPI{}
+			r := &reader{client: testClient(t, fake.handler())}
+
+			if err := publishOwnStatus(r, &m, &status, before, inventoryErrors{}); err != nil {
+				t.Fatal(err)
+			}
+			if fake.puts != 0 {
+				t.Errorf("got %d status writes for an observation time alone, want none", fake.puts)
+			}
+
+			status.Hardware.BlockDevices = []machine.BlockDevice{{Name: "vda"}}
+			if err := publishOwnStatus(r, &m, &status, before, inventoryErrors{}); err != nil {
+				t.Fatal(err)
+			}
+			if fake.published == nil || fake.published.Status.Hardware.BlockDevicesObservedAt == nil || !fake.published.Status.Hardware.BlockDevicesObservedAt.Equal(observed) {
+				t.Errorf("the next status write = %+v, want the observation at %v", fake.published, observed)
+			}
+		})
 	}
 }

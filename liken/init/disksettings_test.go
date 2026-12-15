@@ -88,3 +88,13 @@ func TestDiscoverBlockDevicesReadsTheRequestSizes(t *testing.T) {
 		t.Errorf("discoverBlockDevices() = %+v, want vda with 128Ki and 32767Ki", disks)
 	}
 }
+
+func TestBootSkipsRequestSizesWhenTheClusterStatePartitionIsMissing(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "vda", 8<<30, nil)
+	addQueue(t, sys, "vda", "4096", "32767")
+	applyRequestSizes([]machine.DiskSettings{{Device: "/dev/vda", MaxRequestSize: "512Ki"}}, clusterStateOn)
+	if got := readMaxSectors(t, sys, "vda"); got != "4096" {
+		t.Errorf("got max_sectors_kb %s with no clusterState partition, want 4096", got)
+	}
+}

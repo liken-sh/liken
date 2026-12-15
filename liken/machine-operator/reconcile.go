@@ -44,6 +44,9 @@ var sysctlRoot = machine.SysctlDir
 // reads it to decide when to retry the pass (retry.go).
 func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm *machineMetrics, out *passOutcome) error {
 	now := time.Now()
+	if r.inventory == nil {
+		r.inventory = &inventoryMemory{}
+	}
 	quiet := r
 	r = r.observedBy(out)
 	c := r.client
@@ -64,7 +67,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	status := &machine.MachineStatus{Role: stored.Role}
 
 	host, intentErr := hostBusy()
-	facts, err := factsTree.Read()
+	facts, err := factsTree.ReadHost()
 	if err == nil {
 		*status = *facts
 		if facts.Role != api.RoleFollower && facts.Role != api.RoleLeader {
@@ -125,14 +128,10 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	}
 	status.Conditions = api.SetCondition(status.Conditions, sysctlsCondition(defaultsErr, specErr), now)
 
-	// The disks' request sizes apply in the same way, and
-	// status.hardware.blockDevices reports the values that sysfs reads
-	// back after the writes, not the ones that init published at boot.
-	disks := applyDiskSettings(sysBlockRoot(), m.Spec.Disks, facts, out, r.requestSizes)
-	if out != nil {
-		out.requestSizes = disks.applied
-	}
-	status.Hardware.BlockDevices = requestSizesInEffect(sysBlockRoot(), status.Hardware.BlockDevices)
+	// Only this pass's disk list can authorize writes or staging.
+	// The previous list, if needed, belongs in status alone.
+	inventory := inventoryErrors{serial: err}
+	disks := inventory.applyDisks(m.Spec.Disks, facts, &status.Hardware, out, r.requestSizes)
 	status.Conditions = api.SetCondition(status.Conditions, diskSettingsCondition(disks), now)
 
 	// podStale is true when this pod's template is older than the
@@ -176,13 +175,6 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	status.Conditions = api.SetCondition(status.Conditions,
 		serioCondition(status.Serio), now)
 
-	// status.hardware.unclaimed has no condition, because a device with
-	// no declared driver is often intended. Every QEMU guest has a VGA
-	// adapter that no server image drives, and a headless machine
-	// leaves its GPU without a driver, so a condition would mark those
-	// machines Degraded permanently. When a person declares the driver,
-	// the modules condition reports whether it loaded.
-
 	// The features condition also reads what the boot reported.
 	// ClusterConverged shows that this boot used the cluster document
 	// that enables a feature, and this condition shows whether the
@@ -211,7 +203,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 
 	// The storage condition compares the spec's storage roles with the
 	// disks that init assigned to them at boot, as the facts report
-	// them. The operator does not inspect the disks itself.
+	// them. A live disk listing cannot establish a role assignment.
 	status.Conditions = api.SetCondition(status.Conditions,
 		storageCondition(m.Spec.Storage, status.Storage), now)
 
@@ -268,10 +260,13 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// Node. It runs before the slice is published, because it marks the
 	// claims whose device was unplugged, and the publish taints those
 	// devices (unplugged.go).
-	refreshCDISpecs(draSysfsRoot, out, notes)
+	devices := refreshDeviceInventory(draSysfsRoot, out, notes)
 	if nodeErr == nil {
-		_ = publishDeviceInventory(r, node, facts, serio, mm)
+		_ = devices.publishDeviceInventory(r, node, facts, serio, mm)
 	}
+	inventory.buses, inventory.delivery = devices.busErr, devices.deliveryErr
+	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, stored.Hardware, status.Boot.Serio, now)
+	status.Conditions = api.SetCondition(status.Conditions, inventory.condition(out), now)
 
 	// A standalone machine can accept an explicit request but never
 	// depends on a Disruption API to apply its own edits.
@@ -370,11 +365,12 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// match `kubectl get machine -o yaml` (metrics.go).
 	mm.observeStatus(status)
 
-	err = publishOwnStatus(r, m, status, before)
+	err = publishOwnStatus(r, m, status, before, inventory)
 	if err != nil {
 		fmt.Printf("publishing the status of Machine %s: %v\n", m.Metadata.Name, err)
 		return err
 	}
+	r.inventory.last = status.Hardware
 	postStatusEvents(notes, &stored, status)
 	return nil
 }

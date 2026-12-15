@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/liken/cluster"
+	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -155,8 +156,7 @@ func prepareHost(settled settledBoot) *preparedHost {
 	// The hardware walk runs here because every declared module has
 	// loaded and bound its devices. So a device without a driver at
 	// this point lacks one, and is not waiting for a load to run.
-	catalog := loadHardwareCatalog()
-	unclaimed := discoverUnclaimed(catalog)
+	unclaimed := discoverUnclaimed(loadHardwareCatalog(hardware.CatalogPath))
 	blockDevices := discoverBlockDevices()
 	initialTime := timeStatus(firstSync, clk.sources)
 	// The boot publishes all its facts in one call, so the operator's
@@ -191,7 +191,6 @@ func prepareHost(settled settledBoot) *preparedHost {
 	return &preparedHost{
 		role: role, loader: loader, restarter: restarter, recovery: recovery,
 		radios: radios, clk: clk, initialTime: initialTime,
-		catalog: catalog, unclaimed: unclaimed, blockDevices: blockDevices,
 	}
 }
 

@@ -27,7 +27,7 @@ metadata:
     # (init/schemarevision.go). Raise the revision in
     # the same change that changes the schema. A test checks that the
     # two change together.
-    liken.sh/schema-revision: "17"
+    liken.sh/schema-revision: "18"
 spec:
   group: liken.sh
   names:
@@ -1319,11 +1319,12 @@ spec:
             status:
               type: object
               description: >-
-                What the machine observed about itself. Init writes
-                these facts as files under `/run/liken/facts`, and the `liken`
-                operator publishes them here. When the operator cannot
-                read the `Node`, it keeps the conditions that depend on
-                that read from the last pass that succeeded.
+                What the machine observed about itself. The machine
+                operator combines the facts that `init` writes under
+                `/run/liken/facts` with its own observations of the
+                running machine. When the operator cannot read the
+                `Node`, it keeps the conditions that depend on that
+                read from the last pass that succeeded.
               properties:
                 phase:
                   type: string
@@ -1768,12 +1769,15 @@ spec:
                 hardware:
                   type: object
                   description: >-
-                    What this machine is made of, as the machine
-                    observed it. The processor count and the memory come
-                    from the boot. The disks and the unclaimed devices
-                    stay current while the machine runs, because init
-                    watches the kernel's uevents and writes both lists
-                    again on every change.
+                    The processor count and memory come from the boot.
+                    The machine operator watches kernel events to keep
+                    the disks, driver suggestions and device offers
+                    current. If a read fails, the operator keeps the
+                    last complete result for each affected list.
+                    `InventoryCurrent` names the failed reads. The
+                    operator publishes the latest observation times
+                    when it writes a change to status. An old time
+                    alone does not mean a list is stale.
                   properties:
                     cpus:
                       type: integer
@@ -1788,6 +1792,25 @@ spec:
                         the kernel reports it. It is less than the
                         installed memory, because the firmware and the
                         kernel reserve some of it.
+                    blockDevicesObservedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        When the operator read `blockDevices`, including
+                        the request sizes in effect after any writes.
+                    unclaimedObservedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        When the operator checked the devices and the
+                        driver catalog for `unclaimed`.
+                    devicesObservedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        When the operator checked the devices and the
+                        nodes it can deliver to pods for the
+                        `ResourceSlice`.
                     blockDevices:
                       type: array
                       description: >-
@@ -1865,16 +1888,14 @@ spec:
                     unclaimed:
                       type: array
                       description: >-
-                        Devices that the kernel found but that no driver
-                        controls, because `spec.modules` does not
-                        declare the module that the device needs. The
-                        list is not a full inventory. A machine that has
-                        a driver for all of its hardware reports nothing
-                        here. Each entry has the identifier of the
-                        device, the candidate modules whose alias
-                        patterns match it, and the fix: declare a
-                        candidate module that the image has, or upgrade
-                        to a release that has one.
+                        Driver suggestions for PCI devices and USB
+                        interfaces. An entry for a device without a
+                        driver lists the loadable modules that match it.
+                        Declare one in `spec.modules` or upgrade to an
+                        image that includes one. A USB-CEC adapter
+                        with a serial driver can also appear here
+                        when it needs a `spec.serio` entry. Check
+                        `InventoryCurrent` before relying on this list.
                       x-kubernetes-list-type: map
                       x-kubernetes-list-map-keys: [modalias]
                       items:
@@ -1884,12 +1905,10 @@ spec:
                           modalias:
                             type: string
                             description: >-
-                              The kernel's identifier for this device:
-                              the string that it announces in a uevent
-                              and that driver alias patterns match
-                              against. It is the key of this list, and
-                              it identifies the device exactly when the
-                              other fields do not.
+                              The full string that the kernel announces
+                              in a uevent and that driver alias patterns
+                              match. Devices with the same `modalias`
+                              share one entry in this list.
                           bus:
                             type: string
                             description: >-
@@ -3725,8 +3744,8 @@ spec:
                     machine, in the standard Kubernetes form. `Ready`
                     summarizes the others. It is `True` only when every
                     other condition is `True`, except `SerioAttached`,
-                    `ClockSynchronized`, `NodeObserved`, and
-                    `RebootApproved`. The other
+                    `ClockSynchronized`, `NodeObserved`,
+                    `InventoryCurrent`, and `RebootApproved`. The other
                     conditions each report one check. `FactsPublished`
                     reports the facts that init writes.
                     `SysctlsApplied`, `DiskSettingsApplied`,
@@ -3745,6 +3764,13 @@ spec:
                     `NodeLabelsApplied`, and `NodeTaintsApplied` keep
                     their values and `observedGeneration` from the last
                     successful read.
+                    `InventoryCurrent` is `True` with reason
+                    `InventoryObserved` after a complete hardware
+                    check. It is `Unknown` with reason
+                    `InventoryIncomplete` when a read fails. The
+                    message names the sources that the operator will
+                    retry. An affected list with no previous result
+                    is unknown until the first successful read.
                     `RebootRequestHonored` reports the reboot that a
                     person's `Disruption` requests. `SpecConverged`,
                     `ClusterConverged`, `VersionConverged`,

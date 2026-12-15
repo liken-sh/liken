@@ -58,9 +58,10 @@ release goes to [releases.liken.sh](https://releases.liken.sh/).
   prepares the disks, the network, and the clock, and then starts k3s.
 - **`machine-operator`** is a privileged pod on each machine. It writes
   the `Machine`'s status, applies its spec, and downloads the target
-  release into the boot slot that the machine does not run from. As
-  the Dynamic Resource Allocation (DRA) driver `liken.sh`, it
-  publishes the machine's devices.
+  release into the boot slot that the machine does not run from.
+  It watches kernel events to keep the disk list and driver
+  suggestions current. As the Dynamic Resource Allocation (DRA)
+  driver `liken.sh`, it publishes the machine's devices.
 - **`cluster-operator`** writes the `Cluster`'s status, grants the
   reboot turns, and marks a machine `Lost` when its heartbeat stops.
 - **`liken`** is the toolkit in each release. It creates the

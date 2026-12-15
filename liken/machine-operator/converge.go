@@ -21,6 +21,7 @@ package main
 // table without a cluster or a disk.
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -29,6 +30,8 @@ import (
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/machine"
 )
+
+var errDisksUnavailable = errors.New("cannot check the attached disks until the inventory recovers")
 
 // validateStaging checks a storage spec against this machine's actual
 // partitions and disks. The CRD's CEL rules cannot do that, because
@@ -66,21 +69,20 @@ func validateStaging(spec machine.StorageSpec, facts *machine.MachineStatus) err
 		if facts.Boot.Slot != "" {
 			return fmt.Errorf("storage role %s has no partition assigned this boot. An installed machine cannot create one on %s", role.Name, role.Device)
 		}
-		if !deviceAttached(role.Device, facts.Hardware.BlockDevices) {
+		if facts.Hardware.BlockDevices == nil {
+			return errDisksUnavailable
+		}
+		switch matches := machine.DisksNamed(role.Device, facts.Hardware.BlockDevices); len(matches) {
+		case 1:
+			continue
+		case 0:
 			return fmt.Errorf("storage role %s: device %s is not one of the block devices of this machine (%s)",
 				role.Name, role.Device, deviceNames(facts.Hardware.BlockDevices))
+		default:
+			return fmt.Errorf("storage role %s: device %s names multiple disks (%s)", role.Name, role.Device, deviceNames(matches))
 		}
 	}
 	return nil
-}
-
-func deviceAttached(device string, disks []machine.BlockDevice) bool {
-	for _, d := range disks {
-		if "/dev/"+d.Name == device {
-			return true
-		}
-	}
-	return false
 }
 
 func deviceNames(disks []machine.BlockDevice) string {
@@ -288,6 +290,9 @@ func (d document) decideConvergence(m *machine.Machine, facts *machine.MachineSt
 		return convergence{condition: notConverged("SpecConverged", "StagingRejected", "The spec is not staged: "+err.Error())}
 	}
 	if err := validateStaging(m.Spec.Storage, facts); err != nil {
+		if errors.Is(err, errDisksUnavailable) {
+			return convergence{condition: convergenceUnknown("SpecConverged", "DiskInventoryUnavailable", "Staging waits for a complete list of attached disks")}
+		}
 		return convergence{condition: notConverged("SpecConverged", "StagingRejected", "The spec is not staged: "+err.Error())}
 	}
 

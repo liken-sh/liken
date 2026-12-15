@@ -175,17 +175,31 @@ func fakeSysBlock(t *testing.T, disk, partition, current, hardware string) strin
 func TestDiskOfPartition(t *testing.T) {
 	dir := fakeSysBlock(t, "nvme0n1", "nvme0n1p5", "1280", "1280")
 	disks := []BlockDevice{{Name: "sda"}, {Name: "nvme0n1"}}
-	tests := []struct {
-		partition, want string
-	}{
-		{"nvme0n1p5", "nvme0n1"},
-		{"nvme0n1p9", ""},
-		{"", ""},
+	if got, err := DiskOfPartition(dir, "nvme0n1p5", disks); err != nil || got != "nvme0n1" {
+		t.Errorf("got disk %q and error %v, want nvme0n1", got, err)
 	}
-	for _, tt := range tests {
-		if got := DiskOfPartition(dir, tt.partition, disks); got != tt.want {
-			t.Errorf("DiskOfPartition(%q) = %q, want %q", tt.partition, got, tt.want)
-		}
+}
+
+func TestDiskOfPartitionRequiresOneMatch(t *testing.T) {
+	dir := fakeSysBlock(t, "sda", "sda1", "1280", "1280")
+	if err := os.MkdirAll(filepath.Join(dir, "sdb", "sda1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sda", "sda2"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	disks := []BlockDevice{{Name: "sda"}, {Name: "sdb"}}
+	for _, tc := range []struct{ name, partition string }{
+		{"no name", ""},
+		{"multiple disks", "sda1"},
+		{"file instead of a partition", "sda2"},
+		{"no disk", "sda3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if disk, err := DiskOfPartition(dir, tc.partition, disks); err == nil || disk != "" {
+				t.Errorf("got disk %q and error %v, want only an error", disk, err)
+			}
+		})
 	}
 }
 
@@ -218,7 +232,9 @@ func TestFillRequestLimitsReportsTheValuesInEffect(t *testing.T) {
 
 func TestFillRequestLimitsLeavesAnUnreadableDiskEmpty(t *testing.T) {
 	d := BlockDevice{Name: "sda"}
-	FillRequestLimits(t.TempDir(), &d)
+	if err := FillRequestLimits(t.TempDir(), &d); err == nil {
+		t.Error("missing disk reported as a successful read")
+	}
 	if d.MaxRequestSize != "" || d.MaxHardwareRequestSize != "" {
 		t.Errorf("FillRequestLimits() set %q and %q, want both empty", d.MaxRequestSize, d.MaxHardwareRequestSize)
 	}

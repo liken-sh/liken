@@ -699,3 +699,29 @@ func TestEveryGateRecordsAPendingEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestStagingNeedsOneLiveMatchForAStableDiskName(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		disks  []machine.BlockDevice
+		accept bool
+	}{
+		{"unreadable disks", nil, false},
+		{"no disks", []machine.BlockDevice{}, false},
+		{"one match", []machine.BlockDevice{{Name: "vda", StableNames: []string{"/dev/disk/by-id/virtio-data"}}}, true},
+		{"two matches", []machine.BlockDevice{{Name: "vda", StableNames: []string{"/dev/disk/by-id/virtio-data"}}, {Name: "vdb", StableNames: []string{"/dev/disk/by-id/virtio-data"}}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			facts := labFacts()
+			facts.Storage.PodStorage = machine.AllRolesInMemory().PodStorage
+			facts.Hardware.BlockDevices = tc.disks
+			s := labStorage()
+			s.PodStorage.Device = "/dev/disk/by-id/virtio-data"
+
+			err := validateStaging(s, facts)
+			if (err == nil) != tc.accept {
+				t.Errorf("staging returned %v, want accepted = %t", err, tc.accept)
+			}
+		})
+	}
+}

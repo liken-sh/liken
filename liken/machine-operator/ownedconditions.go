@@ -23,6 +23,7 @@ var ownedConditionTypes = map[string]bool{
 	"FactsPublished":             true,
 	"SysctlsApplied":             true,
 	diskSettingsAppliedCondition: true,
+	inventoryCurrentCondition:    true,
 	"HostEntriesApplied":         true,
 	"WirelessJoined":             true,
 	"StorageReady":               true,

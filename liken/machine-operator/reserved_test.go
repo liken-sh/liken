@@ -33,7 +33,11 @@ func TestReservedNodesLeaveTheDelivery(t *testing.T) {
 		{Path: "/dev/rtc0", Subsystem: "rtc"},
 	}}
 
-	got := withoutReserved(serial, reservedNodes(sysRoot)).DevNodes()
+	reserved, err := reservedNodes(sysRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := withoutReserved(serial, reserved).DevNodes()
 
 	if want := []string{"/dev/ttyS1"}; !slices.Equal(got, want) {
 		t.Errorf("delivery = %q, want %q", got, want)
@@ -42,7 +46,10 @@ func TestReservedNodesLeaveTheDelivery(t *testing.T) {
 
 // A machine whose kernel lists no console still keeps its RTC.
 func TestHeldNodesWithoutAConsoleList(t *testing.T) {
-	reserved := reservedNodes(t.TempDir())
+	reserved, err := reservedNodes(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !reserved[machineClock] || len(reserved) != 1 {
 		t.Errorf("the reserved nodes are %v, want the clock alone", reserved)
@@ -54,7 +61,10 @@ func TestHeldNodesWithoutAConsoleList(t *testing.T) {
 func TestInventoryWithholdsADeviceTheMachineReserves(t *testing.T) {
 	sysRoot := t.TempDir()
 	consoleOn(t, sysRoot, "ttyS0")
-	reserved := reservedNodes(sysRoot)
+	reserved, err := reservedNodes(sysRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	clock := hardware.Delivery{Nodes: []hardware.DeliveredNode{{Path: "/dev/rtc0", Subsystem: "rtc"}}}
 
 	devices := inventoryDevices([]hardware.Device{
@@ -68,7 +78,10 @@ func TestInventoryWithholdsADeviceTheMachineReserves(t *testing.T) {
 
 // The inventory never publishes a TPM (reserved.go gives the reason).
 func TestInventoryWithholdsTheTPM(t *testing.T) {
-	reserved := reservedNodes(t.TempDir())
+	reserved, err := reservedNodes(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	tpm := hardware.Delivery{Nodes: []hardware.DeliveredNode{
 		{Path: "/dev/tpm0", Subsystem: "tpm"},
 		{Path: "/dev/tpmrm0", Subsystem: "tpmrm"},

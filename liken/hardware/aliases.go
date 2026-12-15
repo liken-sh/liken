@@ -51,8 +51,8 @@ type AliasTable struct {
 }
 
 type aliasEntry struct {
-	pattern string
-	module  string
+	Pattern string
+	Module  string
 }
 
 // LoadAliasTable reads a modules.alias file. A missing table
@@ -66,13 +66,26 @@ func LoadAliasTable(path string) (*AliasTable, error) {
 	}
 	table := &AliasTable{}
 	for line := range strings.SplitSeq(string(raw), "\n") {
-		pattern, module, found := strings.Cut(strings.TrimPrefix(line, "alias "), " ")
-		if !found || strings.HasPrefix(line, "#") {
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		table.entries = append(table.entries, aliasEntry{pattern: pattern, module: module})
+		rest, ok := strings.CutPrefix(line, "alias ")
+		pattern, module, _ := strings.Cut(rest, " ")
+		entry := aliasEntry{Pattern: pattern, Module: module}
+		if !ok || !entry.valid() {
+			return nil, fmt.Errorf("invalid alias %q in %s", line, path)
+		}
+		table.entries = append(table.entries, entry)
+	}
+	if len(table.entries) == 0 {
+		return nil, fmt.Errorf("no aliases in %s", path)
 	}
 	return table, nil
+}
+
+func (e aliasEntry) valid() bool {
+	return e.Pattern != "" && e.Module != "" && !strings.ContainsAny(e.Pattern, " \t\n\r\x00") &&
+		!strings.ContainsAny(e.Module, "/ \t\n\r\x00")
 }
 
 // Candidates returns every module whose alias patterns match this
@@ -86,8 +99,8 @@ func LoadAliasTable(path string) (*AliasTable, error) {
 func (t *AliasTable) Candidates(modalias string) []string {
 	var modules []string
 	for _, e := range t.entries {
-		if matchModalias(e.pattern, modalias) && !slices.Contains(modules, e.module) {
-			modules = append(modules, e.module)
+		if matchModalias(e.Pattern, modalias) && !slices.Contains(modules, e.Module) {
+			modules = append(modules, e.Module)
 		}
 	}
 	return modules

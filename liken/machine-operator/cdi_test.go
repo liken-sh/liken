@@ -11,6 +11,12 @@ import (
 	drav1 "k8s.io/kubelet/pkg/apis/dra/v1"
 )
 
+func writeCDISpec(claimUID string, devices []cdiDevice) error {
+	cdiWrites.Lock()
+	defer cdiWrites.Unlock()
+	return writeSpecFile(claimUID, devices)
+}
+
 func specPaths(t *testing.T, fixture *draFixture, claimUID string) []string {
 	t.Helper()
 	var paths []string
@@ -61,7 +67,7 @@ func TestRefreshFollowsADeviceThatEnumeratedAgain(t *testing.T) {
 	prepared(t, fixture)
 
 	fixture.enumerate(t, 9)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	paths := specPaths(t, fixture, "claim-1")
 	slices.Sort(paths)
@@ -75,11 +81,11 @@ func TestARefreshRecordsTheSpecsItRewrites(t *testing.T) {
 	fixture.enumerate(t, 4)
 	prepared(t, fixture)
 	current := &passOutcome{}
-	refreshCDISpecs(draSysfsRoot, current, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, current, machineEvents{})
 
 	fixture.enumerate(t, 9)
 	rewritten := &passOutcome{}
-	refreshCDISpecs(draSysfsRoot, rewritten, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, rewritten, machineEvents{})
 
 	if len(current.writes) != 0 || len(rewritten.writes) != 1 {
 		t.Errorf("writes: %q for a current spec and %q after a re-enumeration, want none and one", current.writes, rewritten.writes)
@@ -97,7 +103,7 @@ func TestACorruptSpecIsALastingFailure(t *testing.T) {
 	}
 	out := &passOutcome{}
 
-	refreshCDISpecs(draSysfsRoot, out, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, out, machineEvents{})
 
 	if got := failureKinds(out); !slices.Equal(got, []failureKind{lasting}) {
 		t.Errorf("the failure kinds are %v, want one lasting failure", got)
@@ -117,7 +123,7 @@ func TestRefreshLeavesASpecThatStillMatchesAlone(t *testing.T) {
 	if err := os.Chtimes(path, written, written); err != nil {
 		t.Fatalf("setting the spec modification time: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	info, err := os.Stat(path)
 	if err != nil {
@@ -140,10 +146,13 @@ func TestRefreshNamesAnAbsentNodeForHardwareThatLeft(t *testing.T) {
 	// The stick leaves port 2-1, and another stick in port 2-2 takes
 	// /dev/sda.
 	usb := filepath.Join(draSysfsRoot, "bus", "usb", "devices")
+	if err := os.Rename(filepath.Join(usb, "2-1"), filepath.Join(usb, "2-2")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(filepath.Join(usb, "2-1:1.0"), filepath.Join(usb, "2-2:1.0")); err != nil {
 		t.Fatalf("unplugging the stick: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	if paths := specPaths(t, fixture, "claim-1"); !slices.Equal(paths, []string{deviceAbsentNode}) {
 		t.Errorf("the spec device nodes are %v, want the absent node alone", paths)
@@ -160,11 +169,11 @@ func TestRefreshRestoresTheNodesOfHardwareThatReturned(t *testing.T) {
 	if err := os.Rename(stick, aside); err != nil {
 		t.Fatalf("unplugging the stick: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 	if err := os.Rename(aside, stick); err != nil {
 		t.Fatalf("plugging the stick back in: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	paths := specPaths(t, fixture, "claim-1")
 	slices.Sort(paths)
@@ -190,7 +199,7 @@ func TestRefreshWritesTheBusNodeAloneAfterADriverDetach(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(stick, "host0")); err != nil {
 		t.Fatalf("removing the host directory of the stick: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	paths := specPaths(t, fixture, "claim-1")
 	if !slices.Equal(paths, []string{"/dev/bus/usb/002/004"}) {
@@ -208,7 +217,7 @@ func TestRefreshAddsUHIDAfterTheModuleLoads(t *testing.T) {
 	prepared(t, fixture)
 
 	miscDevice(t, draSysfsRoot, "uhid", 239)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	paths := specPaths(t, fixture, "claim-1")
 	slices.Sort(paths)
@@ -227,7 +236,7 @@ func TestRefreshIgnoresFilesItDidNotWrite(t *testing.T) {
 	if err := os.WriteFile(foreign, []byte("{}"), 0o644); err != nil {
 		t.Fatalf("writing the other driver spec: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	raw, err := os.ReadFile(foreign)
 	if err != nil {
@@ -243,7 +252,7 @@ func TestTheRefreshWithNoDirectoryDoesNothing(t *testing.T) {
 	cdiDir = filepath.Join(t.TempDir(), "absent")
 	out := &passOutcome{}
 
-	refreshCDISpecs(t.TempDir(), out, machineEvents{})
+	refreshDeviceInventory(t.TempDir(), out, machineEvents{})
 
 	if out.failureCount() != 0 || len(out.writes) != 0 {
 		t.Errorf("the refresh recorded %+v, want no failures and no writes", out)
@@ -261,7 +270,7 @@ func TestTheRefreshReportsADirectoryItCannotRead(t *testing.T) {
 	}
 	out := &passOutcome{}
 
-	refreshCDISpecs(t.TempDir(), out, machineEvents{})
+	refreshDeviceInventory(t.TempDir(), out, machineEvents{})
 
 	if out.failureCount() != 1 {
 		t.Errorf("the refresh recorded %d failures for a CDI directory that is a regular file, want 1", out.failureCount())
@@ -282,7 +291,7 @@ func TestTheRefreshReportsASpecItCannotRead(t *testing.T) {
 	}
 	out := &passOutcome{}
 
-	refreshCDISpecs(t.TempDir(), out, machineEvents{})
+	refreshDeviceInventory(t.TempDir(), out, machineEvents{})
 
 	after, _ := os.ReadFile(cdiSpecPath("claim-2"))
 	if out.failureCount() != 1 || string(after) != string(raw) {

@@ -8,16 +8,14 @@ package main
 // The lookup does not read /dev/disk, because init creates those links
 // (disklinks.go) only after the boot steps finish, so they do not exist
 // yet when init claims a disk. resolveDeclaredDisk computes each attached
-// disk's names from sysfs with diskIDNames and diskPathName, the
-// functions that disklinks.go uses, and compares the declared name with
-// them.
+// disk's names from the same sysfs walk that disklinks.go uses.
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
+	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -61,34 +59,15 @@ func resolveDeclaredDisk(declared string) (*machine.BlockDevice, error) {
 	if !ok {
 		return diskByPath(declared), nil
 	}
-	tree, name, _ := strings.Cut(suffix, "/")
-	switch tree {
-	case "by-id":
-		return resolveStableName(declared, name, diskIDNames)
-	case "by-path":
-		return resolveStableName(declared, name, func(disk string) []string {
-			if path := diskPathName(disk); path != "" {
-				return []string{path}
-			}
-			return nil
-		})
+	tree, _, _ := strings.Cut(suffix, "/")
+	if tree != "by-id" && tree != "by-path" {
+		return nil, fmt.Errorf("declared device %s is in the /dev/disk/%s tree, and only by-id and by-path names resolve to a disk", declared, tree)
 	}
-	// Validate (machine/storage.go) already rejects every other tree.
-	// The code that is about to partition a disk checks again, so it
-	// does not depend on validation having run.
-	return nil, fmt.Errorf("declared device %s is in the /dev/disk/%s tree, and only by-id and by-path names resolve to a disk", declared, tree)
-}
-
-// resolveStableName returns the attached disk for which namesFor
-// returns name. namesFor computes one disk's names in the by-id or
-// by-path tree.
-func resolveStableName(declared, name string, namesFor func(disk string) []string) (*machine.BlockDevice, error) {
-	var matches []machine.BlockDevice
-	for _, d := range discoverBlockDevices() {
-		if slices.Contains(namesFor(d.Name), name) {
-			matches = append(matches, d)
-		}
+	discovered, err := hardware.IdentifyBlockDevices(sysBlock)
+	if err != nil {
+		return nil, fmt.Errorf("resolving %s: %w", declared, err)
 	}
+	matches := machine.DisksNamed(declared, discovered)
 	switch len(matches) {
 	case 0:
 		return nil, nil

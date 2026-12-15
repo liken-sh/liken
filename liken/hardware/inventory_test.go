@@ -104,7 +104,10 @@ func boardMachine(t *testing.T) *fakeSysfs {
 func TestBoardDevicesNameTheOutermostDrivenDevice(t *testing.T) {
 	sysfs := boardMachine(t)
 
-	got := boardDevices(sysfs.root)
+	got, err := (Buses{}).Inventory(sysfs.root)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	want := []Device{
 		{Bus: "platform", Address: "MSFT0101:00", Driver: "tpm_crb_acpi"},
@@ -170,7 +173,7 @@ func TestASerialPortWithNoUARTDeliversNothing(t *testing.T) {
 // A sysfs root with no /sys/dev has no board devices, the same as a
 // root with no bus directory has no bus devices.
 func TestBoardDevicesTolerateAMissingTree(t *testing.T) {
-	if got := boardDevices(t.TempDir()); len(got) != 0 {
+	if got, err := (Buses{}).Inventory(t.TempDir()); err != nil || len(got) != 0 {
 		t.Errorf("boardDevices = %+v, want none", got)
 	}
 }
@@ -227,5 +230,26 @@ func TestDiscoverInventoryListsTheUSBDeviceBesideItsInterfaces(t *testing.T) {
 	want := []Device{{Bus: "usb", Address: "1-2", Driver: "usb", Name: "QEMU QEMU USB CCID", Vendor: "08e6", Product: "4433", Serial: "1-0000:00:03.0-2", BusNumber: 1, DeviceNumber: 3}}
 	if !slices.Equal(got, want) {
 		t.Errorf("DiscoverInventory listed %+v for the device, want %+v", got, want)
+	}
+}
+
+func TestADeviceOrDiskEventWakesTheInventory(t *testing.T) {
+	for _, tc := range []struct {
+		event Uevent
+		want  bool
+	}{
+		{Uevent{"add", "/devices/pci0000:00/0000:00:03.0/virtio1/block/vda", "block"}, true},
+		{Uevent{"remove", "/devices/pci0000:00/0000:00:03.0/virtio1/block/vda", "block"}, true},
+		{Uevent{"change", "/devices/pci0000:00/0000:00:03.0/virtio1/block/vda", "block"}, true},
+		{Uevent{"bind", "/devices/pci0000:00/0000:00:03.0/usb1/1-2:1.0", "usb"}, true},
+		{Uevent{"unbind", "/devices/pci0000:00/0000:00:03.0/usb1/1-2:1.0", "usb"}, true},
+		{Uevent{"remove", "/devices/virtual/net/veth1", "net"}, false},
+		{Uevent{"change", "/devices/virtual/block/loop0", "block"}, false},
+	} {
+		t.Run(tc.event.Action+tc.event.DevPath, func(t *testing.T) {
+			if got := hardwareChanged(tc.event) && InventoryEvent(tc.event); got != tc.want {
+				t.Errorf("inventory wake = %v for %+v, want %v", got, tc.event, tc.want)
+			}
+		})
 	}
 }

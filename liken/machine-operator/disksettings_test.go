@@ -24,6 +24,12 @@ func diskMachine(t *testing.T) (string, *machine.MachineStatus) {
 		if err := os.MkdirAll(queue, 0o755); err != nil {
 			t.Fatalf("creating the queue of %s: %v", disk, err)
 		}
+		if err := os.Mkdir(filepath.Join(sysBlock, disk, "device"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sysBlock, disk, "size"), []byte("4096"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		writeQueue(t, sysBlock, disk, "max_sectors_kb", "4096")
 		writeQueue(t, sysBlock, disk, "max_hw_sectors_kb", "32767")
 	}
@@ -160,8 +166,8 @@ func TestApplyDiskSettingsWithClusterStateInMemory(t *testing.T) {
 
 func TestRequestSizesInEffectReadsBackEachDisk(t *testing.T) {
 	sysBlock, facts := diskMachine(t)
-	applyDiskSettings(sysBlock, nil, facts, &passOutcome{}, newRequestSizeMemory())
-	disks := requestSizesInEffect(sysBlock, facts.Hardware.BlockDevices)
+	result := applyDiskSettings(sysBlock, nil, facts, &passOutcome{}, newRequestSizeMemory())
+	disks := result.requestSizesInEffect(facts.Hardware.BlockDevices)
 	want := map[string][2]string{"sda": {"128Ki", "32767Ki"}, "sdb": {"4Mi", "32767Ki"}}
 	for _, d := range disks {
 		if got := [2]string{d.MaxRequestSize, d.MaxHardwareRequestSize}; got != want[d.Name] {
@@ -211,4 +217,38 @@ func TestAPassPublishesTheRequestSizesInEffect(t *testing.T) {
 			t.Errorf("the status has the condition %+v, want DiskSettingsApplied True", condition)
 		}
 	})
+}
+
+func TestAnUnreadableClusterStatePartitionSuspendsWritesAndStaging(t *testing.T) {
+	isolatePass(t)
+	attachDisk(t, "vda")
+	partition := filepath.Join(sysBlockRoot(), "vda", "vda1")
+	if err := os.Symlink("vda1", partition); err != nil {
+		t.Fatal(err)
+	}
+	facts := memoryBacked()
+	facts.Storage.ClusterState = machine.StorageRoleStatus{Backing: machine.BackingPartition, Device: "vda1"}
+	entries := []machine.DiskSettings{{Device: "/dev/vda", MaxRequestSize: "512Ki"}}
+	spec := machine.StorageSpec{PodStorage: &machine.StorageRole{Device: "/dev/vda"}}
+	var failure inventoryErrors
+	result := failure.applyDisks(entries, facts, &machine.HardwareStatus{}, nil, nil)
+
+	if c := diskSettingsCondition(result); failure.disks == nil || c.Status != api.ConditionUnknown {
+		t.Errorf("got error %v and condition %+v, want an unknown disk match", failure.disks, c)
+	}
+	if got := readQueue(t, sysBlockRoot(), "vda"); got != "4096" {
+		t.Errorf("got max_sectors_kb %s, want 4096", got)
+	}
+	if err := validateStaging(spec, facts); err != errDisksUnavailable {
+		t.Errorf("got staging error %v, want unavailable disks", err)
+	}
+	restoreEmpty(t, partition)
+	var recovered inventoryErrors
+	recovered.applyDisks(entries, facts, &machine.HardwareStatus{}, nil, nil)
+	if got := readQueue(t, sysBlockRoot(), "vda"); got != "512" {
+		t.Errorf("got max_sectors_kb %s after recovery, want 512", got)
+	}
+	if err := validateStaging(spec, facts); err != nil {
+		t.Errorf("staging after recovery: %v", err)
+	}
 }

@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
@@ -34,12 +33,29 @@ func fixtureModuleTree(t *testing.T, base string) {
 	t.Cleanup(func() { softdepBase = old })
 }
 
-func TestTransitionsReportANewUnclaimedDevice(t *testing.T) {
+func TestBootReportsUnclaimedDevicesBeforeStartingTheWatches(t *testing.T) {
+	tree, _ := fakeFactsMachine(t)
 	fixtureModuleTree(t, t.TempDir())
-	lines := hardwareTransitions(nil, []machine.UnclaimedDevice{stick}, nil)
-	want := "liken: hardware: unclaimed usb mass-storage device QEMU QEMU USB HARDDRIVE: declare usb_storage or uas in spec.modules"
-	if len(lines) != 1 || lines[0] != want {
-		t.Errorf("the console lines are %q, want [%q]", lines, want)
+	console := capturedStdout(t, func() {
+		publishBootFacts(tree, bootFacts{
+			storage:      machine.AllRolesInMemory(),
+			blockDevices: []machine.BlockDevice{{Name: "vda", SizeBytes: 8 << 30}},
+			unclaimed:    []machine.UnclaimedDevice{stick},
+		})
+	})
+	want := "liken: hardware: unclaimed usb mass-storage device QEMU QEMU USB HARDDRIVE: declare usb_storage or uas in spec.modules\n"
+	if console != want {
+		t.Errorf("the console shows %q, want %q", console, want)
+	}
+	facts, err := tree.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := facts.Hardware.BlockDevices; len(got) != 1 || got[0].Name != "vda" || got[0].SizeBytes != 8<<30 {
+		t.Errorf("boot disks are %+v, want vda at 8 GiB", got)
+	}
+	if got := modaliases(facts.Hardware.Unclaimed); !slices.Equal(got, []string{stick.Modalias}) {
+		t.Errorf("boot suggestions are %q, want %q", got, stick.Modalias)
 	}
 }
 
@@ -54,39 +70,22 @@ var nic = machine.UnclaimedDevice{
 	Message:    "declare r8169 in spec.modules",
 }
 
-func TestTransitionsNameTheSoftdepChain(t *testing.T) {
+func TestTheBootReportNamesTheSoftdepChain(t *testing.T) {
 	fixtureModuleTree(t, softdepTree(t, map[string][]byte{
 		"kernel/drivers/net/ethernet/realtek/r8169.ko": modinfoBytes("softdep=pre: realtek"),
 		"kernel/drivers/net/phy/realtek.ko":            modinfoBytes("license=GPL"),
 	}))
-	lines := hardwareTransitions(nil, []machine.UnclaimedDevice{nic}, nil)
-	want := "liken: hardware: unclaimed pci ethernet device RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller: declare realtek, then r8169 in spec.modules"
-	if len(lines) != 1 || lines[0] != want {
-		t.Errorf("the console lines are %q, want [%q]", lines, want)
+	console := capturedStdout(t, func() { reportUnclaimed([]machine.UnclaimedDevice{nic}) })
+	want := "liken: hardware: unclaimed pci ethernet device RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller: declare realtek, then r8169 in spec.modules\n"
+	if console != want {
+		t.Errorf("the console shows %q, want %q", console, want)
 	}
 }
 
-func TestTransitionsReportADeviceThatGotADriver(t *testing.T) {
-	devices := []hardware.Device{{Bus: "usb", Modalias: stick.Modalias, Driver: "usb-storage"}}
-	lines := hardwareTransitions([]machine.UnclaimedDevice{stick}, nil, devices)
-	want := "liken: hardware: QEMU QEMU USB HARDDRIVE is now driven by usb-storage"
-	if len(lines) != 1 || lines[0] != want {
-		t.Errorf("the console lines are %q, want [%q]", lines, want)
-	}
-}
-
-func TestTransitionsReportARemovedDevice(t *testing.T) {
-	lines := hardwareTransitions([]machine.UnclaimedDevice{stick}, nil, nil)
-	want := "liken: hardware: QEMU QEMU USB HARDDRIVE was removed"
-	if len(lines) != 1 || lines[0] != want {
-		t.Errorf("the console lines are %q, want [%q]", lines, want)
-	}
-}
-
-func TestTransitionsAreQuietWhenNothingChanged(t *testing.T) {
-	lines := hardwareTransitions([]machine.UnclaimedDevice{stick}, []machine.UnclaimedDevice{stick}, nil)
-	if lines != nil {
-		t.Errorf("the console lines are %q, want none", lines)
+func TestTheBootReportUsesTheModaliasWhenTheNameIsUnknown(t *testing.T) {
+	u := machine.UnclaimedDevice{Modalias: "pci:v00001234d00005678", Bus: "pci"}
+	if got := describeUnclaimed(u); got != "pci device pci:v00001234d00005678" {
+		t.Errorf("the description is %q, want the PCI modalias", got)
 	}
 }
 
@@ -136,27 +135,6 @@ func stoppedListener(t *testing.T) {
 	useListener(t, closedListener)
 }
 
-// The hardware watch walks as soon as its listener opens, before it
-// waits for a uevent, so a disk that arrived while no listener was
-// open still reaches the facts. When the listener has stopped, the
-// watch then returns errUeventsStopped.
-func TestTheHardwareWatchWalksBeforeItWaitsAndEndsWhenItsListenerStops(t *testing.T) {
-	sys, dev := fakeMachine(t)
-	addDisk(t, sys, dev, "vda", 8<<30, nil)
-	saved := sysfsRoot
-	t.Cleanup(func() { sysfsRoot = saved })
-	sysfsRoot = t.TempDir()
-	stoppedListener(t)
-	tree := machine.FactsTree{Dir: t.TempDir()}
-
-	err := watchHardware(&hardware.Catalog{}, tree, nil, nil)(t.Context())
-
-	facts, _ := tree.Read()
-	if !errors.Is(err, errUeventsStopped) || facts == nil || len(facts.Hardware.BlockDevices) != 1 {
-		t.Errorf("the watch returned %v and published %+v, want errUeventsStopped after it published vda", err, facts)
-	}
-}
-
 // The disk links watch and the serio watch return errUeventsStopped
 // when their listener stops, and do not loop on the closed channel.
 func TestTheUeventComponentsEndWhenTheirListenerStops(t *testing.T) {
@@ -175,124 +153,6 @@ func TestTheUeventComponentsEndWhenTheirListenerStops(t *testing.T) {
 			stoppedListener(t)
 			if err := c.component(t)(t.Context()); !errors.Is(err, errUeventsStopped) {
 				t.Errorf("the component returned %v, want errUeventsStopped", err)
-			}
-		})
-	}
-}
-
-var errNoSocket = errors.New("no uevent socket")
-
-// failedListener is a uevent listener whose socket did not open.
-func failedListener(context.Context) (<-chan struct{}, error) {
-	return nil, errNoSocket
-}
-
-func TestTheHardwareWatchEndsWhenItsListenerCannotOpen(t *testing.T) {
-	useListener(t, failedListener)
-
-	err := watchHardware(&hardware.Catalog{}, machine.FactsTree{Dir: t.TempDir()}, nil, nil)(t.Context())
-
-	if !errors.Is(err, errNoSocket) {
-		t.Errorf("the watch returned %v, want the listener's error", err)
-	}
-}
-
-// The disk grows and keeps its name, and the unclaimed NIC does not
-// change, so the watch must compare more than disk names to publish
-// the new size.
-func TestTheHardwareWatchRepublishesADiskThatChangedAfterAUevent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sys, dev := fakeMachine(t)
-		addDisk(t, sys, dev, "vda", 8<<30, nil)
-		root := fakeSysfs(t)
-		addPCIDevice(t, root, "0000:00:1f.6", "0x020000", nicModalias)
-		catalog, base := fixtureCatalog(t, map[string]string{nicModalias: "r8169"})
-		fixtureModuleTree(t, base)
-		wakes := make(chan struct{}, 1)
-		useListener(t, func(context.Context) (<-chan struct{}, error) { return wakes, nil })
-		tree := machine.FactsTree{Dir: t.TempDir()}
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() { done <- watchHardware(catalog, tree, nil, nil)(ctx) }()
-		synctest.Wait()
-
-		writeSysfs(t, filepath.Join(sys, "vda"), "size", "33554432\n")
-		wakes <- struct{}{}
-		time.Sleep(2 * time.Second)
-		synctest.Wait()
-		facts, _ := tree.Read()
-		cancel()
-
-		if err := <-done; err != nil {
-			t.Errorf("the watch returned %v after its context ended, want nil", err)
-		}
-		if facts == nil || len(facts.Hardware.BlockDevices) != 1 || facts.Hardware.BlockDevices[0].SizeBytes != 16<<30 {
-			t.Errorf("the watch published %+v, want vda at 16 GiB", facts)
-		}
-	})
-}
-
-func TestBlockDeviceEqualComparesEveryField(t *testing.T) {
-	disk := machine.BlockDevice{Name: "vda", SizeBytes: 8 << 30, Model: "QEMU HARDDISK", Serial: "lab", StableNames: []string{"virtio-lab"}}
-	cases := []struct {
-		name  string
-		other machine.BlockDevice
-		want  bool
-	}{
-		{"the same disk", disk, true},
-		{"a disk that grew", machine.BlockDevice{Name: "vda", SizeBytes: 16 << 30, Model: "QEMU HARDDISK", Serial: "lab", StableNames: []string{"virtio-lab"}}, false},
-		{"a disk with no stable name", machine.BlockDevice{Name: "vda", SizeBytes: 8 << 30, Model: "QEMU HARDDISK", Serial: "lab"}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := blockDeviceEqual(disk, c.other); got != c.want {
-				t.Errorf("blockDeviceEqual = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-func TestUnclaimedEqualComparesEveryField(t *testing.T) {
-	withOneCandidate := stick
-	withOneCandidate.Candidates = []string{"usb_storage"}
-	cases := []struct {
-		name  string
-		other machine.UnclaimedDevice
-		want  bool
-	}{
-		{"the same device", stick, true},
-		{"a device with other candidates", withOneCandidate, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := unclaimedEqual(stick, c.other); got != c.want {
-				t.Errorf("unclaimedEqual = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// The line for an entry that left the list depends on why it left. A
-// serial-line adapter already had its driver, so it leaves when a
-// spec.serio entry declares it. A device with no name in the catalog
-// is shown by its modalias.
-func TestTransitionsReportWhyAnEntryLeftTheList(t *testing.T) {
-	adapter := machine.UnclaimedDevice{Modalias: "usb:v2548p1002", Bus: "usb", Name: "Pulse-Eight CEC adapter"}
-	unnamed := machine.UnclaimedDevice{Modalias: "pci:v00001234d00005678", Bus: "pci", Candidates: []string{"mystery"}}
-	cases := []struct {
-		name    string
-		before  machine.UnclaimedDevice
-		devices []hardware.Device
-		want    string
-	}{
-		{"a declared serial-line adapter", adapter, []hardware.Device{{Bus: "usb", Modalias: adapter.Modalias, Driver: "cdc_acm"}}, "liken: hardware: Pulse-Eight CEC adapter is now declared in spec.serio"},
-		{"an unnamed device that was removed", unnamed, nil, "liken: hardware: pci:v00001234d00005678 was removed"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			lines := hardwareTransitions([]machine.UnclaimedDevice{c.before}, nil, c.devices)
-			if len(lines) != 1 || lines[0] != c.want {
-				t.Errorf("the console lines are %q, want [%q]", lines, c.want)
 			}
 		})
 	}
@@ -324,5 +184,41 @@ func TestDiscoverUnclaimedNeedsACatalog(t *testing.T) {
 				t.Errorf("discoverUnclaimed returned %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestBootPublishesTheCatalogForTheOperator(t *testing.T) {
+	root := fakeSysfs(t)
+	addPCIDevice(t, root, "0000:00:1f.6", "0x020000", nicModalias)
+	_, base := fixtureCatalog(t, map[string]string{nicModalias: "r8169"})
+	fixtureModuleTree(t, base)
+	names := pciIDsPath
+	pciIDsPath = filepath.Join(base, "pci.ids")
+	t.Cleanup(func() { pciIDsPath = names })
+	path := filepath.Join(t.TempDir(), "hardware.gz")
+	boot := loadHardwareCatalog(path)
+	var reader hardware.CatalogReader
+	pod, err := reader.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := discoverUnclaimed(pod); len(got) != 1 || !reflect.DeepEqual(got, discoverUnclaimed(boot)) {
+		t.Errorf("got driver suggestions %+v, want the boot report for the NIC", got)
+	}
+}
+
+func TestAWriteFailurePreservesTheBootCatalog(t *testing.T) {
+	_, base := fixtureCatalog(t, map[string]string{nicModalias: "r8169"})
+	fixtureModuleTree(t, base)
+	if loadHardwareCatalog(t.TempDir()) == nil {
+		t.Error("lost boot diagnostics after a failed publication")
+	}
+}
+
+func TestAnIncompleteModuleTreeLeavesNoCatalog(t *testing.T) {
+	fixtureModuleTree(t, t.TempDir())
+	path := filepath.Join(t.TempDir(), "hardware.gz")
+	if loadHardwareCatalog(path) != nil {
+		t.Error("loaded a catalog with no indexes")
 	}
 }

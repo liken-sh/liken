@@ -39,8 +39,10 @@ the install needs no clone:
       -f https://liken.sh/equipment/deploy/cec.yaml
 
 `cec.yaml` runs the CEC node workload, the `equipment-operator-cec`
-`DaemonSet`. Each of its pods claims a USB CEC adapter through the
-`cec-adapter` `DeviceClass`. On a node with no adapter the pod stays
+`DaemonSet`. Each of its pods claims one CEC adapter through the
+`cec-adapter` `DeviceClass`. It can also match a GPU with DisplayPort
+CEC. [Select only USB adapters](#select-only-usb-adapters) if the
+machine offers both. On a node with no adapter the pod stays
 `Pending`, so
 [keep the pods off nodes with no CEC adapter](#keep-the-pods-off-nodes-with-no-cec-adapter).
 The [`CECBus`](/docs/reference/cecbuses/) reference describes what the
@@ -74,6 +76,25 @@ the image to the same version:
     images:
       - name: ghcr.io/liken-sh/equipment-operator
         newTag: <version>
+
+## Select only USB adapters
+
+The `cec-adapter` class matches every `liken.sh` device with
+`subsystem: cec`. That includes a GPU's
+[DisplayPort CEC adapter](https://liken.sh/docs/reference/devices/#sharing).
+If a machine has both kinds, either can satisfy the claim. To use
+only USB adapters across the cluster, set the selector's
+`expression` in `deviceclasses.yaml` to the following.
+
+    device.driver == "liken.sh" &&
+    has(device.attributes["liken.sh"].subsystem) &&
+    device.attributes["liken.sh"].subsystem == "cec" &&
+    has(device.attributes["liken.sh"].bus) &&
+    device.attributes["liken.sh"].bus == "usb"
+
+Apply the edited `DeviceClass`. An existing claim keeps its allocation.
+If it holds the wrong adapter, delete that node's `equipment-operator-cec`
+pod so the `DaemonSet` creates a replacement with a new claim.
 
 ## Keep the pods off nodes with no CEC adapter
 

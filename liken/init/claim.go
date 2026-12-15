@@ -199,12 +199,25 @@ func applyClaim(plan claimPlan) error {
 	return waitForPartitions(plan.parts)
 }
 
+// An unreadable size leaves the disk in the boot inventory with
+// zero sectors. Subtracting the GPT reservation from that count
+// would make the disk appear large enough for any partition.
+func lastUsableSector(device string, totalSectors uint64) (uint64, error) {
+	if totalSectors <= disks.ReservedLBAs {
+		return 0, fmt.Errorf("disk %s has %d sectors, too few for a partition table", device, totalSectors)
+	}
+	return disks.LastUsableLBA(totalSectors), nil
+}
+
 // planPartitions lays out the table. The roles with a size go first,
 // in the order of roles, each one starting on a 1 MiB boundary. The
 // role with no size takes the rest of the disk. device is used only
 // in error messages.
 func planPartitions(device string, roles []machine.DeclaredRole, totalSectors uint64) ([]disks.Partition, error) {
-	lastUsable := disks.LastUsableLBA(totalSectors)
+	lastUsable, err := lastUsableSector(device, totalSectors)
+	if err != nil {
+		return nil, err
+	}
 	var parts []disks.Partition
 	next := uint64(disks.PartitionAlignment)
 	var remainder *machine.DeclaredRole

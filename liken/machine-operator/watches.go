@@ -177,6 +177,10 @@ type reader struct {
 	// kernel's request size (disksettings.go).
 	requestSizes *requestSizeMemory
 
+	// inventory keeps the decoded catalog and last successful checks
+	// between passes, including passes that needed no status write.
+	inventory *inventoryMemory
+
 	// waits runs the watches that the waits use (waits.go). A nil value
 	// starts no watch, and those reads go to the API server.
 	waits *waits
@@ -225,7 +229,7 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 	r := &reader{client: client, machineVersions: memo.New(), nodeVersions: memo.New(),
 		statusWritten: &kubernetes.OwnWrite{}, slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
 		waits: newWaits(ctx, watcher, wake, name), sysctls: newSysctlMemory(),
-		requestSizes: newRequestSizeMemory()}
+		requestSizes: newRequestSizeMemory(), inventory: &inventoryMemory{}}
 	start := func(kind string, source informer.Source, handler cache.ResourceEventHandler) *informer.Collection {
 		options := informer.Options{
 			Handler:  handler,

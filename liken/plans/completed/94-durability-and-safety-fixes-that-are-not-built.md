@@ -35,8 +35,9 @@ that proves it:
 * The node password is minted after a step that can fail. Fixed on
   2026-11-19: init accepts a link that already names the password
   directory, and fails the boot when it cannot make the link.
-* [An empty device walk deletes the `ResourceSlice`](../open-problems/an-empty-device-walk-deletes-the-resourceslice.md),
-  with open question 2.
+* A failed device walk could delete the `ResourceSlice`. Fixed on
+  2026-12-14 in [milestone 110d](110d-move-live-inventory-to-the-machine-operator.md).
+  Only a complete walk can confirm removal.
 * A reboot skipped the drain on a failed Node read. Fixed on
   2026-12-13 in [milestone 107](107-a-reboot-waits-for-the-node.md).
 * Conditions this pass did not check are stamped as current. Fixed on

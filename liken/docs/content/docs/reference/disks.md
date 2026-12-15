@@ -103,14 +103,29 @@ spec:
 The setting is for a whole disk, not for a partition. Several storage
 roles can share one disk, and a disk has one request queue.
 
+Both `init` and `machine-operator` look up stable names directly in
+sysfs. If `init` cannot read a disk's identity, it keeps only the
+links under `/dev/disk` that it can still match to the same target.
+That prevents an old name from pointing at a replacement disk if Linux
+reuses a name such as `sda`. New links wait for a successful retry.
+
 ## When a value takes effect
 
 `init` writes the values at boot, after it mounts the storage roles
-and before k3s starts. `machine-operator` writes them again on each
-reconcile pass, so an edit to `spec.disks` takes effect without a
-reboot. The kernel sends no event when the attribute changes, so
-every ten seconds `machine-operator` also reads each disk that it set,
-and writes the value back when another program changed it.
+and before k3s starts. If it cannot identify the disks or find which
+disk holds the `clusterState` partition, it prints
+`liken: disks: skipping request sizes` with the error and continues
+the boot. A disk can already have a stable name before the kernel
+reports its request limits.
+
+`machine-operator` reads `/sys/block` on each
+reconcile pass and writes any value that needs to change. An edit to
+`spec.disks` takes effect without a reboot. When you attach a disk
+later, the kernel event prompts the operator to match the disk's
+names against `spec.disks` and apply its setting. The kernel sends
+no event when the attribute changes, so every ten seconds the
+operator checks each disk it set and restores the value if another
+program changed it.
 
 When an edit removes an entry, the disk keeps the value of that entry
 until the next boot, as a parameter removed from `spec.sysctls` does.
@@ -142,6 +157,17 @@ The `DiskSettingsApplied` condition is `True` with the reason
 value of each disk and where the value came from. It is `True` with
 the reason `NothingToApply` when `clusterState` is in memory and
 `spec.disks` sets nothing.
+
+The operator checks each disk's identity, size and both request
+limits before writing settings. If a check fails or the operator
+cannot read back a value, `DiskSettingsApplied` is `Unknown` with reason
+`DiskInventoryUnavailable`. The operator stops writing settings
+and retries. It keeps the last complete list in status and waits
+for a fresh list before staging any change that needs a disk
+match. In that case `SpecConverged` also reports
+`DiskInventoryUnavailable`. Check
+[`InventoryCurrent`](/docs/guides/troubleshoot/#the-hardware-inventory-looks-out-of-date)
+for the read error.
 
 ## When a value is refused
 

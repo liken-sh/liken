@@ -44,7 +44,7 @@ type MachineStatus struct {
 	// continuously and not only at boot.
 	Time TimeStatus `json:"time,omitzero"`
 
-	// Hardware is what the machine found when it started.
+	// Hardware reports the boot configuration and the live inventory.
 	Hardware HardwareStatus `json:"hardware,omitzero"`
 
 	// Firmware is the firmware mode that the machine booted in, and the
@@ -324,7 +324,17 @@ type TimeStatus struct {
 	Offset string `json:"offset,omitempty"`
 }
 
+// InventoryTimes records when the operator last confirmed each view
+// of the hardware. The next status change publishes these times.
+type InventoryTimes struct {
+	BlockDevicesObservedAt *time.Time `json:"blockDevicesObservedAt,omitempty"`
+	UnclaimedObservedAt    *time.Time `json:"unclaimedObservedAt,omitempty"`
+	DevicesObservedAt      *time.Time `json:"devicesObservedAt,omitempty"`
+}
+
 type HardwareStatus struct {
+	InventoryTimes
+
 	CPUs        int    `json:"cpus,omitempty"`
 	MemoryBytes uint64 `json:"memoryBytes,omitempty"`
 

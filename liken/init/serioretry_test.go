@@ -150,8 +150,7 @@ func TestASlowAttachThatFailsIsRefused(t *testing.T) {
 }
 
 // The walk does not hold the registry's lock while it waits for a new
-// holder, so a caller of declaredEntries, such as the hardware watch,
-// does not wait for a slow adapter.
+// holder, so a slow adapter cannot block access to the declared list.
 func TestTheWalkHoldsNoLockWhileItWaits(t *testing.T) {
 	fakeSerioMachine(t)
 	loadSerioModules(t, "serport", "pulse8_cec")

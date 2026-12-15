@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Diagnose a liken machine from its Machine resource: the phase, the condition that is False, and the status field it names, for each failure from the stick menu to a Pending device claim. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining or NodeObserved False, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot."
+description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot, or when a pod with a device claim cannot start."
 ---
 
 This skill is the guide at https://liken.sh/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -8,8 +8,8 @@ This skill is the guide at https://liken.sh/docs/guides/troubleshoot/, emitted f
 # Troubleshoot
 
 A `liken` machine reports its problems in the Machine resource. Read
-in this order: the phase, then the condition that is `False`, then
-the status field that the condition's message names.
+the phase first, then any conditions that are `False` or `Unknown`,
+then the status fields that their messages name.
 
     kubectl get machines
     kubectl describe machine <name>
@@ -545,9 +545,54 @@ condition is `False`, the condition's message gives the cause:
   did not load with your parameters. The message names what loaded it
   first.
 
+## The hardware inventory looks out of date
+
+Check `InventoryCurrent` on the `Machine`. This condition reports
+whether the machine operator could read the hardware. By itself,
+it changes neither the phase nor `Ready`.
+
+    kubectl describe machine <name>
+
+When a read fails, `InventoryCurrent` changes to `Unknown` and the
+operator posts an `InventoryIncomplete` warning. The message names
+each failed read and gives the error. The operator retries and keeps
+the last complete result for each affected list. If the first read
+failed, a missing list tells you nothing about what's attached.
+
+| Failed read | What can be stale | Time of the last successful check in `status.hardware` |
+| --- | --- | --- |
+| Disks | `status.hardware.blockDevices`, including request sizes | `blockDevicesObservedAt` |
+| Driver catalog or host serial declarations | Driver suggestions in `status.hardware.unclaimed` | `unclaimedObservedAt` |
+| Device delivery | The devices offered in the node's `ResourceSlice` | `devicesObservedAt` |
+| Device buses | Both the suggestions and the offers | `unclaimedObservedAt` and `devicesObservedAt` |
+
+The operator publishes these times when something in status changes.
+An old time alone doesn't mean the list is stale. During an upgrade
+the times can be absent until the API server has the new `Machine`
+schema and the operator next writes status.
+
+If only the driver catalog failed, the operator still updates the
+disks and device offers. Check the boot console for a hardware
+catalog error. `init` builds `/run/liken/hardware.gz` at boot from
+the running kernel's modules. A missing, damaged or incompatible
+catalog can leave a device in `unclaimed` even after its driver
+loads. Check the node's `ResourceSlice` before editing `spec.modules`.
+
+Each successful read replaces its list, even when the new list is
+empty. Once all the reads succeed, `InventoryCurrent` returns to
+`True` and the operator posts a normal `InventoryObserved` event.
+
 ## A disk setting did not take
 
-Read the request size that each disk has now, and its hardware limit:
+If `DiskSettingsApplied` is `Unknown` with reason
+`DiskInventoryUnavailable`, check the
+[hardware inventory](#the-hardware-inventory-looks-out-of-date).
+The last reported sizes can be stale. If the reason is
+`FactsUnreadable`, check `FactsPublished` for the error that kept
+the operator from reading the storage roles.
+
+Read the request size the operator saw on each disk and its hardware
+limit.
 
     kubectl get machine <name> -o jsonpath='{.status.hardware.blockDevices}' | jq '.[] | {name, maxRequestSize, maxHardwareRequestSize}'
 
@@ -615,6 +660,20 @@ that machine has the error of each write that failed, as
 [Give a workload a device](https://liken.sh/docs/guides/devices/#when-a-claim-does-not-schedule)
 gives the checks, in order.
 
+## A pod with an allocated claim stays in ContainerCreating
+
+    kubectl describe pod <pod> -n <namespace>
+    kubectl describe machine <node>
+
+If the pod's events mention a failure to prepare the claim or
+`/dev/liken.sh/device-withheld`, check the
+[hardware inventory](#the-hardware-inventory-looks-out-of-date).
+The scheduler can allocate a device from an old `ResourceSlice`.
+The kubelet retries while the machine operator cannot verify which
+device nodes the container should receive. For a disk, also check
+`FactsPublished` and `status.storage`. A disk that backs a storage
+role belongs to the machine.
+
 ## A pod with a device claim was evicted
 
 When a device is unplugged, the pods whose claim held it are evicted,
@@ -653,7 +712,8 @@ the `default` namespace. `kubectl events` lists them only with
 
     kubectl events -n default --for machine/<name>
 
-A `Warning` event needs a person to act. A `Normal` event records a
+A `Warning` event reports a problem. Check the current condition to
+see whether it still needs attention. A `Normal` event records a
 change that went as expected. The API server deletes an event one hour
 after its last repeat, so facts that must last longer are in the
 conditions and the status fields.

@@ -215,10 +215,19 @@ anything you need first.
 
 Use the current OS release as well as the current toolkit. Older
 installers may start wiping disks before they finish their checks.
-Before the first wipe, the current installer locates all the disks, checks
-that the layouts fit and verifies the installation payload. It clears
-the partition tables, creates and formats new partitions, copies the
-operating system, registers the boot entries and waits for you.
+Before the first wipe, the current installer locates all the disks,
+checks that the layouts fit and verifies the installation payload.
+It waits up to 30 seconds for each missing disk to attach.
+
+For a `by-id` or `by-path` name, the installer must find exactly one
+match. An error reading another disk's identity can hide a second
+match, so the installer stops immediately on that error. It checks
+the names again before wiping. If a check fails, use the console
+error and the hardware report to verify which disks are attached.
+
+Once the checks pass, the installer clears the partition tables,
+creates and formats new partitions, copies the operating system,
+registers the boot entries and waits for you.
 
     liken: installed to slot A. Remove the stick, then press Enter to power off. The next power-on boots from the disk.
 

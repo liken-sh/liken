@@ -194,10 +194,15 @@ stays `Pending`:
 
     kubectl describe pod <pod>
 
-The events name the claim that cannot be allocated. The scheduler does
-not fall back on its own, so the workload's controller must choose: use
-a second claim on any render node with its own slower code path, or use
-no claim and decode on the CPU.
+The events name the claim that cannot be allocated. If a GPU with
+DisplayPort CEC matches but the pod still waits, check whether the
+`media-capabilities` pod has an
+[exclusive claim on the GPU](https://liken.sh/docs/guides/devices/#when-a-claim-does-not-schedule).
+Replacing that pod lets the new claim share the render node.
+
+When no GPU matches, the workload's controller has to choose how to
+fall back. It can use a second claim on any render node with its own
+slower code path, or decode on the CPU without a claim.
 
 ## When a GPU reports false for a capability it has
 

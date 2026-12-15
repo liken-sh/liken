@@ -125,7 +125,7 @@ func PlanRequestSizes(entries []DiskSettings, disks []BlockDevice, clusterStateD
 			refuse(DiskSettingInvalid, "%s: %v", field, err)
 			continue
 		}
-		matches := disksNamed(entry.Device, disks)
+		matches := DisksNamed(entry.Device, disks)
 		switch len(matches) {
 		case 0:
 			refuse(DiskNotFound, "%s: no attached disk is %s", field, entry.Device)
@@ -195,9 +195,9 @@ func checkDiskDevice(device string) error {
 	return nil
 }
 
-// disksNamed returns the disks that device names: the disk whose
+// DisksNamed returns the disks that device names: the disk whose
 // kernel name it is, or each disk with it among its stable names.
-func disksNamed(device string, disks []BlockDevice) []BlockDevice {
+func DisksNamed(device string, disks []BlockDevice) []BlockDevice {
 	var matches []BlockDevice
 	for _, d := range disks {
 		if "/dev/"+d.Name == device || slices.Contains(d.StableNames, device) {
@@ -254,17 +254,34 @@ func RequestSizeText(kib uint64) string {
 // DiskOfPartition returns the disk among disks that holds a partition,
 // such as sda for sda5 or nvme0n1 for nvme0n1p5. sysBlock is
 // /sys/block, where the kernel lists each partition as a directory of
-// its disk. It returns "" when no disk holds the partition.
-func DiskOfPartition(sysBlock, partition string, disks []BlockDevice) string {
+// its disk. The caller already knows the role has a partition. A
+// failed lookup cannot establish that the role runs in memory.
+func DiskOfPartition(sysBlock, partition string, disks []BlockDevice) (string, error) {
 	if partition == "" {
-		return ""
+		return "", fmt.Errorf("missing partition name")
 	}
+	var disk string
 	for _, d := range disks {
-		if info, err := os.Stat(filepath.Join(sysBlock, d.Name, partition)); err == nil && info.IsDir() {
-			return d.Name
+		path := filepath.Join(sysBlock, d.Name, partition)
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
 		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%s is not a partition directory", path)
+		}
+		if disk != "" {
+			return "", fmt.Errorf("partition %s appears on both %s and %s", partition, disk, d.Name)
+		}
+		disk = d.Name
 	}
-	return ""
+	if disk == "" {
+		return "", fmt.Errorf("no attached disk holds partition %s", partition)
+	}
+	return disk, nil
 }
 
 // ReadRequestLimits returns a disk's max_sectors_kb and
@@ -308,11 +325,12 @@ func WriteMaxRequestSize(sysBlock, disk string, kib uint64) error {
 
 // FillRequestLimits sets the request sizes of a BlockDevice from sysfs.
 // It leaves both empty when sysfs has no queue for the disk.
-func FillRequestLimits(sysBlock string, d *BlockDevice) {
+func FillRequestLimits(sysBlock string, d *BlockDevice) error {
 	current, hardware, err := ReadRequestLimits(sysBlock, d.Name)
 	if err != nil {
 		d.MaxRequestSize, d.MaxHardwareRequestSize = "", ""
-		return
+		return err
 	}
 	d.MaxRequestSize, d.MaxHardwareRequestSize = RequestSizeText(current), RequestSizeText(hardware)
+	return nil
 }

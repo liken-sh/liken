@@ -71,7 +71,10 @@ func TestTheKVMDeviceHasItsVendorModuleAndNesting(t *testing.T) {
 			miscDevice(t, sysRoot, "kvm", 232)
 			vendorModule(t, sysRoot, tc.module, tc.nested)
 
-			got := virtualizationSliceDevices(sysRoot, t.TempDir())
+			got, err := virtualizationSliceDevices(sysRoot, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			if !reflect.DeepEqual(got, []kubernetes.SliceDevice{tc.want}) {
 				t.Errorf("devices = %+v, want %+v", got, tc.want)
@@ -105,7 +108,11 @@ func TestOnlyTheVirtualizationNodesPublish(t *testing.T) {
 			}
 
 			var names []string
-			for _, d := range virtualizationSliceDevices(sysRoot, sysctlRoot) {
+			virtual, err := virtualizationSliceDevices(sysRoot, sysctlRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range virtual {
 				names = append(names, d.Name)
 			}
 
@@ -155,7 +162,11 @@ func TestTheVhostDevicesHaveTheirOwnAttributeAndModule(t *testing.T) {
 				}
 			}
 			got := map[string]map[string]kubernetes.DeviceAttribute{}
-			for _, d := range virtualizationSliceDevices(sysRoot, sysctlRoot) {
+			virtual, err := virtualizationSliceDevices(sysRoot, sysctlRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range virtual {
 				got[d.Name] = d.Attributes
 			}
 			if !reflect.DeepEqual(got, c.want) {

@@ -150,12 +150,15 @@ func (p *draPlugin) NodePrepareResources(ctx context.Context, req *drav1.NodePre
 //
 // It returns errWithheld for a device that delivers a protected disk,
 // and errNotPublished for a name that no present device publishes.
-func resolveAllocated(name string, sysRoot string, byName map[string]hardware.Device, serio []machine.SerioAttachment, platform protection) (publishedDevice, error) {
-	if published, ok, err := resolveVirtualization(name, sysRoot, sysctlRoot); ok {
-		return published, err
+func (i deviceInventory) resolveAllocated(name string, serio []machine.SerioAttachment, platform protection) (publishedDevice, error) {
+	if v, ok := virtualizationNamed(name); ok {
+		return i.resolveVirtualization(v)
 	}
-	if device, ok := byName[name]; ok {
-		delivery := claimDelivery(sysRoot, device)
+	if device, ok := i.byName[name]; ok {
+		delivery, ok := i.deliveries[name]
+		if !ok {
+			return publishedDevice{}, fmt.Errorf("incomplete delivery of %s: %w", name, i.deliveryErr)
+		}
 		if platform.withholds(delivery) {
 			return publishedDevice{}, errWithheld
 		}
@@ -166,11 +169,14 @@ func resolveAllocated(name string, sysRoot string, byName map[string]hardware.De
 		}
 		return publishedDevice{}, errNotPublished
 	}
-	for bare, device := range byName {
+	for bare, device := range i.byName {
 		if !strings.HasPrefix(name, bare+"-") {
 			continue
 		}
-		delivery := claimDelivery(sysRoot, device)
+		delivery, ok := i.deliveries[bare]
+		if !ok {
+			continue
+		}
 		for _, p := range publishFor(device, delivery, serio) {
 			if bare+p.Suffix != name {
 				continue
@@ -180,6 +186,9 @@ func resolveAllocated(name string, sysRoot string, byName map[string]hardware.De
 			}
 			return p, nil
 		}
+	}
+	if err := i.err(); err != nil {
+		return publishedDevice{}, err
 	}
 	return publishedDevice{}, errNotPublished
 }
@@ -206,12 +215,11 @@ func (p *draPlugin) prepareClaim(claim *drav1.Claim) *drav1.NodePrepareResourceR
 		return fail("the claim has no allocation yet")
 	}
 
-	// The same walk and naming that publish the ResourceSlice, so an
-	// allocated name refers to the device that the slice published.
-	byName := map[string]hardware.Device{}
-	for _, d := range hardware.DiscoverInventory(draSysfsRoot, draNaming()) {
-		byName[deviceName(d)] = d
-	}
+	// Wait for the claim before taking the lock. A slow API server
+	// must not delay a refresh after a device disappears.
+	cdiWrites.Lock()
+	defer cdiWrites.Unlock()
+	inventory := readDeviceInventory(draSysfsRoot)
 
 	var specDevices []cdiDevice
 	var devices []*drav1.Device
@@ -219,13 +227,13 @@ func (p *draPlugin) prepareClaim(claim *drav1.Claim) *drav1.NodePrepareResourceR
 		if result.Driver != kubernetes.DriverName {
 			continue
 		}
-		published, err := resolveAllocated(result.Device, draSysfsRoot, byName, declaredSerio(), currentProtection())
+		published, err := inventory.resolveAllocated(result.Device, declaredSerio(), currentProtection())
 		if err != nil {
 			return fail("resolving the allocated device %s: %v", result.Device, err)
 		}
 		nodes := deviceNodes(published.Nodes)
 		name := claim.Uid + "-" + result.Device
-		unit, _ := resolveHardware(result.Device, byName)
+		unit, _ := resolveHardware(result.Device, inventory.byName)
 		specDevices = append(specDevices, cdiDevice{
 			Name:           name,
 			Annotations:    deviceAnnotations(claim.Namespace, claim.Name, allocated.PodOwned(), unit),
@@ -239,7 +247,7 @@ func (p *draPlugin) prepareClaim(claim *drav1.Claim) *drav1.NodePrepareResourceR
 		})
 	}
 	if len(specDevices) > 0 {
-		if err := writeCDISpec(claim.Uid, specDevices); err != nil {
+		if err := writeSpecFile(claim.Uid, specDevices); err != nil {
 			return fail("writing the CDI spec: %v", err)
 		}
 	}

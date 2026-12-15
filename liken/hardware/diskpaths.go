@@ -1,4 +1,4 @@
-package main
+package hardware
 
 // This file computes the by-path name of a local disk, the same name
 // that udev's path_id builtin gives it under /dev/disk/by-path, for
@@ -70,7 +70,7 @@ const mmcHostSegment = "mmc_host"
 // transport, and it writes no ID_PATH for a disk with no transport, so
 // udev makes no by-path link. mmcPathName returns "" there too, so that
 // every name matches udev's. The card still has a by-id name.
-func mmcPathName(segments []string, pciSlot string) string {
+func (w *sysfsWalk) mmcPathName(segments []string, pciSlot string) string {
 	host := -1
 	for i, seg := range segments {
 		if seg == mmcHostSegment {
@@ -83,6 +83,9 @@ func mmcPathName(segments []string, pciSlot string) string {
 	}
 	dir := strings.Join(segments[:host+1], string(filepath.Separator))
 	subsystem, err := filepath.EvalSymlinks(filepath.Join(dir, "subsystem"))
+	if err != nil {
+		w.fail(err)
+	}
 	if err != nil || filepath.Base(subsystem) != "platform" {
 		return ""
 	}
@@ -96,11 +99,7 @@ func mmcPathName(segments []string, pciSlot string) string {
 // It returns "" for an iSCSI disk, a disk on a bus this file does not
 // handle, a USB disk with no SCSI address in its path, and a disk whose
 // /sys/block entry does not resolve.
-func diskPathName(name string) string {
-	real, err := filepath.EvalSymlinks(filepath.Join(sysBlock, name))
-	if err != nil {
-		return ""
-	}
+func (w *sysfsWalk) diskPathName(real, name string) string {
 	segments := strings.Split(real, string(filepath.Separator))
 
 	for _, seg := range segments {
@@ -116,7 +115,7 @@ func diskPathName(name string) string {
 		}
 	}
 
-	if name := mmcPathName(segments, pciSlot); name != "" {
+	if name := w.mmcPathName(segments, pciSlot); name != "" {
 		return name
 	}
 
@@ -132,7 +131,7 @@ func diskPathName(name string) string {
 	for _, seg := range segments {
 		if seg == "nvme" {
 			// path_id reads the nsid attribute.
-			if nsid := sysfsString(filepath.Join(sysBlock, name), "nsid"); nsid != "" {
+			if nsid := w.diskAttr(real, "nsid"); nsid != "" {
 				return "pci-" + pciSlot + "-nvme-" + nsid
 			}
 			if nsid := nvmeNsidPattern.FindStringSubmatch(name); nsid != nil {

@@ -3,7 +3,7 @@ package main
 // These tests cover the unplugged mark on the CDI spec of a prepared
 // claim, and the taint that the ResourceSlice publishes for it. Most
 // tests prepare the USB stick of newDRAFixture, change sysfs as the
-// kernel does, and run refreshCDISpecs as the reconcile pass does.
+// kernel does, and run refreshDeviceInventory as the reconcile pass does.
 
 import (
 	"encoding/json"
@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/machine"
@@ -51,7 +52,7 @@ func TestAnUnpluggedDeviceIsTainted(t *testing.T) {
 			prepared(t, fixture)
 
 			c.change(t, fixture)
-			refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+			refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 			if names := unpluggedDevices(); !slices.Equal(names, []string{"usb-2-1-1-0"}) {
 				t.Errorf("unplugged = %v, want the stick", names)
@@ -92,7 +93,7 @@ func TestAPresentDeviceIsNotTainted(t *testing.T) {
 			prepared(t, fixture)
 
 			c.change(t, fixture)
-			refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+			refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 			if names := unpluggedDevices(); len(names) != 0 {
 				t.Errorf("unplugged = %v, want none", names)
@@ -109,7 +110,7 @@ func TestASpecWithNoUnitRecordIsNotTainted(t *testing.T) {
 	forgetUnits(t, fixture, "claim-1")
 
 	unplug(t)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	if names := unpluggedDevices(); len(names) != 0 {
 		t.Errorf("unplugged = %v, want none", names)
@@ -153,12 +154,12 @@ func TestTheTaintStaysWhenTheDeviceReturns(t *testing.T) {
 	if err := os.Rename(stick, aside); err != nil {
 		t.Fatalf("moving the stick out of sysfs: %v", err)
 	}
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 	if err := os.Rename(aside, stick); err != nil {
 		t.Fatalf("moving the stick back into sysfs: %v", err)
 	}
 	fixture.enumerate(t, 5)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	if names := unpluggedDevices(); !slices.Equal(names, []string{"usb-2-1-1-0"}) {
 		t.Errorf("unplugged = %v, want the stick", names)
@@ -176,7 +177,7 @@ func TestUnprepareEndsTheTaint(t *testing.T) {
 	fixture.enumerate(t, 4)
 	prepared(t, fixture)
 	unplug(t)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	unprepared(t, fixture, "claim-1")
 
@@ -195,8 +196,8 @@ func TestAnUnplugPostsOneEvent(t *testing.T) {
 		notes := machineEvents{recorder, machineReference(&machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", UID: "uid-1"}})}
 
 		unplug(t)
-		refreshCDISpecs(draSysfsRoot, nil, notes)
-		refreshCDISpecs(draSysfsRoot, nil, notes)
+		refreshDeviceInventory(draSysfsRoot, nil, notes)
+		refreshDeviceInventory(draSysfsRoot, nil, notes)
 
 		want := []string{"Warning DeviceUnplugged: Device usb-2-1-1-0 of claim media/stick was unplugged, and the taint liken.sh/unplugged evicts the pods that use the claim"}
 		if got := posted(recorded); !slices.Equal(got, want) {
@@ -248,7 +249,7 @@ func TestTheDeviceOfANamedClaimIsNotTainted(t *testing.T) {
 	prepared(t, fixture)
 
 	unplug(t)
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	if names := unpluggedDevices(); len(names) != 0 {
 		t.Errorf("unplugged = %v, want none for a named claim", names)
@@ -272,5 +273,43 @@ func TestUnprepareWakesThePass(t *testing.T) {
 	case <-fixture.released:
 	default:
 		t.Error("after the unprepare, no wake was sent, want one")
+	}
+}
+
+// A refresh can finish while prepare waits for the ResourceClaim.
+// A subsequent enumeration belongs to the new preparation.
+func TestAnEarlierObservationCannotTaintANewPreparation(t *testing.T) {
+	fixture := newDRAFixture(t)
+	fixture.owner = podOwner
+	prepared(t, fixture)
+	fixture.plugin.client = fixture.plugin.client.WithObserver(func(apiclient.Outcome) {
+		refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+		fixture.enumerate(t, 5)
+	})
+	prepared(t, fixture)
+
+	if got := specPaths(t, fixture, "claim-1"); !slices.Contains(got, "/dev/bus/usb/002/005") {
+		t.Errorf("the old observation replaced the latest USB nodes with %v", got)
+	}
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+	if got := unpluggedDevices(); len(got) != 0 {
+		t.Errorf("the original observation tainted the new preparation of %v", got)
+	}
+}
+
+func TestAMissingDevicesDirectoryOnAPresentBusIsNotAnUnplug(t *testing.T) {
+	fixture := newDRAFixture(t)
+	fixture.owner = podOwner
+	prepared(t, fixture)
+	if err := os.RemoveAll(filepath.Join(draSysfsRoot, "bus/usb/devices")); err != nil {
+		t.Fatal(err)
+	}
+
+	inventory := refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+	if inventory.busErr == nil || len(unpluggedDevices()) != 0 {
+		t.Errorf("bus error = %v, unplugged = %v, want an error and no unplug", inventory.busErr, unpluggedDevices())
+	}
+	if got := specPaths(t, fixture, "claim-1"); !slices.Equal(got, []string{withheldNode}) {
+		t.Errorf("prepared paths = %v, want %s during a failed read", got, withheldNode)
 	}
 }

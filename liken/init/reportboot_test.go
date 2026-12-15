@@ -46,6 +46,11 @@ func quietListener(context.Context) (<-chan struct{}, error) {
 	return make(chan struct{}), nil
 }
 
+// failedListener is a uevent listener whose socket did not open.
+func failedListener(context.Context) (<-chan struct{}, error) {
+	return nil, errors.New("no uevent socket")
+}
+
 // With a working listener, quiesceHardware waits for one second with no
 // uevent. When the socket does not open or the listener stops, it
 // sleeps for quiescePause.
@@ -323,6 +328,12 @@ func failedMount(image, target string) error {
 func payloadMount(image, target string) error {
 	tree := filepath.Join(target, "lib", "modules", kernelRelease())
 	if err := os.MkdirAll(tree, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(tree, "modules.dep"), []byte("bochs.ko:\n"), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(tree, "modules.builtin"), []byte("kernel/loop.ko\n"), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(tree, "modules.alias"), []byte("alias "+displayModalias+" bochs\n"), 0o644)

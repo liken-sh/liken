@@ -110,6 +110,7 @@ func newDRAFixture(t *testing.T) *draFixture {
 	fixture.released = make(chan struct{}, 1)
 	fixture.plugin = &draPlugin{client: apiclient.New(apiservertest.Host, server.Client(), credentials), released: fixture.released}
 	fixture.cdi = cdi
+	fixture.enumerate(t, 4)
 	return fixture
 }
 
@@ -154,23 +155,27 @@ func (f *draFixture) addGPU(t *testing.T) {
 		t.Fatalf("creating the symlink: %v", err)
 	}
 	for rel, node := range children {
-		dir := filepath.Join(gpu, rel)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatalf("creating the directory: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "dev"), []byte("226:0\n"), 0o644); err != nil {
-			t.Fatalf("writing the file: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "uevent"), []byte("DEVNAME="+node[1]+"\n"), 0o644); err != nil {
-			t.Fatalf("writing the file: %v", err)
-		}
-		class := filepath.Join(draSysfsRoot, "class", node[0])
-		if err := os.MkdirAll(class, 0o755); err != nil {
-			t.Fatalf("creating the directory: %v", err)
-		}
-		if err := os.Symlink(class, filepath.Join(dir, "subsystem")); err != nil {
-			t.Fatalf("creating the symlink: %v", err)
-		}
+		addGPUNode(t, filepath.Join(gpu, rel), node[0], node[1])
+	}
+}
+
+func addGPUNode(t *testing.T, dir, subsystem, name string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("creating the directory: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dev"), []byte("226:0\n"), 0o644); err != nil {
+		t.Fatalf("writing the file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "uevent"), []byte("DEVNAME="+name+"\n"), 0o644); err != nil {
+		t.Fatalf("writing the file: %v", err)
+	}
+	class := filepath.Join(draSysfsRoot, "class", subsystem)
+	if err := os.MkdirAll(class, 0o755); err != nil {
+		t.Fatalf("creating the directory: %v", err)
+	}
+	if err := os.Symlink(class, filepath.Join(dir, "subsystem")); err != nil {
+		t.Fatalf("creating the symlink: %v", err)
 	}
 }
 
@@ -484,8 +489,8 @@ func TestPrepareDeliversTheClaimedDevicesNodes(t *testing.T) {
 		t.Fatalf("the spec is %+v, want kind liken.sh/device and one device", spec)
 	}
 	nodes := spec.Devices[0].ContainerEdits.DeviceNodes
-	if len(nodes) != 1 || nodes[0].Path != "/dev/sda" {
-		t.Errorf("the device nodes are %+v, want /dev/sda alone", nodes)
+	if len(nodes) != 2 || nodes[0].Path != "/dev/sda" || nodes[1].Path != "/dev/bus/usb/002/004" {
+		t.Errorf("the device nodes are %+v, want the block and usbfs nodes", nodes)
 	}
 }
 

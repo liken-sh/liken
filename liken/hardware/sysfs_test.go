@@ -296,3 +296,41 @@ func TestDiscoverReadsTheUSBBusAndDeviceNumbers(t *testing.T) {
 		t.Errorf("%s: bus %d device %d, want bus 1 device 12", d.Address, d.BusNumber, d.DeviceNumber)
 	}
 }
+
+func TestNoBusMountIsNotAnEmptyMachine(t *testing.T) {
+	root := t.TempDir()
+	if _, err := ReadBuses(root, nil); err == nil {
+		t.Error("an empty mount point counted as a machine with no devices")
+	}
+	if err := os.Mkdir(filepath.Join(root, "bus"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if buses, err := ReadBuses(root, nil); err != nil || len(buses.Devices) != 0 {
+		t.Errorf("optional buses absent, got %+v, %v", buses, err)
+	}
+}
+
+func TestIncompleteUSBEnumerationIsNotAnUnplug(t *testing.T) {
+	sysfs := newFakeSysfs(t)
+	sysfs.device("usb", "1-2:1.0", "usb-storage", map[string]string{"modalias": "usb:stick"})
+	if _, err := ReadBuses(sysfs.root, nil); err == nil {
+		t.Error("the walk accepted an interface with no parent")
+	}
+	sysfs.device("usb", "1-2", "usb", map[string]string{"busnum": "1", "devnum": "4"})
+	if err := os.Symlink("gone", filepath.Join(sysfs.root, "bus/usb/devices/2-3")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadBuses(sysfs.root, nil); err == nil {
+		t.Error("the walk accepted a dangling bus link")
+	}
+}
+
+func TestTheUSBRootHubAndItsInterfaceHaveDifferentNames(t *testing.T) {
+	sysfs := newFakeSysfs(t)
+	sysfs.device("usb", "1-0:1.0", "hub", map[string]string{"modalias": "usb:hub"})
+	sysfs.device("usb", "usb1", "usb", map[string]string{"busnum": "1", "devnum": "1"})
+	buses, err := ReadBuses(sysfs.root, nil)
+	if err != nil || len(buses.Devices) != 1 || buses.Devices[0].DeviceNumber != 1 {
+		t.Errorf("root hub = %+v, %v, want an interface on device 1", buses, err)
+	}
+}

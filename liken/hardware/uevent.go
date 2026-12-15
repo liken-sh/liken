@@ -218,13 +218,14 @@ func parseUevent(datagram []byte) (Uevent, bool) {
 
 // hardwareChanged reports whether one uevent requires a re-walk. Add
 // and remove events change what exists. Bind and unbind events change
-// which driver is bound. Every other event, such as change, move, or
-// the online and offline events for memory blocks, changes nothing
-// that this package reports.
+// which driver is bound. The kernel reports a disk resize or a
+// media change with a change event on the block device.
 func hardwareChanged(event Uevent) bool {
 	switch event.Action {
 	case "add", "remove", "bind", "unbind":
 		return true
+	case "change":
+		return event.Subsystem == "block" && InventoryEvent(event)
 	}
 	return false
 }

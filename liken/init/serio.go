@@ -48,8 +48,8 @@ const serioQuiet = 250 * time.Millisecond
 // finish its attach calls. Each control transfer of cdc_acm times out
 // after 5 seconds, and TIOCSETD waits up to 5 seconds for the line
 // discipline's lock, so the timeout is above the sum of those waits.
-// The walk holds no lock while it waits, so the hardware watch and the
-// module loader do not wait for it.
+// The walk holds no lock while it waits, so the module loader can
+// still declare new attachments.
 const serioSettleTimeout = 15 * time.Second
 
 // serioRegistry holds the declared entries, the holders, the refusals
@@ -88,7 +88,7 @@ func newSerioRegistry(open openLine) *serioRegistry {
 }
 
 // serioAttachments is the registry that init uses. It is a package
-// variable so that the boot, the module loader, and the hardware watch
+// variable so that the boot, the module loader, and the serio watch
 // share it.
 var serioAttachments = newSerioRegistry(openTTY)
 
@@ -106,9 +106,8 @@ func (r *serioRegistry) declare(entries []machine.SerioAttachment) {
 	}
 }
 
-// declaredEntries returns a copy of the declared list. The hardware
-// watch uses it to decide which serial-line adapters are still
-// unclaimed.
+// The boot report uses the declared list to tell which serial-line
+// adapters still need a spec.serio entry.
 func (r *serioRegistry) declaredEntries() []machine.SerioAttachment {
 	r.mu.Lock()
 	defer r.mu.Unlock()

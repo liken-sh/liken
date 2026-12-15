@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -157,9 +158,8 @@ func TestDeclaredSerioIsWhatWasLastSet(t *testing.T) {
 // a node that does not exist, so a container fails to start and does
 // not open another device that took the old node's device number.
 func TestAnAbsentSerioDeviceFailsClosed(t *testing.T) {
-	old := cdiDir
-	cdiDir = t.TempDir()
-	t.Cleanup(func() { cdiDir = old })
+	newDRAFixture(t)
+	unplug(t)
 	devices := []cdiDevice{
 		{Name: "claim-1-usb-1-4-1-0-cec", ContainerEdits: cdiEdits{DeviceNodes: deviceNodes([]string{"/dev/cec0"})}},
 		{Name: "claim-1-usb-1-4-1-0-input", ContainerEdits: cdiEdits{DeviceNodes: deviceNodes([]string{"/dev/input/event13"})}},
@@ -169,9 +169,7 @@ func TestAnAbsentSerioDeviceFailsClosed(t *testing.T) {
 		t.Fatalf("writing the CDI spec: %v", err)
 	}
 
-	if err := refreshCDISpec(t.TempDir(), "claim-1", map[string]hardware.Device{}, nil, machineEvents{}); err != nil {
-		t.Fatalf("refreshing the CDI spec: %v", err)
-	}
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 
 	raw, err := os.ReadFile(cdiSpecPath("claim-1"))
 	if err != nil {
@@ -196,39 +194,64 @@ func TestAnAbsentSerioDeviceFailsClosed(t *testing.T) {
 	}
 }
 
+func plugInUnboundSerial(t *testing.T) {
+	t.Helper()
+	plugInCardReader(t, draSysfsRoot)
+	for attr, value := range map[string]string{"idVendor": pulse8Line.Vendor, "idProduct": pulse8Line.Product} {
+		if err := os.WriteFile(filepath.Join(draSysfsRoot, "bus/usb/devices/1-2", attr), []byte(value), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A claim allocated to the interface's bare name before the entry
 // existed has the tty and the usbfs node in its CDI spec. TIOCSETD on
 // the tty and USBDEVFS_RESET on the usbfs node each end the attachment,
 // so the spec fails closed.
 func TestAClaimOnTheTTYFromBeforeTheEntryFailsClosed(t *testing.T) {
-	old := cdiDir
-	cdiDir = t.TempDir()
-	t.Cleanup(func() { cdiDir = old })
+	fixture := newDRAFixture(t)
+	plugInUnboundSerial(t)
 	t.Cleanup(func() { setDeclaredSerio(nil) })
 	setDeclaredSerio([]machine.SerioAttachment{pulse8Serio})
 	devices := []cdiDevice{{
-		Name:           "claim-1-usb-1-4-1-0",
-		ContainerEdits: cdiEdits{DeviceNodes: deviceNodes([]string{"/dev/ttyACM0", "/dev/bus/usb/001/004"})},
+		Name:           "claim-1-usb-1-2-1-0",
+		ContainerEdits: cdiEdits{DeviceNodes: deviceNodes([]string{"/dev/ttyACM0", "/dev/bus/usb/001/002"})},
 	}}
 	if err := writeCDISpec("claim-1", devices); err != nil {
 		t.Fatalf("writing the CDI spec: %v", err)
 	}
 
-	byName := map[string]hardware.Device{deviceName(pulse8Line): pulse8Line}
-	if err := refreshCDISpec(t.TempDir(), "claim-1", byName, nil, machineEvents{}); err != nil {
-		t.Fatalf("refreshing the CDI spec: %v", err)
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+	if got := specPaths(t, fixture, "claim-1"); !slices.Equal(got, []string{serioAbsentNode}) {
+		t.Errorf("prepared paths = %v, want %s", got, serioAbsentNode)
 	}
+}
 
-	raw, err := os.ReadFile(cdiSpecPath("claim-1"))
-	if err != nil {
-		t.Fatalf("reading the CDI spec: %v", err)
+// Without a bound interface driver the whole adapter is a candidate
+// for userspace delivery. Its usbfs node can reset the serial line.
+func TestDeclaredSerioWithholdsAWholeUSBDevice(t *testing.T) {
+	fixture := newDRAFixture(t)
+	plugInUnboundSerial(t)
+	fixture.allocated = "usb-1-2"
+	prepared(t, fixture)
+	serio := []machine.SerioAttachment{pulse8Serio}
+	setDeclaredSerio(serio)
+	t.Cleanup(func() { setDeclaredSerio(nil) })
+
+	f := newInventoryFixture(t)
+	d := refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+	node := &nodeObject{}
+	node.Metadata.Name, node.Metadata.UID = "node-1", "uid-node-1"
+	if err := d.publishDeviceInventory(&reader{client: f.client}, node, memoryBacked(), serio, f.mm); err != nil {
+		t.Fatal(err)
 	}
-	var spec cdiSpec
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		t.Fatalf("decoding the CDI spec: %v", err)
+	if s := f.slice(t); s == nil || !slices.Equal(sliceNames(s.Spec.Devices), []string{"usb-2-1-1-0"}) {
+		t.Errorf("the slice should keep the stick and withhold the adapter, got %v", s)
 	}
-	nodes := spec.Devices[0].ContainerEdits.DeviceNodes
-	if len(nodes) != 1 || nodes[0].Path != serioAbsentNode {
-		t.Errorf("the nodes are %+v, want only %s", nodes, serioAbsentNode)
+	if got := specPaths(t, fixture, "claim-1"); !slices.Equal(got, []string{serioAbsentNode}) {
+		t.Errorf("prepared paths = %v, want %s", got, serioAbsentNode)
+	}
+	if message := prepareStick(t, fixture); message == "" {
+		t.Error("prepare granted the whole adapter of a declared serial line")
 	}
 }

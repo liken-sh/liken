@@ -25,7 +25,9 @@ package hardware
 // of the buses.
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -88,73 +90,187 @@ type Device struct {
 	DeviceNumber int
 }
 
-// DiscoverDevices walks the pci and usb buses under one sysfs root.
-// The root is a parameter so that tests can supply their own; a real
-// machine has exactly one sysfs. naming may be nil. When it is nil,
-// PCI devices fall back to their numeric IDs.
+// Buses is one observation of PCI functions and USB interfaces.
+// Devices feeds Catalog.Unclaimed. Inventory adds the whole USB
+// devices from the same walk, then devices built into the board.
+type Buses struct {
+	Devices []Device
+	usb     []Device
+}
+
+// DiscoverDevices returns the devices that boot diagnostics could
+// read. A caller that acts on absence needs ReadBuses instead.
 func DiscoverDevices(sysRoot string, naming *PCIIDs) []Device {
+	buses := discoverBuses(sysRoot, naming)
+	return buses.Devices
+}
+
+func discoverBuses(sysRoot string, naming *PCIIDs) Buses {
+	var walk sysfsWalk
+	pci := walk.pciDevices(sysRoot, naming)
+	interfaces, whole := walk.usbDevices(sysRoot)
+	return Buses{Devices: append(pci, interfaces...), usb: whole}
+}
+
+// ReadBuses reports a partial walk as an error. Only a complete bus
+// contributes devices. A claim on a PCI device can still be prepared
+// while USB enumeration is incomplete, and vice versa.
+func ReadBuses(sysRoot string, naming *PCIIDs) (Buses, error) {
+	root := filepath.Join(sysRoot, "bus")
+	if info, err := os.Stat(root); err != nil {
+		return Buses{}, err
+	} else if !info.IsDir() {
+		return Buses{}, fmt.Errorf("%s is not a directory", root)
+	}
+	var pci, usb sysfsWalk
+	var buses Buses
+	if devices := pci.pciDevices(sysRoot, naming); pci.err == nil {
+		buses.Devices = devices
+	}
+	if interfaces, whole := usb.usbDevices(sysRoot); usb.err == nil {
+		buses.Devices = append(buses.Devices, interfaces...)
+		buses.usb = whole
+	}
+	return buses, errors.Join(pci.err, usb.err)
+}
+
+// A kernel can omit a bus. A bus that does exist must list its
+// devices, even when it has none.
+func (w *sysfsWalk) busDevices(root, bus string) []Device {
+	dir := filepath.Join(root, "bus", bus)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "devices"))
+	if err != nil {
+		w.fail(err)
+		return nil
+	}
 	var devices []Device
-	for _, bus := range []string{"pci", "usb"} {
-		dir := filepath.Join(sysRoot, "bus", bus, "devices")
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			// A bus with no directory is not compiled into this
-			// kernel. There is nothing to report.
+	for _, entry := range entries {
+		path := filepath.Join(dir, "devices", entry.Name())
+		if _, err := os.Stat(path); err != nil {
+			w.fail(err)
 			continue
 		}
-		for _, entry := range entries {
-			path := filepath.Join(dir, entry.Name())
-			modalias := readAttr(path, "modalias")
-			if modalias == "" {
-				continue
-			}
-			d := Device{Bus: bus, Address: entry.Name(), Modalias: modalias, Driver: boundDriver(path)}
-			switch bus {
-			case "pci":
-				d.Vendor = strings.TrimPrefix(readAttr(path, "vendor"), "0x")
-				d.Product = strings.TrimPrefix(readAttr(path, "device"), "0x")
-				d.Name = pciName(d.Vendor, d.Product, naming)
-				d.Class = pciClassWord(readAttr(path, "class"))
-				d.ClassCode = classCode(readAttr(path, "class"))
-			case "usb":
-				d.Vendor = parentAttr(dir, entry.Name(), "idVendor")
-				d.Product = parentAttr(dir, entry.Name(), "idProduct")
-				d.Name = usbName(dir, entry.Name())
-				d.Class = usbClassWord(readAttr(path, "bInterfaceClass"))
-				d.ClassCode = classCode(readAttr(path, "bInterfaceClass"))
-				d.Serial = parentAttr(dir, entry.Name(), "serial")
-				d.BusNumber, _ = strconv.Atoi(parentAttr(dir, entry.Name(), "busnum"))
-				d.DeviceNumber, _ = strconv.Atoi(parentAttr(dir, entry.Name(), "devnum"))
-			}
-			devices = append(devices, d)
+		d := Device{Bus: bus, Address: entry.Name(), Modalias: w.attr(path, "modalias"), Driver: w.link(path, "driver")}
+		if d.Modalias == "" && (bus == "pci" || strings.Contains(d.Address, ":")) {
+			w.fail(fmt.Errorf("%s has no modalias", path))
+			continue
 		}
+		devices = append(devices, d)
 	}
 	return devices
 }
 
-// boundDriver reports which driver claimed a device: the driver
-// symlink's target name. It returns empty when the symlink does not
-// exist, which is how sysfs shows that no driver has bound the
-// device.
-func boundDriver(devicePath string) string {
-	target, err := os.Readlink(filepath.Join(devicePath, "driver"))
+func (w *sysfsWalk) pciDevices(root string, naming *PCIIDs) []Device {
+	devices := w.busDevices(root, "pci")
+	for i := range devices {
+		d := &devices[i]
+		path := filepath.Join(root, "bus", "pci", "devices", d.Address)
+		d.Vendor = strings.TrimPrefix(w.attr(path, "vendor"), "0x")
+		d.Product = strings.TrimPrefix(w.attr(path, "device"), "0x")
+		d.Name = pciName(d.Vendor, d.Product, naming)
+		class := w.attr(path, "class")
+		d.Class, d.ClassCode = pciClassWord(class), classCode(class)
+	}
+	return devices
+}
+
+func (w *sysfsWalk) usbDevices(root string) (devices, whole []Device) {
+	parents := map[string]Device{}
+	for _, d := range w.busDevices(root, "usb") {
+		path := filepath.Join(root, "bus", "usb", "devices", d.Address)
+		if !strings.Contains(d.Address, ":") {
+			d.Name = strings.TrimSpace(w.attr(path, "manufacturer") + " " + w.attr(path, "product"))
+			d.Vendor = w.attr(path, "idVendor")
+			d.Product = w.attr(path, "idProduct")
+			d.Serial = w.attr(path, "serial")
+			d.BusNumber = w.number(path, "busnum")
+			d.DeviceNumber = w.number(path, "devnum")
+			if d.BusNumber == 0 || d.DeviceNumber == 0 {
+				w.fail(fmt.Errorf("%s needs both busnum and devnum", path))
+			}
+			parents[d.Address] = d
+			if d.Modalias == "" {
+				whole = append(whole, d)
+				continue
+			}
+		}
+		class := w.attr(path, "bInterfaceClass")
+		d.Class, d.ClassCode = usbClassWord(class), classCode(class)
+		devices = append(devices, d)
+	}
+	// An interface borrows its unit's identity. A root hub named
+	// usb1 sorts after its interface 1-0:1.0 in the bus directory.
+	for i := range devices {
+		d := &devices[i]
+		parent, _, iface := strings.Cut(d.Address, ":")
+		if !iface {
+			continue
+		}
+		if number, hub := strings.CutSuffix(parent, "-0"); hub {
+			parent = "usb" + number
+		}
+		unit, ok := parents[parent]
+		if !ok {
+			w.fail(fmt.Errorf("USB interface %s has no parent %s", d.Address, parent))
+			continue
+		}
+		d.Name, d.Vendor, d.Product, d.Serial = unit.Name, unit.Vendor, unit.Product, unit.Serial
+		d.BusNumber, d.DeviceNumber = unit.BusNumber, unit.DeviceNumber
+	}
+	return devices, whole
+}
+
+// sysfsWalk remembers the first failed read. A missing optional
+// attribute or link is normal. A failed read of one cannot establish
+// that a device has no serial number, or that its driver unbound.
+type sysfsWalk struct{ err error }
+
+func (w *sysfsWalk) fail(err error) {
+	if w.err == nil {
+		w.err = err
+	}
+}
+
+func (w *sysfsWalk) entries(path string) []os.DirEntry {
+	entries, err := os.ReadDir(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		w.fail(err)
+	}
+	return entries
+}
+
+func (w *sysfsWalk) link(path, name string) string {
+	target, err := os.Readlink(filepath.Join(path, name))
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			w.fail(err)
+		}
 		return ""
 	}
 	return filepath.Base(target)
 }
 
-// readAttr reads one sysfs attribute file as a trimmed string. Sysfs
-// attributes are single values with a trailing newline. A missing
-// attribute reads as empty, because absence is normal. For example,
-// only USB interfaces have bInterfaceClass, and only devices with
-// strings have manufacturer.
-func readAttr(devicePath, attr string) string {
-	raw, err := os.ReadFile(filepath.Join(devicePath, attr))
-	if err != nil {
-		return ""
+func (w *sysfsWalk) attr(path, name string) string {
+	raw, err := os.ReadFile(filepath.Join(path, name))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		w.fail(err)
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+func (w *sysfsWalk) number(path, name string) int {
+	value := w.attr(path, name)
+	if value == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		w.fail(fmt.Errorf("%s has invalid %s %q", path, name, value))
+	}
+	return n
 }
 
 // pciName names a PCI device from the pci.ids database, when one is
@@ -170,37 +286,4 @@ func pciName(vendor, device string, naming *PCIIDs) string {
 		}
 	}
 	return fmt.Sprintf("%s:%s", vendor, device)
-}
-
-// usbName names a USB device from the strings that the hardware
-// itself carries. These strings live on the device, but the
-// undriven part is usually one of the device's interfaces. Leaf
-// drivers bind interfaces, and the device node itself always
-// belongs to usbcore, so an interface borrows its parent's name. The
-// parent's directory name is the interface's directory name minus
-// the :config.interface suffix, which is the USB sysfs naming
-// convention.
-func usbName(busDir, name string) string {
-	parent, _, isInterface := strings.Cut(name, ":")
-	dir := filepath.Join(busDir, name)
-	if isInterface {
-		dir = filepath.Join(busDir, parent)
-	}
-	words := strings.TrimSpace(
-		readAttr(dir, "manufacturer") + " " + readAttr(dir, "product"))
-	return words
-}
-
-// parentAttr reads a USB attribute from the parent device when the
-// entry is an interface. This works for the same reason that usbName
-// borrows the parent's strings: identity attributes such as serial,
-// idVendor, and idProduct live on the device, while the driver binds
-// the interface.
-func parentAttr(busDir, name, attr string) string {
-	parent, _, isInterface := strings.Cut(name, ":")
-	dir := filepath.Join(busDir, name)
-	if isInterface {
-		dir = filepath.Join(busDir, parent)
-	}
-	return readAttr(dir, attr)
 }

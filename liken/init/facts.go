@@ -3,12 +3,10 @@ package main
 // Init writes the facts it discovers during boot, such as the DHCP
 // lease and the hardware the kernel found, under /run/liken/facts as a
 // tree of small files with the same shape as the Machine's status.
-// Init never talks to Kubernetes. machine-operator runs in the
-// cluster, reads the tree from the host, and copies it into the
-// Machine's status. It also reads the manifests that
-// publishBootManifest and publishBootClusterManifest write in
-// /run/liken.
-//
+// The operator reads the host facts and manifests from /run/liken.
+// The disk and unclaimed-device lists record what init saw at boot.
+// The operator reads sysfs for the current lists in Machine status.
+
 // Each fact has its own file, so the init components that update facts
 // after boot each rewrite their own subtree with no shared lock.
 // machine/factstree.go lists which component owns each subtree.
@@ -81,6 +79,7 @@ func publishBootFacts(tree machine.FactsTree, in bootFacts) *time.Time {
 	tree.WriteHardwareBasics(runtime.NumCPU(), memoryBytes)
 	tree.WriteBlockDevices(in.blockDevices)
 	tree.WriteUnclaimed(in.unclaimed)
+	reportUnclaimed(in.unclaimed)
 	tree.WriteFirmware(firmwareFacts(efiVarsDir, machine.MachineStateDir))
 	tree.WriteStorage(in.storage)
 	tree.WriteModules(in.modules)

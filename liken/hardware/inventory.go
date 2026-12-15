@@ -26,10 +26,12 @@ package hardware
 // beneath it.
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -38,45 +40,20 @@ import (
 // then each device outside the pci and usb buses that owns a device
 // node. naming may be nil, the same as for DiscoverDevices.
 func DiscoverInventory(sysRoot string, naming *PCIIDs) []Device {
-	devices := DiscoverDevices(sysRoot, naming)
-	devices = append(devices, usbDevices(sysRoot)...)
-	return append(devices, boardDevices(sysRoot)...)
+	buses := discoverBuses(sysRoot, naming)
+	devices, _ := buses.Inventory(sysRoot)
+	return devices
 }
 
-// usbDevices lists each USB device apart from its interfaces. The
-// kernel gives a modalias to an interface and none to the device it
-// belongs to, so DiscoverDevices, which reads a modalias as the mark
-// of a device a module could drive, lists the interfaces alone. The
-// inventory needs the device as well, because a device that no driver
-// binds at all publishes whole, by the device's own port path.
-func usbDevices(sysRoot string) []Device {
-	dir := filepath.Join(sysRoot, "bus", "usb", "devices")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
+// Inventory adds the devices a pod can claim that have no PCI or USB
+// modalias. A failed board walk does not affect the unclaimed report.
+func (b Buses) Inventory(sysRoot string) ([]Device, error) {
+	var walk sysfsWalk
+	board := walk.boardDevices(sysRoot)
+	if walk.err != nil {
+		board = nil
 	}
-	var devices []Device
-	for _, entry := range entries {
-		name := entry.Name()
-		path := filepath.Join(dir, name)
-		if strings.Contains(name, ":") || readAttr(path, "modalias") != "" {
-			continue
-		}
-		bus, _ := strconv.Atoi(readAttr(path, "busnum"))
-		number, _ := strconv.Atoi(readAttr(path, "devnum"))
-		devices = append(devices, Device{
-			Bus:          "usb",
-			Address:      name,
-			Driver:       boundDriver(path),
-			Name:         usbName(dir, name),
-			Vendor:       readAttr(path, "idVendor"),
-			Product:      readAttr(path, "idProduct"),
-			Serial:       readAttr(path, "serial"),
-			BusNumber:    bus,
-			DeviceNumber: number,
-		})
-	}
-	return devices
+	return slices.Concat(b.Devices, b.usb, board), walk.err
 }
 
 // InventoryEvent reports whether a uevent can change what
@@ -118,45 +95,55 @@ var enumeratedBuses = map[string]bool{"pci": true, "usb": true}
 // that no pci or usb device owns. /sys/dev/char and /sys/dev/block
 // hold one link for every node the kernel registered, and each link
 // resolves to the node's directory in the device tree.
-func boardDevices(sysRoot string) []Device {
+func (w *sysfsWalk) boardDevices(sysRoot string) []Device {
 	// The links resolve to real paths, so the root they are compared
 	// against must be real as well.
 	devicesRoot, err := filepath.EvalSymlinks(filepath.Join(sysRoot, "devices"))
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			w.fail(err)
+		}
+		return nil
+	}
+	if info, err := os.Stat(devicesRoot); err != nil {
+		w.fail(err)
+		return nil
+	} else if !info.IsDir() {
+		w.fail(fmt.Errorf("%s is not a directory", devicesRoot))
 		return nil
 	}
 	owners := map[string]Device{}
 	for _, kind := range []string{"char", "block"} {
 		dir := filepath.Join(sysRoot, "dev", kind)
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
+		for _, entry := range w.entries(dir) {
 			node, err := filepath.EvalSymlinks(filepath.Join(dir, entry.Name()))
 			if err != nil {
+				w.fail(err)
 				continue
 			}
-			owner, ok := boardOwner(devicesRoot, node)
+			owner, ok := w.boardOwner(devicesRoot, node)
 			if !ok {
 				continue
 			}
 			if _, seen := owners[owner]; seen {
 				continue
 			}
-			bus := subsystemName(owner)
+			bus := w.link(owner, "subsystem")
 			address := filepath.Base(owner)
 			// InspectDelivery finds a device through its bus's
 			// devices directory, so an owner that its bus does not
 			// list is one the delivery walk could not reach.
 			if _, err := os.Stat(filepath.Join(sysRoot, "bus", bus, "devices", address)); err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					w.fail(err)
+				}
 				continue
 			}
 			owners[owner] = Device{
 				Bus:      bus,
 				Address:  address,
-				Modalias: readAttr(owner, "modalias"),
-				Driver:   boundDriver(owner),
+				Modalias: w.attr(owner, "modalias"),
+				Driver:   w.link(owner, "driver"),
 			}
 		}
 	}
@@ -176,7 +163,7 @@ func boardDevices(sysRoot string) []Device {
 // behind it, and a node under a pci or usb device belongs to that
 // device, so neither has a board owner. A node with no driven device
 // above it has none either, because no driver serves it.
-func boardOwner(devicesRoot, node string) (string, bool) {
+func (w *sysfsWalk) boardOwner(devicesRoot, node string) (string, bool) {
 	rel, err := filepath.Rel(devicesRoot, node)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return "", false
@@ -189,10 +176,10 @@ func boardOwner(devicesRoot, node string) (string, bool) {
 	dir := devicesRoot
 	for _, part := range parts {
 		dir = filepath.Join(dir, part)
-		if enumeratedBuses[subsystemName(dir)] {
+		if enumeratedBuses[w.link(dir, "subsystem")] {
 			return "", false
 		}
-		if owner == "" && boundDriver(dir) != "" {
+		if owner == "" && w.link(dir, "driver") != "" {
 			owner = dir
 		}
 	}

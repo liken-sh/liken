@@ -7,6 +7,8 @@ package main
 import (
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -129,7 +131,7 @@ func prepareStick(t *testing.T, fixture *draFixture) string {
 func TestPrepareRefusesADiskThatBacksARole(t *testing.T) {
 	fixture := newDRAFixture(t)
 	facts := memoryBacked()
-	facts.Storage.Role(machine.StorageRoleNames[0]).Device = "sda"
+	facts.Storage.SystemA = machine.StorageRoleStatus{Backing: machine.BackingPartition, Device: "sda"}
 	protecting(t, protectionOf(facts))
 
 	if prepareStick(t, fixture) == "" {
@@ -168,11 +170,11 @@ func TestRefreshWithholdsAPreparedDiskUntilTheRolesAreKnown(t *testing.T) {
 	prepared(t, fixture)
 
 	protecting(t, protectionOf(nil))
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 	withheld := specPaths(t, fixture, "claim-1")
 
 	setPlatformProtection(protectionOf(memoryBacked()))
-	refreshCDISpecs(draSysfsRoot, nil, machineEvents{})
+	refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 	restored := specPaths(t, fixture, "claim-1")
 	slices.Sort(restored)
 
@@ -187,9 +189,47 @@ func TestRefreshWithholdsAPreparedDiskUntilTheRolesAreKnown(t *testing.T) {
 func TestTheFactsConditionReportsThatTheDisksAreWithheld(t *testing.T) {
 	c := factsCondition(errFactsForTest)
 
-	if c.Status != api.ConditionFalse || c.Message != "The device inventory publishes no disk until the facts can be read: no facts tree" {
+	if c.Status != api.ConditionFalse || c.Message != "The operator offers no disk to pods until it can read the storage roles: no facts tree" {
 		t.Errorf("condition is %+v, want False with the message that no disk is published until the facts can be read", c)
 	}
 }
 
 var errFactsForTest = errors.New("no facts tree")
+
+func TestIncompleteStorageFactsProtectEveryBlockDevice(t *testing.T) {
+	for _, role := range []machine.StorageRoleStatus{{}, {Backing: machine.BackingPartition}} {
+		t.Run(string(role.Backing), func(t *testing.T) {
+			facts := memoryBacked()
+			facts.Storage.SystemA = role
+			devices, inspect := diskAndGPU()
+			got := sliceNames(inventoryDevices(devices, inspect, protectionOf(facts), nil))
+			if !slices.Equal(got, []string{"pci-0000-00-02-0"}) {
+				t.Errorf("devices = %v, want the GPU alone while a storage role is unknown", got)
+			}
+		})
+	}
+}
+
+func TestMissingPartitionNumbersCannotExposeTheWholeDisk(t *testing.T) {
+	fixture := newDRAFixture(t)
+	prepared(t, fixture)
+	part := filepath.Join(draSysfsRoot, "bus/usb/devices/2-1:1.0/host0/target0:0:0/0:0:0:0/block/sda/sda1")
+	addGPUNode(t, part, "block", "sda1")
+	facts := memoryBacked()
+	facts.Storage.SystemA = machine.StorageRoleStatus{Backing: machine.BackingPartition, Device: "sda1"}
+	protecting(t, protectionOf(facts))
+	if err := os.Remove(filepath.Join(part, "dev")); err != nil {
+		t.Fatal(err)
+	}
+
+	inventory := refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
+	if inventory.deliveryErr == nil {
+		t.Error("a partition without a dev file counted as a complete delivery")
+	}
+	if got := specPaths(t, fixture, "claim-1"); !slices.Equal(got, []string{withheldNode}) {
+		t.Errorf("prepared paths = %v, want the disk withheld", got)
+	}
+	if message := prepareStick(t, fixture); message == "" {
+		t.Error("prepare granted a disk with a protected partition")
+	}
+}

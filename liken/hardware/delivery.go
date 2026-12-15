@@ -47,6 +47,7 @@ package hardware
 // prepared.
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -65,6 +66,7 @@ type DeliveredNode struct {
 	Path      string
 	Subsystem string
 	Block     string
+	CECInput  bool
 }
 
 // Delivery is the report that the walk produces: every device node
@@ -124,15 +126,32 @@ func (d Delivery) Subsystems() []string {
 // this one, and an empty result is correct for hardware that is no
 // longer there.
 func InspectDelivery(sysRoot string, d Device) Delivery {
+	if parent, _, iface := strings.Cut(d.Address, ":"); d.Bus == "usb" && iface {
+		dir := filepath.Join(sysRoot, "bus", "usb", "devices", parent)
+		var walk sysfsWalk
+		d.BusNumber, d.DeviceNumber = walk.number(dir, "busnum"), walk.number(dir, "devnum")
+	}
+	delivery, _ := ReadDelivery(sysRoot, d)
+	return delivery
+}
+
+// ReadDelivery reads the nodes for a device observed by ReadBuses.
+// If it disappeared since then, retry the whole walk. Neither its
+// absence nor a partial set of nodes is reliable enough for a claim.
+func ReadDelivery(sysRoot string, d Device) (Delivery, error) {
 	root := filepath.Join(sysRoot, "bus", d.Bus, "devices", d.Address)
 	// The bus entry is a symlink into the devices tree. The walk
 	// needs the real directory, so that its children are also real
 	// directories.
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return Delivery{}
+		return Delivery{}, err
 	}
-	return Delivery{Nodes: SubtreeNodes(resolved), BusNode: usbfsNode(sysRoot, d)}
+	nodes, err := readSubtree(resolved)
+	if err != nil {
+		return Delivery{}, err
+	}
+	return Delivery{Nodes: nodes, BusNode: usbfsNode(d)}, nil
 }
 
 // SubtreeNodes walks one sysfs directory and returns the device nodes
@@ -141,23 +160,48 @@ func InspectDelivery(sysRoot string, d Device) Delivery {
 // so that its children are real directories too. A directory that
 // does not exist has no nodes.
 func SubtreeNodes(dir string) []DeliveredNode {
+	nodes, _ := readSubtree(dir)
+	return nodes
+}
+
+func readSubtree(dir string) ([]DeliveredNode, error) {
 	var nodes []DeliveredNode
-	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.IsDir() {
+	var walk sysfsWalk
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			if path == dir {
+				return fmt.Errorf("%s is not a directory", path)
+			}
 			return nil
 		}
-		if path != dir && isSubtreeBoundary(path) {
+		subsystem := walk.link(path, "subsystem")
+		if walk.err != nil {
+			return walk.err
+		}
+		if path != dir && isSubtreeBoundary(subsystem) {
 			return fs.SkipDir
 		}
-		if _, err := os.Stat(filepath.Join(path, "dev")); err != nil {
+		info, err := os.Stat(filepath.Join(path, "dev"))
+		// A partition without its dev file could leave the whole
+		// disk visible while hiding the partition that protects it.
+		if errors.Is(err, fs.ErrNotExist) && subsystem != "block" {
 			return nil
 		}
-		devname := ueventDevName(path)
-		if devname == "" {
-			return nil
+		if err != nil {
+			return err
 		}
-		node := DeliveredNode{Path: "/dev/" + devname, Subsystem: subsystemName(path)}
-		if node.Subsystem == "tty" && readAttr(path, "type") == "0" {
+		if !info.Mode().IsRegular() || subsystem == "" {
+			return fmt.Errorf("%s needs a dev file and a subsystem link", path)
+		}
+		devname, err := ueventDevName(path)
+		if err != nil {
+			return err
+		}
+		node := DeliveredNode{Path: "/dev/" + devname, Subsystem: subsystem}
+		if node.Subsystem == "tty" && walk.attr(path, "type") == "0" {
 			// The serial core registers a tty for every port it
 			// reserves, whether or not a UART answers there. The 8250
 			// driver reserves 32 at boot, and a port with no UART
@@ -168,10 +212,23 @@ func SubtreeNodes(dir string) []DeliveredNode {
 		if node.Subsystem == "block" {
 			node.Block = filepath.Base(path)
 		}
+		if node.Subsystem == "input" {
+			// cec_register_adapter gives rc and the adapter a common
+			// parent. Their numbers are independent. The input bus
+			// identifies BUS_CEC (linux/input.h) even when another
+			// remote also has an rc directory under that parent.
+			input := filepath.Dir(path)
+			remote := filepath.Dir(input)
+			node.CECInput = filepath.Dir(remote) == filepath.Join(dir, "rc") &&
+				walk.link(remote, "subsystem") == "rc" && walk.attr(input, "id/bustype") == "001e"
+		}
 		nodes = append(nodes, node)
 		return nil
 	})
-	return nodes
+	if err != nil {
+		return nil, err
+	}
+	return nodes, walk.err
 }
 
 // usbfsNode reports the usbfs node of the USB device that an
@@ -189,24 +246,13 @@ func SubtreeNodes(dir string) []DeliveredNode {
 // interfaces, usbfs names the usb_device above them, and the walk
 // already reports that node for the usb_device itself.
 //
-// The kernel assigns devnum at enumeration, so the same hardware in
-// the same port gets a different node after a replug. liken does not
-// store the number: each walk reads it again.
-func usbfsNode(sysRoot string, d Device) string {
-	parent, _, isInterface := strings.Cut(d.Address, ":")
-	if d.Bus != "usb" || !isInterface {
+// Keep the bus number and device number together with the device
+// identity the pass read. A replug can change them between walks.
+func usbfsNode(d Device) string {
+	if d.Bus != "usb" || !strings.Contains(d.Address, ":") || d.BusNumber == 0 || d.DeviceNumber == 0 {
 		return ""
 	}
-	dir := filepath.Join(sysRoot, "bus", "usb", "devices", parent)
-	bus, err := strconv.Atoi(readAttr(dir, "busnum"))
-	if err != nil {
-		return ""
-	}
-	device, err := strconv.Atoi(readAttr(dir, "devnum"))
-	if err != nil {
-		return ""
-	}
-	return fmt.Sprintf("/dev/bus/usb/%03d/%03d", bus, device)
+	return fmt.Sprintf("/dev/bus/usb/%03d/%03d", d.BusNumber, d.DeviceNumber)
 }
 
 // MiscNode reports the /dev node of a named misc device, or nothing
@@ -216,11 +262,23 @@ func usbfsNode(sysRoot string, d Device) string {
 // subtree's entries do, and devtmpfs creates the node the moment the
 // class entry appears.
 func MiscNode(sysRoot, name string) string {
-	devname := ueventDevName(filepath.Join(sysRoot, "class", "misc", name))
-	if devname == "" {
-		return ""
+	node, _ := ReadMiscNode(sysRoot, name)
+	return node
+}
+
+// ReadMiscNode distinguishes an absent module from an unreadable node.
+func ReadMiscNode(sysRoot, name string) (string, error) {
+	dir := filepath.Join(sysRoot, "class", "misc", name)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
 	}
-	return "/dev/" + devname
+	devname, err := ueventDevName(dir)
+	if err != nil {
+		return "", err
+	}
+	return "/dev/" + devname, nil
 }
 
 // The kernel's numbering for the input subsystem's legacy event
@@ -280,37 +338,26 @@ func EvdevNumbers(path string) (major, minor int, ok bool) {
 // of every controller a person turns on. The peripherals reach the
 // radio over the air, which is not a bus this walk can descend, and
 // they connect and disconnect while a pod holds the adapter.
-func isSubtreeBoundary(path string) bool {
-	switch subsystemName(path) {
+func isSubtreeBoundary(subsystem string) bool {
+	switch subsystem {
 	case "pci", "usb", "bluetooth":
 		return true
 	}
 	return false
 }
 
-// subsystemName reads the subsystem symlink that every sysfs device
-// carries, and returns its base name: the kernel subsystem that the
-// directory belongs to.
-func subsystemName(path string) string {
-	target, err := os.Readlink(filepath.Join(path, "subsystem"))
-	if err != nil {
-		return ""
-	}
-	return filepath.Base(target)
-}
-
 // ueventDevName extracts DEVNAME from a device's uevent file.
 // DEVNAME is the node's path relative to /dev, and devtmpfs mirrors
 // this path exactly.
-func ueventDevName(path string) string {
+func ueventDevName(path string) (string, error) {
 	raw, err := os.ReadFile(filepath.Join(path, "uevent"))
 	if err != nil {
-		return ""
+		return "", err
 	}
 	for line := range strings.Lines(string(raw)) {
-		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "DEVNAME="); ok {
-			return name
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "DEVNAME="); ok && name != "" {
+			return name, nil
 		}
 	}
-	return ""
+	return "", fmt.Errorf("%s/uevent has no DEVNAME", path)
 }

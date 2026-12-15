@@ -33,9 +33,9 @@ func sysBlockRoot() string {
 
 // diskSettingsResult is what one pass did to the disks.
 type diskSettingsResult struct {
-	// unknown is true when the pass had no facts, so it could not tell
-	// which disks are attached or which one holds clusterState.
+	// Without host facts the pass cannot identify the clusterState disk.
 	unknown  bool
+	readErr  error
 	targets  []machine.RequestSizeTarget
 	problems []machine.DiskSettingProblem
 	// applied is the max_sectors_kb of each disk with a target, read
@@ -94,7 +94,11 @@ func applyDiskSettings(sysBlock string, entries []machine.DiskSettings, facts *m
 	disks := facts.Hardware.BlockDevices
 	clusterStateDisk := ""
 	if cs := facts.Storage.ClusterState; cs.Backing == machine.BackingPartition {
-		clusterStateDisk = machine.DiskOfPartition(sysBlock, cs.Device, disks)
+		var err error
+		clusterStateDisk, err = machine.DiskOfPartition(sysBlock, cs.Device, disks)
+		if err != nil {
+			return diskSettingsResult{readErr: fmt.Errorf("finding the clusterState disk: %w", err)}
+		}
 	}
 	result := diskSettingsResult{applied: map[string]uint64{}}
 	result.targets, result.problems = machine.PlanRequestSizes(entries, disks, clusterStateDisk)
@@ -108,8 +112,8 @@ func applyDiskSettings(sysBlock string, entries []machine.DiskSettings, facts *m
 	for _, target := range result.targets {
 		current, _, err := machine.ReadRequestLimits(sysBlock, target.Disk)
 		if err != nil {
-			fail(target, "reading the request size of "+target.Disk, err)
-			continue
+			result.readErr = err
+			return result
 		}
 		if target.KiB == 0 && mem.keepsKernelValue(target.Disk, current) || target.KiB != 0 && current == target.KiB {
 			mem.record(target.Disk, target.KiB, current)
@@ -123,8 +127,8 @@ func applyDiskSettings(sysBlock string, entries []machine.DiskSettings, facts *m
 		}
 		out.wrote(step)
 		if current, _, err = machine.ReadRequestLimits(sysBlock, target.Disk); err != nil {
-			fail(target, "reading the request size of "+target.Disk, err)
-			continue
+			result.readErr = err
+			return result
 		}
 		mem.record(target.Disk, target.KiB, current)
 		result.applied[target.Disk] = current
@@ -138,9 +142,12 @@ func applyDiskSettings(sysBlock string, entries []machine.DiskSettings, facts *m
 func diskSettingsCondition(result diskSettingsResult) api.Condition {
 	condition := api.Condition{Type: diskSettingsAppliedCondition}
 	switch {
+	case result.readErr != nil:
+		condition.Status, condition.Reason = api.ConditionUnknown, "DiskInventoryUnavailable"
+		condition.Message = "Cannot confirm the disk settings until the operator reads every attached disk"
 	case result.unknown:
 		condition.Status, condition.Reason = api.ConditionUnknown, "FactsUnreadable"
-		condition.Message = "The facts that list the disks cannot be read, so no disk setting is applied"
+		condition.Message = "No disk setting is applied because the operator cannot read the storage roles"
 	case len(result.problems) > 0:
 		var messages []string
 		for _, p := range result.problems {
@@ -166,13 +173,14 @@ func diskSettingsCondition(result diskSettingsResult) api.Condition {
 	return condition
 }
 
-// requestSizesInEffect returns a copy of disks with the request sizes
-// that sysfs reports now, because a pass can change them after init
-// published the facts.
-func requestSizesInEffect(sysBlock string, disks []machine.BlockDevice) []machine.BlockDevice {
+// Discovery read both queue limits. Only the soft limit of a
+// targeted disk can have changed during this pass.
+func (r diskSettingsResult) requestSizesInEffect(disks []machine.BlockDevice) []machine.BlockDevice {
 	current := slices.Clone(disks)
-	for i := range current {
-		machine.FillRequestLimits(sysBlock, &current[i])
+	for i, disk := range current {
+		if value, ok := r.applied[disk.Name]; ok {
+			current[i].MaxRequestSize = machine.RequestSizeText(value)
+		}
 	}
 	return current
 }

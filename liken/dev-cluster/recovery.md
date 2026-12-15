@@ -54,9 +54,11 @@ GOFLAGS="-overlay=$logs/overlay.json" timeout 3000 make release VERSION="$new" \
     >"$logs/release.log" 2>&1
 ```
 
-Target the candidate and start `dev-cluster/upgrade.sh mixed`. During
-the B trial, as soon as the operator restarts, save its previous log
-in another terminal with the same environment.
+Target the candidate and start `dev-cluster/upgrade.sh mixed`. On B
+the operator can briefly show `Ready` before it exits. Check
+`trial-node-4.log` for the candidate version and the missing mount.
+If the drill missed the log, use another terminal with the same
+environment to capture it after the container restarts.
 
 ```bash
 timeout 30 dev-cluster/kubectl -n liken-system get pods \
@@ -73,9 +75,12 @@ grep -F "liken-machine-operator $new" "$logs/blocked.log"
 grep -F 'missing mount /drill-required' "$logs/blocked.log"
 ```
 
-Require the old template, candidate image ID and startup version,
-failed startup, and a stalled heartbeat on `node-4`. The mixed drill
-must fail on this follower before releasing a leader. A timeout alone
+Require the old template, candidate image ID and both log lines.
+Save the full pod status showing a nonzero exit on B. Check the
+container ID and time because `lastState` can still describe A.
+Require `spec.renewTime` on the `node-4` `Lease` in `liken-system`
+to stay unchanged while `node-5` renews twice. The mixed drill must
+fail on this follower before releasing a leader. A timeout alone
 doesn't identify a missing mount. Save the diagnosis and clean up.
 Repeat the full upgrade drill on fresh disks with the compatible
 build and a different serial.
@@ -269,6 +274,15 @@ with the old image, read its persistent Machine and Cluster
 documents, promote the older release, renew its heartbeat and reach
 Ready with `VersionConverged=True`. Compare the boot sources and
 hashes to the saved state. Account for any staged document by its
-hash and promotion. A seed fallback, a reinstall, a restored
-snapshot or an additional patch invalidates the result. Finish with
-the [upgrade drill cleanup](upgrade.md).
+hash and promotion.
+
+If the steward replaced the pod that promoted A, match the trial
+line for `$old` on A with `the operator promoted release $old` in
+that same boot's serial log. `init` prints this only after reading
+the matching proven release from disk. Require the original disks,
+the verified old image ID and matching proven `Machine` and `Cluster`
+hashes even when the replacement pod starts successfully.
+
+A seed fallback, a reinstall, a restored snapshot or an additional
+patch invalidates the result. Finish with the
+[upgrade drill cleanup](upgrade.md).

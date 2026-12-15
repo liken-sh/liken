@@ -171,9 +171,8 @@ func (t FactsTree) WriteTime(ts TimeStatus) error {
 	}))
 }
 
-// WriteHardwareBasics writes the processor count and total memory. The
-// disks and unclaimed devices have their own writers, because the
-// hardware watch updates them after boot.
+// WriteHardwareBasics writes the processor count and total memory
+// that init found at boot.
 func (t FactsTree) WriteHardwareBasics(cpus int, memoryBytes uint64) error {
 	return t.report(firstError(
 		t.writeFact("hardware/cpus", formatInt(cpus)),

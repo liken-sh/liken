@@ -1,8 +1,6 @@
 package hardware
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -131,40 +129,12 @@ func TestUnclaimedSortsByBusThenModalias(t *testing.T) {
 	}
 }
 
-func TestLoadModuleSetReadsBuiltinLists(t *testing.T) {
-	dir := t.TempDir()
-	builtin := filepath.Join(dir, "modules.builtin")
-	if err := os.WriteFile(builtin, []byte("kernel/drivers/usb/core/usbcore.ko\n"), 0o644); err != nil {
-		t.Fatalf("writing modules.builtin: %v", err)
+func TestCatalogDistinguishesBuiltinsFromShippedAndOmittedModules(t *testing.T) {
+	c, err := LoadCatalog(moduleImage(t), "")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	resident := LoadModuleSet(builtin)
-	if !resident["usbcore"] {
-		t.Errorf("builtin = %v, want usbcore present", resident)
-	}
-}
-
-func TestLoadShippedModulesUsesFilesNotTheIndex(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "kernel/drivers/usb/storage"), 0o755); err != nil {
-		t.Fatalf("creating the module directory: %v", err)
-	}
-	aboard := filepath.Join(dir, "kernel/drivers/usb/storage/usb-storage.ko.zst")
-	if err := os.WriteFile(aboard, []byte("not a real module"), 0o644); err != nil {
-		t.Fatalf("writing the module file: %v", err)
-	}
-	dep := filepath.Join(dir, "modules.dep")
-	if err := os.WriteFile(dep, []byte(
-		"kernel/drivers/usb/storage/usb-storage.ko.zst:\n"+
-			"kernel/drivers/usb/storage/uas.ko.zst:\n"), 0o644); err != nil {
-		t.Fatalf("writing modules.dep: %v", err)
-	}
-
-	shipped := LoadShippedModules(dir)
-	if !shipped["usb_storage"] {
-		t.Errorf("shipped = %v, want usb_storage (its file is aboard)", shipped)
-	}
-	if shipped["uas"] {
-		t.Errorf("shipped = %v, want uas absent (indexed but not aboard)", shipped)
+	if !c.Builtin["built_in"] || !c.Shipped["usb_storage"] || c.Shipped["uas"] || c.PCI != nil {
+		t.Errorf("got catalog %+v, want built_in resident, only usb_storage shipped and no PCI names", c)
 	}
 }

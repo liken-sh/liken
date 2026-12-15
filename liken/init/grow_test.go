@@ -322,3 +322,11 @@ func TestPlanAllGrowthReportsAnUnreadableDisk(t *testing.T) {
 		t.Error("planAllGrowth returned no error for a disk with no device file, want one")
 	}
 }
+
+func TestAnUnknownDiskSizeCannotAuthorizeGrowth(t *testing.T) {
+	roles := []machine.DeclaredRole{declared("clusterState", "/dev/vda", "")}
+	edits, rewrite, err := planGrowth("/dev/vda", roles, claimedTable(claimedSectors), 0)
+	if err == nil || rewrite || len(edits) != 0 {
+		t.Errorf("got edits %+v, rewrite %v and error %v with no disk size, want only an error", edits, rewrite, err)
+	}
+}

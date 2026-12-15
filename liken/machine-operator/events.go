@@ -166,6 +166,9 @@ func transitionEvent(c api.Condition) api.Condition {
 // another phase, such as Updating, is a change in progress, so its
 // Event is Normal.
 func badStatus(c api.Condition) conditions.Status {
+	if c.Type == inventoryCurrentCondition {
+		return api.ConditionUnknown
+	}
 	phase := conditionPhase(c)
 	if c.Type == "Ready" && c.Status != api.ConditionTrue {
 		phase = api.Phase(c.Reason)

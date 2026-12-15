@@ -129,12 +129,7 @@ func TestACardReaderInSysfsPublishesWholeAndResolvesToItsUsbfsNode(t *testing.T)
 	devices := inventoryDevices(discovered, func(d hardware.Device) hardware.Delivery {
 		return hardware.InspectDelivery(sysRoot, d)
 	}, noRoles, nil)
-	byName := map[string]hardware.Device{}
-	for _, d := range discovered {
-		byName[deviceName(d)] = d
-	}
-	published, err := resolveAllocated("usb-1-2", sysRoot, byName, nil, noRoles)
-
+	published, err := readDeviceInventory(sysRoot).resolveAllocated("usb-1-2", nil, noRoles)
 	var names []string
 	for _, d := range devices {
 		names = append(names, d.Name)

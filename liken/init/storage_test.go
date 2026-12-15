@@ -680,3 +680,29 @@ func TestAwaitStorageDevicesEndsImmediatelyOnTwoPartitionsWithOneRolesName(t *te
 		}
 	})
 }
+
+func TestOnlyTheClaimedDiskNeedsAReadableSize(t *testing.T) {
+	sys, dev := fakeMachine(t)
+	addDisk(t, sys, dev, "sda", 4<<30, make([]byte, 2048))
+	addDisk(t, sys, dev, "sdb", 4<<30, make([]byte, 2048))
+	writeSysfs(t, sys, "sdb/device/wwid", "naa.1234\n")
+	if err := os.Remove(filepath.Join(sys, "sdb", "size")); err != nil {
+		t.Fatal(err)
+	}
+
+	valid := []machine.DeclaredRole{declared("podStorage", filepath.Join(dev, "sda"), "")}
+	if plans, err := planAllClaims(valid, nil); err != nil || len(plans) != 1 {
+		t.Errorf("got plans %+v and error %v, want one claim for sda", plans, err)
+	}
+	both := append(valid, declared("clusterState", "/dev/disk/by-id/wwn-0x1234", ""))
+	if plans, err := planAllClaims(both, nil); err == nil || len(plans) != 0 {
+		t.Errorf("got plans %+v and error %v with no size for sdb, want no claims and an error", plans, err)
+	}
+}
+
+func TestAClaimCannotFitInTheGPTReservation(t *testing.T) {
+	roles := []machine.DeclaredRole{declared("podStorage", "/dev/vda", "1Gi")}
+	if parts, err := planPartitions("/dev/vda", roles, disks.ReservedLBAs); err == nil || len(parts) != 0 {
+		t.Errorf("got partitions %+v and error %v for a disk the size of a GPT, want an error", parts, err)
+	}
+}

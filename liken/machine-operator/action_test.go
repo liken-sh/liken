@@ -88,6 +88,10 @@ func newChangePass(t *testing.T, node map[string]any) changePass {
 	t.Helper()
 	prepareReboot(t)
 	facts := labFacts()
+	attachDisk(t, "vda")
+	if err := os.Mkdir(filepath.Join(sysBlockRoot(), "vda", facts.Storage.ClusterState.Device), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	facts.Role, facts.Boot.Time = api.RoleFollower, &claimPassBoot
 	facts.Boot.Modules = []string{"one", "two"}
 	old := clusterDocument(t)

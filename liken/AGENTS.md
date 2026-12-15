@@ -26,6 +26,15 @@ For a planned reboot, `machine-operator` writes an intent after
 drains. A failed release or network trial may leave no API to
 request a turn. PID 1 handles that recovery locally.
 
+The disk list and driver suggestions in `/run/liken/facts` are boot
+snapshots. `machine-operator` watches kernel events and reads sysfs
+for the live inventory. Use the same bus observations for driver
+suggestions and the `ResourceSlice`, since a driver can bind between
+reads. A failed read can leave an old list in status. Never use that
+list to prepare a claim, change a disk setting or stage a storage
+change. Only the storage roles that `init` assigned at boot identify
+the system disks.
+
 `init/main.go` selects the boot path. `prepare.go` applies the host
 configuration once. `host.go` starts the watches and hands the
 reboot queue to the supervisor. Recovery starts before network

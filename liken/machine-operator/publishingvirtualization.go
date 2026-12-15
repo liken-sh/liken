@@ -22,8 +22,12 @@ package main
 // node, because a guest's memory belongs to its monitor process.
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/liken-sh/liken/liken/hardware"
@@ -44,7 +48,7 @@ type virtualizationDevice struct {
 	module    string
 	// offered reports whether the machine offers the device when its
 	// node exists. A nil offered means the node is enough.
-	offered func(sysctlRoot string) bool
+	offered func(sysctlRoot string) (bool, error)
 }
 
 var virtualizationDevices = []virtualizationDevice{
@@ -74,23 +78,17 @@ const virtualizationFileMode = 0o666
 // connect to any guest without a claim, because a vsock socket needs
 // no device node. So a machine in global mode does not offer
 // vhost-vsock.
-func vsockNamespacePerPod(sysctlRoot string) bool {
+func vsockNamespacePerPod(sysctlRoot string) (bool, error) {
 	mode, err := machine.ReadSysctl(sysctlRoot, "net.vsock.child_ns_mode")
-	return err == nil && mode == "local"
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return mode == "local", err
 }
 
 func (v virtualizationDevice) name() string { return "misc-" + v.misc }
 
 func (v virtualizationDevice) node() string { return "/dev/" + v.misc }
-
-// present reports whether the machine offers the device: the kernel
-// registered its node and the offered check, if any, passes.
-func (v virtualizationDevice) present(sysRoot, sysctlRoot string) bool {
-	if hardware.MiscNode(sysRoot, v.misc) != v.node() {
-		return false
-	}
-	return v.offered == nil || v.offered(sysctlRoot)
-}
 
 // virtualizationNamed returns the row whose published name is name.
 func virtualizationNamed(name string) (virtualizationDevice, bool) {
@@ -115,11 +113,24 @@ func virtualizationMinor(path string) (int, bool) {
 
 // virtualizationSliceDevices returns the table's devices that this
 // machine offers, in table order, which is sorted by name.
-func virtualizationSliceDevices(sysRoot, sysctlRoot string) []kubernetes.SliceDevice {
+func virtualizationSliceDevices(sysRoot, sysctlRoot string) ([]kubernetes.SliceDevice, error) {
 	var out []kubernetes.SliceDevice
 	for _, v := range virtualizationDevices {
-		if !v.present(sysRoot, sysctlRoot) {
+		node, err := hardware.ReadMiscNode(sysRoot, v.misc)
+		if err != nil {
+			return nil, err
+		}
+		if node != v.node() {
 			continue
+		}
+		if v.offered != nil {
+			offered, err := v.offered(sysctlRoot)
+			if err != nil {
+				return nil, err
+			}
+			if !offered {
+				continue
+			}
 		}
 		attrs := map[string]kubernetes.DeviceAttribute{
 			// class has a small fixed set of values so that the device
@@ -129,14 +140,20 @@ func virtualizationSliceDevices(sysRoot, sysctlRoot string) []kubernetes.SliceDe
 			v.attribute: kubernetes.AttrBool(true),
 		}
 		if v.misc == "kvm" {
-			kvmAttributes(sysRoot, attrs)
+			if err := kvmAttributes(sysRoot, attrs); err != nil {
+				return nil, err
+			}
 		}
 		// A misc device has no bound driver, so driver is the module
 		// that registered the node. A module built into the kernel with
 		// no parameters has no /sys/module entry, so the device then has
 		// no driver attribute, and selectors must guard with has().
-		if _, err := os.Stat(filepath.Join(sysRoot, "module", v.module)); v.module != "" && err == nil {
-			attrs["driver"] = kubernetes.AttrString(v.module)
+		if v.module != "" {
+			if _, err := os.Stat(filepath.Join(sysRoot, "module", v.module)); err == nil {
+				attrs["driver"] = kubernetes.AttrString(v.module)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
 		}
 		shared := true
 		out = append(out, kubernetes.SliceDevice{
@@ -145,7 +162,7 @@ func virtualizationSliceDevices(sysRoot, sysctlRoot string) []kubernetes.SliceDe
 			AllowMultipleAllocations: &shared,
 		})
 	}
-	return out
+	return out, nil
 }
 
 // kvmAttributes adds the driver and nested attributes from the vendor
@@ -154,33 +171,38 @@ func virtualizationSliceDevices(sysRoot, sysctlRoot string) []kubernetes.SliceDe
 // and kvm_amd as 1 or 0. The parameter changes only when the module
 // reloads, which removes and adds the node, so the uevents of the
 // reload start the pass that reads it again.
-func kvmAttributes(sysRoot string, attrs map[string]kubernetes.DeviceAttribute) {
+func kvmAttributes(sysRoot string, attrs map[string]kubernetes.DeviceAttribute) error {
 	for _, module := range []string{"kvm_intel", "kvm_amd"} {
 		dir := filepath.Join(sysRoot, "module", module)
-		if _, err := os.Stat(dir); err != nil {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 			continue
+		} else if err != nil {
+			return err
 		}
 		attrs["driver"] = kubernetes.AttrString(module)
 		raw, err := os.ReadFile(filepath.Join(dir, "parameters", "nested"))
-		if value := strings.TrimSpace(string(raw)); err == nil && (value == "Y" || value == "1") {
-			attrs["nested"] = kubernetes.AttrBool(true)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
 		}
-		return
+		if err != nil {
+			return err
+		}
+		switch value := strings.TrimSpace(string(raw)); value {
+		case "Y", "1":
+			attrs["nested"] = kubernetes.AttrBool(true)
+		case "N", "0":
+		default:
+			return fmt.Errorf("%s has invalid nested parameter %q", module, value)
+		}
+		return nil
 	}
+	return nil
 }
 
-// resolveVirtualization returns what a claim on an allocated device
-// receives. It runs the same present check as the slice, so prepare
-// grants only a device that the slice would publish now. ok is false
-// when the table has no such name. errNotPublished means the table has
-// the name but the machine no longer offers the device.
-func resolveVirtualization(name, sysRoot, sysctlRoot string) (published publishedDevice, ok bool, err error) {
-	v, ok := virtualizationNamed(name)
-	if !ok {
-		return publishedDevice{}, false, nil
+// resolveVirtualization checks the same list that the slice publishes.
+func (i deviceInventory) resolveVirtualization(v virtualizationDevice) (publishedDevice, error) {
+	if !slices.ContainsFunc(i.virtual, func(d kubernetes.SliceDevice) bool { return d.Name == v.name() }) {
+		return publishedDevice{}, errNotPublished
 	}
-	if !v.present(sysRoot, sysctlRoot) {
-		return publishedDevice{}, true, errNotPublished
-	}
-	return publishedDevice{Subsystem: "misc", Nodes: []string{v.node()}, Shareable: true}, true, nil
+	return publishedDevice{Subsystem: "misc", Nodes: []string{v.node()}, Shareable: true}, nil
 }

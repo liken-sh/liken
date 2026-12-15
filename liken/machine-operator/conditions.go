@@ -20,7 +20,7 @@ func factsCondition(err error) api.Condition {
 		return api.Condition{
 			Type: "FactsPublished", Status: api.ConditionFalse,
 			Reason:  "FactsUnreadable",
-			Message: "The device inventory publishes no disk until the facts can be read: " + err.Error(),
+			Message: "The operator offers no disk to pods until it can read the storage roles: " + err.Error(),
 		}
 	}
 	return api.Condition{Type: "FactsPublished", Status: api.ConditionTrue, Reason: "FactsRead"}

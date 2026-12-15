@@ -58,7 +58,7 @@ Each operator also serves metrics of its own:
 | machine-operator | `liken_machine_converged` | gauge | 1 when what the machine runs matches its spec |
 | machine-operator | `liken_release_download_bytes_total` | counter | release artifact bytes that this machine downloaded and verified |
 | machine-operator | `liken_release_download_failures_total` | counter | release downloads that failed |
-| machine-operator | `liken_devices{class}` | gauge | the number of devices of each class, so a missing GPU or adapter shows as a drop |
+| machine-operator | `liken_devices{class}` | gauge | the number of devices of each class at the last complete check of the buses and device nodes. A failed read leaves the count unchanged. |
 | machine-operator | `liken_last_crash_timestamp_seconds` | gauge | when the newest kernel crash that pstore still has a record of happened, as a Unix timestamp |
 | machine-operator | `liken_machine_longest_pass_seconds` | gauge | the longest reconcile pass since the operator started, in seconds. The operator stops its heartbeat at 60 |
 | machine-operator | `liken_machine_backstop_repairs_total{step}` | counter | writes made by the backstop pass that runs every five minutes, by `step`. Each write means that the state changed and no event started a pass for it |

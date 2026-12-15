@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -134,7 +135,7 @@ func cardInASlot(name string) bool {
 // port the disk is on, not the disk.
 func firstByIDName(names []string) string {
 	for _, name := range names {
-		if strings.HasPrefix(name, stableDiskByID) {
+		if strings.HasPrefix(name, hardware.DiskByID) {
 			return name
 		}
 	}
@@ -175,21 +176,7 @@ func diskTransport(name string) string {
 	if err != nil {
 		return ""
 	}
-	// The first match wins. A path can contain more than one marker,
-	// and this order picks the bus that the person would name.
-	for _, bus := range []struct{ marker, transport string }{
-		{"/nvme", "nvme"},
-		{"/ata", "sata"},
-		{"/usb", "usb"},
-		{"/virtio", "virtio"},
-		// eMMC modules and SD cards are under an mmc_host directory.
-		{"/mmc", "mmc"},
-	} {
-		if strings.Contains(real, bus.marker) {
-			return bus.transport
-		}
-	}
-	return ""
+	return hardware.DiskTransport(real)
 }
 
 // markDisksBehindDrivers sets BehindModules on each disk that is below

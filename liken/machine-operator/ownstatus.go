@@ -14,31 +14,26 @@ import (
 // publishOwnStatus writes the status that this pass observed, and
 // when the write conflicts it merges and retries once.
 //
-// The cluster operator's sweep also writes a Machine's status: it
-// grants and reclaims reboot turns, and it marks silent machines
-// Lost. When it writes between this pass's read and its write, this
-// pass's observations are still the newest, because the machine reads
-// its hardware directly. So on a conflict the function reads the
-// Machine again and writes this pass's status onto it, except for the
-// RebootApproved condition. That condition belongs to the cluster
-// operator, so the merge copies it from the fresh object unchanged, or
-// removes it when the fresh object has none. This keeps its
-// lastTransitionTime, which the cluster operator measures a stalled
-// rollout from. A Lost phase is overwritten on purpose, because that
-// is how a machine reports that it is back.
+// The cluster operator grants and reclaims reboot turns, and marks
+// silent machines Lost. On conflict, read the Machine again. Keep the
+// fresh RebootApproved condition exactly as the cluster operator wrote
+// it, including the transition time it uses to detect stalled rollouts.
+// Keep the fresh lists for any inventory the machine could not read.
+// The machine reports its return by replacing a Lost phase.
 //
-// before is the status that the object had when the pass began,
-// marshaled to JSON. When the new status marshals to the same bytes,
-// nothing is written, so a machine whose status does not change sends
-// no writes to the API server and etcd. The heartbeat lease, not this
-// write, shows that the machine is alive. Skipping against a stale
-// copy is safe, because whatever changed the server's copy arrives on
-// the watch and starts a pass that writes.
+// before is the previous status marshaled to JSON. Compare it with
+// the new status, ignoring the observation times. A successful check
+// can advance them on every pass, and an older schema can prune them.
+// If nothing else changed, skip the write. The heartbeat Lease shows
+// that the machine is alive. A stale copy is safe because the watch
+// delivers the newer object and starts another pass.
 //
 // A second conflict is not retried, because the write that won is
 // already queued on the watch and triggers the pass that publishes.
-func publishOwnStatus(r *reader, m *machine.Machine, status *machine.MachineStatus, before []byte) error {
-	after, err := json.Marshal(status)
+func publishOwnStatus(r *reader, m *machine.Machine, status *machine.MachineStatus, before []byte, inventory inventoryErrors) error {
+	compare := *status
+	compare.Hardware.InventoryTimes = m.Status.Hardware.InventoryTimes
+	after, err := json.Marshal(&compare)
 	if err == nil && bytes.Equal(before, after) {
 		return nil
 	}
@@ -57,5 +52,6 @@ func publishOwnStatus(r *reader, m *machine.Machine, status *machine.MachineStat
 	if grant := api.FindCondition(fresh.Status.Conditions, machine.RebootApprovedCondition); grant != nil {
 		status.Conditions = append(status.Conditions, *grant)
 	}
+	inventory.retainFailed(&status.Hardware, fresh.Status.Hardware, r.inventory)
 	return r.publishStatus(fresh, status)
 }

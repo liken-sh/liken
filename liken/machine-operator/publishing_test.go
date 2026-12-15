@@ -480,7 +480,10 @@ func TestClaimDeliveryAddsTheInputNodesToABluetoothAdapter(t *testing.T) {
 	miscDevice(t, sysRoot, "uhid", 239)
 	miscDevice(t, sysRoot, "uinput", 223)
 
-	delivery := claimDelivery(sysRoot, bluetoothAdapterDevice)
+	delivery, err := addBluetoothNodes(sysRoot, bluetoothAdapterDevice, hardware.Delivery{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	want := []string{"/dev/uhid", "/dev/uinput"}
 	for i := range 32 {
@@ -497,7 +500,10 @@ func TestClaimDeliveryAddsNoEvdevNodesWithoutUinput(t *testing.T) {
 	sysRoot := t.TempDir()
 	miscDevice(t, sysRoot, "uhid", 239)
 
-	delivery := claimDelivery(sysRoot, bluetoothAdapterDevice)
+	delivery, err := addBluetoothNodes(sysRoot, bluetoothAdapterDevice, hardware.Delivery{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !slices.Equal(delivery.DevNodes(), []string{"/dev/uhid"}) {
 		t.Errorf("nodes = %v, want the uhid node alone", delivery.DevNodes())
@@ -509,7 +515,10 @@ func TestClaimDeliveryAddsTheEvdevNodesWithoutUHID(t *testing.T) {
 	sysRoot := t.TempDir()
 	miscDevice(t, sysRoot, "uinput", 223)
 
-	delivery := claimDelivery(sysRoot, bluetoothAdapterDevice)
+	delivery, err := addBluetoothNodes(sysRoot, bluetoothAdapterDevice, hardware.Delivery{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if len(delivery.Nodes) != 33 {
 		t.Fatalf("nodes = %v, want uinput and the 32 event nodes", delivery.DevNodes())
@@ -526,7 +535,10 @@ func TestClaimDeliveryAddsTheInputNodesToNoOtherDevice(t *testing.T) {
 	miscDevice(t, sysRoot, "uhid", 239)
 	miscDevice(t, sysRoot, "uinput", 223)
 
-	delivery := claimDelivery(sysRoot, hardware.Device{Bus: "usb", Address: "2-1:1.0", Driver: "usb-storage"})
+	delivery, err := addBluetoothNodes(sysRoot, hardware.Device{Bus: "usb", Address: "2-1:1.0", Driver: "usb-storage"}, hardware.Delivery{})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if len(delivery.Nodes) != 0 {
 		t.Errorf("nodes = %v, want none", delivery.DevNodes())

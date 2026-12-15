@@ -36,18 +36,22 @@ type protection struct {
 	blocks map[string]bool
 }
 
-// protectionOf returns the zero protection when facts is nil. facts.Read
-// returns a whole record or none, so a non-nil record covers every
-// role. A role backed by memory has no device and protects nothing.
+// A missing fact file can read as an empty value. Only a role the
+// host explicitly placed in memory can safely lack a device.
 func protectionOf(facts *machine.MachineStatus) protection {
 	if facts == nil {
 		return protection{}
 	}
 	p := protection{known: true, blocks: map[string]bool{}}
 	for _, name := range machine.StorageRoleNames {
-		if role := facts.Storage.Role(name); role != nil && role.Device != "" {
-			p.blocks[role.Device] = true
+		role := facts.Storage.Role(name)
+		if role.Backing == machine.BackingMemory && role.Device == "" {
+			continue
 		}
+		if role.Backing != machine.BackingPartition || role.Device == "" {
+			return protection{}
+		}
+		p.blocks[role.Device] = true
 	}
 	return p
 }

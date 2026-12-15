@@ -25,6 +25,23 @@ import (
 // does not recognize. A file that does not parse returns an error with
 // its path.
 func (t FactsTree) Read() (*MachineStatus, error) {
+	s, err := t.ReadHost()
+	if err != nil {
+		return nil, err
+	}
+	if s.Hardware.BlockDevices, err = t.readBlockDevices(); err != nil {
+		return nil, err
+	}
+	if s.Hardware.Unclaimed, err = t.readUnclaimed(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// ReadHost skips the boot inventory. The operator reads disks and
+// devices from sysfs, so a damaged snapshot must not hide the boot
+// record or the storage roles that protect the machine's disks.
+func (t FactsTree) ReadHost() (*MachineStatus, error) {
 	if _, err := os.Stat(t.Dir); err != nil {
 		return nil, fmt.Errorf("reading the facts tree: %w", err)
 	}
@@ -377,12 +394,6 @@ func (t FactsTree) readHardware() (HardwareStatus, error) {
 		return HardwareStatus{}, err
 	}
 	if h.MemoryBytes, err = t.readUint("hardware/memoryBytes"); err != nil {
-		return HardwareStatus{}, err
-	}
-	if h.BlockDevices, err = t.readBlockDevices(); err != nil {
-		return HardwareStatus{}, err
-	}
-	if h.Unclaimed, err = t.readUnclaimed(); err != nil {
 		return HardwareStatus{}, err
 	}
 	return h, nil

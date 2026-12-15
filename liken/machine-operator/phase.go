@@ -173,5 +173,6 @@ func decidePhase(conditions []api.Condition) api.Phase {
 // same to NodeObserved. A fleet that turns
 // Degraded together gets no reboot turns.
 func reportsOnly(conditionType string) bool {
-	return conditionType == serioAttachedCondition || conditionType == clockSynchronizedCondition || conditionType == nodeObservedCondition
+	return conditionType == serioAttachedCondition || conditionType == clockSynchronizedCondition ||
+		conditionType == nodeObservedCondition || conditionType == inventoryCurrentCondition
 }

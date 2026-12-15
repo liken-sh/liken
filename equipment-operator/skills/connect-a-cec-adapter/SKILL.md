@@ -98,6 +98,12 @@ name ends in `-cec` is the CEC bus, which the operator's `cec-adapter`
 the TV remote's keys, and a media `Remote` claims it at the end of
 this guide.
 
+If the machine also offers a GPU's `-cec` device, the same class can
+select it. [Select only USB adapters](https://liken.sh/equipment/docs/guides/install/#select-only-usb-adapters)
+to keep the operator on the serial adapter. The GPU's CEC device
+includes its remote input, so there is no separate `-input` device
+for a media `Remote` to claim.
+
 ## Read the Display's physical address
 
 Each device on a CEC bus has a physical address, which is its path

@@ -40,7 +40,10 @@ type growth struct {
 // rewrite is also true when no entry grows but the disk did, because
 // the backup table must move to the new last sector.
 func planGrowth(device string, roles []machine.DeclaredRole, t *disks.Table, totalSectors uint64) (edits []growth, rewrite bool, err error) {
-	lastUsable := disks.LastUsableLBA(totalSectors)
+	lastUsable, err := lastUsableSector(device, totalSectors)
+	if err != nil {
+		return nil, false, err
+	}
 	for _, role := range roles {
 		idx := -1
 		for i, e := range t.Entries {

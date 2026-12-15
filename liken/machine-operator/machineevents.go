@@ -68,17 +68,15 @@ func hostsWatchFailure(err error) error {
 
 var errReaderStopped = errors.New("the reader stopped")
 
-// settleEvents merges a burst of events into one wake signal: it waits
-// for one second with no event, or five seconds at most, the same
-// intervals as init's hardware watch. A USB device that enumerates
-// sends many uevents within milliseconds, and one pass after the burst
-// reads all of them. The hosts watch needs it too, because the pass's
-// own write to /etc/hosts sends an event. Without it, a pass and
-// another process that keeps rewriting the file would overwrite each
-// other as fast as both can write. With it, that costs at most one pass
-// every five seconds. Each relay runs in its own goroutine, so a reader
-// that stays busy for the full five seconds does not delay the others'
-// wakes.
+// settleEvents merges a burst of events into one wake signal. It waits
+// for one second with no event, or five seconds at most. A USB device
+// sends many uevents within milliseconds as it enumerates. One pass
+// after the burst reads the result.
+//
+// Each write to /etc/hosts also sends an event. If another process
+// keeps rewriting the file, settling limits the operator to one pass
+// every five seconds. Each relay runs in its own goroutine, so a busy
+// reader cannot delay the others.
 func settleEvents(ctx context.Context, events <-chan struct{}) {
 	hardware.Settle(ctx, events, time.Second, 5*time.Second)
 }

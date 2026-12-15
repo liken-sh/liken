@@ -35,17 +35,23 @@ other device needs the steps in this guide.
 
 ## 1. Read what the machine cannot drive
 
-The machine reports each device that the kernel found and that no
-driver controls, with the modules whose alias patterns match it:
+Check the `Machine`'s `InventoryCurrent` condition before using
+the list of driver suggestions. If it is `Unknown`, the
+[troubleshooting guide](https://liken.sh/docs/guides/troubleshoot/#the-hardware-inventory-looks-out-of-date)
+explains which errors can leave the list out of date.
 
+    kubectl describe machine <name>
     kubectl get machine <name> -o jsonpath='{.status.hardware.unclaimed}' | jq
 
-Each entry names the device, its candidate modules in the kernel
-build's order of preference, and what to change. A device often has
-more than one candidate: USB storage matches both `uas` and
-`usb_storage`, and you choose one. A device that is in neither this
-list nor any operator's devices is bound to the wrong driver. Step 5
-covers that case.
+Devices with the same kernel identifier, or `modalias`, share an
+entry. For a device with no driver, the entry lists candidate modules
+in the kernel build's order of preference and tells you what to
+change. A device often has more than one candidate. USB storage
+matches both `uas` and `usb_storage`, and you choose one.
+
+If a device appears neither here nor in the operator's devices, it
+may have no matching module, or the wrong driver may have bound
+to it. Step 5 covers the second case.
 
 ## 2. Work out the driver set
 

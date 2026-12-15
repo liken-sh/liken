@@ -64,12 +64,12 @@ when all of these are true:
    machine, and a workload cannot claim it. A disk belongs either to
    the machine, through a storage role, or to workloads, through a
    claim, and never to both. `machine-operator` reads which partitions
-   back a role from the facts that init publishes. When it cannot read
-   the facts, it cannot tell a system disk from a spare one, so it
-   publishes no disk, and the Machine's `FactsPublished` condition is
-   `False`. A device with no disk in its subtree, such as a GPU, stays
-   in the slice. A claim that already holds a disk cannot start its
-   next container until the operator reads the facts again. The
+   back a role from the facts that `init` publishes at boot. If any
+   assignment is missing, it protects every block device. If it
+   cannot read the facts, `FactsPublished` is `False`. A device
+   with no disk in its subtree, such as a GPU, stays in the slice.
+   A claim that already holds a disk cannot start its next container
+   until the operator can confirm the disk backs no role. The
    operator also checks each disk when it prepares a claim, so an
    allocation made from an older slice cannot provide a system disk.
 
@@ -104,13 +104,27 @@ hardware, and the scheduler can allocate only a device that the slice
 lists. It leaves out the devices that peripherals attach to: hubs, PCIe
 ports, and the USB core's own devices.
 
-The node walks its devices again when the kernel sends a uevent for a
-device that arrives, leaves, or changes its driver. The node waits
-until one second passes with no further uevent, or five seconds at most,
-so that the many uevents of one USB device cause one walk. Then it
-writes the slice. A device reaches the slice about a second after the
-kernel reports it. The uevents of the virtual network devices that pods
-add and remove do not start a walk.
+The machine operator listens for kernel events before it reads sysfs
+for the first time. It reads the devices again when a device arrives,
+leaves or changes its driver. It waits for one second without another
+event, up to five seconds, so that a burst of events for one USB
+device usually causes one read. Virtual network devices that pods
+add and remove do not trigger a read. If the listener stops, the
+kubelet restarts the operator and it reads the inventory again.
+
+The operator uses the same observations of the PCI and USB buses
+for driver suggestions and the slice. If it cannot read the buses
+or determine which device nodes it can give pods, it leaves the
+previous slice in place, even across an operator restart. If there
+is no slice, the operator waits for a complete read to publish one.
+Only a complete read can confirm an unplug and trigger eviction.
+The `Machine`'s `InventoryCurrent` condition reports read errors.
+
+The scheduler can still allocate a device in the old slice. When
+the kubelet asks the operator to prepare the claim, the operator
+checks that device again. If it cannot verify the device and its
+nodes, the pod waits. Running containers keep their nodes. See
+[A pod with an allocated claim stays in ContainerCreating](/docs/guides/troubleshoot/#a-pod-with-an-allocated-claim-stays-in-containercreating).
 
 ## Device names
 
@@ -165,7 +179,7 @@ not the comparison alone.
 | `vhostNet` | bool | the device supplies `/dev/vhost-net` |
 | `vhostVsock` | bool | the device supplies `/dev/vhost-vsock` |
 | `name` | string | the name of the device in words, from its own strings or from the PCI database |
-| `modalias` | string | the identifier that the kernel uses to match drivers |
+| `modalias` | string | the first 64 characters of the identifier that the kernel uses to match drivers, or the whole identifier if shorter |
 | `serial` | string | the serial number of the hardware, when it has one |
 | `vendor` | string | the vendor ID, lowercase hex with no prefix |
 | `product` | string | the product ID, lowercase hex with no prefix |
@@ -179,6 +193,11 @@ Select on the attribute that describes what you need. `renderNode` and
 uses them works across a fleet of different machines. `vendor` and
 `product` identify one model, so a `DeviceClass` that uses them stops
 matching on the next model that you buy.
+
+A selector sees only the `modalias` in the slice. Two longer values
+can have the same first 64 characters. Use `vendor` and `product`
+to select a model when the prefix is ambiguous. Driver suggestions
+in `status.hardware.unclaimed` use the full value.
 
 `address` is the attribute that pairs devices. Two cards in one machine
 have different addresses, and every device that `liken` publishes for
@@ -246,8 +265,8 @@ request for each. On a machine with two cards, a constraint of
 `matchAttribute: liken.sh/address` on those two requests keeps both on
 one card.
 
-A GPU driver also registers i2c monitor-control buses. Each publishes
-as its own exclusive device, with `subsystem: i2c-dev`, because an i2c
+A GPU driver also registers i2c monitor-control buses. The buses
+share one exclusive device with `subsystem: i2c-dev`, because an i2c
 node passes raw transfers to every device on its wire, and the kernel
 does not arbitrate between two writers on one wire. A DisplayPort
 output also registers a DisplayPort AUX channel, with
@@ -256,6 +275,19 @@ exclusive device, and it exists only while a display is connected. The
 legacy framebuffer node is never provided, because a claim on it would
 let a workload take over the display, and no workload needs a bare
 framebuffer.
+
+When a DisplayPort adapter provides CEC, the GPU has another
+exclusive device, with the suffix `-cec` and `subsystem: cec`. Its
+claim receives the `/dev/cec*` nodes and any `/dev/input/event*`
+nodes the kernel identifies as CEC remote controls. The render node
+stays shareable and the display stays separate. If the GPU also has
+an input the operator cannot identify as a CEC remote, the operator
+offers the whole GPU as one exclusive device.
+
+If an existing claim holds the whole GPU, publishing separate devices
+doesn't change that allocation. Running containers keep their nodes.
+After the split, the same name gives a new container only the render
+node. To share the GPU, [replace the exclusive claim](/docs/guides/devices/#when-a-claim-does-not-schedule).
 
 A USB-CEC adapter that a `spec.serio` entry attaches publishes two
 devices, both exclusive: the CEC bus, with `subsystem: cec`, and the
@@ -652,7 +684,8 @@ the machine was off, delete the pod.
   [guide](/docs/guides/devices/) has examples to start from.
 * Devices publish no capacity, so a claim cannot request part of a
   device.
-* When a device fails, it disappears from the slice at the next pass, which stops new allocations. When a prepared
+* When a complete read confirms a device is gone, the node stops
+  offering it for new allocations. When a prepared
   claim that a pod owns holds the device, the device takes the
   `liken.sh/unplugged` taint, which evicts the pod
   ([An unplugged device evicts its pods](#an-unplugged-device-evicts-its-pods)).

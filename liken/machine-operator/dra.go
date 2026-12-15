@@ -10,11 +10,9 @@ package main
 // the ResourceSlice, where a DeviceClass can select it and a pod can
 // claim it.
 //
-// The operator walks sysfs on each pass instead of reading the facts
-// that init writes, and a uevent for a device that arrives, leaves,
-// or changes its driver starts a pass (machineevents.go). init's walk
-// and this one use the same hardware package, so the Machine status
-// and the ResourceSlice agree on what a device is.
+// A uevent starts a pass when a device arrives, leaves, or changes
+// its driver (machineevents.go). The Machine status and ResourceSlice
+// use one observation of the buses (deviceinventory.go).
 
 import (
 	"fmt"
@@ -52,19 +50,17 @@ var draNaming = sync.OnceValue(func() *hardware.PCIIDs {
 // because the slice writer writes each pool as a single slice.
 const maxSliceDevices = 128
 
-// publishDeviceInventory writes this node's ResourceSlice from a walk
-// of sysfs. A failure is logged and returned, so the pass retries. It
-// sets no condition, because a failed write is a fault of the operator
-// and not a fact about the machine.
-func publishDeviceInventory(r *reader, node *nodeObject, facts *machine.MachineStatus, serio []machine.SerioAttachment, mm *machineMetrics) error {
-	reserved := reservedNodes(draSysfsRoot)
-	devices := inventoryDevices(
-		hardware.DiscoverInventory(draSysfsRoot, draNaming()),
-		func(d hardware.Device) hardware.Delivery {
-			return withoutReserved(hardware.InspectDelivery(draSysfsRoot, d), reserved)
-		},
-		protectionOf(facts), serio)
-	devices = withVirtualization(devices, virtualizationSliceDevices(draSysfsRoot, sysctlRoot))
+// publishDeviceInventory writes this node's ResourceSlice only after
+// a complete observation. Otherwise an empty list would delete the
+// slice and a partial one would withdraw working devices.
+func (i deviceInventory) publishDeviceInventory(r *reader, node *nodeObject, facts *machine.MachineStatus, serio []machine.SerioAttachment, mm *machineMetrics) error {
+	if err := i.err(); err != nil {
+		return err
+	}
+	devices := inventoryDevices(i.all, func(d hardware.Device) hardware.Delivery {
+		return i.deliveries[deviceName(d)]
+	}, protectionOf(facts), serio)
+	devices = withVirtualization(devices, i.virtual)
 	if len(devices) > maxSliceDevices {
 		fmt.Fprintf(os.Stderr, "device inventory: %d devices exceed one slice's capacity of %d; dropping the overflow\n",
 			len(devices), maxSliceDevices)
@@ -187,7 +183,7 @@ func inventoryDevices(discovered []hardware.Device,
 				"classCode": d.ClassCode,
 				"subsystem": p.Subsystem,
 				"name":      attributeString(d.Name),
-				"modalias":  d.Modalias,
+				"modalias":  attributeString(d.Modalias),
 				"serial":    attributeString(d.Serial),
 				"vendor":    d.Vendor,
 				"product":   d.Product,

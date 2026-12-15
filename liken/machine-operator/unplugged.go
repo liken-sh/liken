@@ -25,7 +25,7 @@ package main
 // /var/run/cdi, which already describes what was prepared for the claim
 // and is gone after a reboot. When the plugin prepares a claim, it
 // writes a unitRecord for each USB or PCI device beside its device
-// nodes. refreshCDISpecs marks a device unplugged when its sysfs
+// nodes. refreshDeviceInventory marks a device unplugged when its sysfs
 // address is gone, or when the device there is not the one that the
 // record describes. A device that enumerates again in the same port
 // counts as a different device, because the claim's running container
@@ -33,17 +33,14 @@ package main
 //
 // The mark stays until the kubelet unprepares the claim, even when the
 // device returns to its port, because a container that kept running
-// still has the old device nodes. refreshCDISpecs still writes the
+// still has the old device nodes. refreshDeviceInventory still writes the
 // device's current nodes into the spec, so a pod that tolerates the
 // taint gets them when its container next starts.
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -60,7 +57,7 @@ const unpluggedTaint = kubernetes.DriverName + "/unplugged"
 // in the spec file and do not reach the container. unitAnnotation is
 // the unitRecord that prepareClaim wrote, claimAnnotation is the
 // claim's namespace and name for the Event, and unpluggedAnnotation is
-// the mark that refreshCDISpecs writes once.
+// the mark that refreshDeviceInventory writes once.
 const (
 	unitAnnotation      = kubernetes.DriverName + "/unit"
 	claimAnnotation     = kubernetes.DriverName + "/claim"
@@ -115,7 +112,7 @@ func deviceAnnotations(namespace, name string, podOwned bool, d hardware.Device)
 // device that is already marked and a device with no unitRecord. A
 // spec that an older operator wrote has no record, and the next boot
 // prepares the claim again with one.
-func markUnplugged(device *cdiDevice, sysRoot string, byName map[string]hardware.Device) bool {
+func markUnplugged(device *cdiDevice, byName map[string]hardware.Device) bool {
 	if device.Annotations[unpluggedAnnotation] != "" {
 		return false
 	}
@@ -123,27 +120,16 @@ func markUnplugged(device *cdiDevice, sysRoot string, byName map[string]hardware
 	if err := json.Unmarshal([]byte(device.Annotations[unitAnnotation]), &unit); err != nil || unit.Address == "" {
 		return false
 	}
-	if !unit.left(sysRoot, byName) {
+	if !unit.left(byName) {
 		return false
 	}
 	device.Annotations[unpluggedAnnotation] = "true"
 	return true
 }
 
-// left returns whether the recorded device is gone from its address.
-// The hardware walk can skip a device when it cannot read an
-// attribute. So the device has left only when its sysfs directory does
-// not exist, or when the walk read a value that differs from the
-// record. Any other result counts as present, because a wrong answer
-// evicts a pod.
-func (u unitRecord) left(sysRoot string, byName map[string]hardware.Device) bool {
-	_, err := os.Lstat(filepath.Join(sysRoot, "bus", u.Bus, "devices", u.Address))
-	if errors.Is(err, fs.ErrNotExist) {
-		return true
-	}
-	if err != nil {
-		return false
-	}
+// Only a complete walk can establish that a unit left. Checking
+// sysfs again here could mistake a later read failure for an unplug.
+func (u unitRecord) left(byName map[string]hardware.Device) bool {
 	for _, d := range byName {
 		if d.Bus != u.Bus || d.Address != u.Address {
 			continue
@@ -151,7 +137,7 @@ func (u unitRecord) left(sysRoot string, byName map[string]hardware.Device) bool
 		return differs(u.Vendor, d.Vendor) || differs(u.Product, d.Product) || differs(u.Serial, d.Serial) ||
 			differs(u.BusNumber, d.BusNumber) || differs(u.DeviceNumber, d.DeviceNumber)
 	}
-	return false
+	return true
 }
 
 // differs returns whether the value that the walk read is different

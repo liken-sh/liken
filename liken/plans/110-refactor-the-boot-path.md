@@ -1,7 +1,7 @@
 # 110, Refactor the boot path one responsibility at a time
 
-Milestone 110. Proposed on 2026-12-14. Milestones 110a, 110b and 110c were
-built that day. Next is 110d, live inventory.
+Milestone 110. Proposed on 2026-12-14. Milestones 110a through 110d
+were built that day. Next is 110e, system manifests.
 
 ## Release order
 
@@ -92,7 +92,7 @@ finishing the next row.
 | [110a, Boot and upgrade recovery](completed/110a-test-boot-and-upgrade-recovery.md) | Exercise both combinations of system pod image and template, an interrupted upgrade and fallback. This takes over milestone 108. | A repeatable check against the previous release, including evidence of which combinations ran. |
 | [110b, Boot and supervision](completed/110b-separate-boot-from-supervision.md) | Separate boot modes, host preparation and supervision inside `/liken`. | We can trace a boot or restart without following both lifetimes through one function. The move will preserve the corrected behavior and existing file formats. |
 | [110c, Machine changes](completed/110c-identify-each-machine-change.md) | Share the rules for live changes. Select one action per pass and report exactly which Machine a live load applied. | A later edit can no longer borrow an earlier load’s proof. The operator can finish staging before asking the host to act. |
-| [110d, Live inventory](110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
+| [110d, Live inventory](completed/110d-move-live-inventory-to-the-machine-operator.md) | Keep early discovery on the host. Compare the two live views before retiring the duplicate host walk. | One operator observation will supply Machine status and device offers. A failed read will be distinguishable from an unplug. |
 | [110e, System manifests](110e-transfer-system-manifests.md) | Transfer the Flux sync objects from per-leader auto-deploy files to the elected cluster operator. | One writer will own the pair. The cluster will retain an offline path to start and repair its operators. Other objects can stay where they are. |
 
 ## How we will decide to proceed
@@ -127,9 +127,9 @@ still boot.
 On 2026-12-14 we assigned the boot review findings to the milestones
 that change those paths. 110a supplies the baseline and the drills.
 110b separated boot and supervision. 110c fixed staging, proof and
-disruption turns. 110d will fix inventory and 110e will fix ownership
-of the Flux sync pair. Each milestone will include its fixes even if
-we stop before the next one.
+disruption turns. 110d moved live inventory to the machine operator.
+110e will fix ownership of the Flux sync pair. Each milestone will
+include its fixes even if we stop before the next one.
 
 Review each behavior change separately from the code move. Agree on
 the recovery decision, reproduce the failure, keep the regression test

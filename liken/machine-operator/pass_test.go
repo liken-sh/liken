@@ -94,6 +94,15 @@ func isolatePass(t *testing.T) {
 	protecting(t, protection{})
 	factsTree = machine.FactsTree{Dir: t.TempDir()}
 	sysctlRoot, draSysfsRoot, cdiDir, operatorRunDir = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	for _, dir := range []string{"bus", "block"} {
+		if err := os.Mkdir(filepath.Join(draSysfsRoot, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	savedCatalog := catalogPath
+	t.Cleanup(func() { catalogPath = savedCatalog })
+	catalogPath = filepath.Join(t.TempDir(), "hardware.gz")
+	writeInventoryCatalog(t)
 	hostsPath = filepath.Join(t.TempDir(), "hosts")
 	if err := os.WriteFile(hostsPath, nil, 0o644); err != nil {
 		t.Fatalf("writing the hosts file: %v", err)

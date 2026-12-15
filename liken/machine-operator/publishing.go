@@ -56,8 +56,9 @@ var graphicsSubsystems = map[string]bool{"drm": true, "graphics": true}
 // monitor-control bus that i915 registers for each display output.
 // drm_dp_aux_dev is the DisplayPort AUX channel, for DPCD registers and
 // EDID reads, and the kernel registers it only while a display is
-// connected. Both give raw access to a wire that one writer must own.
-var companionSubsystems = map[string]bool{"i2c-dev": true, "drm_dp_aux_dev": true}
+// connected. A DisplayPort adapter can also carry CEC and remote
+// key presses. Each wire needs one owner.
+var companionSubsystems = map[string]bool{"i2c-dev": true, "drm_dp_aux_dev": true, "cec": true}
 
 // audioSubsystems are the subsystems of an audio controller's nodes:
 // sound for ALSA's nodes, and input for each jack that ALSA can sense,
@@ -67,12 +68,8 @@ var audioSubsystems = map[string]bool{"sound": true, "input": true}
 
 const displaySuffix = "-display"
 
-// claimDelivery returns the nodes a claim on d receives: the nodes in
-// d's sysfs subtree, except the nodes that the machine keeps for itself
-// (reserved.go). A Bluetooth adapter's claim also receives nodes from
-// outside its subtree, for the Bluetooth stack in the claiming
-// container:
-//
+// addBluetoothNodes adds the devices a Bluetooth stack needs outside
+// the adapter's own subtree.
 //   - /dev/uhid, which BlueZ writes to present a BLE HID-over-GATT
 //     peripheral as an input device. It exists only when the machine
 //     loads the uhid module.
@@ -83,19 +80,23 @@ const displaySuffix = "-display"
 //     connected, and the container runtime adds a node only when the
 //     container starts, so the claim lists every evdev node by number
 //     in advance.
-func claimDelivery(sysRoot string, d hardware.Device) hardware.Delivery {
-	delivery := withoutReserved(hardware.InspectDelivery(sysRoot, d), reservedNodes(sysRoot))
+func addBluetoothNodes(sysRoot string, d hardware.Device, delivery hardware.Delivery) (hardware.Delivery, error) {
 	if !bluetoothAdapter(d) {
-		return delivery
+		return delivery, nil
 	}
-	if node := hardware.MiscNode(sysRoot, "uhid"); node != "" {
-		delivery.Nodes = append(delivery.Nodes, hardware.DeliveredNode{Path: node, Subsystem: "misc"})
+	for _, name := range []string{"uhid", "uinput"} {
+		node, err := hardware.ReadMiscNode(sysRoot, name)
+		if err != nil {
+			return hardware.Delivery{}, err
+		}
+		if node != "" {
+			delivery.Nodes = append(delivery.Nodes, hardware.DeliveredNode{Path: node, Subsystem: "misc"})
+			if name == "uinput" {
+				delivery.Nodes = append(delivery.Nodes, hardware.EvdevNodes()...)
+			}
+		}
 	}
-	if node := hardware.MiscNode(sysRoot, "uinput"); node != "" {
-		delivery.Nodes = append(delivery.Nodes, hardware.DeliveredNode{Path: node, Subsystem: "misc"})
-		delivery.Nodes = append(delivery.Nodes, hardware.EvdevNodes()...)
-	}
-	return delivery
+	return delivery, nil
 }
 
 // publishDevices applies the policy to one device and its delivery.
@@ -155,7 +156,10 @@ func splitBySubsystem(delivery hardware.Delivery) []publishedDevice {
 	// A delivery of only drm nodes or only sound nodes has one
 	// subsystem too, so the graphics and audio checks come first to
 	// give it the split and the sharing rule of its kind.
-	if render && graphicsDevice(kinds) {
+	if render && graphicsDevice(delivery, kinds) {
+		// Only a CEC remote can pass the graphics check with input
+		// nodes. Only the owner of that wire receives its key presses.
+		byKind["cec"] = append(byKind["cec"], byKind["input"]...)
 		return publishGraphics(byKind, kinds)
 	}
 
@@ -263,7 +267,7 @@ func publishAudio(delivery hardware.Delivery) []publishedDevice {
 // still matters: it records which workload owns the radio and
 // schedules that workload on the radio's machine. Any node left in the
 // subtree is the adapter's own, and the device has it beside the usbfs
-// node. The nodes that claimDelivery adds reach the claim through this
+// node. The nodes that addBluetoothNodes adds reach the claim through this
 // device.
 //
 // The device is exclusive, because the kernel does not arbitrate
@@ -292,8 +296,12 @@ func isRenderNode(node string) bool {
 // graphicsDevice reports whether every subsystem is a graphics or a
 // companion subsystem. A delivery with any other subsystem is hardware
 // that the policy does not recognize.
-func graphicsDevice(kinds []string) bool {
-	for _, kind := range kinds {
+func graphicsDevice(delivery hardware.Delivery, kinds []string) bool {
+	for _, node := range delivery.Nodes {
+		kind := node.Subsystem
+		if kind == "input" && node.CECInput && slices.Contains(kinds, "cec") {
+			continue
+		}
 		if !graphicsSubsystems[kind] && !companionSubsystems[kind] {
 			return false
 		}

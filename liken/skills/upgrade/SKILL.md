@@ -197,6 +197,12 @@ the STATUS column shows each machine's step in the rollout:
 The STATUS of the Cluster is `Updating` during the rollout and `Ready`
 when it is complete.
 
+If a pod that needs a GPU stays `Pending` after an upgrade, check
+whether another claim still holds the whole GPU. On machines with
+DisplayPort CEC, you may need to
+[replace an exclusive claim](https://liken.sh/docs/guides/devices/#when-a-claim-does-not-schedule)
+before pods can share the render node.
+
 The TURNS column of the wide listing shows each machine that has a
 reboot turn:
 

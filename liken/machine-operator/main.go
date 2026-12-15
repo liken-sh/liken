@@ -73,7 +73,7 @@ func main() {
 	// A failure during setup exits the process without a retry. The
 	// kubelet restarts a pod that exits nonzero with backoff, and the
 	// restarts show in `kubectl get pods`.
-	bootFacts, _ := factsTree.Read()
+	bootFacts, _ := factsTree.ReadHost()
 	endpoint := localAPIEndpoint(clusterDoc, name, bootFacts)
 	client, err := kubernetes.InClusterClient(endpoint)
 	if err != nil {

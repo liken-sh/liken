@@ -23,6 +23,8 @@ package main
 // left is not published, like any device with nothing to deliver.
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,16 +39,16 @@ const machineClock = "/dev/rtc0"
 // reservedNodes returns the RTC and each active console. The kernel lists
 // the active consoles in /sys/class/tty/console/active as tty names,
 // each of which is a node under /dev.
-func reservedNodes(sysRoot string) map[string]bool {
+func reservedNodes(sysRoot string) (map[string]bool, error) {
 	reserved := map[string]bool{machineClock: true}
 	raw, err := os.ReadFile(filepath.Join(sysRoot, "class", "tty", "console", "active"))
-	if err != nil {
-		return reserved
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
 	for _, name := range strings.Fields(string(raw)) {
 		reserved["/dev/"+name] = true
 	}
-	return reserved
+	return reserved, nil
 }
 
 // reservedSubsystems are the kernel subsystems of the TPM's raw device and

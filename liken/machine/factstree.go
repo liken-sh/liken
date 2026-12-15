@@ -4,10 +4,10 @@ package machine
 // It is a directory of small files under /run/liken/facts.
 //
 // Init records facts that no program inside the cluster can observe
-// directly: the DHCP exchange, the time of boot, and the hardware as
-// the kernel first showed it. The operator reads these facts, adds
-// what it observes itself, and publishes the result to the Machine's
-// status.
+// directly, such as the DHCP exchange and the time of boot. The lists
+// of disks and unclaimed devices record what init saw at boot. For
+// those lists the operator reads sysfs itself, so Machine status also
+// reflects devices that appeared or disappeared after boot.
 //
 // The tree mirrors MachineStatus and the CRD, because each path
 // segment is a JSON field name. k3sRestart/ has no field in
@@ -21,8 +21,7 @@ package machine
 // path below has one owner:
 //
 //	time/                          the clock loop
-//	hardware/blockDevices/         the hardware watch
-//	hardware/unclaimed/            the hardware watch
+//	hardware/                      the boot step
 //	boot/manifest, boot/modules    the module loader
 //	boot/moduleLoad, boot/serio/   the module loader
 //	modules/                       the module loader

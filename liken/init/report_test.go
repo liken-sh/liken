@@ -41,16 +41,19 @@ func addPCIDevice(t *testing.T, root, address, class, modalias string) {
 }
 
 // fixtureCatalog builds a catalog from a modules.alias file with one
-// line for each entry of aliases. No module is built in, so every match
+// line for each entry of aliases. No matching module is built in, so every match
 // is a loadable candidate.
 func fixtureCatalog(t *testing.T, aliases map[string]string) (*hardware.Catalog, string) {
 	t.Helper()
 	base := t.TempDir()
-	var table strings.Builder
+	var table, deps strings.Builder
 	for pattern, module := range aliases {
 		fmt.Fprintf(&table, "alias %s %s\n", pattern, module)
+		fmt.Fprintf(&deps, "%s.ko:\n", module)
 	}
 	writeSysfs(t, base, "modules.alias", table.String())
+	writeSysfs(t, base, "modules.dep", deps.String())
+	writeSysfs(t, base, "modules.builtin", "kernel/loop.ko\n")
 	catalog, err := hardware.LoadCatalog(base, filepath.Join(base, "pci.ids"))
 	if err != nil {
 		t.Fatal(err)

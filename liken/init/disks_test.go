@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/liken-sh/liken/liken/disks"
@@ -31,7 +32,7 @@ func fakeMachine(t *testing.T) (sys string, dev string) {
 func addDisk(t *testing.T, sys, dev, name string, sizeBytes uint64, contents []byte) {
 	t.Helper()
 	dir := filepath.Join(sys, name)
-	if err := os.MkdirAll(filepath.Join(dir, "device"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "device", "subsystem"), 0o755); err != nil {
 		t.Fatalf("creating the fake disk directory: %v", err)
 	}
 	writeSysfs(t, dir, "size", fmt.Sprintf("%d\n", sizeBytes/disks.SectorSize))
@@ -173,7 +174,7 @@ func TestDiscoverBlockDevicesKeepsEveryOtherDisk(t *testing.T) {
 	for _, d := range discoverBlockDevices() {
 		names = append(names, d.Name)
 	}
-	if !equalNames(names, []string{"nvme0n1", "sda", "vda"}) {
+	if !slices.Equal(names, []string{"nvme0n1", "sda", "vda"}) {
 		t.Errorf("the disks are %v, want nvme0n1, sda, and vda", names)
 	}
 }
@@ -263,7 +264,7 @@ func TestDiscoverBlockDevicesFillsStableNames(t *testing.T) {
 		"/dev/disk/by-id/scsi-35002538d40a45c88",
 		"/dev/disk/by-path/pci-0000:00:1f.2-ata-3",
 	}
-	if !equalNames(disks[0].StableNames, want) {
+	if !slices.Equal(disks[0].StableNames, want) {
 		t.Errorf("the stable names are %v, want %v", disks[0].StableNames, want)
 	}
 	reportBlockDevices()

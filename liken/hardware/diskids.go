@@ -1,4 +1,4 @@
-package main
+package hardware
 
 // This file builds the same /dev/disk/by-id names that udev would,
 // from the sysfs files udev reads, because liken does not run udev
@@ -19,35 +19,30 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // diskIDNames returns the WWN names first, then the transport's name.
-func diskIDNames(name string) []string {
-	dir := filepath.Join(sysBlock, name)
+func (w *sysfsWalk) diskIDNames(dir string, d machine.BlockDevice) []string {
 	var names []string
 
 	// NVMe has wwid on the block device, and SCSI and SATA have it on
 	// the device under it.
-	wwid := sysfsString(dir, "wwid", "device/wwid")
+	wwid := w.diskAttr(dir, "wwid", "device/wwid")
 	if hex, ok := strings.CutPrefix(wwid, "naa."); ok {
 		hex = sanitizeIDPart(hex)
 		// udev creates both links for a NAA WWN.
 		names = append(names, "wwn-0x"+hex, "scsi-3"+hex)
 	}
 
-	switch diskTransport(name) {
+	switch DiskTransport(dir) {
 	case "sata":
-		if model, serial := scsiVPD89ATAIdentity(dir); model != "" && serial != "" {
+		if model, serial := w.scsiVPD89ATAIdentity(dir); model != "" && serial != "" {
 			names = append(names, "ata-"+sanitizeIDPart(model)+"_"+sanitizeIDPart(serial))
 		}
 	case "nvme":
-		model := sysfsString(dir, "device/model")
-		serial := sysfsString(dir, "serial", "device/serial")
-		if serial == "" {
-			// Some drives have no serial attribute but report the
-			// serial in VPD page 0x80.
-			serial = scsiVPD80Serial(dir)
-		}
+		model, serial := d.Model, d.Serial
 		if model != "" && serial != "" {
 			names = append(names, "nvme-"+sanitizeIDPart(model)+"_"+sanitizeIDPart(serial))
 		}
@@ -58,18 +53,18 @@ func diskIDNames(name string) []string {
 		// The name and serial come from the card's CID register. The
 		// kernel prints the serial with a 0x prefix, and udev's name
 		// keeps it.
-		card := sysfsString(dir, "device/name")
-		serial := sysfsString(dir, "device/serial")
+		card := w.diskAttr(dir, "device/name")
+		serial := w.diskAttr(dir, "device/serial")
 		if card != "" && serial != "" {
 			names = append(names, "mmc-"+sanitizeIDPart(card)+"_"+sanitizeIDPart(serial))
 		}
 	case "virtio":
 		// A virtio-blk disk has a serial but no model or vendor.
-		if serial := sysfsString(dir, "serial"); serial != "" {
+		if serial := w.diskAttr(dir, "serial"); serial != "" {
 			names = append(names, "virtio-"+sanitizeIDPart(serial))
 		}
 	case "usb":
-		if usb := usbIDName(dir); usb != "" {
+		if usb := w.usbIDName(dir); usb != "" {
 			names = append(names, usb)
 		}
 	}
@@ -79,18 +74,14 @@ func diskIDNames(name string) []string {
 
 // usbIDName returns "" when the USB device has no manufacturer,
 // product, or serial.
-func usbIDName(dir string) string {
-	real, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return ""
-	}
-	device := usbDeviceDir(real)
+func (w *sysfsWalk) usbIDName(real string) string {
+	device := w.usbDeviceDir(real)
 	if device == "" {
 		return ""
 	}
-	manufacturer := sysfsString(device, "manufacturer")
-	product := sysfsString(device, "product")
-	serial := sysfsString(device, "serial")
+	manufacturer := w.diskAttr(device, "manufacturer")
+	product := w.diskAttr(device, "product")
+	serial := w.diskAttr(device, "serial")
 	if manufacturer == "" || product == "" || serial == "" {
 		return ""
 	}
@@ -102,10 +93,12 @@ func usbIDName(dir string) string {
 // usbDeviceDir returns the nearest parent of a resolved sysfs path
 // that has idVendor. Of the USB device, interface, SCSI host, and
 // target directories on the path, only the USB device has it.
-func usbDeviceDir(path string) string {
+func (w *sysfsWalk) usbDeviceDir(path string) string {
 	for dir := path; dir != "/" && dir != "."; dir = filepath.Dir(dir) {
 		if _, err := os.Stat(filepath.Join(dir, "idVendor")); err == nil {
 			return dir
+		} else if !os.IsNotExist(err) {
+			w.fail(err)
 		}
 	}
 	return ""
@@ -126,8 +119,11 @@ func scsiLUN(path string) string {
 // scsiVPD80Serial reads the serial from VPD page 0x80: a four-byte
 // header whose last two bytes are the big-endian length, then the
 // serial.
-func scsiVPD80Serial(dir string) string {
+func (w *sysfsWalk) scsiVPD80Serial(dir string) string {
 	raw, err := os.ReadFile(filepath.Join(dir, "device", "vpd_pg80"))
+	if err != nil && !os.IsNotExist(err) {
+		w.fail(err)
+	}
 	if err != nil || len(raw) < 4 {
 		return ""
 	}
@@ -141,8 +137,11 @@ func scsiVPD80Serial(dir string) string {
 // scsiVPD89ATAIdentity reads VPD page 0x89: a 60-byte header, then
 // the 512-byte IDENTIFY DEVICE block. In IDENTIFY, the serial is words
 // 10-19 and the model is words 27-46.
-func scsiVPD89ATAIdentity(dir string) (model, serial string) {
+func (w *sysfsWalk) scsiVPD89ATAIdentity(dir string) (model, serial string) {
 	raw, err := os.ReadFile(filepath.Join(dir, "device", "vpd_pg89"))
+	if err != nil && !os.IsNotExist(err) {
+		w.fail(err)
+	}
 	if err != nil || len(raw) < 572 {
 		return "", ""
 	}
@@ -180,4 +179,23 @@ func sanitizeIDPart(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// DiskTransport identifies the bus from the resolved sysfs path.
+func DiskTransport(real string) string {
+	// The first match wins. A path can contain more than one marker,
+	// and this order picks the bus that the person would name.
+	for _, bus := range []struct{ marker, transport string }{
+		{"/nvme", "nvme"},
+		{"/ata", "sata"},
+		{"/usb", "usb"},
+		{"/virtio", "virtio"},
+		// eMMC modules and SD cards are under an mmc_host directory.
+		{"/mmc", "mmc"},
+	} {
+		if strings.Contains(real, bus.marker) {
+			return bus.transport
+		}
+	}
+	return ""
 }

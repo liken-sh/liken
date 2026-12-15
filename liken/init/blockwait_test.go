@@ -148,7 +148,7 @@ func TestAwaitInstallStickReadsSysfsAgainOnAUevent(t *testing.T) {
 }
 
 // A listener that stops loses every later uevent, so the wait opens a
-// new one and reads sysfs again, as the hardware watch does.
+// new one and reads sysfs again.
 func TestABlockDeviceWaitOpensItsListenerAgainWhenItStops(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sys, dev := fakeMachine(t)

@@ -26,6 +26,11 @@ func publishFor(d hardware.Device, delivery hardware.Delivery, serio []machine.S
 	if !serioAdapter(d, serio) {
 		return publishDevices(d, delivery)
 	}
+	// Before a driver binds, a whole USB device carries usbfs in
+	// Nodes. Removing an interface's BusNode would leave it there.
+	if !strings.Contains(d.Address, ":") {
+		return nil
+	}
 	if slices.Contains(delivery.Subsystems(), "tty") {
 		return publishSerio(delivery)
 	}
@@ -67,14 +72,14 @@ const serioAbsentNode = "/dev/liken.sh/serio-device-absent"
 
 // serioFailsClosed reports whether a claim's device that no longer
 // resolves gets serioAbsentNode in place of its old nodes. It does when
-// the name ends in -cec or -input, and when the name is an interface of
+// a USB name ends in -cec or -input, and when the name is an interface of
 // a matched adapter. The second case is a claim allocated before the
 // spec.serio entry existed, whose old nodes are the tty or the usbfs
 // node. A restarted container with those nodes could set another line
 // discipline or reset the adapter, and either one ends the attachment
 // under every CEC claim.
 func serioFailsClosed(name string, byName map[string]hardware.Device, serio []machine.SerioAttachment) bool {
-	if strings.HasSuffix(name, serioCECSuffix) || strings.HasSuffix(name, serioInputSuffix) {
+	if strings.HasPrefix(name, "usb-") && (strings.HasSuffix(name, serioCECSuffix) || strings.HasSuffix(name, serioInputSuffix)) {
 		return true
 	}
 	device, ok := byName[name]

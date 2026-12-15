@@ -19,9 +19,8 @@ package main
 // The kubelet prepares a claim once and reuses the result for every
 // later pod of the claim, but the device nodes can change in that
 // time. A USB device that is unplugged and plugged in again gets a new
-// device number, and its usbfs node moves. So every reconcile pass
-// rewrites the spec of each prepared claim (refreshCDISpecs), and the
-// uevent of the replug starts a pass.
+// device number, and its usbfs node moves. The replug uevent starts
+// a reconcile pass, which updates each prepared claim's spec.
 
 import (
 	"encoding/json"
@@ -37,9 +36,9 @@ import (
 	"github.com/liken-sh/liken/liken/hardware"
 )
 
-// cdiWrites serializes writes to the spec files. The kubelet's prepare
-// calls and the reconcile pass both write a claim's file through the
-// same temporary path.
+// Hold cdiWrites from the sysfs read through the spec writes. A refresh
+// that read sysfs before a prepare could otherwise overwrite the new
+// spec with an old USB address and mark the claim unplugged.
 var cdiWrites sync.Mutex
 
 // cdiDir is the directory where containerd reads CDI specs.
@@ -120,12 +119,6 @@ const evdevFileMode = 0o600
 // cdiKind is the kind part of liken's CDI device IDs, "<kind>=<name>".
 const cdiKind = "liken.sh/device"
 
-func writeCDISpec(claimUID string, devices []cdiDevice) error {
-	cdiWrites.Lock()
-	defer cdiWrites.Unlock()
-	return writeSpecFile(claimUID, devices)
-}
-
 // writeSpecFile writes a claim's spec file. The caller holds cdiWrites.
 // It writes a temporary file and renames it, because containerd can
 // read the directory at any time, and a container creation that reads
@@ -164,19 +157,22 @@ func cdiSpecPath(claimUID string) string {
 	return filepath.Join(cdiDir, "liken.sh-"+claimUID+".json")
 }
 
-// refreshCDISpecs rewrites the spec of each prepared claim with the
-// device nodes that its devices have now. It resolves the devices with
-// resolveAllocated, as prepare does, so a refresh and a prepare write
-// the same spec.
+// refreshDeviceInventory reads sysfs once for the prepared claims and
+// the ResourceSlice. It uses resolveAllocated, as prepare does, so a
+// refresh and a prepare write the same spec.
 //
 // A running container keeps its nodes, because the runtime creates
 // them only when it creates the container. The refresh corrects the
 // nodes of later containers.
-func refreshCDISpecs(sysRoot string, out *passOutcome, notes machineEvents) {
+func refreshDeviceInventory(sysRoot string, out *passOutcome, notes machineEvents) deviceInventory {
+	cdiWrites.Lock()
+	defer cdiWrites.Unlock()
+
+	inventory := readDeviceInventory(sysRoot)
 	entries, err := os.ReadDir(cdiDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		// The directory is missing until the first prepare of this boot.
-		return
+		return inventory
 	}
 	if err != nil {
 		// Without the list, no unplugged device of a prepared claim is
@@ -184,29 +180,23 @@ func refreshCDISpecs(sysRoot string, out *passOutcome, notes machineEvents) {
 		// pass retry.
 		fmt.Fprintf(os.Stderr, "device inventory: reading the CDI directory: %v\n", err)
 		out.fail("reading the CDI directory", err)
-		return
+		return inventory
 	}
-	var byName map[string]hardware.Device
 	for _, entry := range entries {
 		claimUID, ok := claimUIDFromSpecName(entry.Name())
 		if !ok {
 			continue
 		}
-		if byName == nil {
-			byName = map[string]hardware.Device{}
-			for _, d := range hardware.DiscoverInventory(sysRoot, draNaming()) {
-				byName[deviceName(d)] = d
-			}
-		}
-		if err := refreshCDISpec(sysRoot, claimUID, byName, out, notes); err != nil {
+		if err := inventory.refreshCDISpec(claimUID, out, notes); err != nil {
 			fmt.Fprintf(os.Stderr, "device inventory: refreshing claim %s: %v\n", claimUID, err)
 			out.fail("refreshing the CDI specification of claim "+claimUID, err)
 		}
 	}
+	return inventory
 }
 
 // refreshCDISpec rewrites one claim's spec when a device's nodes differ
-// from the ones the file lists.
+// from the ones the file lists. The caller holds cdiWrites.
 //
 // When a device cannot be given to the container, its spec lists a node
 // that does not exist, so the next container of the claim fails to
@@ -220,8 +210,9 @@ func refreshCDISpecs(sysRoot string, out *passOutcome, notes machineEvents) {
 //     that was allocated to the adapter's tty or USB interface before
 //     spec.serio declared it. A container that opens the old tty or
 //     usbfs node can end the serio attachment (serioFailsClosed).
-//   - withheldNode for a disk that disk protection withholds, because
-//     the disk can back the machine's own filesystems (protection.go).
+//   - withheldNode for a protected disk or an incomplete walk. A
+//     partial list of nodes could omit a system partition but still
+//     give the container the whole disk (protection.go).
 //
 // When the hardware returns at the same address, or the disk backs no
 // role, the refresh writes the real nodes back. The claim itself stays
@@ -241,15 +232,8 @@ func refreshCDISpecs(sysRoot string, out *passOutcome, notes machineEvents) {
 // The error for a spec that does not decode wraps fs.ErrInvalid, so the
 // pass outcome counts it as lasting and retries it slowly. Only a new
 // prepare replaces the file.
-func refreshCDISpec(sysRoot, claimUID string, byName map[string]hardware.Device, out *passOutcome, notes machineEvents) error {
-	cdiWrites.Lock()
-	defer cdiWrites.Unlock()
-
+func (inventory deviceInventory) refreshCDISpec(claimUID string, out *passOutcome, notes machineEvents) error {
 	raw, err := os.ReadFile(cdiSpecPath(claimUID))
-	if os.IsNotExist(err) {
-		// Unprepare removed the claim after the directory listing.
-		return nil
-	}
 	if err != nil {
 		return err
 	}
@@ -266,16 +250,16 @@ func refreshCDISpec(sysRoot, claimUID string, byName map[string]hardware.Device,
 		if !ok {
 			continue
 		}
-		if markUnplugged(&spec.Devices[i], sysRoot, byName) {
+		if inventory.err() == nil && markUnplugged(&spec.Devices[i], inventory.byName) {
 			notes.warning(reasonDeviceUnplugged, unpluggedMessage(allocated, spec.Devices[i]))
 			changed = true
 		}
 		serio := declaredSerio()
-		published, err := resolveAllocated(allocated, sysRoot, byName, serio, currentProtection())
+		published, err := inventory.resolveAllocated(allocated, serio, currentProtection())
 		switch {
-		case errors.Is(err, errWithheld):
+		case errors.Is(err, errWithheld) || err != nil && inventory.err() != nil:
 			published = publishedDevice{Nodes: []string{withheldNode}}
-		case err != nil && serioFailsClosed(allocated, byName, serio):
+		case err != nil && serioFailsClosed(allocated, inventory.byName, serio):
 			published = publishedDevice{Nodes: []string{serioAbsentNode}}
 		case err != nil:
 			published = publishedDevice{Nodes: []string{deviceAbsentNode}}

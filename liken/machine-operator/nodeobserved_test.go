@@ -33,6 +33,11 @@ func rebootPass(t *testing.T, r *reader) (*machine.Machine, *passOutcome) {
 	if err != nil {
 		t.Fatalf("reading Machine node-1: %v", err)
 	}
+	return rebootPassFrom(t, r, current)
+}
+
+func rebootPassFrom(t *testing.T, r *reader, current *machine.Machine) (*machine.Machine, *passOutcome) {
+	t.Helper()
 	mm := newMachineMetrics(metrics.NewOperator(component, machine.Version, []string{machineKind}, watchKinds), &fetcher{})
 	out := &passOutcome{}
 	if err := reconcile(r, current, "lab", &fetcher{}, mm, out); err != nil {

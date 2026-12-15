@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/liken-sh/liken/liken/hardware"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -20,10 +21,18 @@ import (
 // goes from the partition that storage mounted to the disk that holds
 // it.
 func applyRequestSizes(entries []machine.DiskSettings, storage machine.StorageStatus) {
-	disks := discoverBlockDevices()
+	disks, err := hardware.IdentifyBlockDevices(sysBlock)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "liken: disks: skipping request sizes: %v\n", err)
+		return
+	}
 	clusterStateDisk := ""
 	if storage.ClusterState.Backing == machine.BackingPartition {
-		clusterStateDisk = machine.DiskOfPartition(sysBlock, storage.ClusterState.Device, disks)
+		clusterStateDisk, err = machine.DiskOfPartition(sysBlock, storage.ClusterState.Device, disks)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "liken: disks: skipping request sizes: finding the clusterState disk: %v\n", err)
+			return
+		}
 	}
 	targets, problems := machine.PlanRequestSizes(entries, disks, clusterStateDisk)
 	for _, p := range problems {
