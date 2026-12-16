@@ -136,7 +136,7 @@ func TestWakesForwardsADRMEvent(t *testing.T) {
 	defer cancel()
 
 	events := make(chan drmEvent, 1)
-	out := wakes(ctx, events, nil, nil, nil, nil, nil)
+	out := outputEvents{uevents: events}.wakes(ctx)
 
 	events <- drmEvent{Action: "change", DevPath: "/devices/pci0000:00/0000:00:02.0/drm/card1"}
 	waitForWake(t, out, time.Second)
@@ -147,7 +147,7 @@ func TestWakesForwardsACompositorSocketChange(t *testing.T) {
 	defer cancel()
 
 	sockets := make(chan struct{}, 1)
-	out := wakes(ctx, nil, nil, sockets, nil, nil, nil)
+	out := outputEvents{sockets: sockets}.wakes(ctx)
 
 	// A compositor that returns needs a pass, because the pass removes
 	// the taint and reads the connectors again.
@@ -160,7 +160,7 @@ func TestWakesForwardsAnOutputWatchConnection(t *testing.T) {
 	defer cancel()
 
 	connections := make(chan struct{}, 1)
-	out := wakes(ctx, nil, nil, nil, connections, nil, nil)
+	out := outputEvents{connections: connections}.wakes(ctx)
 
 	// The card gate opens when the output watch connects, and the pass
 	// that follows reads the fields that the closed gate left out.
@@ -173,7 +173,7 @@ func TestWakesForwardsARetry(t *testing.T) {
 	defer cancel()
 
 	retries := make(chan struct{}, 1)
-	out := wakes(ctx, nil, retries, nil, nil, nil, nil)
+	out := outputEvents{retries: retries}.wakes(ctx)
 
 	// A failed write requests another pass through the same channel
 	// as every other source, so the retry does not block the loop that
@@ -187,7 +187,7 @@ func TestWakesForwardsALayoutModuleReport(t *testing.T) {
 	defer cancel()
 
 	reports := make(chan struct{}, 1)
-	out := wakes(ctx, nil, nil, nil, nil, reports, nil)
+	out := outputEvents{reports: reports}.wakes(ctx)
 
 	// A surface that appears, changes size, or goes away needs a
 	// placement pass, because the pass places the surfaces that the
@@ -201,7 +201,7 @@ func TestWakesForwardsAResourceWatchEvent(t *testing.T) {
 	defer cancel()
 
 	resources := make(chan struct{}, 1)
-	out := wakes(ctx, nil, nil, nil, nil, nil, resources)
+	out := outputEvents{resources: resources}.wakes(ctx)
 
 	// A pod that gained a label, an edited Layout, and a Display that
 	// names another Layout all arrive on this channel, because each of

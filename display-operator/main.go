@@ -197,6 +197,7 @@ func operate() {
 	if err != nil {
 		fatal("reading the in-cluster configuration: %v", err)
 	}
+	client = client.WithRequestCounter(readings.countRequest)
 	watcher, err := informer.InCluster()
 	if err != nil {
 		fatal("reading the in-cluster configuration for the watches: %v", err)
@@ -436,16 +437,29 @@ func operate() {
 		}
 	}
 
+	hardware := outputEvents{
+		uevents: uevents, retries: retries, connections: connections,
+		sockets: watchSocket(ctx, socketPath, probeCompositor, plugin.killHungCompositor),
+	}
+	placement := outputEvents{reports: layout.reports, resources: resources}
+	runOutputLoop(ctx, hardware, placement, publish, place)
+}
+
+func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publish, place func()) {
 	// The card's uevents, retries, the socket watch, and the output watch's
 	// connections go through settle, because a flapping monitor produces a
 	// burst of uevents. The module's reports and the resource watches wake
 	// the placement pass at once, because a new surface can be the first
 	// frame of a video that a person is watching. The placement pass writes
 	// nothing when nothing changed.
-	settled := settle(ctx,
-		wakes(ctx, uevents, retries, watchSocket(ctx, socketPath, probeCompositor, plugin.killHungCompositor), connections, nil, nil),
-		settleWindow, settleLimit)
-	immediate := wakes(ctx, nil, nil, nil, nil, layout.reports, resources)
+	//
+	// The hardware pass also places the surfaces, so a backstop on
+	// the immediate path would read each active claim twice.
+	tick := time.NewTicker(backstopInterval)
+	defer tick.Stop()
+	hardware.backstop = tick.C
+	settled := settle(ctx, hardware.wakes(ctx), settleWindow, settleLimit)
+	immediate := placement.wakes(ctx)
 
 	// The first pass runs before any event. It replaces the slice that
 	// the previous pod left, and records whether a compositor serves
@@ -666,12 +680,16 @@ func endHungCompositor(socketPath string, frozen *hungCompositor, repair func() 
 		socketPath, compositorHungLimit)
 }
 
-// wakes merges the loop's event sources into one channel and adds a
-// tick every backstopInterval. A wake carries no data: each one means
-// that the loop reads sysfs, the module's store, and the resources
-// again. A nil source never sends.
-func wakes(ctx context.Context, uevents <-chan drmEvent,
-	retries, sockets, connections, reports, resources <-chan struct{}) <-chan struct{} {
+type outputEvents struct {
+	uevents                       <-chan drmEvent
+	retries, sockets, connections <-chan struct{}
+	reports, resources            <-chan struct{}
+	backstop                      <-chan time.Time
+}
+
+// wakes merges the loop's event sources into one channel. A nil source
+// never sends. A single wake covers a burst of events while a pass runs.
+func (e outputEvents) wakes(ctx context.Context) <-chan struct{} {
 	out := make(chan struct{}, 1)
 	wake := func() {
 		select {
@@ -681,44 +699,42 @@ func wakes(ctx context.Context, uevents <-chan drmEvent,
 	}
 	go func() {
 		defer close(out)
-		tick := time.NewTicker(backstopInterval)
-		defer tick.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case event, ok := <-uevents:
+			case event, ok := <-e.uevents:
 				if !ok {
 					return
 				}
 				fmt.Printf("drm %s: %s\n", event.Action, event.DevPath)
 				wake()
-			case _, ok := <-retries:
+			case _, ok := <-e.retries:
 				if !ok {
 					return
 				}
 				wake()
-			case _, ok := <-sockets:
+			case _, ok := <-e.sockets:
 				if !ok {
 					return
 				}
 				wake()
-			case _, ok := <-connections:
+			case _, ok := <-e.connections:
 				if !ok {
 					return
 				}
 				wake()
-			case _, ok := <-reports:
+			case _, ok := <-e.reports:
 				if !ok {
 					return
 				}
 				wake()
-			case _, ok := <-resources:
+			case _, ok := <-e.resources:
 				if !ok {
 					return
 				}
 				wake()
-			case <-tick.C:
+			case <-e.backstop:
 				wake()
 			}
 		}

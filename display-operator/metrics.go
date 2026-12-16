@@ -56,6 +56,7 @@ type metrics struct {
 
 	reconcileDuration *prometheus.HistogramVec
 	reconcileErrors   *prometheus.CounterVec
+	reads, writes     prometheus.Counter
 	watchRestarts     *prometheus.CounterVec
 
 	outputConnected    *prometheus.GaugeVec
@@ -98,9 +99,15 @@ func newProcessRegistry(component, version string) *prometheus.Registry {
 // added.
 func newMetrics(component, version string) *metrics {
 	registry := newProcessRegistry(component, version)
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "display_kubernetes_requests_total",
+		Help: "Direct Kubernetes API request attempts, including retries, by operation.",
+	}, []string{"operation"})
 
 	m := &metrics{
 		registry: registry,
+		reads:    requests.WithLabelValues("read"),
+		writes:   requests.WithLabelValues("write"),
 		reconcileDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "display_reconcile_duration_seconds",
 			Help: "How long one pass of the reconcile loop took.",
@@ -116,7 +123,7 @@ func newMetrics(component, version string) *metrics {
 	}
 	m.newDisplayMetrics()
 
-	registry.MustRegister(m.reconcileDuration, m.reconcileErrors, m.watchRestarts,
+	registry.MustRegister(m.reconcileDuration, m.reconcileErrors, requests, m.watchRestarts,
 		m.outputConnected, m.outputClaimed, m.observationValid, m.observationSuccess,
 		m.outputMode, m.compositorRestarts, m.compositorServing, m.compositorContainerRestarts,
 		m.surfaces, m.panelPower, m.panelBrightness)
@@ -136,6 +143,15 @@ func (m *metrics) reconciled(kind reconcileKind, pass func() error) error {
 		m.reconcileErrors.WithLabelValues(string(kind)).Inc()
 	}
 	return err
+}
+
+// The operator uses GET for both individual reads and lists.
+func (m *metrics) countRequest(method string) {
+	if method == http.MethodGet {
+		m.reads.Inc()
+	} else {
+		m.writes.Inc()
+	}
 }
 
 // watchRestarted counts a watch that the API server accepted after the

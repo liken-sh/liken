@@ -215,7 +215,7 @@ func TestTheEndOfACardHoldWakesTheLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		retries := make(chan struct{}, 1)
 		hold := newCardHold(retries, nil)
-		out := wakes(t.Context(), nil, retries, nil, nil, nil, nil)
+		out := outputEvents{retries: retries}.wakes(t.Context())
 		view := hold.view()
 		view.apply([]Output{connectedOutput("HDMI-A-1", labMonitor())})
 		view.apply([]Output{disconnectedOutput("HDMI-A-1")})

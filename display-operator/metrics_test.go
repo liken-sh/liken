@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -139,6 +141,45 @@ func TestWatchRestartedCountsEachRestart(t *testing.T) {
 func TestWatchRestartedWithNilMetricsDoesNothing(t *testing.T) {
 	var readings *metrics
 	readings.watchRestarted(kindPod)
+}
+
+func requireSeries(t *testing.T, body, line string) {
+	t.Helper()
+	if !strings.Contains(body, line+"\n") {
+		t.Errorf("the scrape lacks %q", line)
+	}
+}
+
+func createDisplayAfterThrottledList(t *testing.T, readings *metrics) {
+	t.Helper()
+	var first sync.Once
+	client := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first.Do(func() {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+	})).WithRequestCounter(readings.countRequest)
+	if err := client.RequestJSON(http.MethodGet, DisplaysPath, nil, nil); err != nil {
+		t.Fatalf("listing displays: %v", err)
+	}
+	if err := client.RequestJSON(http.MethodPost, DisplaysPath, []byte("{}"), nil); err != nil {
+		t.Fatalf("creating a display: %v", err)
+	}
+}
+
+func TestDirectKubernetesRequestsCountRetriesByOperation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		readings := newMetrics(componentName, "dev")
+		before := scrapeHandler(t, readings.handler())
+		requireSeries(t, before, `display_kubernetes_requests_total{operation="read"} 0`)
+		requireSeries(t, before, `display_kubernetes_requests_total{operation="write"} 0`)
+
+		createDisplayAfterThrottledList(t, readings)
+
+		after := scrapeHandler(t, readings.handler())
+		requireSeries(t, after, `display_kubernetes_requests_total{operation="read"} 2`)
+		requireSeries(t, after, `display_kubernetes_requests_total{operation="write"} 1`)
+	})
 }
 
 // scrape reads the registry over HTTP, as Prometheus does.

@@ -86,6 +86,9 @@ type displayControl struct {
 	// The loop ticks at the poll interval, because a poll runs only
 	// inside a pass.
 	tick time.Duration
+	// disconnected means every connector reported disconnected in
+	// the last pass. An empty walk can mean the card read failed.
+	disconnected bool
 	// swept and sweptAt are the panels and the time of the last listing
 	// of every Display (sweepDue).
 	swept   []string
@@ -162,7 +165,7 @@ func (d *displayControl) wake() {
 	}
 }
 
-// run runs a pass at start, on each wake, and on each tick. The Display
+// run runs a pass at start and on each wake. The Display
 // watch wakes it when a Display is created or deleted or its spec
 // changes, but not on a status write that leaves status.node alone
 // (displays.go). The slice publisher wakes it when the hardware
@@ -174,17 +177,28 @@ func (d *displayControl) wake() {
 func (d *displayControl) run(ctx context.Context) {
 	tick := time.NewTicker(d.tick)
 	defer tick.Stop()
-	for {
+	pass := func() bool {
 		err := d.metrics.reconciled(kindDisplay, func() error { return d.pass(ctx) })
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "reconciling the displays: %v\n", err)
 		}
+		return err == nil && d.disconnected
+	}
+	idle := pass()
+	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-d.wakes:
 		case <-tick.C:
+			// A hotplug wakes the loop through the slice publisher.
+			// Weston can report a stale canvas between passes, so
+			// check its restart request even with no panel to poll.
+			if pending, _ := d.restartState(); idle && !pending {
+				continue
+			}
 		}
+		idle = pass()
 	}
 }
 
@@ -195,7 +209,11 @@ func (d *displayControl) run(ctx context.Context) {
 func (d *displayControl) pass(ctx context.Context) error {
 	outputs := d.outputs()
 	present := map[string]Output{}
+	d.disconnected = len(outputs) > 0
 	for _, output := range outputs {
+		if output.Connected || output.StatusUnknown {
+			d.disconnected = false
+		}
 		if !output.Connected {
 			continue
 		}
@@ -204,10 +222,6 @@ func (d *displayControl) pass(ctx context.Context) error {
 		}
 	}
 	ambiguous := ambiguousAddresses(outputs)
-	// A panel that leaves raises a uevent that wakes this loop, so the
-	// list of every Display, which finds the Displays of panels that
-	// left, runs when the set of panels changes and otherwise only once
-	// per backstop interval.
 	sweep := d.sweepDue(present)
 	var published []Display
 	if sweep {
@@ -707,16 +721,18 @@ func readbackOf(facts panelFacts, code byte) string {
 	return statusValue(code, current)
 }
 
-// sweepDue reports whether this pass lists every Display: when the
-// panels on this node differ from those of the last listing, and
-// otherwise once per backstop interval.
+// sweepDue limits the sweep of absent Displays to panel changes and
+// the backstop interval while the poll is running. With no panels,
+// the publisher may be the only wake. Sweep on each such pass because
+// two publications can be less than a minute apart when the first
+// waited longer for hotplug events to settle.
 func (d *displayControl) sweepDue(present map[string]Output) bool {
 	panels := make([]string, 0, len(present))
 	for name := range present {
 		panels = append(panels, name)
 	}
 	slices.Sort(panels)
-	if !slices.Equal(panels, d.swept) {
+	if d.disconnected || !slices.Equal(panels, d.swept) {
 		d.swept, d.sweptAt = panels, d.now()
 		return true
 	}

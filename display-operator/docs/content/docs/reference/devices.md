@@ -19,6 +19,13 @@ one starts. A connector that has had no monitor since the operator
 started has the `display.liken.sh/disconnected` taint, so a pod that
 claims it stays `Pending` until a monitor is plugged in.
 
+When every connector on a card reports `disconnected`, the operator
+checks again when the kernel reports a change and about once a minute
+even if nothing changes. If the kernel sends no event when you plug
+in a monitor, it can take that long for the `Display` to report the
+connection. If the operator cannot read a connector's status, it
+keeps checking every ten seconds.
+
 The devices of a node are in one
 [`ResourceSlice`](https://kubernetes.io/docs/reference/kubernetes-api/resource/resource-slice-v1/)
 named `<node>-display.liken.sh`, separate from the slice that `liken`

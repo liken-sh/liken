@@ -39,6 +39,9 @@ type Output struct {
 	// of unknown counts as disconnected, because a monitor that cannot
 	// be detected also returns no EDID.
 	Connected bool
+	// An unreadable or unknown status gives the controller no reason
+	// to stop checking this connector on the next poll.
+	StatusUnknown bool
 	// Monitor is the EDID parsed from the edid file, or the zero value
 	// when the file is empty or does not parse. Some drivers leave the
 	// last EDID in the file after the monitor is unplugged, so read
@@ -150,11 +153,13 @@ func discoverOutputs(sysRoot, card string) []Output {
 			continue
 		}
 		dir := filepath.Join(sysRoot, "class", "drm", entry.Name())
+		status := strings.TrimSpace(readFile(filepath.Join(dir, "status")))
 		output := Output{
-			Connector:   connector,
-			ConnectorID: strings.TrimSpace(readFile(filepath.Join(dir, "connector_id"))),
-			Connected:   strings.TrimSpace(readFile(filepath.Join(dir, "status"))) == "connected",
-			Modes:       readModes(filepath.Join(dir, "modes")),
+			Connector:     connector,
+			ConnectorID:   strings.TrimSpace(readFile(filepath.Join(dir, "connector_id"))),
+			Connected:     status == "connected",
+			StatusUnknown: status != "connected" && status != "disconnected",
+			Modes:         readModes(filepath.Join(dir, "modes")),
 		}
 		if edid, err := ParseEDID([]byte(readFile(filepath.Join(dir, "edid")))); err == nil {
 			output.Monitor = edid
