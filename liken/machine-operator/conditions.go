@@ -114,22 +114,29 @@ func awaitingPodRefresh(podStale bool, err error) bool {
 // moment on every pass. A name spelled with dots and the same name
 // spelled with slashes count as one name.
 //
-// The values are read again after all writes, because some writes
-// change other parameters. net.ipv4.ip_forward and
-// net.ipv4.conf.all.forwarding are the same switch, and a write of
-// vm.dirty_bytes sets vm.dirty_ratio to 0. A value read right after its
-// own write can be wrong by the end of the pass, and the check in
-// backstop.go would then find a difference on every run.
+// Read both sets again after any write attempt. A write error does
+// not rule out side effects on other parameters. For example,
+// net.ipv4.ip_forward and net.ipv4.conf.all.forwarding are the same
+// switch, and a write of vm.dirty_bytes sets vm.dirty_ratio to 0.
+// An earlier reading can be wrong by the end of the pass, and the
+// check in backstop.go would then find a difference on every run.
+// With no writes, the first reads suffice. The same check catches
+// a later change by another process.
 func applySysctls(dir string, defaults, desired map[string]string, out *passOutcome, mem *sysctlMemory) (map[string]string, []string, error, error) {
-	observed, defaultsMissing, defaultsErr := applySysctlSet(dir, withoutKeys(defaults, desired), out, mem)
-	fromSpec, specMissing, specErr := applySysctlSet(dir, desired, out, mem)
+	observed, defaultsMissing, triedDefaultWrite, defaultsErr := applySysctlSet(dir, withoutKeys(defaults, desired), out, mem)
+	fromSpec, specMissing, triedSpecWrite, specErr := applySysctlSet(dir, desired, out, mem)
 	maps.Copy(observed, fromSpec)
-	for name := range observed {
-		if value, err := machine.ReadSysctl(dir, name); err == nil {
-			observed[name] = value
+	if triedDefaultWrite || triedSpecWrite {
+		for name := range observed {
+			if value, err := machine.ReadSysctl(dir, name); err == nil {
+				observed[name] = value
+			}
 		}
 	}
-	mem.readBack(dir, observed)
+	// A setting the kernel once limited can reach the requested
+	// value without a write from us. Remember it so a return to the
+	// earlier limit counts as drift.
+	mem.readBack(observed)
 	return observed, append(defaultsMissing, specMissing...), defaultsErr, specErr
 }
 
@@ -175,8 +182,8 @@ var applySysctl = machine.ApplySysctl
 // vm.drop_caches, so the operator writes it once for each value in the
 // spec.
 //
-// Only the reconcile goroutine uses it, so it has no lock. Every method
-// does nothing on a nil *sysctlMemory.
+// Only the reconcile goroutine uses it, so it has no lock. A nil
+// *sysctlMemory remembers no writes.
 type sysctlMemory struct {
 	written map[string]sysctlWrite
 }
@@ -193,21 +200,32 @@ func newSysctlMemory() *sysctlMemory {
 	return &sysctlMemory{written: map[string]sysctlWrite{}}
 }
 
-// matchesLastWrite reports whether the parameter still reads as it did
-// after the last write of value. kernel and readErr are the result of
-// a read now.
-func (m *sysctlMemory) matchesLastWrite(name, value, kernel string, readErr error) bool {
-	if m == nil {
-		return false
+// checkCurrent accepts the requested value or the kernel's reading
+// after writing it. It forgets a write that a new value supersedes.
+func (m *sysctlMemory) checkCurrent(name, value, kernel string, readErr error) bool {
+	var w sysctlWrite
+	var found bool
+	if m != nil {
+		w, found = m.written[name]
 	}
-	w, ok := m.written[name]
-	if !ok || w.value != value {
-		return false
-	}
+	sameRequest := found && w.value == value
 	if readErr != nil {
-		return w.writeOnly && errors.Is(readErr, fs.ErrPermission)
+		return sameRequest && w.writeOnly && errors.Is(readErr, fs.ErrPermission)
 	}
-	return !w.writeOnly && sameSysctlValue(kernel, w.readBack)
+	if sameRequest && !w.writeOnly && sameSysctlValue(kernel, w.readBack) {
+		return true
+	}
+	if !sameSysctlValue(kernel, value) {
+		return false
+	}
+	if found && !sameRequest {
+		// The new request already matches. Forget the old write
+		// before readBack pairs it with this value. Forgetting it
+		// before a failed change would repeat a write-only action
+		// if the spec reverted.
+		delete(m.written, name)
+	}
+	return true
 }
 
 // wrote records a write of value. The parameter counts as write-only
@@ -218,9 +236,10 @@ func (m *sysctlMemory) wrote(name, value string) {
 	}
 }
 
-// readBack records the value in observed for each written parameter. A
-// parameter that is not in observed stays write-only.
-func (m *sysctlMemory) readBack(dir string, observed map[string]string) {
+// readBack updates earlier writes too because a write to one name
+// can change the value read through another. A newly written
+// parameter missing from observed stays write-only.
+func (m *sysctlMemory) readBack(observed map[string]string) {
 	if m == nil {
 		return
 	}
@@ -235,27 +254,30 @@ func (m *sysctlMemory) readBack(dir string, observed map[string]string) {
 // applySysctlSet writes each parameter of desired whose value in the
 // kernel differs, in sorted order. It reads before it writes, so a
 // parameter that is already correct costs one read and no write. A
-// parameter also counts as correct when mem.matchesLastWrite returns
-// true for it.
+// parameter also counts as correct when it matches the kernel's
+// reading after the last write of the same value.
 //
 // The returned map has the values that the kernel returns, not the
 // values the function wrote. So a value that another process changes
 // differs from the spec on the next pass and is written again. It also
-// returns the names whose files do not exist, and an error that joins
-// every failure. out records each write and each failure.
-func applySysctlSet(dir string, desired map[string]string, out *passOutcome, mem *sysctlMemory) (map[string]string, []string, error) {
+// returns the names whose files do not exist, whether it attempted a
+// write, and an error that joins every failure. out records each write
+// and each failure.
+func applySysctlSet(dir string, desired map[string]string, out *passOutcome, mem *sysctlMemory) (map[string]string, []string, bool, error) {
 	var errs []error
 	var missing []string
+	var attempted bool
 	observed := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(desired)) {
 		value := desired[name]
 		current, readErr := machine.ReadSysctl(dir, name)
-		if mem.matchesLastWrite(name, value, current, readErr) || readErr == nil && sameSysctlValue(current, value) {
+		if mem.checkCurrent(name, value, current, readErr) {
 			if readErr == nil {
 				observed[name] = current
 			}
 			continue
 		}
+		attempted = true
 		if err := applySysctl(dir, name, value); err != nil {
 			errs = append(errs, err)
 			out.fail("writing the sysctl "+name, err)
@@ -270,7 +292,7 @@ func applySysctlSet(dir string, desired map[string]string, out *passOutcome, mem
 			observed[name] = value
 		}
 	}
-	return observed, missing, errors.Join(errs...)
+	return observed, missing, attempted, errors.Join(errs...)
 }
 
 // sameSysctlValue compares two values and ignores the whitespace

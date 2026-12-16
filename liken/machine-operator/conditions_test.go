@@ -154,7 +154,7 @@ func sysctlDir(t *testing.T, names ...string) string {
 
 func TestApplySysctlSetAppliesAndReadsBack(t *testing.T) {
 	dir := sysctlDir(t, "vm.swappiness", "vm.overcommit_memory")
-	observed, _, err := applySysctlSet(dir, map[string]string{
+	observed, _, _, err := applySysctlSet(dir, map[string]string{
 		"vm.swappiness":        "10",
 		"vm.overcommit_memory": "1",
 	}, nil, nil)
@@ -178,7 +178,7 @@ func TestApplySysctlSetSkipsAConvergedParameter(t *testing.T) {
 		t.Fatalf("reading the file status before the pass: %v", err)
 	}
 
-	observed, _, err := applySysctlSet(dir, map[string]string{"vm.swappiness": "10"}, nil, nil)
+	observed, _, _, err := applySysctlSet(dir, map[string]string{"vm.swappiness": "10"}, nil, nil)
 	if err != nil {
 		t.Fatalf("applying the sysctl set: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestApplySysctlSetSkipsAMultiValueParameterTheKernelSeparatesWithTabs(t *te
 		t.Fatalf("reading the file status before the pass: %v", err)
 	}
 
-	observed, _, err := applySysctlSet(dir, map[string]string{name: "1024 65535"}, nil, nil)
+	observed, _, _, err := applySysctlSet(dir, map[string]string{name: "1024 65535"}, nil, nil)
 	if err != nil {
 		t.Fatalf("applying the sysctl set: %v", err)
 	}
@@ -229,7 +229,7 @@ func TestApplySysctlSetReportsEveryFailure(t *testing.T) {
 	// The condition message comes from this error, so it must list
 	// every failing parameter.
 	dir := sysctlDir(t, "vm.swappiness")
-	observed, _, err := applySysctlSet(dir, map[string]string{
+	observed, _, _, err := applySysctlSet(dir, map[string]string{
 		"vm.swappiness": "10",
 		"vm.missing":    "1",
 		"kernel.absent": "1",
