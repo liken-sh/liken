@@ -58,11 +58,13 @@ func TestTheCompositorStartsAgainAfterTheOperatorEndsIt(t *testing.T) {
 			if requests.exists(first.Process.Pid) {
 				t.Errorf("the restart request file for pid %d outlived its process", first.Process.Pid)
 			}
-			// The second compositor crashes, with no file.
-			if err := second.Process.Signal(syscall.SIGSEGV); err != nil {
+			// Some versions of sleep catch SIGSEGV during startup.
+			// SIGKILL always ends the child. Without a request file,
+			// even the signal used for a hang counts as a crash.
+			if err := second.Process.Signal(syscall.SIGKILL); err != nil {
 				t.Fatalf("signalling the second compositor at pid %d: %v", second.Process.Pid, err)
 			}
-			if got, want := <-status, 128+int(syscall.SIGSEGV); got != want {
+			if got, want := <-status, 128+int(syscall.SIGKILL); got != want {
 				t.Errorf("the container exited with %d, want %d", got, want)
 			}
 			if len(started) != 0 {
