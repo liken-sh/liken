@@ -41,9 +41,11 @@ func TestAnUnprepareSucceedsForEachClaim(t *testing.T) {
 	}
 }
 
+// Keep the test name short. t.TempDir includes it in both Unix socket
+// paths, which Linux limits to 107 bytes.
 // The kubelet dials the registration socket and reads the driver's
 // name and the plugin socket from GetInfo, then dials that socket.
-func TestTheKubeletFindsThePluginThroughTheRegistrationSocket(t *testing.T) {
+func TestKubeletDialsTheRegisteredPlugin(t *testing.T) {
 	dir := t.TempDir()
 	savedRegistry, savedPlugin := draRegistryDir, draPluginDir
 	draRegistryDir, draPluginDir = dir, filepath.Join(dir, DriverName)
