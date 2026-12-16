@@ -1134,45 +1134,42 @@ func TestTheSpecMutesThePanelsSpeakers(t *testing.T) {
 }
 
 func TestTheLoopPassesOnEveryWake(t *testing.T) {
-	fixture := newDisplayFixture(t, recordedPanel(t, "lg-hdr-wqhd"))
-	ctx, stop := context.WithCancel(t.Context())
-	passed := make(chan struct{}, 2)
-	fixture.control.outputs = func() []Output {
-		passed <- struct{}{}
-		return fixture.outputs()
-	}
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newDisplayFixture(t, recordedPanel(t, "lg-hdr-wqhd"))
+		go fixture.control.run(t.Context())
+		synctest.Wait()
 
-	go fixture.control.run(ctx)
-	<-passed
-	fixture.control.wake()
-	<-passed
-	stop()
+		fixture.present["HDMI-A-1"] = false
+		fixture.control.wake()
+		synctest.Wait()
+
+		if got := condition(fixture.display(), ConnectedCondition); got.Reason != NoPanelReason {
+			t.Errorf("after the wake, the panel reports %q, want %q", got.Reason, NoPanelReason)
+		}
+	})
 }
 
-// Nothing wakes the loop when a poll window comes due, so the tick must
-// run the pass.
+// Nothing wakes the loop when a person changes the brightness at the
+// panel's buttons, so the tick must run the poll.
 func TestTheLoopPassesOnItsTick(t *testing.T) {
-	fixture := newDisplayFixture(t, recordedPanel(t, "lg-hdr-wqhd"))
-	if fixture.control.tick != pollInterval {
-		t.Errorf("the loop ticks every %s, want the poll's window of %s", fixture.control.tick, pollInterval)
-	}
-	fixture.control.tick = time.Millisecond
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-	passed := make(chan struct{}, 4)
-	fixture.control.outputs = func() []Output {
-		passed <- struct{}{}
-		return fixture.outputs()
-	}
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newDisplayFixture(t, recordedPanel(t, "lg-hdr-wqhd"))
+		fixture.control.now = time.Now
+		fixture.control.controls.now = time.Now
+		go fixture.control.run(t.Context())
+		synctest.Wait()
 
-	go fixture.control.run(ctx)
-	<-passed
+		fixture.panel.setWithButtons(vcpBrightness, 80)
+		synctest.Sleep(pollInterval)
 
-	select {
-	case <-passed:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the loop made no second pass, and its tick came due")
-	}
+		observed := fixture.display().Status.Observed
+		if observed == nil || observed.Brightness == nil {
+			t.Fatal("the Display reports no brightness after one poll interval")
+		}
+		if got := *observed.Brightness; got != 80 {
+			t.Errorf("after one poll interval, the Display reports brightness %d, want 80", got)
+		}
+	})
 }
 
 // A panel that leaves raises a uevent that wakes the loop, so the list
