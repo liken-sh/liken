@@ -70,6 +70,47 @@ run = "make test"
 	}
 }
 
+// A Rust job compiles with line tables alone, the least debug
+// information that still gives a panic's backtrace its file and line,
+// so the target directory that rust-cache saves stays small enough to
+// outlive the repository's eviction. The job keeps the env of its
+// package.toml beside it.
+func TestARustJobCompilesWithLineTablesOnly(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"app/package.toml": `[package]
+name = "app"
+[[jobs]]
+name = "rust"
+toolchain = "rust"
+dir = "ui"
+run = "make test"
+env = { WLR_RENDERER = "pixman" }
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test"
+`,
+	})
+	components, err := LoadComponents(root)
+	if err != nil {
+		t.Fatalf("loading the components: %v", err)
+	}
+	files, err := Workflows(root, components)
+	if err != nil {
+		t.Fatalf("generating the workflows: %v", err)
+	}
+	jobs := workflowJobs(t, files[".github/workflows/component-app.yaml"])
+	if want := map[string]any{"CARGO_PROFILE_DEV_DEBUG": "line-tables-only", "WLR_RENDERER": "pixman"}; !reflect.DeepEqual(jobs["rust"]["env"], want) {
+		t.Errorf("the rust job's env is %v, want %v", jobs["rust"]["env"], want)
+	}
+	if env, ok := jobs["go"]["env"]; ok {
+		t.Errorf("the go job has the env %v, want none", env)
+	}
+	if components["app"].Jobs[0].Env["CARGO_PROFILE_DEV_DEBUG"] != "" {
+		t.Errorf("generating the workflow changed the declared env of the rust job: %v", components["app"].Jobs[0].Env)
+	}
+}
+
 // A build cache's key hashes the files that decide what the job
 // compiles and with which flags: the go.sum and Makefile of the job's
 // directory, and the component's package.toml and hooks.

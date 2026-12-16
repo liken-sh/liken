@@ -35,7 +35,7 @@ toolchain = "rust"
 dir = "media-browser"
 run = "make test"
 timeout = 45
-env = { CARGO_INCREMENTAL = "0", WLR_RENDERER = "pixman" }
+env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-media-browser.xml"]
 # The browser marks the subtitle track a play will show with the rule
@@ -52,7 +52,6 @@ toolchain = "rust"
 dir = "appearances"
 run = "make test"
 timeout = 30
-env = { CARGO_INCREMENTAL = "0" }
 
 # `titles`, the tool that finds where the end titles of a video start.
 # Its unit tests load no model and decode no video, so the job needs no
@@ -63,7 +62,6 @@ toolchain = "rust"
 dir = "titles"
 run = "make test"
 timeout = 30
-env = { CARGO_INCREMENTAL = "0" }
 
 # The hooks in .pre-commit-config.yaml: the formatters, the linters,
 # and the hygiene checks. The jobs above run the tests and the

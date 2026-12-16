@@ -223,12 +223,13 @@ jobs:
   # workflow runs the analysis, and the plan decides whether it runs:
   # when a file under .github/ changed, which includes each generated
   # workflow that a change to ci/ or a package.toml writes again, and
-  # when every job runs. ci/codeql.go gives the rule. A pull request from
-  # a fork gets a token that cannot write to code scanning, so the
-  # analysis runs only for a branch of this repository.
+  # when every job runs. ci/codeql.go gives the rule. Like the
+  # components' analyses, it runs on main alone, so a pull request and a
+  # push to another branch never wait for it, and a finding shows after
+  # the merge.
   codeql-actions:
     needs: plan
-    if: ${{ needs.plan.outputs.actions == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ needs.plan.outputs.actions == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:

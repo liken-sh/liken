@@ -254,6 +254,37 @@ func TestTheRootWorkflowGrantsTheUploadsAndAnalyzesTheActions(t *testing.T) {
 	}
 }
 
+// Every CodeQL analysis runs on main and on no other ref, so a pull
+// request and a push to a topic branch wait for none of them. Main's
+// plan diffs with the newest main run that passed, so each change that
+// reaches main is analyzed there.
+func TestEveryCodeQLJobRunsOnlyOnMain(t *testing.T) {
+	root := writeTree(t, codeqlFiles)
+	components, err := LoadComponents(root)
+	if err != nil {
+		t.Fatalf("loading the components: %v", err)
+	}
+	files, err := Workflows(root, components)
+	if err != nil {
+		t.Fatalf("generating the workflows: %v", err)
+	}
+	conditions := map[string]any{"codeql-actions": workflowJobs(t, files[".github/workflows/ci.yaml"])["codeql-actions"]["if"]}
+	for name, job := range workflowJobs(t, files[".github/workflows/component-screen.yaml"]) {
+		if strings.HasPrefix(name, codeqlPrefix) {
+			conditions[name] = job["if"]
+		}
+	}
+	if len(conditions) != 5 {
+		t.Fatalf("found the CodeQL jobs %v, want codeql-actions and four of screen", conditions)
+	}
+	for name, condition := range conditions {
+		text, _ := condition.(string)
+		if !strings.Contains(text, "github.ref == 'refs/heads/main'") || strings.Contains(text, "pull_request") {
+			t.Errorf("%s runs when %q, want only a run on main", name, text)
+		}
+	}
+}
+
 // A fetch script extracts upstream sources into a directory that
 // .gitignore leaves out. The loader reads the sources that git tracks
 // or would track, so a downloaded C or Python file derives no CodeQL

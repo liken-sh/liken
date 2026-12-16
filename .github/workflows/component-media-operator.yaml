@@ -282,7 +282,7 @@ jobs:
       run:
         working-directory: media-operator
     env:
-      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
       WLR_RENDERER: pixman
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -348,10 +348,13 @@ jobs:
           extra-args: --all-files media-operator/
 
   codeql-go:
-    # ci/codeql.go derives this job. A pull request from a fork gets a
-    # token that cannot write to code scanning, so the analysis runs
-    # only for a branch of this repository.
-    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-go') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-go') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -421,10 +424,13 @@ jobs:
           category: codeql/media-operator/go
 
   codeql-rust:
-    # ci/codeql.go derives this job. A pull request from a fork gets a
-    # token that cannot write to code scanning, so the analysis runs
-    # only for a branch of this repository.
-    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-rust') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-rust') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -457,10 +463,13 @@ jobs:
           category: codeql/media-operator/rust
 
   codeql-python:
-    # ci/codeql.go derives this job. A pull request from a fork gets a
-    # token that cannot write to code scanning, so the analysis runs
-    # only for a branch of this repository.
-    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-python') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-python') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

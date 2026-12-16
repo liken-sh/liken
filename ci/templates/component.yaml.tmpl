@@ -80,10 +80,13 @@ env:
 
 jobs:{% range .Jobs %}
   {% .Name %}:{% if eq .Toolchain "codeql" %}
-    # ci/codeql.go derives this job. A pull request from a fork gets a
-    # token that cannot write to code scanning, so the analysis runs
-    # only for a branch of this repository.
-    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), '{% .Name %}') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}{% else %}
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), '{% .Name %}') && github.ref == 'refs/heads/main' }}{% else %}
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), '{% .Select %}') }}{% end %}{% if .Needs %}
     # The job merges the coverage files of its shards and checks them,
     # so it waits for every shard.

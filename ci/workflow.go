@@ -248,6 +248,8 @@ func componentData(root string, c *Component) (map[string]any, error) {
 		case "codeql":
 			d.Go = job.Language == languageGo
 			d.Category = codeqlCategory(c, job)
+		case "rust":
+			d.Env = rustEnv(job.Env)
 		}
 		d.Cache = jobCache(c, d)
 		for _, file := range job.Coverage {
@@ -302,6 +304,24 @@ func componentData(root string, c *Component) (map[string]any, error) {
 		"Deploy":         c.Outputs.Deploy,
 		"PublishTimeout": publishTimeout,
 	}, nil
+}
+
+// rustEnv returns the env of a rust job: the job's own, and line tables
+// for the dev profile, which the test profile inherits. rust-cache saves
+// the dependencies that the job compiled, and full debug information is
+// a large part of their size. When the entries outgrow the repository's 10 GB,
+// GitHub evicts the least recently used, and a Rust job, which runs less
+// often than the Go jobs, then finds no entry and compiles every
+// dependency again. Line tables still give a panic's backtrace its file
+// and line.
+//
+// The env sets no CARGO_INCREMENTAL. Cargo turns incremental compilation
+// off by itself when CI is set, as it is on every runner, from Rust 1.99
+// on, and every crate's rust-toolchain.toml pins a later Rust.
+func rustEnv(declared map[string]string) map[string]string {
+	env := map[string]string{"CARGO_PROFILE_DEV_DEBUG": "line-tables-only"}
+	maps.Copy(env, declared)
+	return env
 }
 
 // goCommand matches a command line that runs go or gofmt, as a word

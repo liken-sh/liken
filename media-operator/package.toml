@@ -36,7 +36,7 @@ name = "rust"
 toolchain = "rust"
 run = "make test-rust"
 timeout = 45
-env = { CARGO_INCREMENTAL = "0", WLR_RENDERER = "pixman" }
+env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-idle-screen.xml", "coverage-display.xml"]
 
