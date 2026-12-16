@@ -21,17 +21,21 @@ BEGIN {
         dir = ARGV[i]
         stat = line(dir "/stat")
         if (stat == "") continue
-        a = b = "-"
+        a = b = rchar = wchar = syscr = syscw = "-"
         split(dir, parts, "/")
         thread = (parts[2] == "task")
         path = dir (thread ? "/status" : "/io")
         while ((getline < path) > 0) {
+            if ($1 == "rchar:") rchar = $2
+            if ($1 == "wchar:") wchar = $2
+            if ($1 == "syscr:") syscr = $2
+            if ($1 == "syscw:") syscw = $2
             if ($1 == (thread ? "voluntary_ctxt_switches:" : "read_bytes:")) a = $2
             if ($1 == (thread ? "nonvoluntary_ctxt_switches:" : "write_bytes:")) b = $2
         }
         close(path)
         if (thread) print "t", parts[1], a, b, stat
-        else print "p", a, b, stat
+        else print "p", a, b, rchar, wchar, syscr, syscw, stat
     }
     print "end"
     exit

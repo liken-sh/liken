@@ -29,6 +29,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -139,15 +140,13 @@ func ensureFluxDeployKey(c *apiclient.Client, recorder *events.Recorder, cluster
 // the Makefile copies it into seed/ because go:embed cannot read
 // outside the package. The directory also holds a README, so a plain
 // `go build` works before the manifest is there. A binary built that
-// way has no Flux manifest, and reconcileFleet logs that while the flux
+// way has no Flux manifest, and ensureFluxControllers logs that while the flux
 // feature is on.
 //
 //go:embed seed
 var fluxManifestFS embed.FS
 
-func fluxManifest() ([]byte, error) {
-	return fluxManifestFS.ReadFile("seed/gotk-components.yaml")
-}
+const fluxManifestPath = "seed/gotk-components.yaml"
 
 // kustomizeControllerPath is the URL of the kustomize-controller Deployment.
 // kustomize-controller applies everything in git, including the Flux
@@ -270,42 +269,38 @@ type fluxProbe struct {
 	lastProbe time.Time
 }
 
-// due reports whether the pass should check now, and records the time
-// when it should. The zero value is due, so the first pass checks.
-// Because due records the time before the check runs, a pass that
-// creates the Flux objects also starts a new interval, and the objects
-// that were not created are retried at the next check.
-func (p *fluxProbe) due(now time.Time) bool {
-	if now.Sub(p.lastProbe) < fluxProbeInterval {
-		return false
-	}
-	p.lastProbe = now
-	return true
-}
-
 // ensureFluxControllers creates the objects of the Flux manifest when
 // the kustomize-controller Deployment is missing, checking at most once
 // per fluxProbeInterval. A create that returns a conflict means the
 // object exists, and it is left as it is, so only the missing objects
 // are created. A Flux installation that exists but is broken is
 // repaired from git by kustomize-controller, not here. While the
-// flux feature is off it returns before it calls due, so the first
+// flux feature is off it records no probe time, so the first
 // pass after the feature is declared checks at once. It posts a
 // FluxEngineSeeded Event on the Cluster with the count of objects
 // created, present, and failed.
-func ensureFluxControllers(c *apiclient.Client, recorder *events.Recorder, clusterDoc *cluster.Cluster, manifest []byte, probe *fluxProbe, now time.Time) {
-	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) {
+func ensureFluxControllers(c *apiclient.Client, recorder *events.Recorder, clusterDoc *cluster.Cluster, seed fs.FS, probe *fluxProbe, now time.Time) {
+	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) || now.Sub(probe.lastProbe) < fluxProbeInterval {
 		return
 	}
-	if !probe.due(now) {
+	// A plain go build can lack the seed. Check before probing, but
+	// copy its bytes only when the Deployment needs to be restored.
+	if _, err := fs.Stat(seed, fluxManifestPath); err != nil {
+		fmt.Printf("the Flux controllers are not checked, because this binary has no embedded Flux manifest, as in a go build outside make: %v\n", err)
 		return
 	}
+	probe.lastProbe = now
 	err := c.RequestJSON(http.MethodGet, kustomizeControllerPath, nil, nil)
 	if err == nil {
 		return
 	}
 	if !errors.Is(err, apiclient.ErrNotFound) {
 		fmt.Printf("reading the Deployment kustomize-controller: %v\n", err)
+		return
+	}
+	manifest, err := fs.ReadFile(seed, fluxManifestPath)
+	if err != nil {
+		fmt.Printf("reading the embedded Flux manifest: %v\n", err)
 		return
 	}
 	objects, err := parseFluxManifest(manifest)

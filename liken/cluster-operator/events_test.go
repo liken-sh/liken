@@ -192,7 +192,7 @@ func TestTheFluxFeaturePostsTheKeyAndTheControllers(t *testing.T) {
 				client, recorder, recorded := recordingClient(t, absentFlux(c.probe, c.namespace))
 
 				ensureFluxDeployKey(client, recorder, fluxCluster())
-				ensureFluxControllers(client, recorder, fluxCluster(), []byte(testFluxManifest), &fluxProbe{}, passTime)
+				ensureFluxControllers(client, recorder, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
 
 				if got := postedAbout(recorded, clusterKind, "lab"); !slices.Equal(got, c.want) {
 					t.Errorf("the Events about Cluster lab are %q, want %q", got, c.want)

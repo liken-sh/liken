@@ -279,7 +279,7 @@ func applySysctlSet(dir string, desired map[string]string, out *passOutcome, mem
 // "1024 65535". A comparison of the exact strings would write the
 // parameter on every pass.
 func sameSysctlValue(a, b string) bool {
-	return slices.Equal(strings.Fields(a), strings.Fields(b))
+	return a == b || slices.Equal(strings.Fields(a), strings.Fields(b))
 }
 
 // storageCondition reports whether every storage role that the spec

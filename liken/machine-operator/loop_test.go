@@ -24,14 +24,15 @@ import (
 )
 
 // fakeFactsWatch is a facts watch that the test controls. The loop
-// calls sync once at the start of each pass, so syncs counts passes.
+// calls sync before reading the whole tree, so syncs counts full passes.
 type fakeFactsWatch struct {
 	wake  chan struct{}
+	clock chan struct{}
 	syncs atomic.Int64
 }
 
 func (w *fakeFactsWatch) watch() *factsWatch {
-	return &factsWatch{wake: w.wake, sync: func() error { w.syncs.Add(1); return nil }}
+	return &factsWatch{wake: w.wake, clock: w.clock, sync: func() error { w.syncs.Add(1); return nil }}
 }
 
 // writeAppliedSysctls writes every OS sysctl with its value into the isolated
@@ -144,6 +145,12 @@ func TestARefusedStatusWriteRetriesOnTheBackoff(t *testing.T) {
 	})
 }
 
+func loopMetrics(l *loop) string {
+	answer := httptest.NewRecorder()
+	l.operator.Handler().ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	return answer.Body.String()
+}
+
 // A settled machine runs one pass at the start, then one backstop pass
 // five minutes after each pass, and no other pass. Its lease never
 // goes longer than renewEvery plus HeartbeatRenewAfter without a
@@ -158,9 +165,7 @@ func TestASettledLoopRunsOnlyTheBackstopAndKeepsItsLeaseFresh(t *testing.T) {
 		start := time.Now()
 
 		runLoop(t, l, time.Hour-time.Second)
-		answer := httptest.NewRecorder()
-		l.operator.Handler().ServeHTTP(answer, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-		body := answer.Body.String()
+		body := loopMetrics(l)
 		requireSeries(t, body, `liken_machine_passes_total{cause="backstop"} 11`)
 		requireSeries(t, body, `liken_work_total{domain="facts"} 12`)
 		requireSeries(t, body, `liken_work_total{domain="disks"} 12`)

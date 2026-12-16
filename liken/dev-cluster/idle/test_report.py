@@ -14,7 +14,7 @@ cpu {ticks} 0 10 3000 50 0 0 {steal} 80 0
 ctxt {switches}
 disk vda 1 {ticks}
 p - - {stat(1, "init", 1, 5)}
-p 5 {ticks} {stat(2, "k3s ) server", 20, ticks // 2)}
+p 5 {ticks} {ticks * 512} {ticks * 3} {ticks // 4} {ticks // 8} {stat(2, "k3s ) server", 20, ticks // 2)}
 t 2 {switches} 4 {stat(2, "thread", 20, 0)}
 t 2 {switches} 7 {stat(4, "thread", child_start, 0)}
 p - - {stat(3, "liken-machine-o", child_start, ticks)}
@@ -37,6 +37,16 @@ class Guest(unittest.TestCase):
         self.assertEqual(k3s["voluntary"], 5)
         self.assertEqual(k3s["matched_threads"], 1)
         self.assertEqual(k3s["rss_kib"], 2048)
+
+    def test_read_calls_include_reads_that_never_reach_storage(self):
+        result = guest(snapshot(10, 100, 12), snapshot(20, 140, 17))
+        process = result["processes"][1]
+        self.assertEqual(process["read_bytes"], 0)
+        self.assertEqual(process["rchar"], 20480)
+        self.assertEqual(process["wchar"], 120)
+        self.assertEqual(process["syscr"], 10)
+        self.assertEqual(process["syscw"], 5)
+        self.assertIsNone(result["processes"][0]["syscr"])
 
     def test_stolen_time_is_separate_from_guest_cpu(self):
         interval = guest(snapshot(10, 100, 12, steal=100), snapshot(20, 140, 17, steal=850))

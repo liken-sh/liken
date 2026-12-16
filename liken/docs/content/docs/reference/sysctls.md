@@ -31,7 +31,7 @@ spec:
 
 `init` writes `liken`'s values and then the values of `spec.sysctls`
 at boot, before k3s starts. After that, `machine-operator` writes them
-again on each reconcile pass, but only a parameter whose current value
+again on each full reconcile pass, but only a parameter whose current value
 differs, and for a parameter that `spec.sysctls` sets, it writes only
 the spec's value. The kernel sends no event when a file under
 `/proc/sys` changes, so every ten seconds `machine-operator` also reads

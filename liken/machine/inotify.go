@@ -4,11 +4,10 @@ package machine
 // sides must see a change when it happens, not on the next tick of a
 // timer, so the helpers in this file watch directories with inotify and
 // send a wake on a channel when something in them changes. The reader
-// then reads the current state again. The helpers ignore which file
-// each event names, so the wake channel has a buffer of one and a
-// burst of events gives one wake. When the kernel's event queue
-// overflows, it sends IN_Q_OVERFLOW, which is a wake too, so a dropped
-// event loses nothing.
+// then reads the current state again. Each wake channel has a buffer
+// of one, so a burst of changes gives one wake for each affected
+// reader. When the kernel's event queue overflows, IN_Q_OVERFLOW
+// wakes the reader for a full pass.
 //
 // inotify watches an inode, not a path. The operator reads the tree
 // through a hostPath mount of the same inodes that init writes, so it
@@ -40,7 +39,9 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sys/unix"
 )
@@ -82,6 +83,11 @@ type watch struct {
 	cancelR int
 	cancelW int
 	wake    chan struct{}
+
+	// Only the facts tree separates clock writes. Sync can replace
+	// the watch on time/ while the reader handles another event.
+	clock    chan struct{}
+	clockDir atomic.Int32
 
 	// name, when it is set, limits the wakes to events on that name. An
 	// overflow still wakes, because a dropped event can be on that name.
@@ -211,7 +217,7 @@ func (w *watch) drain(buf []byte) bool {
 			case wd == w.dir && mask&goneMask != 0:
 				gone = true
 			case w.name == "" || name == w.name || mask&unix.IN_Q_OVERFLOW != 0:
-				w.signal()
+				w.signal(wd, mask, name)
 			}
 		})
 		if gone {
@@ -220,9 +226,20 @@ func (w *watch) drain(buf []byte) bool {
 	}
 }
 
-func (w *watch) signal() {
+func (w *watch) signal(wd int32, mask uint32, name string) {
+	wake := w.wake
+	if w.clock != nil && wd == w.clockDir.Load() && mask&(unix.IN_ISDIR|unix.IN_Q_OVERFLOW|goneMask) == 0 {
+		// writeAtomic renames a temporary file over standing. The
+		// temporary name never holds a fact that a reader can use.
+		if strings.HasPrefix(name, ".liken-") {
+			return
+		}
+		if name == "standing" {
+			wake = w.clock
+		}
+	}
 	select {
-	case w.wake <- struct{}{}:
+	case wake <- struct{}{}:
 	default:
 	}
 }
@@ -306,12 +323,15 @@ func WatchDir(ctx context.Context, dir string) (<-chan struct{}, error) {
 }
 
 // TreeWatch watches every directory of the facts tree, because inotify
-// does not recurse. The caller calls Sync before each read, so a new
+// does not recurse. The caller calls Sync before a full read, so a new
 // subdirectory is watched before the caller reads it. Wake closes only
 // when the root leaves its path or a read fails. A subdirectory that
-// leaves the tree only sends a wake.
+// leaves the tree only sends a wake. Clock receives changes to
+// time/standing separately, so a pending clock update cannot absorb a
+// change that needs a full pass. An overflow always signals Wake.
 type TreeWatch struct {
-	Wake <-chan struct{}
+	Wake  <-chan struct{}
+	Clock <-chan struct{}
 
 	w    *watch
 	root string
@@ -325,11 +345,13 @@ func WatchFactsTree(ctx context.Context, root string) (*TreeWatch, error) {
 	if err != nil {
 		return nil, err
 	}
+	w.clock = make(chan struct{}, 1)
 	t := &TreeWatch{
-		Wake: w.wake,
-		w:    w,
-		root: root,
-		wds:  map[string]int{},
+		Clock: w.clock,
+		Wake:  w.wake,
+		w:     w,
+		root:  root,
+		wds:   map[string]int{},
 	}
 	if err := t.Sync(); err != nil {
 		w.closeFds()
@@ -385,5 +407,6 @@ func (t *TreeWatch) Sync() error {
 		unix.InotifyRmWatch(t.w.fd, uint32(wd))
 		delete(t.wds, path)
 	}
+	t.w.clockDir.Store(int32(t.wds[filepath.Join(t.root, "time")]))
 	return nil
 }

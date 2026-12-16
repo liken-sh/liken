@@ -14,10 +14,9 @@ package main
 //
 // Each watch also decides which changes start a pass:
 //
-//   - Every Machine change except the echo of this operator's own
-//     status write. cluster-operator's reboot grant and the Lost
-//     phase that its sweep writes are status writes too, and the pass
-//     must act on them.
+//   - Every Machine change except an annotation edit or the echo
+//     of this operator's own status write. The pass must act on the
+//     reboot grant and the Lost phase that cluster-operator writes.
 //   - A Cluster edit or a change to the Flux sync transfer decision.
 //     The cluster operator updates other status fields after each
 //     change in the fleet.
@@ -273,7 +272,7 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 		LabelSelector: operatorPodLabel, FieldSelector: "spec.nodeName=" + name}
 	slices := informer.Source{Resource: sliceResource, FieldSelector: named(kubernetes.ResourceSliceName(name))}
 
-	r.machines = start(machineKind, machines, watch.WakeOnAnotherWritersChange[machine.Machine](machines, wake, r.statusWritten.Wrote))
+	r.machines = start(machineKind, machines, watch.WakeOnMachineChange(machines, wake, r.statusWritten.Wrote))
 	r.nodes = start(nodeKind, nodes, watch.WakeOnContent[nodeObject](nodes, wake, withoutHeartbeats))
 	r.ownPods = start(podKind, pods, watch.WakeOnChange[kubernetes.Pod](pods, wake))
 	r.slices = start(resourceSliceKind, slices, sliceHandler(r.slicesWritten, wake))

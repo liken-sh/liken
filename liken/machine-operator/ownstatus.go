@@ -28,8 +28,8 @@ import (
 // that the machine is alive. A stale copy is safe because the watch
 // delivers the newer object and starts another pass.
 //
-// A second conflict is not retried, because the write that won is
-// already queued on the watch and triggers the pass that publishes.
+// A second conflict stays in the pass outcome for the retry timer.
+// An annotation edit can win the write without waking the loop.
 func publishOwnStatus(r *reader, m *machine.Machine, status *machine.MachineStatus, before []byte, inventory inventoryErrors) error {
 	compare := *status
 	compare.Hardware.InventoryTimes = m.Status.Hardware.InventoryTimes

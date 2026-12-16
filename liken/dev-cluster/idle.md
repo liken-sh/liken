@@ -25,7 +25,7 @@ The lab build lets a process with access to its private
 pipe. Use it only in the disposable lab. On a regular build, set
 `PROFILE=0` to skip the capture. Older releases lack the cluster
 pass counter and the work and API request counters. The drill stops
-at the first scrape if it cannot read the cluster watch pass counter.
+at the first scrape if any operator lacks its watch pass counter.
 
 The profiling build sets goroutine labels even between captures.
 Setting those labels contributes to the measured cost. To check its
@@ -125,8 +125,16 @@ tick and kernel name. The residual includes exited processes, kernel
 work and timing differences. It can be negative. Role means include
 all guests of that role, even if only one runs the cluster operator.
 RSS is the final resident set in KiB. Switch counts cover surviving
-threads. Guest I/O counts bytes on whole virtio disks. Process I/O
-counts storage bytes where readable. A missing reading is `null`.
+threads.
+
+Guest I/O counts bytes on whole virtio disks. For each process,
+`read_bytes` and `write_bytes` count storage I/O that Linux attributes
+to that process. Compare those with `syscr` and `syscw`, the counts of
+read and write calls, and `rchar` and `wchar`, the bytes those calls
+transferred. These include sockets and files in memory. A scan of
+`/sys` can raise `syscr` without reading from disk. A missing reading
+is `null`. Check the first snapshot for readable counters before
+comparing runs.
 
 The `k3s` readings cover the process that runs the kubelet. On a
 leader that includes the control plane. Compare its millicores with
@@ -141,8 +149,9 @@ For operators, compare the changes in `process_cpu_seconds_total`,
 Go counters, passes by cause, work by domain and API requests.
 Elapsed time uses the midpoints of the scrape requests.
 `edits.jsonl` records each acknowledged edit. Compare the actual
-watch passes in both windows. A watch may coalesce several edits or
-wake for another reason. The extra CPU seconds per edit include
+watch passes in both windows. Neither operator needs to act on this
+annotation. Zero passes is a valid result. A watch may also wake for
+another reason. The extra CPU seconds per edit include
 the API server and storage in the guest totals. The estimate
 subtracts the control rate over the actual event interval. Repeat
 noisy measurements before attributing a difference.

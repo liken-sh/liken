@@ -18,7 +18,7 @@ package main
 // socket returns ENOBUFS and inotify returns IN_Q_OVERFLOW, and the
 // readers of both start a pass when that happens. A reader that stops
 // ends the process. So a lost change can come only from such a code
-// path. After backstopEvery with no other pass, the loop runs a pass,
+// path. After backstopEvery with no full pass, the loop runs one,
 // and on a correct machine that pass writes nothing. Each write of a
 // backstop pass goes to a log line, to the backstop_repairs_total
 // metric by step, and to a BackstopRepaired Warning Event on the

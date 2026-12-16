@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // fakeKernel replaces applySysctl for one test. Each write stores the
@@ -35,7 +37,7 @@ func sysctlFilePath(dir, name string) string {
 }
 
 // fakeSysctls writes each parameter into a fake /proc/sys.
-func fakeSysctls(t *testing.T, values map[string]string) string {
+func fakeSysctls(t testing.TB, values map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, value := range values {
@@ -48,6 +50,26 @@ func fakeSysctls(t *testing.T, values map[string]string) string {
 		}
 	}
 	return dir
+}
+
+func BenchmarkSettledSysctlCheck(b *testing.B) {
+	dir := fakeSysctls(b, machine.OSSysctls)
+	check := sysctlCheck{applied: machine.OSSysctls}
+	b.ReportAllocs()
+	for b.Loop() {
+		if check.drifted(dir) {
+			b.Fatal("unchanged parameters reported drift")
+		}
+	}
+}
+
+func TestAnExactSysctlMatchAllocatesNothing(t *testing.T) {
+	got := testing.AllocsPerRun(100, func() {
+		sameSysctlValue("1024\t65535", "1024\t65535")
+	})
+	if got != 0 {
+		t.Errorf("comparing an unchanged sysctl allocated %v times, want none", got)
+	}
 }
 
 // sysctlMemory records the value that the kernel stored after the

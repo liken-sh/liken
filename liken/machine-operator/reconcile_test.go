@@ -175,14 +175,18 @@ func TestPublishOwnStatusHonorsAReclaimedGrant(t *testing.T) {
 }
 
 func TestPublishOwnStatusRetriesOnlyOnce(t *testing.T) {
-	// After a second conflict the pass stops trying, because the watch
-	// has already queued the event of the write that won, and that
-	// event starts a pass that publishes.
+	// An annotation edit can win a second conflict without waking
+	// the loop. The retry timer must still schedule a pass.
 	fake := &conflictAPI{conflicts: 2, fresh: freshMachine()}
 	client := testClient(t, fake.handler())
 
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
-	err := publishOwnStatus(&reader{client: client}, m, &machine.MachineStatus{}, nil, inventoryErrors{})
+	out := &passOutcome{}
+	r := (&reader{client: client}).observedBy(out)
+	err := publishOwnStatus(r, m, &machine.MachineStatus{}, nil, inventoryErrors{})
+	if _, retry := new(retrySchedule).next(out, testNow); !retry {
+		t.Error("the second conflict scheduled no retry")
+	}
 	if !errors.Is(err, apiclient.ErrConflict) {
 		t.Errorf("the second conflict returned %v, want apiclient.ErrConflict", err)
 	}

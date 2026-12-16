@@ -32,7 +32,8 @@ go_gc_duration_seconds_count {100 + index}
 go_cpu_classes_gc_total_cpu_seconds_total {3 + index}
 kubelet_node_name 1
 """.encode()
-        return (scrape(5) + 'liken_cluster_passes_total{cause="watch"} 5\n').encode()
+        kind = "cluster" if "cluster-operator" in args[2] else "machine"
+        return (scrape(5) + f'liken_{kind}_passes_total{{cause="watch"}} 5\n').encode()
 
     with (
         patch("run.kubectl", read),
@@ -43,22 +44,26 @@ kubelet_node_name 1
         boundary("test", folder, state)
 
 
-class Quiet(unittest.TestCase):
-    def test_idle_only_creates_unprivileged_probes_and_cleans_up(self):
+class Measurement(unittest.TestCase):
+    def measure(self, *args, profile="0"):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        created = []
+        self.created = []
 
-        def api(*args, **kwargs):
-            if args[0] == "create":
-                created.append(json.loads(kwargs["stdin"]))
+        def api(*command, **kwargs):
+            if command[0] == "create":
+                self.created.append(json.loads(kwargs["stdin"]))
+            if command[0] == "annotate":
+                key, value = command[4].split("=")
+                meta = dict(annotations={key: value}, resourceVersion="42")
+                return json.dumps(dict(metadata=meta)).encode()
 
         def sample(run, folder, state):
-            collect(folder, int(folder.name == "idle"))
+            collect(folder, ("start", "idle", "control", "events").index(folder.name))
 
         with (
-            patch.dict(os.environ, logs=scratch.name),
-            patch.object(sys, "argv", ["idle.sh", "idle"]),
+            patch.dict(os.environ, logs=scratch.name, PROFILE=profile, EDITS="1"),
+            patch.object(sys, "argv", ["idle.sh", *args]),
             patch("run.fleet", return_value=preflight(resources())),
             patch("run.boundary", sample),
             patch("lab.kubectl", api),
@@ -66,11 +71,22 @@ class Quiet(unittest.TestCase):
             patch("run.time.sleep"),
         ):
             main()
-        report = json.loads((Path(scratch.name) / "idle/report.json").read_text())
-        self.assertEqual(list(report), ["idle"])
-        self.assertEqual(len(created), len(NODES))
-        self.assertNotIn("SYS_PTRACE", json.dumps(created))
         self.assertEqual(cleanup.call_args.args[0], "delete")
+        self.folder = Path(scratch.name) / "idle"
+        return json.loads((self.folder / "report.json").read_text())
+
+    def test_acknowledged_annotation_can_leave_both_operators_asleep(self):
+        delta = self.measure()["difference"]
+        edits = json.loads((self.folder / "edits.jsonl").read_text())
+        self.assertEqual(edits["resourceVersion"], "42")
+        self.assertEqual(delta["target_watch_passes"], 0)
+        self.assertEqual(delta["cluster_watch_passes"], 0)
+
+    def test_idle_only_creates_unprivileged_probes_and_cleans_up(self):
+        report = self.measure("idle", profile="60")
+        self.assertEqual(list(report), ["idle"])
+        self.assertEqual(len(self.created), len(NODES))
+        self.assertNotIn("SYS_PTRACE", json.dumps(self.created))
 
 
 class Boundary(unittest.TestCase):

@@ -91,11 +91,8 @@ func main() {
 	// write for a watch to receive: a heartbeat goes stale, a granted
 	// reboot turn passes rolloutStallAfter, and the intervals of the
 	// channel poller and the Flux probe end. The tick finds each of
-	// them within ten seconds. A pass reads the watch caches, so a tick
-	// costs the API server one read: the flux deploy
-	// key `Secret` while the flux feature is declared, or the
-	// `flux-system` Namespace while it is not (watches.go gives the
-	// reason those reads go to the API server).
+	// them within ten seconds. On a settled fleet without Flux, the
+	// watch caches can answer every read (watches.go).
 	ticker := time.NewTicker(10 * time.Second)
 	run(stop, context.Background(), leader, client, watcher, ticker.C, operatorMetrics, clusterLayer)
 }

@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/liken/machine"
 )
 
 // Signal returns a wake function for a channel with one slot. A send
@@ -46,18 +47,27 @@ func WakeOnChange[T any](source informer.Source, wake func()) cache.ResourceEven
 	return h.handler()
 }
 
-// WakeOnAnotherWritersChange is WakeOnChange for an object that the
-// operator writes itself. An update at a version that own answers as
-// the operator's own last write is the echo of that write, and wakes
-// nothing. Every other version wakes the loop, so a change that
-// another writer makes after the operator's write still wakes a pass.
-// It is the handler for an operator's own Machine, whose status the
-// operator writes on a pass, and the cluster operator writes too.
-func WakeOnAnotherWritersChange[T any](source informer.Source, wake func(), own func(version string) bool) cache.ResourceEventHandler {
-	h := wakeHandler[T]{source: source, wake: wake, changed: func(before, after *unstructured.Unstructured) bool {
-		return before.GetResourceVersion() != after.GetResourceVersion() && !own(after.GetResourceVersion())
+// WakeOnMachineChange keeps annotation edits in the store without
+// starting a pass. Both operators need the new resourceVersion for
+// their next status write. The machine operator also ignores the echo
+// of its own status write. The cluster operator passes nil for own.
+func WakeOnMachineChange(source informer.Source, wake func(), own func(version string) bool) cache.ResourceEventHandler {
+	h := wakeHandler[machine.Machine]{source: source, wake: wake, changed: func(before, after *unstructured.Unstructured) bool {
+		version := after.GetResourceVersion()
+		if before.GetResourceVersion() == version || own != nil && own(version) {
+			return false
+		}
+		return !reflect.DeepEqual(machineInputs(before), machineInputs(after))
 	}}
 	return h.handler()
+}
+
+func machineInputs(object *unstructured.Unstructured) map[string]any {
+	// contentOf copies the metadata, so removing annotations here
+	// leaves the informer's copy intact.
+	fields := contentOf(object, nil)
+	unstructured.RemoveNestedField(fields, "metadata", "annotations")
+	return fields
 }
 
 // WakeOnEdit wakes the loop only for an edit: a new object, a removed

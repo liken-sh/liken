@@ -297,11 +297,11 @@ func ReadRequestLimits(sysBlock, disk string) (current, hardware uint64, err err
 }
 
 func readQueueKiB(sysBlock, disk, attribute string) (uint64, error) {
-	raw, err := os.ReadFile(filepath.Join(sysBlock, disk, "queue", attribute))
+	value, err := readKernelSetting(filepath.Join(sysBlock, disk, "queue", attribute))
 	if err != nil {
 		return 0, fmt.Errorf("reading %s of %s: %w", attribute, disk, err)
 	}
-	kib, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+	kib, err := strconv.ParseUint(value, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("reading %s of %s: %w", attribute, disk, err)
 	}

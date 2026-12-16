@@ -27,8 +27,8 @@ kind: ClusterRole
 metadata:
   name: liken-cluster-operator
 rules:
-  # A change to any Machine starts a pass, and the pass reads the
-  # Machines from the watch's cache. The operator writes a Machine's
+  # The operator reads the Machines from the watch's cache.
+  # It writes a Machine's
   # status only to set the Lost phase or the RebootApproved condition.
   - apiGroups: [liken.sh]
     resources: [machines]
@@ -96,13 +96,13 @@ rules:
   # (janitor.go) deletes the Flux installation. The rules for that are
   # in this role, not in the feature's manifests, because the teardown
   # deletes that RBAC before it finishes. Each rule names the exact
-  # objects, and none grants create or list. The CRD and RBAC names must match
+  # objects and grants no create. The CRD and RBAC names must match
   # seed/gotk-components.yaml, and flux_test.go checks that they do.
   # The operator reads the GitRepository and the Kustomization
   # before removing just the Flux finalizer at the version it read.
-  # The flux-system Namespace needs get, because the operator
-  # deletes nothing unless the Namespace has a liken.sh/feature
-  # annotation, which shows that liken installed this Flux.
+  # The operator lists and watches only the flux-system Namespace.
+  # Before deleting anything it uses get to confirm that the Namespace
+  # still has the liken.sh/feature annotation that marks ownership.
   - apiGroups: [apps]
     resources: [deployments]
     resourceNames: [source-controller, kustomize-controller]
@@ -110,7 +110,7 @@ rules:
   - apiGroups: [""]
     resources: [namespaces]
     resourceNames: [flux-system]
-    verbs: [get, delete]
+    verbs: [get, list, watch, delete]
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [gitrepositories]
     resourceNames: [flux-system]

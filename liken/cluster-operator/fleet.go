@@ -185,7 +185,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	deleteRetractedWorkloads(reads, clusterDoc)
 	cm.work.Begin("flux")
 	var fluxTeardown *api.Condition
-	if fluxTeardownAllowed(clusterDoc) {
+	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) && fluxTeardownAllowed(clusterDoc) && !reads.fluxNamespaceAbsent() {
 		fluxTeardown = tearDownFlux(c, clusterDoc)
 	}
 
@@ -194,13 +194,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	// are checked at most once each fluxProbeInterval, and created
 	// again when they are missing.
 	publicKey := ensureFluxDeployKey(c, reads.recorder, clusterDoc)
-	if manifest, err := fluxManifest(); err != nil {
-		if clusterDoc.FeatureEnabled(cluster.FeatureFlux) {
-			fmt.Printf("the Flux controllers are not checked, because this binary has no embedded Flux manifest, as in a go build outside make: %v\n", err)
-		}
-	} else {
-		ensureFluxControllers(c, reads.recorder, clusterDoc, manifest, probe, now)
-	}
+	ensureFluxControllers(c, reads.recorder, clusterDoc, fluxManifestFS, probe, now)
 
 	s.flux = reads.decideFlux(clusterDoc, machines, changedAt, r.turns, now)
 	cm.work.Begin("status")

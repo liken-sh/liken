@@ -12,8 +12,12 @@ package main
 //
 // Each watch's handler decides whether a change starts a pass at once:
 //
-//   - Any change to a Machine starts one, because it can change the
-//     Cluster's phase, the disruption budget, or a Lost phase.
+//   - Machine changes can affect the fleet's phase and disruption
+//     budgets. An annotation edit alone updates the resourceVersion
+//     for the next write. A pending turn checks the version directly
+//     on each tick (readTurns).
+//   - Changes to the flux-system Namespace start a pass because
+//     the ownership annotation can allow or block teardown.
 //   - The Cluster starts one only on a spec change. This program
 //     writes the Cluster's status, and that write must not start
 //     another pass.
@@ -48,13 +52,9 @@ package main
 // watches again, and the cache misses every write in that time, such as
 // a machine's Degraded status, which the disruption budget must count.
 //
-// The pass always reads the flux deploy key Secret and the
-// flux-system Namespace from the API server. It reads the Secret only
-// while the flux feature is declared, and the RBAC that allows the read
-// comes with the feature's manifests, so a watch would be refused on
-// every fleet without flux. It reads the Namespace only while the
-// feature is not declared, to find an installation to remove, and this
-// program may read that Namespace only by name.
+// The pass reads the deploy key Secret directly while Flux is enabled.
+// A watch for the Secret would be refused on a fleet without Flux,
+// because the Role that grants access comes with the feature.
 
 import (
 	"context"
@@ -62,6 +62,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -96,6 +97,7 @@ var (
 // The values of the kind label of liken_watch_restarts_total.
 const (
 	leaseKind      = "Lease"
+	namespaceKind  = "Namespace"
 	daemonSetKind  = "DaemonSet"
 	podKind        = "Pod"
 	disruptionKind = "Disruption"
@@ -104,7 +106,7 @@ const (
 
 // watchKinds lists every kind label, so the counter reports zero for
 // each watch before its first restart.
-var watchKinds = []string{machineKind, clusterKind, leaseKind, daemonSetKind, podKind, disruptionKind, budgetKind, fluxSourceKind, fluxSyncKind}
+var watchKinds = []string{machineKind, clusterKind, leaseKind, namespaceKind, daemonSetKind, podKind, disruptionKind, budgetKind, fluxSourceKind, fluxSyncKind}
 
 // appLabel is the pod label that names a DaemonSet in
 // refreshedDaemonSets. The pod
@@ -131,6 +133,7 @@ type fleetReader struct {
 	machineCache    *informer.Collection
 	clusterCache    *informer.Collection
 	leaseCache      *informer.Collection
+	namespaceCache  *informer.Collection
 	daemonSetCache  *informer.Collection
 	podCache        *informer.Collection
 	disruptionCache *informer.Collection
@@ -193,7 +196,7 @@ func watchFleet(ctx context.Context, watcher dynamic.Interface, client *apiclien
 		gate:            fluxGate{wake: wake},
 		startFlux:       func(active bool) *fluxWatches { return watchFlux(ctx, watcher, wake, restarted, active) },
 		client:          client,
-		machineCache:    start(machineKind, machines, watch.WakeOnChange[machine.Machine](machines, wake), nil),
+		machineCache:    start(machineKind, machines, watch.WakeOnMachineChange(machines, wake, nil), nil),
 		clusterCache:    start(clusterKind, clusters, watch.WakeOnEdit[cluster.Cluster](clusters, wake), nil),
 		daemonSetCache:  start(daemonSetKind, daemonSets, watch.WakeOnEdit[annotatedObject](daemonSets, wake), nil),
 		podCache:        start(podKind, pods, nil, cache.Indexers{appLabel: watch.LabelIndex(appLabel)}),
@@ -206,7 +209,39 @@ func watchFleet(ctx context.Context, watcher dynamic.Interface, client *apiclien
 	r.budgetCache = start(budgetKind, budgets, watch.WakeOnEdit[disruption.Budget](budgets, wake), nil)
 	r.disruptionVersions, r.budgetVersions = memo.New(), memo.New()
 	r.leaseCache = start(leaseKind, leases, r.sightings.handler(leases, wake), nil)
+	r.namespaceCache = watchFluxNamespace(ctx, watcher, wake, restarted)
 	return r
+}
+
+// Older manifests allow only a named GET. If the first list is
+// forbidden, keep using GET for this pod's lifetime. Once a watch has
+// synced, let its reflector retry through an API or RBAC outage.
+func watchFluxNamespace(ctx context.Context, watcher dynamic.Interface, wake func(), restarted func(string)) *informer.Collection {
+	source := informer.Source{
+		Resource:      schema.GroupVersionResource{Version: "v1", Resource: "namespaces"},
+		FieldSelector: "metadata.name=" + fluxNamespace,
+	}
+	ctx, stop := context.WithCancel(ctx)
+	var synced atomic.Bool
+	return informer.Start(ctx, watcher, source, informer.Options{
+		Handler:             watch.WakeOnChange[annotatedObject](source, wake),
+		UnreadyOnWatchError: true,
+		Synced:              func() { synced.Store(true); wake() },
+		Reopened:            func() { restarted(namespaceKind) },
+		ListFailed: func(err error) {
+			if apierrors.IsForbidden(err) && !synced.Load() {
+				stop()
+			}
+		},
+	})
+}
+
+// A cached absence saves a GET on fleets without Flux. When the
+// Namespace exists, tearDownFlux must check the current annotation
+// and deletion preconditions at the API server.
+func (r *fleetReader) fluxNamespaceAbsent() bool {
+	_, found, ok := watch.Get[annotatedObject](r.current(r.namespaceCache), fluxNamespace)
+	return ok && !found
 }
 
 // current returns the view of a cache that the pass may read, or an

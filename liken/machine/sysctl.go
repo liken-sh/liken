@@ -10,9 +10,11 @@ package machine
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -64,9 +66,37 @@ func ReadSysctl(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := os.ReadFile(path)
+	value, err := readKernelSetting(path)
 	if err != nil {
 		return "", fmt.Errorf("reading sysctl %s: %w", name, err)
 	}
-	return strings.TrimSpace(string(raw)), nil
+	return value, nil
+}
+
+// readKernelSetting reads a sysctl or a disk queue limit. The drift
+// check reads these files together. Their reported size is zero in
+// procfs and a page in sysfs, so sizing each buffer from Stat wastes
+// a system call and allocates much more than the value needs.
+func readKernelSetting(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	// Like os.ReadFile, offer at least 512 bytes on every procfs
+	// read. A short buffer can truncate a value (golang/go#72080).
+	var buf [1024]byte
+	data := buf[:0]
+	for {
+		data = slices.Grow(data, 512)
+		n, err := f.Read(data[len(data):cap(data)])
+		data = data[:len(data)+n]
+		if err == io.EOF {
+			return strings.TrimSpace(string(data)), nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 }

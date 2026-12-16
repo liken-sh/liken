@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/liken-sh/liken/liken/cluster"
@@ -207,7 +208,7 @@ func TestCollectionPathOfEachManifestKind(t *testing.T) {
 // would let a Flux upgrade that breaks the manifest pass.
 func realFluxManifest(t *testing.T) []byte {
 	t.Helper()
-	manifest, err := fluxManifest()
+	manifest, err := fluxManifestFS.ReadFile(fluxManifestPath)
 	if err == nil {
 		return manifest
 	}
@@ -242,6 +243,43 @@ func TestTheRealSeedParsesAndMapsWhole(t *testing.T) {
 	}
 }
 
+var testFluxSeed = fstest.MapFS{fluxManifestPath: {Data: []byte(testFluxManifest)}}
+
+type countedSeed struct {
+	fstest.MapFS
+	reads int
+}
+
+func (s *countedSeed) ReadFile(path string) ([]byte, error) {
+	s.reads++
+	return s.MapFS.ReadFile(path)
+}
+
+func TestTheFluxSeedIsReadOnlyToRestoreMissingControllers(t *testing.T) {
+	seed := &countedSeed{MapFS: testFluxSeed}
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	probe := &fluxProbe{}
+	ensureFluxControllers(c, nil, &cluster.Cluster{}, seed, probe, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), seed, probe, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), seed, probe, passTime.Add(time.Second))
+	if seed.reads != 0 {
+		t.Fatalf("read the Flux manifest %d times without a missing Deployment", seed.reads)
+	}
+	ensureFluxControllers(testClient(t, http.NotFoundHandler()), nil, fluxCluster(), seed, probe, passTime.Add(fluxProbeInterval))
+	if seed.reads != 1 {
+		t.Fatalf("read the Flux manifest %d times after a missing Deployment, want one read", seed.reads)
+	}
+}
+
+func TestABuildWithoutTheSeedDoesNotProbeFlux(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("sent %s %s without a seed", r.Method, r.URL.Path)
+	}))
+	ensureFluxControllers(c, nil, fluxCluster(), fstest.MapFS{}, &fluxProbe{}, passTime)
+}
+
 func TestEnsureFluxControllersLeavesPresentControllersAlone(t *testing.T) {
 	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -249,7 +287,7 @@ func TestEnsureFluxControllersLeavesPresentControllersAlone(t *testing.T) {
 		}
 		w.Write([]byte(`{"metadata": {"name": "kustomize-controller"}}`))
 	}))
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), &fluxProbe{}, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
 }
 
 func TestEnsureFluxControllersCreatesThemWhenAbsent(t *testing.T) {
@@ -269,7 +307,7 @@ func TestEnsureFluxControllersCreatesThemWhenAbsent(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 		}
 	}))
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), &fluxProbe{}, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
 	want := []string{
 		"/api/v1/namespaces",
 		"/apis/apiextensions.k8s.io/v1/customresourcedefinitions",
@@ -290,15 +328,15 @@ func TestEnsureFluxControllersProbesOnceAnInterval(t *testing.T) {
 	}))
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), probe, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime)
 	if probes != 1 {
 		t.Fatalf("after the first pass there were %d probes, want 1", probes)
 	}
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), probe, passTime.Add(50*time.Second))
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(50*time.Second))
 	if probes != 1 {
 		t.Errorf("after a pass inside the interval there were %d probes, want 1", probes)
 	}
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), probe, passTime.Add(fluxProbeInterval))
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(fluxProbeInterval))
 	if probes != 2 {
 		t.Errorf("after a pass at the interval there were %d probes, want 2", probes)
 	}
@@ -321,8 +359,8 @@ func TestEnsureFluxControllersCountsACreateAsAProbe(t *testing.T) {
 	}))
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), probe, passTime)
-	ensureFluxControllers(c, nil, fluxCluster(), []byte(testFluxManifest), probe, passTime.Add(10*time.Second))
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime)
+	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(10*time.Second))
 	if probes != 1 {
 		t.Errorf("there were %d probes, want 1", probes)
 	}
@@ -342,7 +380,7 @@ func TestEnsureFluxControllersDoesNothingWithoutTheFeature(t *testing.T) {
 	plain.Metadata.Name = "lab"
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, plain, []byte(testFluxManifest), probe, passTime)
+	ensureFluxControllers(c, nil, plain, testFluxSeed, probe, passTime)
 
 	if !probe.lastProbe.IsZero() {
 		t.Errorf("lastProbe is %v with the feature off, want the zero time", probe.lastProbe)

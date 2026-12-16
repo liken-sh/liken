@@ -3,6 +3,7 @@ package machine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -112,5 +113,21 @@ func TestReadSysctlRejectsEscapingNames(t *testing.T) {
 	dir := fakeProcSys(t, "vm/overcommit_memory", "0\n")
 	if _, err := ReadSysctl(dir, "../escape"); err == nil {
 		t.Error("reading a name that escapes the sysctl tree returned no error, want one")
+	}
+}
+
+func TestReadSysctlReadsPastTheFirstBuffer(t *testing.T) {
+	want := strings.Repeat("1234 ", 1000) + "5"
+	dir := fakeProcSys(t, "kernel/test", want+"\n")
+	got, err := ReadSysctl(dir, "kernel.test")
+	if err != nil || got != want {
+		t.Errorf("ReadSysctl read %d bytes with error %v, want all %d bytes", len(got), err, len(want))
+	}
+}
+
+func TestReadSysctlReportsAReadError(t *testing.T) {
+	dir := fakeProcSys(t, "kernel/test", "1")
+	if _, err := ReadSysctl(dir, "kernel"); err == nil {
+		t.Error("reading a directory as a sysctl succeeded")
 	}
 }

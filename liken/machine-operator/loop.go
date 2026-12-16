@@ -2,9 +2,10 @@ package main
 
 // This file runs the reconcile loop and decides what starts each pass.
 //
-// The loop is level-triggered. Each pass reconciles from the current
-// state, not from the event that started it, so a missed event cannot
-// leave the machine wrong. A pass starts when:
+// The loop is level-triggered. A pass reads current state. Clock
+// changes have a separate channel, so a pass that reports only the
+// clock cannot consume a wake that needs the rest of the machine.
+// A pass starts when:
 //
 //   - a Kubernetes watch receives a change to an object this machine acts
 //     on (watches.go).
@@ -16,7 +17,7 @@ package main
 //     unfinished or a step asked to run again at a set time (retry.go).
 //   - the sysctl check finds that a parameter the last pass applied
 //     reads a different value (backstop.go).
-//   - the backstop fires, after backstopEvery with no other pass
+//   - the backstop fires, after backstopEvery with no full pass
 //     (backstop.go).
 //
 // The lease renews on its own timer, which stops when the loop is
@@ -146,30 +147,15 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 	cause := causeStart
 	var sysctls sysctlCheck
 	for {
-		// inotify does not watch new subdirectories on its own, so sync
-		// adds a watch for each directory that init created since the
-		// last pass, before this pass reads the tree. When the watch's
-		// channel is closed, its file descriptor is closed too, and sync
-		// would add watches to a descriptor number that the process may
-		// have reused.
-		if channelClosed(factsWatch.wake) {
-			return errFactsStopped
+		cause, err = factsWatch.pending(cause)
+		if err != nil {
+			return err
 		}
-		// When sync fails, writes in a new directory start no pass, so
-		// the failure schedules a retry soon.
+		clockOnly := cause == causeClock
+		if clockOnly {
+			cause = causeFacts
+		}
 		out := &passOutcome{}
-		// Opening the watch before the pass checks the pending and
-		// in-progress names closes the gap between removal and sleep.
-		// If init finishes while the watch is down, the pass after
-		// reconnect observes the removal even without another event.
-		if l.watchRestart != nil && (restart == nil || channelClosed(restart)) {
-			restart, err = l.watchRestart(ctx)
-			out.failSoon("watching for restart completion", err)
-		}
-		if err := factsWatch.sync(); err != nil {
-			fmt.Fprintf(os.Stderr, "syncing the facts watch: %v\n", err)
-			out.failSoon("syncing the facts watch", err)
-		}
 		l.layer.observeWake(cause)
 
 		// passDeadline is shorter than stuckAfter, so a pass with slow
@@ -186,23 +172,45 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 		// When the Machine is gone, stop renewing the lease. The garbage
 		// collector deletes the lease with its owner, the Machine, so a
 		// renewal would create a lease that the collector deletes again.
-		if fresh, err := objects.observedBy(out).machine(l.name); err == nil {
+		fresh, readErr := objects.observedBy(out).machine(l.name)
+		if readErr == nil {
+			clockOnly = clockOnly && fresh.Metadata.UID == current.Metadata.UID
 			current = fresh
 			l.live.sawMachineOf(current)
-		} else if errors.Is(err, apiclient.ErrNotFound) {
+		} else if errors.Is(readErr, apiclient.ErrNotFound) {
 			l.live.sawNoMachine()
 		}
 		started := time.Now()
-		err := reconcile(objects, current, l.clusterName, l.fetcher, l.layer, out)
+		// A recovered watch needs a full pass through the API. A
+		// failed read cannot authorize a partial status replacement.
+		clockOnly = clockOnly && !objects.throughAPI && readErr == nil
+		if clockOnly {
+			clockOnly, err = reportClock(objects.observedBy(out), current, l.layer)
+		}
+		if !clockOnly {
+			// Watch before reading the pending restart and each new
+			// directory. An edit during the read then wakes a pass.
+			if l.watchRestart != nil && (restart == nil || channelClosed(restart)) {
+				restart, err = l.watchRestart(ctx)
+				out.failSoon("watching for restart completion", err)
+			}
+			if err := factsWatch.sync(); err != nil {
+				fmt.Fprintf(os.Stderr, "syncing the facts watch: %v\n", err)
+				out.failSoon("syncing the facts watch", err)
+			}
+			err = reconcile(objects, current, l.clusterName, l.fetcher, l.layer, out)
+		}
 		took := time.Since(started)
 		endPass()
 		l.operator.ObserveReconcile(machineKind, took, err)
 		// Record the whole busy period that /healthz measures, from the
 		// wake to the end of the pass.
 		l.layer.observePass(time.Since(woke))
-		// Stop each watch of a wait that this pass did not read
-		// (waits.go).
-		l.objects.waits.endPass()
+		// A clock update cannot tell which waits still need their
+		// subscriptions. Only a full pass may stop unused watches.
+		if !clockOnly {
+			l.objects.waits.endPass()
+		}
 		if out.sysctls != nil {
 			sysctls = sysctlCheck{applied: out.sysctls, missing: out.sysctlsMissing, requestSizes: out.requestSizes}
 		}
@@ -226,12 +234,13 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 					describeUnfinished(out.failures), max(0, time.Until(at)).Round(10*time.Millisecond))
 			}
 		}
-		// The backstop counts from the end of the last pass. It stays
+		// The backstop counts from the end of the last full pass. It stays
 		// stopped while a retry is pending, because a backstop pass
 		// reports its writes as repairs of a missing wake signal, and the
 		// retry's writes are not.
-		backstop.Stop()
-		if retryC == nil {
+		if retryC != nil {
+			backstop.Stop()
+		} else if !clockOnly {
 			backstop.Reset(backstopDelay(l.backstopJitter))
 		}
 
@@ -255,6 +264,7 @@ const (
 	causeMachine  = "machine event"
 	causeRetry    = "retry"
 	causeFacts    = "facts"
+	causeClock    = "clock" // counted under facts
 	causeSysctls  = "sysctl drift"
 	causeDisks    = "disk drift"
 	causeBackstop = "backstop"
@@ -300,6 +310,14 @@ func (l *loop) wait(ctx context.Context, from waitSources, sysctls sysctlCheck) 
 		case <-from.restart:
 			l.live.markBusy()
 			return causeMachine, false, nil
+		case <-from.facts.clock:
+			l.live.markBusy()
+			// Only a full pass can replace a pending retry or a
+			// deadline requested by another step.
+			if from.retry != nil {
+				return causeFacts, false, nil
+			}
+			return causeClock, false, nil
 		case _, ok := <-from.facts.wake:
 			l.live.markBusy()
 			// A closed channel means the watch stopped, and init's later
@@ -347,10 +365,36 @@ func (l *loop) backstopCause(from waitSources, sysctls sysctlCheck) string {
 }
 
 // factsWatch is the part of a *machine.TreeWatch that the loop uses:
-// its wake channel and its sync method.
+// its wake channels and its sync method.
 type factsWatch struct {
-	wake <-chan struct{}
-	sync func() error
+	wake  <-chan struct{}
+	clock <-chan struct{}
+	sync  func() error
+}
+
+// pending includes facts that arrived before this pass. A full pass
+// also reads the clock. A pending full wake always takes priority.
+// A backstop that finds a queued change must not report its status
+// write as a repair of a missed event.
+func (w *factsWatch) pending(cause string) (string, error) {
+	select {
+	case <-w.clock:
+		if cause == causeBackstop {
+			cause = causeFacts
+		}
+	default:
+	}
+	select {
+	case _, ok := <-w.wake:
+		if !ok {
+			return "", errFactsStopped
+		}
+		if cause == causeClock || cause == causeBackstop {
+			cause = causeFacts
+		}
+	default:
+	}
+	return cause, nil
 }
 
 var errFactsStopped = errors.New("the facts watch stopped")

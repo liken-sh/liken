@@ -45,8 +45,9 @@ The `kind` label of `liken_watch_restarts_total` is the kind of object
 that the watch reads. The machine operator watches `Machine`, `Node`,
 `Cluster`, `Secret`, `Pod`, `ResourceSlice`, and `Disruption`. The
 cluster operator watches `Machine`, `Cluster`, `Lease`, `DaemonSet`,
-`Pod`, `Disruption`, and `MachineDisruptionBudget`. Each kind reports
-0 until its first restart.
+`Pod`, `Disruption`, `MachineDisruptionBudget`, `Namespace`,
+`GitRepository`, and `Kustomization`. It watches only the `flux-system`
+Namespace. Each kind reports 0 until its first restart.
 
 Each operator also serves metrics of its own:
 
@@ -63,7 +64,7 @@ Each operator also serves metrics of its own:
 | machine-operator | `liken_devices{class}` | gauge | the number of devices of each class at the last complete check of the buses and device nodes. A failed read leaves the count unchanged. |
 | machine-operator | `liken_last_crash_timestamp_seconds` | gauge | when the newest kernel crash that pstore still has a record of happened, as a Unix timestamp |
 | machine-operator | `liken_machine_longest_pass_seconds` | gauge | the longest reconcile pass since the operator started, in seconds. The operator stops its heartbeat at 60 |
-| machine-operator | `liken_machine_backstop_repairs_total{step}` | counter | writes made by the backstop pass that runs every five minutes, by `step`. Each write means that the state changed and no event started a pass for it |
+| machine-operator | `liken_machine_backstop_repairs_total{step}` | counter | writes by `step` when the operator checks for missed changes five to five and a half minutes after its last full pass |
 | machine-operator | `liken_machine_passes_total{cause}` | counter | reconcile passes, by the `cause` that started each one. A machine that has converged runs few |
 | machine-operator | `liken_time_offset_seconds` | gauge | the clock's error in seconds. See [the clock](#the-clock) |
 | machine-operator | `liken_time_last_sync_timestamp_seconds` | gauge | when a time source last responded, as a Unix timestamp |
@@ -85,6 +86,12 @@ checks of kernel parameters (`settings`) and disks (`disks`),
 device scans and publication (`devices`), decisions about applying
 changes (`converge`) and preparation and publication of the
 `Machine` status (`status`).
+
+When only a `Machine` annotation changes, both operators update
+their cached copy without starting a pass. When only the clock
+changes on a settled machine, the machine operator counts a `facts`
+pass and checks just `facts` and `status`. Reporting the clock leaves
+the next full check on schedule.
 
 The cluster operator counts fleet checks and rollout decisions
 (`fleet`), Flux checks including removal (`flux`), and attempts to

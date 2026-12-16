@@ -207,7 +207,7 @@ func main() {
 			if err != nil {
 				return nil, err
 			}
-			return &factsWatch{wake: w.Wake, sync: w.Sync}, nil
+			return &factsWatch{wake: w.Wake, clock: w.Clock, sync: w.Sync}, nil
 		},
 	}
 	if err := l.run(context.Background(), current); err != nil {

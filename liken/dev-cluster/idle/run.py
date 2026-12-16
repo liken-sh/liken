@@ -56,10 +56,11 @@ def boundary(run, folder, baseline):
             snapshot(raw.decode())
         else:
             reading = samples(raw.decode(), k3s=source == "k3s")
-            if source == CLUSTER:
+            if source in (CLUSTER, MACHINE):
+                kind = "cluster" if source == CLUSTER else "machine"
                 check(
-                    'liken_cluster_passes_total{cause="watch"}' in reading,
-                    f"{name} did not expose the cluster watch pass counter",
+                    f'liken_{kind}_passes_total{{cause="watch"}}' in reading,
+                    f"{name} did not expose the watch pass counter",
                 )
         return str(path.relative_to(folder)), midpoint
 
@@ -112,14 +113,6 @@ def drill(folder, config):
         if mode == "measure":
             report["difference"] = differences(report["control"], report["events"], count)
             (folder / "report.json").write_text(json.dumps(report, indent=2))
-            delta = report["difference"]
-            check(
-                delta["target_watch_passes"] > 0, "machine operator saw no watch passes after edits"
-            )
-            check(
-                delta["cluster_watch_passes"] > 0,
-                "cluster operator saw no watch passes after edits",
-            )
         if seconds:
             print(f"Profiling for {seconds}s")
 

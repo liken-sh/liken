@@ -84,7 +84,7 @@ spec:
   or `/dev/disk/by-path/`.
   [`status.hardware.blockDevices[].stableNames`](/docs/reference/machine/#statushardwareblockdevices--stablenames)
   lists the names of each disk. The machine looks the name up on every
-  boot and every pass, so use a by-id name. A device path can name
+  boot and every full pass, so use a by-id name. A device path can name
   another disk after the kernel finds the disks in a different order.
 - `maxRequestSize` is a binary quantity in whole KiB, from `4Ki` up to
   the disk's hardware limit. The value `Kernel` keeps the kernel's own

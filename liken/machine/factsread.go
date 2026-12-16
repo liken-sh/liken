@@ -64,7 +64,7 @@ func (t FactsTree) ReadHost() (*MachineStatus, error) {
 	if s.Network, err = t.readNetwork(); err != nil {
 		return nil, err
 	}
-	if s.Time, err = t.readTimeStatus(); err != nil {
+	if s.Time, err = t.ReadTimeStatus(); err != nil {
 		return nil, err
 	}
 	if s.Hardware, err = t.readHardware(); err != nil {
@@ -369,7 +369,8 @@ func recordInt(record map[string]string, key, path string) (int, error) {
 	return n, nil
 }
 
-func (t FactsTree) readTimeStatus() (TimeStatus, error) {
+// ReadTimeStatus reads the clock record that init replaces in one rename.
+func (t FactsTree) ReadTimeStatus() (TimeStatus, error) {
 	record, err := t.readRecordFact("time/standing")
 	if err != nil {
 		return TimeStatus{}, err

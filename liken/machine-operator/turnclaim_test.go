@@ -7,7 +7,10 @@ package main
 // two writes from the same version.
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -104,6 +107,38 @@ func TestATurnEndedDuringThePassWritesNoIntent(t *testing.T) {
 		}
 		if conv.condition.Reason != "AwaitingTurn" {
 			t.Errorf("%s is %s, want AwaitingTurn", conv.condition.Type, conv.condition.Reason)
+		}
+	})
+}
+
+func TestAnAnnotationEditDuringATurnClaimStillSchedulesARetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := testClient(t, claimAPI(t))
+		m, err := kubernetes.GetMachine(client, "node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := *m
+		edited.Metadata.Annotations = map[string]string{"example.org/note": "ready"}
+		body, _ := json.Marshal(edited)
+		if err := client.RequestJSON(http.MethodPut, kubernetes.MachinesPath+"/node-1", body, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		out := &passOutcome{}
+		r := (&reader{client: client}).observedBy(out)
+		claim := turnClaim{r: r, m: m, read: m.Status, out: out}
+		conv := claim.settle(restartOnTurn(), turnGranted, testNow)
+		if conv.requestRestart || conv.condition.Reason != "AwaitingTurn" {
+			t.Fatalf("a stale claim got %+v, want to wait for another pass", conv)
+		}
+		status := m.Status
+		status.Conditions = api.SetCondition(slices.Clone(status.Conditions), conv.condition, testNow)
+		if err := publishOwnStatus(r, m, &status, nil, inventoryErrors{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, retry := new(retrySchedule).next(out, testNow); !retry {
+			t.Error("the final status write cancelled the retry of the refused turn claim")
 		}
 	})
 }

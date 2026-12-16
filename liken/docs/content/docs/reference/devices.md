@@ -539,7 +539,7 @@ unsafe: an event node has a fixed device number, and another input
 device can take that number while the adapter is gone. The kubelet
 retries the container with its restart backoff, which doubles from 10
 seconds to 5 minutes. The node rewrites every claim's specification on
-each pass, so when the adapter returns to the same USB port, the devices
+each full pass, so when the adapter returns to the same USB port, the devices
 return with the same names, and the container starts at its next retry
 with no new allocation. After a long absence, that retry can come up to
 5 minutes after the adapter returns. A published name follows the USB

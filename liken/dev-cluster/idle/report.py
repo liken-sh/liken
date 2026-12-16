@@ -34,19 +34,21 @@ def snapshot(text):
         if tag in ("p", "t"):
             head, rest = line.rsplit(")", 1)
             header, name = head.split("(", 1)
-            a, b, pid = header.split()[-3:]
-            pid = int(pid)
+            pid = int(header.split()[-1])
             stat = rest.split()  # state (field 3) is first here
             key = pid, int(stat[19])
             if tag == "p":
+                io = header.split()[1:-1]
+                if len(io) == 2:
+                    io.extend(["-"] * 4)
                 processes[key] = dict(
                     name=name,
                     ticks=int(stat[11]) + int(stat[12]),
                     rss_kib=int(stat[21]) * 4,
-                    io=(a, b),
+                    io=io,
                 )
-            elif "-" not in (a, b):
-                threads[int(fields[0])][key] = int(a), int(b)
+            elif "-" not in fields[1:3]:
+                threads[int(fields[0])][key] = int(fields[1]), int(fields[2])
         elif tag == "cpu":
             data["ticks"] = sum(int(fields[i]) for i in (0, 1, 2, 5, 6))
             data["steal"] = int(fields[7])
@@ -101,6 +103,10 @@ def guest(before, after):
                 rss_kib=new["rss_kib"],
                 read_bytes=io[0],
                 write_bytes=io[1],
+                rchar=io[2],
+                wchar=io[3],
+                syscr=io[4],
+                syscw=io[5],
                 matched_threads=len(common),
                 voluntary=switches[0],
                 involuntary=switches[1],

@@ -320,6 +320,10 @@ func TestTheFluxTeardownCanReadTheNamedFinalizers(t *testing.T) {
 			continue
 		}
 		for _, rule := range obj.Rules {
+			if slices.Contains(rule.Resources, "namespaces") && (!slices.Equal(rule.ResourceNames, []string{fluxNamespace}) ||
+				!slices.Equal(rule.Verbs, []string{"get", "list", "watch", "delete"})) {
+				t.Errorf("unexpected Flux Namespace permissions %+v", rule)
+			}
 			if !slices.Equal(rule.ResourceNames, []string{"flux-system"}) || !slices.Contains(rule.Verbs, "get") {
 				continue
 			}
@@ -328,7 +332,7 @@ func TestTheFluxTeardownCanReadTheNamedFinalizers(t *testing.T) {
 			}
 		}
 	}
-	if !found["gitrepositories.source.toolkit.fluxcd.io"] || !found["kustomizations.kustomize.toolkit.fluxcd.io"] {
-		t.Errorf("can read %v, want the two named Flux sync objects even while their namespace is being removed", found)
+	if !found["namespaces."] || !found["gitrepositories.source.toolkit.fluxcd.io"] || !found["kustomizations.kustomize.toolkit.fluxcd.io"] {
+		t.Errorf("can read %v, want the Flux Namespace and both named sync objects even while their namespace is being removed", found)
 	}
 }

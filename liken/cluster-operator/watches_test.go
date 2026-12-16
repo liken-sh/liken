@@ -58,6 +58,7 @@ func newFleetAPI(now time.Time) *fakeapi.Server {
 		})
 	}
 	return fakeapi.New(map[string]*fakeapi.Collection{
+		namespacesPath: {APIVersion: "v1", Kind: "Namespace"},
 		kubernetes.MachinesPath: {APIVersion: "liken.sh/v1alpha1", Kind: "Machine", Items: []map[string]any{
 			readyMachine("node-1"), readyMachine("node-2"),
 		}},
@@ -151,12 +152,9 @@ func runPasses(t *testing.T, api *fakeapi.Server, r *fleetReader) ([]string, *cl
 	return requests, c
 }
 
-// A settled pass that reads the API server sends a read for every
-// collection it needs. A settled pass that reads the watch caches
-// sends only the read of the flux-system Namespace, which always goes
-// to the API server on a fleet that does not declare flux. Both passes
-// publish the same Cluster status.
-func TestASettledSweepOverTheCopiesSendsOneRead(t *testing.T) {
+// Both passes publish the same status. The watch caches can answer
+// every read when the fleet has no flux-system Namespace.
+func TestASettledSweepOverTheCopiesSendsNoReads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
 
@@ -195,8 +193,8 @@ func TestASettledSweepOverTheCopiesSendsOneRead(t *testing.T) {
 		if !slices.Equal(directRequests, wantDirect) {
 			t.Errorf("a pass that reads the API server sent %q, want %q", directRequests, wantDirect)
 		}
-		if want := []string{"GET /api/v1/namespaces/flux-system"}; !slices.Equal(watchedRequests, want) {
-			t.Errorf("a pass over the caches sent %q, want %q", watchedRequests, want)
+		if len(watchedRequests) != 0 {
+			t.Errorf("a pass over the caches sent %q, want no requests", watchedRequests)
 		}
 		d, _ := json.Marshal(directCluster.Status)
 		w, _ := json.Marshal(watchedCluster.Status)
@@ -376,6 +374,39 @@ func awaitMachineCached(t *testing.T, api *fakeapi.Server, r *fleetReader, name 
 	if m, _, ok := watch.Get[machine.Machine](r.machineCache.View(), name); !ok || m.Metadata.ResourceVersion != want {
 		t.Fatalf("the Machine cache does not have %s at version %s", name, want)
 	}
+}
+
+func TestAnAnnotationChangesTheCachedMachineWithoutStartingAPass(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFleetAPI(time.Now())
+		c, watcher := fleetClients(t, fake)
+		wakes := make(chan struct{}, 1)
+		reads := watchFleet(t.Context(), watcher, c, watch.Signal(wakes), func(string) {})
+		awaitFleetCaches(t, reads)
+		path := machinePath("node-1")
+		var doc map[string]any
+		if err := c.RequestJSON(http.MethodGet, path, nil, &doc); err != nil {
+			t.Fatal(err)
+		}
+		edit := func(field string) {
+			t.Helper()
+			clearWake(wakes)
+			doc["metadata"].(map[string]any)[field] = map[string]string{"example.org/rack": "east"}
+			body, _ := json.Marshal(doc)
+			if err := c.RequestJSON(http.MethodPut, path, body, nil); err != nil {
+				t.Fatal(err)
+			}
+			awaitMachineCached(t, fake, reads, "node-1")
+		}
+		edit("annotations")
+		if len(wakes) != 0 {
+			t.Fatal("an annotation edit woke the fleet")
+		}
+		edit("labels")
+		if len(wakes) == 0 {
+			t.Fatal("a label used by disruption budgets changed without waking the fleet")
+		}
+	})
 }
 
 // Once the cache has this program's own write, the recorded version is

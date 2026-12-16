@@ -174,9 +174,10 @@ func (c *turnClaim) hold(condition api.Condition, now time.Time) bool {
 	version, err := c.r.writeStatus(c.m, &status)
 	switch {
 	case errors.Is(err, apiclient.ErrConflict):
-		// cluster-operator's removal of the grant and an edit of the
-		// spec both change the version. The Machine's watch starts the
-		// next pass, which reads the turn again.
+		// The final status write can clear a conflict on this same
+		// URL. Keep the claim's retry separate because an annotation
+		// edit can win the write without waking the Machine watch.
+		c.out.failSoon("claiming the reboot turn", err)
 		fmt.Printf("Machine %s changed after this pass read its reboot turn, so the pass writes no reboot or restart intent\n", c.m.Metadata.Name)
 		c.state, c.message = claimRefused, machineChangedMessage
 	case err != nil:
