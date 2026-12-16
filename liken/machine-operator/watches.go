@@ -172,6 +172,10 @@ type reader struct {
 	// throughAPI makes every read of this pass go to the API server.
 	throughAPI bool
 
+	// A failed read leaves the pass with the previous Machine. Its
+	// phase cannot prove that this machine still holds a reboot turn.
+	machineReadFailed bool
+
 	// sysctls records the value that the operator last wrote to each
 	// kernel parameter, and the value it read back (conditions.go).
 	sysctls *sysctlMemory
@@ -337,18 +341,11 @@ func (r *reader) freshMachine(name string) (*machine.Machine, error) {
 	return informer.ReadFresh[machine.Machine](r.client, r.machineVersions, name, kubernetes.MachinesPath+"/"+name)
 }
 
-// publishStatus writes this machine's status and records the version
+// writeStatus writes this machine's status and records the version
 // that the API server returned, and records the write as this
 // operator's own. When the write fails, the record marks the copy as
 // possibly stale and the next read goes to the API server, because a
 // request that timed out can still have been applied.
-func (r *reader) publishStatus(m *machine.Machine, status *machine.MachineStatus) error {
-	_, err := r.writeStatus(m, status)
-	return err
-}
-
-// writeStatus is publishStatus, and it also returns the version that
-// the API server stored.
 func (r *reader) writeStatus(m *machine.Machine, status *machine.MachineStatus) (string, error) {
 	var version string
 	err := r.ownStatusWrites().Send(func() (string, error) {

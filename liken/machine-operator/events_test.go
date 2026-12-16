@@ -235,6 +235,47 @@ func TestAPassPostsItsTransitionsAfterTheWriteSucceeds(t *testing.T) {
 	})
 }
 
+func TestAStatusRetryPostsOnlyTransitionsFromTheFreshCopy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isolatePass(t)
+		server := newPassAPI()
+		server.CheckVersions()
+		client, recorder, recorded := recordingClient(t, server)
+		r := &reader{client: client}
+		stale, err := r.machine("node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Another pass published everything except the new clock
+		// reading after this one read the Machine.
+		runPasses(t, server, r)
+		first := time.Now()
+		time.Sleep(time.Minute)
+		if err := factsTree.WriteTime(machine.TimeStatus{State: machine.TimeUnsynchronized}); err != nil {
+			t.Fatal(err)
+		}
+		r.recorder = recorder
+		mm := newMachineMetrics(metrics.NewOperator(component, machine.Version, []string{machineKind}, watchKinds), &fetcher{})
+		if err := reconcile(r, stale, "lab", &fetcher{}, mm, nil); err != nil {
+			t.Fatal(err)
+		}
+		current, err := r.machine("node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := api.FindCondition(current.Status.Conditions, "FactsPublished"); c == nil || !c.LastTransitionTime.Equal(first) {
+			t.Errorf("FactsPublished = %+v, want the transition at %v", c, first)
+		}
+		if c := api.FindCondition(current.Status.Conditions, clockSynchronizedCondition); c == nil || !c.LastTransitionTime.Equal(time.Now()) {
+			t.Errorf("ClockSynchronized = %+v, want the transition at %v", c, time.Now())
+		}
+		want := []string{"Normal Unsynchronized: ClockSynchronized is False: No time source answered in the last three polls"}
+		if got := posted(recorded); !slices.Equal(got, want) {
+			t.Errorf("the retry posted %q, want %q", got, want)
+		}
+	})
+}
+
 func TestTheDrainPostsTheCordonItApplies(t *testing.T) {
 	since := drainNow.Add(-time.Minute).Format(time.RFC3339)
 	cases := []struct {

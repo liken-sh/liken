@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -106,7 +107,7 @@ func freshMachine(conditions ...api.Condition) machine.Machine {
 	}
 }
 
-func TestPublishOwnStatusSkipsAnUnchangedStatus(t *testing.T) {
+func TestPublishFullStatusSkipsAnUnchangedStatus(t *testing.T) {
 	// A machine with nothing to change reads the same status on every
 	// pass, and each identical write would still make the API server
 	// and etcd process a request, so the operator does not send it.
@@ -116,12 +117,9 @@ func TestPublishOwnStatusSkipsAnUnchangedStatus(t *testing.T) {
 	status := &machine.MachineStatus{Phase: api.PhaseReady, Conditions: []api.Condition{
 		{Type: "Ready", Status: api.ConditionTrue, Reason: "Reconciled"},
 	}}
-	before, err := json.Marshal(status)
-	if err != nil {
-		t.Fatalf("encoding the status: %v", err)
-	}
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, before, inventoryErrors{}); err != nil {
+	m.Status = *status
+	if err := publishFullStatus(&reader{client: client}, m, status, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if fake.puts != 0 {
@@ -129,7 +127,7 @@ func TestPublishOwnStatusSkipsAnUnchangedStatus(t *testing.T) {
 	}
 }
 
-func TestPublishOwnStatusResolvesAConflictWithAFreshRead(t *testing.T) {
+func TestPublishFullStatusResolvesAConflictWithAFreshRead(t *testing.T) {
 	// cluster-operator granted a reboot turn between this pass's read and
 	// its write. The retry must send the resourceVersion of the newer
 	// copy and keep the grant exactly as cluster-operator wrote it,
@@ -143,7 +141,7 @@ func TestPublishOwnStatusResolvesAConflictWithAFreshRead(t *testing.T) {
 	status := &machine.MachineStatus{Phase: api.PhaseReady, Conditions: []api.Condition{
 		{Type: "Ready", Status: api.ConditionTrue, Reason: "Reconciled"},
 	}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, nil, inventoryErrors{}); err != nil {
+	if err := publishFullStatus(&reader{client: client}, m, status, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if fake.published.Metadata.ResourceVersion != "9" {
@@ -158,7 +156,25 @@ func TestPublishOwnStatusResolvesAConflictWithAFreshRead(t *testing.T) {
 	}
 }
 
-func TestPublishOwnStatusHonorsAReclaimedGrant(t *testing.T) {
+func TestAStatusRetryRestoresAMissingConditionWithANewTransitionTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := &conflictAPI{conflicts: 1, fresh: freshMachine()}
+		r := &reader{client: testClient(t, fake.handler())}
+		m := freshMachine(api.Condition{Type: "Ready", Status: api.ConditionTrue, LastTransitionTime: time.Now()})
+		status := m.Status
+		status.Phase = api.PhaseReady
+		time.Sleep(time.Minute)
+
+		if err := publishFullStatus(r, &m, &status, inventoryErrors{}); err != nil {
+			t.Fatal(err)
+		}
+		if c := api.FindCondition(fake.published.Status.Conditions, "Ready"); c == nil || !c.LastTransitionTime.Equal(time.Now()) {
+			t.Errorf("the restored condition is %+v, want the transition at %v", c, time.Now())
+		}
+	})
+}
+
+func TestPublishFullStatusHonorsAReclaimedGrant(t *testing.T) {
 	// cluster-operator reclaimed a grant after this pass read it. The
 	// retry must not write the grant again.
 	fake := &conflictAPI{conflicts: 1, fresh: freshMachine()}
@@ -166,7 +182,7 @@ func TestPublishOwnStatusHonorsAReclaimedGrant(t *testing.T) {
 
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
 	status := &machine.MachineStatus{Conditions: []api.Condition{grantCondition(testNow)}}
-	if err := publishOwnStatus(&reader{client: client}, m, status, nil, inventoryErrors{}); err != nil {
+	if err := publishFullStatus(&reader{client: client}, m, status, inventoryErrors{}); err != nil {
 		t.Fatalf("publishing the status: %v", err)
 	}
 	if c := api.FindCondition(fake.published.Status.Conditions, machine.RebootApprovedCondition); c != nil {
@@ -174,7 +190,21 @@ func TestPublishOwnStatusHonorsAReclaimedGrant(t *testing.T) {
 	}
 }
 
-func TestPublishOwnStatusRetriesOnlyOnce(t *testing.T) {
+func TestAConflictCannotCopyStatusToAReplacementMachine(t *testing.T) {
+	m := freshMachine()
+	m.Metadata.UID = "original"
+	replacement := freshMachine()
+	replacement.Metadata.UID = "replacement"
+	fake := &conflictAPI{conflicts: 1, fresh: replacement}
+	r := &reader{client: testClient(t, fake.handler())}
+
+	err := publishFullStatus(r, &m, &machine.MachineStatus{Phase: api.PhaseReady}, inventoryErrors{})
+	if !errors.Is(err, apiclient.ErrConflict) || fake.puts != 1 {
+		t.Errorf("the pass sent %d writes and returned %v, want a single conflict", fake.puts, err)
+	}
+}
+
+func TestPublishFullStatusRetriesOnlyOnce(t *testing.T) {
 	// An annotation edit can win a second conflict without waking
 	// the loop. The retry timer must still schedule a pass.
 	fake := &conflictAPI{conflicts: 2, fresh: freshMachine()}
@@ -183,7 +213,7 @@ func TestPublishOwnStatusRetriesOnlyOnce(t *testing.T) {
 	m := &machine.Machine{Metadata: api.ObjectMeta{Name: "node-1", ResourceVersion: "7"}}
 	out := &passOutcome{}
 	r := (&reader{client: client}).observedBy(out)
-	err := publishOwnStatus(r, m, &machine.MachineStatus{}, nil, inventoryErrors{})
+	err := publishFullStatus(r, m, &machine.MachineStatus{Phase: api.PhaseReady}, inventoryErrors{})
 	if _, retry := new(retrySchedule).next(out, testNow); !retry {
 		t.Error("the second conflict scheduled no retry")
 	}
@@ -206,10 +236,6 @@ func TestAnObservationTimeAloneCannotCauseAStatusWrite(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := freshMachine()
 			m.Status.Hardware.BlockDevicesObservedAt = tc.stored
-			before, err := json.Marshal(&m.Status)
-			if err != nil {
-				t.Fatal(err)
-			}
 			observed := testNow.Add(time.Minute)
 			status := m.Status
 			isolatePass(t)
@@ -222,7 +248,7 @@ func TestAnObservationTimeAloneCannotCauseAStatusWrite(t *testing.T) {
 			fake := &conflictAPI{}
 			r := &reader{client: testClient(t, fake.handler())}
 
-			if err := publishOwnStatus(r, &m, &status, before, inventoryErrors{}); err != nil {
+			if err := publishFullStatus(r, &m, &status, inventoryErrors{}); err != nil {
 				t.Fatal(err)
 			}
 			if fake.puts != 0 {
@@ -230,7 +256,7 @@ func TestAnObservationTimeAloneCannotCauseAStatusWrite(t *testing.T) {
 			}
 
 			status.Hardware.BlockDevices = []machine.BlockDevice{{Name: "vda"}}
-			if err := publishOwnStatus(r, &m, &status, before, inventoryErrors{}); err != nil {
+			if err := publishFullStatus(r, &m, &status, inventoryErrors{}); err != nil {
 				t.Fatal(err)
 			}
 			if fake.published == nil || fake.published.Status.Hardware.BlockDevicesObservedAt == nil || !fake.published.Status.Hardware.BlockDevicesObservedAt.Equal(observed) {

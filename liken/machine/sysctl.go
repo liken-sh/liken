@@ -9,6 +9,7 @@ package machine
 // spec.sysctls is for the machine-wide parameters that neither sets.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"io/fs"
@@ -86,14 +87,13 @@ func readKernelSetting(path string) (string, error) {
 
 	// Like os.ReadFile, offer at least 512 bytes on every procfs
 	// read. A short buffer can truncate a value (golang/go#72080).
-	var buf [1024]byte
-	data := buf[:0]
+	data := make([]byte, 0, 1024)
 	for {
 		data = slices.Grow(data, 512)
 		n, err := f.Read(data[len(data):cap(data)])
 		data = data[:len(data)+n]
 		if err == io.EOF {
-			return strings.TrimSpace(string(data)), nil
+			return string(bytes.TrimSpace(data)), nil
 		}
 		if err != nil {
 			return "", err

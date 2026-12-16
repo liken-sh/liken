@@ -173,6 +173,7 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 		// collector deletes the lease with its owner, the Machine, so a
 		// renewal would create a lease that the collector deletes again.
 		fresh, readErr := objects.observedBy(out).machine(l.name)
+		objects.machineReadFailed = readErr != nil
 		if readErr == nil {
 			clockOnly = clockOnly && fresh.Metadata.UID == current.Metadata.UID
 			current = fresh

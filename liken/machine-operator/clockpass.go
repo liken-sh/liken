@@ -33,22 +33,21 @@ func reportClock(r *reader, m *machine.Machine, mm *machineMetrics) (bool, error
 
 	mm.begin("facts")
 	mm.begin("status")
-	if next == m.Status.Time {
-		return true, nil
+	condition := clockCondition(next)
+	condition.ObservedGeneration = m.Metadata.Generation
+	if held := api.FindCondition(m.Status.Conditions, condition.Type); held != nil && next == m.Status.Time {
+		condition.LastTransitionTime = held.LastTransitionTime
+		if condition == *held {
+			return true, nil
+		}
 	}
 
 	status := m.Status
 	status.Time = next
-	condition := clockCondition(next)
-	condition.ObservedGeneration = m.Metadata.Generation
 	status.Conditions = api.SetCondition(slices.Clone(status.Conditions), condition, time.Now())
 
 	// If a grant or another edit won the write, the retry timer
 	// starts a full pass. Never merge an old inventory into the
 	// newer Machine.
-	if err := r.publishStatus(m, &status); err != nil {
-		return true, err
-	}
-	postStatusEvents(machineEvents{r.recorder, machineReference(m)}, &m.Status, &status)
-	return true, nil
+	return true, r.publishStatus(m, &status)
 }

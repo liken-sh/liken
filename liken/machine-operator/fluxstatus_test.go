@@ -51,15 +51,11 @@ func TestAnOldMachineSchemaPrunesFluxProofOnlyOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			before, err := json.Marshal(m.Status)
-			if err != nil {
-				t.Fatal(err)
-			}
 			next := m.Status
 			next.Time = clock
 			next.ObservedGeneration = m.Metadata.Generation
 			next.FluxSyncTransfer = &machine.FluxSyncTransferStatus{Protocol: "1", Problem: problem}
-			if err := publishOwnStatus(r, m, &next, before, inventoryErrors{}); err != nil {
+			if err := publishFullStatus(r, m, &next, inventoryErrors{}); err != nil {
 				t.Fatal(err)
 			}
 			awaitEcho(t, server, r)

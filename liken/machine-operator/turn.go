@@ -83,33 +83,33 @@ func hasEntry(c *cluster.Cluster, machineName string) bool {
 // it drains the Node or writes its first reboot or restart intent
 // (disruptions.gate, carryOutDemotion). m is the Machine
 // that the pass read its grant from, and the claim sends its
-// resourceVersion. read is m's status as the pass read it, because
-// the pass changes m.Status.Conditions in place.
+// resourceVersion.
 //
-// The write contains read, with TurnClaimed on the selected change and the
-// phase that follows from it. That phase is Updating, because an intent
-// comes before every phase that cluster-operator counts as available
+// The claim copies the status and sets TurnClaimed on the selected
+// change. The phase becomes Updating because an intent comes before
+// every phase that cluster-operator counts as available
 // (phasePrecedence in phase.go). A cluster-operator that reads the
 // Machine after the claim counts it as out of service and keeps its
 // grant. A pass sends the claim at most once, because after the claim
 // every read of the Machine shows Updating.
 //
-// When read already has the phase Updating, the claim sends no write.
+// A fresh read of a Machine in phase Updating needs no claim write.
+// A failed read can leave us with Updating from before our own
+// last write, so in that case we still have to claim the turn.
 // cluster-operator removes a grant only from a machine that it read as
 // available, and only this operator writes a phase that is available.
-// So no version after read can have lost the grant. The pass's own
-// reads are never older than its last write (informer.ReadSelected),
-// so read is not older than a write of an available phase by this
-// operator. A drain or a k3s restart that lasts several passes then
-// costs one status write a pass.
+// The pass reads a version at least as new as this operator's last
+// write (informer.ReadSelected), so it would see the available
+// phase before the cluster operator could reclaim the turn. A drain
+// or a k3s restart that lasts several passes then costs one status
+// write a pass.
 //
-// After the claim, m has the version that the API server stored, so
-// the pass's own status write at the end does not conflict with the
-// claim. The final write reports what happened after the claim.
+// After the claim, m holds the claimed status and its version. If
+// the pass ends where it started, it still has to replace TurnClaimed
+// with the original condition.
 type turnClaim struct {
 	r     *reader
 	m     *machine.Machine
-	read  machine.MachineStatus
 	out   *passOutcome
 	state claimState
 
@@ -161,15 +161,15 @@ func (c *turnClaim) hold(condition api.Condition, now time.Time) bool {
 	if c.state != claimNotSent {
 		return c.state == claimHeld
 	}
-	if c.read.Phase == api.PhaseUpdating {
+	if c.m.Status.Phase == api.PhaseUpdating && !c.r.machineReadFailed {
 		c.state = claimHeld
 		return true
 	}
 	// The drain and final input checks can still stop the request.
 	condition = notConverged(condition.Type, "TurnClaimed", "The operator has claimed this turn and is checking the change before asking the host to act")
 	condition.ObservedGeneration = c.m.Metadata.Generation
-	status := c.read
-	status.Conditions = api.SetCondition(slices.Clone(c.read.Conditions), condition, now)
+	status := c.m.Status
+	status.Conditions = api.SetCondition(slices.Clone(status.Conditions), condition, now)
 	status.Phase = decidePhase(status.Conditions)
 	version, err := c.r.writeStatus(c.m, &status)
 	switch {
@@ -186,6 +186,7 @@ func (c *turnClaim) hold(condition api.Condition, now time.Time) bool {
 		c.out.fail("writing the status before the reboot or restart", err)
 		c.state, c.message = claimRefused, writeFailedMessage
 	default:
+		c.m.Status = status
 		if version != "" {
 			c.m.Metadata.ResourceVersion = version
 		}

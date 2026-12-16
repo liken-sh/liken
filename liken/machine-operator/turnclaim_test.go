@@ -99,7 +99,7 @@ func TestATurnEndedDuringThePassWritesNoIntent(t *testing.T) {
 		runDir := t.TempDir()
 		out := &passOutcome{}
 
-		conv := (&turnClaim{r: r, m: m, read: m.Status, out: out}).settle(restartOnTurn(), turnGranted, testNow)
+		conv := (&turnClaim{r: r, m: m, out: out}).settle(restartOnTurn(), turnGranted, testNow)
 		carryOutConvergence(conv, machine.RegistryCredentialsStore(t.TempDir()), runDir, "registry credentials", testNow, out)
 
 		if intent, err := machine.ReadRestartIntent(runDir); err != nil || intent != nil {
@@ -127,18 +127,49 @@ func TestAnAnnotationEditDuringATurnClaimStillSchedulesARetry(t *testing.T) {
 
 		out := &passOutcome{}
 		r := (&reader{client: client}).observedBy(out)
-		claim := turnClaim{r: r, m: m, read: m.Status, out: out}
+		claim := turnClaim{r: r, m: m, out: out}
 		conv := claim.settle(restartOnTurn(), turnGranted, testNow)
 		if conv.requestRestart || conv.condition.Reason != "AwaitingTurn" {
 			t.Fatalf("a stale claim got %+v, want to wait for another pass", conv)
 		}
 		status := m.Status
 		status.Conditions = api.SetCondition(slices.Clone(status.Conditions), conv.condition, testNow)
-		if err := publishOwnStatus(r, m, &status, nil, inventoryErrors{}); err != nil {
+		if err := publishFullStatus(r, m, &status, inventoryErrors{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, retry := new(retrySchedule).next(out, testNow); !retry {
 			t.Error("the final status write cancelled the retry of the refused turn claim")
+		}
+	})
+}
+
+func TestAFinalStatusMatchingTheOriginalStillClearsTheTurnClaim(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, recorder, recorded := recordingClient(t, claimAPI(t))
+		r := &reader{client: client, recorder: recorder}
+		m, err := r.freshMachine("node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		original := m.Status
+		claim := turnClaim{r: r, m: m, out: &passOutcome{}}
+		if !claim.hold(restartOnTurn().condition, testNow) {
+			t.Fatal("the server refused the turn claim")
+		}
+
+		if err := publishFullStatus(r, m, &original, inventoryErrors{}); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := r.freshMachine("node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := api.FindCondition(stored.Status.Conditions, "CredentialsConverged"); c == nil || c.Reason != "AwaitingTurn" || stored.Status.Phase != api.PhaseUpdatePending {
+			t.Errorf("the Machine is %s with condition %+v, want UpdatePending and AwaitingTurn", stored.Status.Phase, c)
+		}
+		want := []string{"Normal AwaitingTurn: CredentialsConverged is False"}
+		if got := posted(recorded); !slices.Equal(got, want) {
+			t.Errorf("the pass posted %q, want %q", got, want)
 		}
 	})
 }
@@ -157,7 +188,7 @@ func TestATurnClaimedBeforeItEndsKeepsItsGrant(t *testing.T) {
 		read := *m
 		runDir := t.TempDir()
 
-		conv := (&turnClaim{r: r, m: m, read: m.Status, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
+		conv := (&turnClaim{r: r, m: m, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
 		ended := endTurn(t, r.client, read)
 		carryOutConvergence(conv, machine.RegistryCredentialsStore(t.TempDir()), runDir, "registry credentials", testNow, &passOutcome{})
 
@@ -186,7 +217,7 @@ func TestATurnWhoseWriteFailsWritesNoIntentAndRetries(t *testing.T) {
 		m := grantedMachine(true)
 		out := &passOutcome{}
 
-		conv := (&turnClaim{r: r, m: m, read: m.Status, out: out}).settle(restartOnTurn(), turnGranted, testNow)
+		conv := (&turnClaim{r: r, m: m, out: out}).settle(restartOnTurn(), turnGranted, testNow)
 
 		if conv.requestRestart || conv.condition.Reason != "AwaitingTurn" {
 			t.Errorf("conv = %+v, want no restart and the reason AwaitingTurn", conv)
@@ -230,7 +261,7 @@ func TestATurnClaimedOnABlockedMachineReadsUpdating(t *testing.T) {
 			t.Fatalf("reading Machine node-1: %v", err)
 		}
 
-		(&turnClaim{r: r, m: m, read: m.Status, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
+		(&turnClaim{r: r, m: m, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
 
 		stored, err := kubernetes.GetMachine(r.client, "node-1")
 		if err != nil {
@@ -252,7 +283,7 @@ func TestATurnClaimRecordsTheGeneration(t *testing.T) {
 			t.Fatalf("reading Machine node-1: %v", err)
 		}
 
-		(&turnClaim{r: r, m: m, read: m.Status, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
+		(&turnClaim{r: r, m: m, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
 
 		stored, err := kubernetes.GetMachine(r.client, "node-1")
 		if err != nil {
@@ -282,7 +313,7 @@ func TestATurnOfAMachineOutOfServiceNeedsNoWrite(t *testing.T) {
 		}
 		server.Forget()
 
-		conv := (&turnClaim{r: r, m: m, read: m.Status, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
+		conv := (&turnClaim{r: r, m: m, out: &passOutcome{}}).settle(restartOnTurn(), turnGranted, testNow)
 
 		if !conv.requestRestart || len(server.Requests()) != 0 {
 			t.Errorf("requestRestart = %v and requests %q, want the restart and no request", conv.requestRestart, server.Requests())

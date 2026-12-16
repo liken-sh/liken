@@ -169,6 +169,35 @@ func TestAClockChangePostsOnlyItsTransition(t *testing.T) {
 	})
 }
 
+func TestAnUnchangedClockRepairsAStaleConditionOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isolatePass(t)
+		fake := &conflictAPI{}
+		r := &reader{client: testClient(t, fake.handler())}
+		m := freshMachine(clockCondition(machine.TimeStatus{State: machine.TimeUnsynchronized}))
+		m.Status.Time = machine.TimeStatus{State: machine.TimeFreeRunning}
+		if err := factsTree.WriteTime(m.Status.Time); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := reportClock(r, &m, nil); err != nil {
+			t.Fatal(err)
+		}
+		if fake.published == nil {
+			t.Fatal("the condition still reports an unsynchronized clock")
+		}
+		if c := api.FindCondition(fake.published.Status.Conditions, clockSynchronizedCondition); c == nil || c.Reason != "FreeRunning" {
+			t.Fatalf("the clock condition is %+v, want FreeRunning", c)
+		}
+		if _, err := reportClock(r, fake.published, nil); err != nil {
+			t.Fatal(err)
+		}
+		if fake.puts != 1 {
+			t.Errorf("the operator wrote the status %d times, want one repair", fake.puts)
+		}
+	})
+}
+
 func TestAClockChangeWaitingAtTheBackstopNeedsAFullPassWithoutARepairWarning(t *testing.T) {
 	clock := make(chan struct{}, 1)
 	clock <- struct{}{}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -53,20 +52,10 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	r = r.observedBy(out)
 	c := r.client
 
-	// The pass copies the status before it changes anything, because
-	// SetCondition edits the slice it is given and the conditions built
-	// below share a backing array with m.Status. publishOwnStatus
-	// compares with this copy to skip a write that changes nothing.
-	before, _ := json.Marshal(&m.Status)
-
-	// postStatusEvents compares the new conditions with these
-	// (events.go), so they need their own copy for the same reason.
-	stored := m.Status
-	stored.Conditions = slices.Clone(m.Status.Conditions)
 	notes := machineEvents{r.recorder, machineReference(m)}
 
 	// Unreadable facts cannot establish that a leader stopped voting.
-	status := &machine.MachineStatus{Role: stored.Role}
+	status := &machine.MachineStatus{Role: m.Status.Role}
 
 	defer profile.Label("")
 	mm.begin("facts")
@@ -75,7 +64,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	if err == nil {
 		*status = *facts
 		if facts.Role != api.RoleFollower && facts.Role != api.RoleLeader {
-			status.Role = stored.Role
+			status.Role = m.Status.Role
 		}
 		if intentErr == nil {
 			intentErr = host.checkLoad(facts.Boot)
@@ -232,7 +221,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// reboot intent, or restart intent on a granted turn. When the
 	// Machine changed after holdsTurn read it, the API server refuses
 	// the write, and the pass writes no intent (turn.go).
-	claim := &turnClaim{r: r, m: m, read: stored, out: out}
+	claim := &turnClaim{r: r, m: m, out: out}
 
 	// The pass reads the machine's Node once, for the NodeHealthy
 	// condition, the demotion cleanup, and the cordon that the drain
@@ -243,10 +232,10 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// them.
 	node, networkWait, nodeErr := r.nodeForBoot(m.Metadata.Name, &status.Boot, out)
 	status.Conditions = api.SetCondition(status.Conditions, nodeObserved(m.Metadata.Name, nodeErr), now)
-	if stored.Role == api.RoleLeader && status.Role == api.RoleFollower && (nodeErr != nil || busy != "") {
+	if m.Status.Role == api.RoleLeader && status.Role == api.RoleFollower && (nodeErr != nil || busy != "") {
 		status.Conditions = api.SetCondition(status.Conditions, convergenceUnknown("NodeCurrent", "CheckingDemotion", "Waiting to check the Node after the leader booted as a follower"), now)
 	}
-	node = drainForTurn(node, status.Boot.Time, stored.Conditions, now)
+	node = drainForTurn(node, status.Boot.Time, m.Status.Conditions, now)
 
 	// The pass publishes the devices it finds in sysfs as this node's
 	// ResourceSlice (dra.go). The Node owns the slice, so the publish
@@ -274,7 +263,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		_ = devices.publishDeviceInventory(r, node, facts, serio, mm)
 	}
 	inventory.buses, inventory.delivery = devices.busErr, devices.deliveryErr
-	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, stored.Hardware, status.Boot.Serio, now)
+	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, m.Status.Hardware, status.Boot.Serio, now)
 	status.Conditions = api.SetCondition(status.Conditions, inventory.condition(out), now)
 	profile.Label("")
 
@@ -293,7 +282,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 		holding:  holdingRequests(requests, m.Spec.RebootPolicyOrDefault(), bootID),
 		handover: handoverRequest(requests, m.Spec.RebootPolicyOrDefault(), bootID)}
 	if busy != "" {
-		status.Pending = slices.Clone(stored.Pending)
+		status.Pending = slices.Clone(m.Status.Pending)
 		p := proposals{bootID: bootID, load: host.load, recovery: &host}
 		p.decideRecovery(m, facts, status, t, requests, requestsErr)
 		if p.person.requestReboot {
@@ -367,7 +356,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// keep their own (observedgeneration.go).
 	status.ObservedGeneration = m.Metadata.Generation
 	if busy != "" {
-		status.ObservedGeneration = stored.ObservedGeneration
+		status.ObservedGeneration = m.Status.ObservedGeneration
 	}
 	stampObservedGeneration(status.Conditions, m.Metadata.Generation, nodeErr == nil, busy != "")
 
@@ -377,12 +366,11 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// match `kubectl get machine -o yaml` (metrics.go).
 	mm.observeStatus(status)
 
-	err = publishOwnStatus(r, m, status, before, inventory)
+	err = publishFullStatus(r, m, status, inventory)
 	if err != nil {
 		fmt.Printf("publishing the status of Machine %s: %v\n", m.Metadata.Name, err)
 		return err
 	}
 	r.inventory.last = status.Hardware
-	postStatusEvents(notes, &stored, status)
 	return nil
 }

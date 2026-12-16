@@ -113,10 +113,14 @@ The limit is one of `±1ms`, `±5ms`, `±25ms`, `±128ms`, `±1s`, or
 [`status.time.offset`](/docs/reference/machine/#statustime). The
 condition `ClockSynchronized` is `False` when no time source responded
 in the last three measurements, or when the limit is `±1s` or worse,
-which is more error than a slew can correct. Each change of the condition posts an `Event`,
-and `init` prints a console line each time the limit changes. The
-condition does not count toward `Ready`, because an outage of the
-upstream time source affects every leader at once.
+which is more error than a slew can correct. The condition does not
+count toward `Ready`, because an outage of the upstream time source
+affects every leader at once.
+
+The machine operator posts an `Event` after the API server accepts
+a change to the condition's status or reason. If a write conflicts,
+the operator checks the latest condition before reporting a transition.
+`init` prints a console line each time the offset limit changes.
 
 To see how the clock moved over time, graph
 `liken_time_offset_seconds`, the exact error, which `init` measures

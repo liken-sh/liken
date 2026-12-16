@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -118,15 +119,55 @@ func TestAPassWhoseTurnEndedNeitherDrainsNorReboots(t *testing.T) {
 		mm := newMachineMetrics(metrics.NewOperator(component, machine.Version, []string{machineKind}, watchKinds), &fetcher{})
 		_ = reconcile(r, m, "lab", &fetcher{}, mm, &passOutcome{})
 
-		changes := slices.DeleteFunc(server.fake.Requests(), func(request string) bool {
-			return !slices.Contains([]string{"PATCH /api/v1/nodes/node-1", "DELETE /api/v1/nodes/node-1",
-				"POST /api/v1/namespaces/default/pods/web/eviction"}, request)
-		})
-		if len(changes) != 0 {
-			t.Errorf("the pass sent %q after its turn ended, want no cordon, eviction, or Node delete", changes)
-		}
-		if intent, err := machine.ReadRebootIntent(operatorRunDir); err != nil || intent != nil {
-			t.Errorf("the reboot intent is %+v (%v) after the turn ended, want none", intent, err)
-		}
+		checkNoTurnActions(t, server)
 	})
+}
+
+func TestAFailedMachineReadCannotAuthorizeAnOldUpdatingTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newChangePass(t, readyNode())
+		server := &endingTurnAPI{fake: p.server}
+		stale, err := kubernetes.GetMachine(p.client, "node-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The previous pass read Updating, then wrote UpdatePending.
+		// The cluster operator can now reclaim the grant.
+		available := stale.Status
+		stale.Status.Phase = api.PhaseUpdating
+		stale.Metadata.ResourceVersion, err = kubernetes.PublishStatus(p.client, stale, &stale.Status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := kubernetes.PublishStatus(p.client, stale, &available); err != nil {
+			t.Fatal(err)
+		}
+		unavailable := refusingOnce(server, http.MethodGet, kubernetes.MachinesPath+"/node-1")
+		l, _ := testLoop(t, unavailable, &fakeFactsWatch{wake: make(chan struct{}, 1)})
+		l.live = nil
+		ctx, cancel := context.WithCancel(t.Context())
+		go l.run(ctx, stale)
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+
+		checkNoTurnActions(t, server)
+	})
+}
+
+func checkNoTurnActions(t *testing.T, server *endingTurnAPI) {
+	t.Helper()
+	if !server.ended {
+		t.Fatal("the pass never reached the turn check")
+	}
+	changes := slices.DeleteFunc(server.fake.Requests(), func(request string) bool {
+		return !slices.Contains([]string{"PATCH /api/v1/nodes/node-1", "DELETE /api/v1/nodes/node-1",
+			"POST /api/v1/namespaces/default/pods/web/eviction"}, request)
+	})
+	if len(changes) != 0 {
+		t.Errorf("the pass sent %q after its turn ended, want no cordon, eviction, or Node delete", changes)
+	}
+	if intent, err := machine.ReadRebootIntent(operatorRunDir); err != nil || intent != nil {
+		t.Errorf("the reboot intent is %+v (%v) after the turn ended, want none", intent, err)
+	}
 }
