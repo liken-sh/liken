@@ -189,8 +189,8 @@ func playerName(play *Play) string {
 }
 
 // writePlayStatus writes desired to the Play's status. It skips the
-// write when the status is already the same, because every write wakes
-// the operator's own Play watch, and the next pass would write again.
+// write when the status is already the same. Otherwise the watch could
+// wake the pass to write the same status again.
 // When the write fails because the copy is stale (409 or 404), it reads
 // the Play again and tries once more.
 //

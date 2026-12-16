@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
@@ -48,6 +49,9 @@ func (o *operator) reconcilePlays(ctx context.Context, plays []Play, stores map[
 		// release. The operator releases it itself.
 		if !stores[play.Metadata.Namespace] {
 			if play.Metadata.holds(progressFinalizer) {
+				// A conflict leaves the finalizer in place. Keep the
+				// sweep below from clearing the mark before release.
+				live[libraryKey(play.Metadata.Namespace, play.Metadata.Name)] = true
 				o.releasePlay(ctx, play, "namespace "+play.Metadata.Namespace+" holds no progress store")
 			}
 			continue
@@ -187,8 +191,12 @@ func (o *operator) releasePlay(ctx context.Context, play *Play, why string) {
 	_, err := PatchPlayMetadata(ctx, o.client, namespace, name, play.Metadata.ResourceVersion,
 		ObjectMeta{Finalizers: play.Metadata.without(progressFinalizer)})
 	if errors.Is(err, apiclient.ErrConflict) {
-		// A write after the copy this pass read is in the copy the
-		// next pass reads, and that pass releases again.
+		// A running position can race the release after a store goes
+		// away without waking the watch. Retry between position writes
+		// so the ten-second backstop cannot keep racing the same cadence.
+		if play.Status.Phase == playPhaseRunning && !play.Metadata.deleting() {
+			o.wakeBy(time.Now().Add(time.Second))
+		}
 		return
 	}
 	// An object that is already gone is the state this release was for.

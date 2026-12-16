@@ -266,9 +266,8 @@ type operator struct {
 	gossip    gossipSettings
 	authority gossipAuthorityFacts
 
-	// wakeAt is the earliest time the pass in flight found that a status
-	// changes with no event, or zero. The run loop wakes the next pass
-	// then.
+	// wakeAt is the earliest deadline for a status change or retry
+	// that needs a pass without an event, or zero.
 	wakeAt time.Time
 
 	// Where the lines of logline.go go: standard output in the process, and

@@ -4,11 +4,13 @@ package main
 // reads from memory (clusterview.go) and not from the API server. Each
 // watch also decides which changes trigger a pass:
 //
-//   - Any change to a Play, a Player, a Remote, a Keymap, a
-//     MediaPreferences, or a Peripheral triggers a pass. That includes
+//   - The Play watch keeps a running position update for a future
+//     resume. Other changes trigger a pass, including the change to
+//     Finished that starts retirement.
+//   - Any change to a Player, a Remote, a Keymap, a MediaPreferences,
+//     or a Peripheral triggers a pass. That includes
 //     this operator's own status writes, so the pass after a write
-//     retires a Finished Play at once and reports the Player's new
-//     phase.
+//     reports the Player's new phase.
 //   - Deleting one of this operator's pods triggers a pass, which
 //     creates the pod again after an eviction, a lost node, or the
 //     operator's own delete. A change to a playback pod's status also
@@ -116,7 +118,7 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 	view := &clusterView{}
 	wakes := wakeOnChange(wake)
 	collections := []watchedCollection{
-		{kindPlay, collectionWatch{resource: playResource, handler: wakes}, keepWhole(&view.plays)},
+		{kindPlay, collectionWatch{resource: playResource, handler: playWake(wake)}, keepWhole(&view.plays)},
 		{kindPlayer, collectionWatch{resource: playerResource, handler: wakes}, keepWhole(&view.players)},
 		{kindRemote, collectionWatch{resource: remoteResource, handler: wakes}, keepIn(&view.remotes)},
 		{kindKeymap, collectionWatch{resource: keymapResource, handler: wakes}, keepIn(&view.keymaps)},
@@ -191,7 +193,7 @@ func sortedKinds(kinds map[string]bool) string {
 // wakeOnChange returns a handler that triggers a pass on every add,
 // update, and delete. The pass reads the whole collection again, so the
 // handler does not look at the object.
-func wakeOnChange(wake chan<- struct{}) cache.ResourceEventHandler {
+func wakeOnChange(wake chan<- struct{}) cache.ResourceEventHandlerFuncs {
 	return cache.ResourceEventHandlerFuncs{
 		AddFunc:    func(any) { signalWake(wake) },
 		UpdateFunc: func(any, any) { signalWake(wake) },

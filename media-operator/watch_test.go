@@ -277,33 +277,94 @@ func labeledPod(name, component, phase string) *Pod {
 	}
 }
 
-// The first list and every change to a Play wake the pass, including
-// the operator's own status writes. So the pass acts on a Play that
-// has just Finished without waiting for another change.
-func TestAChangeToAPlayWakesThePass(t *testing.T) {
+func runningPlayForWatch() *Play {
+	play := housePlay("https://nas/film.mkv")
+	play.Metadata.Finalizers = []string{playFinalizer}
+	play.Status = PlayStatus{Phase: phaseRunning, Position: "0:00:10"}
+	return play
+}
+
+func TestPlayWatchKeepsTheResumePositionWithoutWakingThePass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server := newCollectionServer()
-		plays := server.serve(t, playResource, "Play", housePlay("https://nas/film.mkv"))
+		cluster := newFakeCluster()
+		play := runningPlayForWatch()
+		cluster.plays["movie"] = play
+		server := servedCluster(t, cluster)
+		plays := server.collections[collectionPath(playResource)]
 		wake := make(chan struct{}, 1)
-		synced := make(chan struct{})
-
-		runWatch(t, server, collectionWatch{resource: playResource, handler: wakeOnChange(wake),
-			synced: func(informer.View) { close(synced) }})
-		synctest.Wait()
-		mustMatch(t, received(synced), true)
-		mustMatch(t, received(wake), true)
-
-		written := housePlay("https://nas/film.mkv")
-		written.Metadata.ResourceVersion = "101"
-		written.Status.Phase = phaseRunning
-		plays.send(t, "MODIFIED", written)
+		view := watchedView(t, server, wake)
 		synctest.Wait()
 		mustMatch(t, received(wake), true)
 
-		plays.send(t, "DELETED", written)
+		play.Metadata.ResourceVersion = "101"
+		play.Status.Position = "0:00:20"
+		plays.send(t, "MODIFIED", play)
+		synctest.Wait()
+		mustMatch(t, received(wake), false)
+		cached, err := view.Plays(viewClient(t, server))
+		mustSucceed(t, err)
+		mustMatch(t, cached[0].Status.Position, "0:00:20")
+		mustMatch(t, cached[0].Metadata.ResourceVersion, "101")
+
+		play.Metadata.ResourceVersion = "102"
+		play.Status.Phase = phaseFinished
+		plays.send(t, "MODIFIED", play)
+		synctest.Wait()
+		mustMatch(t, received(wake), true)
+
+		plays.send(t, "DELETED", play)
 		synctest.Wait()
 		mustMatch(t, received(wake), true)
 	})
+}
+
+func TestPlayWatchWakesForChangesAlongsideThePosition(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(old, next *Play)
+	}{
+		{"first position", func(a, b *Play) { a.Status.Position = "" }},
+		{"cleared position", func(a, b *Play) { b.Status.Position = "" }},
+		{"unchanged position", func(a, b *Play) { b.Status.Position = a.Status.Position }},
+		{"duration", func(a, b *Play) { b.Status.Duration = "1:30:00" }},
+		{"item", func(a, b *Play) { b.Status.Item = 2 }},
+		{"paused seek", func(a, b *Play) { a.Status.Paused, b.Status.Paused = true, true }},
+		{"finished", func(a, b *Play) { b.Status.Phase = phaseFinished }},
+		{"spec edit", func(a, b *Play) { b.Spec.Start = "0:00:15" }},
+		{"replacement", func(a, b *Play) { b.Metadata.UID = "replacement" }},
+		{"label", func(a, b *Play) { b.Metadata.Labels = map[string]string{"source": "test"} }},
+		{"missing finalizer", func(a, b *Play) { a.Metadata.Finalizers, b.Metadata.Finalizers = nil, nil }},
+		{"deleting", func(a, b *Play) {
+			a.Metadata.DeletionTimestamp = "2026-01-01T00:00:00Z"
+			b.Metadata.DeletionTimestamp = a.Metadata.DeletionTimestamp
+		}},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {
+			old, next := runningPlayForWatch(), runningPlayForWatch()
+			next.Metadata.ResourceVersion = "101"
+			next.Status.Position = "0:00:20"
+			each.change(old, next)
+			wake := make(chan struct{}, 1)
+
+			handChange(t, playWake(wake), old, next)
+
+			mustMatch(t, received(wake), true)
+		})
+	}
+}
+
+func TestPlayWatchWakesWhenThePlayCannotBeRead(t *testing.T) {
+	old := asObject(t, runningPlayForWatch())
+	old.Object["spec"] = "garbled"
+	next := old.DeepCopy()
+	next.SetResourceVersion("101")
+	mustSucceed(t, unstructured.SetNestedField(next.Object, "0:00:20", "status", "position"))
+	wake := make(chan struct{}, 1)
+
+	playWake(wake).OnUpdate(old, next)
+
+	mustMatch(t, received(wake), true)
 }
 
 // Deleting any of the operator's pods wakes the pass. A change to a

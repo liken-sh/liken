@@ -146,9 +146,9 @@ type oneWatch interface {
 	settledOrEnded(ctx context.Context) error
 }
 
-// startWatches starts every informer. Each change a watch delivers
-// sends a wake, and wait returns when ctx has ended and every informer
-// has stopped.
+// startWatches starts every informer. A change that needs a pass
+// sends a wake. Wait returns when ctx has ended and every informer has
+// stopped.
 //
 // Two rules decide which change wakes the pass, because the pass reads
 // two kinds of object:
@@ -162,6 +162,7 @@ type oneWatch interface {
 //     pod are objects other writers change: media-operator,
 //     people-operator, and the kubelet. The pass reads their status, so a
 //     change wakes the pass when any field this operator reads changed.
+//     The Play watch can also skip a running position (playChanged).
 //     A field outside the operator's structs, such as a status field that
 //     only media-operator reads, wakes nothing.
 func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- struct{}, m *metrics,
@@ -183,8 +184,7 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 		metadataProviders: newCollection(ctx, client, wake, m, "metadata providers", kindMetadataProvider,
 			metadataProviderResource, "",
 			edited(func(provider *MetadataProvider) *ObjectMeta { return &provider.Metadata })),
-		plays: newCollection(ctx, client, wake, m, "plays", kindPlay, playResource, "",
-			readChanged(func(play *Play) *ObjectMeta { return &play.Metadata })),
+		plays: newCollection(ctx, client, wake, m, "plays", kindPlay, playResource, "", playChanged),
 		people: newCollection(ctx, client, wake, m, "people", kindPerson, personResource, "",
 			readChanged(func(person *Person) *ObjectMeta { return &person.Metadata })),
 
@@ -614,6 +614,19 @@ func edited[T any](meta func(*T) *ObjectMeta) func(before, after T) bool {
 		was, now := meta(&before), meta(&after)
 		return was.UID != now.UID || was.Generation != now.Generation || was.deleting() != now.deleting()
 	}
+}
+
+// The store follows the position on the bus. The pass needs the last
+// position when the Play ends or deletion starts. Until the finalizer
+// sticks, a position update can wake a retry of a conflicting patch.
+func playChanged(before, after Play) bool {
+	if before.Status.Phase == playPhaseRunning && after.Status.Phase == playPhaseRunning &&
+		!before.Metadata.deleting() && !after.Metadata.deleting() &&
+		before.Metadata.holds(progressFinalizer) &&
+		before.Status.Position != "" && after.Status.Position != "" {
+		before.Status.Position = after.Status.Position
+	}
+	return readChanged(func(play *Play) *ObjectMeta { return &play.Metadata })(before, after)
 }
 
 // readChanged is the rule for an object another writer changes. The

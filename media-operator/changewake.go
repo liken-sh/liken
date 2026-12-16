@@ -18,10 +18,12 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -105,6 +107,47 @@ func markOf(value any) string {
 		return "unmarshalable: " + err.Error()
 	}
 	return string(encoded)
+}
+
+func playWake(wake chan<- struct{}) cache.ResourceEventHandler {
+	handler := wakeOnChange(wake)
+	handler.UpdateFunc = func(before, after any) {
+		if !onlyRunningPositionChanged(before, after) {
+			signalWake(wake)
+		}
+	}
+	return handler
+}
+
+// A relist can bring a spec edit or a replacement under the same name
+// along with a new position. Compare the whole objects, including fields
+// the Go type omits. Leave the informer's copies intact for other readers.
+func onlyRunningPositionChanged(before, after any) bool {
+	old, ok := before.(*unstructured.Unstructured)
+	if !ok {
+		return false
+	}
+	current, err := informer.Convert[Play](after)
+	if err != nil || current.Status.Phase != phaseRunning || current.Status.Paused ||
+		current.Status.Position == "" || current.Metadata.deleting() || current.Metadata.UID == "" {
+		return false
+	}
+	// A failed patch to add the finalizer needs another pass.
+	if !current.Metadata.hasFinalizer(playFinalizer) {
+		return false
+	}
+	position, _, err := unstructured.NestedString(old.Object, "status", "position")
+	if err != nil || position == "" || position == current.Status.Position ||
+		old.GetResourceVersion() == "" || current.Metadata.ResourceVersion == "" ||
+		old.GetResourceVersion() == current.Metadata.ResourceVersion {
+		return false
+	}
+	expected := old.DeepCopy()
+	expected.SetResourceVersion(current.Metadata.ResourceVersion)
+	if err := unstructured.SetNestedField(expected.Object, current.Status.Position, "status", "position"); err != nil {
+		return false
+	}
+	return reflect.DeepEqual(expected, after)
 }
 
 // claimRule wakes the pass when the scheduler allocates or deallocates one

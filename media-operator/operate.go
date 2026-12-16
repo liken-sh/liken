@@ -68,10 +68,9 @@ const tickInterval = 10 * time.Second
 
 // positionWriteInterval limits how often a Play's status is written when
 // only its position advanced. The command sidecar publishes the position
-// on the bus every second, and each status write wakes the operator's
-// own Plays watch, so a write every second would keep the loop and the
-// API server busy. A pause, an item change, or a phase change is written
-// at once.
+// on the bus every second. The watch keeps the latest saved position
+// for a replacement pod without starting another pass. A pause, an
+// item change, or a phase change is written at once.
 //
 // Only the tick writes a bare position advance. Each write is stamped a
 // little after its tick, so with an interval equal to tickInterval the
