@@ -133,6 +133,11 @@ func closedListener(context.Context) (<-chan struct{}, error) {
 func stoppedListener(t *testing.T) {
 	t.Helper()
 	useListener(t, closedListener)
+	saved := listenForDiskLinks
+	t.Cleanup(func() { listenForDiskLinks = saved })
+	listenForDiskLinks = func(ctx context.Context, _ func(hardware.Uevent) bool) (<-chan struct{}, error) {
+		return closedListener(ctx)
+	}
 }
 
 // The disk links watch and the serio watch return errUeventsStopped
@@ -142,7 +147,10 @@ func TestTheUeventComponentsEndWhenTheirListenerStops(t *testing.T) {
 		name      string
 		component func(t *testing.T) func(context.Context) error
 	}{
-		{"the disk links", func(*testing.T) func(context.Context) error { return watchDiskLinks }},
+		{"the disk links", func(t *testing.T) func(context.Context) error {
+			fakeInitiator(t)
+			return watchDiskLinks
+		}},
 		{"the serial lines", func(t *testing.T) func(context.Context) error {
 			return watchSerio(newSerioRegistry(newFakeTTYs(t).open), machine.FactsTree{Dir: t.TempDir()})
 		}},

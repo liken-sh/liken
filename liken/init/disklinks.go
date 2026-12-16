@@ -60,14 +60,28 @@ var (
 // driver waits for the name to appear before mounting the disk.
 const diskLinksQuiet = 250 * time.Millisecond
 
+// Tests supply a listener that sends events through the same filter.
+var listenForDiskLinks = hardware.ListenForUeventsMatching
+
+// A pod's virtual interface and its queues come and go without
+// changing any disk names. Walking for them would reopen every
+// partition to read its UUID. Keep other events because by-path
+// links also depend on iSCSI session and connection attributes.
+func diskLinkEvent(event hardware.Uevent) bool {
+	if event.Subsystem == "net" || event.Subsystem == "queues" {
+		return !strings.HasPrefix(event.DevPath, "/devices/virtual/net/")
+	}
+	return true
+}
+
 // watchDiskLinks keeps the three link trees matching the disks
 // present. It walks once at start and again after each burst of
-// uevents settles. Each walk reads all of sysfs again, so an event
-// that Settle coalesced loses nothing.
+// matching uevents settles. Each walk reads all of sysfs again, so
+// an event that Settle coalesced loses nothing.
 func watchDiskLinks(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	uevents, err := listenForUevents(ctx)
+	uevents, err := listenForDiskLinks(ctx, diskLinkEvent)
 	if err != nil {
 		return err
 	}
@@ -153,9 +167,8 @@ type diskLinkCollision struct {
 }
 
 // reportNewCollisions prints the collisions in current that are not in
-// seen, and returns current as seen for the next walk. Every uevent
-// starts a walk, so without seen a collision that lasts would print on
-// every walk. A collision that clears and later returns prints again.
+// seen, and returns current as seen for the next walk. A collision
+// that persists prints once. One that clears and returns prints again.
 func reportNewCollisions(current []diskLinkCollision, seen map[diskLinkCollision]bool) map[diskLinkCollision]bool {
 	next := make(map[diskLinkCollision]bool, len(current))
 	for _, c := range current {
