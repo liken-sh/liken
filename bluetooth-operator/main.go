@@ -173,11 +173,9 @@ func main() {
 		fatal("watching bluetoothd's bus name: %v", err)
 	}
 
-	// The operator wakes itself through retries: the retry after a
-	// failed pass, the next pass that a pairing window or an unpair
-	// needs between two of its steps, and the end of a connect or an
-	// input recovery. These wakes go through the same settle window as
-	// the others.
+	// Retries, pairing and unpair steps, changes to the slice, and
+	// the end of a connect or an input recovery all wake the loop
+	// through the same settle window.
 	retries := make(chan struct{}, 1)
 	requests, requestStore := watchPairingRequests(ctx, watcher, time.Now)
 	edits := watchEdits(ctx, watcher, nodeName)
@@ -220,6 +218,7 @@ func main() {
 		}
 	}
 	wakeSoon := func(after time.Duration) { time.AfterFunc(after, wake) }
+	publish.watchSlice(ctx, watcher, wake)
 	// The connector, which pages a device, and the input recovery, which
 	// reconnects one, run in their own goroutines. When one finishes, it
 	// wakes the loop, so that the next pass reads the result.

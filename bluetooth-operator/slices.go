@@ -20,11 +20,10 @@ package main
 // 1 and each change increments the pool generation.
 
 import (
-	"encoding/json"
-	"net/http"
 	"reflect"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
 // DriverName is the DRA driver name of this operator. A device
@@ -34,7 +33,7 @@ const DriverName = "bluetooth.liken.sh"
 
 // ResourceSlicesPath is the API path of ResourceSlices, which are
 // cluster-scoped.
-const ResourceSlicesPath = "/apis/resource.k8s.io/v1/resourceslices"
+const ResourceSlicesPath = resourceslice.Path
 
 // maxSliceDevices is the API's limit on devices in one slice. The API
 // allows 128 devices, or 64 when any device in the slice has a taint.
@@ -42,42 +41,11 @@ const ResourceSlicesPath = "/apis/resource.k8s.io/v1/resourceslices"
 // limit of 64 applies.
 const maxSliceDevices = 64
 
-type ResourceSlice struct {
-	APIVersion string            `json:"apiVersion"`
-	Kind       string            `json:"kind"`
-	Metadata   ResourceSliceMeta `json:"metadata"`
-	Spec       ResourceSliceSpec `json:"spec"`
-}
-
-type ResourceSliceMeta struct {
-	Name            string           `json:"name"`
-	ResourceVersion string           `json:"resourceVersion,omitempty"`
-	OwnerReferences []OwnerReference `json:"ownerReferences,omitempty"`
-}
-
-// OwnerReference makes the API server's garbage collector delete one
-// object when another is deleted. The UID is part of it, so a Node
-// that is deleted and registered again under the same name does not
-// inherit the old Node's slices.
-type OwnerReference struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	Name       string `json:"name"`
-	UID        string `json:"uid"`
-}
-
-type ResourceSliceSpec struct {
-	Driver   string        `json:"driver"`
-	Pool     ResourcePool  `json:"pool"`
-	NodeName string        `json:"nodeName,omitempty"`
-	Devices  []SliceDevice `json:"devices,omitempty"`
-}
-
-type ResourcePool struct {
-	Name               string `json:"name"`
-	Generation         int64  `json:"generation"`
-	ResourceSliceCount int64  `json:"resourceSliceCount"`
-}
+type ResourceSlice = resourceslice.Slice[SliceDevice]
+type ResourceSliceMeta = resourceslice.Meta
+type OwnerReference = resourceslice.OwnerReference
+type ResourceSliceSpec = resourceslice.Spec[SliceDevice]
+type ResourcePool = resourceslice.Pool
 
 // SliceDevice is one claimable device: a paired controller, or the
 // adapter's media bus. The name must be a DNS label and unique within
@@ -167,98 +135,22 @@ func withoutTimeAdded(devices []SliceDevice) []SliceDevice {
 // another writer changed the slice in between, the API server rejects
 // the write and the function returns apiclient.ErrConflict. The next
 // pass reads the slice again and retries.
-func EnsureResourceSlice(c *apiclient.Client, nodeName string, owner OwnerReference, devices []SliceDevice) error {
-	name := sliceName(nodeName)
-	path := ResourceSlicesPath + "/" + name
-
-	// This is a GET on every pass instead of a watch. A watch needs
-	// the list and watch verbs, and RBAC cannot limit them to one
-	// slice, so it would let this operator read every other driver's
-	// slices (see deploy/rbac.yaml).
-	current, err := apiclient.Get[ResourceSlice](c, path)
-	if err == apiclient.ErrNotFound {
-		if len(devices) == 0 {
-			return nil
-		}
-		slice := &ResourceSlice{
-			APIVersion: "resource.k8s.io/v1",
-			Kind:       "ResourceSlice",
-			Metadata: ResourceSliceMeta{
-				Name:            name,
-				OwnerReferences: []OwnerReference{owner},
-			},
-			Spec: ResourceSliceSpec{
-				Driver:   DriverName,
-				NodeName: nodeName,
-				Pool:     ResourcePool{Name: nodeName, Generation: 1, ResourceSliceCount: 1},
-				Devices:  devices,
-			},
-		}
-		body, err := json.Marshal(slice)
-		if err != nil {
-			return err
-		}
-		if err := c.RequestJSON(http.MethodPost, ResourceSlicesPath, body, nil); err != nil {
-			return err
-		}
-		sliceLog.created(1, devices)
-		return nil
-	}
+func EnsureResourceSlice(watch *resourceslice.Watch, c *apiclient.Client, nodeName string, owner OwnerReference, devices []SliceDevice) error {
+	result, err := resourceslice.Ensure(watch, c, nodeName, DriverName, owner, devices, sameDevices)
 	if err != nil {
 		return err
 	}
-
-	if len(devices) == 0 {
-		if err := DeleteResourceSlice(c, nodeName); err != nil {
-			return err
-		}
+	switch result.Action {
+	case resourceslice.Created:
+		sliceLog.created(result.Generation, devices)
+	case resourceslice.Updated:
+		sliceLog.wrote(result.Generation, result.Previous, devices)
+	case resourceslice.Deleted:
 		sliceLog.deletedSlice()
-		return nil
+	case resourceslice.Unchanged:
+		sliceLog.unchangedSlice(result.Generation, devices)
 	}
-	if sameDevices(current.Spec.Devices, devices) {
-		sliceLog.unchangedSlice(current.Spec.Pool.Generation, devices)
-		return nil
-	}
-
-	// Keep the published devices before the assignment below replaces
-	// them, because sliceLog.wrote reports the difference.
-	published := current.Spec.Devices
-	generation := current.Spec.Pool.Generation + 1
-
-	current.Spec.NodeName = nodeName
-	current.Spec.Driver = DriverName
-	current.Spec.Pool = ResourcePool{
-		Name:               nodeName,
-		Generation:         generation,
-		ResourceSliceCount: 1,
-	}
-	current.Spec.Devices = devices
-	body, err := json.Marshal(current)
-	if err != nil {
-		return err
-	}
-	if err := c.RequestJSON(http.MethodPut, path, body, nil); err != nil {
-		return err
-	}
-	sliceLog.wrote(generation, published, devices)
 	return nil
-}
-
-// DeleteResourceSlice deletes this node's slice, and succeeds if it is
-// already gone. EnsureResourceSlice calls it when no adapter has been
-// read and no controller is paired.
-//
-// The operator does not call it at shutdown. The pod restarts for
-// ordinary reasons, such as a new image or a node drain, while a
-// consumer holds a prepared claim, and deleting the slice then would
-// break that consumer. To uninstall the operator, delete the slice by
-// name, as the install guide describes.
-func DeleteResourceSlice(c *apiclient.Client, nodeName string) error {
-	err := c.RequestJSON(http.MethodDelete, ResourceSlicesPath+"/"+sliceName(nodeName), nil, nil)
-	if err == apiclient.ErrNotFound {
-		return nil
-	}
-	return err
 }
 
 func sliceName(nodeName string) string {

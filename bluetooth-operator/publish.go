@@ -13,12 +13,16 @@ package main
 // being deleted, through excluded.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
 // pairedSetReader returns the controllers that bluetoothd has bonded,
@@ -32,6 +36,7 @@ type pairedSetReader func() (map[string]controller, error)
 // publish those controllers with a taint.
 type publisher struct {
 	client   *apiclient.Client
+	slice    *resourceslice.Watch
 	nodeName string
 	owner    OwnerReference
 	known    map[string]controller
@@ -56,6 +61,10 @@ type publisher struct {
 	// that bluetoothd reports and never changes it, because a pod uses
 	// one radio.
 	adapter bonds.Address
+}
+
+func (p *publisher) watchSlice(ctx context.Context, watcher dynamic.Interface, wake func()) {
+	p.slice = resourceslice.Start(ctx, watcher, sliceName(p.nodeName), wake, nil)
 }
 
 // reconcile updates every controller's relay and writes the
@@ -131,7 +140,13 @@ func (p *publisher) reconcile(readPairedSet pairedSetReader, readAdapter adapter
 			len(devices), maxSliceDevices, maxSliceDevices)
 		devices = devices[:maxSliceDevices]
 	}
-	if err := EnsureResourceSlice(p.client, p.nodeName, p.owner, devices); err != nil {
+	if len(excluded) > 0 {
+		// A successful pass lets unpair remove the bond. The watch
+		// can still show an older slice without the controller even
+		// though the scheduler can allocate it now.
+		p.slice.Refresh()
+	}
+	if err := EnsureResourceSlice(p.slice, p.client, p.nodeName, p.owner, devices); err != nil {
 		fmt.Fprintf(os.Stderr, "writing the ResourceSlice: %v\n", err)
 		return false
 	}

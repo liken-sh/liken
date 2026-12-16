@@ -143,6 +143,17 @@ The manifests contain:
 * A `DaemonSet`, and the `ResourceClaimTemplate` through which its
   pods claim the adapter.
 
+Each pod watches its node's [`ResourceSlice`](/docs/reference/devices/#the-slice)
+by name. If someone edits the devices or deletes the slice, the
+operator checks the paired devices again. It restores the slice if
+it has devices to publish and deletes it if there are none.
+
+The `bluetooth-operator` `ClusterRole` grants `list` and `watch` on
+`resourceslices` across the cluster because the name differs on
+each node. If you upgrade only the image and keep an older role,
+the watch retries and the operator reads the slice by name on each
+pass. Apply the matching manifests to enable the watch.
+
 ## Keep the pods off nodes with no Bluetooth adapter
 
 The `DaemonSet` creates a pod on every node. On a node with no

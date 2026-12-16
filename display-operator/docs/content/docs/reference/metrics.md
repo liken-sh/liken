@@ -50,7 +50,7 @@ The `component` label is `display-operator`, `display-capture`, or
 | display-operator | `display_reconcile_duration_seconds{kind}` | histogram | how long one pass of the reconcile loop took |
 | display-operator | `display_reconcile_errors_total{kind}` | counter | how many passes of the reconcile loop returned an error |
 | display-operator | `display_kubernetes_requests_total{operation}` | counter | attempts to `read` or `write` through the operator's direct Kubernetes client, including retries. The counter excludes cache reads and the informers' lists and watches |
-| display-operator | `display_watch_restarts_total{kind}` | counter | how many times the operator opened a watch again after the first one, for each kind |
+| display-operator | `display_watch_restarts_total{kind}` | counter | how many times the operator reopened a watch, by kind (`Display`, `Layout`, `Pod` or `ResourceSlice`) |
 | display-capture | `display_capture_ready` | gauge | 1 while the capture server can read the leaf that the kubelet wrote for it, 0 while it cannot |
 | display-capture | `display_capture_conversion{graph}` | gauge | 1 on the frame conversion that the node uses, `vaapi` or `software`, and 0 on the other |
 | display-capture | `display_captures_active{aspect}` | gauge | how many captures are running on the node now |

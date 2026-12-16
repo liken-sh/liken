@@ -64,7 +64,7 @@ func TestEnsureCreatesTheSliceOnFirstPublish(t *testing.T) {
 	fixture := &slicePublishFixture{}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	slice := fixture.created
@@ -99,7 +99,7 @@ func TestEnsureWritesNothingWhenNothingMoved(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	if fixture.updated != nil || fixture.created != nil || fixture.deleted {
@@ -135,7 +135,7 @@ func TestEnsureIgnoresTheServersTaintTimestamp(t *testing.T) {
 		nil,
 		nil,
 	)
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), fresh); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), fresh); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	if fixture.updated != nil {
@@ -158,7 +158,7 @@ func TestEnsureReplacesAChangedSliceAndBumpsTheGeneration(t *testing.T) {
 	// The controller is not connected, so it stays in the slice with
 	// both taints.
 	tainted := sliceDevices(map[string]controller{"a0:ab:51:33:b7:12": {}}, nil, nil, nil)
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), tainted); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), tainted); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	if fixture.updated == nil {
@@ -187,7 +187,7 @@ func TestEnsureDeletesTheSliceWhenTheLastControllerIsUnpaired(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), nil); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), nil); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	if !fixture.deleted {
@@ -207,7 +207,7 @@ func TestEnsureLogsTheSliceItCreated(t *testing.T) {
 
 	// The controller is paired and not connected, so it is published
 	// with both taints.
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(),
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(),
 		sliceDevices(map[string]controller{"a0:ab:51:33:b7:12": {}}, nil, nil, nil)); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestEnsureLogsTheSliceItWrote(t *testing.T) {
 	// The controller is not connected, so the only change is its two
 	// new taints.
 	tainted := sliceDevices(map[string]controller{"a0:ab:51:33:b7:12": {}}, nil, nil, nil)
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), tainted); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), tainted); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	want := "slice: wrote generation 4, 1 device, 1 tainted: a0-ab-51-33-b7-12 gained " +
@@ -257,7 +257,7 @@ func TestEnsureLogsThatNothingMoved(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), []SliceDevice{publishedDevice()}); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	if fixture.updated != nil {
@@ -277,7 +277,7 @@ func TestEnsureLogsTheSliceItDeleted(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), nil); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), nil); err != nil {
 		t.Fatalf("publishing the ResourceSlice: %v", err)
 	}
 	want := "slice: deleted the ResourceSlice, because the node has no device to publish"

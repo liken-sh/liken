@@ -35,6 +35,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
 const (
@@ -249,7 +250,8 @@ func operate() {
 
 	// A hotplug hold keeps publishing a disconnected connector's last
 	// connected reading until a deadline (hotplughold.go). The end of a
-	// hold and a failed write each request another pass through retries.
+	// hold, a failed write, and a change to this node's ResourceSlice
+	// request another pass through retries.
 	retries := make(chan struct{}, 1)
 	requestPass := func() {
 		select {
@@ -397,9 +399,9 @@ func operate() {
 		restarts.pods = stores
 	}
 
-	publish := func() {
+	publish := slicePublisher(ctx, watcher, nodeName, requestPass, readings, func(watch *resourceslice.Watch) {
 		err := readings.reconciled(kindResourceSlice, func() error {
-			return reconcile(client, nodeName, owner, card, socketPath, plugin.currentModes, plugin.controls, links,
+			return reconcile(watch, client, nodeName, owner, card, socketPath, plugin.currentModes, plugin.controls, links,
 				sliceHold, readings)
 		})
 		if err != nil {
@@ -415,7 +417,7 @@ func operate() {
 		// same settled pass, so one burst of uevents causes one pass
 		// over the Display resources.
 		panels.wake()
-	}
+	})
 
 	// A prepare republishes through the same function that every event
 	// uses, so the modes that it read reach the slice without waiting
@@ -446,12 +448,11 @@ func operate() {
 }
 
 func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publish, place func()) {
-	// The card's uevents, retries, the socket watch, and the output watch's
-	// connections go through settle, because a flapping monitor produces a
-	// burst of uevents. The module's reports and the resource watches wake
-	// the placement pass at once, because a new surface can be the first
-	// frame of a video that a person is watching. The placement pass writes
-	// nothing when nothing changed.
+	// The hardware events, retries and ResourceSlice changes go through
+	// settle, because a flapping monitor produces a burst of uevents.
+	// Reports and placement watches wake the placement pass at once,
+	// because a new surface can be the first frame of a video that a
+	// person is watching. The pass writes nothing when nothing changed.
 	//
 	// The hardware pass also places the surfaces, so a backstop on
 	// the immediate path would read each active claim twice.
@@ -549,7 +550,7 @@ func eventsEnded(ctx context.Context) error {
 // monitor it last had, and no pass taints it for staying disconnected.
 // A connector that reconnects with a different monitor is tainted for
 // disconnectGrace.
-func reconcile(client *apiclient.Client, nodeName string, owner OwnerReference, card, socketPath string,
+func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName string, owner OwnerReference, card, socketPath string,
 	currentModes func() (map[string]string, error), controls *panelControls, links *linkHistory,
 	hold *hotplugView, readings *metrics) error {
 	outputs := discoverOutputs(sysRoot, card)
@@ -607,7 +608,7 @@ func reconcile(client *apiclient.Client, nodeName string, owner OwnerReference, 
 		}
 		devices = compositorDown(devices, preparingOutputs(allocated, claimed))
 	}
-	return EnsureResourceSlice(client, nodeName, owner, devices)
+	return EnsureResourceSlice(watch, client, nodeName, owner, devices)
 }
 
 // watchSocket probes the compositor's socket every socketWatchInterval

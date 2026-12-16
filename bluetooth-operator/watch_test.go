@@ -47,6 +47,7 @@ const pause = "pause"
 // when a streaming list fails.
 type watchServer struct {
 	collection string
+	apiVersion string
 	listKind   string
 	reads      []string
 	scripts    [][]string
@@ -62,6 +63,7 @@ type watchServer struct {
 func newWatchServer(collection, listKind string, reads []string, scripts ...[]string) *watchServer {
 	return &watchServer{
 		collection: collection,
+		apiVersion: pairingAPI,
 		listKind:   listKind,
 		reads:      reads,
 		scripts:    scripts,
@@ -98,7 +100,7 @@ func (s *watchServer) handler(t testing.TB) http.Handler {
 		if query.Get("watch") != "true" {
 			items, version := s.read(t)
 			list, _ := json.Marshal(map[string]any{
-				"apiVersion": pairingAPI,
+				"apiVersion": s.apiVersion,
 				"kind":       s.listKind,
 				"metadata":   map[string]string{"resourceVersion": version},
 				"items":      items,
@@ -116,7 +118,7 @@ func (s *watchServer) handler(t testing.TB) http.Handler {
 			for _, item := range items {
 				fmt.Fprintf(w, `{"type":"ADDED","object":%s}`+"\n", item)
 			}
-			fmt.Fprintln(w, initialEventsEnd(strings.TrimSuffix(s.listKind, "List"), version))
+			fmt.Fprintln(w, s.initialEventsEnd(version))
 		}
 		w.(http.Flusher).Flush()
 
@@ -147,9 +149,9 @@ func (s *watchServer) handler(t testing.TB) http.Handler {
 
 // initialEventsEnd is the bookmark that closes the initial events of a
 // streaming list.
-func initialEventsEnd(kind, version string) string {
+func (s *watchServer) initialEventsEnd(version string) string {
 	return fmt.Sprintf(`{"type":"BOOKMARK","object":{"apiVersion":%q,"kind":%q,"metadata":{"resourceVersion":%q,"annotations":{"k8s.io/initial-events-end":"true"}}}}`,
-		pairingAPI, kind, version)
+		s.apiVersion, strings.TrimSuffix(s.listKind, "List"), version)
 }
 
 // release lets a paused stream play the rest of its script.

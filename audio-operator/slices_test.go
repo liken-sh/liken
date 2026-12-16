@@ -64,7 +64,7 @@ func TestEnsureCreatesTheSliceOnFirstPublish(t *testing.T) {
 	api := &slicePublishFixture{}
 	client := testClient(t, api.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), testDevices()); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), testDevices()); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if api.created == nil {
@@ -91,7 +91,7 @@ func TestEnsureLeavesAnUnchangedSliceAlone(t *testing.T) {
 	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
 	client := testClient(t, api.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), testDevices()); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), testDevices()); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if api.created != nil || api.updated != nil {
@@ -105,7 +105,7 @@ func TestEnsureReplacesAChangedSliceAndBumpsTheGeneration(t *testing.T) {
 
 	changed := testDevices()
 	changed[0].Taints = []DeviceTaint{{Key: disconnectedTaint, Effect: "NoExecute"}}
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), changed); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), changed); err != nil {
 		t.Fatalf("publishing the changed slice: %v", err)
 	}
 	if api.updated == nil {
@@ -123,7 +123,7 @@ func TestEnsureRefusesToPublishNothing(t *testing.T) {
 	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
 	client := testClient(t, api.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), nil); err != ErrNoDevices {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), nil); err != ErrNoDevices {
 		t.Fatalf("error = %v, want %v", err, ErrNoDevices)
 	}
 	if len(api.requests) != 0 {
@@ -148,7 +148,7 @@ func TestEnsureLogsTheSliceItCreated(t *testing.T) {
 	api := &slicePublishFixture{}
 	client := testClient(t, api.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(),
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(),
 		sliceDevices(named(alsaEndpoint{Card: 0, PCM: 3}), nil, pwGraph{})); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestEnsureLogsTheSliceItWrote(t *testing.T) {
 	// The empty pwGraph is PipeWire after it lost the node. The device
 	// count stays the same, so the line must name the taints that the
 	// device gained.
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), sliceDevices(outputs, nil, pwGraph{})); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), sliceDevices(outputs, nil, pwGraph{})); err != nil {
 		t.Fatalf("publishing the slice without the node: %v", err)
 	}
 	want := "slice: wrote generation 4, 1 device, 1 tainted: " + testSinkName + " gained " +
@@ -187,7 +187,7 @@ func TestEnsureLogsAnUnchangedSlice(t *testing.T) {
 	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
 	client := testClient(t, api.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), testDevices()); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), testDevices()); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if api.updated != nil {

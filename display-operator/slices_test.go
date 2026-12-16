@@ -485,7 +485,7 @@ func TestTheFirstReconcileFreesTheScreensThatCameBack(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), devices); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), devices); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.updated == nil {
@@ -543,7 +543,7 @@ func TestPublishingCompositorDownEvictsTheClients(t *testing.T) {
 	client := testClient(t, fixture.handler(t))
 
 	devices := compositorDown(sliceDevices(testOutputs(t)), nil)
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), devices); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), devices); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.updated == nil {
@@ -640,7 +640,7 @@ func TestEnsureCreatesTheSliceOnFirstPublish(t *testing.T) {
 	fixture := &slicePublishFixture{}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.created == nil {
@@ -680,7 +680,7 @@ func TestEnsureLeavesAnUnchangedSliceAlone(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), devices); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), devices); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.created != nil || fixture.updated != nil {
@@ -703,7 +703,7 @@ func TestEnsureReplacesAChangedSliceAndBumpsTheGeneration(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.updated == nil {
@@ -731,7 +731,7 @@ func TestEnsureLogsTheSliceItCreated(t *testing.T) {
 	fixture := &slicePublishFixture{}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), sliceDevices(testOutputs(t))); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	// DP-1 has no monitor, so its output device and its draw device
@@ -759,7 +759,7 @@ func TestEnsureLogsTheSliceItWrote(t *testing.T) {
 
 	// The compositor exited, so every output and draw device gets the
 	// disconnected taint.
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), compositorDown(devices, nil)); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), compositorDown(devices, nil)); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	want := "slice: wrote generation 4, 6 devices, 6 tainted: hdmi-a-1 gained " + disconnectedTaint +
@@ -785,7 +785,7 @@ func TestEnsureLogsThatNothingMoved(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), devices); err != nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), devices); err != nil {
 		t.Fatalf("publishing the slice: %v", err)
 	}
 	if fixture.updated != nil {
@@ -809,7 +809,7 @@ func TestEnsureRefusesToPublishAnEmptyInventory(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), nil); err != ErrNoDevices {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), nil); err != ErrNoDevices {
 		t.Fatalf("err = %v, want %v", err, ErrNoDevices)
 	}
 	if len(fixture.requests) != 0 {
@@ -828,7 +828,7 @@ func TestEnsureRefusesMoreOutputsThanASliceHolds(t *testing.T) {
 	fixture := &slicePublishFixture{}
 	client := testClient(t, fixture.handler(t))
 
-	if err := EnsureResourceSlice(client, "liken-1", testOwner(), devices); err == nil {
+	if err := EnsureResourceSlice(nil, client, "liken-1", testOwner(), devices); err == nil {
 		t.Fatal("EnsureResourceSlice returned no error for more devices than one slice holds")
 	}
 	if len(fixture.requests) != 0 {

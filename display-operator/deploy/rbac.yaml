@@ -11,10 +11,9 @@ kind: ClusterRole
 metadata:
   name: display-operator
 rules:
-  # The operator writes only the `ResourceSlice` of its own node
-  # (slices.go), but the rule covers every slice, because
-  # `resourceNames` cannot hold a name that differs for each node. The
-  # operator gets its slice by name, so it needs no list or watch.
+  # The ClusterRole covers every ResourceSlice because the slice name
+  # varies by node. Each pod filters its list and watch by metadata.name
+  # and writes only the slice it names from NODE_NAME and the driver.
   #
   # The rule has no delete. When a monitor leaves, the operator taints
   # its device and keeps it in the slice, because the kubelet's prepare
@@ -24,7 +23,7 @@ rules:
   # operator for good, delete the slice yourself.
   - apiGroups: [resource.k8s.io]
     resources: [resourceslices]
-    verbs: [get, create, update]
+    verbs: [get, list, watch, create, update]
   # The kubelet's prepare request names only the claim, so the DRA
   # driver gets the claim to read its allocation (dra.go). The placement
   # pass lists claims to find the claim behind a surface, and reads the

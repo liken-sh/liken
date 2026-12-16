@@ -288,6 +288,14 @@ card, sinks and sources alike, in a `ResourceSlice` named
 
     kubectl get resourceslice <node>-audio.liken.sh -o yaml
 
+The operator watches this slice by name. If someone deletes it or
+changes its devices, the operator checks the endpoints again and
+restores the slice. The `audio-operator` `ClusterRole` grants `list`
+and `watch` on `resourceslices` across the cluster because the name
+differs on each node. If you upgrade only the image and keep an
+older role, the watch retries and the operator reads the slice by
+name on each pass. Apply the matching manifests to enable the watch.
+
 Each endpoint is also a resource: one `Sink` for each playback
 endpoint and one `Source` for each capture endpoint, with the same
 names as the devices:

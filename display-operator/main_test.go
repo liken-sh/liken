@@ -303,7 +303,7 @@ func TestReconcileTaintsEveryOutputWhileNoCompositorServes(t *testing.T) {
 
 	// The socket file exists and nothing replies on it, as after a
 	// compositor that was killed without cleanup.
-	err := reconcile(client, "liken-1", testOwner(), "card1", staleSocket(t, t.TempDir()), noCurrentModes, noPanelControls, newLinkHistory(), nil, nil)
+	err := reconcile(nil, client, "liken-1", testOwner(), "card1", staleSocket(t, t.TempDir()), noCurrentModes, noPanelControls, newLinkHistory(), nil, nil)
 	if err != nil {
 		t.Fatalf("reconciling the ResourceSlice: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestReconcileRecordsTheOutputGaugesAndTheObservations(t *testing.T) {
 	client := testClient(t, fixture.handler(t))
 	readings := newMetrics("display-operator", "dev")
 
-	err := reconcile(client, "liken-1", testOwner(), "card1", staleSocket(t, t.TempDir()),
+	err := reconcile(nil, client, "liken-1", testOwner(), "card1", staleSocket(t, t.TempDir()),
 		noCurrentModes, noPanelControls, newLinkHistory(), nil, readings)
 	if err != nil {
 		t.Fatalf("reconciling the ResourceSlice: %v", err)
@@ -364,7 +364,7 @@ func TestReconcileFreesTheScreensWhenTheSocketReturns(t *testing.T) {
 	}}
 	client := testClient(t, fixture.handler(t))
 
-	if err := reconcile(client, "liken-1", testOwner(), "card1", socket, noCurrentModes, noPanelControls, newLinkHistory(), nil, nil); err != nil {
+	if err := reconcile(nil, client, "liken-1", testOwner(), "card1", socket, noCurrentModes, noPanelControls, newLinkHistory(), nil, nil); err != nil {
 		t.Fatalf("reconciling the ResourceSlice: %v", err)
 	}
 	if fixture.updated == nil {
@@ -401,7 +401,7 @@ func TestAConnectorWhoseLinkDropsKeepsItsMonitorPublished(t *testing.T) {
 	pass := func() SliceDevice {
 		t.Helper()
 		fixture.created = nil
-		if err := reconcile(client, "liken-1", testOwner(), "card1", socket, noCurrentModes, noPanelControls, links, nil, nil); err != nil {
+		if err := reconcile(nil, client, "liken-1", testOwner(), "card1", socket, noCurrentModes, noPanelControls, links, nil, nil); err != nil {
 			t.Fatalf("reconciling the ResourceSlice: %v", err)
 		}
 		if fixture.created == nil {
@@ -454,7 +454,7 @@ func publishedModes(t *testing.T, current func() (map[string]string, error)) map
 	client := testClient(t, fixture.handler(t))
 
 	socket := servingSocket(t, t.TempDir())
-	if err := reconcile(client, "liken-1", testOwner(), "card1", socket, current, noPanelControls, newLinkHistory(), nil, nil); err != nil {
+	if err := reconcile(nil, client, "liken-1", testOwner(), "card1", socket, current, noPanelControls, newLinkHistory(), nil, nil); err != nil {
 		t.Fatalf("reconciling the ResourceSlice: %v", err)
 	}
 	if fixture.created == nil {
@@ -523,7 +523,7 @@ func TestAnAbsentCompositorIsNoFailedCardObservation(t *testing.T) {
 			socket := servingSocket(t, t.TempDir())
 			pass := func(current func() (map[string]string, error)) {
 				t.Helper()
-				if err := reconcile(client, "liken-1", testOwner(), "card1", socket,
+				if err := reconcile(nil, client, "liken-1", testOwner(), "card1", socket,
 					current, noPanelControls, newLinkHistory(), nil, readings); err != nil {
 					t.Fatalf("reconciling the ResourceSlice: %v", err)
 				}

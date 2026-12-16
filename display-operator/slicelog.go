@@ -8,8 +8,8 @@ package main
 // write, and a line at a fixed interval while nothing changes, so the
 // log shows whether it is running.
 //
-// Only the reconcile loop calls the reporter, from one goroutine, so
-// its fields need no lock.
+// slicePublisher serializes the event loop and the DRA callbacks, so
+// the reporter needs no lock of its own.
 
 import (
 	"fmt"

@@ -203,7 +203,7 @@ func operate() {
 	// writes it, and the status of the Sinks and Sources reports it.
 	claims := &preparedClaims{}
 
-	// The watches on the Sinks and Sources start before the first pass,
+	// The watches on Sinks, Sources and the slice start before the first pass,
 	// so a change that arrives during that pass still wakes the loop.
 	watcher, err := informer.InCluster()
 	if err != nil {
@@ -245,9 +245,11 @@ func operate() {
 		// a monitor that stayed disconnected is published then.
 		monitors: newMonitorHold(wake),
 	}
+	operator.watchSlice(ctx, watcher)
 	// A monitor whose hot plug detect is down when the operator starts
 	// has no earlier reading in this process, so the hold uses the ELDs
-	// that the previous operator published in the slice.
+	// that the previous operator published in the slice. Read them
+	// directly because the watch may still be starting.
 	operator.monitors.setPublishedELDs(readPublishedELDs(client, nodeName))
 	operator.control.recorder = events.New(ctx, client, operatorComponent, events.Options{})
 	// The slice reads the share counts from spec.sharedClaims in the

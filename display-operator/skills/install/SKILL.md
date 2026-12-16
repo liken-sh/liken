@@ -252,6 +252,13 @@ a `ResourceSlice` named `<node>-display.liken.sh`:
 
     kubectl get resourceslice <node>-display.liken.sh -o yaml
 
+The operator watches this slice by name. Its `ClusterRole` grants
+`list` and `watch` on `resourceslices` across the cluster because the
+name differs on each node. If you upgrade only the image and keep
+an older role, the watch retries and the operator reads the slice
+by name on each pass. Apply the matching manifests to enable the
+watch.
+
 A connector with a monitor has the monitor's attributes. A
 connector with no monitor is published too, with a `disconnected`
 taint, so a claim on it is not allocated until a monitor connects.

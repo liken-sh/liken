@@ -8,7 +8,7 @@ import (
 
 // wakes merges the kernel's uevents, bluetoothd's signals, the
 // PairingRequests that need a pass, the edits to Adapters and
-// Peripherals, the loop's own retries, and a timer at backstopInterval
+// Peripherals, slice changes, retries, and a timer at backstopInterval
 // into one channel. A wake carries no data and the pass reads the whole
 // state, so merging loses nothing.
 //

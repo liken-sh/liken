@@ -34,12 +34,12 @@ func operatorRole(t *testing.T) rbacv1.ClusterRole {
 	}
 }
 
-func claimVerbs(role rbacv1.ClusterRole) []string {
+func resourceVerbs(role rbacv1.ClusterRole, resource string) []string {
 	verbs := sets.New[string]()
 	for _, rule := range role.Rules {
 		groups := sets.New(rule.APIGroups...)
 		resources := sets.New(rule.Resources...)
-		if groups.HasAny("resource.k8s.io", "*") && resources.HasAny("resourceclaims", "*") {
+		if groups.HasAny("resource.k8s.io", "*") && resources.HasAny(resource, "*") {
 			verbs.Insert(rule.Verbs...)
 		}
 	}
@@ -47,8 +47,16 @@ func claimVerbs(role rbacv1.ClusterRole) []string {
 }
 
 func TestTheOperatorCanOnlyGetAndListResourceClaims(t *testing.T) {
-	got := claimVerbs(operatorRole(t))
+	got := resourceVerbs(operatorRole(t), "resourceclaims")
 	if !slices.Equal(got, []string{"get", "list"}) {
 		t.Errorf("display-operator grants %v on ResourceClaims, want only get and list", got)
+	}
+}
+
+func TestOperatorResourceSliceVerbs(t *testing.T) {
+	got := resourceVerbs(operatorRole(t), "resourceslices")
+	want := []string{"create", "get", "list", "update", "watch"}
+	if !slices.Equal(got, want) {
+		t.Errorf("display-operator grants %v on ResourceSlices, want %v", got, want)
 	}
 }

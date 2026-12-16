@@ -16,7 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
 // run starts a pass on each wake from settled, and applies each new
@@ -71,6 +74,7 @@ type reconciler struct {
 	client   *apiclient.Client
 	nodeName string
 	owner    OwnerReference
+	slice    *resourceslice.Watch
 
 	// graph is the graph feed's read, or a test's fake of it.
 	graph func(context.Context) (pwGraph, error)
@@ -161,6 +165,12 @@ type reconciler struct {
 	// give an endpoint an ELD. The operator reads an ELD with an ioctl
 	// on the card's control device, which a test cannot create.
 	cardRead func() ([]alsaEndpoint, error)
+}
+
+func (r *reconciler) watchSlice(ctx context.Context, watcher dynamic.Interface) {
+	r.slice = resourceslice.Start(ctx, watcher, sliceName(r.nodeName), r.requestPass, func() {
+		r.readings.watchRestarted("ResourceSlice")
+	})
 }
 
 func (r *reconciler) readCard() ([]alsaEndpoint, error) {
@@ -376,7 +386,9 @@ func (r *reconciler) taintEverything() {
 	// slice, because only PipeWire failed.
 	endpoints, _ := nameEndpoints(r.nodeName, outputs)
 	devices := shareDevices(sliceDevices(endpoints, r.pairedSpeakers(), pwGraph{}), r.lastShares)
-	if err := EnsureResourceSlice(r.client, r.nodeName, r.owner, devices); err != nil {
+	// The process is about to exit. No later pass can correct a
+	// final taint skipped because the watch held an older slice.
+	if err := EnsureResourceSlice(nil, r.client, r.nodeName, r.owner, devices); err != nil {
 		fmt.Fprintf(os.Stderr, "tainting the endpoints before the operator exits: %v\n", err)
 	}
 }
@@ -387,14 +399,14 @@ func (r *reconciler) publish(ctx context.Context, devices []SliceDevice) {
 			len(devices), maxSliceDevices)
 		devices = devices[:maxSliceDevices]
 	}
-	if err := EnsureResourceSlice(r.client, r.nodeName, r.owner, devices); err != nil {
+	if err := EnsureResourceSlice(r.slice, r.client, r.nodeName, r.owner, devices); err != nil {
 		fmt.Fprintf(os.Stderr, "publishing the slice: %v\n", err)
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(writeRetryDelay):
 		}
-		if err := EnsureResourceSlice(r.client, r.nodeName, r.owner, devices); err != nil {
+		if err := EnsureResourceSlice(r.slice, r.client, r.nodeName, r.owner, devices); err != nil {
 			fmt.Fprintf(os.Stderr, "publishing the slice, second try: %v\n", err)
 		}
 	}

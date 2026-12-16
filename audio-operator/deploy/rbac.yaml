@@ -9,17 +9,16 @@ kind: ClusterRole
 metadata:
   name: audio-operator
 rules:
-  # This node's ResourceSlice (slices.go). resourceNames cannot vary
-  # by pod, so the rule covers every ResourceSlice, and the operator
-  # writes only the slice whose name it builds from NODE_NAME. It needs
-  # no list or watch, because it builds the name.
+  # The ClusterRole covers every ResourceSlice because the slice name
+  # varies by node. Each pod filters its list and watch by metadata.name
+  # and writes only the slice it names from NODE_NAME and the driver.
   #
   # There is no delete, because the Node owns the slice and the
   # garbage collector deletes it with the Node. A slice deleted when
   # the pod stops would break every consumer already prepared.
   - apiGroups: [resource.k8s.io]
     resources: [resourceslices]
-    verbs: [get, create, update]
+    verbs: [get, list, watch, create, update]
   # The DRA plugin (dra.go). A prepare request from the kubelet gives
   # only the claim's name and namespace, so the driver gets the
   # ResourceClaim to read its allocation. The rule is cluster-wide

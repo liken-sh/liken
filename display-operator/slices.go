@@ -10,23 +10,19 @@ package main
 // write is a complete snapshot and increases the pool generation.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
 // DriverName is the DRA driver name of this operator. It is named for
 // the devices it publishes, not for the operator's directory.
 const DriverName = "display.liken.sh"
-
-// ResourceSlices are cluster-scoped, so the path has no namespace.
-const ResourceSlicesPath = "/apis/resource.k8s.io/v1/resourceslices"
 
 // maxSliceDevices is the API's limit on devices in one slice. The API
 // allows 128 devices in a slice with no taints and 64 in a slice where
@@ -42,42 +38,11 @@ const maxSliceDevices = 64
 // the pod.
 const disconnectedTaint = DriverName + "/disconnected"
 
-type ResourceSlice struct {
-	APIVersion string            `json:"apiVersion"`
-	Kind       string            `json:"kind"`
-	Metadata   ResourceSliceMeta `json:"metadata"`
-	Spec       ResourceSliceSpec `json:"spec"`
-}
-
-type ResourceSliceMeta struct {
-	Name            string           `json:"name"`
-	ResourceVersion string           `json:"resourceVersion,omitempty"`
-	OwnerReferences []OwnerReference `json:"ownerReferences,omitempty"`
-}
-
-// OwnerReference makes Kubernetes delete the owned object when its
-// owner is deleted. The UID identifies one instance of the owner, so a
-// Node that is deleted and registered again under the same name does
-// not keep the old Node's slices.
-type OwnerReference struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	Name       string `json:"name"`
-	UID        string `json:"uid"`
-}
-
-type ResourceSliceSpec struct {
-	Driver   string        `json:"driver"`
-	Pool     ResourcePool  `json:"pool"`
-	NodeName string        `json:"nodeName,omitempty"`
-	Devices  []SliceDevice `json:"devices,omitempty"`
-}
-
-type ResourcePool struct {
-	Name               string `json:"name"`
-	Generation         int64  `json:"generation"`
-	ResourceSliceCount int64  `json:"resourceSliceCount"`
-}
+type ResourceSlice = resourceslice.Slice[SliceDevice]
+type ResourceSliceMeta = resourceslice.Meta
+type OwnerReference = resourceslice.OwnerReference
+type ResourceSliceSpec = resourceslice.Spec[SliceDevice]
+type ResourcePool = resourceslice.Pool
 
 // SliceDevice is one device that a claim can request. An attribute name
 // with no domain belongs to the driver's domain, so a selector reads the
@@ -460,78 +425,28 @@ var ErrNoDevices = errors.New("the card reports no connectors")
 // restart. The Node owns the slice, so Kubernetes deletes it with the
 // Node.
 //
-// The PUT sends the resourceVersion that the GET returned, so a
-// concurrent write makes it fail with apiclient.ErrConflict, and the
-// next pass tries again.
-func EnsureResourceSlice(c *apiclient.Client, nodeName string, owner OwnerReference, devices []SliceDevice) error {
+// The PUT keeps the resourceVersion from the watch or a direct read.
+// A concurrent edit makes the write fail with apiclient.ErrConflict,
+// and the next pass tries again.
+func EnsureResourceSlice(watch *resourceslice.Watch, c *apiclient.Client, nodeName string, owner OwnerReference, devices []SliceDevice) error {
 	if len(devices) == 0 {
 		return ErrNoDevices
 	}
 	if len(devices) > maxSliceDevices {
 		return fmt.Errorf("%d devices exceed the %d that one ResourceSlice holds", len(devices), maxSliceDevices)
 	}
-	name := sliceName(nodeName)
-	path := ResourceSlicesPath + "/" + name
-
-	// The operator reads its slice on each publishing pass and does not
-	// watch it. One ClusterRole for every node cannot name each node's
-	// slice, so a watch would need list and watch on every ResourceSlice
-	// in the cluster. deploy/rbac.yaml grants only get, create, and
-	// update, so this operator cannot list other drivers' slices.
-	current, err := apiclient.Get[ResourceSlice](c, path)
-	if err == apiclient.ErrNotFound {
-		slice := &ResourceSlice{
-			APIVersion: "resource.k8s.io/v1",
-			Kind:       "ResourceSlice",
-			Metadata: ResourceSliceMeta{
-				Name:            name,
-				OwnerReferences: []OwnerReference{owner},
-			},
-			Spec: ResourceSliceSpec{
-				Driver:   DriverName,
-				NodeName: nodeName,
-				Pool:     ResourcePool{Name: nodeName, Generation: 1, ResourceSliceCount: 1},
-				Devices:  devices,
-			},
-		}
-		body, err := json.Marshal(slice)
-		if err != nil {
-			return err
-		}
-		if err := c.RequestJSON(http.MethodPost, ResourceSlicesPath, body, nil); err != nil {
-			return err
-		}
-		sliceLog.created(1, devices)
-		return nil
-	}
+	result, err := resourceslice.Ensure(watch, c, nodeName, DriverName, owner, devices, sameDevices)
 	if err != nil {
 		return err
 	}
-	if sameDevices(current.Spec.Devices, devices) {
-		sliceLog.unchangedSlice(current.Spec.Pool.Generation, devices)
-		return nil
+	switch result.Action {
+	case resourceslice.Created:
+		sliceLog.created(result.Generation, devices)
+	case resourceslice.Updated:
+		sliceLog.wrote(result.Generation, result.Previous, devices)
+	case resourceslice.Unchanged:
+		sliceLog.unchangedSlice(result.Generation, devices)
 	}
-
-	// The log line compares the published devices with the new ones.
-	published := current.Spec.Devices
-	generation := current.Spec.Pool.Generation + 1
-
-	current.Spec.NodeName = nodeName
-	current.Spec.Driver = DriverName
-	current.Spec.Pool = ResourcePool{
-		Name:               nodeName,
-		Generation:         generation,
-		ResourceSliceCount: 1,
-	}
-	current.Spec.Devices = devices
-	body, err := json.Marshal(current)
-	if err != nil {
-		return err
-	}
-	if err := c.RequestJSON(http.MethodPut, path, body, nil); err != nil {
-		return err
-	}
-	sliceLog.wrote(generation, published, devices)
 	return nil
 }
 

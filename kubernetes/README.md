@@ -28,6 +28,9 @@ Kubernetes project maintains.
 - **`informer`** uses client-go's reflector to keep an operator's store
   of a collection up to date, and a pass reads from that store.
   `WatchOne` watches one object by name.
+- **`resourceslice`** watches and publishes one `ResourceSlice` per
+  driver and node. Each driver defines its devices and how to compare
+  them with the published devices.
 - **`election`** uses a `coordination.k8s.io` `Lease` so that only one
   replica of a singleton operator acts at a time.
 - **`events`** posts core/v1 `Event`s about an operator's objects.

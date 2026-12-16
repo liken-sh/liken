@@ -17,13 +17,12 @@ kind: ClusterRole
 metadata:
   name: bluetooth-operator
 rules:
-  # This node's ResourceSlice (slices.go). resourceNames cannot differ
-  # per pod, so the grant covers every slice, and the program writes
-  # only the slice whose name it builds from NODE_NAME. It reads that
-  # slice by name, so it needs no list or watch.
+  # The ClusterRole covers every ResourceSlice because the slice name
+  # varies by node. Each pod filters its list and watch by metadata.name
+  # and writes only the slice it names from NODE_NAME and the driver.
   - apiGroups: [resource.k8s.io]
     resources: [resourceslices]
-    verbs: [get, create, update, delete]
+    verbs: [get, list, watch, create, update, delete]
   # The DRA plugin (dra.go). The kubelet's prepare request has only the
   # claim's name, so the driver gets the claim to read its allocation.
   # Claims belong to workloads in any namespace, so the grant is

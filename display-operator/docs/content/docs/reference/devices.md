@@ -494,11 +494,17 @@ its own request.
 
 ## The lifetime of the slice
 
-The operator creates its slice on its first pass and rewrites the
-slice whenever it differs from what the operator reads. It never
-deletes the slice. The `Node` owns the slice, so when a node leaves
-the cluster, Kubernetes deletes the slice with it. The slice stays
-after the operator's pod is gone. When you remove the operator for
-good, delete the slice yourself:
+The operator creates its slice on the first pass and watches it by
+name. If someone edits the devices or deletes the slice, the operator
+checks the connectors again and restores the slice. A burst of edits
+and connector changes triggers one check. When the DRA plugin
+publishes a mode change during claim preparation, it uses the same
+copy of the slice. The operator reads the slice directly until the
+watch catches up.
+
+The operator never deletes the slice. The `Node` owns it, so when a
+node leaves the cluster, Kubernetes deletes the slice with it. The
+slice stays after the operator's pod is gone. When you remove the
+operator for good, delete the slice yourself:
 
     kubectl delete resourceslice <node>-display.liken.sh
