@@ -46,6 +46,49 @@ func (f *fakeSysfs) child(bus, device, rel, subsystem, devname string) {
 	}
 }
 
+func TestDeliveryRejectsAListedDevFileThatDisappeared(t *testing.T) {
+	sysfs := newFakeSysfs(t)
+	const gpu = "pci0000:00/0000:00:02.0"
+	sysfs.treeDevice(gpu, "pci", "i915", true)
+	sysfs.treeNode(gpu+"/drm/card0", "drm", "dri/card0", "226:0", nil)
+	render := sysfs.treeDevice(gpu+"/drm/renderD128", "drm", "", false)
+	// The dangling link puts dev in the directory listing but makes
+	// Stat return ENOENT, as if the node disappeared between reads.
+	if err := os.Symlink("gone", filepath.Join(render, "dev")); err != nil {
+		t.Fatal(err)
+	}
+
+	delivery, err := ReadDelivery(sysfs.root, Device{Bus: "pci", Address: "0000:00:02.0"})
+	if err == nil || len(delivery.Nodes) != 0 {
+		t.Errorf("ReadDelivery returned %+v, %v, want an error and no nodes", delivery, err)
+	}
+}
+
+// The 8250 driver reserves 32 ports even on a machine with one UART.
+func BenchmarkReadDelivery(b *testing.B) {
+	sysfs := newFakeSysfs(b)
+	sysfs.treeDevice("platform/serial8250", "platform", "serial8250", true)
+	attrs := map[string]string{
+		"type": "4", "irq": "4", "uartclk": "1843200", "io_type": "0",
+		"close_delay": "50", "closing_wait": "3000", "custom_divisor": "0",
+	}
+	for i := range 32 {
+		path := fmt.Sprintf("platform/serial8250/serial8250:0/serial8250:0.%d/tty/ttyS%d", i, i)
+		sysfs.treeNode(path, "tty", fmt.Sprintf("ttyS%d", i), fmt.Sprintf("4:%d", 64+i), attrs)
+		sysfs.treeDevice(path+"/power", "", "", false)
+		attrs["type"] = "0"
+	}
+
+	device := Device{Bus: "platform", Address: "serial8250"}
+	b.ReportAllocs()
+	for b.Loop() {
+		delivery, err := ReadDelivery(sysfs.root, device)
+		if err != nil || len(delivery.Nodes) != 1 {
+			b.Fatalf("ReadDelivery returned %+v, %v, want one serial port", delivery, err)
+		}
+	}
+}
+
 func TestDeliveryFindsBlockNodesUnderAUSBInterface(t *testing.T) {
 	sysfs := newFakeSysfs(t)
 	sysfs.device("usb", "2-1:1.0", "usb-storage", map[string]string{
@@ -408,6 +451,23 @@ func TestSubtreeNodesReadsTheNodesUnderOneDirectory(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("SubtreeNodes = %+v", got)
+	}
+}
+
+func TestSubtreeNodesNeverFollowsLinksToAnotherDevice(t *testing.T) {
+	sysfs := boardMachine(t)
+	keyboard := filepath.Join(sysfs.root, "devices", "platform", "i8042")
+	link := filepath.Join(keyboard, "other")
+	if err := os.Symlink("../MSFT0101:00", link); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := SubtreeNodes(link); len(got) != 0 {
+		t.Errorf("a symlink at the root delivered %+v, want no nodes", got)
+	}
+	want := []DeliveredNode{{Path: "/dev/input/event1", Subsystem: "input"}}
+	if got := SubtreeNodes(keyboard); !slices.Equal(got, want) {
+		t.Errorf("the keyboard delivered %+v, want only its own input node", got)
 	}
 }
 

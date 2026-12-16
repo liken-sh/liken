@@ -165,70 +165,94 @@ func SubtreeNodes(dir string) []DeliveredNode {
 }
 
 func readSubtree(dir string) ([]DeliveredNode, error) {
-	var nodes []DeliveredNode
-	var walk sysfsWalk
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !entry.IsDir() {
-			if path == dir {
-				return fmt.Errorf("%s is not a directory", path)
-			}
-			return nil
-		}
-		subsystem := walk.link(path, "subsystem")
-		if walk.err != nil {
-			return walk.err
-		}
-		if path != dir && isSubtreeBoundary(subsystem) {
-			return fs.SkipDir
-		}
-		info, err := os.Stat(filepath.Join(path, "dev"))
-		// A partition without its dev file could leave the whole
-		// disk visible while hiding the partition that protects it.
-		if errors.Is(err, fs.ErrNotExist) && subsystem != "block" {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() || subsystem == "" {
-			return fmt.Errorf("%s needs a dev file and a subsystem link", path)
-		}
-		devname, err := ueventDevName(path)
-		if err != nil {
-			return err
-		}
-		node := DeliveredNode{Path: "/dev/" + devname, Subsystem: subsystem}
-		if node.Subsystem == "tty" && walk.attr(path, "type") == "0" {
-			// The serial core registers a tty for every port it
-			// reserves, whether or not a UART answers there. The 8250
-			// driver reserves 32 at boot, and a port with no UART
-			// reports type 0, PORT_UNKNOWN. Its node opens and then
-			// fails every read and write, so it delivers nothing.
-			return nil
-		}
-		if node.Subsystem == "block" {
-			node.Block = filepath.Base(path)
-		}
-		if node.Subsystem == "input" {
-			// cec_register_adapter gives rc and the adapter a common
-			// parent. Their numbers are independent. The input bus
-			// identifies BUS_CEC (linux/input.h) even when another
-			// remote also has an rc directory under that parent.
-			input := filepath.Dir(path)
-			remote := filepath.Dir(input)
-			node.CECInput = filepath.Dir(remote) == filepath.Join(dir, "rc") &&
-				walk.link(remote, "subsystem") == "rc" && walk.attr(input, "id/bustype") == "001e"
-		}
-		nodes = append(nodes, node)
-		return nil
-	})
+	info, err := os.Lstat(dir)
 	if err != nil {
 		return nil, err
 	}
-	return nodes, walk.err
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", dir)
+	}
+	var delivery Delivery
+	if err := delivery.walk(dir, dir); err != nil {
+		return nil, err
+	}
+	return delivery.Nodes, nil
+}
+
+func (d *Delivery) walk(root, path string) error {
+	var walk sysfsWalk
+	subsystem := walk.link(path, "subsystem")
+	if walk.err != nil {
+		return walk.err
+	}
+	if path != root && isSubtreeBoundary(subsystem) {
+		return nil
+	}
+
+	// ReadDir sorts the children and tells us which are directories.
+	// Most entries are attributes that need no path or system call.
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	// A partition without its dev file could leave the whole disk
+	// visible while hiding the partition that protects it. A listed
+	// dev that vanishes also makes the delivery incomplete.
+	if subsystem == "block" || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == "dev" }) {
+		if err := d.addNode(root, path, subsystem); err != nil {
+			return err
+		}
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			if err := d.walk(root, filepath.Join(path, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (d *Delivery) addNode(root, path, subsystem string) error {
+	info, err := os.Stat(filepath.Join(path, "dev"))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || subsystem == "" {
+		return fmt.Errorf("%s needs a dev file and a subsystem link", path)
+	}
+	devname, err := ueventDevName(path)
+	if err != nil {
+		return err
+	}
+	node := DeliveredNode{Path: "/dev/" + devname, Subsystem: subsystem}
+	var walk sysfsWalk
+	if node.Subsystem == "tty" && walk.attr(path, "type") == "0" {
+		// The serial core registers a tty for every port it
+		// reserves, whether or not a UART answers there. The 8250
+		// driver reserves 32 at boot, and a port with no UART
+		// reports type 0, PORT_UNKNOWN. Its node opens and then
+		// fails every read and write, so it delivers nothing.
+		return nil
+	}
+	if node.Subsystem == "block" {
+		node.Block = filepath.Base(path)
+	}
+	if node.Subsystem == "input" {
+		// cec_register_adapter gives rc and the adapter a common
+		// parent. Their numbers are independent. The input bus
+		// identifies BUS_CEC (linux/input.h) even when another
+		// remote also has an rc directory under that parent.
+		input := filepath.Dir(path)
+		remote := filepath.Dir(input)
+		node.CECInput = filepath.Dir(remote) == filepath.Join(root, "rc") &&
+			walk.link(remote, "subsystem") == "rc" && walk.attr(input, "id/bustype") == "001e"
+	}
+	if walk.err != nil {
+		return walk.err
+	}
+	d.Nodes = append(d.Nodes, node)
+	return nil
 }
 
 // usbfsNode reports the usbfs node of the USB device that an

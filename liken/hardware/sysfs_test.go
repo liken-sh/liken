@@ -11,11 +11,11 @@ import (
 // that a real kernel populates. Tests describe devices, and the
 // builder owns the layout.
 type fakeSysfs struct {
-	t    *testing.T
+	t    testing.TB
 	root string
 }
 
-func newFakeSysfs(t *testing.T) *fakeSysfs {
+func newFakeSysfs(t testing.TB) *fakeSysfs {
 	t.Helper()
 	return &fakeSysfs{t: t, root: t.TempDir()}
 }
