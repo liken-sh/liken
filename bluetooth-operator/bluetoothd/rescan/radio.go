@@ -24,10 +24,14 @@ const (
 	hciLESetExtScanEnable       = 0x2042
 	hciLEExtCreateConnection    = 0x2043
 
-	hciEvDisconnectComplete = 0x05
-	hciEvCommandComplete    = 0x0e
-	hciEvCommandStatus      = 0x0f
-	hciEvLEMeta             = 0x3e
+	hciEvDisconnectComplete  = 0x05
+	hciEvCommandComplete     = 0x0e
+	hciEvCommandStatus       = 0x0f
+	hciEvNumCompletedPackets = 0x13
+	hciEvLEMeta              = 0x3e
+
+	hciLEAdvertisingReport    = 0x02
+	hciLEExtAdvertisingReport = 0x0d
 
 	// The LE Meta subevents that end a connection attempt. When the
 	// controller supports the enhanced subevents, the kernel enables

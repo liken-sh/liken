@@ -60,6 +60,7 @@ type metrics struct {
 
 	reconcileDuration *prometheus.HistogramVec
 	reconcileErrors   *prometheus.CounterVec
+	reads, writes     prometheus.Counter
 
 	peripheralConnected *prometheus.GaugeVec
 	peripheralClaimed   *prometheus.GaugeVec
@@ -91,6 +92,12 @@ func newMetrics() *metrics {
 		Name: "bluetooth_reconcile_errors_total",
 		Help: "Reconcile passes over one resource kind that ended in an error.",
 	}, []string{"kind"})
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "bluetooth_kubernetes_requests_total",
+		Help: "Direct Kubernetes API request attempts, including retries, by operation.",
+	}, []string{"operation"})
+	m.reads = requests.WithLabelValues("read")
+	m.writes = requests.WithLabelValues("write")
 
 	m.peripheralConnected = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "bluetooth_peripheral_connected",
@@ -140,7 +147,7 @@ func newMetrics() *metrics {
 	m.registry.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		buildInfo, m.reconcileDuration, m.reconcileErrors,
+		buildInfo, m.reconcileDuration, m.reconcileErrors, requests,
 		m.peripheralConnected, m.peripheralClaimed, m.peripheralBattery, m.peripheralBonded,
 		m.disconnects, m.wakePresses, m.pairAttempts,
 		m.adapterPresent, m.inputEvents, m.observationValid, m.observationSuccess)
@@ -170,6 +177,18 @@ func (m *metrics) countReconcileError(kind string) {
 		return
 	}
 	m.reconcileErrors.WithLabelValues(kind).Inc()
+}
+
+// The operator uses GET for both individual reads and lists.
+func (m *metrics) countRequest(method string) {
+	if m == nil {
+		return
+	}
+	if method == http.MethodGet {
+		m.reads.Inc()
+	} else {
+		m.writes.Inc()
+	}
 }
 
 // recordObservation records whether the latest read of a source

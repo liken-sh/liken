@@ -26,6 +26,7 @@ prometheus-operator, add the `deploy/monitoring` component next to
 | `bluetooth_input_events_total{peripheral}` | counter | Input events that the operator forwarded from the device's real input node to its virtual one. A count that stays flat while someone presses buttons means presses do not reach the pod. |
 | `bluetooth_reconcile_duration_seconds{kind}` | histogram | How long one reconcile pass over one resource kind took. |
 | `bluetooth_reconcile_errors_total{kind}` | counter | Reconcile passes over one resource kind that ended in an error. |
+| `bluetooth_kubernetes_requests_total{operation}` | counter | Attempts to `read` or `write` through the operator's direct Kubernetes client, including retries. The counter excludes cache reads and the informers' lists and watches. |
 | `liken_build_info{component, version}` | gauge | The release that the process runs. The value is always 1. |
 
 ```yaml

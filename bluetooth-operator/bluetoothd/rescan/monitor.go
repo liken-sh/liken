@@ -54,10 +54,29 @@ func parsePacket(raw []byte) (packet, bool) {
 	}, true
 }
 
-// readPackets reads monitor on its own goroutine. It sends each packet
-// on the first channel, and the error that ends the reads on the
-// second. The goroutine checks ctx only while it waits to send a
-// packet, so to stop a read that is blocked, close monitor.
+// Keep data, packet counts and advertisements out of the queue. A
+// stream of audio or nearby advertisements would otherwise make the
+// reader copy each payload and wake the watcher to discard it.
+func (p packet) watched() bool {
+	switch p.kind {
+	case monitorDelIndex, monitorCloseIndex, monitorCtrlCommand, monitorCommand:
+		return true
+	case monitorEvent:
+		if len(p.data) < 2 || p.data[0] == hciEvNumCompletedPackets {
+			return false
+		}
+		// The first byte after the event header is the LE subevent.
+		if p.data[0] == hciEvLEMeta {
+			return len(p.data) > 2 && p.data[2] != hciLEAdvertisingReport && p.data[2] != hciLEExtAdvertisingReport
+		}
+		return true
+	}
+	return false
+}
+
+// readPackets reads monitor on its own goroutine. It sends the packets
+// the watcher needs on the first channel and the error that ends the
+// reads on the second. To stop a blocked read, close monitor.
 func readPackets(ctx context.Context, monitor io.Reader) (<-chan packet, <-chan error) {
 	packets := make(chan packet, 64)
 	failed := make(chan error, 1)
@@ -66,13 +85,13 @@ func readPackets(ctx context.Context, monitor io.Reader) (<-chan packet, <-chan 
 		// so the buffer fits the longest packet that the 16-bit length
 		// in the header allows.
 		buffer := make([]byte, monitorHeaderSize+0xffff)
-		for {
+		for ctx.Err() == nil {
 			n, err := monitor.Read(buffer)
 			if err != nil {
 				failed <- err
 				return
 			}
-			if p, ok := parsePacket(buffer[:n]); ok {
+			if p, ok := parsePacket(buffer[:n]); ok && p.watched() {
 				p.data = append([]byte(nil), p.data...)
 				select {
 				case packets <- p:

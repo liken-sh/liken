@@ -136,6 +136,8 @@ func main() {
 	if err != nil {
 		fatal("creating the Kubernetes API client: %v", err)
 	}
+	readings := newMetrics()
+	client = client.WithRequestCounter(readings.countRequest)
 	watcher, err := informer.InCluster()
 	if err != nil {
 		fatal("creating the Kubernetes watch client: %v", err)
@@ -182,10 +184,6 @@ func main() {
 	woken, attaches := wakes(ctx, uevents, blueZChanges, retries, requests, edits.wakes())
 	settled := settle(ctx, woken, settleWindow, settleLimit)
 
-	// readings is this operator's Prometheus registry. Its methods
-	// accept a nil receiver and record nothing, so the wiring is the
-	// same when the listener is off.
-	readings := newMetrics()
 	if address := os.Getenv(metricsAddressVar); address != "" {
 		listener, err := readings.listen(address)
 		if err != nil {

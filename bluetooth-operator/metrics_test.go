@@ -9,12 +9,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	dto "github.com/prometheus/client_model/go"
-
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 )
 
 // scrape returns the body of a GET /metrics against the handler,
@@ -88,6 +91,47 @@ func TestBuildInfoReportsTheComponentAndVersion(t *testing.T) {
 	if !strings.Contains(body, want) {
 		t.Errorf("the metrics are %s, want %q in them", body, want)
 	}
+}
+
+func requireSeries(t *testing.T, body, line string) {
+	t.Helper()
+	if !strings.Contains(body, line+"\n") {
+		t.Errorf("the scrape lacks %q", line)
+	}
+}
+
+func createAdapterAfterThrottledList(t *testing.T, readings *metrics) {
+	t.Helper()
+	var first sync.Once
+	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first.Do(func() {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+	}))
+	client := apiclient.New(apiservertest.Host, server.Client(), "")
+	client = client.WithRequestCounter(readings.countRequest)
+	if err := client.RequestJSON(http.MethodGet, adaptersPath(), nil, nil); err != nil {
+		t.Fatalf("listing adapters: %v", err)
+	}
+	if err := client.RequestJSON(http.MethodPost, adaptersPath(), []byte("{}"), nil); err != nil {
+		t.Fatalf("creating an adapter: %v", err)
+	}
+}
+
+func TestDirectKubernetesRequestsCountRetriesByOperation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		readings := newMetrics()
+		before := scrape(t, readings)
+		requireSeries(t, before, `bluetooth_kubernetes_requests_total{operation="read"} 0`)
+		requireSeries(t, before, `bluetooth_kubernetes_requests_total{operation="write"} 0`)
+
+		createAdapterAfterThrottledList(t, readings)
+
+		after := scrape(t, readings)
+		requireSeries(t, after, `bluetooth_kubernetes_requests_total{operation="read"} 2`)
+		requireSeries(t, after, `bluetooth_kubernetes_requests_total{operation="write"} 1`)
+	})
 }
 
 func TestAnEmptyMetricsAddressServesNoListener(t *testing.T) {
