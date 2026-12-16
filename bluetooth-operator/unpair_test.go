@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"testing/synctest"
 )
 
 // deletePeripheral sets deletionTimestamp on the Peripheral, as the API
@@ -116,6 +117,47 @@ func TestUnpairWaitsForTheSliceWriteBeforeRemovingTheBond(t *testing.T) {
 	}
 	if !pass.excluded["a0:ab:51:33:b7:12"] {
 		t.Errorf("excluded = %v, want the device still left out of the slice", pass.excluded)
+	}
+}
+
+func TestUnpairWaitsIfThePublisherListsTheDeviceAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		publish func(*inventory)
+	}{
+		{"first removal failed", func(*inventory) {}},
+		{"first removal succeeded", (*inventory).published},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fixture := newAPIFixture()
+				device := pairedDevice(t, testDevice)
+				device.Connected = false
+				radio := testRadio(t, device)
+				inventory, _ := eventInventory(t, fixture, radio)
+				inventory.reconcile()
+				deletePeripheral(t, fixture)
+				if removal := inventory.reconcile(); !removal.excluded[testMAC] {
+					t.Fatalf("first removal did not exclude %s", testMAC)
+				}
+				tc.publish(inventory)
+
+				// The loop publishes the paired set even when it
+				// cannot read the Peripheral to check its finalizer.
+				fixture.failRead = testPeripheralPath()
+				retry := inventory.reconcile()
+				if retry.ok || retry.excluded[testMAC] {
+					t.Fatal("wanted a failed pass that publishes the device")
+				}
+				inventory.published()
+
+				fixture.failRead = ""
+				next := inventory.reconcile()
+				if radio.called("Remove") || !next.excluded[testMAC] {
+					t.Fatalf("want another removal from the slice before removing the bond, got %v, excluded %v", radio.calls, next.excluded)
+				}
+			})
+		})
 	}
 }
 

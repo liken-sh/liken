@@ -111,7 +111,6 @@ func (i *inventory) unpair(peripheral *Peripheral, address bonds.Address, device
 		return
 	}
 	i.cache.peripheralVersions.Note(name, version)
-	delete(i.removed, address)
 	delete(i.removing, address)
 	// With the finalizer gone, the API server deletes the Peripheral.
 	// Delete its metric series too, or they keep reporting their last

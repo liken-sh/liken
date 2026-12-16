@@ -44,10 +44,8 @@ type inventory struct {
 	// without waiting.
 	now func() time.Time
 
-	// removed is the set of devices that the publisher has removed from
-	// the slice for an unpair. The unpair removes the bond from
-	// bluetoothd only after that. The slice has no entry that shows a
-	// device was removed, so this set is the only record of it.
+	// removed holds the devices the publisher confirmed were out of
+	// the slice on the previous pass. Only then can unpair remove a bond.
 	removed map[bonds.Address]bool
 
 	// removing is the set of devices this pass asked the publisher to
@@ -201,6 +199,12 @@ func (i *inventory) noteRadio(address bonds.Address) {
 // reconcile runs one pass over the Adapter, the Peripherals, and the
 // PairingRequests.
 func (i *inventory) reconcile() inventoryPass {
+	// If a Peripheral read fails, this pass can publish the device
+	// again. Discard any unconfirmed removals and let unpair use
+	// confirmed ones only until this pass ends.
+	clear(i.removing)
+	defer clear(i.removed)
+
 	pass := inventoryPass{
 		excluded:  map[string]bool{},
 		owners:    map[bonds.Address]OwnerReference{},
@@ -311,15 +315,9 @@ func (i *inventory) reconcile() inventoryPass {
 	return pass
 }
 
-// published moves the devices in removing to removed. The
-// caller calls it only after the publisher reports that it wrote the
-// slice. When the write fails, the device is still in the slice and
-// the bond must stay.
+// published confirms only the removals the publisher just made.
 func (i *inventory) published() {
-	for device := range i.removing {
-		i.removed[device] = true
-	}
-	i.removing = map[bonds.Address]bool{}
+	i.removed, i.removing = i.removing, i.removed
 }
 
 // removeFromSlice tells the publisher to leave a device out of the

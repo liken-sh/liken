@@ -35,6 +35,9 @@ type apiFixture struct {
 	// such as 403 for a write that RBAC denies. Zero means writes
 	// succeed.
 	failWrites int
+
+	// failRead names the object whose GET returns 503.
+	failRead string
 }
 
 func newAPIFixture() *apiFixture {
@@ -75,6 +78,10 @@ var collections = map[string]string{
 }
 
 func (f *apiFixture) serveGet(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == f.failRead {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if kind, listed := collections[r.URL.Path]; listed {
 		selector := r.URL.Query().Get("labelSelector")
 		items := []map[string]any{}
