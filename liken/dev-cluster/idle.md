@@ -77,6 +77,15 @@ logs=$(mktemp -d /tmp/liken-quiet.XXXXXXXX) \
   WARMUP=60 IDLE=300 timeout -k 90s 12m dev-cluster/idle.sh idle
 ```
 
+For a comparison like [milestone 113](../plans/completed/113-measure-idle-cpu.md),
+keep the console logs. Changing the k3s Go memory limit restarts
+k3s across the fleet. Check the applied limits in `fleet.json` and
+`go_gc_gomemlimit_bytes` on each process. Check the consoles for
+`became leader at term` and `Successfully acquired lease` to see
+which guest led etcd and ran the controller manager and scheduler.
+Those jobs can move when k3s restarts. Compare guests doing the
+same work for the same time since startup.
+
 A restart, a change of elected operator or a pending change visible
 at a boundary invalidates the run. The checks can miss a transient
 between boundaries. Check the console logs for surprises. The drill
@@ -98,9 +107,9 @@ jq '.difference, .events.operators' "$logs/idle/report.json"
 Each of `start`, `idle`, `control` and `events` holds the raw
 readings at that boundary. `fleet.json` records the guest capacities,
 roles, versions, applied k3s settings, system pod images and election.
-The drill reads
-`/proc` and scrapes operators and k3s concurrently through the API
-server. From each `/api/v1/nodes/<node>/proxy/metrics` response it
+The drill reads `/proc` and scrapes operators and k3s concurrently
+through the API server. From each node metrics response at
+`/api/v1/nodes/<node>/proxy/metrics` it
 keeps only `go_*` and `process_*` samples in `k3s/<node>.prom`.
 It sleeps between readings. The API calls, scrapes, exec sessions and
 sleeping pods contribute to the totals. Both comparison intervals
