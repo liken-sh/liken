@@ -37,6 +37,7 @@ The `component` label is `audio-operator`, `audio-capture`, or
 | audio-operator | `audio_control_failures_total{operation}` | counter | writes to hardware that failed. The `operation` label is `volume`, `control`, or `codec` |
 | audio-operator | `audio_reconcile_duration_seconds{kind}` | histogram | how long one reconcile pass of one `Sink` or `Source` took. The `kind` label is `Sink` or `Source` |
 | audio-operator | `audio_reconcile_errors_total{kind}` | counter | reconcile passes that ended in an error |
+| audio-operator | `audio_kubernetes_requests_total{operation}` | counter | attempts to `read` or `write` through the operator's direct Kubernetes client, including retries. The counter excludes cache reads and the informers' lists and watches |
 | audio-operator | `audio_watch_restarts_total{kind}` | counter | watches of `Sink`s or `Source`s that the API server closed and the operator opened again |
 | audio-capture | `audio_capture_ready` | gauge | 1 while the capture pod can read the leaf that the kubelet wrote for it, and can serve a tap |
 | audio-capture | `audio_captures_active{aspect}` | gauge | taps running on the node now. The `aspect` label is `audio` |

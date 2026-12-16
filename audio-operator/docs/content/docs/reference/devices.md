@@ -399,6 +399,20 @@ BlueZ advertises A2DP on the radio only while an endpoint is
 registered, which is only while this pod has the media bus. So you can
 pair a speaker only while this pod runs and has the bus.
 
+If the Bluetooth pod restarts, WirePlumber can keep running after it
+loses its registration. The `wireplumber` container watches BlueZ for
+changes to adapters and their media profiles. When it reconnects to
+the bus, it checks the registration immediately. It also checks every
+five minutes in case it missed a change.
+
+If a radio is present and none of the radios advertises a media
+profile that BlueZ hosts, the container checks again after 20 seconds
+and once more after 40 seconds. If all three checks find the
+registration missing, the container exits. A new WirePlumber has a
+full minute to register. The kubelet restarts only `wireplumber`, so
+playback through the sound card continues. Look for the reason in the
+container's last termination message in `kubectl describe pod`.
+
 ## Choosing the codec
 
 WirePlumber picks the codec when a speaker connects. The `codecs`

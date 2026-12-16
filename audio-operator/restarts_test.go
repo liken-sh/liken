@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestWirePlumberStartsAgainOnlyAfterANewPipeWire(t *testing.T) {
 				return c.replaced && replacements == 1
 			}
 
-			status := superviseDaemon("WirePlumber", "", start, nil, nil, replaced, nil)
+			status := superviseDaemon("WirePlumber", "", start, nil, nil, &wireplumberWatch{replaced: replaced}, nil)
 
 			if status != 3 {
 				t.Errorf("the container exited with %d, want WirePlumber's 3", status)
@@ -169,5 +170,50 @@ func TestAPipeWireIsTheSocketItBound(t *testing.T) {
 	defer func() { _ = second.Close() }()
 	if after := currentPipewire(socket); after == before {
 		t.Errorf("a new bind reads as %+v, the same PipeWire as before, want a new identity", after)
+	}
+}
+
+func TestRegistrationLossEndsOnlyWirePlumber(t *testing.T) {
+	start, started := daemons(t, "cat")
+	watch := &wireplumberWatch{
+		terminationLog: filepath.Join(t.TempDir(), "termination-log"),
+		lost:           func(context.Context) bool { return true },
+		replaced: func(pipewireIdentity) bool {
+			t.Error("checked for a replacement PipeWire after losing registration")
+			return false
+		},
+	}
+	status := superviseDaemon("WirePlumber", "", start, nil, nil, watch, nil)
+	child := awaitDaemon(t, started)
+	if status != 1 || child.ProcessState == nil {
+		t.Fatalf("container status %d, child %v, want 1 and a reaped child", status, child.ProcessState)
+	}
+	message, err := os.ReadFile(watch.terminationLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(message), "WirePlumber") || !strings.Contains(string(message), "registration") {
+		t.Errorf("termination message %q does not explain the lost WirePlumber registration", message)
+	}
+}
+
+func TestRegistrationWatchEndsBeforeReplacingWirePlumber(t *testing.T) {
+	start, started := daemons(t, "sh", "-c", "exit 3")
+	closed := make(chan struct{}, 2)
+	watch := &wireplumberWatch{
+		lost: func(ctx context.Context) bool {
+			<-ctx.Done()
+			closed <- struct{}{}
+			return false
+		},
+		replaced: func(pipewireIdentity) bool {
+			if len(closed) != len(started) {
+				t.Error("checked for a replacement while still watching the old process")
+			}
+			return len(started) == 1
+		},
+	}
+	if got := superviseDaemon("WirePlumber", "", start, nil, nil, watch, nil); got != 3 || len(closed) != 2 {
+		t.Errorf("exit status %d after %d watches, want status 3 after 2 watches", got, len(closed))
 	}
 }

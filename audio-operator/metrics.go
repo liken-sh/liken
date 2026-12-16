@@ -1,14 +1,12 @@
 package main
 
-// The operator's Prometheus registry holds liken_build_info, the
-// duration, error, and watch-restart series of the reconcile loop, and
-// the series of plans/completed/08-prometheus-metrics.md: whether each
-// endpoint is connected, ready, and claimed, whether the reads of
-// PipeWire and BlueZ succeeded, and which writes to hardware failed.
+// The operator's Prometheus registry reports the build, reconcile
+// durations and errors, direct Kubernetes requests, and watch restarts.
+// Plan 08 describes the endpoint and hardware metrics.
 //
-// The recording methods take facts that a reconcile pass already read,
-// so a scrape reads memory and opens no card, PipeWire graph, or D-Bus
-// connection.
+// The operator records these as it works, so a scrape reads memory
+// without opening a card, reading PipeWire or D-Bus, or sending a
+// request to the API server.
 import (
 	"context"
 	"fmt"
@@ -64,6 +62,7 @@ type metrics struct {
 
 	reconcileDuration *prometheus.HistogramVec
 	reconcileErrors   *prometheus.CounterVec
+	reads, writes     prometheus.Counter
 	watchRestarts     *prometheus.CounterVec
 
 	endpointConnected *prometheus.GaugeVec
@@ -83,8 +82,14 @@ type metrics struct {
 // newMetrics creates the registry, with version as the version label
 // of liken_build_info.
 func newMetrics(version string) *metrics {
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "audio_kubernetes_requests_total",
+		Help: "Direct Kubernetes API request attempts, including retries, by operation.",
+	}, []string{"operation"})
 	m := &metrics{
 		registry: prometheus.NewRegistry(),
+		reads:    requests.WithLabelValues("read"),
+		writes:   requests.WithLabelValues("write"),
 		reconcileDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "audio_reconcile_duration_seconds",
 			Help: "How long one reconcile pass of one endpoint's resource took.",
@@ -134,7 +139,7 @@ func newMetrics(version string) *metrics {
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		buildInfo,
-		m.reconcileDuration, m.reconcileErrors, m.watchRestarts,
+		m.reconcileDuration, m.reconcileErrors, requests, m.watchRestarts,
 		m.endpointConnected, m.endpointReady, m.endpointClaimed,
 		m.observationValid, m.observationLastSuccess,
 		m.controlFailures,
@@ -152,6 +157,18 @@ func (m *metrics) reconciled(kind string, duration time.Duration, err error) {
 	m.reconcileDuration.WithLabelValues(kind).Observe(duration.Seconds())
 	if err != nil {
 		m.reconcileErrors.WithLabelValues(kind).Inc()
+	}
+}
+
+// The operator uses GET for both individual reads and lists.
+func (m *metrics) countRequest(method string) {
+	if m == nil {
+		return
+	}
+	if method == http.MethodGet {
+		m.reads.Inc()
+	} else {
+		m.writes.Inc()
 	}
 }
 

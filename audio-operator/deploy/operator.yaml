@@ -218,35 +218,14 @@ spec:
               value: /var/run/audio.liken.sh
             - name: XDG_RUNTIME_DIR
               value: /var/run/audio.liken.sh
-          # Both probes pass when BlueZ shows a live media endpoint
-          # registration from this WirePlumber. A WirePlumber whose
-          # D-Bus connection was replaced, for example after the
-          # Bluetooth pod restarted, keeps running with no registration.
-          # See endpoints.go for the check and the states that pass.
-          #
-          # WirePlumber needs a few seconds after it opens the bus to
-          # register, so the startup probe allows 60 seconds before the
-          # liveness probe begins. It does not check PipeWire, because
-          # the kubelet starts this container only after PipeWire's
-          # startup probe passes.
+          # WirePlumber needs a few seconds to register its endpoints
+          # with BlueZ. The startup probe allows a minute. Its supervisor
+          # watches for a lost registration after startup (registration.go).
           startupProbe:
             exec:
               command: ["/audio-operator", "endpoints-registered"]
             periodSeconds: 2
             failureThreshold: 30
-            timeoutSeconds: 10
-          # A failed probe restarts only this container. The new
-          # WirePlumber connects to the current bus and registers its
-          # endpoints again, and PipeWire keeps running, so the card's
-          # own sinks keep playing. The fault does not clear on its own,
-          # so a check every 20 seconds, one D-Bus call each, finds it,
-          # and three failures in a row, about a minute, restart the
-          # container.
-          livenessProbe:
-            exec:
-              command: ["/audio-operator", "endpoints-registered"]
-            periodSeconds: 20
-            failureThreshold: 3
             timeoutSeconds: 10
           securityContext:
             capabilities:

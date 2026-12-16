@@ -20,11 +20,12 @@ package main
 //     socket at each start, so a new PipeWire is a new file at the
 //     socket's path.
 //
-// Any other exit ends the container with the daemon's status. The
-// kubelet's backoff then still limits a crash loop, and the restart
-// count of each container counts only crashes.
+// A lost Bluetooth registration ends the WirePlumber container so the
+// kubelet starts it again. Other exits end the container with the
+// daemon's status. The kubelet's backoff still limits a crash loop.
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -95,7 +96,55 @@ func runWireplumber(arguments []string) {
 		}
 		return currentPipewire(socketPath) != before
 	}
-	os.Exit(superviseDaemon("WirePlumber", socketPath, start, nil, nil, replaced, stops()))
+	watch := &wireplumberWatch{replaced: replaced, terminationLog: "/dev/termination-log"}
+	if bluetoothEnabled() {
+		watch.lost = func(ctx context.Context) bool { return registrationLost(ctx, dialMediaBus) }
+	}
+	os.Exit(superviseDaemon("WirePlumber", socketPath, start, nil, nil, watch, stops()))
+}
+
+type wireplumberWatch struct {
+	replaced       func(pipewireIdentity) bool
+	lost           func(context.Context) bool
+	terminationLog string
+}
+
+// A layout change can replace WirePlumber in this container. Join the
+// old watch before checking for a replacement so a pending confirmation
+// from the old process can never end the new one.
+func (w *wireplumberWatch) start() (<-chan struct{}, func()) {
+	if w == nil || w.lost == nil {
+		return nil, func() {}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	lost := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if w.lost(ctx) {
+			close(lost)
+		}
+	}()
+	return lost, func() {
+		cancel()
+		<-done
+	}
+}
+
+func (w *wireplumberWatch) end(daemon *exec.Cmd, exited <-chan struct{}) {
+	message := fmt.Sprintf("WirePlumber has no Bluetooth media endpoint registration after %d checks %s apart, so its container will restart",
+		registrationMisses, registrationInterval)
+	fmt.Fprintln(os.Stderr, message)
+	if err := os.WriteFile(w.terminationLog, []byte(message), 0644); err != nil {
+		fmt.Fprintf(os.Stderr, "recording the reason for the WirePlumber restart: %v\n", err)
+	}
+	_ = daemon.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		_ = daemon.Process.Kill()
+		<-exited
+	}
 }
 
 // startDaemon sends the daemon's output to the container's log.
@@ -113,16 +162,15 @@ func stops() <-chan os.Signal {
 
 // superviseDaemon runs one daemon and returns the status that the
 // container exits with. When changes delivers and stale returns true,
-// it sends the daemon SIGTERM and starts it again. When the daemon exits
-// on its own and replaced returns true for the PipeWire that was running
-// when the daemon started, it starts the daemon again. After any other
-// exit, or a stop signal, it returns the daemon's status.
+// it sends the daemon SIGTERM and starts it again. WirePlumber can
+// also restart in place after a PipeWire restart. A registration loss
+// exits with status 1 so the kubelet restarts the container with backoff.
 func superviseDaemon(
 	name, socket string,
 	start func() (*exec.Cmd, error),
 	changes <-chan struct{},
 	stale func() bool,
-	replaced func(before pipewireIdentity) bool,
+	wireplumber *wireplumberWatch,
 	stop <-chan os.Signal,
 ) int {
 	for {
@@ -137,14 +185,27 @@ func superviseDaemon(
 			_ = daemon.Wait()
 			close(exited)
 		}()
+		lost, stopWatching := wireplumber.start()
 		restartRequested := false
 	running:
 		for {
 			select {
 			case <-exited:
 				break running
+			case <-lost:
+				// A PipeWire replacement may already have ended this
+				// child while the last registration read was in flight.
+				select {
+				case <-exited:
+					break running
+				default:
+				}
+				stopWatching()
+				wireplumber.end(daemon, exited)
+				return 1
 			case signal := <-stop:
 				_ = daemon.Process.Signal(signal)
+				stopWatching()
 				<-exited
 				return daemonStatus(daemon.ProcessState)
 			case <-changes:
@@ -156,11 +217,12 @@ func superviseDaemon(
 				_ = daemon.Process.Signal(syscall.SIGTERM)
 			}
 		}
+		stopWatching()
 		if restartRequested {
 			// The daemon exited because of the SIGTERM above.
 			continue
 		}
-		if replaced != nil && replaced(before) {
+		if wireplumber != nil && wireplumber.replaced(before) {
 			fmt.Printf("%s at pid %d exited because a new PipeWire started, so it starts again\n", name, daemon.Process.Pid)
 			continue
 		}

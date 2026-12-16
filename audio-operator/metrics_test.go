@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -68,6 +70,45 @@ func TestReconciledObservesEveryPassAndCountsOnlyErrors(t *testing.T) {
 	if strings.Contains(body, `audio_reconcile_errors_total{kind="Source"}`) {
 		t.Errorf("a Source pass that never failed drew an error series, want none:\n%s", body)
 	}
+}
+
+func requireSeries(t *testing.T, body, line string) {
+	t.Helper()
+	if !strings.Contains(body, line+"\n") {
+		t.Errorf("the scrape lacks %q", line)
+	}
+}
+
+func createSinkAfterThrottledList(t *testing.T, readings *metrics) {
+	t.Helper()
+	var first sync.Once
+	client := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first.Do(func() {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
+	})).WithRequestCounter(readings.countRequest)
+	if err := client.RequestJSON(http.MethodGet, SinksPath, nil, nil); err != nil {
+		t.Fatalf("listing sinks: %v", err)
+	}
+	if err := client.RequestJSON(http.MethodPost, SinksPath, []byte("{}"), nil); err != nil {
+		t.Fatalf("creating a sink: %v", err)
+	}
+}
+
+func TestDirectKubernetesRequestsCountRetriesByOperation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		readings := newMetrics("dev")
+		before := scrape(t, readings)
+		requireSeries(t, before, `audio_kubernetes_requests_total{operation="read"} 0`)
+		requireSeries(t, before, `audio_kubernetes_requests_total{operation="write"} 0`)
+
+		createSinkAfterThrottledList(t, readings)
+
+		after := scrape(t, readings)
+		requireSeries(t, after, `audio_kubernetes_requests_total{operation="read"} 2`)
+		requireSeries(t, after, `audio_kubernetes_requests_total{operation="write"} 1`)
+	})
 }
 
 func TestAnEmptyMetricsAddressServesNoMetrics(t *testing.T) {

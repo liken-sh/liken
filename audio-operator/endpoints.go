@@ -16,8 +16,8 @@ package main
 // the new process connects to the new dbus-daemon and registers the
 // endpoints again. WirePlumber is a native sidecar, so the kubelet
 // restarts only that container and leaves PipeWire and the card's sinks
-// running. This check is that container's startup and liveness probe in
-// deploy/operator.yaml.
+// running. The startup probe and the watch in registration.go read
+// the same lists of profiles.
 //
 // A test of the socket would pass, because a new dbus-daemon listens on
 // the same path and accepts a new connection. The broken part is the
@@ -48,7 +48,7 @@ import (
 )
 
 // endpointsMode is the argument that the WirePlumber container's
-// startup and liveness probes pass to select this check.
+// startup probe passes to select this check.
 const endpointsMode = "endpoints-registered"
 
 const mediaInterface = "org.bluez.Media1"
@@ -91,10 +91,7 @@ func endpointsRegistered() {
 		return
 	}
 
-	var objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
-	err = conn.Object(bluezService, "/").
-		CallWithContext(ctx, "org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).
-		Store(&objects)
+	objects, err := readRegistration(ctx, conn)
 	if err != nil {
 		fmt.Printf("bluetoothd does not return its managed objects, and a restart of this container "+
 			"registers nothing until it does: %v\n", err)
@@ -113,6 +110,14 @@ func endpointsRegistered() {
 			"so WirePlumber's endpoints are gone, and only a restart of this container registers them again",
 			hostedProfiles(objects))
 	}
+}
+
+func readRegistration(ctx context.Context, conn *dbus.Conn) (map[dbus.ObjectPath]map[string]map[string]dbus.Variant, error) {
+	var objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	err := conn.Object(bluezService, "/").
+		CallWithContext(ctx, "org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).
+		Store(&objects)
+	return objects, err
 }
 
 // endpointsFrom returns how many adapters a managed-object tree has,

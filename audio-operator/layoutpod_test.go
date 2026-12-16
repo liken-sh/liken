@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -61,5 +62,16 @@ func TestThePodCarriesALayoutChangeToPipeWire(t *testing.T) {
 		if len(command) < 2 || command[0] != "/audio-operator" || command[1] != mode {
 			t.Errorf("the %s container runs %q, want the operator's %s mode", name, command, mode)
 		}
+	}
+}
+
+func TestWirePlumberChecksRegistrationAtStartupOnly(t *testing.T) {
+	wireplumber := containerIn(t, daemonSetIn(t, "deploy/operator.yaml"), "wireplumber")
+	if wireplumber.LivenessProbe != nil {
+		t.Error("the kubelet still checks WirePlumber's registration after startup")
+	}
+	probe := wireplumber.StartupProbe
+	if probe == nil || probe.Exec == nil || !slices.Equal(probe.Exec.Command, []string{"/audio-operator", endpointsMode}) {
+		t.Errorf("WirePlumber's startup probe is %+v, want the endpoints-registered command", probe)
 	}
 }

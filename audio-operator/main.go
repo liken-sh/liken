@@ -83,8 +83,9 @@ const (
 //     that declares the card's nodes.
 //   - pipewire and wireplumber start the sound daemons. The remaining
 //     arguments of wireplumber go to WirePlumber.
-//   - endpoints-registered and graph-answers are exec probes of those
-//     containers. They run this binary, so the image needs no shell.
+//   - endpoints-registered is WirePlumber's startup probe and
+//     graph-answers is PipeWire's. Both run this binary, so the image
+//     needs no shell.
 //   - capture is the audio-capture DaemonSet, which serves the taps
 //     that record a Sink or a Source.
 //   - api is the audio-api Deployment.
@@ -148,6 +149,7 @@ func operate() {
 	if err != nil {
 		fatal("reading the in-cluster config: %v", err)
 	}
+	client = client.WithRequestCounter(readings.countRequest)
 	owner, err := NodeOwner(client, nodeName)
 	if err != nil {
 		fatal("reading the Node %s: %v", nodeName, err)
