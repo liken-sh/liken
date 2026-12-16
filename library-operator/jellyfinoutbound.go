@@ -1,11 +1,8 @@
 package main
 
-// jellyfinoutbound.go carries a Play of this cluster into Jellyfin. It joins
-// the two messages a Play publishes, the sidecar's status on the media tree
-// and the operator's audience on the library tree, and writes each person's
-// position to Jellyfin.
-// The join is in memory and it is lost on a restart. Both messages are
-// retained, so a restart reads them back and the first tick writes again.
+// The progress role publishes the position it stored for a Play. Join
+// that with the audience, which names the work and the people to update.
+// A Play from an older player still uses its status and final directly.
 
 import (
 	"context"
@@ -15,6 +12,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // How often a position that moved is written. A variable, so a test drives
@@ -24,6 +23,10 @@ var jellyfinWriteInterval = 10 * time.Second
 // What the role holds for one Play: what the status says, what the audience
 // says, and where the last write left it.
 type jellyfinPlay struct {
+	uid      string
+	attempt  int64
+	joined   bool
+	revision uint64
 	item     int
 	position int
 	duration int
@@ -33,14 +36,12 @@ type jellyfinPlay struct {
 	episode  int
 	// The credits marks of the work's file, in seconds, which move the line
 	// the watched rule draws.
-	credits []creditsSpan
-	written int
-	wrote   bool
-	// Whether a status or a final has carried a position for this Play. A
-	// Play whose audience arrived and whose position has not writes
-	// nothing, because a write of the start would move a person's resume
-	// point in Jellyfin back to the beginning.
-	reported bool
+	credits  []creditsSpan
+	version  string
+	final    bool
+	released bool
+	// An audience alone carries no position, even at the start of a Play.
+	pending bool
 }
 
 // The outbound half of the role: the server it writes, the index it resolves
@@ -53,26 +54,33 @@ type jellyfinOutbound struct {
 	now    func() time.Time
 	log    io.Writer
 
-	mutex sync.Mutex
-	plays map[string]*jellyfinPlay
+	clock      progressclock.Clock
+	deliveries map[string]*jellyfinDelivery
+	mutex      sync.Mutex
+	plays      map[string]*jellyfinPlay
 }
 
 func newJellyfinOutbound(api *jellyfinAPI, index *jellyfinIndex, now func() time.Time, log io.Writer) *jellyfinOutbound {
 	return &jellyfinOutbound{
-		api:    api,
-		index:  index,
-		echoes: newJellyfinEchoes(now),
-		now:    now,
-		log:    log,
-		plays:  map[string]*jellyfinPlay{},
+		api:        api,
+		index:      index,
+		echoes:     newJellyfinEchoes(now),
+		now:        now,
+		log:        log,
+		plays:      map[string]*jellyfinPlay{},
+		deliveries: map[string]*jellyfinDelivery{},
 	}
 }
 
-// status folds one report of where a Play reached. An empty payload is a
-// cleared topic, and the Play is forgotten with it.
+// The sidecar clears its status before the operator can send the
+// final. Keep the audience until the operator releases the Play.
 func (o *jellyfinOutbound) status(name string, payload []byte) {
 	if len(payload) == 0 {
-		o.forget(name)
+		o.mutex.Lock()
+		if held := o.plays[name]; held != nil && held.version == "" && !held.final {
+			held.pending = false
+		}
+		o.mutex.Unlock()
 		return
 	}
 	status := mediaPlayStatus{}
@@ -80,34 +88,87 @@ func (o *jellyfinOutbound) status(name string, payload []byte) {
 		o.logf("the status of %s reads as no report: %v", o.named(name), err)
 		return
 	}
-	position, duration := o.seconds(name, status.Position), o.seconds(name, status.Duration)
+	if status.PositionVersion != "" || status.Attempt != 0 {
+		return
+	}
+	o.report(name, playRecorded{Item: status.Item, Position: status.Position, Duration: status.Duration})
+}
 
+// The recorder can close a Play while keeping a better position than
+// the final carried. Only its answer names the observation to export.
+func (o *jellyfinOutbound) recorded(ctx context.Context, name string, payload []byte) {
+	if len(payload) == 0 {
+		return
+	}
+	var record playRecorded
+	if json.Unmarshal(payload, &record) != nil || !progressclock.Acceptable(record.PositionVersion, o.now()) {
+		return
+	}
+	o.clock.Observe(record.PositionVersion)
+	if o.report(name, record) && record.Ended {
+		o.write(ctx, name)
+	}
+}
+
+func (o *jellyfinOutbound) report(name string, record playRecorded) bool {
+	if record.Position == "" {
+		return false
+	}
+	seconds, length := o.seconds(name, record.Position), o.seconds(name, record.Duration)
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	held := o.entry(name)
-	held.item, held.position, held.duration = status.Item, position, duration
-	held.reported = true
+	if held.joined && (held.uid != record.PlayUID || held.attempt != record.Attempt) {
+		return false
+	}
+	version := record.PositionVersion
+	if version < held.version {
+		return false
+	}
+	if version != "" && version == held.version {
+		// A final can close a Play without changing its last observation.
+		held.final = held.final || record.Ended
+		return held.pending && record.Ended
+	}
+	if version == "" && !record.Ended && held.revision != 0 && held.position == seconds && held.item == record.Item {
+		return false
+	}
+	held.uid, held.attempt = record.PlayUID, record.Attempt
+	held.item, held.position, held.duration = record.Item, seconds, length
+	held.version, held.final, held.pending = version, record.Ended, true
+	held.revision++
+	return true
 }
 
 // audience folds what the operator knows about a Play: who watched and which
-// work it is.
-func (o *jellyfinOutbound) audience(name string, payload []byte) {
+// work it is. It answers whether a final was waiting for the audience.
+func (o *jellyfinOutbound) audience(name string, payload []byte) bool {
 	if len(payload) == 0 {
 		o.forget(name)
-		return
+		return false
 	}
 	audience := playAudience{}
 	if err := json.Unmarshal(payload, &audience); err != nil {
 		o.logf("the audience of %s reads as no audience: %v", o.named(name), err)
-		return
+		return false
 	}
 
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	held := o.entry(name)
+	if held.uid == audience.PlayUID && held.attempt > audience.Attempt {
+		return false
+	}
+	if held.uid != audience.PlayUID || held.attempt != audience.Attempt {
+		held = &jellyfinPlay{uid: audience.PlayUID, attempt: audience.Attempt}
+		o.plays[name] = held
+	}
+	flush := !held.joined && held.final && held.pending
+	held.joined = true
 	held.people, held.aliases = audience.People, audience.Aliases
 	held.season, held.episode = audience.Season, audience.Episode
 	held.credits = audience.Credits
+	return flush
 }
 
 // final folds the last status of a Play and writes at once, because the
@@ -122,15 +183,9 @@ func (o *jellyfinOutbound) final(ctx context.Context, name string, payload []byt
 		o.logf("the final status of %s reads as no status: %v", o.named(name), err)
 		return
 	}
-	position, duration := o.seconds(name, final.Position), o.seconds(name, final.Duration)
-
-	o.mutex.Lock()
-	held := o.entry(name)
-	held.item, held.position, held.duration = final.Item, position, duration
-	held.reported = true
-	o.mutex.Unlock()
-
-	o.write(ctx, name, true)
+	if final.PositionVersion == "" && final.Attempt == 0 && o.report(name, playRecorded{Item: final.Item, Position: final.Position, Duration: final.Duration, Ended: true}) {
+		o.write(ctx, name)
+	}
 }
 
 // tick writes every Play whose position moved since its last write. A Play
@@ -138,7 +193,7 @@ func (o *jellyfinOutbound) final(ctx context.Context, name string, payload []byt
 // bus and no request to Jellyfin.
 func (o *jellyfinOutbound) tick(ctx context.Context) {
 	for _, name := range o.moved() {
-		o.write(ctx, name, false)
+		o.write(ctx, name)
 	}
 }
 
@@ -149,7 +204,7 @@ func (o *jellyfinOutbound) moved() []string {
 	defer o.mutex.Unlock()
 	names := []string{}
 	for name, held := range o.plays {
-		if held.reported && (!held.wrote || held.written != held.position) {
+		if held.pending && len(held.people) > 0 {
 			names = append(names, name)
 		}
 	}
@@ -166,27 +221,29 @@ func (o *jellyfinOutbound) moved() []string {
 // A final write is the end of a Play a person stopped or watched through,
 // so each person's write leaves a line. A tick's write moves a position
 // that plays on, and leaves a line only where it fails.
-func (o *jellyfinOutbound) write(ctx context.Context, name string, final bool) {
+func (o *jellyfinOutbound) write(ctx context.Context, name string) {
 	o.mutex.Lock()
 	live, standing := o.plays[name]
-	if !standing {
+	if !standing || !live.pending || len(live.people) == 0 {
 		o.mutex.Unlock()
 		return
 	}
 	held := *live
 	o.mutex.Unlock()
 
-	if len(held.people) == 0 || !held.reported {
-		return
-	}
 	item, found := o.index.itemFor(ctx, held.aliases, held.season, held.episode)
 	if !found {
 		o.logf("jellyfin holds no item for %s", described(held))
+		o.sent(name, live, held.revision)
 		return
+	}
+	at := o.now().UTC()
+	if held.version != "" {
+		at = progressclock.Time(held.version)
 	}
 	data := jellyfinUserDataUpdate{
 		PlaybackPositionTicks: jellyfinTicks(held.position),
-		LastPlayedDate:        o.now().UTC().Format(time.RFC3339),
+		LastPlayedDate:        at.Format(time.RFC3339Nano),
 	}
 	// A play sets the played state only when it crosses the finished line,
 	// and never clears it. A replay starts below the line, and a write of
@@ -200,33 +257,78 @@ func (o *jellyfinOutbound) write(ctx context.Context, name string, final bool) {
 	if finished {
 		state = "played true"
 	}
+	done := true
 	for _, person := range held.people {
-		user, wrote := o.writeOne(ctx, person, item, held.position, data)
-		if wrote && final {
+		user, known := o.index.userFor(ctx, person)
+		if !known {
+			o.logf("jellyfin holds no user named %s", person)
+			continue
+		}
+		wrote, err := o.writeOne(ctx, name, user, item, live, held, data)
+		if err != nil {
+			o.logf("could not write the progress of %s in jellyfin: %v", person, err)
+			done = false
+			continue
+		}
+		if wrote && held.final {
 			o.logf("wrote the final position %s of %s to jellyfin for person %s: item %s, user %s, %s",
 				positionText(held.position), described(held), person, item, user, state)
 		}
 	}
 
-	o.mutex.Lock()
-	defer o.mutex.Unlock()
-	live.written, live.wrote = held.position, true
+	if done {
+		o.sent(name, live, held.revision)
+	}
 }
 
-// One person's write, and the position it leaves behind for the echo drop.
-func (o *jellyfinOutbound) writeOne(ctx context.Context, person, item string, position int,
-	data jellyfinUserDataUpdate) (string, bool) {
-	user, known := o.index.userFor(ctx, person)
-	if !known {
-		o.logf("jellyfin holds no user named %s", person)
-		return "", false
+// A send can finish while the bus reader is handling a newer sample.
+func (o *jellyfinOutbound) sent(name string, live *jellyfinPlay, revision uint64) {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	if live == o.plays[name] && live.revision == revision {
+		live.pending = false
+		if live.released {
+			delete(o.plays, name)
+		}
 	}
-	if err := o.api.writeUserData(ctx, item, user, data); err != nil {
-		o.logf("could not write the progress of %s in jellyfin: %v", person, err)
-		return "", false
+}
+
+func (o *jellyfinOutbound) writeOne(ctx context.Context, name, user, item string, live *jellyfinPlay, held jellyfinPlay, data jellyfinUserDataUpdate) (bool, error) {
+	d := o.delivery(user, item)
+	select {
+	case d.send <- struct{}{}:
+		defer func() { <-d.send }()
+	case <-ctx.Done():
+		return false, ctx.Err()
 	}
-	o.echoes.remember(user, item, position)
-	return user, true
+	// A slow index lookup can let a final finish before this tick
+	// even asks to send. A legacy report has no other ordering proof.
+	o.mutex.Lock()
+	stale := live != o.plays[name] || live.revision != held.revision || !live.pending
+	o.mutex.Unlock()
+	if stale || !d.pending(held.version) {
+		return false, nil
+	}
+	if held.version != "" && d.checkedPlay != name {
+		remote, err := o.api.userData(ctx, item, user)
+		if err != nil {
+			return false, err
+		}
+		if d.superseded(remote.LastPlayedDate, held.version) {
+			d.confirm(held.version)
+			return false, nil
+		}
+		if !d.pending(held.version) {
+			return false, nil
+		}
+	}
+	if err := d.post(ctx, o, user, item, held.version, held.position, data); err != nil {
+		return false, err
+	}
+	if !held.final && held.version != "" {
+		d.checkedPlay = name
+	}
+	return true, nil
 }
 
 // named is one Play as a line names it: by its work, where its audience has
@@ -261,6 +363,10 @@ func positionText(seconds int) string {
 func (o *jellyfinOutbound) forget(name string) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
+	if held := o.plays[name]; held != nil && held.final && held.pending && len(held.people) > 0 {
+		held.released = true
+		return
+	}
 	delete(o.plays, name)
 }
 

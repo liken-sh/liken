@@ -49,6 +49,9 @@ pub enum Moment {
     /// `remote` is the remote's index in `spec.remotes`, which is also the
     /// order of the remotes in the status.
     Focus { remote: usize },
+    /// The last position clock the player observed. Arrives before
+    /// the status or Play Next request it accompanies, even on repeated Idle.
+    Clock(String),
     /// The complete `Player` status.
     Status(Status),
     /// The listening level that `media-operator` relays. `pressed` is
@@ -364,11 +367,11 @@ impl Screen {
     /// restarts the timer, and every other status only goes to the
     /// client.
     fn on_status(&mut self, payload: &[u8], now: Instant) -> Vec<Effect> {
-        let Some(status) = crate::status::parse(payload) else {
+        let Some((status, clock)) = crate::status::with_clock(payload) else {
             return Vec::new();
         };
         let idle = status.activity == Activity::Idle;
-        let mut effects = vec![Effect::Moment(Moment::Status(status))];
+        let mut effects = with_clock(clock, Moment::Status(status));
         if idle == self.idle {
             return effects;
         }
@@ -732,6 +735,15 @@ fn remote_name(topic: &str) -> String {
             || topic.to_string(),
             |index| format!("{}/{}", parts[index + 1], parts[index + 2]),
         )
+}
+
+fn with_clock(clock: Option<String>, moment: Moment) -> Vec<Effect> {
+    let mut effects = Vec::with_capacity(2);
+    if let Some(clock) = clock {
+        effects.push(Effect::Moment(Moment::Clock(clock)));
+    }
+    effects.push(Effect::Moment(moment));
+    effects
 }
 
 #[cfg(test)]

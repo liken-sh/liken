@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // a Jellyfin that answers the three calls the backfill makes from fixture
@@ -94,6 +95,7 @@ func standBackfill(t *testing.T, fake *fakeBackfillJellyfin) (
 	messages := &jellyfinMessages{}
 	backfill := newJellyfinBackfillOn("house", defaultTopicBase,
 		newJellyfinAPI(apiservertest.Host, "the-key", server.Client()), messages.take, logged)
+	backfill.index.now = newJellyfinClock().now
 	return backfill, messages, logged
 }
 
@@ -205,6 +207,10 @@ func TestOneJellyfinItemBecomesAnOutsidePlay(t *testing.T) {
 				if !held {
 					t.Fatalf("nothing was published on %q", topic)
 				}
+				if progressclock.Time(got.PositionVersion).Unix() != test.want.At {
+					t.Errorf("position version = %q, want the date of the play", got.PositionVersion)
+				}
+				test.want.PositionVersion = got.PositionVersion
 				if !reflect.DeepEqual(got, test.want) {
 					t.Errorf("play = %+v, want %+v", got, test.want)
 				}

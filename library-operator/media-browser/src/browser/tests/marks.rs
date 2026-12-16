@@ -73,10 +73,13 @@ fn mark_watched_on_a_films_page_publishes_a_retained_mark_for_the_room() {
 
     press_mark(&mut browser, Mark::Watched);
 
+    let sent = marks(&bus);
+    let version = sent[0].1["positionVersion"].as_str().unwrap();
+    assert_eq!(version.len(), 56);
     assert_eq!(
-        marks(&bus),
+        sent,
         [(
-            format!("{PLAYS}/mark-den-{NOW}/mark"),
+            format!("{PLAYS}/mark-den-{version}/mark"),
             serde_json::json!({
                 "mark": "watched",
                 "player": "den",
@@ -87,6 +90,7 @@ fn mark_watched_on_a_films_page_publishes_a_retained_mark_for_the_room() {
                 "position": 5400,
                 "duration": 5400,
                 "at": NOW,
+                "positionVersion":version,
             }),
             true,
         )]
@@ -134,7 +138,7 @@ fn clear_progress_on_an_episode_publishes_position_zero_with_its_numbers() {
 }
 
 #[test]
-fn a_second_mark_in_the_same_second_names_the_next_second() {
+fn a_second_mark_in_the_same_second_advances_the_version_only() {
     let (mut browser, bus) = marking();
     browser.key("enter");
     browser.key("enter");
@@ -148,14 +152,14 @@ fn a_second_mark_in_the_same_second_names_the_next_second() {
         duration: 5_400,
     });
 
-    let topics: Vec<String> = marks(&bus).into_iter().map(|(topic, _, _)| topic).collect();
-
-    assert_eq!(
-        topics,
-        [
-            format!("{PLAYS}/mark-den-{NOW}/mark"),
-            format!("{PLAYS}/mark-den-{}/mark", NOW + 1),
-        ]
+    let sent = marks(&bus);
+    assert_eq!(sent.len(), 2);
+    assert_ne!(sent[0].0, sent[1].0);
+    assert_eq!(sent[0].1["at"], NOW);
+    assert_eq!(sent[1].1["at"], NOW);
+    assert!(
+        sent[0].1["positionVersion"].as_str().unwrap()
+            < sent[1].1["positionVersion"].as_str().unwrap()
     );
 }
 
@@ -195,4 +199,20 @@ fn a_browser_the_operator_named_no_branch_for_sends_no_mark() {
             .expect("no test panics with the lock")
             .is_empty()
     );
+}
+
+#[test]
+fn a_mark_follows_the_clock_that_came_with_idle() {
+    let (mut browser, bus) = marking();
+    let clock = format!(
+        "{:016x}{:040x}",
+        crate::catalog::progress::Version::now() + 120000,
+        1
+    );
+    browser.receive(Moment::Clock(clock.clone()));
+    browser.receive(Moment::Status(Status::default()));
+    browser.key("enter");
+    browser.key("enter");
+    press_mark(&mut browser, Mark::Watched);
+    assert!(marks(&bus)[0].1["positionVersion"].as_str().unwrap() > clock.as_str());
 }

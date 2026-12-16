@@ -68,7 +68,8 @@ func TestTheProgressSchemaHoldsTheThreeTables(t *testing.T) {
 		columns []string
 	}{
 		{"plays", []string{"play", "player", "library", "watch", "started", "ended",
-			"item", "position", "duration", "phase", "season", "episode", "recorded"}},
+			"item", "position", "duration", "phase", "season", "episode", "recorded",
+			"position_version", "play_uid", "attempt", "pod_uid"}},
 		{"play_people", []string{"play", "person"}},
 		{"play_aliases", []string{"play", "provider", "id"}},
 	}

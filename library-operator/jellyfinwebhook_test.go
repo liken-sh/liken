@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // One post of the plugin, as JSON. Every value is a string, because a
@@ -107,6 +108,10 @@ func TestAPostBecomesAnOutsidePlay(t *testing.T) {
 			if play != test.play {
 				t.Errorf("play = %q, want %q", play, test.play)
 			}
+			if progressclock.Time(got.PositionVersion).Unix() != test.want.At {
+				t.Errorf("position version = %q, want the time of the post", got.PositionVersion)
+			}
+			test.want.PositionVersion = got.PositionVersion
 			if !reflect.DeepEqual(got, test.want) {
 				t.Errorf("play = %+v, want %+v", got, test.want)
 			}
@@ -393,6 +398,10 @@ func TestAHandMarkBecomesAnOutsidePlay(t *testing.T) {
 			if !ok {
 				t.Fatal("the role dropped a hand mark")
 			}
+			if progressclock.Time(got.PositionVersion).Unix() != test.want.At {
+				t.Errorf("position version = %q, want the time of the post", got.PositionVersion)
+			}
+			test.want.PositionVersion = got.PositionVersion
 			if !reflect.DeepEqual(got, test.want) {
 				t.Errorf("play = %+v, want %+v", got, test.want)
 			}

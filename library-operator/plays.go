@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // storeNamespaces is the set of namespaces with a progress store.
@@ -86,19 +87,34 @@ func (o *operator) reconcilePlay(ctx context.Context, play *Play) {
 	}
 
 	o.publishMark(playAudienceTopic(o.topicBase, namespace, name), playAudienceOf(play))
-	// A deleting Play reports no further position, whatever phase it
-	// carries, so its status is final as it stands.
-	if play.ended() {
-		o.publishMark(playFinalTopic(o.topicBase, namespace, name), playFinalOf(play))
+	// Deletion can race the last pod report. The store keeps whichever
+	// observation is newer when it closes the Play.
+	if !play.ended() {
+		return
 	}
+	final := playFinalOf(play)
+	o.publishMark(playFinalTopic(o.topicBase, namespace, name), final)
 
 	if !play.Metadata.deleting() {
 		return
 	}
-	if recorded, held := o.marks.recordedFor(namespace, name); held && recorded.Ended {
+	if recorded, held := o.marks.recordedFor(namespace, name); held && recorded.covers(final) {
 		o.releasePlay(ctx, play, fmt.Sprintf("the progress store recorded its end at item %d, position %s",
 			recorded.Item, recorded.Position))
 	}
+}
+
+// An earlier close of this attempt may have reached the store before
+// the API carried the last seek. A later observation from the same
+// attempt also covers the final, even if its position is smaller.
+func (r playRecorded) covers(final playFinal) bool {
+	if !r.Ended || r.PlayUID != final.PlayUID || r.Attempt != final.Attempt {
+		return false
+	}
+	if final.PositionVersion == "" {
+		return true
+	}
+	return progressclock.Acceptable(r.PositionVersion, time.Now()) && r.PositionVersion >= final.PositionVersion
 }
 
 // playAudienceOf reads the audience off a Play: the Player it runs on,
@@ -107,6 +123,11 @@ func (o *operator) reconcilePlay(ctx context.Context, play *Play) {
 // the same references and annotations reads the same way.
 func playAudienceOf(play *Play) playAudience {
 	audience := playAudience{Library: play.Metadata.Annotations[libraryAnnotation]}
+	if play.Status.Attempt > 0 {
+		audience.PlayUID = play.Metadata.UID
+		audience.Pod = play.Status.ActivePodUID
+		audience.Attempt = play.Status.Attempt
+	}
 	if len(play.Spec.Players) > 0 {
 		audience.Player = play.Spec.Players[0]
 	}
@@ -164,12 +185,21 @@ func numberAnnotation(annotations map[string]string, key string) int {
 
 // playFinalOf is the Play's last status, as the store records it.
 func playFinalOf(play *Play) playFinal {
-	return playFinal{
-		Phase:    play.Status.Phase,
-		Item:     play.Status.Item,
-		Position: play.Status.Position,
-		Duration: play.Status.Duration,
+	status := play.Status
+	final := playFinal{Phase: status.Phase, Attempt: status.Attempt, Pod: status.ActivePodUID}
+	if status.Attempt > 0 {
+		final.PlayUID = play.Metadata.UID
 	}
+	// Close even when the recorder cannot accept this observation.
+	// Sending the position without its version would date it anew.
+	if status.PositionVersion != "" {
+		if _, ok := parsePosition(status.Position); !ok || status.Position == "" || !progressclock.Acceptable(status.PositionVersion, time.Now()) {
+			return final
+		}
+	}
+	final.Item, final.Position, final.Duration = status.Item, status.Position, status.Duration
+	final.PositionVersion = status.PositionVersion
+	return final
 }
 
 // releasePlay takes the finalizer off a Play the store has recorded, or

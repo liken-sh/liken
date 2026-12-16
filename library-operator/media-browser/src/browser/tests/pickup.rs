@@ -82,7 +82,9 @@ fn pick_up_here_publishes_one_retained_list_of_the_earlier_episodes_and_then_the
     browser.key("enter");
 
     let (topic, message, retained) = the_mark(&bus);
-    assert_eq!(topic, format!("{PLAYS}/mark-den-{NOW}/mark"));
+    let version = message["positionVersion"].as_str().unwrap();
+    assert_eq!(topic, format!("{PLAYS}/mark-den-{version}/mark"));
+    assert!(published(&bus)["clock"].as_str().unwrap() > version);
     assert!(retained);
     assert_eq!(
         message,
@@ -96,6 +98,7 @@ fn pick_up_here_publishes_one_retained_list_of_the_earlier_episodes_and_then_the
                 {"mark": "watched", "season": 1, "episode": 2, "position": 2760, "duration": 2760},
             ],
             "at": NOW,
+            "positionVersion": version,
         })
     );
     assert_eq!(
@@ -117,7 +120,11 @@ fn pick_up_here_asks_for_the_same_play_as_play() {
     let (mut played, played_bus) = on_the_third_episode();
     played.key("enter");
 
-    assert_eq!(published(&picked_bus), published(&played_bus));
+    let mut from_pickup = published(&picked_bus);
+    let mut direct = published(&played_bus);
+    from_pickup.as_object_mut().unwrap().remove("clock");
+    direct.as_object_mut().unwrap().remove("clock");
+    assert_eq!(from_pickup, direct);
     assert!(picked.loading.is_some());
 }
 

@@ -12,11 +12,13 @@
 -- a reader joins progress to the catalog at read time, alias to alias,
 -- and the store never reads the catalog.
 
--- One row per Play. The Play's name is the whole key, because the store
--- is per namespace and a name is unique inside one.
+-- The current Play uses its name. If that name is reused, the recorder
+-- moves the previous viewing and its audience to name:uid.
 --
 -- The times are Unix seconds: started is the first write of the row,
--- recorded is the last, and ended is 0 while the Play still runs. The
+-- recorded is the observation time or 0 before the first position,
+-- and ended is 0 while the Play still runs. A nonempty position_version
+-- orders observations, including rewinds within a second. The
 -- position and the duration are seconds, so a reader sorts and
 -- subtracts them without parsing.
 --
@@ -39,6 +41,10 @@ CREATE TABLE plays (
     season INTEGER NOT NULL DEFAULT 0,
     episode INTEGER NOT NULL DEFAULT 0,
     recorded INTEGER NOT NULL DEFAULT 0,
+    position_version TEXT NOT NULL DEFAULT '',
+    play_uid TEXT NOT NULL DEFAULT '',
+    attempt INTEGER NOT NULL DEFAULT 0,
+    pod_uid TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (play)
 );
 

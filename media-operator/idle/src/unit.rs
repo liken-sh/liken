@@ -168,7 +168,7 @@ impl Unit {
             Moment::Press(_) => {}
             // The up-next offer is for the client that wrote the `Play`. The
             // stock idle screen writes none, so it ignores the offer.
-            Moment::PlayNext(_) => {}
+            Moment::Clock(_) | Moment::PlayNext(_) => {}
             // The stock idle screen owns no topic, so no message arrives for
             // it, and it has no retained state to republish when a bus
             // session starts.

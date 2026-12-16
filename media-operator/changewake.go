@@ -144,6 +144,11 @@ func onlyRunningPositionChanged(before, after any) bool {
 	}
 	expected := old.DeepCopy()
 	expected.SetResourceVersion(current.Metadata.ResourceVersion)
+	if v := current.Status.PositionVersion; v != "" {
+		if err := unstructured.SetNestedField(expected.Object, v, "status", "positionVersion"); err != nil {
+			return false
+		}
+	}
 	if err := unstructured.SetNestedField(expected.Object, current.Status.Position, "status", "position"); err != nil {
 		return false
 	}

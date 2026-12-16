@@ -154,7 +154,7 @@ answer is meant to outlive the process that wrote it.
 | `players/{namespace}/{player}/audience` | the media browser | the media browser, and any client that wants to know who is in the room | yes | [who is watching](#who-is-watching) |
 | `plays/{namespace}/{play}/audience` | the operator | the progress role, the jellyfin role | yes | [the audience](#the-audience) |
 | `plays/{namespace}/{play}/final` | the operator | the progress role, the jellyfin role | yes | [the final status](#the-final-status) |
-| `plays/{namespace}/{play}/recorded` | the progress role | the operator | yes | [the recorded mark](#the-recorded-mark) |
+| `plays/{namespace}/{play}/recorded` | the progress role | the operator, the jellyfin role | yes | [the recorded mark](#the-recorded-mark) |
 | `plays/{namespace}/{name}/outside` | the jellyfin role | the progress role | no | [an outside play](#an-outside-play) |
 | `plays/{namespace}/{name}/mark` | the media browser | the progress role, the jellyfin role | yes | [a mark](#a-mark) |
 | `plays/{namespace}/{name}/sent` | the jellyfin role | the jellyfin role | yes | [a sent mark](#a-sent-mark) |
@@ -539,16 +539,40 @@ audience.
       "credits": [{"start": 6204.5, "end": 6600}, {"start": 6210}]
     }
 
+## How positions are ordered
+
+The player gives each observation a `positionVersion`. The browser
+does the same for each mark. A version is a string of 56 lowercase
+hexadecimal digits. The first 16 give the physical part of a hybrid
+logical clock in Unix milliseconds. The next 8 give the logical
+counter. The last 32 break ties between sources. Compare whole strings
+in byte order. The greatest version wins, even when the viewer rewinds.
+
+The browser observes the version on the returning screen before it
+issues a mark. Its next play request carries its clock in the optional
+`clock` field. The operator passes that value to the player in the
+`media.liken.sh/clock` annotation on the `Play`. Forwarding a position,
+reconnecting or closing a row preserves its version. Two independent
+screens can agree on an order even when their clocks differ, although
+the order of actions neither screen saw can depend on that difference.
+
+The audience and final carry `playUID`, `attempt` and `pod` when the
+player supports them. The first and last are the UIDs of the `Play`
+and its playback pod. The attempt number advances on replacement.
+The recorder waits for the operator to identify the pod before it
+accepts that attempt's reports. Earlier players can still report
+without versions. For those reports the recorder has only delivery
+time, in whole seconds.
+
 ## The final status
 
 `plays/{namespace}/{play}/final`
 
-The `Play`'s last status, read off the API by the operator once the
-`Play`'s phase is `Finished` or `Failed`, or once the `Play` is
-deleting. Retained. It closes the gap the bus leaves: a progress role
-that was down for the last report of a film still records where the
-film ended. The positions are `H:MM:SS`, as the `Play` status carries
-them.
+The operator retains the last status when the `Play` finishes, fails
+permanently or is being deleted. A pod failure during a retry wait
+leaves a versioned run open. The final carries the position in
+`H:MM:SS` and its original `positionVersion` when available. It can close
+a row whose saved position is already newer than the API checkpoint.
 
     {"phase": "Finished", "item": 1, "position": "1:52:10", "duration": "1:52:10"}
 
@@ -561,10 +585,13 @@ operator holds a finalizer on every `Play` and releases it only when
 `ended` is true, so a `Play` is never deleted before its last position
 is in the store. `at` is the time of the write, RFC 3339 in UTC.
 
-The mark never goes back to `ended: false`. Once the row is ended, the
-progress role writes nothing more for that `Play` and publishes no new
-mark, so a position report that reaches the bus after the final leaves
-the row and the mark where the final put them.
+The recorded mark carries the position the store accepted. For a
+versioned Play it includes `positionVersion`, `duration`, `playUID` and
+`attempt`. The operator checks the identity and attempt before release.
+The recorded version must also cover the final observation or a newer one.
+A later observation from that attempt can correct the position without
+reopening the row. The jellyfin role reads this mark for versioned
+playback.
 
     {"item": 1, "position": "1:52:10", "ended": true, "at": "2026-08-29T23:01:14Z"}
 
@@ -596,7 +623,8 @@ backfill all write that spelling, so the three name one row.
 | `season`, `episode` | integers | The numbers of an episode, and 0 for a work that has neither. |
 | `position`, `duration` | integers | The position and the length, in seconds. |
 | `ended` | boolean | True on a stop, which marks the row ended. |
-| `at` | integer | The Unix time of the event, which the store writes as the recorded time. A newer `at` wins over what the row holds. An `at` equal to the row's recorded time wins only when the message says more: `ended` true over a row still running, and with the same ended state a larger `position`. |
+| `at` | integer | The Unix time of the event in seconds. |
+| `positionVersion` | string | The [version](#how-positions-are-ordered) of the observation. Older clients omit it. |
 
 A work Jellyfin reports as played carries a `position` at the end of
 the work, whatever resume point Jellyfin holds. A mark a person set by
@@ -636,14 +664,10 @@ Every reader receives a retained mark again on each subscription
 within the 24 hours, so a reader must treat a second delivery as the
 same mark.
 
-The `{name}` segment is not a `Play`. It is `mark-{player}-{at}`, so
-each press is one topic and one row. The browser moves a second press
-within the same second to the next second, so no two marks of one
-screen share a name. The progress role writes a row only when the
-store holds no row of that name recorded after `at`, and no row
-recorded at `at` that says as much as the mark: ended, at the same
-position or later. A mark delivered again says the same as the row it
-wrote, so it never changes a row.
+Each press has its own topic. The browser names it
+`mark-{player}-{positionVersion}`, so two presses in one second have
+different names. Older clients use `mark-{player}-{at}`. Replaying the
+same press leaves its original version in place.
 
 The browser takes the branch of the tree from `LIBRARY_PLAYS_TOPIC`,
 `{base}/plays/{namespace}`, which the operator sets on the browser
@@ -658,7 +682,8 @@ container, and the `Player`'s name from `MEDIA_PLAYER_NAME`.
 | `season`, `episode` | integers | The numbers of an episode, and 0 for a work that has neither. |
 | `position` | integer | The duration for `watched`, and 0 for `cleared`, in seconds. |
 | `duration` | integer | The length of the work in seconds: the duration of the audience's play of the work where one exists, and the catalog's running time where none does. For an episode of a file of several episodes, the `position` and the `duration` are the episode's own and not the file's, and the jellyfin role converts them to seconds of the file. |
-| `at` | integer | The Unix time of the press, which the store writes as the recorded time. The row stands over every play recorded before it, and a later play replaces it. |
+| `at` | integer | The Unix time of the press in seconds. |
+| `positionVersion` | string | The [version](#how-positions-are-ordered) of the press, shared by all episodes it marks. Older clients omit it. |
 
 The row is ended at `at`, with the phase `Finished`, because no `Play`
 runs behind it.
@@ -702,7 +727,7 @@ The progress role writes one row for each entry. A watched row is named
 `mark-living-room-1759140000-s0001e0004`. A cleared row is named
 `{name}-cleared-s{season}e{episode}`, as in
 `mark-living-room-1759140000-cleared-s0003e0002`. Every row is recorded
-at `at`. The browser breaks a tie in recorded time on the row's name.
+at `at`. The browser orders rows of one press by name.
 The four digits make the watched names sort in series order, and every
 cleared name sorts before every watched name, so the browser reads the
 last watched episode of the list as the newest, and never a later
@@ -717,12 +742,8 @@ the entry's own mark, and publishes one [sent mark](#a-sent-mark) for
 the whole list once every entry has landed. An entry Jellyfin does not
 hold is done with no write.
 
-The press publishes one message, and not one mark for each episode,
-because each mark's name takes the second of its press. The browser
-moves a second press within the same second to the next second, so a
-mark for each of 100 episodes would carry an `at` up to 100 seconds in
-the future. The play the same press starts would read as older than
-those marks until that time had passed.
+The whole list takes one version. Playback started by that press
+follows it even when both fall within the same second.
 
     {
       "mark": "watched",

@@ -545,6 +545,12 @@ takes effect at once, with no confirmation step.
 | Mark watched | on a title they have not finished | The title counts as finished. A film leaves the continue-watching row. In a series, a set, or a franchise, the next title takes the card. |
 | Clear progress | on a title they started or finished | The title counts as not started, and its whole series, set, or franchise leaves the row. |
 
+If you rewind and stop, Resume uses the earlier position. If you
+then clear progress, a delayed report of that stop cannot bring the
+card back. A new play or continued playback on another screen can
+move the position again. This ordering needs a player and browser
+that send [position versions](https://liken.sh/library/docs/reference/bus/#how-positions-are-ordered).
+
 The actions of a continue-watching card are on the page the card
 opens. A film's card opens the film's page, and an episode's card
 opens the series' page with that episode's row open.

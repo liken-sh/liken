@@ -21,6 +21,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // The argument that selects this role, the way reportMode selects the
@@ -38,6 +40,8 @@ const progressFlushGrace = 500 * time.Millisecond
 // One progress role: the namespace it records, the two topic trees it
 // reads, the store it writes, and the bus it publishes on.
 type progress struct {
+	attempts          map[string]playbackAttempt
+	waiting           map[string]map[playbackAttempt]mediaPlayStatus
 	namespace         string
 	topicBase         string
 	mediaBase         string
@@ -105,6 +109,7 @@ func newProgress(log io.Writer) *progress {
 // a test drives the whole handler with no environment and no pod.
 func newProgressOn(namespace, base, mediaBase string, store *progressStore, log io.Writer) *progress {
 	return &progress{
+		attempts: map[string]playbackAttempt{}, waiting: map[string]map[playbackAttempt]mediaPlayStatus{},
 		namespace:         namespace,
 		topicBase:         base,
 		mediaBase:         mediaBase,
@@ -197,23 +202,23 @@ func (p *progress) onMessage(topic string, payload []byte) {
 }
 
 // mediaPlayStatus is the report media-operator's playback sidecar
-// publishes for one Play. The role reads the item and the two positions
-// and ignores every other field, so a field media-operator adds costs
-// nothing here.
+// publishes for one Play. Only the assigned pod can advance its position.
 type mediaPlayStatus struct {
-	Item     int    `json:"item"`
-	Position string `json:"position"`
-	Duration string `json:"duration"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+	PlayUID         string `json:"playUID,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	Pod             string `json:"pod,omitempty"`
+	Item            int    `json:"item"`
+	Position        string `json:"position"`
+	Duration        string `json:"duration"`
 }
 
 // recordStatus writes where one Play reached and publishes what it
 // wrote. An empty payload is a cleared topic, and it leaves the rows
 // alone, because the rows are the history.
 //
-// A status for a Play the store already holds as ended writes nothing
-// and publishes nothing. The playback pod reports for about a second
-// past the final, and a recorded message that said ended false again
-// would hold the Play's finalizer for good.
+// An older sidecar can report after the final. Never reopen an ended
+// row. Only a newer observation from the same attempt can correct it.
 func (p *progress) recordStatus(ctx context.Context, play string, payload []byte) {
 	if len(payload) == 0 {
 		return
@@ -223,9 +228,27 @@ func (p *progress) recordStatus(ctx context.Context, play string, payload []byte
 		p.logf("the status of %s reads as no report: %v", playNamed(p.namespace, play), err)
 		return
 	}
+	if status.PositionVersion == "" && status.Attempt > 0 {
+		return
+	}
+	if status.PositionVersion != "" {
+		if _, ok := parsePosition(status.Position); !ok || status.Position == "" || !progressclock.Acceptable(status.PositionVersion, time.Now()) || !p.acceptReport(play, status) {
+			return
+		}
+	}
+	p.saveReport(ctx, play, status)
+}
+
+func (p *progress) saveReport(ctx context.Context, play string, status mediaPlayStatus) {
 	position := p.seconds(play, status.Position)
 	duration := p.seconds(play, status.Duration)
 
+	if status.PositionVersion != "" {
+		if err := p.saveVersioned(ctx, play, status, position, duration); err != nil {
+			p.logf("could not save the position of %s: %v", playNamed(p.namespace, play), err)
+		}
+		return
+	}
 	wrote, err := p.store.recordPosition(ctx, play, status.Item, position, duration, time.Now().UTC())
 	if err != nil {
 		p.logf("could not record the position of %s: %v", playNamed(p.namespace, play), err)
@@ -234,7 +257,7 @@ func (p *progress) recordStatus(ctx context.Context, play string, payload []byte
 	if !wrote {
 		return
 	}
-	p.publishRecorded(play, status.Item, position, false)
+	p.publishRecorded(play, playRecorded{Item: status.Item, Position: formatPosition(position)})
 }
 
 // recordAudience writes what the operator knows about a Play. An empty
@@ -242,6 +265,8 @@ func (p *progress) recordStatus(ctx context.Context, play string, payload []byte
 // Play, and the rows stay as the history of it.
 func (p *progress) recordAudience(ctx context.Context, play string, payload []byte) {
 	if len(payload) == 0 {
+		delete(p.waiting, play)
+		delete(p.attempts, play)
 		return
 	}
 	audience := playAudience{}
@@ -250,10 +275,14 @@ func (p *progress) recordAudience(ctx context.Context, play string, payload []by
 		return
 	}
 
+	if current := p.attempts[play]; current.playUID == audience.PlayUID && current.number > audience.Attempt {
+		return
+	}
 	if err := p.store.recordAudience(ctx, play, audience, time.Now().UTC()); err != nil {
 		p.logf("could not record the audience of %s: %v", playNamed(p.namespace, play), err)
 		return
 	}
+	p.confirmAttempt(ctx, play, audience)
 }
 
 // recordOutside writes one play that ran outside this cluster, whole, from
@@ -293,7 +322,7 @@ func (p *progress) recordFinal(ctx context.Context, play string, payload []byte)
 		p.logf("could not record the final status of %s: %v", playNamed(p.namespace, play), err)
 		return
 	}
-	p.publishRecorded(play, final.Item, position, true)
+	p.acknowledge(ctx, play)
 }
 
 // forget takes one person out of this namespace's store and answers
@@ -340,13 +369,9 @@ func (p *progress) answer(topic string, payload []byte) {
 // so the operator reads it back after a restart of either side. The
 // position is written back from the seconds the store holds, so the
 // message and the row never say different things.
-func (p *progress) publishRecorded(play string, item, position int, ended bool) {
-	payload, _ := json.Marshal(playRecorded{
-		Item:     item,
-		Position: formatPosition(position),
-		Ended:    ended,
-		At:       time.Now().UTC().Format(time.RFC3339),
-	})
+func (p *progress) publishRecorded(play string, recorded playRecorded) {
+	recorded.At = time.Now().UTC().Format(time.RFC3339)
+	payload, _ := json.Marshal(recorded)
 	p.answer(playRecordedTopic(p.topicBase, p.namespace, play), payload)
 }
 

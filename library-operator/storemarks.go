@@ -46,12 +46,9 @@ func newStoreMarks(wake chan<- struct{}) *storeMarks {
 // drops the entry, because an empty retained payload is how the store
 // says it holds nothing for that Play any more.
 //
-// The store publishes a playing Play's position about once a second.
-// The pass reads two things from the desk: whether a mark stands for a
-// Play, and whether it says ended. So only a change to one of those
-// wakes the loop. A wake on every position would run a whole pass each
-// second for as long as anything plays, and that pass would change
-// nothing.
+// A running Play can report every second without changing whether
+// the operator can release it. Once it ends, a new observation or a
+// different attempt can supply the proof a deletion was waiting for.
 func (m *storeMarks) markRecorded(namespace, name string, recorded *playRecorded) {
 	key := libraryKey(namespace, name)
 	m.mutex.Lock()
@@ -64,7 +61,10 @@ func (m *storeMarks) markRecorded(namespace, name string, recorded *playRecorded
 	m.mutex.Unlock()
 	switch {
 	case recorded == nil && !held:
-	case recorded != nil && held && recorded.Ended == before.Ended:
+	case recorded != nil && held && !recorded.Ended && !before.Ended:
+	case recorded != nil && held && recorded.Ended && before.Ended &&
+		recorded.PlayUID == before.PlayUID && recorded.Attempt == before.Attempt &&
+		recorded.PositionVersion == before.PositionVersion:
 	default:
 		poke(m.wake)
 	}

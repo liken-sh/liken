@@ -28,6 +28,9 @@ import (
 // it receives SIGTERM, and that report must not end the Play.
 func (o *operator) replace(play *Play, player *Player, running *Pod, claim *ResourceClaim, resolved resolution, prefs resolvedPreferences, remotes []boundRemote, claimChanged bool, reason recreate) (*Pod, error) {
 	namespace, name := play.Metadata.Namespace, play.Metadata.Name
+	if err := o.checkpoint(play); err != nil {
+		return nil, err
+	}
 	o.reports.markReplaced(namespace, name, running.Metadata.UID)
 	if err := DeletePod(o.client, namespace, podName(name)); err != nil {
 		o.reports.unmarkReplaced(namespace, name, running.Metadata.UID)

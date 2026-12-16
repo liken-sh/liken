@@ -20,9 +20,13 @@ fn play_on_a_movies_page_asks_the_operator_to_play_it() {
             }
         ))
     );
+    let sent = published(&bus);
+    let clock = sent["clock"].as_str().unwrap();
+    assert_eq!(clock.len(), 56);
     assert_eq!(
-        published(&bus),
+        sent,
         serde_json::json!({
+            "clock": clock,
             "library": "screening/films",
             "slug": "some-film-1999",
             "items": [{

@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // The bound on one post, and how long the server waits for a sender's
@@ -54,6 +56,7 @@ const jellyfinPlayerName = "jellyfin"
 
 // One post of the Webhook plugin, as the template in the manual renders it.
 type jellyfinEvent struct {
+	UTCTimestamp       string `json:"utcTimestamp,omitempty"`
 	Event              string `json:"event"`
 	User               string `json:"user"`
 	UserID             string `json:"userId"`
@@ -108,7 +111,11 @@ func (j *jellyfin) webhook(w http.ResponseWriter, request *http.Request) {
 	// The message is not retained. A progress role that was down for one
 	// post catches the next, ten seconds later, and a stop repeats the
 	// final position.
-	j.publish(playOutsideTopic(j.topicBase, j.namespace, name), payload, false)
+	if err := j.publishWait(ctx, playOutsideTopic(j.topicBase, j.namespace, name), payload, false); err != nil {
+		j.logf("could not queue a Jellyfin webhook: %v", err)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	// A progress post comes every ten seconds of a play, so only the
 	// events a person causes, a start, a stop, and a mark by hand, leave a
 	// line.
@@ -136,28 +143,46 @@ func (j *jellyfin) outsideOf(ctx context.Context, event jellyfinEvent) (string, 
 	}
 	duration := jellyfinSeconds(jellyfinNumber(event.RunTimeTicks))
 	position := jellyfinPosition(jellyfinNumber(event.PositionTicks), duration, jellyfinMarked(event))
-	// The echo drop. A position this role wrote a moment ago is its own
-	// write coming back, and recording it would set the row's recorded
-	// time forward for no new fact.
-	if j.out.echoes.echoed(user, item, position) {
-		return "", outsidePlay{}, false
+	// A series lookup can finish after a later stop. Stamp an undated
+	// post before starting the lookup, and keep a dated retry at its
+	// original version even if the retry arrives much later.
+	name := jellyfinPlayerName + "-" + user + "-" + item
+	now := j.now()
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(event.UTCTimestamp))
+	var version string
+	if err == nil {
+		version = progressclock.Historical(at, name)
+		if !progressclock.Acceptable(version, now) {
+			j.logf("a jellyfin webhook carried an out-of-range time %q", event.UTCTimestamp)
+			return "", outsidePlay{}, false
+		}
+	} else {
+		// A legacy playback report can be our last write coming back.
+		// An explicit toggle or stop is a separate action even at zero.
+		if strings.EqualFold(event.Event, jellyfinProgressEvent) && j.out.echoes.echoed(user, item, position) {
+			return "", outsidePlay{}, false
+		}
+		at = now
+		version = j.out.clock.Next(at)
 	}
+	j.out.outside(user, item, version)
 	aliases := j.aliasesOf(ctx, event)
 	if len(aliases) == 0 {
 		j.logf("a jellyfin webhook for the item %s names no provider ids", item)
 		return "", outsidePlay{}, false
 	}
 
-	return jellyfinPlayerName + "-" + user + "-" + item, outsidePlay{
-		Player:   jellyfinPlayerName,
-		People:   []string{event.User},
-		Aliases:  aliases,
-		Season:   jellyfinCount(event.Season),
-		Episode:  jellyfinCount(event.Episode),
-		Position: position,
-		Duration: duration,
-		Ended:    strings.EqualFold(event.Event, jellyfinStopEvent) || jellyfinFlag(event.PlayedToCompletion),
-		At:       j.now().Unix(),
+	return name, outsidePlay{
+		PositionVersion: version,
+		Player:          jellyfinPlayerName,
+		People:          []string{event.User},
+		Aliases:         aliases,
+		Season:          jellyfinCount(event.Season),
+		Episode:         jellyfinCount(event.Episode),
+		Position:        position,
+		Duration:        duration,
+		Ended:           strings.EqualFold(event.Event, jellyfinStopEvent) || jellyfinFlag(event.PlayedToCompletion),
+		At:              at.Unix(),
 	}, true
 }
 

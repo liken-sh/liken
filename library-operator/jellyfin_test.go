@@ -137,6 +137,7 @@ func TestTheJellyfinRoleSubscribesToEveryTopicItJoins(t *testing.T) {
 		mediaPlayStatusFilter(defaultMediaTopicBase, "house"),
 		playAudienceFilter(defaultTopicBase, "house"),
 		playFinalFilter(defaultTopicBase, "house"),
+		playRecordedTopic(defaultTopicBase, "house", "+"),
 		playMarkFilter(defaultTopicBase, "house"),
 		playMarkSentFilter(defaultTopicBase, "house"),
 		progressAvailabilityTopic(defaultTopicBase, "house"),
@@ -145,8 +146,8 @@ func TestTheJellyfinRoleSubscribesToEveryTopicItJoins(t *testing.T) {
 			t.Errorf("the role does not subscribe to %q", filter)
 		}
 	}
-	if len(held) != 6 {
-		t.Errorf("filters = %v, want the six it reads", held)
+	if len(held) != 7 {
+		t.Errorf("filters = %v, want the seven it reads", held)
 	}
 }
 

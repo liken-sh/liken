@@ -96,7 +96,19 @@ impl Component {
 /// Returns `None` for a payload that does not decode, and the screen keeps
 /// the last good status.
 pub fn parse(payload: &[u8]) -> Option<Status> {
-    crate::object(payload)
+    with_clock(payload).map(|(status, _)| status)
+}
+
+pub(crate) fn with_clock(payload: &[u8]) -> Option<(Status, Option<String>)> {
+    #[derive(Deserialize)]
+    struct Report {
+        #[serde(flatten)]
+        status: Status,
+        clock: Option<String>,
+    }
+
+    let report: Report = crate::object(payload)?;
+    Some((report.status, report.clock))
 }
 
 #[cfg(test)]

@@ -32,7 +32,7 @@ pub struct Offer {
 }
 
 // The walk over one container of `leaves` leaves and the plays on them.
-// A play on a leaf past the end is ignored. A tie in recorded time breaks
+// A play on a leaf past the end is ignored. A tie in version breaks
 // on the play name, so the order is stable. A container with no play that
 // names exactly the audience has no thread and offers nothing.
 //
@@ -68,10 +68,7 @@ pub fn walk(leaves: usize, plays: &[Play]) -> Option<Offer> {
 /// draws a film the audience finished, which the walk offers nothing for.
 pub fn standing(leaves: usize, plays: &[Play]) -> Option<&Play> {
     let mut ordered: Vec<&Play> = plays.iter().filter(|play| play.leaf < leaves).collect();
-    ordered.sort_by(|one, other| {
-        (one.progress.recorded, &one.progress.play)
-            .cmp(&(other.progress.recorded, &other.progress.play))
-    });
+    ordered.sort_by(|one, other| one.progress.order().cmp(&other.progress.order()));
     let own = ordered.iter().rposition(|play| play.exact)?;
     let mut standing = ordered[own];
     for play in &ordered[own + 1..] {
@@ -94,6 +91,25 @@ mod tests {
 
     // How long every leaf of these cases runs.
     const RUNTIME: i64 = 2_760;
+
+    #[test]
+    fn a_later_rewind_wins_within_the_same_second() {
+        let mut rows = plays(&[(0, "AB", 1, false), (0, "AB", 1, false)], "AB");
+        rows[0].progress.play = "z".into();
+        rows[1].progress.play = "a".into();
+        rows[0].progress.version = Some(crate::catalog::progress::Version {
+            millis: 1000,
+            counter: 1,
+            origin: 1,
+        });
+        rows[1].progress.version = Some(crate::catalog::progress::Version {
+            millis: 1000,
+            counter: 2,
+            origin: 1,
+        });
+        rows[1].progress.position = 42;
+        assert_eq!(standing(1, &rows).unwrap().progress.position, 42);
+    }
 
     // One night in the store: the leaf, the people on the play as one word
     // of initials, the second it was recorded, and whether it finished.

@@ -507,8 +507,10 @@ func (o *operator) pass() {
 		pod, err := o.view.Pod(namespace, podName(name))
 		switch {
 		case errors.Is(err, apiclient.ErrNotFound):
+			o.reports.assign(&plays[index], nil)
 			o.reports.observe(namespace, name, nil)
 		case err == nil:
+			o.reports.assign(&plays[index], pod)
 			o.reports.observe(namespace, name, pod)
 		}
 	}
@@ -571,6 +573,10 @@ func (o *operator) pass() {
 		// quits mpv when the pod receives SIGTERM, and the library's store
 		// records the last position before the finalizer clears.
 		if superseded[runKey(namespace, name)] {
+			if err := o.checkpoint(play); err != nil {
+				fmt.Fprintf(os.Stderr, "saving superseded Play %s/%s: %v\n", namespace, name, err)
+				continue
+			}
 			if err := o.deletePlay(namespace, name); err != nil {
 				fmt.Fprintf(os.Stderr, "deleting superseded Play %s/%s: %v\n", namespace, name, err)
 			} else {
@@ -1149,6 +1155,9 @@ func (o *operator) publishPlayerStatus(player *Player, plays []Play) (string, Pl
 	was, moved, err := o.playerStatuses.publishDerived(o.bus, topic, func() ([]byte, string, error) {
 		desired = derivePlayerStatus(player, plays, o.reports)
 		status := derivePlayerBusStatus(player, desired, plays, o.peripherals, o.focus)
+		if status.Activity == playerIdle {
+			status.Clock = o.playerStatuses.handoff(topic, player, plays, o.reports)
+		}
 		payload, err := json.Marshal(status)
 		return payload, status.Activity, err
 	})
@@ -1418,6 +1427,7 @@ func (o *operator) reconcileFrom(play *Play, defaults *MediaPreferences, reads r
 		o.takeFocus(play, remotes)
 	}
 	o.countDisplayRestarts(play, pod)
+	o.reports.assign(play, pod)
 	status := derivePlayStatus(play, player, nil, pod, o.reports.latestFor(namespace, name), prefs)
 	status.Conditions = withBusReady(status.Conditions, play.Status.Conditions, gate, play.Metadata.Generation)
 	// After backoffNoteThreshold recreates, the backoff note replaces the
@@ -1452,7 +1462,7 @@ func (o *operator) refusePlay(play *Play, desired PlayStatus) error {
 // change to Failed.
 func (o *operator) writePlayAs(play *Play, desired PlayStatus, failReason string) error {
 	key := runKey(play.Metadata.Namespace, play.Metadata.Name)
-	if onlyPositionChanged(play.Status, desired) &&
+	if onlyPositionChanged(play.Status, desired) && !o.reports.endedFor(play.Metadata.Namespace, play.Metadata.Name) &&
 		time.Since(o.positionWrites[key]) < positionWriteInterval {
 		return nil
 	}
@@ -1640,7 +1650,11 @@ func podMessage(pod *Pod) string {
 // createPodAtSavedPosition creates the playback pod with mpv starting at the
 // position that savedPosition returns.
 func (o *operator) createPodAtSavedPosition(play *Play, player *Player, claim *ResourceClaim, resolved resolution, prefs resolvedPreferences, remotes []boundRemote) (*Pod, error) {
+	if err := o.checkpoint(play); err != nil {
+		return nil, err
+	}
 	resume := *play
+	resume.Status.Attempt++
 	resume.Spec.Start = o.savedPosition(play)
 	return o.createPod(&resume, player, claim, resolved, prefs, remotes)
 }
@@ -1680,7 +1694,7 @@ func (o *operator) savedPosition(play *Play) string {
 // report first and the Play's status second, and whether it found one.
 func (o *operator) resumePoint(play *Play) (string, bool) {
 	namespace, name := play.Metadata.Namespace, play.Metadata.Name
-	if report := o.reports.latestFor(namespace, name); report != nil && report.Position != "" {
+	if report := o.reports.latestFor(namespace, name); report != nil && report.Position != "" && (play.Status.PositionVersion == "" || report.PositionVersion > play.Status.PositionVersion) {
 		return report.Position, true
 	}
 	if play.Status.Position != "" {

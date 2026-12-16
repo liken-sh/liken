@@ -63,6 +63,9 @@ const (
 // as soon as the Play exists, and republishes it on every pass the
 // Play is seen, so a progress role that starts late reads it back.
 type playAudience struct {
+	PlayUID string `json:"playUID,omitempty"`
+	Attempt int64  `json:"attempt,omitempty"`
+	Pod     string `json:"pod,omitempty"`
 	// The Player the Play ran on, so a Play with no people still has
 	// a row a screen can show.
 	Player string `json:"player"`
@@ -89,6 +92,7 @@ type playAudience struct {
 // recorded by the progress role.
 // The message is not retained, and the newer at wins over what the row holds.
 type outsidePlay struct {
+	PositionVersion string `json:"positionVersion,omitempty"`
 	// The name of the outside player, jellyfin, in the column that names
 	// a Player.
 	Player string `json:"player"`
@@ -127,6 +131,7 @@ const (
 // same message to send the mark to Jellyfin, and reads Mark to know which
 // of the two it is.
 type titleMark struct {
+	PositionVersion string `json:"positionVersion,omitempty"`
 	// watched or cleared.
 	Mark string `json:"mark"`
 	// The Player whose screen the person pressed on, in the column that
@@ -173,19 +178,27 @@ type markedEpisode struct {
 // film still records where the film ended. The positions are H:MM:SS
 // as the Play status carries them.
 type playFinal struct {
-	Phase    string `json:"phase"`
-	Item     int    `json:"item"`
-	Position string `json:"position"`
-	Duration string `json:"duration"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+	PlayUID         string `json:"playUID,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	Pod             string `json:"pod,omitempty"`
+	Phase           string `json:"phase"`
+	Item            int    `json:"item"`
+	Position        string `json:"position"`
+	Duration        string `json:"duration"`
 }
 
 // playRecorded is what the progress role wrote last for one Play. The
 // operator releases the Play's finalizer only when Ended is true, so
 // a Play is never deleted before its last position is in the store.
 type playRecorded struct {
-	Item     int    `json:"item"`
-	Position string `json:"position"`
-	Ended    bool   `json:"ended"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+	PlayUID         string `json:"playUID,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	Duration        string `json:"duration,omitempty"`
+	Item            int    `json:"item"`
+	Position        string `json:"position"`
+	Ended           bool   `json:"ended"`
 	// The time of the write, RFC 3339 in UTC.
 	At string `json:"at"`
 }

@@ -150,15 +150,15 @@ func observeProperties(writer io.Writer, names []string) error {
 // maxEventLine is the longest line of mpv output that readEvents accepts.
 const maxEventLine = 1 << 20
 
-// readEvents reads mpv's output and sends each observed property change,
-// client message, file-loaded event, and reply with a request id to its
-// channel. It skips every other line, including lines that are not valid
+// readEvents applies property changes and freezes the position at an
+// exit press in socket order. It dispatches messages, file loads and
+// replies to their handlers. It skips every other line, including lines that are not valid
 // JSON, so an event that a new mpv version adds does no harm. A nil replies
 // or loads channel skips those messages. readEvents returns when the
 // socket closes, which means that mpv exited.
 func readEvents(
-	ctx context.Context, reader io.Reader, changes chan<- propertyChange,
-	messages chan<- clientMessage, replies chan<- mpvReply, loads chan<- struct{},
+	ctx context.Context, reader io.Reader, observe func(propertyChange),
+	messages chan<- clientMessage, replies chan<- mpvReply, loads chan<- struct{}, freeze func(),
 ) error {
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), maxEventLine)
@@ -181,11 +181,7 @@ func readEvents(
 			if !slices.Contains(observedProperties, message.Name) {
 				continue
 			}
-			select {
-			case changes <- propertyChange{Name: message.Name, Data: message.Data}:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+			observe(propertyChange{Name: message.Name, Data: message.Data})
 		case fileLoadedEvent:
 			if loads == nil {
 				continue
@@ -196,6 +192,9 @@ func readEvents(
 				return ctx.Err()
 			}
 		case clientMessageEvent:
+			if freeze != nil && isExitMessage(message.Args) {
+				freeze()
+			}
 			select {
 			case messages <- clientMessage{Args: message.Args}:
 			case <-ctx.Done():

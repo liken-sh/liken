@@ -485,6 +485,11 @@ impl Change {
 /// wakes the loop through the handle from [`Source::wake_by`], and names
 /// what changed once, and the views then re-read what they show.
 pub trait Source {
+    /// The newest position this source has read, including reads on the page thread.
+    fn observed_position(&self) -> progress::Version {
+        progress::Version::default()
+    }
+
     /// Start one home page read. A source can retain repeated answers until
     /// [`Source::end_page_read`].
     fn begin_page_read(&mut self) {}

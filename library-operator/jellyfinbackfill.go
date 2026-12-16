@@ -18,6 +18,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // The argument that selects the backfill, the way jellyfinMode selects the
@@ -72,10 +74,9 @@ type jellyfinBackfill struct {
 	topicBase string
 	api       *jellyfinAPI
 	index     *jellyfinIndex
-	// The positions the jellyfin role wrote in the last minutes, when the
-	// role's reconcile runs this code, and nil in the Job, which writes
-	// nothing.
-	echoes *jellyfinEchoes
+	// A reconcile shares pending writes with the webhook. A standalone
+	// backfill only publishes what it reads.
+	out *jellyfinOutbound
 	// publish answers nil once the bus has taken the message. A play is
 	// not retained and the run publishes it once, so the publish waits
 	// for room in the bus's write queue instead of dropping the play.
@@ -242,8 +243,16 @@ func (b *jellyfinBackfill) carry(ctx context.Context, user jellyfinUser,
 	}
 	// A position the role wrote is its own write read back, and the Play
 	// that made it already holds a row for it.
-	if b.echoes != nil && b.echoes.echoed(user.ID, item.ID, play.Position) {
+	if !progressclock.Acceptable(play.PositionVersion, b.index.now()) {
+		counts.skipped++
+		b.logf("the jellyfin item %s carried an out-of-range date %q", item.ID, item.UserData.LastPlayedDate)
 		return nil
+	}
+	if b.out != nil {
+		if b.out.echoes.echoed(user.ID, item.ID, play.Position) {
+			return nil
+		}
+		b.out.snapshot(user.ID, item.ID, play.PositionVersion)
 	}
 	payload, _ := json.Marshal(play)
 	waiting, done := context.WithTimeout(ctx, jellyfinBackfillRoom)
@@ -256,10 +265,8 @@ func (b *jellyfinBackfill) carry(ctx context.Context, user jellyfinUser,
 	return nil
 }
 
-// the two reads one user takes, as one list with no item twice. An item that
-// is both resumable and played comes back in both answers, and the played
-// answer wins, because it is the one that says the person finished. So the
-// played read runs second and overwrites what the resumable read left.
+// A rewatch can appear in both lists. Take the newer observation,
+// keeping the second read when neither date distinguishes them.
 //
 // Each read is folded into the list as it arrives. The run holds one
 // person's items, the ones they watched, and never a whole listing.
@@ -268,6 +275,9 @@ func (b *jellyfinBackfill) itemsOf(ctx context.Context, user string) ([]jellyfin
 	held := []jellyfinItem{}
 	fold := func(item jellyfinItem) {
 		if index, seen := at[item.ID]; seen {
+			if jellyfinBackfillAt(item.UserData.LastPlayedDate).Before(jellyfinBackfillAt(held[index].UserData.LastPlayedDate)) {
+				return
+			}
 			held[index] = item
 			return
 		}
@@ -294,16 +304,22 @@ func (b *jellyfinBackfill) outsideOf(ctx context.Context, user jellyfinUser,
 		return "", outsidePlay{}, false
 	}
 	duration := jellyfinSeconds(item.RunTimeTicks)
-	return jellyfinPlayerName + "-" + user.ID + "-" + item.ID, outsidePlay{
-		Player:   jellyfinPlayerName,
-		People:   []string{user.Name},
-		Aliases:  aliases,
-		Season:   season,
-		Episode:  episode,
-		Position: jellyfinPosition(item.UserData.PlaybackPositionTicks, duration, item.UserData.Played),
-		Duration: duration,
-		Ended:    item.UserData.Played,
-		At:       jellyfinBackfillAt(item.UserData.LastPlayedDate),
+	name := jellyfinPlayerName + "-" + user.ID + "-" + item.ID
+	at := jellyfinBackfillAt(item.UserData.LastPlayedDate)
+	// Played stays true during a rewatch. Its nonzero resume position
+	// still belongs to the most recent viewing.
+	finished := item.UserData.Played && item.UserData.PlaybackPositionTicks == 0
+	return name, outsidePlay{
+		PositionVersion: progressclock.Historical(at, name),
+		Player:          jellyfinPlayerName,
+		People:          []string{user.Name},
+		Aliases:         aliases,
+		Season:          season,
+		Episode:         episode,
+		Position:        jellyfinPosition(item.UserData.PlaybackPositionTicks, duration, finished),
+		Duration:        duration,
+		Ended:           item.UserData.Played,
+		At:              at.Unix(),
 	}, true
 }
 
@@ -321,12 +337,12 @@ func (b *jellyfinBackfill) identityOf(ctx context.Context, item jellyfinItem) (m
 // the recorded time one item carries. Jellyfin writes the date with seven
 // fractional digits, and an item a person marked played by hand carries no
 // date at all, which reads as the floor.
-func jellyfinBackfillAt(date string) int64 {
+func jellyfinBackfillAt(date string) time.Time {
 	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(date))
 	if err != nil {
-		return jellyfinBackfillFloor
+		return time.Unix(jellyfinBackfillFloor, 0)
 	}
-	return at.Unix()
+	return at
 }
 
 // logf writes one line under the shared prefix. Every backfill is built with

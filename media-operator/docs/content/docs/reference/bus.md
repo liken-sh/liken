@@ -169,10 +169,11 @@ that has no `Play`, in case a clear never reached the broker.
 
 ## The topic names the object
 
-The payload does not say which object it belongs to. Read the
-namespace and name from the topic. For example, a `Play`'s status report
-contains only playback values, and its namespace and name are segments
-of its topic.
+Read the namespace and name from the topic. The [status report of a
+`Play`](/docs/reference/plays/#status-1) also carries the UIDs of the
+`Play` and its pod, the playback attempt, and a version for the observed
+position. When the `Player` returns to idle, its retained status carries
+the version in `clock` for the screen client.
 
 ## Availability
 

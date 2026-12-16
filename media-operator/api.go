@@ -604,6 +604,10 @@ type PlayMark struct {
 // field is omitted when empty, so a printer column with no value is
 // blank in kubectl.
 type PlayStatus struct {
+	ActivePodUID    string `json:"activePodUID,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+
 	Phase    string `json:"phase,omitempty"`
 	Activity string `json:"activity,omitempty"`
 	Paused   bool   `json:"paused,omitempty"`

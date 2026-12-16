@@ -36,8 +36,10 @@ pub fn payload(
     identity: &Identity,
     start: Option<i64>,
     next: Option<&Next>,
+    clock: &str,
 ) -> Vec<u8> {
     let mut request = Map::new();
+    request.insert("clock".into(), Value::from(clock));
     request.insert("library".into(), Value::from(library));
     request.insert(
         "slug".into(),
@@ -270,6 +272,7 @@ mod tests {
             &Identity::default(),
             None,
             None,
+            "test-clock",
         ))
         .expect("the request is JSON")
     }
@@ -279,6 +282,7 @@ mod tests {
         assert_eq!(
             decoded("default/films", &[movie()]),
             serde_json::json!({
+                "clock": "test-clock",
                 "library": "default/films",
                 "slug": "some-film-1999",
                 "items": [{
@@ -570,6 +574,7 @@ mod tests {
             identity,
             None,
             None,
+            "test-clock",
         ))
         .expect("the request is JSON")
     }
@@ -632,6 +637,7 @@ mod tests {
             &Identity::default(),
             start,
             None,
+            "test-clock",
         ))
         .expect("the request is JSON")
     }

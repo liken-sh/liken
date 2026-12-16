@@ -89,7 +89,11 @@ func TestSelectingTheOfferPublishesOnThePlayersCommandsTopic(t *testing.T) {
 		published := waitForPublish(t, brokers[0].pubs)
 		mustMatch(t, published.topic, c.playerCommandsTopic)
 		mustMatch(t, published.retained, false)
-		mustMatch(t, string(published.payload), `{"action":"play-next","request":{"library":"living-room/shows"}}`)
+		var command playNextCommand
+		mustSucceed(t, json.Unmarshal(published.payload, &command))
+		mustMatch(t, command.Action, "play-next")
+		mustMatch(t, string(command.Request), `{"library":"living-room/shows"}`)
+		mustMatch(t, len(command.Clock), 56)
 	})
 }
 

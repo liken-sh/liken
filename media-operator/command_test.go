@@ -326,21 +326,25 @@ func TestTheSidecarPublishesTheEndingWhenTheRunEnds(t *testing.T) {
 				writeEvent(t, conn, `{"event":"property-change","name":"time-pos","data":1200.0}`)
 				writeEvent(t, conn, `{"event":"property-change","name":"playlist-pos","data":0}`)
 				running := waitForPublish(t, brokers[0].pubs)
-				mustMatch(t, reportOf(t, running.payload), playReport{Item: 1, Position: "0:20:00"})
+				first := reportOf(t, running.payload)
+				mustMatch(t, first.PositionVersion != "", true)
+				mustMatch(t, first.Position, "0:20:00")
+				mustMatch(t, first.Item, 1)
 
 				one.end(conn, stop)
 
 				ending := waitForPublish(t, brokers[0].pubs)
 				mustMatch(t, ending.topic, c.statusTopic)
 				mustMatch(t, ending.retained, true)
-				mustMatch(t, endedReport(t, ending.payload), playReport{Item: 1, Position: "0:20:00", Ended: true})
+				first.Ended = true
+				mustMatch(t, endedReport(t, ending.payload), first)
 				<-done
 			})
 		})
 	}
 }
 
-func TestEveryReportAfterTheEndingCarriesTheMark(t *testing.T) {
+func TestReportsDuringTheFadeLeaveTheEndingAlone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bus, brokers, connected := startBus(t, 1, nil, nil)
 		waitForConnect(t, connected)
@@ -355,8 +359,7 @@ func TestEveryReportAfterTheEndingCarriesTheMark(t *testing.T) {
 		waitForPublish(t, brokers[0].pubs)
 		mustSucceed(t, c.send(playReport{Item: 1, Position: "0:20:01"}))
 
-		later := waitForPublish(t, brokers[0].pubs)
-		mustMatch(t, endedReport(t, later.payload), playReport{Item: 1, Position: "0:20:01", Ended: true})
+		mustPublishNothing(t, brokers[0])
 	})
 }
 
@@ -640,7 +643,7 @@ func TestApplyUpdatesTheStateAndReportsWhetherTheChangeNeedsAReportAtOnce(t *tes
 			name:   "the next item",
 			start:  playing,
 			change: changeOf("playlist-pos", "2"),
-			want:   playbackState{item: 3, position: "0:00:10", duration: "0:30:00"},
+			want:   playbackState{item: 3},
 			atOnce: true,
 		},
 		{
@@ -720,6 +723,21 @@ func TestApplyUpdatesTheStateAndReportsWhetherTheChangeNeedsAReportAtOnce(t *tes
 			mustMatch(t, state, each.want)
 			mustMatch(t, atOnce, each.atOnce)
 		})
+	}
+}
+
+func runReporter(ctx context.Context, changes <-chan propertyChange, send reportSender, present func(int), metrics *commandMetrics, log io.Writer) {
+	r := playbackReporter{command: &commander{metrics: metrics, log: log}, send: send, present: present}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case change, ok := <-changes:
+			if !ok {
+				return
+			}
+			r.change(change)
+		}
 	}
 }
 

@@ -8,40 +8,45 @@ package main
 import (
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // reports stores the bus messages of each run, keyed by runKey. The bus
 // handler and the reconcile loop run on different goroutines, so one
 // mutex covers all the maps.
 //
-//   - latest is the newest report of each run. An offline message
-//     deletes it.
+//   - latest is the newest report of each run. Keep a versioned
+//     observation or an ending through offline, so a delayed report
+//     cannot move the checkpoint backward while a pod is replaced.
 //   - seen has every run that sent any bus message. Because offline
 //     deletes from latest, only seen can find a deleted Play whose
 //     retained topics are still on the broker.
 //   - ended has the UID of the pod that reported the end of each run.
-//     The sidecar publishes the end and then goes offline, which deletes
-//     the report, but the pod keeps running for a few seconds and the
-//     Player must show idle during that time. A mark counts only while
+//     The pod keeps running for a few seconds after the sidecar goes
+//     offline. The Player must show idle. A mark counts only while
 //     its pod is still the run's pod (runpod.go).
 //   - pods tells the run's current pod from an older pod with the same
 //     name.
 type reports struct {
-	mutex  sync.Mutex
-	latest map[string]playReport
-	ended  map[string]string
-	seen   map[string]bool
-	pods   runPods
-	wake   chan<- struct{}
+	mutex       sync.Mutex
+	latest      map[string]playReport
+	assignments map[string]playbackAttempt
+	ended       map[string]string
+	seen        map[string]bool
+	pods        runPods
+	wake        chan<- struct{}
 }
 
 func newReports(wake chan<- struct{}) *reports {
 	return &reports{
-		latest: map[string]playReport{},
-		ended:  map[string]string{},
-		seen:   map[string]bool{},
-		pods:   newRunPods(),
-		wake:   wake,
+		latest:      map[string]playReport{},
+		assignments: map[string]playbackAttempt{},
+		ended:       map[string]string{},
+		seen:        map[string]bool{},
+		pods:        newRunPods(),
+		wake:        wake,
 	}
 }
 
@@ -70,9 +75,7 @@ func splitRunKey(key string) (namespace, name string) {
 // fold returns true when this report starts the run's end: Ended is set
 // and the ended mark does not already hold this pod. The bus handler
 // then publishes the Player's status at once. The check reads the ended
-// mark and not the previous report, because the offline message that
-// follows the end deletes the report, and an end that was handled once
-// must not be handled again.
+// mark because an end that was handled once must not be handled again.
 //
 // fold drops a report from a pod that is not the run's pod. A report
 // with no pod UID counts as the run's.
@@ -80,11 +83,16 @@ func (r *reports) fold(namespace, name string, report playReport) (endingBegan b
 	key := runKey(namespace, name)
 	r.mutex.Lock()
 	r.seen[key] = true
-	if !r.pods.fromRunPod(namespace, name, report.Pod) {
+	if !r.assignments[key].accepts(report) || !report.validObservation() ||
+		!r.pods.fromRunPod(namespace, name, report.Pod) {
 		r.mutex.Unlock()
 		return false
 	}
 	previous, had := r.latest[key]
+	if had && !report.follows(previous) {
+		r.mutex.Unlock()
+		return false
+	}
 	endedBy, wasEnded := r.ended[key]
 	endingBegan = report.Ended && !(wasEnded && endedBy == report.Pod)
 	r.latest[key] = report
@@ -99,6 +107,31 @@ func (r *reports) fold(namespace, name string, report playReport) (endingBegan b
 		signalWake(r.wake)
 	}
 	return endingBegan
+}
+
+func (p playReport) validObservation() bool {
+	if p.PositionVersion == "" {
+		return true
+	}
+	return p.Position != "" && p.Item >= 1 && progressclock.Acceptable(p.PositionVersion, time.Now())
+}
+
+// An item change can arrive before its first position. If Stop follows
+// immediately, keep the whole previous observation, including the item.
+// Replaying its live report must never reopen an ending.
+func (p *playReport) follows(previous playReport) bool {
+	if previous.Pod != p.Pod || previous.PositionVersion == "" {
+		return true
+	}
+	if p.Ended && p.Position == "" {
+		*p = previous
+		p.Ended = true
+		return true
+	}
+	if p.PositionVersion != previous.PositionVersion {
+		return p.PositionVersion > previous.PositionVersion
+	}
+	return p.Item == previous.Item && p.Position == previous.Position && (p.Ended || !previous.Ended)
 }
 
 // markReplaced marks the run's pod with this UID as gone before the pass
@@ -145,8 +178,8 @@ func (r *reports) observe(namespace, name string, pod *Pod) {
 }
 
 // availability handles an online or offline message for a run. Offline
-// deletes the latest report, because it describes a pod that is gone,
-// and wakes the loop to rewrite the Play's status.
+// drops an unversioned live report. The checkpoint and ending survive
+// so the Play can take the last sample even when offline wins the race.
 //
 // A message from a pod that is not the run's pod changes only seen. The
 // broker publishes a dead pod's Last Will when its keepalive runs out,
@@ -160,7 +193,7 @@ func (r *reports) availability(namespace, name string, online bool, pod string) 
 		r.mutex.Unlock()
 		return
 	}
-	if !online {
+	if held := r.latest[key]; !online && !held.Ended && held.PositionVersion == "" {
 		delete(r.latest, key)
 	}
 	r.mutex.Unlock()
@@ -219,6 +252,11 @@ func (r *reports) retain(live map[string]bool) {
 			delete(r.ended, key)
 		}
 	}
+	for key := range r.assignments {
+		if !live[key] {
+			delete(r.assignments, key)
+		}
+	}
 	r.pods.retain(live)
 }
 
@@ -245,6 +283,7 @@ func (r *reports) forget(key string) {
 	delete(r.latest, key)
 	delete(r.ended, key)
 	delete(r.seen, key)
+	delete(r.assignments, key)
 	r.pods.forget(key)
 	r.mutex.Unlock()
 }

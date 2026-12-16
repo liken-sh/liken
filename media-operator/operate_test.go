@@ -972,6 +972,7 @@ func TestARunningPodFoldsTheLatestReportIntoTheStatus(t *testing.T) {
 	media.pass()
 	cluster.pods["movie-playback"].Status.Phase = podRunning
 	media.reports.fold("house", "movie", playReport{
+		PlayUID: "play-uid", Pod: cluster.pods["movie-playback"].Metadata.UID, Attempt: 1, PositionVersion: newPositionVersion,
 		Item:     1,
 		Position: "0:03:20",
 		Duration: "1:58:00",
@@ -981,6 +982,7 @@ func TestARunningPodFoldsTheLatestReportIntoTheStatus(t *testing.T) {
 	status := cluster.plays["movie"].Status
 	status.Conditions = withoutBusReady(status.Conditions)
 	want := PlayStatus{
+		ActivePodUID: cluster.pods["movie-playback"].Metadata.UID, Attempt: 1, PositionVersion: newPositionVersion,
 		Phase:    phaseRunning,
 		Activity: activityPlaying,
 		Pod:      "movie-playback",

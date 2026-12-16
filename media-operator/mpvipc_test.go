@@ -128,7 +128,7 @@ func TestReadEventsDeliversClientMessages(t *testing.T) {
 		`{"event":"client-message","args":["someone-elses-broadcast"]}`,
 	}
 	stream := strings.NewReader(strings.Join(lines, "\n") + "\n")
-	mustSucceed(t, readEvents(context.Background(), stream, changes, messages, nil, nil))
+	mustSucceed(t, readEvents(context.Background(), stream, func(change propertyChange) { changes <- change }, messages, nil, nil, nil))
 	close(changes)
 	close(messages)
 
@@ -152,7 +152,7 @@ func TestReadEventsDeliversRepliesToCommandsWithARequestID(t *testing.T) {
 	messages := make(chan clientMessage, 4)
 	replies := make(chan mpvReply, 4)
 
-	mustSucceed(t, readEvents(context.Background(), stream, changes, messages, replies, nil))
+	mustSucceed(t, readEvents(context.Background(), stream, func(change propertyChange) { changes <- change }, messages, replies, nil, nil))
 	close(replies)
 
 	var got []mpvReply
@@ -172,7 +172,7 @@ func TestReadEventsDeliversGetPropertyRepliesAndFileLoads(t *testing.T) {
 	replies := make(chan mpvReply, 4)
 	loads := make(chan struct{}, 4)
 
-	mustSucceed(t, readEvents(context.Background(), stream, nil, nil, replies, loads))
+	mustSucceed(t, readEvents(context.Background(), stream, nil, nil, replies, loads, nil))
 
 	mustMatch(t, <-replies, mpvReply{ID: 4, Error: mpvReplySuccess, Data: `[{"id":1,"type":"sub"}]`})
 	mustMatch(t, len(loads), 1)
@@ -185,7 +185,7 @@ func collectChanges(t *testing.T, lines []string) []string {
 	t.Helper()
 	changes := make(chan propertyChange, 64)
 	messages := make(chan clientMessage, 64)
-	mustSucceed(t, readEvents(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), changes, messages, nil, nil))
+	mustSucceed(t, readEvents(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), func(change propertyChange) { changes <- change }, messages, nil, nil, nil))
 	close(changes)
 
 	var rendered []string

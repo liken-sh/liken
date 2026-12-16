@@ -151,6 +151,7 @@ fn a_film_the_audience_started_comes_back_as_a_resume() {
             released: "1999".into(),
             art: format!("{FILM}.jpg"),
             progress: Progress {
+                version: None,
                 play: "one".into(),
                 position: 600,
                 duration: 6000,
@@ -381,4 +382,71 @@ fn a_closed_play_no_longer_runs() {
     let mut source = source_over(&catalog, store);
 
     assert!(!watching(&mut source, &["first"])[0].progress.running);
+}
+
+#[test]
+fn a_rewind_beats_an_older_play_recorded_later_and_an_unstarted_play() {
+    let dir = TempDir::new().unwrap();
+    let catalog = fixture(&dir);
+    let store = progress_fixture(&dir);
+    a_film(&catalog);
+    film_play(&store, "old", &["first"], (600, 6000, 20));
+    film_play(&store, "rewind", &["first"], (300, 6000, 10));
+    film_play(&store, "starting", &["first"], (0, 0, 0));
+    let version = format!("{:016x}{:040x}", 20_001, 1);
+    Connection::open(&store)
+        .unwrap()
+        .execute(
+            "UPDATE plays SET position_version=? WHERE play='rewind'",
+            [&version],
+        )
+        .unwrap();
+    let mut source = source_over(&catalog, store);
+    let plays = watching(&mut source, &["first"]);
+    assert_eq!(plays.len(), 2);
+    assert_eq!(plays[0].progress.position, 300);
+    assert_eq!(source.observed_position().to_string(), version);
+}
+
+#[test]
+fn a_store_without_versions_still_resumes_by_recorded_time() {
+    let dir = TempDir::new().unwrap();
+    let catalog = fixture(&dir);
+    let store = progress_fixture(&dir);
+    a_film(&catalog);
+    Connection::open(&store)
+        .unwrap()
+        .execute_batch("ALTER TABLE plays DROP COLUMN position_version")
+        .unwrap();
+    film_play(&store, "old", &["first"], (600, 6000, 20));
+    film_play(&store, "rewind", &["first"], (300, 6000, 30));
+    let mut source = source_over(&catalog, store);
+    assert_eq!(watching(&mut source, &["first"])[0].progress.position, 300);
+}
+
+#[test]
+fn a_bad_clock_in_the_store_cannot_displace_a_valid_position() {
+    let dir = TempDir::new().unwrap();
+    let catalog = fixture(&dir);
+    let store = progress_fixture(&dir);
+    a_film(&catalog);
+    film_play(&store, "valid", &["first"], (300, 6000, 10));
+    film_play(&store, "malformed", &["first"], (600, 6000, 20));
+    film_play(&store, "future", &["first"], (900, 6000, 30));
+    let db = Connection::open(&store).unwrap();
+    db.execute(
+        "UPDATE plays SET position_version='bad' WHERE play='malformed'",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE plays SET position_version=? WHERE play='future'",
+        [format!("{:016x}{:040x}", 253402300799999_u64, 1)],
+    )
+    .unwrap();
+    let mut source = source_over(&catalog, store);
+    let plays = watching(&mut source, &["first"]);
+    assert_eq!(plays.len(), 1);
+    assert_eq!(plays[0].progress.position, 300);
+    assert_eq!(source.observed_position().millis, 10_000);
 }

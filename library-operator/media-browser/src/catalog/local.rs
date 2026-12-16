@@ -234,6 +234,10 @@ impl LocalCatalog {
         }
         match self.read_result(|connection| progress::seen(connection, people)) {
             Ok(plays) => {
+                if let Some(newest) = plays.iter().map(|row| row.resume.progress.order().0).max() {
+                    let mut observed = self.shared.observed.lock().unwrap();
+                    *observed = (*observed).max(newest);
+                }
                 let kept = seen::Kept::new(people, versions, plays);
                 let answer = kept.seen.clone();
                 self.kept = Some(kept);
@@ -396,6 +400,10 @@ fn collect<T>(
 }
 
 impl Source for LocalCatalog {
+    fn observed_position(&self) -> crate::catalog::progress::Version {
+        *self.shared.observed.lock().unwrap()
+    }
+
     fn begin_page_read(&mut self) {
         self.page_reads = Some(PageReads::default());
     }

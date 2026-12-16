@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 pub use reason::Reason;
 
 use self::containers::{Container, MOVIES, Work};
-use crate::catalog::progress::thread;
+use crate::catalog::progress::{Version, thread};
 use crate::catalog::recency::SHOWN;
 use crate::catalog::{Entry, Membership, Resume, Slot, Source};
 use crate::screens::{InFranchise, Item, facts};
@@ -36,6 +36,7 @@ pub struct Card {
     pub slot: Slot,
     pub reasons: Vec<Reason>,
     pub recorded: i64,
+    order: (Version, String),
 }
 
 // The row for these people: at most `SHOWN` cards, newest first.
@@ -75,12 +76,19 @@ pub fn cards(source: &mut dyn Source, people: &[String]) -> Vec<Card> {
         };
         let mut slot = leaf.slot.clone();
         slot.progress = offer.progress;
-        fold(&mut cards, slot, reason, arrived.unwrap_or(offer.recorded));
+        let order = arrived.map_or_else(|| offer.standing.order(), |at| (Version::legacy(at), ""));
+        fold(
+            &mut cards,
+            slot,
+            reason,
+            arrived.unwrap_or(offer.recorded),
+            order,
+        );
     }
     for card in &mut cards {
         reason::stacked(&mut card.reasons);
     }
-    cards.sort_by_key(|card| std::cmp::Reverse(card.recorded));
+    cards.sort_by(|a, b| b.order.cmp(&a.order));
     cards.truncate(SHOWN);
     cards
 }
@@ -114,14 +122,18 @@ fn runs_of(membership: &Membership, member: i64) -> Vec<(i64, i64)> {
 // One offer onto the cards. The card of the same leaf takes the reason,
 // the newer time, and the resume position where this thread resumes. A
 // leaf no card holds becomes one.
-fn fold(cards: &mut Vec<Card>, slot: Slot, reason: Reason, recorded: i64) {
+fn fold(cards: &mut Vec<Card>, slot: Slot, reason: Reason, recorded: i64, order: (Version, &str)) {
+    let order = (order.0, order.1.to_owned());
     let same = |card: &Card| {
         card.slot.library == slot.library && card.slot.kind == slot.kind && card.slot.id == slot.id
     };
     match cards.iter_mut().find(|card| same(card)) {
         Some(card) => {
             card.reasons.push(reason);
-            card.recorded = card.recorded.max(recorded);
+            if order > card.order {
+                card.recorded = recorded;
+                card.order = order;
+            }
             if slot.progress.is_some() {
                 card.slot.progress = slot.progress;
             }
@@ -129,6 +141,7 @@ fn fold(cards: &mut Vec<Card>, slot: Slot, reason: Reason, recorded: i64) {
         None => cards.push(Card {
             slot,
             reasons: vec![reason],
+            order,
             recorded,
         }),
     }
@@ -158,11 +171,16 @@ fn grouped(plays: Vec<Resume>) -> HashMap<Work, Vec<Resume>> {
 fn seeded(source: &mut dyn Source, plays: &HashMap<Work, Vec<Resume>>) -> Vec<Container> {
     let mut works: Vec<&Resume> = plays
         .values()
-        .filter_map(|plays| plays.iter().find(|play| play.exact))
+        .filter_map(|plays| {
+            plays
+                .iter()
+                .filter(|play| play.exact)
+                .max_by_key(|play| play.progress.order())
+        })
         .collect();
     works.sort_by_key(|work| {
         (
-            std::cmp::Reverse(work.progress.recorded),
+            std::cmp::Reverse(work.progress.order()),
             work.library.clone(),
             work.id.clone(),
         )

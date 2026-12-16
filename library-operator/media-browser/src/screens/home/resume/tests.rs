@@ -52,9 +52,27 @@ fn drawn(cards: &[Card]) -> Vec<(String, String, i64)> {
 #[test]
 fn two_offers_of_one_leaf_are_one_card_with_both_reasons_and_the_newer_time() {
     let mut cards = Vec::new();
-    fold(&mut cards, film("one"), set("The Set"), 10);
-    fold(&mut cards, film("one"), Reason::Series("A Show".into()), 30);
-    fold(&mut cards, film("two"), set("The Set"), 20);
+    fold(
+        &mut cards,
+        film("one"),
+        set("The Set"),
+        10,
+        (Version::legacy(10), ""),
+    );
+    fold(
+        &mut cards,
+        film("one"),
+        Reason::Series("A Show".into()),
+        30,
+        (Version::legacy(30), ""),
+    );
+    fold(
+        &mut cards,
+        film("two"),
+        set("The Set"),
+        20,
+        (Version::legacy(20), ""),
+    );
     for card in &mut cards {
         reason::stacked(&mut card.reasons);
     }
@@ -71,7 +89,13 @@ fn two_offers_of_one_leaf_are_one_card_with_both_reasons_and_the_newer_time() {
 #[test]
 fn a_thread_that_resumes_a_leaf_puts_its_position_on_the_card() {
     let mut cards = Vec::new();
-    fold(&mut cards, film("one"), set("The Set"), 10);
+    fold(
+        &mut cards,
+        film("one"),
+        set("The Set"),
+        10,
+        (Version::legacy(10), ""),
+    );
     let mut resumed = film("one");
     resumed.progress = Some(Played {
         position: 600,
@@ -84,6 +108,7 @@ fn a_thread_that_resumes_a_leaf_puts_its_position_on_the_card() {
             series: String::new(),
         },
         5,
+        (Version::legacy(5), ""),
     );
 
     assert_eq!(cards.len(), 1);
@@ -97,10 +122,22 @@ fn a_thread_that_resumes_a_leaf_puts_its_position_on_the_card() {
 #[test]
 fn one_id_in_two_libraries_is_two_cards() {
     let mut cards = Vec::new();
-    fold(&mut cards, film("one"), set("The Set"), 10);
+    fold(
+        &mut cards,
+        film("one"),
+        set("The Set"),
+        10,
+        (Version::legacy(10), ""),
+    );
     let mut other = film("one");
     other.library = "screening/shorts".into();
-    fold(&mut cards, other, set("The Set"), 10);
+    fold(
+        &mut cards,
+        other,
+        set("The Set"),
+        10,
+        (Version::legacy(10), ""),
+    );
 
     assert_eq!(cards.len(), 2);
 }

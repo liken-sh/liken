@@ -67,22 +67,40 @@ anything that writes the plugin's configuration through Jellyfin's API
 must encode the template field the same way.
 
 ```
-{"event":"{{NotificationType}}","user":"{{{NotificationUsername}}}","userId":"{{UserId}}","itemId":"{{ItemId}}","itemType":"{{ItemType}}","seriesId":"{{SeriesId}}","season":"{{SeasonNumber}}","episode":"{{EpisodeNumber}}","positionTicks":"{{PlaybackPositionTicks}}","runTimeTicks":"{{RunTimeTicks}}","paused":"{{IsPaused}}","playedToCompletion":"{{PlayedToCompletion}}","saveReason":"{{SaveReason}}","played":"{{Played}}","tmdb":"{{Provider_tmdb}}","imdb":"{{Provider_imdb}}","tvdb":"{{Provider_tvdb}}"}
+{"event":"{{NotificationType}}","utcTimestamp":"{{UtcTimestamp}}","user":"{{{NotificationUsername}}}","userId":"{{UserId}}","itemId":"{{ItemId}}","itemType":"{{ItemType}}","seriesId":"{{SeriesId}}","season":"{{SeasonNumber}}","episode":"{{EpisodeNumber}}","positionTicks":"{{PlaybackPositionTicks}}","runTimeTicks":"{{RunTimeTicks}}","paused":"{{IsPaused}}","playedToCompletion":"{{PlayedToCompletion}}","saveReason":"{{SaveReason}}","played":"{{Played}}","tmdb":"{{Provider_tmdb}}","imdb":"{{Provider_imdb}}","tvdb":"{{Provider_tvdb}}"}
 ```
+
+If you already use the plugin, add `"utcTimestamp":"{{UtcTimestamp}}"`
+to your template. Check a rendered post for an RFC 3339 timestamp with a
+time zone, such as `2026-09-08T20:03:05.1234567Z`. That lets the role
+recognize the same observation on a retry. If the field is absent,
+empty or in another format, the role uses the time it received the
+post. In that case a delayed retry can look like a new seek. A date
+more than five minutes ahead of the role's clock is ignored.
 
 ## 3. What crosses
 
-A post from Jellyfin becomes one message on the media bus, and the
-progress store records the position and the person against the title.
-The newer timestamp wins, so a screen resumes from the last place
-anything played. When a message carries the same second as the row, the
-message wins only when it says more: an ended play wins over one that
-still plays, and then the larger position wins. A message that says the
-same writes nothing.
+A post from Jellyfin becomes one message on the media bus. The progress
+store records the position and the person against the title. Each
+observation carries a version so a rewind or a clear can replace an
+earlier position even within the same second. Sending the same version
+again leaves the position alone.
 
-A `Play` on a screen goes the other way. The role writes each person's
-position to Jellyfin every ten seconds while the position moves, and
-once more when the `Play` ends.
+A `Play` on a screen goes the other way. The role reads the position
+the progress store accepted and writes it to each person's Jellyfin
+account every ten seconds while the position moves. It sends any
+remaining position as soon as the `Play` ends. During an upgrade, the
+role still reads a player's reports directly for a `Play` with no
+versions.
+
+The role sends one update at a time for each user and item. It checks
+Jellyfin's last played date before the first versioned write and uses
+the time of the observation for the date it writes. A failed request
+gets another try on the next pass unless a newer observation has
+replaced it. The role keeps pending writes in memory. If it restarts
+after the operator has released the `Play` and cleared its messages,
+an unsent position can be lost. A change made directly in Jellyfin
+while a request is in flight can also be overwritten.
 
 A work counts as watched when the time left is at or under a twentieth
 of the work, and at or under five minutes. The rule takes whichever of
@@ -134,8 +152,10 @@ hours after the press. Two checks keep an old mark from undoing a newer
 change in Jellyfin:
 
 * Before it writes, the role reads the person's last played date for
-  the item. A date at or after the press is a later play or mark in
-  Jellyfin, and the role leaves that person's state as it is.
+  the item. If it recognizes its own write, it compares the versions.
+  Otherwise it leaves a date at or after the press alone. After a
+  restart, Jellyfin's date alone cannot tell two actions in the same
+  millisecond apart.
 * After it sends a mark, the role publishes a retained record of it on
   the bus, and it sends no mark it holds a record for. A restarted
   role reads the record back. Jellyfin clears the last played date on
@@ -152,9 +172,8 @@ person set by hand in Jellyfin. The role records it as a position at
 the end of the work, because Jellyfin stores a mark set by hand as a
 state with no position. An unmark records a position at the start.
 
-The role drops every other save reason. Each of those is the role's own
-write to Jellyfin, posted back as a save. Reading one would record the
-role's write as a play.
+The role drops every other save reason, including `UpdateUserData`.
+Otherwise a write to Jellyfin could come back as a new play.
 
 A person's Jellyfin user name must be their `Person` name. A Jellyfin
 user with no `Person` of that name still records a row, and no screen
@@ -211,20 +230,17 @@ while the jellyfin role or the progress role is down never arrives as a
 post. So each time the progress role reports online on the bus, and the
 role's webhook listener is up, the role reads every user's played and
 resumable items once. It publishes each item as a play dated at
-Jellyfin's last played date for it. The progress store keeps the newer
-timestamp, so an item that did not change writes nothing, and a toggle
-made while a role was down arrives. A reconcile sends each item at the
-same second on every start, so a row at that second takes the item's
-position where the item says more, such as a played film at its end over
-a row at the start of the film. A start of either role runs one
-reconcile. The pod log has one line for each, with the users read and
-the items published and skipped.
+Jellyfin's last played date for it. Repeated reads preserve the
+version, including the fractional seconds in that date. A missing
+date can fill a gap in the history but cannot establish a newer play.
+A start of either role runs one reconcile. The pod log has one line for
+each, with the users read and the items published and skipped.
 
 The listener comes up before the read, so a toggle made during the read
-arrives as a post and is not lost between the two. The reconcile writes
-nothing to Jellyfin. It skips a position the role itself wrote in the
-last five minutes, the same way the webhook drops the post of the
-role's own write.
+can arrive as a post. The reconcile writes nothing to Jellyfin. It skips
+a position the role itself wrote in the last five minutes. The webhook
+also skips an undated `PlaybackProgress` within one second of such a
+position. A stop or a manual toggle still reaches the progress store.
 
 Jellyfin keeps no date for an item a person marked unplayed, and lists
 such an item in neither of the two reads. So an unplayed toggle made
@@ -239,8 +255,9 @@ then runs one `Job` named after the `Catalog` with the suffix
 `-jellyfin-backfill`.
 
 For every Jellyfin user the `Job` reads two lists. It records an item
-with a resume point at the position Jellyfin holds. It records an item
-the user finished at the end of the work. Each row has the date Jellyfin
+with a resume point at the position Jellyfin holds, even when a person
+has watched the item before. It records a played item with no resume
+point at the end of the work. Each row has the date Jellyfin
 last recorded a play of that item.
 
 Jellyfin holds one state per item and no list of viewings, so the

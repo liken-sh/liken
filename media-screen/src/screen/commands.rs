@@ -19,6 +19,7 @@ const HOME: &str = "home";
 struct Command {
     #[serde(default)]
     action: String,
+    clock: Option<String>,
     #[serde(default)]
     request: Option<serde_json::Value>,
 }
@@ -45,9 +46,10 @@ impl Screen {
                     "{} received {PLAY_NEXT}, passed to the client",
                     self.commands_topic
                 ));
-                vec![Effect::Moment(Moment::PlayNext(request_bytes(
-                    command.request,
-                )))]
+                super::with_clock(
+                    command.clock,
+                    Moment::PlayNext(request_bytes(command.request)),
+                )
             }
             HOME => {
                 self.lines.push(format!(

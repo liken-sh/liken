@@ -71,7 +71,7 @@ fn cleared_on_a_film_card_removes_the_card() {
 
 #[test]
 fn watched_on_an_episode_card_puts_the_next_episode_on_it() {
-    let mut plays = plays();
+    let mut plays: Vec<_> = plays().into_iter().filter(|p| p.id == SERIAL).collect();
     plays.push(play(
         "series",
         SERIAL,

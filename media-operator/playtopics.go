@@ -54,6 +54,10 @@ func (o *operator) addPlayFinalizer(play *Play) {
 // queue is full.
 func (o *operator) removePlayFinalizer(play *Play) {
 	namespace, name := play.Metadata.Namespace, play.Metadata.Name
+	if err := o.checkpoint(play); err != nil {
+		fmt.Fprintf(os.Stderr, "saving play %s/%s before deletion: %v\n", namespace, name, err)
+		return
+	}
 	if err := DeletePod(o.client, namespace, podName(name)); err != nil {
 		fmt.Fprintf(os.Stderr, "deleting the pod of play %s/%s: %v\n", namespace, name, err)
 		return

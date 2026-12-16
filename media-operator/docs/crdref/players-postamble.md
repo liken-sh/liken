@@ -136,6 +136,11 @@ an empty payload when the `Player` is deleted. Because the message is
 retained, a screen that has just started gets the current state from
 the broker.
 
+An `Idle` message can carry a top-level `clock` even though it has no
+`play`. This is the latest [position version](/docs/reference/plays/#status-1)
+the operator saw at the end of playback. Advance the client's clock
+past this value before recording a mark or starting another `Play`.
+
     {
       "displayName": "Studio Lab",
       "activity": "Playing",
@@ -285,7 +290,10 @@ never publishes here directly, and the idle screen only reads.
 The playback pod's command sidecar publishes `play-next` when a person
 accepts the up-next offer on the scrubber. Its `request` is the `Play`'s
 `spec.next.request`, byte for byte. The client that created the `Play`
-reads the message and creates the next `Play`.
+reads the message and creates the next `Play`. The `clock` field records
+the acceptance of the offer. Pass it on as the next `Play`'s
+`media.liken.sh/clock` annotation or advance the client's clock past it
+before making the next request.
 
 The sidecar also publishes `home` when a person presses the home key
 during a film, just before the `Play` ends. That message names the
@@ -300,7 +308,7 @@ operator stops the `Play` when the `Player` goes off
 
 | Message | Writer | What it means |
 |---|---|---|
-| `{"action": "play-next", "request": {...}}` | the playback pod | A person accepted the up-next offer. `request` is the `Play`'s `spec.next.request`. |
+| `{"action": "play-next", "clock": "...", "request": {...}}` | the playback pod | A person accepted the up-next offer. `request` is the `Play`'s `spec.next.request`. |
 | `{"action": "home", "remote": "<namespace>/<name>"}` | the playback pod | A person pressed home on that `Remote` during a film. The `Play` ends after this message, and the client handles it as a press of the home key. The operator already wrote the input request to the `Player`'s `Receiver` when it read the press, so it does nothing more. |
 | `{"action": "home"}` | the playback pod, or any program | A program asked to go home. The client handles it as a press of the home key. When the `Player` has a `Receiver`, the operator writes an input request into the `Receiver`'s session: the receiver switches to the `Player`'s input, and the TV does too when it is on. |
 

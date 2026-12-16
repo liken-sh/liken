@@ -754,8 +754,11 @@ type PlayList struct {
 // reached. The bus carries the same numbers while the Play runs, and
 // these are where they stand once it ends.
 type PlayStatus struct {
-	Phase string `json:"phase,omitempty"`
-	Item  int    `json:"item,omitempty"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	ActivePodUID    string `json:"activePodUID,omitempty"`
+	Phase           string `json:"phase,omitempty"`
+	Item            int    `json:"item,omitempty"`
 	// The playhead and the item's length, as H:MM:SS.
 	Position string `json:"position,omitempty"`
 	Duration string `json:"duration,omitempty"`
@@ -772,7 +775,7 @@ const (
 // ended reports that this Play will report no further position: it
 // finished, it failed, or somebody deleted it mid-run.
 func (p *Play) ended() bool {
-	return p.Status.Phase == playPhaseFinished || p.Status.Phase == playPhaseFailed ||
+	return p.Status.Phase == playPhaseFinished || (p.Status.Phase == playPhaseFailed && (p.Status.Attempt == 0 || p.Status.ActivePodUID == "")) ||
 		p.Metadata.deleting()
 }
 

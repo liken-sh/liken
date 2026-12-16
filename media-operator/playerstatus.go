@@ -34,6 +34,7 @@ type publishedStatuses struct {
 	// activities survives reset, because a new broker session clears the
 	// retained payloads but does not change what a Player is doing.
 	activities map[string]string
+	clocks     map[string]string
 }
 
 // publishDerived calls derive and publishes the payload, retained,
@@ -89,6 +90,7 @@ func (p *publishedStatuses) clear(bus *Bus, owned map[string]bool) {
 	for topic := range p.payloads {
 		if !owned[topic] && bus.Publish(topic, nil, true) {
 			delete(p.payloads, topic)
+			delete(p.clocks, topic)
 		}
 	}
 }
@@ -237,10 +239,38 @@ func idleBusRemotes(remotes []idleRemoteTopics) []PlayerIdleRemote {
 // shows, so the screen looks up nothing. The topic identifies the
 // Player, so the body does not.
 type playerBusStatus struct {
+	Clock       string               `json:"clock,omitempty"`
 	DisplayName string               `json:"displayName"`
 	Activity    string               `json:"activity"`
 	Play        *playerBusPlay       `json:"play,omitempty"`
 	Components  []playerBusComponent `json:"components,omitempty"`
+}
+
+// handoff runs under publishDerived's lock. A reconnect or a peripheral
+// change after the Play has gone must keep the clock the browser saw.
+// Carry the clock at Idle only, so that motion during playback never
+// republishes the Player's status.
+func (p *publishedStatuses) handoff(topic string, player *Player, plays []Play, reports *reports) string {
+	clock := p.clocks[topic]
+	for i := range plays {
+		play := &plays[i]
+		if play.Metadata.Namespace != player.Metadata.Namespace || playerName(play) != player.Metadata.Name {
+			continue
+		}
+		if play.Metadata.deleting() || play.Status.Phase == phaseFinished || play.Status.Phase == phaseFailed || reports.endedFor(play.Metadata.Namespace, play.Metadata.Name) {
+			clock = max(clock, play.Status.PositionVersion)
+			if last := reports.latestFor(play.Metadata.Namespace, play.Metadata.Name); last != nil {
+				clock = max(clock, last.PositionVersion)
+			}
+		}
+	}
+	if clock != "" {
+		if p.clocks == nil {
+			p.clocks = map[string]string{}
+		}
+		p.clocks[topic] = clock
+	}
+	return clock
 }
 
 // playerBusPlay is the Play that is running or starting on the Player.

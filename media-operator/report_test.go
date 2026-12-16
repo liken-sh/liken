@@ -109,9 +109,8 @@ func TestFoldOnTheEndingRecordsTheMarkAndWakes(t *testing.T) {
 	})
 }
 
-// The sidecar publishes the ending and then goes offline, which deletes
-// the latest report. The ended mark stays, because the pod keeps running
-// for a few seconds and the Player must read as idle during that time.
+// The pod can still be running when the sidecar goes offline. The next
+// pass needs both the ending and the position that went with it.
 func TestTheEndedMarkSurvivesAnOfflineMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, wake := newTestReports(t)
@@ -122,9 +121,7 @@ func TestTheEndedMarkSurvivesAnOfflineMessage(t *testing.T) {
 
 		store.availability("house", "movie", false, "")
 
-		if stored := store.latestFor("house", "movie"); stored != nil {
-			t.Errorf("the offline run's report = %+v, want none", *stored)
-		}
+		mustMatch(t, *store.latestFor("house", "movie"), ended)
 		mustMatch(t, store.endedFor("house", "movie"), true)
 	})
 }

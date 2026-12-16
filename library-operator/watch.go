@@ -625,6 +625,7 @@ func playChanged(before, after Play) bool {
 		before.Metadata.holds(progressFinalizer) &&
 		before.Status.Position != "" && after.Status.Position != "" {
 		before.Status.Position = after.Status.Position
+		before.Status.PositionVersion = after.Status.PositionVersion
 	}
 	return readChanged(func(play *Play) *ObjectMeta { return &play.Metadata })(before, after)
 }

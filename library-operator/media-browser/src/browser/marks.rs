@@ -17,27 +17,11 @@ use crate::log::opaque;
 pub struct Marks {
     branch: String,
     player: String,
-    // The second of the last mark this browser published. The second names
-    // the mark's topic and its row, so a second press within the same
-    // second moves to the next second. The later press then keeps a later
-    // time, and the store's thread rule stands on it.
-    last: i64,
 }
 
 impl Marks {
     pub fn new(branch: String, player: String) -> Self {
-        Self {
-            branch,
-            player,
-            last: 0,
-        }
-    }
-
-    // The second this press publishes under: now, or the second after the
-    // last mark where that is later.
-    fn stamp(&mut self, now: i64) -> i64 {
-        self.last = now.max(self.last + 1);
-        self.last
+        Self { branch, player }
     }
 }
 
@@ -72,12 +56,20 @@ impl<S: Source, A: Art> Browser<S, A> {
             return;
         }
         let identity = self.source.identity(library, selection);
-        let Some((topic, at)) = self.mark_route(&asked) else {
+        let Some((topic, at, version)) = self.mark_route(&asked) else {
             return;
         };
         self.publish_mark(
             &topic,
-            mark::payload(mark, &self.marks.player, &people, &identity, duration, at),
+            mark::payload(
+                mark,
+                &self.marks.player,
+                &people,
+                &identity,
+                duration,
+                at,
+                &version,
+            ),
         );
         self.log.line(format!(
             "{asked}: sent the mark at {} of {duration} on {topic}",
@@ -87,9 +79,8 @@ impl<S: Source, A: Art> Browser<S, A> {
 
     // Publish the marks Pick up here names, the earlier episodes watched and
     // the later ones cleared, as one retained message for the whole press.
-    // One message keeps the press to one topic and one `at`: a mark for each
-    // episode would move each one to a second of its own, and the last would
-    // stand in the future over the play the same press starts.
+    // Every episode shares the version of this press. The Play request
+    // that follows gets a later version even in the same millisecond.
     pub(super) fn request_pick_up(
         &mut self,
         library: &str,
@@ -125,12 +116,19 @@ impl<S: Source, A: Art> Browser<S, A> {
                 episode: first.episode,
             },
         );
-        let Some((topic, at)) = self.mark_route(&asked) else {
+        let Some((topic, at, version)) = self.mark_route(&asked) else {
             return;
         };
         self.publish_mark(
             &topic,
-            mark::list_payload(&self.marks.player, &people, &identity.aliases, episodes, at),
+            mark::list_payload(
+                &self.marks.player,
+                &people,
+                &identity.aliases,
+                episodes,
+                at,
+                &version,
+            ),
         );
         let last = episodes[episodes.len() - 1];
         self.log.line(format!(
@@ -141,7 +139,7 @@ impl<S: Source, A: Art> Browser<S, A> {
 
     // The topic and the second of one press, or nothing where this run
     // cannot publish a mark, with a line that says why.
-    fn mark_route(&mut self, asked: &str) -> Option<(String, i64)> {
+    fn mark_route(&mut self, asked: &str) -> Option<(String, i64, String)> {
         if self.bus.is_none() {
             self.log.line(format!(
                 "{asked}: sent nothing, because this run has no bus"
@@ -154,8 +152,22 @@ impl<S: Source, A: Art> Browser<S, A> {
             ));
             return None;
         }
-        let at = self.marks.stamp((self.now)());
-        Some((mark::topic(&self.marks.branch, &self.marks.player, at), at))
+        let version = match self.position_clock.issue(
+            crate::catalog::progress::Version::now(),
+            self.source.observed_position(),
+        ) {
+            Ok(version) => version,
+            Err(error) => {
+                self.log
+                    .line(format!("{asked}: cannot save the progress clock: {error}"));
+                return None;
+            }
+        };
+        Some((
+            mark::topic(&self.marks.branch, &self.marks.player, &version),
+            (self.now)(),
+            version,
+        ))
     }
 
     // A mark is retained, because the person presses once and nothing
@@ -165,19 +177,5 @@ impl<S: Source, A: Art> Browser<S, A> {
         if let Some(bus) = &self.bus {
             bus.publish(topic, payload, true);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_second_press_in_the_same_second_takes_the_next_second() {
-        let mut marks = Marks::new("liken/library/plays/house".into(), "den".into());
-        assert_eq!(marks.stamp(100), 100);
-        assert_eq!(marks.stamp(100), 101);
-        assert_eq!(marks.stamp(100), 102);
-        assert_eq!(marks.stamp(200), 200);
     }
 }

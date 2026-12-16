@@ -125,13 +125,18 @@ type commander struct {
 	// The pod's UID, on every report and availability message. The
 	// operator accepts a message only from the run's current pod, and a
 	// replacement pod can have the same name.
-	podUID string
+	podUID  string
+	playUID string
+	attempt int64
+	clock   positionClock
+	frozen  bool
 
 	// reportMutex guards the last report and ended. The reporter writes
 	// them, and onConnect and endRun read them from other goroutines.
-	reportMutex sync.Mutex
-	lastReport  playReport
-	haveReport  bool
+	reportMutex  sync.Mutex
+	lastReport   playReport
+	lastComplete playReport
+	haveReport   bool
 
 	// ended is set when the run ends. Every later report carries it, and
 	// onConnect publishes it again after a reconnect.
@@ -203,6 +208,10 @@ func runCommand() {
 		marks: map[string]string{},
 		log:   os.Stdout,
 	}
+	if err := cmd.startPositionClock(); err != nil {
+		fmt.Fprintf(os.Stderr, "command: starting progress clock: %v\n", err)
+		return
+	}
 	if cmd.playerName != "" {
 		cmd.playerCommandsTopic = playerCommandsTopic(base, namespace, cmd.playerName)
 	}
@@ -248,9 +257,8 @@ func (c *commander) will() *busWill {
 func (c *commander) onConnect(bus *Bus) {
 	bus.Publish(c.availabilityTopic, playAvailability(availabilityOnline, c.podUID), true)
 	c.reportMutex.Lock()
-	payload, have := c.marshalLastReport()
-	c.reportMutex.Unlock()
-	if have {
+	defer c.reportMutex.Unlock()
+	if payload, have := c.marshalLastReport(); have {
 		bus.Publish(c.statusTopic, payload, true)
 	}
 }
@@ -407,30 +415,38 @@ func (c *commander) drive(ctx context.Context, conn net.Conn, send reportSender)
 	if c.metrics != nil {
 		defer c.metrics.clearDecode()
 	}
-	changes := make(chan propertyChange, 16)
+	items := make(chan int, 16)
 	messages := make(chan clientMessage, 16)
+	reporter := playbackReporter{command: c, send: send, present: func(item int) {
+		select {
+		case items <- item:
+		case <-ctx.Done():
+		}
+	}}
 	replies := make(chan mpvReply, 16)
 	loads := make(chan struct{}, 4)
 	reading := make(chan struct{})
 	go func() {
 		defer close(reading)
-		defer close(changes)
+		defer close(items)
 		defer close(messages)
 		defer close(replies)
 		defer close(loads)
-		if err := readEvents(ctx, conn, changes, messages, replies, loads); err != nil && ctx.Err() == nil {
+		if err := readEvents(ctx, conn, reporter.change, messages, replies, loads, c.freeze); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "command: reading mpv's socket: %v\n", err)
 		}
 	}()
 
-	// Each kind of event has its own goroutine, so no handler blocks the
-	// reader. serveLoads waits for replies that serveReplies passes to
-	// it, so the two cannot share a goroutine.
+	// The reader observes each position before dispatching another
+	// message. The handlers that can write to mpv run separately.
+	// serveLoads waits for replies that serveReplies passes to it.
 	go c.serveMessages(messages)
 	go c.serveReplies(replies)
 	go c.serveLoads(loads)
 
-	runReporter(ctx, changes, send, c.present, c.metrics, c.log)
+	for item := range items {
+		c.present(item)
+	}
 	<-reading
 }
 
@@ -556,27 +572,36 @@ func (c *commander) blockForItem(item int) json.RawMessage {
 	return c.presentations[index]
 }
 
-// send publishes a report to the status topic as a retained message and
-// keeps it as the last report. A restarted operator reads the retained
-// report, and onConnect publishes the last report again after a
-// reconnect, so neither loses the position of a running Play.
+// Freeze in the socket reader, before the display's exit message crosses
+// to its handler. mpv keeps sending positions while the film fades.
+func (c *commander) freeze() {
+	c.reportMutex.Lock()
+	c.frozen = true
+	c.reportMutex.Unlock()
+}
+
+func (c *commander) remember(report playReport) {
+	report.Pod, report.PlayUID, report.Attempt = c.podUID, c.playUID, c.attempt
+	c.lastReport, c.haveReport = report, true
+	if report.Position != "" {
+		c.lastComplete = report
+	}
+}
+
+// Queue under the same lock as endRun and onConnect. Otherwise a report
+// taken before Stop can overwrite the ending on the retained topic.
 func (c *commander) send(report playReport) error {
 	c.reportMutex.Lock()
-	if c.ended {
-		report.Ended = true
+	defer c.reportMutex.Unlock()
+	if c.ended || c.frozen {
+		return nil
 	}
-	report.Pod = c.podUID
-	payload, err := json.Marshal(report)
+	c.remember(report)
+	payload, err := json.Marshal(c.lastReport)
 	if err == nil {
-		c.lastReport = report
-		c.haveReport = true
+		c.bus.Publish(c.statusTopic, payload, true)
 	}
-	c.reportMutex.Unlock()
-	if err != nil {
-		return err
-	}
-	c.bus.Publish(c.statusTopic, payload, true)
-	return nil
+	return err
 }
 
 // endRun marks the run as ended and publishes the last report with
@@ -598,12 +623,19 @@ func (c *commander) endRun() bool {
 	c.reportMutex.Lock()
 	first := !c.ended
 	c.ended = true
+	// mpv can announce the next item before sending its first position.
+	// The previous item's last seek may still be inside reportInterval.
+	if c.lastReport.Position == "" && c.lastComplete.Position != "" {
+		c.lastReport = c.lastComplete
+	}
 	c.lastReport.Ended = true
 	last := c.lastReport
 	payload, have := c.marshalLastReport()
-	c.reportMutex.Unlock()
 	if have {
 		c.bus.Publish(c.statusTopic, payload, true)
+	}
+	c.reportMutex.Unlock()
+	if have {
 		if first {
 			logLine(c.log, "command: run ended at item %d, %s, published the ending to %s",
 				last.Item, last.Position, c.statusTopic)
@@ -703,18 +735,21 @@ func (s *playbackState) apply(change propertyChange) bool {
 		}
 		item := position + 1
 		changed := item != s.item
+		if changed && s.item != 0 {
+			s.position, s.duration = "", ""
+		}
 		s.item = item
 		return changed
 	case "time-pos":
 		var seconds float64
-		if err := json.Unmarshal(change.Data, &seconds); err != nil {
+		if err := json.Unmarshal(change.Data, &seconds); err != nil || seconds < 0 {
 			return false
 		}
 		s.position = formatPosition(seconds)
 		return false
 	case "duration":
 		var seconds float64
-		if err := json.Unmarshal(change.Data, &seconds); err != nil {
+		if err := json.Unmarshal(change.Data, &seconds); err != nil || seconds < 0 {
 			return false
 		}
 		s.duration = formatPosition(seconds)
@@ -750,67 +785,74 @@ func formatPosition(seconds float64) string {
 	return fmt.Sprintf("%d:%02d:%02d", whole/3600, whole%3600/60, whole%60)
 }
 
-// reportSender sends one report. runReporter takes a function and not
-// the bus, so a test can collect reports with no broker.
 type reportSender func(playReport) error
 
-// itemPresenter sends the block of an item, so a test can run
-// runReporter with no mpv socket.
-type itemPresenter func(item int)
+// The socket reader folds observations before dispatching the next
+// message. A display exit must not overtake a seek waiting in a queue.
+type playbackReporter struct {
+	command *commander
+	send    reportSender
+	present func(int)
+	state   playbackState
+	version string
+	sent    time.Time
+}
 
-// runReporter applies each property change to the state, and sends a
-// report at once for a change that needs one, and otherwise at most one
-// report per reportInterval. A failed send is logged and the loop
-// continues, because a lost report is no reason to stop playback.
-//
-// metrics also reads the decode properties, which no report contains,
-// from the same channel. It is nil in the block server and in tests that
-// do not check metrics.
-//
-// log gets one line for each change that a person sees on the screen,
-// whether the sidecar, the display, or mpv made it.
-func runReporter(
-	ctx context.Context, changes <-chan propertyChange, send reportSender,
-	present itemPresenter, metrics *commandMetrics, log io.Writer,
-) {
-	var state playbackState
-	var sent time.Time
-	var presented int
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case change, open := <-changes:
-			if !open {
-				return
-			}
-			if metrics != nil {
-				metrics.observe(change)
-			}
-			before := state
-			atOnce := state.apply(change)
-			if !state.reportable() {
-				continue
-			}
-			if line := describeChange(before, state); line != "" {
-				logLine(log, "command: mpv reports %s", line)
-			}
-			// A new item is a new file, so the decode metrics of the
-			// last file are cleared.
-			if state.item != presented {
-				presented = state.item
-				present(state.item)
-				if metrics != nil {
-					metrics.clearDecode()
-				}
-			}
-			if !atOnce && time.Since(sent) < reportInterval {
-				continue
-			}
-			sent = time.Now()
-			if err := send(state.report()); err != nil {
-				fmt.Fprintf(os.Stderr, "command: sending a report: %v\n", err)
-			}
+func (r *playbackReporter) change(change propertyChange) {
+	c := r.command
+	before := r.state
+	report, atOnce, ready := r.observe(change)
+	if c.metrics != nil {
+		c.metrics.observe(change)
+	}
+	if !ready {
+		return
+	}
+	if line := describeChange(before, r.state); line != "" {
+		logLine(c.log, "command: mpv reports %s", line)
+	}
+	if r.state.item != before.item {
+		r.present(r.state.item)
+		if c.metrics != nil {
+			c.metrics.clearDecode()
 		}
 	}
+	if !atOnce && time.Since(r.sent) < reportInterval {
+		return
+	}
+	r.sent = time.Now()
+	if err := r.send(report); err != nil {
+		fmt.Fprintf(os.Stderr, "command: sending a report: %v\n", err)
+	}
+}
+
+// Stop takes the most recent sample, including one held back by the
+// one-second publish interval. A pause or metadata change reuses it.
+func (r *playbackReporter) observe(change propertyChange) (playReport, bool, bool) {
+	c := r.command
+	c.reportMutex.Lock()
+	defer c.reportMutex.Unlock()
+	if c.ended || c.frozen {
+		return playReport{}, false, false
+	}
+	before := r.state
+	atOnce := r.state.apply(change)
+	if r.state.position == "" {
+		r.version = ""
+	} else if r.state.position != before.position {
+		version, err := c.clock.next(time.Now())
+		if err != nil {
+			logLine(c.log, "command: cannot save the progress clock: %v", err)
+			r.state = before
+			return playReport{}, false, false
+		}
+		r.version = version
+	}
+	if !r.state.reportable() {
+		return playReport{}, false, false
+	}
+	report := r.state.report()
+	report.PositionVersion = r.version
+	c.remember(report)
+	return report, atOnce, true
 }

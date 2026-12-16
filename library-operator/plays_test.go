@@ -242,6 +242,64 @@ func TestARecordedPlayLosesItsFinalizerAndItsTopics(t *testing.T) {
 	})
 }
 
+const (
+	oldCheckpoint   = "00000000000003e80000000000000000000000000000000000000001"
+	finalCheckpoint = "00000000000003e80000000100000000000000000000000000000001"
+	laterCheckpoint = "00000000000003e80000000200000000000000000000000000000001"
+)
+
+func TestADeletingPlayWaitsForItsFinalObservation(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		recorded  playRecorded
+		remaining int
+	}{
+		{"the previous checkpoint", playRecorded{PlayUID: "film-uid", Attempt: 2, Ended: true, PositionVersion: oldCheckpoint}, 1},
+		{"an older attempt", playRecorded{PlayUID: "film-uid", Attempt: 1, Ended: true, PositionVersion: laterCheckpoint}, 1},
+		{"a recreated Play", playRecorded{PlayUID: "another", Attempt: 2, Ended: true, PositionVersion: laterCheckpoint}, 1},
+		{"a malformed reply", playRecorded{PlayUID: "film-uid", Attempt: 2, Ended: true, PositionVersion: "unknown"}, 1},
+		{"the final observation", playRecorded{PlayUID: "film-uid", Attempt: 2, Ended: true, PositionVersion: finalCheckpoint}, 0},
+		{"a later observation", playRecorded{PlayUID: "film-uid", Attempt: 2, Ended: true, PositionVersion: laterCheckpoint}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster := newFakeCluster()
+			boundHouse(cluster)
+			seedPlayer(cluster, testPlayer, testLibraryNamespace, screenController)
+			operator := connectedOperator(t, cluster)
+			play := testPlay("film")
+			play.Metadata.Finalizers = []string{progressFinalizer}
+			play.Metadata.DeletionTimestamp = "2026-09-06T21:14:02Z"
+			play.Status = PlayStatus{Phase: playPhaseFinished, Attempt: 2, ActivePodUID: "pod",
+				PositionVersion: finalCheckpoint, Position: "0:00:12"}
+			cluster.plays = append(cluster.plays, play)
+			publishRecorded(operator, play.Metadata.Name, tc.recorded)
+
+			operator.pass()
+
+			if got := len(cluster.heldPlays()); got != tc.remaining {
+				t.Errorf("the API holds %d Plays, want %d", got, tc.remaining)
+			}
+		})
+	}
+}
+
+func TestAnInvalidCheckpointCanStillCloseThePlay(t *testing.T) {
+	for _, v := range []string{"unknown", "0000e677d21fdbff0000000000000000000000000000000000000001"} {
+		t.Run(v, func(t *testing.T) {
+			play := testPlay("film")
+			play.Status = PlayStatus{Phase: playPhaseFinished, Attempt: 2, ActivePodUID: "pod",
+				PositionVersion: v, Position: "0:00:12"}
+
+			final := playFinalOf(&play)
+
+			if final.Position != "" || final.PositionVersion != "" ||
+				final.Attempt != 2 || final.PlayUID != play.Metadata.UID || final.Phase != playPhaseFinished {
+				t.Errorf("final = %+v, want only the close of the second attempt", final)
+			}
+		})
+	}
+}
+
 // A mark whose Play the pass does not see belongs to a Play that is
 // gone, and its retained messages are standing on the bus still.
 func TestTheTopicsOfAPlayThatIsGoneAreCleared(t *testing.T) {
@@ -557,8 +615,8 @@ func TestAPlayNoStoreWillRecordIsReleased(t *testing.T) {
 }
 
 // The store publishes a Play's position about once a second while it
-// plays. The pass reads only whether a mark stands and whether it says
-// ended, so a mark that moves the position alone wakes no pass. Each case
+// plays. Only a position change after the close can let the operator
+// release the Play, so updates during playback wake no pass. Each case
 // folds one mark onto a desk that holds the first and says whether the
 // second wakes the loop.
 func TestARecordedMarkWakesThePassOnlyWhenWhatThePassReadsChanges(t *testing.T) {
@@ -576,6 +634,15 @@ func TestARecordedMarkWakesThePassOnlyWhenWhatThePassReadsChanges(t *testing.T) 
 			after: &playRecorded{Item: 2, Position: "0:00:01", At: "2026-09-27T10:00:01Z"}, wakes: false},
 		{name: "the end", before: playing,
 			after: &playRecorded{Item: 1, Position: "0:12:01", Ended: true}, wakes: true},
+		{name: "the final checkpoint advanced",
+			before: &playRecorded{Ended: true, PositionVersion: oldCheckpoint},
+			after:  &playRecorded{Ended: true, PositionVersion: finalCheckpoint}, wakes: true},
+		{name: "the same final again",
+			before: &playRecorded{Ended: true, PositionVersion: finalCheckpoint},
+			after:  &playRecorded{Ended: true, PositionVersion: finalCheckpoint}, wakes: false},
+		{name: "a live checkpoint advanced",
+			before: &playRecorded{PositionVersion: oldCheckpoint},
+			after:  &playRecorded{PositionVersion: finalCheckpoint}, wakes: false},
 		{name: "the clear", before: playing, after: nil, wakes: true},
 		{name: "a clear of nothing", before: nil, after: nil, wakes: false},
 	}

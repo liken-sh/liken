@@ -55,7 +55,7 @@ func (j *jellyfin) reconcile(ctx context.Context) {
 		topicBase: j.topicBase,
 		api:       j.api,
 		index:     j.index,
-		echoes:    j.out.echoes,
+		out:       j.out,
 		publish:   j.publishWait,
 		log:       j.log,
 	}

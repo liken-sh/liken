@@ -78,11 +78,14 @@ pub fn every(seen: &[Seen], people: &[String], work: Option<(&str, &str)>) -> Ve
             ..play.resume.clone()
         })
         .collect();
+    // Print the parts of one observation in episode order. Readers choosing
+    // a winner compare the full order, including the part suffix.
     plays.sort_by(|one, other| {
         other
             .progress
-            .recorded
-            .cmp(&one.progress.recorded)
+            .order()
+            .0
+            .cmp(&one.progress.order().0)
             .then_with(|| one.library.cmp(&other.library))
             .then_with(|| one.id.cmp(&other.id))
             .then_with(|| one.progress.play.cmp(&other.progress.play))
@@ -97,13 +100,13 @@ pub fn every(seen: &[Seen], people: &[String], work: Option<(&str, &str)>) -> Ve
 /// misses one of them never reaches this rule. The newest play is taken
 /// over the furthest, so a film the audience finished and then started
 /// again reads where the second play stopped, and a clear they sent reads
-/// as not started. Of two plays recorded in the same second, the one whose
+/// as not started. Of two rows with the same version, the one whose
 /// name sorts last stands, as in the thread rule.
 pub fn newest(plays: &[Resume]) -> Option<&Progress> {
     plays
         .iter()
         .map(|play| &play.progress)
-        .max_by(|one, other| (one.recorded, &one.play).cmp(&(other.recorded, &other.play)))
+        .max_by_key(|play| play.order())
 }
 
 /// Where this audience reached in each episode of one series: the latest
@@ -134,17 +137,12 @@ fn everyone_played(plays: &[&Seen], people: &[String]) -> bool {
         .all(|person| plays.iter().any(|play| play.names(person)))
 }
 
-// The play recorded last, and of two recorded in the same second, the one
-// whose name sorts first, so a re-read answers the same play.
+// Episode and film pages break ties the same way as the home row.
 fn latest<'a>(plays: &[&'a Seen]) -> Option<&'a Seen> {
-    plays.iter().copied().min_by(|one, other| {
-        other
-            .resume
-            .progress
-            .recorded
-            .cmp(&one.resume.progress.recorded)
-            .then_with(|| one.resume.progress.play.cmp(&other.resume.progress.play))
-    })
+    plays
+        .iter()
+        .copied()
+        .max_by_key(|play| play.resume.progress.order())
 }
 
 /// A work as the progress reads key it: its library and its id.
@@ -249,12 +247,12 @@ pub fn since_clear<'a>(plays: &[&'a Progress]) -> Vec<&'a Progress> {
     let cleared = plays
         .iter()
         .filter(|play| play.position == 0)
-        .map(|play| play.recorded)
+        .map(|play| play.order())
         .max();
     plays
         .iter()
         .copied()
-        .filter(|play| cleared.is_none_or(|at| play.recorded > at))
+        .filter(|play| cleared.is_none_or(|at| play.order() > at))
         .collect()
 }
 

@@ -287,6 +287,13 @@ func commandSidecar(
 		{Name: topicBaseVariable, Value: topicBase},
 		{Name: presentationsVariable, Value: blocks},
 	}
+	if play.Status.Attempt > 0 {
+		env = append(env, EnvVar{Name: playUIDVariable, Value: play.Metadata.UID},
+			EnvVar{Name: attemptVariable, Value: strconv.FormatInt(play.Status.Attempt, 10)})
+		if seed := playClock(play); seed != "" {
+			env = append(env, EnvVar{Name: playClockVariable, Value: seed})
+		}
+	}
 	if next != "" {
 		env = append(env, EnvVar{Name: nextVariable, Value: next})
 	}

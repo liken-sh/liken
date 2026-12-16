@@ -36,6 +36,7 @@ mod keys;
 mod lines;
 // The marks a person sets on a title, and where they are published.
 mod marks;
+mod position;
 // The `Person` list as it changes under a running browser.
 mod people;
 // The focus outline: where it goes, how it travels, and how it breathes.
@@ -96,8 +97,8 @@ pub struct Browser<S: Source, A: Art> {
     // this browser's own message, written for the browser that starts
     // after this one, so the browser is both the writer and the reader.
     audience_topic: String,
-    // Where this browser publishes the marks a person sets, and the second
-    // of the last one.
+    // One clock orders Play requests and marks from this screen.
+    position_clock: position::Clock,
     marks: Marks,
     // The wall clock, in whole seconds since the Unix epoch. It is a
     // field so a test states the second every stamp carries. The run
@@ -228,6 +229,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             play_topic: String::new(),
             audience_topic: String::new(),
             marks: Marks::default(),
+            position_clock: position::Clock::default(),
             now: clock::seconds,
             audience: Audience::default(),
             people: None,
@@ -294,6 +296,19 @@ impl<S: Source, A: Art> Browser<S, A> {
     pub fn with_marks(mut self, branch: String, player: String) -> Self {
         self.marks = Marks::new(branch, player);
         self
+    }
+
+    /// Keep the last issued clock across restarts on the screen volume.
+    pub fn with_position_clock(
+        mut self,
+        directory: Option<std::path::PathBuf>,
+    ) -> Result<Self, String> {
+        if let Some(dir) = directory {
+            self.position_clock
+                .restore(dir)
+                .map_err(|e| format!("reading the progress clock: {e}"))?;
+        }
+        Ok(self)
     }
 
     /// The browser over this `Person` list, with the audience the run named
@@ -577,6 +592,11 @@ impl<S: Source, A: Art> Browser<S, A> {
                 self.presented();
                 self.lifted();
             }
+            Moment::Clock(clock) => {
+                if let Err(error) = self.position_clock.observe(&clock) {
+                    self.log.line(format!("ignoring the player clock: {error}"));
+                }
+            }
             // The status is the whole word the browser has on whether a
             // film is over its surface. Starting leaves the page and its
             // pulse on the screen; the film covers it once it plays. The
@@ -826,12 +846,30 @@ impl<S: Source, A: Art> Browser<S, A> {
             ));
             return true;
         }
+        let clock = match self.position_clock.issue(
+            crate::catalog::progress::Version::now(),
+            self.source.observed_position(),
+        ) {
+            Ok(clock) => clock,
+            Err(error) => {
+                self.log.line(format!("cannot start playback: {error}"));
+                return false;
+            }
+        };
         // A request is an event, so it is not retained: a broker that
         // held the last one would replay it to the operator on every
         // reconnect.
         bus.publish(
             &self.play_topic,
-            play::payload(library, &items, &people, &identity, start, next.as_ref()),
+            play::payload(
+                library,
+                &items,
+                &people,
+                &identity,
+                start,
+                next.as_ref(),
+                &clock,
+            ),
             false,
         );
         self.log.line(format!(

@@ -4,12 +4,16 @@ package main
 // the Play's status topic, as a retained message. It publishes at once
 // for a pause, a resume, a new item, or a new track language, and at
 // most once per reportInterval for a position change. The operator
-// copies each report into the Play's status. The topic identifies the
-// Play, so the report does not.
+// copies each report into the Play's status. The Play and pod UIDs
+// distinguish runs and attempts that have the same topic.
 
 // playReport is the state of a run that the sidecar reads from mpv's
 // IPC socket.
 type playReport struct {
+	PlayUID         string `json:"playUID,omitempty"`
+	Attempt         int64  `json:"attempt,omitempty"`
+	PositionVersion string `json:"positionVersion,omitempty"`
+
 	// Paused is true while mpv is paused. The Play's phase stays
 	// Running.
 	Paused bool `json:"paused"`

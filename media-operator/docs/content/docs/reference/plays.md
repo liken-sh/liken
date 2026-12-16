@@ -208,6 +208,9 @@ What the playback pod is doing. media-operator writes this from what the pod rep
 | <span id="status--activity"></span>`activity` | string | no | What the Play is doing now, for reading at a glance. `Starting` is the `Pending` phase, `Playing` and `Paused` are the `Running` phase, and `Finished` and `Failed` match the phase. One of: `Starting`, `Playing`, `Paused`, `Finished`, `Failed`. |
 | <span id="status--paused"></span>`paused` | boolean | no | True while the current item is paused. |
 | <span id="status--item"></span>`item` | integer | no | The position in `spec.items` of the item that plays now, counting from 1. |
+| <span id="status--positionversion"></span>`positionVersion` | string | no | The version of the position observed by the playback pod. A later version sorts after an earlier one even when the person watching rewound the film. Pattern: `^[0-9a-f]{56}$`. |
+| <span id="status--attempt"></span>`attempt` | integer | no | The number of this playback attempt, starting at one. Replacing the pod starts another attempt. |
+| <span id="status--activepoduid"></span>`activePodUID` | string | no | The UID of the pod assigned to this attempt. Use it to distinguish reports from pods with the same name. |
 | <span id="status--position"></span>`position` | string | no | The playhead in the current item, as H:MM:SS. |
 | <span id="status--duration"></span>`duration` | string | no | The length of the current item, as H:MM:SS, once mpv has read it. |
 | <span id="status--pod"></span>`pod` | string | no | The name of the playback pod, for `kubectl describe` and `kubectl logs`. |
@@ -546,6 +549,9 @@ broker.
       "paused": false,
       "item": 1,
       "position": "0:41:22",
+      "positionVersion": "0000019b76daa800000000017d66e0c624dcc11373bbf1baba7d88a2",
+      "playUID": "e6b4a7b9-fdec-4472-a523-f2b2405a6a18",
+      "attempt": 1,
       "duration": "1:58:03",
       "audioLanguage": "eng",
       "subtitleLanguage": "eng",
@@ -559,30 +565,38 @@ values are the track's own language tags from the file, which for
 Matroska are the three-letter ISO 639-2 codes, whatever form the
 language preference used.
 
-The `ended` field appears when the run is over, and it stays in every
-later report of the same run. The operator returns the `Player` to idle
-when it reads `ended`, without waiting for the pod to stop.
+An empty `position` means that `mpv` has yet to
+report a position for this item. A position of `0:00:00` means the
+playhead is at the beginning.
 
-`pod` is the UID of the playback pod that sent the report. One `Play`
-can have several pods in turn: the operator creates the pod again after
-an edit to the `Player`, after `mpv` crashes, and after something else
-deletes the pod, such as an eviction. The new pod has the same name, and
-the old pod reports `ended` when it stops. So the operator ignores a
-report from a pod that is being deleted, from a pod that is not the
-run's current pod, and from a pod that it knows is gone or replaced,
-and the old pod's ending does not move the `Player` to `Idle`. While the
-operator's pod watch shows no pod for the run, it accepts a report from
-any pod that it does not know is gone, because the new pod can report
-before the watch shows it.
+`positionVersion` tells a reader which observation came later. Compare
+the strings in byte order. A rewind has a later version and a smaller
+position. The version contains 16 hexadecimal digits for Unix time in
+milliseconds, 8 for a logical counter, and 32 for the writer's identity.
+All digits are lowercase. A reconnect, pause, or change of language
+keeps the version of the position. A client can set the annotation
+`media.liken.sh/clock` on a new `Play` to start its clock after a
+version the client has seen.
 
-The operator treats a report with no `pod` field as coming from the
-run's pod, so a pod that runs an older sidecar image still reports. The
-operator cannot tell two such pods of one run apart, so the rules above
-do not apply to them.
+When the run ends, the pod publishes `ended: true`. The operator returns
+the `Player` to idle at once. Stop uses the latest position the sidecar
+has read from `mpv`, even if less than a second has passed since the
+last report. A seek that `mpv` has yet to report cannot be saved. The
+position stays fixed while the film fades. The operator keeps the
+ending through the pod's `offline` message to write it into the `Play`.
 
-The operator copies the reports into the `Play`'s status, but when only
-the position changed, it writes the status about every 10 seconds. A program that shows a
-position that advances every second reads this topic.
+`playUID` identifies this `Play`, `attempt` counts its playback pods
+from 1, and `pod` is the sending pod's UID. The operator replaces a pod
+after a device change, a crash, or an eviction. A replacement has the
+same name as the old pod. Before comparing versions, match the report
+against `metadata.uid`, `status.attempt`, and `status.activePodUID` on
+the `Play`. These fields keep a late ending from an earlier pod from
+returning the screen to idle. A pod already running during an upgrade
+may report only its pod UID and no version.
+
+The operator copies the reports into the `Play`'s status about every
+10 seconds when only the position changes. An ending goes through at
+once. A program that shows the position every second reads this topic.
 
 The pod publishes an empty retained payload here when its run ends
 cleanly. The operator clears the topic too, in case a pod died without

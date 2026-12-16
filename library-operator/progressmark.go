@@ -70,7 +70,7 @@ func (p *progress) recordMark(ctx context.Context, name string, payload []byte) 
 	works := mark.works(name)
 	for _, work := range works {
 		err := p.store.recordOutside(ctx, work.row, outsidePlay{
-			Player:   mark.Player,
+			PositionVersion: mark.PositionVersion, Player: mark.Player,
 			People:   mark.People,
 			Aliases:  mark.Aliases,
 			Season:   work.season,

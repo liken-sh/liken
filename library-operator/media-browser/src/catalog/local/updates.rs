@@ -39,6 +39,7 @@ pub(super) struct Shared {
     // change no play names: a progress stream that ended, or an event that
     // did not parse. The browser then reads every progress it draws.
     pub progressed: AtomicBool,
+    pub observed: Mutex<crate::catalog::progress::Version>,
     // The plays the progress streams named since the browser last asked,
     // each with the people a delete on `play_people` took off it.
     pub touched: Mutex<BTreeMap<String, BTreeSet<String>>>,
@@ -53,6 +54,7 @@ impl Default for Shared {
         Self {
             changed: AtomicBool::new(false),
             progressed: AtomicBool::new(false),
+            observed: Mutex::default(),
             touched: Mutex::new(BTreeMap::new()),
             wake: Mutex::new(None),
             stop: AtomicBool::new(false),

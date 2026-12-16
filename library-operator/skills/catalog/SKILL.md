@@ -331,6 +331,21 @@ each copy moves. A copy not ready for 15 minutes fires an alert such as
 `KubePodNotReady` from `kube-prometheus`, so tune that alert for these
 pods on a cluster that runs it.
 
+### Upgrading playback progress
+
+The recorder on copy 0 writes the position and its version together.
+When introducing position versions, let the other copies upgrade first.
+The usual replacement order does this when the copies are healthy.
+An older Corrosion agent can reject changes that name new columns.
+After it restarts with the new schema it can fetch those changes from
+its peers. Check that all copies have caught up before retiring a peer.
+
+Let active sessions finish before upgrading the players and browsers.
+Older sessions only have the order in which their reports arrived.
+Keep the added columns on rollback. An older recorder can change the
+position while leaving its previous version in place, so use a recorder
+that writes both fields together.
+
 ### A copy in `GapsNoPeerHolds`
 
 A copy in `GapsNoPeerHolds` lacks versions that no peer holds, such as

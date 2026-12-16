@@ -45,6 +45,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // The record of one sent mark: the time of the press, so a record whose
@@ -101,6 +103,14 @@ func (m *jellyfinMarks) receive(name string, payload []byte) {
 		m.logf("the mark %s reads as no mark, and the role sends nothing for it", name)
 		return
 	}
+	if mark.PositionVersion == "" {
+		mark.PositionVersion = progressclock.Historical(time.Unix(mark.At, 0), name)
+	}
+	if !progressclock.Acceptable(mark.PositionVersion, m.now()) {
+		m.logf("the mark %s has an invalid position version", name)
+		return
+	}
+	m.out.clock.Observe(mark.PositionVersion)
 	if _, unknown := mark.unknownMark(); unknown {
 		m.logf("the mark %s reads as no mark, and the role sends nothing for it", name)
 		return
@@ -393,12 +403,24 @@ func (m *jellyfinMarks) write(ctx context.Context, name string, mark titleMark, 
 	work := to.target.work
 	named := workNamed(mark.Aliases, work.season, work.episode)
 	item := to.target.item
+	d := m.out.delivery(to.user, item)
+	select {
+	case d.send <- struct{}{}:
+		defer func() { <-d.send }()
+	case <-ctx.Done():
+		return false
+	}
+	if !d.pending(mark.PositionVersion) {
+		tally.since++
+		return true
+	}
 	held, err := m.out.api.userData(ctx, item, to.user)
 	if err != nil {
 		m.logf("could not read the progress of %s in jellyfin before the mark %s: %v", to.person, name, err)
 		return false
 	}
-	if jellyfinPlayedSince(held.LastPlayedDate, mark.At) {
+	if !d.pending(mark.PositionVersion) || d.superseded(held.LastPlayedDate, mark.PositionVersion) {
+		d.confirm(mark.PositionVersion)
 		tally.since++
 		m.quietf(to.quiet, "jellyfin holds a play of %s by person %s at %s, at or after the mark %s, and the role leaves it",
 			named, to.person, strings.TrimSpace(held.LastPlayedDate), name)
@@ -406,6 +428,7 @@ func (m *jellyfinMarks) write(ctx context.Context, name string, mark titleMark, 
 	}
 	last := to.target.part == to.target.parts
 	if work.mark == markWatched && last && held.Played && held.PlaybackPositionTicks == 0 {
+		d.confirm(mark.PositionVersion)
 		tally.played++
 		m.quietf(to.quiet, "jellyfin holds %s as played by person %s, and the mark %s changes nothing there",
 			named, to.person, name)
@@ -414,37 +437,22 @@ func (m *jellyfinMarks) write(ctx context.Context, name string, mark titleMark, 
 
 	position, played := to.target.userData()
 
-	pressed := time.Unix(mark.At, 0).UTC()
+	pressed := progressclock.Time(mark.PositionVersion)
 	data := jellyfinUserDataUpdate{
 		PlaybackPositionTicks: jellyfinTicks(position),
 		Played:                played,
 		// The date of the press, and not of the write, so the mark's own
 		// write reads back as no newer than the mark.
-		LastPlayedDate: pressed.Format(time.RFC3339),
+		LastPlayedDate: pressed.Format(time.RFC3339Nano),
 	}
-	if err := m.out.api.writeUserData(ctx, item, to.user, data); err != nil {
+	if err := d.post(ctx, m.out, to.user, item, mark.PositionVersion, position, data); err != nil {
 		m.logf("could not write the mark %s of %s for %s in jellyfin: %v", name, named, to.person, err)
 		return false
 	}
-	// The webhook compares the position of each post with this record, in
-	// the seconds of the item's file, so the record holds the position the
-	// role wrote and not the mark's position in its episode.
-	m.out.echoes.remember(to.user, item, position)
 	tally.written++
 	m.quietf(to.quiet, "wrote the mark %s of %s to jellyfin for person %s: item %s, user %s, %s at %s of the file, pressed at %s",
-		name, named, to.person, item, to.user, work.mark, positionText(position), pressed.Format(time.RFC3339))
+		name, named, to.person, item, to.user, work.mark, positionText(position), pressed.Format(time.RFC3339Nano))
 	return true
-}
-
-// Whether Jellyfin's last played date is at or after the press. An item
-// nobody played carries no date, and a date of another shape reads as none,
-// so the mark is sent.
-func jellyfinPlayedSince(date string, at int64) bool {
-	played, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(date))
-	if err != nil {
-		return false
-	}
-	return played.Unix() >= at
 }
 
 // quietf writes one line unless the write belongs to a list, which leaves

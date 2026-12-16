@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::collect;
 use crate::catalog::progress::parts::{File, split};
-use crate::catalog::progress::{Credits, Origin, Progress, Resume, Seen};
+use crate::catalog::progress::{Credits, Origin, Progress, Resume, Seen, Version};
 
 // The bound parameter list of the audience's names, `?1` upward.
 fn placeholders(people: &[String]) -> String {
@@ -175,7 +175,7 @@ const PEOPLE: &str = "(SELECT json_group_array(whom.person) FROM progress.play_p
 
 // One row of the store as it is, before the split. `finished` is set by
 // the split, which holds the credits of the right part.
-fn progress(row: &Row<'_>, at: usize) -> rusqlite::Result<Progress> {
+fn progress(row: &Row<'_>, at: usize, version: Option<Version>) -> rusqlite::Result<Progress> {
     let play: String = row.get(at)?;
     let library: String = row.get(at + 9)?;
 
@@ -187,6 +187,7 @@ fn progress(row: &Row<'_>, at: usize) -> rusqlite::Result<Progress> {
         finished: false,
         running: row.get::<_, i64>(at + 3)? == 0,
         recorded: row.get(at + 4)?,
+        version,
         season: row.get(at + 5)?,
         episode: row.get(at + 6)?,
     })
@@ -198,31 +199,45 @@ fn progress(row: &Row<'_>, at: usize) -> rusqlite::Result<Progress> {
 /// in a file of several episodes answers one row for each episode it
 /// covers, as `catalog/progress/parts.rs` splits it.
 pub fn seen(connection: &Connection, people: &[String]) -> rusqlite::Result<Vec<Seen>> {
-    let rows = collect(connection, &statement(people), &names(people), |row| {
-        let people: String = row.get(14)?;
-        let resume = Resume {
-            library: row.get(0)?,
-            kind: row.get(1)?,
-            id: row.get(2)?,
-            title: row.get(3)?,
-            released: row.get(4)?,
-            art: row.get(5)?,
-            progress: progress(row, 6)?,
-            exact: false,
-        };
-        let file = file(row.get(13)?, row.get(16)?);
-        let people: Vec<String> = serde_json::from_str(&people).unwrap_or_default();
-        Ok(split(resume.progress.clone(), &file)
-            .into_iter()
-            .map(|progress| Seen {
-                resume: Resume {
-                    progress,
-                    ..resume.clone()
-                },
-                people: people.clone(),
-            })
-            .collect::<Vec<Seen>>())
-    })?;
+    let now = Version::now();
+    let rows = collect(
+        connection,
+        &statement(connection, people)?,
+        &names(people),
+        |row| {
+            // Only an empty version identifies a legacy observation. A bad
+            // version must never get a new order from the time of delivery.
+            let wire: String = row.get(17)?;
+            let version = Version::parse(&wire);
+            let progress = progress(row, 6, version)?;
+            if (!wire.is_empty() && version.is_none()) || !progress.order().0.plausible(now) {
+                return Ok(Vec::new());
+            }
+            let people: String = row.get(14)?;
+            let resume = Resume {
+                library: row.get(0)?,
+                kind: row.get(1)?,
+                id: row.get(2)?,
+                title: row.get(3)?,
+                released: row.get(4)?,
+                art: row.get(5)?,
+                progress,
+                exact: false,
+            };
+            let file = file(row.get(13)?, row.get(16)?);
+            let people: Vec<String> = serde_json::from_str(&people).unwrap_or_default();
+            Ok(split(resume.progress.clone(), &file)
+                .into_iter()
+                .map(|progress| Seen {
+                    resume: Resume {
+                        progress,
+                        ..resume.clone()
+                    },
+                    people: people.clone(),
+                })
+                .collect::<Vec<Seen>>())
+        },
+    )?;
     Ok(rows.into_iter().flatten().collect())
 }
 
@@ -230,7 +245,7 @@ pub fn seen(connection: &Connection, people: &[String]) -> rusqlite::Result<Vec<
 /// its rows.
 #[cfg(test)]
 pub fn plan(connection: &Connection, people: &[String]) -> rusqlite::Result<Vec<String>> {
-    let sql = format!("EXPLAIN QUERY PLAN {}", statement(people));
+    let sql = format!("EXPLAIN QUERY PLAN {}", statement(connection, people)?);
     collect(connection, &sql, &names(people), |row| row.get(3))
 }
 
@@ -240,12 +255,20 @@ pub fn plan(connection: &Connection, people: &[String]) -> rusqlite::Result<Vec<
 // by the episode number that the store writes as 0 for a film and as the
 // episode's number for an episode, or an episode's play would resume a
 // film that shares its series' id.
-fn statement(people: &[String]) -> String {
-    format!(
+fn statement(connection: &Connection, people: &[String]) -> rusqlite::Result<String> {
+    // A screen can start before the progress agent has upgraded its file.
+    let version = if connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('plays','progress') WHERE name='position_version')",
+        [], |row| row.get::<_,bool>(0))? {
+        "plays.position_version"
+    } else {
+        "''"
+    };
+    Ok(format!(
         "WITH watched AS (\
            SELECT plays.play, plays.position, plays.duration, plays.ended, \
-                  plays.recorded, plays.season, plays.episode, plays.library \
-           FROM progress.plays plays WHERE {audience}\
+                  plays.recorded, plays.season, plays.episode, plays.library, {version} AS version \
+           FROM progress.plays plays WHERE plays.recorded > 0 AND {audience}\
          ), works AS (\
            SELECT watched.play, aliases.library, aliases.item, 'movie' AS kind \
            FROM watched \
@@ -262,7 +285,7 @@ fn statement(people: &[String]) -> String {
          SELECT works.library, 'movie', movies.id, movies.title, movies.released, movies.art, \
                 watched.play, watched.position, watched.duration, watched.ended, \
                 watched.recorded, watched.season, watched.episode, \
-                {movie_credits}, {PEOPLE}, watched.library, NULL \
+                {movie_credits}, {PEOPLE}, watched.library, NULL, watched.version \
          FROM works \
          JOIN watched ON watched.play = works.play \
          JOIN movies ON movies.library = works.library AND movies.id = works.item \
@@ -271,7 +294,7 @@ fn statement(people: &[String]) -> String {
          SELECT works.library, 'series', series.id, series.title, series.released, series.art, \
                 watched.play, watched.position, watched.duration, watched.ended, \
                 watched.recorded, watched.season, watched.episode, \
-                NULL, {PEOPLE}, watched.library, {episode_file} \
+                NULL, {PEOPLE}, watched.library, {episode_file}, watched.version \
          FROM works \
          JOIN watched ON watched.play = works.play \
          JOIN series ON series.library = works.library AND series.id = works.item \
@@ -279,5 +302,5 @@ fn statement(people: &[String]) -> String {
         audience = audience(people),
         movie_credits = late_credits(MOVIE_ITEM),
         episode_file = episode_file(),
-    )
+    ))
 }

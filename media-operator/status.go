@@ -19,7 +19,16 @@ import (
 )
 
 func derivePlayStatus(play *Play, player *Player, buildErr error, pod *Pod, latest *playReport, prefs resolvedPreferences) PlayStatus {
+	a := assignment(play, pod)
+	if latest != nil && !a.accepts(*latest) {
+		latest = nil
+	}
 	status := buildPlayStatus(play, player, buildErr, pod, latest)
+	status.Attempt = a.number
+	if buildErr == nil {
+		status.ActivePodUID = a.pod
+	}
+	status.keepPosition(play.Status)
 	status.Activity = playActivity(status.Phase, status.Paused)
 	// A person compares the resolved preferences with the languages mpv
 	// chose, AudioLanguage and SubtitleLanguage.
@@ -99,6 +108,9 @@ func buildPlayStatus(play *Play, player *Player, buildErr error, pod *Pod, lates
 	case podFailed:
 		status.Phase = phaseFailed
 		status.Message = podFailureMessage(pod)
+		if latest != nil && latest.PositionVersion != "" {
+			foldReport(&status, latest)
+		}
 	default:
 		// The pod has not started. When no node can allocate the
 		// Player's devices, the pod's message names the request that
@@ -144,6 +156,7 @@ func foldReport(status *PlayStatus, latest *playReport) {
 	if latest == nil {
 		return
 	}
+	status.PositionVersion = latest.PositionVersion
 	status.Item = latest.Item
 	status.Position = latest.Position
 	status.Duration = latest.Duration
@@ -213,10 +226,20 @@ func writePlayStatus(c *apiclient.Client, versions *memo.Versions, play *Play, d
 // with a conflict.
 func writePlayStatusFrom(c *apiclient.Client, versions *memo.Versions, play *Play, desired PlayStatus) (PlayStatus, bool, error) {
 	was := play.Status
+	uid := play.Metadata.UID
 	var compared error
 	wrote, err := informer.SettleStatus(c, versions, playPath(play.Metadata.Namespace, play.Metadata.Name), play,
 		func(stored *Play) bool {
 			was = stored.Status
+			// A fresh read after a conflict can reveal a different Play or
+			// playback pod. That requires a new pass, not a status retry.
+			changedPod := was.Attempt != 0 && was.Attempt == desired.Attempt &&
+				was.ActivePodUID != "" && desired.ActivePodUID != "" && was.ActivePodUID != desired.ActivePodUID
+			if stored.Metadata.UID != uid || was.Attempt > desired.Attempt || changedPod {
+				compared = apiclient.ErrConflict
+				return false
+			}
+			desired.keepPosition(was)
 			same, err := sameStatus(stored.Status, desired)
 			if err != nil {
 				compared = err
@@ -242,6 +265,7 @@ func onlyPositionChanged(current, desired PlayStatus) bool {
 	if err != nil || same {
 		return false
 	}
+	current.PositionVersion, desired.PositionVersion = "", ""
 	current.Position, desired.Position = "", ""
 	current.Duration, desired.Duration = "", ""
 	rest, err := sameStatus(current, desired)

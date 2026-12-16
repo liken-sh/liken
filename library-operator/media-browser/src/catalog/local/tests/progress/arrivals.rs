@@ -143,3 +143,27 @@ fn a_later_episode_the_catalog_held_before_the_play_keeps_the_show_at_its_play()
         )]
     );
 }
+
+#[test]
+fn a_late_report_does_not_move_an_older_film_ahead_of_a_newer_episode() {
+    let dir = TempDir::new().unwrap();
+    let catalog = fixture(&dir);
+    let store = progress_fixture(&dir);
+    a_film(&catalog);
+    a_show(&catalog);
+    an_episode(&catalog, 1, 1);
+    show_play(&store, "first", (600, RUNTIME, 10), (1, 1));
+    film_play(&store, "film", &["first"], (600, 6000, 20));
+    let version = format!("{:016x}{:040x}", 20_001, 1);
+    Connection::open(&store)
+        .unwrap()
+        .execute(
+            "UPDATE plays SET position_version=? WHERE play='first'",
+            [&version],
+        )
+        .unwrap();
+    let mut source = source_over(&catalog, store);
+    let cards = resume::cards(&mut source, &names(&["first"]));
+    assert_eq!(cards[0].slot.id, "episode:tvdb:1");
+    assert_eq!(cards[0].recorded, 10);
+}

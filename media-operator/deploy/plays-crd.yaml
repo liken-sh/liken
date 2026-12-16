@@ -668,6 +668,25 @@ spec:
                   description: >-
                     The position in `spec.items` of the item that plays now,
                     counting from 1.
+                positionVersion:
+                  type: string
+                  pattern: '^[0-9a-f]{56}$'
+                  description: >-
+                    The version of the position observed by the playback
+                    pod. A later version sorts after an earlier one even
+                    when the person watching rewound the film.
+                attempt:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: >-
+                    The number of this playback attempt, starting at one.
+                    Replacing the pod starts another attempt.
+                activePodUID:
+                  type: string
+                  description: >-
+                    The UID of the pod assigned to this attempt. Use it to
+                    distinguish reports from pods with the same name.
                 position:
                   type: string
                   description: >-

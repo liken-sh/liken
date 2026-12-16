@@ -146,16 +146,14 @@ func newJellyfinOn(namespace, base, mediaBase, listen string, api *jellyfinAPI,
 	return role
 }
 
-// Subscribe names the topics the role reads: the three the outbound half
-// joins, the sidecar's position on the media tree and the operator's
-// audience and final on this operator's tree; the browser's marks and the
-// role's own records of the marks it sent; and the progress role's
-// availability, which starts the reconcile. The role reads back no outside
-// play it publishes.
+// Read the audience before the recorded position on reconnect. Older
+// players and operators send unversioned status and final messages, so
+// the role still reads those topics during the upgrade.
 func (j *jellyfin) subscribe() {
 	j.bus.Subscribe(mediaPlayStatusFilter(j.mediaBase, j.namespace))
 	j.bus.Subscribe(playAudienceFilter(j.topicBase, j.namespace))
 	j.bus.Subscribe(playFinalFilter(j.topicBase, j.namespace))
+	j.bus.Subscribe(playRecordedTopic(j.topicBase, j.namespace, "+"))
 	j.bus.Subscribe(playMarkSentFilter(j.topicBase, j.namespace))
 	j.bus.Subscribe(playMarkFilter(j.topicBase, j.namespace))
 	j.bus.Subscribe(progressAvailabilityTopic(j.topicBase, j.namespace))
@@ -177,7 +175,11 @@ func (j *jellyfin) onMessage(topic string, payload []byte) {
 	if namespace, play, kind, ok := parsePlayTopic(j.topicBase, topic); ok && namespace == j.namespace {
 		switch kind {
 		case playAudienceKind:
-			j.out.audience(play, payload)
+			if j.out.audience(play, payload) {
+				j.out.write(ctx, play)
+			}
+		case playRecordedKind:
+			j.out.recorded(ctx, play, payload)
 		case playFinalKind:
 			j.out.final(ctx, play, payload)
 		case playMarkKind:

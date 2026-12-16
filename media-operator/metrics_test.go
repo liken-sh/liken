@@ -132,7 +132,9 @@ func TestPlayersGaugeReportsZoneAndStateAndDropsStaleBuckets(t *testing.T) {
 	cluster.plays["movie"] = housePlay("https://nas/film.mkv")
 	media.pass()
 	cluster.pods["movie-playback"].Status.Phase = podRunning
-	media.reports.fold("house", "movie", runningReport())
+	report := runningReport()
+	report.PlayUID, report.Pod, report.Attempt = "play-uid", cluster.pods["movie-playback"].Metadata.UID, 1
+	media.reports.fold("house", "movie", report)
 	media.pass()
 
 	if got := testutil.ToFloat64(media.metrics.players.WithLabelValues("living-room", playerMetricPlaying)); got != 1 {
@@ -142,7 +144,7 @@ func TestPlayersGaugeReportsZoneAndStateAndDropsStaleBuckets(t *testing.T) {
 		t.Errorf("idle count = %v, want 0: the unit left idle and Reset must drop the stale series", got)
 	}
 
-	paused := runningReport()
+	paused := report
 	paused.Paused = true
 	media.reports.fold("house", "movie", paused)
 	media.pass()

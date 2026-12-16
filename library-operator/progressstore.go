@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // The phase a running Play carries in the store. The phases past it are
@@ -81,7 +83,7 @@ func (s *progressStore) recordPosition(ctx context.Context, play string, item, p
 		startPlay(play, at),
 		{
 			sql: `UPDATE plays SET item = ?, position = ?, duration = ?, phase = ?, recorded = ?` +
-				` WHERE play = ? AND ended = 0`,
+				` WHERE play = ? AND ended = 0 AND position_version='' AND attempt=0`,
 			params: []any{item, position, duration, playPhaseRunning, at.Unix(), play},
 		},
 	})
@@ -100,7 +102,9 @@ func (s *progressStore) recordPosition(ctx context.Context, play string, item, p
 // read as recorded later than it was.
 func (s *progressStore) recordAudience(ctx context.Context, play string, audience playAudience, at time.Time) error {
 	statements := []statement{
-		startPlay(play, at),
+		// Only an audience can assign a reused name. A delayed final
+		// cannot take it back. Keep the previous viewing under its UID.
+		startAttempt(play, at, audience.PlayUID, audience.Attempt, audience.Pod),
 		{
 			sql: `UPDATE plays SET player = ?, library = ?, season = ?, episode = ?` +
 				` WHERE play = ?`,
@@ -110,6 +114,7 @@ func (s *progressStore) recordAudience(ctx context.Context, play string, audienc
 		{sql: `DELETE FROM play_people WHERE play = ?`, params: []any{play}},
 		{sql: `DELETE FROM play_aliases WHERE play = ?`, params: []any{play}},
 	}
+	statements = append(archivePreviousPlay(play, audience.PlayUID), statements...)
 	for _, person := range audience.People {
 		statements = append(statements, statement{
 			sql:    `INSERT INTO play_people (play, person) VALUES (?, ?)`,
@@ -141,19 +146,29 @@ func (s *progressStore) recordAudience(ctx context.Context, play string, audienc
 // branch. The row names no Library, because no Play of this cluster wrote
 // it.
 func (s *progressStore) recordOutside(ctx context.Context, play string, outside outsidePlay) error {
-	cells, err := s.row(ctx, `SELECT recorded, ended, position FROM plays WHERE play = ? LIMIT 1`, []any{play})
+	cells, err := s.row(ctx, `SELECT recorded, ended, position, position_version FROM plays WHERE play = ? LIMIT 1`, []any{play})
 	if err != nil {
 		return err
 	}
-	if len(cells) > 0 && len(cells) < 3 {
-		return fmt.Errorf("the progress store: %d cells for the 3 columns of the row of %s", len(cells), play)
+	if len(cells) > 0 && len(cells) < 4 {
+		return fmt.Errorf("the progress store: %d cells for the 4 columns of the row of %s", len(cells), play)
 	}
-	if len(cells) > 0 {
+	if outside.PositionVersion != "" && !progressclock.Acceptable(outside.PositionVersion, time.Now()) {
+		return fmt.Errorf("invalid external position version")
+	}
+	if len(cells) == 4 && cells[3] != "" && outside.PositionVersion == "" && int64(cellInt(cells[0])) >= outside.At {
+		return nil
+	}
+	if len(cells) == 4 && cells[3] != "" && outside.PositionVersion != "" {
+		if held, _ := cells[3].(string); held >= outside.PositionVersion {
+			return nil
+		}
+	} else if len(cells) > 0 {
 		recorded := int64(cellInt(cells[0]))
 		if recorded > outside.At {
 			return nil
 		}
-		if recorded == outside.At && !outsideSaysMore(outside, cellInt(cells[1]) != 0, cellInt(cells[2])) {
+		if recorded == outside.At && outside.PositionVersion == "" && !outsideSaysMore(outside, cellInt(cells[1]) != 0, cellInt(cells[2])) {
 			return nil
 		}
 	}
@@ -169,9 +184,9 @@ func (s *progressStore) recordOutside(ctx context.Context, play string, outside 
 		startPlay(play, at),
 		{
 			sql: `UPDATE plays SET player = ?, library = ?, season = ?, episode = ?,` +
-				` position = ?, duration = ?, phase = ?, recorded = ?, ended = ? WHERE play = ?`,
+				` position = ?, duration = ?, phase = ?, recorded = ?, ended = ?, position_version=? WHERE play = ?`,
 			params: []any{outside.Player, "", outside.Season, outside.Episode,
-				outside.Position, outside.Duration, phase, outside.At, ended, play},
+				outside.Position, outside.Duration, phase, outside.At, ended, outside.PositionVersion, play},
 		},
 		{sql: `DELETE FROM play_people WHERE play = ?`, params: []any{play}},
 		{sql: `DELETE FROM play_aliases WHERE play = ?`, params: []any{play}},
@@ -210,21 +225,25 @@ func outsideSaysMore(outside outsidePlay, ended bool, position int) bool {
 // The operator reads that mark back off the bus before it releases the
 // Play, so a Play is never deleted before its last position is here.
 //
-// The update names ended = 0, so a final for a row that is already ended
-// changes nothing. The broker delivers a retained final again on each
-// subscription, and the operator publishes it again when a deleting Play
-// outlives the release of its progress finalizer. A second write would
-// move the row's recorded time to the time of that delivery, past a mark
-// a person pressed after the Play ended, and the browser would show the
-// Play's position again in place of the mark.
+// Versioned observations keep their original time even when the
+// final arrives late. A legacy final can set the position only once,
+// before an assigned pod or versioned report has taken over.
 func (s *progressStore) recordFinal(ctx context.Context, play string, final playFinal, position, duration int, at time.Time) error {
+	if final.PositionVersion != "" || final.Attempt > 0 || (final.Position == "" && position == 0) {
+		statements, err := versionedFinal(play, final, position, duration, at)
+		if err != nil {
+			return err
+		}
+		return s.apply(ctx, statements)
+	}
 	return s.apply(ctx, []statement{
 		startPlay(play, at),
 		{
 			sql: `UPDATE plays SET phase = ?, item = ?, position = ?, duration = ?,` +
-				` ended = ?, recorded = ? WHERE play = ? AND ended = 0`,
+				` ended = ?, recorded = ? WHERE play = ? AND ended = 0 AND position_version='' AND attempt=0`,
 			params: []any{final.Phase, final.Item, position, duration, at.Unix(), at.Unix(), play},
 		},
+		{sql: `UPDATE plays SET ended=?, phase=? WHERE play=? AND ended=0 AND position_version<>'' AND attempt=0`, params: []any{at.Unix(), final.Phase, play}},
 	})
 }
 

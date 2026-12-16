@@ -35,6 +35,7 @@ func TestPlayWatchKeepsThePositionForDeletionWithoutWakingAPass(t *testing.T) {
 		operator.watched = watched
 
 		play.Status.Position = "0:01:10"
+		play.Status.PositionVersion = "00000000000003e90000000000000000000000000000000000000001"
 		play.Metadata.ResourceVersion = "2"
 		changeWatchedPlay(cluster, play)
 		if wokeOnceIdle(wake) {
@@ -60,7 +61,7 @@ func TestPlayWatchKeepsThePositionForDeletionWithoutWakingAPass(t *testing.T) {
 			t.Fatal(err)
 		}
 		if message.topic != playFinalTopic(defaultTopicBase, testLibraryNamespace, play.Metadata.Name) ||
-			final.Position != play.Status.Position {
+			final.Position != play.Status.Position || final.PositionVersion != play.Status.PositionVersion {
 			t.Errorf("published %+v on %s, want the last position on the final topic", final, message.topic)
 		}
 	})
@@ -118,6 +119,7 @@ func TestPlayWatchRetriesAReleaseThatRacedAPosition(t *testing.T) {
 		// the pass's read and its patch to release the Play.
 		before := play
 		play.Status.Position = "0:01:10"
+		play.Status.PositionVersion = "00000000000003e90000000000000000000000000000000000000001"
 		play.Metadata.ResourceVersion = "2"
 		changeWatchedPlay(cluster, play)
 		if wokeOnceIdle(wake) {
@@ -144,4 +146,16 @@ func TestPlayWatchRetriesAReleaseThatRacedAPosition(t *testing.T) {
 			t.Error("the release left the recorded mark on the bus")
 		}
 	})
+}
+
+func TestVersionedPlayDoesNotFinishDuringBackoff(t *testing.T) {
+	p := runningHeldPlay()
+	p.Status = PlayStatus{Phase: playPhaseFailed, Attempt: 2, ActivePodUID: "second"}
+	if p.ended() {
+		t.Fatal("transient failure closed progress")
+	}
+	p.Metadata.DeletionTimestamp = "2026-09-06T21:14:02Z"
+	if !p.ended() {
+		t.Fatal("deletion during backoff did not close progress")
+	}
 }

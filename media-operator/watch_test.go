@@ -298,6 +298,7 @@ func TestPlayWatchKeepsTheResumePositionWithoutWakingThePass(t *testing.T) {
 
 		play.Metadata.ResourceVersion = "101"
 		play.Status.Position = "0:00:20"
+		play.Status.PositionVersion = newPositionVersion
 		plays.send(t, "MODIFIED", play)
 		synctest.Wait()
 		mustMatch(t, received(wake), false)

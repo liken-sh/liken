@@ -4,7 +4,7 @@
 // jellyfin role sends it on to Jellyfin. `library-operator`'s
 // `progressbus.go` holds the same shape as `titleMark`.
 //
-// Each mark is one topic, named after the `Player` and the second of the
+// Each mark is one topic, named after the `Player` and the version of the
 // press, and it is retained. The person pressed once and nothing repeats
 // the press, so a progress role that is down when the person presses must
 // read the mark when it subscribes again. The progress role clears the
@@ -43,13 +43,10 @@ impl TitleMark {
     }
 }
 
-/// The topic of one mark: `{branch}/mark-{player}-{at}/mark`, under the
-/// branch of the tree the namespace's plays are in. The name is the row's
-/// key in the progress store, so it is unique for each press on one
-/// screen, as long as no two presses share a second. The browser moves a
-/// second press within the same second to the next second.
-pub fn topic(branch: &str, player: &str, at: i64) -> String {
-    format!("{branch}/{PREFIX}{player}-{at}/mark")
+/// Each press needs its own retained topic, including two presses in the
+/// same second and the first press after the browser restarts.
+pub fn topic(branch: &str, player: &str, version: &str) -> String {
+    format!("{branch}/{PREFIX}{player}-{version}/mark")
 }
 
 /// The words every mark's name starts with, and so every row a mark
@@ -68,6 +65,7 @@ pub fn payload(
     identity: &Identity,
     duration: i64,
     at: i64,
+    version: &str,
 ) -> Vec<u8> {
     let mut message = Map::new();
     message.insert("mark".into(), Value::from(mark.word()));
@@ -95,6 +93,7 @@ pub fn payload(
     message.insert("episode".into(), Value::from(identity.episode));
     message.insert("position".into(), Value::from(mark.position(duration)));
     message.insert("duration".into(), Value::from(duration));
+    message.insert("positionVersion".into(), Value::from(version));
     message.insert("at".into(), Value::from(at));
     Value::Object(message).to_string().into_bytes()
 }
@@ -126,6 +125,7 @@ pub fn list_payload(
     aliases: &BTreeMap<String, String>,
     episodes: &[Episode],
     at: i64,
+    version: &str,
 ) -> Vec<u8> {
     let listed = episodes
         .iter()
@@ -146,6 +146,7 @@ pub fn list_payload(
         "aliases": aliases,
         "episodes": listed,
         "at": at,
+        "positionVersion": version,
     })
     .to_string()
     .into_bytes()
@@ -178,6 +179,7 @@ mod tests {
             &episode().aliases,
             &episodes,
             1_759_140_000,
+            "test-version",
         ))
         .expect("the mark is JSON");
 
@@ -193,6 +195,7 @@ mod tests {
                     {"mark": "cleared", "season": 2, "episode": 1, "position": 0, "duration": 2760},
                 ],
                 "at": 1759140000,
+                "positionVersion": "test-version",
             })
         );
     }
@@ -208,8 +211,8 @@ mod tests {
     #[test]
     fn a_mark_is_one_topic_under_the_plays_branch() {
         assert_eq!(
-            topic("liken/library/plays/house", "den", 1_759_140_000),
-            "liken/library/plays/house/mark-den-1759140000/mark"
+            topic("liken/library/plays/house", "den", "test-version"),
+            "liken/library/plays/house/mark-den-test-version/mark"
         );
     }
 
@@ -223,6 +226,7 @@ mod tests {
             &episode(),
             2_760,
             1_759_140_000,
+            "test-version",
         ))
         .expect("the mark is JSON");
 
@@ -238,6 +242,7 @@ mod tests {
                 "position": 2760,
                 "duration": 2760,
                 "at": 1759140000,
+                "positionVersion": "test-version",
             })
         );
     }
@@ -255,6 +260,7 @@ mod tests {
             &film,
             6_000,
             1_759_140_000,
+            "test-version",
         ))
         .expect("the mark is JSON");
 

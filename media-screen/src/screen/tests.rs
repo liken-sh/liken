@@ -1057,3 +1057,28 @@ mod panel;
 mod power_keys;
 mod power_topic;
 mod waking_press;
+
+#[test]
+fn repeated_idle_and_play_next_deliver_the_clock_first() {
+    let now = Instant::now();
+    let mut screen = idling(&wiring(), now);
+    assert_eq!(
+        moments(screen.deliver(STATUS, br#"{"activity":"Idle","clock":"last"}"#, true, now)),
+        [
+            Moment::Clock("last".into()),
+            Moment::Status(Status::default())
+        ]
+    );
+    assert_eq!(
+        moments(screen.deliver(
+            COMMANDS,
+            br#"{"action":"play-next","clock":"next","request":{}}"#,
+            false,
+            now
+        )),
+        [
+            Moment::Clock("next".into()),
+            Moment::PlayNext(b"{}".to_vec())
+        ]
+    );
+}

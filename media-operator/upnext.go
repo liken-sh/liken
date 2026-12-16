@@ -11,12 +11,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 )
 
 // playNextCommand is the message that the sidecar publishes when the
 // offer is selected. Request is the block's own request, copied byte for
 // byte, because the operator does not read it.
 type playNextCommand struct {
+	Clock   string          `json:"clock,omitempty"`
 	Action  string          `json:"action"`
 	Request json.RawMessage `json:"request,omitempty"`
 }
@@ -63,7 +65,14 @@ func (c *commander) publishNext() {
 		logLine(c.log, "%s, ignored, because the pod has no Player commands topic to publish on", trigger)
 		return
 	}
-	payload, err := json.Marshal(playNextCommand{Action: actionPlayNext, Request: nextOf(c.next).Request})
+	c.reportMutex.Lock()
+	clock, err := c.clock.next(time.Now())
+	c.reportMutex.Unlock()
+	if err != nil {
+		logLine(c.log, "command: cannot save the up-next clock: %v", err)
+		return
+	}
+	payload, err := json.Marshal(playNextCommand{Clock: clock, Action: actionPlayNext, Request: nextOf(c.next).Request})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "command: next: %v\n", err)
 		return

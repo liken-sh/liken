@@ -17,6 +17,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
 // playRequest is one request as the browser publishes it. The
@@ -24,6 +27,7 @@ import (
 // payload, so a request cannot name a Player other than the one whose
 // topic carried it.
 type playRequest struct {
+	Clock     string `json:"clock,omitempty"`
 	Namespace string `json:"-"`
 	Player    string `json:"-"`
 	Library   string `json:"library"`
@@ -301,6 +305,9 @@ func (r playRequest) owners(people []Person) []OwnerReference {
 // written by hand with the same annotations is recorded the same way.
 func (r playRequest) annotations(library *Library) map[string]string {
 	annotations := map[string]string{libraryAnnotation: library.Metadata.Name}
+	if progressclock.Acceptable(r.Clock, time.Now()) {
+		annotations["media.liken.sh/clock"] = r.Clock
+	}
 	for provider, id := range r.Aliases {
 		annotations[aliasAnnotationPrefix+provider] = id
 	}

@@ -8,7 +8,9 @@ pub mod parts;
 pub mod seen;
 pub mod thread;
 pub mod touched;
+mod version;
 pub mod watched;
+pub use version::Version;
 
 pub use finish::{Finish, Origin};
 pub use parts::Place;
@@ -59,6 +61,8 @@ pub struct Progress {
     pub running: bool,
     /// The last write of the row, in Unix seconds.
     pub recorded: i64,
+    /// The observation that chose this position. Legacy plays use their recorded second.
+    pub version: Option<Version>,
     /// The aired season number, zero for a work that has none.
     pub season: i64,
     /// The aired episode number, zero for a work that has none.
@@ -69,6 +73,14 @@ pub struct Progress {
 }
 
 impl Progress {
+    pub(crate) fn order(&self) -> (Version, &str) {
+        (
+            self.version
+                .unwrap_or_else(|| Version::legacy(self.recorded)),
+            &self.play,
+        )
+    }
+
     /// How far the play reached, as a slot carries it. The slot drops the
     /// rest, because a bar needs the two numbers and nothing else.
     pub fn played(&self) -> Played {
