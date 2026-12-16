@@ -92,10 +92,25 @@ func decideRefresh(dsVersion string, machines []machine.Machine, pods []kubernet
 // refreshOSPods evicts the old pods of each DaemonSet in
 // refreshedDaemonSets. overduePods records which overdue terminating
 // pods a pass has already logged (stuckpods.go).
-func refreshOSPods(r *fleetReader, machines []machine.Machine, overduePods *overduePodReports, now time.Time) {
+func refreshOSPods(r *fleetReader, machines []machine.Machine, operatorVersion string,
+	overduePods *overduePodReports, now time.Time) {
 	complete := true
 	for _, name := range refreshedDaemonSets {
-		complete = refreshDaemonSetPods(r, machines, name, overduePods, now) && complete
+		// The rollout already read the machine-operator template. If it
+		// got no version, give pod refresh its own chance to read it.
+		version := operatorVersion
+		if name != machineOperatorDaemonSet || version == "" {
+			var err error
+			version, err = daemonSetVersion(r, name)
+			if err != nil {
+				fmt.Printf("reading the DaemonSet %s to evict its old pods: %v\n", name, err)
+				complete = false
+				continue
+			}
+		}
+		if version != "" && !refreshDaemonSetPods(r, machines, name, version, overduePods, now) {
+			complete = false
+		}
 	}
 	overduePods.settle(complete)
 }
@@ -120,15 +135,8 @@ func daemonSetVersion(r *fleetReader, name string) (string, error) {
 // emptyDir that holds its resume cursors, so after each OS upgrade the
 // relay sends the end of the machine's logs again, and the seq field of
 // each envelope lets a reader drop the duplicates.
-func refreshDaemonSetPods(r *fleetReader, machines []machine.Machine, name string, overduePods *overduePodReports, now time.Time) bool {
-	dsVersion, err := daemonSetVersion(r, name)
-	if err != nil {
-		fmt.Printf("reading the DaemonSet %s to evict its old pods: %v\n", name, err)
-		return false
-	}
-	if dsVersion == "" {
-		return true
-	}
+func refreshDaemonSetPods(r *fleetReader, machines []machine.Machine, name, dsVersion string,
+	overduePods *overduePodReports, now time.Time) bool {
 	pods, err := r.daemonSetPods(name)
 	if err != nil {
 		fmt.Printf("listing the pods of the DaemonSet %s to evict the old ones: %v\n", name, err)

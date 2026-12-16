@@ -149,20 +149,18 @@ func TestRefreshOSPodsEvictsFromEveryOSDaemonSet(t *testing.T) {
 	}, &evicted)
 
 	machines := []machine.Machine{machineRunning("node-1", "0.2.2")}
-	refreshOSPods(&fleetReader{client: client}, machines, &overduePodReports{}, passTime)
+	refreshOSPods(&fleetReader{client: client}, machines, "", &overduePodReports{}, passTime)
 	if len(evicted) != 2 || evicted[0] != "liken-machine-operator-pod" || evicted[1] != "machine-logs-pod" {
 		t.Errorf("evicted pods = %v, want one from each DaemonSet", evicted)
 	}
 }
 
-func TestRefreshOSPodsSkipsMissingDaemonSets(t *testing.T) {
+func TestRefreshOSPodsUsesTheRolloutVersionOnlyForTheMachineOperator(t *testing.T) {
 	var evicted []string
-	client := stewardServer(t, map[string]string{
-		"liken-machine-operator": "0.2.2",
-	}, &evicted)
+	client := stewardServer(t, nil, &evicted)
 
 	machines := []machine.Machine{machineRunning("node-1", "0.2.2")}
-	refreshOSPods(&fleetReader{client: client}, machines, &overduePodReports{}, passTime)
+	refreshOSPods(&fleetReader{client: client}, machines, "0.2.2", &overduePodReports{}, passTime)
 	if len(evicted) != 1 || evicted[0] != "liken-machine-operator-pod" {
 		t.Errorf("evicted pods = %v, want only the machine-operator pod, because machine-logs does not exist", evicted)
 	}

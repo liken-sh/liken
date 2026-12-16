@@ -183,7 +183,6 @@ func TestASettledSweepOverTheCopiesSendsNoReads(t *testing.T) {
 			"GET /apis/liken.sh/v1alpha1/disruptions",
 			"GET /apis/liken.sh/v1alpha1/machinedisruptionbudgets",
 			"GET /apis/apps/v1/namespaces/liken-system/daemonsets/liken-machine-operator",
-			"GET /apis/apps/v1/namespaces/liken-system/daemonsets/liken-machine-operator",
 			"GET /api/v1/namespaces/liken-system/pods",
 			"GET /apis/apps/v1/namespaces/liken-system/daemonsets/machine-logs",
 			"GET /api/v1/namespaces/liken-system/pods",
@@ -322,6 +321,31 @@ func TestTheCopiesAnswerOnlyWhileTheLeaderLeaseInThemIsFresh(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestAnUnreadableLeaderRenewalMakesThePassReadMachinesDirectly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFleetAPI(time.Now())
+		client, watcher := fleetClients(t, fake)
+		r := watchFleet(t.Context(), watcher, client, func() {}, func(string) {})
+		awaitFleetCaches(t, r)
+
+		lease := fakeapi.Object("coordination.k8s.io/v1", "Lease", leaseNamespace, leaseName,
+			map[string]any{"spec": map[string]any{"renewTime": "invalid"}})
+		body, _ := json.Marshal(lease)
+		if err := client.RequestJSON(http.MethodPut, leasesPath+"/"+leaseName, body, nil); err != nil {
+			t.Fatalf("writing the leader Lease: %v", err)
+		}
+		synctest.Wait()
+		fake.Forget()
+
+		if _, err := r.machines(); err != nil {
+			t.Fatalf("listing the Machines: %v", err)
+		}
+		if sent := fake.Requests(); !slices.Equal(sent, []string{"GET " + kubernetes.MachinesPath}) {
+			t.Errorf("the list sent %q, want a direct read of the Machines", sent)
+		}
+	})
 }
 
 // After a failed write, even one that changed nothing, such as one the

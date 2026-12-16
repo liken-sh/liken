@@ -244,6 +244,14 @@ func (r *fleetReader) fluxNamespaceAbsent() bool {
 	return ok && !found
 }
 
+// Every cache read checks the leader's Lease. Only its renewal time
+// determines whether the watch connection is still carrying updates.
+type leaderRenewal struct {
+	Spec struct {
+		RenewTime string `json:"renewTime"`
+	} `json:"spec"`
+}
+
 // current returns the view of a cache that the pass may read, or an
 // empty view, which makes the caller read the API server.
 //
@@ -279,7 +287,7 @@ func (r *fleetReader) current(held *informer.Collection) informer.View {
 	if held == nil {
 		return informer.View{}
 	}
-	lease, found, ok := watch.Get[kubernetes.Lease](r.leaseCache.View(), leaseNamespace+"/"+leaseName)
+	lease, found, ok := watch.Get[leaderRenewal](r.leaseCache.View(), leaseNamespace+"/"+leaseName)
 	if !ok || !found {
 		return informer.View{}
 	}
@@ -312,9 +320,10 @@ func (r *fleetReader) machines() ([]machine.Machine, error) {
 	return machines, nil
 }
 
-// readTurns replaces in machines each Machine that has a turn in the
-// Cluster's status.rebootTurns and shows no grant, with a read from the
-// API server, and removes a Machine that the API server no longer has.
+// readTurns updates the pass's own list of Machines in place. For each
+// turn in status.rebootTurns whose Machine shows no grant, it reads the
+// Machine from the API server and removes it if it no longer exists.
+//
 // decideRollout ends such a turn when the Machine's resourceVersion
 // differs from the turn's. A stale cached Machine also differs while
 // the grant write can still succeed, so the version must come from the
@@ -322,7 +331,6 @@ func (r *fleetReader) machines() ([]machine.Machine, error) {
 // turn counts against the budget either way. When no machine waits for
 // a reboot, status.rebootTurns is empty and readTurns sends nothing.
 func (r *fleetReader) readTurns(turns []cluster.RebootTurn, machines []machine.Machine) ([]machine.Machine, error) {
-	machines = slices.Clone(machines)
 	for _, turn := range turns {
 		i := slices.IndexFunc(machines, func(m machine.Machine) bool { return m.Metadata.Name == turn.Machine })
 		if i >= 0 && api.FindCondition(machines[i].Status.Conditions, machine.RebootApprovedCondition) != nil {

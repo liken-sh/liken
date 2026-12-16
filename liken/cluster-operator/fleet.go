@@ -175,7 +175,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	// The OS's own pods, the operators and the log relay, keep their
 	// old release after a machine upgrades until refreshOSPods evicts
 	// them (steward.go).
-	refreshOSPods(reads, machines, overduePods, now)
+	refreshOSPods(reads, machines, appliedVersion, overduePods, now)
 
 	// k3s does not delete an addon's objects when init removes its
 	// manifest file, so this program deletes the workloads of retracted
