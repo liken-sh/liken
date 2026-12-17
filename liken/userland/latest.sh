@@ -149,7 +149,7 @@ upstream() {
     wpa-supplicant)
         # hostap publishes one tarball for each release in one directory.
         fetch_text "https://w1.fi/releases/" |
-            grep -oE 'wpa_supplicant-[0-9]+\.[0-9]+\.tar\.gz' |
+            grep -oE 'wpa_supplicant-[0-9]+(\.[0-9]+)+\.tar\.gz' |
             sed -e 's|wpa_supplicant-||' -e 's|\.tar\.gz||' | sort -V | tail -1
         ;;
     tzdata)

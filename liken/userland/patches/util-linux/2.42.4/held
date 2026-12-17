@@ -5,5 +5,10 @@
 0001-include-mount-api-utils.h-fix-LSMT_ROOT-definition.patch
 # libuuid/uuid.pc.in lists @PTHREAD_LIBS@ in Libs.private.
 0002-autotools-optionally-add-libpthread-to-uuid.pc.patch
-# The fix of CVE-2026-27456, which 2.42 released.
-0003-loopdev-use-openat2-RESOLVE_NO_SYMLINKS-for-backing-.patch
+# libmount/src/hook_idmap.c includes fileutils.h.
+0003-libmount-add-missing-fileutils.h-include-to-hook_idm.patch
+# include/fileutils.h defines RESOLVE_NO_SYMLINKS as 0x04.
+0004-lib-fileutils-fix-RESOLVE_NO_SYMLINKS-fallback-value.patch
+# libmount/src/hook_idmap.c, hooks.c, and version.c test
+# USE_LIBMOUNT_MOUNTFD_SUPPORT for the idmap hook.
+0005-libmount-use-USE_LIBMOUNT_MOUNTFD_SUPPORT-for-idmap-.patch

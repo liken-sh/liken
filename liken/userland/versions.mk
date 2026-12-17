@@ -14,8 +14,8 @@
 # the recipe names, and a later release can already hold their
 # changes. The file patches/<package>/<version>/held names each patch
 # of the recipe that the release holds, and buildroot.sh keeps
-# buildroot from applying it. util-linux 2.42.4 holds all three
-# patches of buildroot's recipe. buildroot's recipe downloads
+# buildroot from applying it. util-linux 2.42.4 holds every
+# patch of buildroot's recipe. buildroot's recipe downloads
 # util-linux from the directory of its series, so the series has a
 # line of its own.
 #
@@ -26,4 +26,3 @@ override TZDATA_VERSION = 2026f
 override ZIC_VERSION = 2026f
 override UTIL_LINUX_VERSION = 2.42.4
 override UTIL_LINUX_VERSION_MAJOR = 2.42
-override DBUS_VERSION = 1.16.4
