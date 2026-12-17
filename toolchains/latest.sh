@@ -400,13 +400,13 @@ hold_of() {
     go:github.com/google/cel-go)
         # This pin follows the Kubernetes modules, as they follow
         # liken/k3s. The deploy tests compile the rules against the CEL
-        # library of k8s.io/apiserver, which k8s.io/apiextensions-apiserver
-        # builds from the github.com/google/cel-go path. cel-go moved
+        # library of k8s.io/apiserver, which builds from the
+        # github.com/google/cel-go path. cel-go moved
         # its module path to cel.dev/cel-go at v0.32.0, so a require of
         # that path is a second copy whose EnvOption types do not unify
         # with the library's. The pin moves when the Kubernetes modules
         # move to cel.dev/cel-go.
-        hold_text "$(module_holders library-operator github.com/google/cel-go v0.29.2 k8s.io/apiextensions-apiserver)" \
+        hold_text "$(module_holders library-operator github.com/google/cel-go v0.29.2 k8s.io/apiserver)" \
             "requires github.com/google/cel-go v0.29.2" \
             "the CEL library's options only unify on that module path"
         ;;
