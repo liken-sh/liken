@@ -80,7 +80,7 @@ ar p "$cache/$common" data.tar.zst | tar --zstd -x -C "$staging" \
 
 rm -rf "$out"
 mkdir -p "$out"
-cp -r "$staging/usr/lib/grub/i386-pc" "$out/i386-pc"
+cp -R "$staging/usr/lib/grub/i386-pc" "$out/i386-pc"
 cp "$staging/usr/bin/grub-mkimage" "$out/grub-mkimage"
 
 # boot.img ships under its artifact name. Only its first 440 bytes

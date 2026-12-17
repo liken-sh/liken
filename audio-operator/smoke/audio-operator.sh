@@ -254,7 +254,7 @@ done
 # ps reads the scheduling class of each thread from /proc, and FF is
 # SCHED_FIFO. PipeWire names its realtime thread data-loop.0.
 pid=$(docker inspect -f '{{.State.Pid}}' "$run-pipewire")
-ps -L -o cls=,comm= -p "$pid" | grep -Eq '^ *FF +data-loop' || {
+ps -L -o cls=,comm= -p "$pid" | grep -E '^ *FF +data-loop' >/dev/null || {
   ps -L -o tid,cls,rtprio,ni,comm -p "$pid"
   docker logs "$run-pipewire"
   echo "PipeWire's data thread does not run at SCHED_FIFO"

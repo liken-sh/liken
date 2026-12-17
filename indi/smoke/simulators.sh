@@ -46,7 +46,7 @@ fi
 
 # This is the first exposure in a fresh container. Check that it starts
 # idle so an earlier Ok cannot satisfy the wait.
-getprop "$name" -1 'CCD Simulator.CCD_EXPOSURE._STATE' | grep -qx Idle
+getprop "$name" -1 'CCD Simulator.CCD_EXPOSURE._STATE' | grep -x Idle >/dev/null
 setprop "$name" "CCD Simulator.CCD_EXPOSURE.CCD_EXPOSURE_VALUE=2"
 if ! timeout 10s docker exec "$name" /usr/bin/indi_eval -w -t 10 \
 	'"CCD Simulator.CCD_EXPOSURE._STATE" == 1'; then

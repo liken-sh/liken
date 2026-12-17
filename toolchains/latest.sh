@@ -224,7 +224,7 @@ latest_image() {
         # the newest release and not another channel. The plain tags
         # end at 2.0.
         version="$(tags "$repo" | sed 's/-alpine$//' | newest_matching '^[0-9]+\.[0-9]+\.[0-9]+$')" || version=""
-        if [[ -n "$version" ]] && tags "$repo" | grep -qx "$version"; then
+        if [[ -n "$version" ]] && tags "$repo" | grep -x "$version" >/dev/null; then
             latest_tag="$version"
         elif [[ -n "$version" ]]; then
             latest_tag="$version-alpine"
@@ -433,7 +433,7 @@ lock_holders() {
     local lock="$root/$1" crate="$2" version="$3" single=0
     shift 3
     [[ "$(grep -cx "name = \"$crate\"" "$lock")" == 1 ]] &&
-        grep -A1 -x "name = \"$crate\"" "$lock" | grep -qx "version = \"$version\"" && single=1
+        grep -A1 -x "name = \"$crate\"" "$lock" | grep -x "version = \"$version\"" >/dev/null && single=1
     awk -v c="$crate" -v v="$version" -v single="$single" -v names=" $* " '
         /^\[\[package\]\]$/ { name = ""; ver = "" }
         /^name = / { name = $3; gsub(/"/, "", name) }
@@ -690,7 +690,7 @@ crate:*)
     # it with the one crate and nothing else.
     while read -r lock; do
         for v in $old; do
-            grep -A1 "^name = \"$crate\"$" "$lock" | grep -qx "version = \"$v\"" || continue
+            grep -A1 "^name = \"$crate\"$" "$lock" | grep -x "version = \"$v\"" >/dev/null || continue
             (cd "$(dirname "$lock")" && cargo update --quiet -p "$crate@$v" --precise "$version")
             echo "${lock#"$root"/}: $crate $v -> $version"
         done

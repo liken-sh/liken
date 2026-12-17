@@ -211,7 +211,7 @@ root="$dist/root"
 rm -rf "$dist"
 mkdir -p "$root/etc/ssl/certs" "$root/bin" "$root/sbin"
 
-cp -r "$here/etc" "$root/"
+cp -R "$here/etc" "$root/"
 cp "$init_dist/liken" "$root/liken"
 cp "$here/../k3s/dist/$k3s_version/k3s" "$root/bin/k3s"
 

@@ -128,7 +128,7 @@ set -e
 echo "== weston log"
 docker logs "$weston_container" 2>&1 | sed 's/^/  /'
 
-if docker logs "$weston_container" 2>&1 | grep -q 'ERROR: AddressSanitizer'; then
+if docker logs "$weston_container" 2>&1 | grep 'ERROR: AddressSanitizer' >/dev/null; then
 	echo "   FAIL: AddressSanitizer reported an error in weston"
 	status=1
 fi

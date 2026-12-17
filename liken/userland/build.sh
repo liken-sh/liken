@@ -151,7 +151,7 @@ for program in "${programs[@]}"; do
         fi
     done
     [[ -n "$binary" ]] || fail "buildroot's target tree holds no $program"
-    file "$binary" | grep -qE "statically linked|static-pie linked" ||
+    file "$binary" | grep -E "statically linked|static-pie linked" >/dev/null ||
         fail "$program is not statically linked: $(file -b "$binary")"
     install -m 0755 "$binary" "$out/sbin/$program"
     echo "program sbin/$program /${binary#"$output/"}" >>"$out/evidence/shipped"
@@ -225,7 +225,7 @@ mv "$out/versions.partial" "$out/versions"
 
 # The build asks wpa_supplicant for its own version, because a tarball
 # that unpacked to another release would otherwise ship silently.
-"$out/sbin/wpa_supplicant" -v | grep -q "wpa_supplicant v$(version_of wpa_supplicant)" ||
+"$out/sbin/wpa_supplicant" -v | grep "wpa_supplicant v$(version_of wpa_supplicant)" >/dev/null ||
     fail "wpa_supplicant does not report v$(version_of wpa_supplicant)"
 
 echo "static programs (buildroot ${commit:0:12}):"

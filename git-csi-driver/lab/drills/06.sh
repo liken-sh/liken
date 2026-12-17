@@ -188,7 +188,7 @@ kube delete -n "$NAMESPACE" pod/writer --timeout="${READY_DEADLINE}s"
 echo "drill 06: the volume diverges to its side branch"
 wait_for_branch "$SIDE" there "$PUSH_DEADLINE"
 wait_for_content "$SIDE" one.yaml pod-two "$PUSH_DEADLINE"
-if git -C "$FORGE" show main:one.yaml | grep -qxF pod-two; then
+if git -C "$FORGE" show main:one.yaml | grep -xF pod-two >/dev/null; then
 	echo "drill 06: main has the pod's work, which the rejected push should have kept off main" >&2
 	exit 1
 fi

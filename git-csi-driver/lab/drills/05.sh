@@ -189,7 +189,7 @@ wait_for_event "$NAMESPACE" "GitVolumeArmed" || true
 echo "drill 05: the commit reaches the forge within the quiesce"
 wait_for_subject "Update 1 paths"
 git -C "$FORGE" log --format='%an <%ae> %s' -1 main
-if ! git -C "$FORGE" log --format='%an <%ae>' -1 main | grep -q "The lab <lab@liken.sh>"; then
+if ! git -C "$FORGE" log --format='%an <%ae>' -1 main | grep "The lab <lab@liken.sh>" >/dev/null; then
 	echo "drill 05: the commit is not by the class's author" >&2
 	exit 1
 fi
@@ -220,7 +220,7 @@ kube exec -n "$NAMESPACE" writer -- sh -c \
 	'cd /config && echo two > two.yaml && echo three > three.yaml'
 wait_for_subject "Update 2 paths"
 git -C "$FORGE" log --format='%an <%ae> %s' -1 main
-if ! git -C "$FORGE" log --format='%an' -1 main | grep -q "The lab again"; then
+if ! git -C "$FORGE" log --format='%an' -1 main | grep "The lab again" >/dev/null; then
 	echo "drill 05: the commit is not by the changed class's author" >&2
 	exit 1
 fi
@@ -237,7 +237,7 @@ echo "drill 05: the ignore list keeps a path out"
 kube exec -n "$NAMESPACE" writer -- sh -c \
 	'cd /config && echo noise > app.log && echo kept > kept.yaml'
 wait_for_content main kept.yaml kept "$PUSH_DEADLINE"
-if git -C "$FORGE" ls-tree -r --name-only main | grep -q '^app.log$'; then
+if git -C "$FORGE" ls-tree -r --name-only main | grep '^app.log$' >/dev/null; then
 	echo "drill 05: app.log reached the forge, and the ignore list must keep it out" >&2
 	exit 1
 fi
@@ -252,7 +252,7 @@ wait_for_event "$NAMESPACE" "GitVolumeFileSkipped" || true
 kube get events -n "$NAMESPACE" --field-selector reason=GitVolumeFileSkipped \
 	-o jsonpath='{.items[0].message}' || true
 echo
-if git -C "$FORGE" ls-tree -r --name-only main | grep -q '^big.bin$'; then
+if git -C "$FORGE" ls-tree -r --name-only main | grep '^big.bin$' >/dev/null; then
 	echo "drill 05: big.bin reached the forge, and the size guard must keep it out" >&2
 	exit 1
 fi

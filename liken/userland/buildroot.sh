@@ -72,7 +72,7 @@ for held in "$here"/patches/*/*/held; do
     mkdir -p "$recipe/$version"
     for patch in "$recipe"/*.patch; do
         [[ -f "$patch" ]] || continue
-        if ! printf '%s\n' "${names[@]}" | grep -qxF "$(basename "$patch")"; then
+        if ! printf '%s\n' "${names[@]}" | grep -xF "$(basename "$patch")" >/dev/null; then
             cp "$patch" "$recipe/$version/"
         fi
     done

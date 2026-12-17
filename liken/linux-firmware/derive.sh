@@ -326,7 +326,7 @@ done <"$links"
 # every per-family license text in LICENSES/, and WHENCE names which
 # text governs which blob.
 cp "$tree/WHENCE" "$tree/LICENSE" "$fw/"
-cp -r "$tree/LICENSES" "$fw/LICENSES"
+cp -R "$tree/LICENSES" "$fw/LICENSES"
 
 # The regulatory database has no WHENCE entry, because it comes from
 # a different project. Its ISC text joins the per-family texts, so

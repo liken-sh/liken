@@ -191,7 +191,7 @@ YAML
 
 running() {
 	kube get -n "$NAMESPACE" "pod/$1" -o jsonpath='{.status.phase}' 2>/dev/null |
-		grep -q Running
+		grep Running >/dev/null
 }
 
 # push commits the greeting and pushes it to the forge's git daemon,
