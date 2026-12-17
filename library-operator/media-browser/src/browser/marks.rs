@@ -158,8 +158,9 @@ impl<S: Source, A: Art> Browser<S, A> {
         ) {
             Ok(version) => version,
             Err(error) => {
-                self.log
-                    .line(format!("{asked}: cannot save the progress clock: {error}"));
+                self.log.line(format!(
+                    "{asked}: sent nothing, because the press has no version: {error}"
+                ));
                 return None;
             }
         };

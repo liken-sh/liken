@@ -298,19 +298,6 @@ impl<S: Source, A: Art> Browser<S, A> {
         self
     }
 
-    /// Keep the last issued clock across restarts on the screen volume.
-    pub fn with_position_clock(
-        mut self,
-        directory: Option<std::path::PathBuf>,
-    ) -> Result<Self, String> {
-        if let Some(dir) = directory {
-            self.position_clock
-                .restore(dir)
-                .map_err(|e| format!("reading the progress clock: {e}"))?;
-        }
-        Ok(self)
-    }
-
     /// The browser over this `Person` list, with the audience the run named
     /// already answered. An empty list is a cluster with no `Person`, and
     /// the browser then asks nobody and records nobody.

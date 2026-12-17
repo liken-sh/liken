@@ -106,8 +106,7 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
                 .with_audience(options.people.clone(), options.audience.clone())
                 .with_people_file(options.people_file.clone())
                 .with_bus(bus(wiring, &audience_topic), play_topic, audience_topic)
-                .with_marks(plays_topic, player)
-                .with_position_clock(options.cache_dir.clone())?,
+                .with_marks(plays_topic, player),
             options,
         );
     };
@@ -146,8 +145,7 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
             .with_audience(options.people.clone(), options.audience.clone())
             .with_people_file(options.people_file.clone())
             .with_bus(bus(wiring, &audience_topic), play_topic, audience_topic)
-            .with_marks(plays_topic, player)
-            .with_position_clock(options.cache_dir.clone())?,
+            .with_marks(plays_topic, player),
         options,
     )
 }

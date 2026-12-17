@@ -98,6 +98,8 @@ struct Fake {
     touched: Vec<Touched>,
     woken: bool,
     calls: Vec<&'static str>,
+    // The newest position this source has read from the store.
+    observed: crate::catalog::progress::Version,
     // The play list this source answers, and the last choice it was asked
     // to resolve.
     items: Vec<PlayItem>,
@@ -354,6 +356,10 @@ fn orders() -> Vec<Membership> {
 }
 
 impl Source for Fake {
+    fn observed_position(&self) -> crate::catalog::progress::Version {
+        self.observed
+    }
+
     // Two franchises, so the home page's franchises strip draws one with art
     // and one with none. The one with no art draws as the tile of words every
     // slot with no art draws.

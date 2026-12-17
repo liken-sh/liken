@@ -3,6 +3,7 @@
 // press.
 
 use super::*;
+use crate::catalog::progress::Version;
 use crate::screens::TitleMark;
 use crate::screens::movie::watch::Mark;
 
@@ -96,6 +97,27 @@ fn mark_watched_on_a_films_page_publishes_a_retained_mark_for_the_room() {
         )]
     );
     assert!(published_nothing(&bus));
+}
+
+// A screen that has just started remembers none of its presses. The store
+// has the last one, a minute ahead of this machine's clock.
+#[test]
+fn a_restarted_screen_marks_after_the_last_press_in_the_store() {
+    let (mut browser, bus) = marking();
+    let last = Version {
+        millis: Version::now() + 60_000,
+        counter: 3,
+        origin: u128::MAX,
+    };
+    browser.source.observed = last;
+    browser.key("enter");
+    browser.key("enter");
+
+    press_mark(&mut browser, Mark::Watched);
+
+    let sent = marks(&bus);
+    let version = sent[0].1["positionVersion"].as_str().unwrap();
+    assert!(Version::parse(version).unwrap() > last);
 }
 
 #[test]
