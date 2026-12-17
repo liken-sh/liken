@@ -4,7 +4,7 @@
 # series carries now.
 #
 # The pin is a version of Ubuntu's `grub2` source package, and the bytes
-# are Ubuntu's prebuilt `grub-pc-bin` deb from the archive's pool.
+# are Ubuntu's prebuilt `grub-pc-bin` deb.
 # Ubuntu publishes each package in several series at once, and each
 # series carries its own upstream GRUB. Under the rule in root plan 83,
 # a pin from a package repository follows the newest series that the
@@ -20,10 +20,11 @@
 # Launchpad's API answers both questions, through the Launchpad
 # functions of toolchains/pin.sh.
 #
-# The pool is the one upstream here that forgets. It keeps only the
-# current build of each series, so a superseded pin returns a 404
-# error and the domain stops building. A pin that is no longer in the
-# pool's listing is reported as gone.
+# The pool keeps only the current build of each series, so its listing
+# says which versions a bump can take. The pinned URL is Launchpad's,
+# because Launchpad keeps every build, and a pin must still download
+# after Ubuntu publishes a newer one. The note says when the pool no
+# longer carries the pin.
 #
 # Ubuntu signs no package. It signs each suite's InRelease file, which
 # lists the digest of each Packages index, and each index lists the
@@ -74,7 +75,7 @@ versions="$(fetch_text "$pool/" |
 
 note="${pinned_series:-its series} has ${in_series:-?}"
 if [[ -n "$versions" ]] && ! grep -qxF "$pinned" <<<"$versions"; then
-    note="the pin is gone from the pool"
+    note="the pool no longer carries the pin"
 fi
 
 row grub "$pinned" "$latest" \
@@ -95,10 +96,10 @@ common="$(ubuntu_deb_digest grub2 grub2-common main "$target")"
 sources="$(ubuntu_source_files grub2 main "$target")"
 
 echo "$target" >"$here/VERSION"
-set_pin grub-pc-bin "$target" "$pool/grub-pc-bin_${target}_amd64.deb" "$pc_bin" \
+set_pin grub-pc-bin "$target" "$(launchpad_deb_url "grub-pc-bin_${target}_amd64.deb")" "$pc_bin" \
     "$(deb_purl ubuntu grub-pc-bin "$target")" \
     "cpe:2.3:a:gnu:grub2:$(cpe_version "$target"):*:*:*:*:*:*:*"
-set_pin grub2-common "$target" "$pool/grub2-common_${target}_amd64.deb" "$common" \
+set_pin grub2-common "$target" "$(launchpad_deb_url "grub2-common_${target}_amd64.deb")" "$common" \
     "$(deb_purl ubuntu grub2-common "$target")"
 set_ubuntu_source_pins grub2-source grub2 "$target" "$sources"
 bumped grub "$pinned" "$target"

@@ -697,6 +697,14 @@ ubuntu_deb_digest() {
 # Launchpad.
 launchpad_sourcefiles="https://launchpad.net/ubuntu/+archive/primary/+sourcefiles"
 
+# launchpad_deb_url <deb file name>: print the URL at which Launchpad
+# serves a binary package of Ubuntu. A pin uses it in place of the
+# pool's URL, because a pin can stay on a version after the pool
+# deletes it.
+launchpad_deb_url() {
+    echo "https://launchpad.net/ubuntu/+archive/primary/+files/$1"
+}
+
 # ubuntu_source_files <source package> <component> <version>: print
 # "<kind> <file> <sha256>" for each file of a version of an Ubuntu
 # source package, through the signed InRelease of the suite that

@@ -26,10 +26,9 @@
 # parameters.
 #
 # This script vendors the binary the same way as the kernel: prebuilt
-# from Ubuntu's archive, pinned by version and digest. Ubuntu's pool
-# carries only the current build of each series. When this version is
-# superseded, the URL returns a 404 error, and the fix is the ordinary
-# re-pin: systemd-boot/latest.sh --bump writes the new version into
+# by Ubuntu, pinned by version and digest. The URL is Launchpad's,
+# because Ubuntu's pool deletes a build when a newer one replaces it.
+# systemd-boot/latest.sh --bump writes the new version into
 # systemd-boot/VERSION and its URL and digest into
 # systemd-boot/pin.toml.
 #

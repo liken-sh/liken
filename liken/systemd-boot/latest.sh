@@ -4,8 +4,8 @@
 # series carries now.
 #
 # The pin is a version of Ubuntu's `systemd` source package, and the
-# bytes are Ubuntu's prebuilt `systemd-boot-efi` deb from the archive's
-# pool. Ubuntu publishes each package in several series at once, and
+# bytes are Ubuntu's prebuilt `systemd-boot-efi` deb.
+# Ubuntu publishes each package in several series at once, and
 # each series carries its own upstream systemd. Under the rule in root
 # plan 83, a pin from a package repository follows the newest series
 # that the repository offers to install whole, and for Ubuntu that is
@@ -17,13 +17,18 @@
 # build in the pin's own series, which is the security update to take
 # while the pin stays on that series.
 #
+# Ubuntu's development series can carry a release candidate, such as
+# 263~rc1, and the rule excludes a pre-release. The row then shows a
+# hold, and a bare `--bump` stops.
+#
 # Launchpad's API answers both questions, through the Launchpad
 # functions of toolchains/pin.sh.
 #
-# The pool is the one upstream here that forgets. It keeps only the
-# current build of each series, so a superseded pin returns a 404
-# error and the domain stops building. A pin that is no longer in the
-# pool's listing is reported as gone.
+# The pool keeps only the current build of each series, so its listing
+# says which versions a bump can take. The pinned URL is Launchpad's,
+# because Launchpad keeps every build, and a pin must still download
+# after Ubuntu publishes a newer one. The note says when the pool no
+# longer carries the pin.
 #
 # Ubuntu signs no package. It signs each suite's InRelease file, which
 # lists the digest of each Packages index, and each index lists the
@@ -72,16 +77,23 @@ versions="$(fetch_text "$pool/" |
 
 note="${pinned_series:-its series} has ${in_series:-?}"
 if [[ -n "$versions" ]] && ! grep -qxF "$pinned" <<<"$versions"; then
-    note="the pin is gone from the pool"
+    note="the pool no longer carries the pin"
+fi
+
+hold=-
+if [[ "$latest" == *~rc* ]]; then
+    hold="$latest is a release candidate, and a pin follows releases"
 fi
 
 row systemd-boot "$pinned" "$latest" \
-    "${pinned_series:-?}" "${newest_series:-?}" - "$note"
+    "${pinned_series:-?}" "${newest_series:-?}" "$hold" "$note"
 
 [[ "${1:-}" == "--bump" ]] || exit 0
 
 [[ -n "$versions" ]] || fail "the pool listing did not answer"
 [[ -n "${2:-}" || -n "$latest" ]] || fail "Launchpad named no version in the development series"
+
+[[ -n "${2:-}" || "$hold" == - ]] || fail "$hold"
 
 target="${2:-$latest}"
 grep -qxF "$target" <<<"$versions" || fail "the pool does not carry $target"
@@ -93,7 +105,7 @@ digest="$(ubuntu_deb_digest systemd systemd-boot-efi universe "$target")"
 sources="$(ubuntu_source_files systemd main "$target")"
 
 echo "$target" >"$here/VERSION"
-set_pin systemd-boot-efi "$target" "$pool/systemd-boot-efi_${target}_amd64.deb" "$digest" \
+set_pin systemd-boot-efi "$target" "$(launchpad_deb_url "systemd-boot-efi_${target}_amd64.deb")" "$digest" \
     "$(deb_purl ubuntu systemd-boot-efi "$target")" \
     "cpe:2.3:a:systemd_project:systemd:$(cpe_version "$target"):*:*:*:*:*:*:*"
 set_ubuntu_source_pins systemd-source systemd "$target" "$sources"
