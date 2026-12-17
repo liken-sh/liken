@@ -1,4 +1,4 @@
-<capture driver="indi_bare_filter" device="Bare Filter" indi="2.2.5+202610040455~ubuntu26.04.1" interface="16">
+<capture driver="indi_bare_filter" device="Bare Filter" indi="2.2.6+202612131120~ubuntu26.04.1" interface="16">
 <phase name="connect">
 <defNumberVector device="Bare Filter" name="FILTER_SLOT" label="Filter Slot" group="Filter Wheel" state="Idle" perm="rw" timeout="60">
     <defNumber name="FILTER_SLOT_VALUE" label="Filter" format="%.f" min="1" max="12" step="1">

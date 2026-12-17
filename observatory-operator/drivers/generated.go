@@ -3,10 +3,10 @@
 package drivers
 
 // Tag is the tag of the indi images, <version>-<revision> from indi/package.toml.
-const Tag = "20261211-2"
+const Tag = "20261217-1"
 
 // WestonTag is the tag of the weston image, <version>-<revision> from weston/package.toml.
-const WestonTag = "20261207-2"
+const WestonTag = "20261217-1"
 
 // families maps each third-party driver to the family of the image
 // that holds it, and to "" when no image holds it.
@@ -130,6 +130,7 @@ var families = map[string]string{
 	"indi_tscam_ccd":                   "touptek",
 	"indi_tscam_focuser":               "touptek",
 	"indi_tscam_wheel":                 "touptek",
+	"indi_tyr_telescope":               "open",
 	"indi_weatherradio":                "open",
 	"indi_weewx_json":                  "open",
 }

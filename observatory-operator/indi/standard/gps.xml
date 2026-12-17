@@ -1,4 +1,4 @@
-<capture driver="indi_bare_gps" device="Bare GPS" indi="2.2.5+202610040455~ubuntu26.04.1" interface="64">
+<capture driver="indi_bare_gps" device="Bare GPS" indi="2.2.6+202612131120~ubuntu26.04.1" interface="64">
 <phase name="connect">
 <defNumberVector device="Bare GPS" name="GEOGRAPHIC_COORD" label="Location" group="Main Control" state="Ok" perm="ro" timeout="60">
     <defNumber name="LAT" label="Lat (dd:mm:ss)" format="%010.6m" min="-90" max="90" step="0">

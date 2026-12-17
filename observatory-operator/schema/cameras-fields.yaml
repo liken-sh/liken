@@ -265,6 +265,36 @@ properties:
     members:
       LIMITS_BUFFER_MAX: {field: bufferMax, unit: MB, description: "The largest buffer of frames, in megabytes."}
       LIMITS_PREVIEW_FPS: {field: previewFps, unit: fps, description: "The greatest rate that the stream sends to a client, in frames per second."}
+  STREAM_TRACKING:
+    field: streamTracking
+    role: command
+    description: "Turns the tracking of a bright target, such as a planet, the Moon, or the Sun, in the video stream on or off."
+  STREAM_TRACKING_OFFSET:
+    field: streamTrackingOffset
+    role: reading
+    description: "Where the tracked target is on the sensor, and how far it is from the lock point, averaged over the time in `streamTrackingSettings`."
+    members:
+      CENTROID_X: {field: centroidX, unit: px, description: "The horizontal position of the target's center, in pixels from the left edge of the sensor."}
+      CENTROID_Y: {field: centroidY, unit: px, description: "The vertical position of the target's center, in pixels from the top edge of the sensor."}
+      OFFSET_X: {field: offsetX, unit: px, description: "The horizontal distance from the lock point to the target, in pixels. It is negative when the target is to the left."}
+      OFFSET_Y: {field: offsetY, unit: px, description: "The vertical distance from the lock point to the target, in pixels. It is negative when the target is above the lock point."}
+      QUALITY: {field: quality, unit: factor, description: "How well the driver measured the target, from 0 for unusable to 1 for a clean disk."}
+      SEQUENCE: {field: sequence, unit: count, description: "The number of the measurement. Each new measurement adds 1."}
+      TIMESTAMP: {field: timestamp, unit: s, description: "When the driver took the first frame of the average, in seconds since 1970-01-01 UTC."}
+  STREAM_TRACKING_LOCK:
+    field: streamTrackingLock
+    role: command
+    description: "The point on the sensor that the offset is measured from. The driver sets it to the target's first measured position, and refuses a new point while tracking is off."
+    members:
+      LOCK_X: {field: x, unit: px, description: "The horizontal position of the point, in pixels from the left edge of the sensor."}
+      LOCK_Y: {field: "y", unit: px, description: "The vertical position of the point, in pixels from the top edge of the sensor."}
+  STREAM_TRACKING_SETTINGS:
+    field: streamTrackingSettings
+    role: command
+    description: "How the driver measures the tracked target in the video stream."
+    members:
+      AVERAGE_TIME: {field: averageTime, unit: s, description: "The time that each measurement is averaged over, in seconds."}
+      MAX_RATE: {field: maxRate, unit: Hz, description: "The greatest rate that the driver measures frames at, in hertz."}
   DSP_ACTIVATE_CONVOLUTION:
     field: dspConvolution
     role: command

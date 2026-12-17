@@ -21,60 +21,64 @@ type CameraSettings struct {
 // CameraStandard holds each standard property of INDI's CCD interface
 // in status, as the driver reports it.
 type CameraStandard struct {
-	ActiveDevices       *CameraActiveDevicesStatus       `json:"activeDevices,omitempty" indi:"ACTIVE_DEVICES"`
-	Exposure            *CameraExposureStatus            `json:"exposure,omitempty" indi:"CCD_EXPOSURE"`
-	AbortExposure       *CameraAbortExposureStatus       `json:"abortExposure,omitempty" indi:"CCD_ABORT_EXPOSURE"`
-	Frame               *CameraFrameStatus               `json:"frame,omitempty" indi:"CCD_FRAME"`
-	FrameReset          *CameraFrameResetStatus          `json:"frameReset,omitempty" indi:"CCD_FRAME_RESET"`
-	Binning             *CameraBinningStatus             `json:"binning,omitempty" indi:"CCD_BINNING"`
-	FitsHeader          *CameraFitsHeaderStatus          `json:"fitsHeader,omitempty" indi:"FITS_HEADER"`
-	GuiderExposure      *CameraGuiderExposureStatus      `json:"guiderExposure,omitempty" indi:"GUIDER_EXPOSURE"`
-	GuiderAbortExposure *CameraGuiderAbortExposureStatus `json:"guiderAbortExposure,omitempty" indi:"GUIDER_ABORT_EXPOSURE"`
-	GuiderFrame         *CameraGuiderFrameStatus         `json:"guiderFrame,omitempty" indi:"GUIDER_FRAME"`
-	Temperature         *CameraTemperatureStatus         `json:"temperature,omitempty" indi:"CCD_TEMPERATURE"`
-	TemperatureRamp     *CameraTemperatureRampStatus     `json:"temperatureRamp,omitempty" indi:"CCD_TEMP_RAMP"`
-	CaptureFormat       *CameraCaptureFormatStatus       `json:"captureFormat,omitempty" indi:"CCD_CAPTURE_FORMAT"`
-	TransferFormat      *CameraTransferFormatStatus      `json:"transferFormat,omitempty" indi:"CCD_TRANSFER_FORMAT"`
-	Info                *CameraInfoStatus                `json:"info,omitempty" indi:"CCD_INFO"`
-	GuiderInfo          *CameraGuiderInfoStatus          `json:"guiderInfo,omitempty" indi:"GUIDER_INFO"`
-	GuiderBinning       *CameraGuiderBinningStatus       `json:"guiderBinning,omitempty" indi:"GUIDER_BINNING"`
-	Compression         *CameraCompressionStatus         `json:"compression,omitempty" indi:"CCD_COMPRESSION"`
-	ImageData           *CameraImageDataStatus           `json:"imageData,omitempty" indi:"CCD1"`
-	GuiderCompression   *CameraGuiderCompressionStatus   `json:"guiderCompression,omitempty" indi:"GUIDER_COMPRESSION"`
-	GuiderImageData     *CameraGuiderImageDataStatus     `json:"guiderImageData,omitempty" indi:"CCD2"`
-	GuideNorthSouth     *CameraGuideNorthSouthStatus     `json:"guideNorthSouth,omitempty" indi:"TELESCOPE_TIMED_GUIDE_NS"`
-	GuideWestEast       *CameraGuideWestEastStatus       `json:"guideWestEast,omitempty" indi:"TELESCOPE_TIMED_GUIDE_WE"`
-	FrameType           *CameraFrameTypeStatus           `json:"frameType,omitempty" indi:"CCD_FRAME_TYPE"`
-	GuiderFrameType     *CameraGuiderFrameTypeStatus     `json:"guiderFrameType,omitempty" indi:"GUIDER_FRAME_TYPE"`
-	CFA                 *CameraCFAStatus                 `json:"cfa,omitempty" indi:"CCD_CFA"`
-	ScopeInfo           *CameraScopeInfoStatus           `json:"scopeInfo,omitempty" indi:"SCOPE_INFO"`
-	WCS                 *CameraWCSStatus                 `json:"wcs,omitempty" indi:"WCS_CONTROL"`
-	UploadMode          *CameraUploadModeStatus          `json:"uploadMode,omitempty" indi:"UPLOAD_MODE"`
-	UploadSettings      *CameraUploadSettingsStatus      `json:"uploadSettings,omitempty" indi:"UPLOAD_SETTINGS"`
-	FastExposure        *CameraFastExposureStatus        `json:"fastExposure,omitempty" indi:"CCD_FAST_TOGGLE"`
-	FastCount           *CameraFastCountStatus           `json:"fastCount,omitempty" indi:"CCD_FAST_COUNT"`
-	VideoStream         *CameraVideoStreamStatus         `json:"videoStream,omitempty" indi:"CCD_VIDEO_STREAM"`
-	StreamDepth         *CameraStreamDepthStatus         `json:"streamDepth,omitempty" indi:"STREAM_FULL_DEPTH"`
-	StreamDelay         *CameraStreamDelayStatus         `json:"streamDelay,omitempty" indi:"STREAM_DELAY"`
-	StreamingExposure   *CameraStreamingExposureStatus   `json:"streamingExposure,omitempty" indi:"STREAMING_EXPOSURE"`
-	FPS                 *CameraFPSStatus                 `json:"fps,omitempty" indi:"FPS"`
-	RecordStream        *CameraRecordStreamStatus        `json:"recordStream,omitempty" indi:"RECORD_STREAM"`
-	RecordFile          *CameraRecordFileStatus          `json:"recordFile,omitempty" indi:"RECORD_FILE"`
-	RecordOptions       *CameraRecordOptionsStatus       `json:"recordOptions,omitempty" indi:"RECORD_OPTIONS"`
-	StreamFrame         *CameraStreamFrameStatus         `json:"streamFrame,omitempty" indi:"CCD_STREAM_FRAME"`
-	StreamEncoder       *CameraStreamEncoderStatus       `json:"streamEncoder,omitempty" indi:"CCD_STREAM_ENCODER"`
-	StreamRecorder      *CameraStreamRecorderStatus      `json:"streamRecorder,omitempty" indi:"CCD_STREAM_RECORDER"`
-	StreamLimits        *CameraStreamLimitsStatus        `json:"streamLimits,omitempty" indi:"LIMITS"`
-	DSPConvolution      *CameraDSPConvolutionStatus      `json:"dspConvolution,omitempty" indi:"DSP_ACTIVATE_CONVOLUTION"`
-	DSPDFT              *CameraDSPDFTStatus              `json:"dspDft,omitempty" indi:"DSP_ACTIVATE_DFT"`
-	DSPIDFT             *CameraDSPIDFTStatus             `json:"dspIdft,omitempty" indi:"DSP_ACTIVATE_IDFT"`
-	DSPSpectrum         *CameraDSPSpectrumStatus         `json:"dspSpectrum,omitempty" indi:"DSP_ACTIVATE_SPECTRUM"`
-	DSPHistogram        *CameraDSPHistogramStatus        `json:"dspHistogram,omitempty" indi:"DSP_ACTIVATE_HISTOGRAM"`
-	DSPWavelets         *CameraDSPWaveletsStatus         `json:"dspWavelets,omitempty" indi:"DSP_ACTIVATE_WAVELETS"`
-	Gain                *CameraGainStatus                `json:"gain,omitempty" indi:"CCD_GAIN"`
-	Offset              *CameraOffsetStatus              `json:"offset,omitempty" indi:"CCD_OFFSET"`
-	Cooler              *CameraCoolerStatus              `json:"cooler,omitempty" indi:"CCD_COOLER"`
-	CoolerPower         *CameraCoolerPowerStatus         `json:"coolerPower,omitempty" indi:"CCD_COOLER_POWER"`
+	ActiveDevices          *CameraActiveDevicesStatus          `json:"activeDevices,omitempty" indi:"ACTIVE_DEVICES"`
+	Exposure               *CameraExposureStatus               `json:"exposure,omitempty" indi:"CCD_EXPOSURE"`
+	AbortExposure          *CameraAbortExposureStatus          `json:"abortExposure,omitempty" indi:"CCD_ABORT_EXPOSURE"`
+	Frame                  *CameraFrameStatus                  `json:"frame,omitempty" indi:"CCD_FRAME"`
+	FrameReset             *CameraFrameResetStatus             `json:"frameReset,omitempty" indi:"CCD_FRAME_RESET"`
+	Binning                *CameraBinningStatus                `json:"binning,omitempty" indi:"CCD_BINNING"`
+	FitsHeader             *CameraFitsHeaderStatus             `json:"fitsHeader,omitempty" indi:"FITS_HEADER"`
+	GuiderExposure         *CameraGuiderExposureStatus         `json:"guiderExposure,omitempty" indi:"GUIDER_EXPOSURE"`
+	GuiderAbortExposure    *CameraGuiderAbortExposureStatus    `json:"guiderAbortExposure,omitempty" indi:"GUIDER_ABORT_EXPOSURE"`
+	GuiderFrame            *CameraGuiderFrameStatus            `json:"guiderFrame,omitempty" indi:"GUIDER_FRAME"`
+	Temperature            *CameraTemperatureStatus            `json:"temperature,omitempty" indi:"CCD_TEMPERATURE"`
+	TemperatureRamp        *CameraTemperatureRampStatus        `json:"temperatureRamp,omitempty" indi:"CCD_TEMP_RAMP"`
+	CaptureFormat          *CameraCaptureFormatStatus          `json:"captureFormat,omitempty" indi:"CCD_CAPTURE_FORMAT"`
+	TransferFormat         *CameraTransferFormatStatus         `json:"transferFormat,omitempty" indi:"CCD_TRANSFER_FORMAT"`
+	Info                   *CameraInfoStatus                   `json:"info,omitempty" indi:"CCD_INFO"`
+	GuiderInfo             *CameraGuiderInfoStatus             `json:"guiderInfo,omitempty" indi:"GUIDER_INFO"`
+	GuiderBinning          *CameraGuiderBinningStatus          `json:"guiderBinning,omitempty" indi:"GUIDER_BINNING"`
+	Compression            *CameraCompressionStatus            `json:"compression,omitempty" indi:"CCD_COMPRESSION"`
+	ImageData              *CameraImageDataStatus              `json:"imageData,omitempty" indi:"CCD1"`
+	GuiderCompression      *CameraGuiderCompressionStatus      `json:"guiderCompression,omitempty" indi:"GUIDER_COMPRESSION"`
+	GuiderImageData        *CameraGuiderImageDataStatus        `json:"guiderImageData,omitempty" indi:"CCD2"`
+	GuideNorthSouth        *CameraGuideNorthSouthStatus        `json:"guideNorthSouth,omitempty" indi:"TELESCOPE_TIMED_GUIDE_NS"`
+	GuideWestEast          *CameraGuideWestEastStatus          `json:"guideWestEast,omitempty" indi:"TELESCOPE_TIMED_GUIDE_WE"`
+	FrameType              *CameraFrameTypeStatus              `json:"frameType,omitempty" indi:"CCD_FRAME_TYPE"`
+	GuiderFrameType        *CameraGuiderFrameTypeStatus        `json:"guiderFrameType,omitempty" indi:"GUIDER_FRAME_TYPE"`
+	CFA                    *CameraCFAStatus                    `json:"cfa,omitempty" indi:"CCD_CFA"`
+	ScopeInfo              *CameraScopeInfoStatus              `json:"scopeInfo,omitempty" indi:"SCOPE_INFO"`
+	WCS                    *CameraWCSStatus                    `json:"wcs,omitempty" indi:"WCS_CONTROL"`
+	UploadMode             *CameraUploadModeStatus             `json:"uploadMode,omitempty" indi:"UPLOAD_MODE"`
+	UploadSettings         *CameraUploadSettingsStatus         `json:"uploadSettings,omitempty" indi:"UPLOAD_SETTINGS"`
+	FastExposure           *CameraFastExposureStatus           `json:"fastExposure,omitempty" indi:"CCD_FAST_TOGGLE"`
+	FastCount              *CameraFastCountStatus              `json:"fastCount,omitempty" indi:"CCD_FAST_COUNT"`
+	VideoStream            *CameraVideoStreamStatus            `json:"videoStream,omitempty" indi:"CCD_VIDEO_STREAM"`
+	StreamDepth            *CameraStreamDepthStatus            `json:"streamDepth,omitempty" indi:"STREAM_FULL_DEPTH"`
+	StreamDelay            *CameraStreamDelayStatus            `json:"streamDelay,omitempty" indi:"STREAM_DELAY"`
+	StreamingExposure      *CameraStreamingExposureStatus      `json:"streamingExposure,omitempty" indi:"STREAMING_EXPOSURE"`
+	FPS                    *CameraFPSStatus                    `json:"fps,omitempty" indi:"FPS"`
+	RecordStream           *CameraRecordStreamStatus           `json:"recordStream,omitempty" indi:"RECORD_STREAM"`
+	RecordFile             *CameraRecordFileStatus             `json:"recordFile,omitempty" indi:"RECORD_FILE"`
+	RecordOptions          *CameraRecordOptionsStatus          `json:"recordOptions,omitempty" indi:"RECORD_OPTIONS"`
+	StreamFrame            *CameraStreamFrameStatus            `json:"streamFrame,omitempty" indi:"CCD_STREAM_FRAME"`
+	StreamEncoder          *CameraStreamEncoderStatus          `json:"streamEncoder,omitempty" indi:"CCD_STREAM_ENCODER"`
+	StreamRecorder         *CameraStreamRecorderStatus         `json:"streamRecorder,omitempty" indi:"CCD_STREAM_RECORDER"`
+	StreamLimits           *CameraStreamLimitsStatus           `json:"streamLimits,omitempty" indi:"LIMITS"`
+	StreamTracking         *CameraStreamTrackingStatus         `json:"streamTracking,omitempty" indi:"STREAM_TRACKING"`
+	StreamTrackingOffset   *CameraStreamTrackingOffsetStatus   `json:"streamTrackingOffset,omitempty" indi:"STREAM_TRACKING_OFFSET"`
+	StreamTrackingLock     *CameraStreamTrackingLockStatus     `json:"streamTrackingLock,omitempty" indi:"STREAM_TRACKING_LOCK"`
+	StreamTrackingSettings *CameraStreamTrackingSettingsStatus `json:"streamTrackingSettings,omitempty" indi:"STREAM_TRACKING_SETTINGS"`
+	DSPConvolution         *CameraDSPConvolutionStatus         `json:"dspConvolution,omitempty" indi:"DSP_ACTIVATE_CONVOLUTION"`
+	DSPDFT                 *CameraDSPDFTStatus                 `json:"dspDft,omitempty" indi:"DSP_ACTIVATE_DFT"`
+	DSPIDFT                *CameraDSPIDFTStatus                `json:"dspIdft,omitempty" indi:"DSP_ACTIVATE_IDFT"`
+	DSPSpectrum            *CameraDSPSpectrumStatus            `json:"dspSpectrum,omitempty" indi:"DSP_ACTIVATE_SPECTRUM"`
+	DSPHistogram           *CameraDSPHistogramStatus           `json:"dspHistogram,omitempty" indi:"DSP_ACTIVATE_HISTOGRAM"`
+	DSPWavelets            *CameraDSPWaveletsStatus            `json:"dspWavelets,omitempty" indi:"DSP_ACTIVATE_WAVELETS"`
+	Gain                   *CameraGainStatus                   `json:"gain,omitempty" indi:"CCD_GAIN"`
+	Offset                 *CameraOffsetStatus                 `json:"offset,omitempty" indi:"CCD_OFFSET"`
+	Cooler                 *CameraCoolerStatus                 `json:"cooler,omitempty" indi:"CCD_COOLER"`
+	CoolerPower            *CameraCoolerPowerStatus            `json:"coolerPower,omitempty" indi:"CCD_COOLER_POWER"`
 }
 
 // CameraTemperatureRampSpec is the value that the operator writes to
@@ -398,6 +402,42 @@ type CameraStreamLimitsStatus struct {
 	State      indi.State `json:"state,omitempty"`
 	BufferMax  *float64   `json:"bufferMax,omitempty" indi:"LIMITS_BUFFER_MAX"`
 	PreviewFPS *float64   `json:"previewFps,omitempty" indi:"LIMITS_PREVIEW_FPS"`
+}
+
+// CameraStreamTrackingStatus is STREAM_TRACKING as the driver reports
+// it.
+type CameraStreamTrackingStatus struct {
+	State indi.State `json:"state,omitempty"`
+	Value string     `json:"value,omitempty"`
+}
+
+// CameraStreamTrackingOffsetStatus is STREAM_TRACKING_OFFSET as the
+// driver reports it.
+type CameraStreamTrackingOffsetStatus struct {
+	State     indi.State `json:"state,omitempty"`
+	CentroidX *float64   `json:"centroidX,omitempty" indi:"CENTROID_X"`
+	CentroidY *float64   `json:"centroidY,omitempty" indi:"CENTROID_Y"`
+	OffsetX   *float64   `json:"offsetX,omitempty" indi:"OFFSET_X"`
+	OffsetY   *float64   `json:"offsetY,omitempty" indi:"OFFSET_Y"`
+	Quality   *float64   `json:"quality,omitempty" indi:"QUALITY"`
+	Sequence  *float64   `json:"sequence,omitempty" indi:"SEQUENCE"`
+	Timestamp *float64   `json:"timestamp,omitempty" indi:"TIMESTAMP"`
+}
+
+// CameraStreamTrackingLockStatus is STREAM_TRACKING_LOCK as the driver
+// reports it.
+type CameraStreamTrackingLockStatus struct {
+	State indi.State `json:"state,omitempty"`
+	X     *float64   `json:"x,omitempty" indi:"LOCK_X"`
+	Y     *float64   `json:"y,omitempty" indi:"LOCK_Y"`
+}
+
+// CameraStreamTrackingSettingsStatus is STREAM_TRACKING_SETTINGS as the
+// driver reports it.
+type CameraStreamTrackingSettingsStatus struct {
+	State       indi.State `json:"state,omitempty"`
+	AverageTime *float64   `json:"averageTime,omitempty" indi:"AVERAGE_TIME"`
+	MaxRate     *float64   `json:"maxRate,omitempty" indi:"MAX_RATE"`
 }
 
 // CameraDSPConvolutionStatus is DSP_ACTIVATE_CONVOLUTION as the driver

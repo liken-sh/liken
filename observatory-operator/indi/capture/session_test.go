@@ -165,7 +165,7 @@ func TestBareScripts(t *testing.T) {
 		bare   string
 		phases []string
 	}{
-		{DefaultDevice, []string{"baseline", "connect", "tcp"}},
+		{DefaultDevice, []string{"baseline", "connect", "disconnect", "tcp"}},
 		{"ccd", []string{"baseline", "connect"}},
 		{"telescope-az-alt", []string{"baseline", "connect", "pier-side"}},
 	}

@@ -1,10 +1,10 @@
-<message device="CCD Simulator" timestamp="2026-12-11T13:55:03" message="[INFO] Setting current filter to slot 2"/>
-<setNumberVector device="CCD Simulator" name="FILTER_SLOT" state="Ok" timeout="60" timestamp="2026-12-11T13:55:05">
+<message device="CCD Simulator" timestamp="2026-12-17T13:41:15" message="[INFO] Setting current filter to slot 2"/>
+<setNumberVector device="CCD Simulator" name="FILTER_SLOT" state="Ok" timeout="60" timestamp="2026-12-17T13:41:17">
     <oneNumber name="FILTER_SLOT_VALUE">
 2
     </oneNumber>
 </setNumberVector>
-<setNumberVector device="CCD Simulator" name="FILTER_SLOT" state="Ok" timeout="60" timestamp="2026-12-11T13:55:05">
+<setNumberVector device="CCD Simulator" name="FILTER_SLOT" state="Ok" timeout="60" timestamp="2026-12-17T13:41:17">
     <oneNumber name="FILTER_SLOT_VALUE">
 2
     </oneNumber>

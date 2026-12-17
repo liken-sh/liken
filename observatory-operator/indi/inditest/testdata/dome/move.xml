@@ -1,10 +1,10 @@
-<message device="Dome Simulator" timestamp="2026-12-11T13:56:21" message="[INFO] Dome is moving to position 30.00 degrees azimuth..."/>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:21">
+<message device="Dome Simulator" timestamp="2026-12-17T13:42:34" message="[INFO] Dome is moving to position 30.00 degrees azimuth..."/>
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:34">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 0
     </oneNumber>
 </setNumberVector>
-<setSwitchVector device="Dome Simulator" name="DOME_MOTION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:21">
+<setSwitchVector device="Dome Simulator" name="DOME_MOTION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:34">
     <oneSwitch name="DOME_CW">
 On
     </oneSwitch>
@@ -12,28 +12,28 @@ On
 Off
     </oneSwitch>
 </setSwitchVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:21">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:35">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 5
     </oneNumber>
 </setNumberVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:22">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:36">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 10
     </oneNumber>
 </setNumberVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:23">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:37">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 15
     </oneNumber>
 </setNumberVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-11T13:56:24">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Busy" timeout="60" timestamp="2026-12-17T13:42:38">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 20
     </oneNumber>
 </setNumberVector>
-<message device="Dome Simulator" timestamp="2026-12-11T13:56:25" message="[INFO] Dome reached requested azimuth angle."/>
-<setSwitchVector device="Dome Simulator" name="DOME_MOTION" state="Ok" timeout="60" timestamp="2026-12-11T13:56:25">
+<message device="Dome Simulator" timestamp="2026-12-17T13:42:39" message="[INFO] Dome reached requested azimuth angle."/>
+<setSwitchVector device="Dome Simulator" name="DOME_MOTION" state="Ok" timeout="60" timestamp="2026-12-17T13:42:39">
     <oneSwitch name="DOME_CW">
 Off
     </oneSwitch>
@@ -41,12 +41,12 @@ Off
 Off
     </oneSwitch>
 </setSwitchVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Ok" timeout="60" timestamp="2026-12-11T13:56:25">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Ok" timeout="60" timestamp="2026-12-17T13:42:39">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 30
     </oneNumber>
 </setNumberVector>
-<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Ok" timeout="60" timestamp="2026-12-11T13:56:25">
+<setNumberVector device="Dome Simulator" name="ABS_DOME_POSITION" state="Ok" timeout="60" timestamp="2026-12-17T13:42:39">
     <oneNumber name="DOME_ABSOLUTE_POSITION">
 30
     </oneNumber>

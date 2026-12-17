@@ -37,12 +37,14 @@ keyword. It refuses these names:
   `IMAGETYP`, `FILTER`, `FOCALLEN`, `APTDIA`, `ROTATANG`, `FOCUSPOS`,
   `FOCUSTEM`, `SCALE`, `SITELAT`, `SITELONG`, `AIRMASS`, `OBJCTAZ`,
   `OBJCTALT`, `OBJCTRA`, `OBJCTDEC`, `RA`, `DEC`, `PIERSIDE`,
-  `EQUINOX`, `DATE-OBS`, `GAIN`, `OFFSET`, `DARKTIME`, and `MPSAS`
+  `EQUINOX`, `DATE-OBS`, `GAIN`, `OFFSET`, `DARKTIME`, `MPSAS`,
+  and `ROTSTEPS`
 - the keywords of a color sensor and of the range of pixel values:
   `BAYERPAT`, `XBAYROFF`, `YBAYROFF`, `DATAMIN`, and `DATAMAX`
 - the world coordinate system: `CTYPE1`, `CTYPE2`, `CRVAL1`,
   `CRVAL2`, `CRPIX1`, `CRPIX2`, `CDELT1`, `CDELT2`, `CROTA1`,
-  `CROTA2`, `SECPIX1`, `SECPIX2`, and `RADECSYS`
+  `CROTA2`, `CD1_1`, `CD1_2`, `CD2_1`, `CD2_2`, `SECPIX1`,
+  `SECPIX2`, and `RADECSYS`
 - `COMMENT`, `HISTORY`, and `END`, which FITS reserves for cards that
   hold no value
 

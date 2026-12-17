@@ -183,8 +183,17 @@ type indiWorld struct {
 	last     map[string]map[string]any
 }
 
+// libindiDefaults presets each property whose default the simulator
+// changes and other drivers do not, so that a test sees what the
+// operator writes to other drivers. libindi's dome defines
+// DOME_SHUTTER_PARK_POLICY with every member Off, and the simulator
+// turns them all on, so the operator would have nothing to write.
+func libindiDefaults() map[string]string {
+	return map[string]string{"Dome Simulator.DOME_SHUTTER_PARK_POLICY": ""}
+}
+
 func startIndiWorld(t *testing.T, api *fakeAPI) *indiWorld {
-	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: map[string]string{}, texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
+	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: libindiDefaults(), texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
 	go w.follow(t.Context())
 	return w
 }

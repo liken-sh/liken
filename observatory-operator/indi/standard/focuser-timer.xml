@@ -1,4 +1,4 @@
-<capture driver="indi_bare_focuser_timer" device="Bare Focuser" indi="2.2.5+202610040455~ubuntu26.04.1" interface="8">
+<capture driver="indi_bare_focuser_timer" device="Bare Focuser" indi="2.2.6+202612131120~ubuntu26.04.1" interface="8">
 <phase name="connect">
 <defSwitchVector device="Bare Focuser" name="FOCUS_MOTION" label="Direction" group="Main Control" state="Ok" perm="rw" rule="OneOfMany" timeout="60">
     <defSwitch name="FOCUS_INWARD" label="Focus In">

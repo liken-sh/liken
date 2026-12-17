@@ -354,7 +354,7 @@ spec:
                         x-kubernetes-validations:
                           - rule: "self.matches('^[A-Z0-9_-]{1,8}$')"
                             message: "a FITS keyword name is 1 to 8 of the capital letters A to Z, the digits, '-', and '_'"
-                          - rule: "!(self in ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'BZERO', 'BSCALE', 'ROWORDER', 'EXPTIME', 'CCD-TEMP', 'PIXSIZE1', 'PIXSIZE2', 'XBINNING', 'YBINNING', 'XPIXSZ', 'YPIXSZ', 'FRAME', 'IMAGETYP', 'FILTER', 'FOCALLEN', 'APTDIA', 'ROTATANG', 'FOCUSPOS', 'FOCUSTEM', 'SCALE', 'SITELAT', 'SITELONG', 'AIRMASS', 'OBJCTAZ', 'OBJCTALT', 'OBJCTRA', 'OBJCTDEC', 'RA', 'DEC', 'PIERSIDE', 'EQUINOX', 'DATE-OBS', 'GAIN', 'OFFSET', 'DARKTIME', 'MPSAS', 'BAYERPAT', 'XBAYROFF', 'YBAYROFF', 'DATAMIN', 'DATAMAX', 'CTYPE1', 'CTYPE2', 'CRVAL1', 'CRVAL2', 'CRPIX1', 'CRPIX2', 'CDELT1', 'CDELT2', 'CROTA1', 'CROTA2', 'SECPIX1', 'SECPIX2', 'RADECSYS', 'FRAMEID', 'COMMENT', 'HISTORY', 'END'])"
+                          - rule: "!(self in ['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'EXTEND', 'BZERO', 'BSCALE', 'ROWORDER', 'EXPTIME', 'CCD-TEMP', 'PIXSIZE1', 'PIXSIZE2', 'XBINNING', 'YBINNING', 'XPIXSZ', 'YPIXSZ', 'FRAME', 'IMAGETYP', 'FILTER', 'FOCALLEN', 'APTDIA', 'ROTATANG', 'FOCUSPOS', 'FOCUSTEM', 'SCALE', 'SITELAT', 'SITELONG', 'AIRMASS', 'OBJCTAZ', 'OBJCTALT', 'OBJCTRA', 'OBJCTDEC', 'RA', 'DEC', 'PIERSIDE', 'EQUINOX', 'DATE-OBS', 'GAIN', 'OFFSET', 'DARKTIME', 'MPSAS', 'ROTSTEPS', 'BAYERPAT', 'XBAYROFF', 'YBAYROFF', 'DATAMIN', 'DATAMAX', 'CTYPE1', 'CTYPE2', 'CRVAL1', 'CRVAL2', 'CRPIX1', 'CRPIX2', 'CDELT1', 'CDELT2', 'CROTA1', 'CROTA2', 'CD1_1', 'CD1_2', 'CD2_1', 'CD2_2', 'SECPIX1', 'SECPIX2', 'RADECSYS', 'FRAMEID', 'COMMENT', 'HISTORY', 'END'])"
                             messageExpression: >-
                               self + (self in ['COMMENT', 'HISTORY',
                               'END'] ? ' is a keyword that FITS reserves
@@ -2857,6 +2857,142 @@ spec:
                         The greatest rate that the stream sends to a
                         client, in frames per second. The member is
                         `LIMITS_PREVIEW_FPS`.
+                streamTracking:
+                  type: object
+                  description: >-
+                    Turns the tracking of a bright target, such as a
+                    planet, the Moon, or the Sun, in the video stream on
+                    or off. The status holds what the driver reports in
+                    `STREAM_TRACKING`. Clients such as KStars and Ekos
+                    change it.
+                  properties:
+                    state:
+                      type: string
+                      enum: [Idle, Ok, Busy, Alert]
+                      description: >-
+                        The property's state: `Busy` while the driver
+                        carries out a change, `Ok` when the last change
+                        ended well, `Alert` when it failed, and `Idle`
+                        before the first change.
+                    value:
+                      type: string
+                      description: >-
+                        The name of the member that is on, such as
+                        `TRACKING_ON`. Absent when no member is on.
+                streamTrackingOffset:
+                  type: object
+                  description: >-
+                    Where the tracked target is on the sensor, and how
+                    far it is from the lock point, averaged over the
+                    time in `streamTrackingSettings`. The status holds
+                    what the driver reports in `STREAM_TRACKING_OFFSET`.
+                  properties:
+                    state:
+                      type: string
+                      enum: [Idle, Ok, Busy, Alert]
+                      description: >-
+                        The property's state: `Busy` while the driver
+                        carries out a change, `Ok` when the last change
+                        ended well, `Alert` when it failed, and `Idle`
+                        before the first change.
+                    centroidX:
+                      type: number
+                      description: >-
+                        The horizontal position of the target's center,
+                        in pixels from the left edge of the sensor. The
+                        member is `CENTROID_X`.
+                    centroidY:
+                      type: number
+                      description: >-
+                        The vertical position of the target's center, in
+                        pixels from the top edge of the sensor. The
+                        member is `CENTROID_Y`.
+                    offsetX:
+                      type: number
+                      description: >-
+                        The horizontal distance from the lock point to
+                        the target, in pixels. It is negative when the
+                        target is to the left. The member is `OFFSET_X`.
+                    offsetY:
+                      type: number
+                      description: >-
+                        The vertical distance from the lock point to the
+                        target, in pixels. It is negative when the
+                        target is above the lock point. The member is
+                        `OFFSET_Y`.
+                    quality:
+                      type: number
+                      description: >-
+                        How well the driver measured the target, from 0
+                        for unusable to 1 for a clean disk. The member
+                        is `QUALITY`.
+                    sequence:
+                      type: number
+                      description: >-
+                        The number of the measurement. Each new
+                        measurement adds 1. The member is `SEQUENCE`.
+                    timestamp:
+                      type: number
+                      description: >-
+                        When the driver took the first frame of the
+                        average, in seconds since 1970-01-01 UTC. The
+                        member is `TIMESTAMP`.
+                streamTrackingLock:
+                  type: object
+                  description: >-
+                    The point on the sensor that the offset is measured
+                    from. The driver sets it to the target's first
+                    measured position, and refuses a new point while
+                    tracking is off. The status holds what the driver
+                    reports in `STREAM_TRACKING_LOCK`. Clients such as
+                    KStars and Ekos change it.
+                  properties:
+                    state:
+                      type: string
+                      enum: [Idle, Ok, Busy, Alert]
+                      description: >-
+                        The property's state: `Busy` while the driver
+                        carries out a change, `Ok` when the last change
+                        ended well, `Alert` when it failed, and `Idle`
+                        before the first change.
+                    x:
+                      type: number
+                      description: >-
+                        The horizontal position of the point, in pixels
+                        from the left edge of the sensor. The member is
+                        `LOCK_X`.
+                    "y":
+                      type: number
+                      description: >-
+                        The vertical position of the point, in pixels
+                        from the top edge of the sensor. The member is
+                        `LOCK_Y`.
+                streamTrackingSettings:
+                  type: object
+                  description: >-
+                    How the driver measures the tracked target in the
+                    video stream. The status holds what the driver
+                    reports in `STREAM_TRACKING_SETTINGS`. Clients such
+                    as KStars and Ekos change it.
+                  properties:
+                    state:
+                      type: string
+                      enum: [Idle, Ok, Busy, Alert]
+                      description: >-
+                        The property's state: `Busy` while the driver
+                        carries out a change, `Ok` when the last change
+                        ended well, `Alert` when it failed, and `Idle`
+                        before the first change.
+                    averageTime:
+                      type: number
+                      description: >-
+                        The time that each measurement is averaged over,
+                        in seconds. The member is `AVERAGE_TIME`.
+                    maxRate:
+                      type: number
+                      description: >-
+                        The greatest rate that the driver measures
+                        frames at, in hertz. The member is `MAX_RATE`.
                 dspConvolution:
                   type: object
                   description: >-

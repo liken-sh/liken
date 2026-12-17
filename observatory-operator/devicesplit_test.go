@@ -214,8 +214,8 @@ func TestAReservedCamerasStatusHoldsEachDefinitionOnce(t *testing.T) {
 		w := readyWorld(t)
 		camera, _ := w.api.object(kindCollection(observatory.CameraKind), "east-main")
 		body, _ := json.Marshal(camera["status"])
-		if len(body) > 13000 {
-			t.Errorf("Camera east-main's status is %d bytes, want at most 13,000", len(body))
+		if len(body) > 16000 {
+			t.Errorf("Camera east-main's status is %d bytes, want at most 16,000", len(body))
 		}
 	})
 }

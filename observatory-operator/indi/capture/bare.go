@@ -64,9 +64,14 @@ func (b Bare) Script(device string) Script {
 
 // tcp selects the TCP connection plugin, so that the capture records
 // its properties. Each plugin defines its properties only while it is
-// selected, and the serial plugin is selected by default.
+// selected, and the serial plugin is selected by default. The driver
+// refuses a new CONNECTION_MODE while it is connected, so it
+// disconnects first.
 func tcp(device string) []Phase {
-	return []Phase{{"tcp", switchMessage(device, "CONNECTION_MODE", "CONNECTION_TCP")}}
+	return []Phase{
+		{"disconnect", switchMessage(device, "CONNECTION", "DISCONNECT")},
+		{"tcp", switchMessage(device, "CONNECTION_MODE", "CONNECTION_TCP")},
+	}
 }
 
 // pierSide turns on the telescope's pier side simulation. While the

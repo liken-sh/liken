@@ -1,4 +1,4 @@
-<capture driver="indi_bare_dome" device="Bare Dome" indi="2.2.5+202610040455~ubuntu26.04.1" interface="32">
+<capture driver="indi_bare_dome" device="Bare Dome" indi="2.2.6+202612131120~ubuntu26.04.1" interface="32">
 <phase name="baseline">
 <defTextVector device="Bare Dome" name="ACTIVE_DEVICES" label="Snoop devices" group="Options" state="Idle" perm="rw" timeout="60">
     <defText name="ACTIVE_TELESCOPE" label="Telescope">

@@ -52,5 +52,6 @@ driver indi_sx_ccd
 driver indi_sx_wheel
 driver indi_talon6
 driver indi_ticfocuser-ng
+driver indi_tyr_telescope
 driver indi_weatherradio
 driver indi_weewx_json

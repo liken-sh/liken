@@ -276,7 +276,7 @@ func TestSetSwitchesFollowsTheRule(t *testing.T) {
 		{"OneOfMany turns the others off", "focus", "CONNECTION", map[string]bool{"CONNECT": true}, []string{"CONNECT=On", "DISCONNECT=Off"}},
 		{"AtMostOne turns the others off", "dome", "DOME_MOTION", map[string]bool{"DOME_CCW": true}, []string{"DOME_CW=Off", "DOME_CCW=On"}},
 		{"AtMostOne allows none", "dome", "DOME_MOTION", map[string]bool{"DOME_CW": false}, []string{"DOME_CW=Off", "DOME_CCW=Off"}},
-		{"AnyOfMany keeps the others", "dome", "DOME_SHUTTER_PARK_POLICY", map[string]bool{"SHUTTER_CLOSE_ON_PARK": true}, []string{"SHUTTER_CLOSE_ON_PARK=On", "SHUTTER_OPEN_ON_UNPARK=Off"}},
+		{"AnyOfMany keeps the others", "dome", "DOME_SHUTTER_PARK_POLICY", map[string]bool{"SHUTTER_OPEN_ON_UNPARK": false}, []string{"SHUTTER_CLOSE_ON_PARK=On", "SHUTTER_OPEN_ON_UNPARK=Off"}},
 		{"AnyOfMany allows all", "dome", "DOME_SHUTTER_PARK_POLICY", map[string]bool{"SHUTTER_CLOSE_ON_PARK": true, "SHUTTER_OPEN_ON_UNPARK": true}, []string{"SHUTTER_CLOSE_ON_PARK=On", "SHUTTER_OPEN_ON_UNPARK=On"}},
 	}
 	for _, tc := range cases {

@@ -1,4 +1,4 @@
-<capture driver="indi_bare_pac" device="Bare PAC" indi="2.2.5+202610040455~ubuntu26.04.1" interface="1081344">
+<capture driver="indi_bare_pac" device="Bare PAC" indi="2.2.6+202612131120~ubuntu26.04.1" interface="1081344">
 <phase name="connect">
 <defNumberVector device="Bare PAC" name="PAC_MANUAL_ADJUSTMENT" label="Manual Adjustment" group="Main Control" state="Idle" perm="wo" timeout="0">
     <defNumber name="MANUAL_AZ_STEP" label="Azimuth Step (deg)" format="%.4f" min="-10" max="10" step="0.10000000000000000555">

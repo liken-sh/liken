@@ -32,9 +32,10 @@ type FITSKeyword struct {
 // wheel, and SQM simulators connected. libindi's CCD class
 // (libs/indibase/indiccd.cpp) writes the others only in conditions that
 // the capture did not meet: OFFSET, DARKTIME, and MPSAS when the camera
-// or an SQM reports them, the Bayer keywords for a color sensor,
-// DATAMIN and DATAMAX for some frames, and the WCS keywords when it
-// writes a world coordinate system.
+// or an SQM reports them, ROTSTEPS when the rotator reports its position
+// in steps, the Bayer keywords for a color sensor, DATAMIN and DATAMAX
+// for some frames, and the WCS keywords when it writes a world
+// coordinate system.
 var DriverFITSKeywords = []string{
 	// The structure of the file.
 	"SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "EXTEND", "BZERO",
@@ -48,13 +49,13 @@ var DriverFITSKeywords = []string{
 	"SITELONG", "AIRMASS", "OBJCTAZ", "OBJCTALT", "OBJCTRA", "OBJCTDEC",
 	"RA", "DEC", "PIERSIDE", "EQUINOX", "DATE-OBS", "GAIN",
 	// The measurements that the capture did not have.
-	"OFFSET", "DARKTIME", "MPSAS",
+	"OFFSET", "DARKTIME", "MPSAS", "ROTSTEPS",
 	// The color sensor and the range of the pixels.
 	"BAYERPAT", "XBAYROFF", "YBAYROFF", "DATAMIN", "DATAMAX",
 	// The world coordinate system.
 	"CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2",
-	"CDELT1", "CDELT2", "CROTA1", "CROTA2", "SECPIX1", "SECPIX2",
-	"RADECSYS",
+	"CDELT1", "CDELT2", "CROTA1", "CROTA2", "CD1_1", "CD1_2", "CD2_1",
+	"CD2_2", "SECPIX1", "SECPIX2", "RADECSYS",
 }
 
 // renamedFITSKeywords are the keywords of DriverFITSKeywords that a

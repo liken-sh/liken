@@ -1,4 +1,4 @@
-<capture driver="indi_bare_rotator" device="Bare Rotator" indi="2.2.5+202610040455~ubuntu26.04.1" interface="4096">
+<capture driver="indi_bare_rotator" device="Bare Rotator" indi="2.2.6+202612131120~ubuntu26.04.1" interface="4096">
 <phase name="connect">
 <defNumberVector device="Bare Rotator" name="ABS_ROTATOR_ANGLE" label="Goto" group="Main Control" state="Idle" perm="rw" timeout="0">
     <defNumber name="ANGLE" label="Angle" format="%.2f" min="0" max="360" step="10">

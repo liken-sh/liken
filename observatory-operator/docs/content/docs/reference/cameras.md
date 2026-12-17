@@ -393,6 +393,10 @@ What the operator observes. The operator writes it, and a person reads it.
 | <span id="status--streamencoder"></span>`streamEncoder` | [object](#statusstreamencoder) | no | The encoder of the video stream, raw or MJPEG. The status holds what the driver reports in `CCD_STREAM_ENCODER`. Clients such as KStars and Ekos change it. |
 | <span id="status--streamrecorder"></span>`streamRecorder` | [object](#statusstreamrecorder) | no | The format of a recording of the video stream. The status holds what the driver reports in `CCD_STREAM_RECORDER`. Clients such as KStars and Ekos change it. |
 | <span id="status--streamlimits"></span>`streamLimits` | [object](#statusstreamlimits) | no | The limits of the video stream. The status holds what the driver reports in `LIMITS`. Clients such as KStars and Ekos change it. |
+| <span id="status--streamtracking"></span>`streamTracking` | [object](#statusstreamtracking) | no | Turns the tracking of a bright target, such as a planet, the Moon, or the Sun, in the video stream on or off. The status holds what the driver reports in `STREAM_TRACKING`. Clients such as KStars and Ekos change it. |
+| <span id="status--streamtrackingoffset"></span>`streamTrackingOffset` | [object](#statusstreamtrackingoffset) | no | Where the tracked target is on the sensor, and how far it is from the lock point, averaged over the time in `streamTrackingSettings`. The status holds what the driver reports in `STREAM_TRACKING_OFFSET`. |
+| <span id="status--streamtrackinglock"></span>`streamTrackingLock` | [object](#statusstreamtrackinglock) | no | The point on the sensor that the offset is measured from. The driver sets it to the target's first measured position, and refuses a new point while tracking is off. The status holds what the driver reports in `STREAM_TRACKING_LOCK`. Clients such as KStars and Ekos change it. |
+| <span id="status--streamtrackingsettings"></span>`streamTrackingSettings` | [object](#statusstreamtrackingsettings) | no | How the driver measures the tracked target in the video stream. The status holds what the driver reports in `STREAM_TRACKING_SETTINGS`. Clients such as KStars and Ekos change it. |
 | <span id="status--dspconvolution"></span>`dspConvolution` | [object](#statusdspconvolution) | no | Turns the convolution of each frame on or off. The status holds what the driver reports in `DSP_ACTIVATE_CONVOLUTION`. Clients such as KStars and Ekos change it. |
 | <span id="status--dspdft"></span>`dspDft` | [object](#statusdspdft) | no | Turns the discrete Fourier transform of each frame on or off. The status holds what the driver reports in `DSP_ACTIVATE_DFT`. Clients such as KStars and Ekos change it. |
 | <span id="status--dspidft"></span>`dspIdft` | [object](#statusdspidft) | no | Turns the inverse discrete Fourier transform of each frame on or off. The status holds what the driver reports in `DSP_ACTIVATE_IDFT`. Clients such as KStars and Ekos change it. |
@@ -924,6 +928,50 @@ The limits of the video stream. The status holds what the driver reports in `LIM
 | <span id="statusstreamlimits--state"></span>`state` | string | no | The property's state: `Busy` while the driver carries out a change, `Ok` when the last change ended well, `Alert` when it failed, and `Idle` before the first change. One of: `Idle`, `Ok`, `Busy`, `Alert`. |
 | <span id="statusstreamlimits--buffermax"></span>`bufferMax` | number | no | The largest buffer of frames, in megabytes. The member is `LIMITS_BUFFER_MAX`. |
 | <span id="statusstreamlimits--previewfps"></span>`previewFps` | number | no | The greatest rate that the stream sends to a client, in frames per second. The member is `LIMITS_PREVIEW_FPS`. |
+
+### status.streamTracking
+
+Turns the tracking of a bright target, such as a planet, the Moon, or the Sun, in the video stream on or off. The status holds what the driver reports in `STREAM_TRACKING`. Clients such as KStars and Ekos change it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstreamtracking--state"></span>`state` | string | no | The property's state: `Busy` while the driver carries out a change, `Ok` when the last change ended well, `Alert` when it failed, and `Idle` before the first change. One of: `Idle`, `Ok`, `Busy`, `Alert`. |
+| <span id="statusstreamtracking--value"></span>`value` | string | no | The name of the member that is on, such as `TRACKING_ON`. Absent when no member is on. |
+
+### status.streamTrackingOffset
+
+Where the tracked target is on the sensor, and how far it is from the lock point, averaged over the time in `streamTrackingSettings`. The status holds what the driver reports in `STREAM_TRACKING_OFFSET`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstreamtrackingoffset--state"></span>`state` | string | no | The property's state: `Busy` while the driver carries out a change, `Ok` when the last change ended well, `Alert` when it failed, and `Idle` before the first change. One of: `Idle`, `Ok`, `Busy`, `Alert`. |
+| <span id="statusstreamtrackingoffset--centroidx"></span>`centroidX` | number | no | The horizontal position of the target's center, in pixels from the left edge of the sensor. The member is `CENTROID_X`. |
+| <span id="statusstreamtrackingoffset--centroidy"></span>`centroidY` | number | no | The vertical position of the target's center, in pixels from the top edge of the sensor. The member is `CENTROID_Y`. |
+| <span id="statusstreamtrackingoffset--offsetx"></span>`offsetX` | number | no | The horizontal distance from the lock point to the target, in pixels. It is negative when the target is to the left. The member is `OFFSET_X`. |
+| <span id="statusstreamtrackingoffset--offsety"></span>`offsetY` | number | no | The vertical distance from the lock point to the target, in pixels. It is negative when the target is above the lock point. The member is `OFFSET_Y`. |
+| <span id="statusstreamtrackingoffset--quality"></span>`quality` | number | no | How well the driver measured the target, from 0 for unusable to 1 for a clean disk. The member is `QUALITY`. |
+| <span id="statusstreamtrackingoffset--sequence"></span>`sequence` | number | no | The number of the measurement. Each new measurement adds 1. The member is `SEQUENCE`. |
+| <span id="statusstreamtrackingoffset--timestamp"></span>`timestamp` | number | no | When the driver took the first frame of the average, in seconds since 1970-01-01 UTC. The member is `TIMESTAMP`. |
+
+### status.streamTrackingLock
+
+The point on the sensor that the offset is measured from. The driver sets it to the target's first measured position, and refuses a new point while tracking is off. The status holds what the driver reports in `STREAM_TRACKING_LOCK`. Clients such as KStars and Ekos change it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstreamtrackinglock--state"></span>`state` | string | no | The property's state: `Busy` while the driver carries out a change, `Ok` when the last change ended well, `Alert` when it failed, and `Idle` before the first change. One of: `Idle`, `Ok`, `Busy`, `Alert`. |
+| <span id="statusstreamtrackinglock--x"></span>`x` | number | no | The horizontal position of the point, in pixels from the left edge of the sensor. The member is `LOCK_X`. |
+| <span id="statusstreamtrackinglock--y"></span>`y` | number | no | The vertical position of the point, in pixels from the top edge of the sensor. The member is `LOCK_Y`. |
+
+### status.streamTrackingSettings
+
+How the driver measures the tracked target in the video stream. The status holds what the driver reports in `STREAM_TRACKING_SETTINGS`. Clients such as KStars and Ekos change it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstreamtrackingsettings--state"></span>`state` | string | no | The property's state: `Busy` while the driver carries out a change, `Ok` when the last change ended well, `Alert` when it failed, and `Idle` before the first change. One of: `Idle`, `Ok`, `Busy`, `Alert`. |
+| <span id="statusstreamtrackingsettings--averagetime"></span>`averageTime` | number | no | The time that each measurement is averaged over, in seconds. The member is `AVERAGE_TIME`. |
+| <span id="statusstreamtrackingsettings--maxrate"></span>`maxRate` | number | no | The greatest rate that the driver measures frames at, in hertz. The member is `MAX_RATE`. |
 
 ### status.dspConvolution
 

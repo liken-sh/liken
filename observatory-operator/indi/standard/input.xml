@@ -1,4 +1,4 @@
-<capture driver="indi_bare_input" device="Bare Input" indi="2.2.5+202610040455~ubuntu26.04.1" interface="163840">
+<capture driver="indi_bare_input" device="Bare Input" indi="2.2.6+202612131120~ubuntu26.04.1" interface="163840">
 <phase name="connect">
 <defSwitchVector device="Bare Input" name="DIGITAL_INPUT_1" label="Digital #1" group="Inputs" state="Idle" perm="ro" rule="OneOfMany" timeout="60">
     <defSwitch name="OFF" label="Off">

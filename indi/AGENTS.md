@@ -27,9 +27,12 @@ the same commit.
 
 `sdk-licenses/` is a copy of the license file of each SDK directory
 of [indi-3rdparty](https://github.com/indilib/indi-3rdparty) at
-commit `9d8aff3711efa824137123b007b97978aeac2688`. That was the newest
-commit of its master branch when the PPA built the packages of
-2026-10-04, which are the packages that the snapshot installs. The
+commit `d53fca4d195abc03f8d699c2465b897092448403`, which is the tag
+`v2.2.6.1`. The PPA built the `indi-3rdparty-libs` package of
+2026-12-13, which the snapshot installs, from that commit. The PPA
+builds `indi-3rdparty-drivers` separately, so that package can come
+from a later commit. The file `debian/git-build-recipe.manifest` in
+each source package of the PPA names the commit of the build. The
 copyright file of the PPA's `indi-3rdparty-libs` package mentions
 none of the SDKs. So the `license` entries of the lists copy these
 files into the images. At that commit, the directories of the QHY,
