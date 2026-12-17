@@ -42,14 +42,14 @@ var actionPins = []actionPin{
 	{"actions/download-artifact", "v8.0.2", "9000827ccba6bdab643e8b6fd33ac0654aef8333"},
 	{"actions/setup-go", "v7.1.0", "d8cbb8045d7f43706b9177cceb36c1f91a6644d5"},
 	{"actions/upload-artifact", "v7.0.2", "cf430e030ddbb5b0abf93d22962f4752f3646cd9"},
-	{"actions/upload-pages-artifact", "v5.0.0", "fc324d3547104276b827a68afc52ff2a11cc49c9"},
+	{"actions/upload-pages-artifact", "v5.0.1", "184611a949513b20f61dfa428290541c8711cfdf"},
 	{"docker/bake-action", "v7.5.0", "59cb1203cd42bcefd40a1b6d73b589e48c86040e"},
 	{"docker/login-action", "v4.8.0", "8aa5831fb8d48d8f76594c7ddde61ae58019f550"},
 	{"docker/setup-buildx-action", "v4.4.1", "f87e5991a6d7451dcb8d9637bfbc97413f497069"},
 	{"fluxcd/flux2", "v2.10.2", "efb8df68d7ecc2ad693d86f8472d27f6b65236ac"},
-	{"github/codeql-action", "v4.39.5", "915412ff23e8b7659517e607487dbeae018f2934"},
+	{"github/codeql-action", "v4.39.7", "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"},
 	{"j178/prek-action", "v3.1.2", "ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2"},
-	{"taiki-e/install-action", "v2.90.16", "ba5e746c23a7afe3397118297613968c6e2d46e6"},
+	{"taiki-e/install-action", "v2.91.3", "501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c"},
 }
 
 const fluxActionRepository = "fluxcd/flux2"
