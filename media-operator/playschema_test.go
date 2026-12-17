@@ -7,14 +7,16 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"slices"
 	"testing"
 
 	"sigs.k8s.io/yaml"
 )
 
-// The schema of one item's presentation, in the one version the CRD serves.
-func presentationSchema(t *testing.T) map[string]any {
+// specSchema walks the schema of a Play's spec, in the one version the CRD
+// serves, along the keys.
+func specSchema(t *testing.T, keys ...string) map[string]any {
 	t.Helper()
 	body, err := os.ReadFile("deploy/plays-crd.yaml")
 	if err != nil {
@@ -25,8 +27,7 @@ func presentationSchema(t *testing.T) map[string]any {
 		t.Fatal(err)
 	}
 	node := document["spec"].(map[string]any)["versions"].([]any)[0]
-	for _, key := range []string{"schema", "openAPIV3Schema", "properties", "spec", "properties", "items",
-		"items", "properties", "presentation"} {
+	for _, key := range append([]string{"schema", "openAPIV3Schema", "properties", "spec", "properties"}, keys...) {
 		node = node.(map[string]any)[key]
 		if node == nil {
 			t.Fatalf("the schema has no %s", key)
@@ -75,7 +76,41 @@ func TestThePlaySchemaKeepsEveryFieldOfAVideoStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if missing := missingFields(presentationSchema(t), value, "presentation"); len(missing) > 0 {
+	schema := specSchema(t, "items", "items", "properties", "presentation")
+	if missing := missingFields(schema, value, "presentation"); len(missing) > 0 {
 		t.Errorf("the schema prunes %v", missing)
+	}
+}
+
+// mpv exits at once on a start that it cannot parse, and the playback pod
+// then fails on every attempt. So the API server refuses such a Play. The
+// API server matches a pattern with Go's regexp package, as this test does.
+func TestThePlaySchemaRefusesAStartThatMPVCannotParse(t *testing.T) {
+	pattern, _ := specSchema(t, "start")["pattern"].(string)
+	start := regexp.MustCompile(pattern)
+	cases := []struct {
+		start string
+		want  bool
+	}{
+		{"600", true},
+		{"12.5", true},
+		{"1:30", true},
+		{"90:00", true},
+		{"0:00:37", true},
+		{"0:10:00", true},
+		{"1:02:03.25", true},
+		{"2m", false},
+		{"1h30m", false},
+		{"10:99", false},
+		{"1:60:00", false},
+		{"1:2:3:4", false},
+		{"", false},
+	}
+	for _, each := range cases {
+		t.Run(each.start, func(t *testing.T) {
+			if got := start.MatchString(each.start); got != each.want {
+				t.Errorf("the schema accepts the start %q: %v, want %v", each.start, got, each.want)
+			}
+		})
 	}
 }
