@@ -31,18 +31,18 @@ require (
 	github.com/alexflint/go-arg v1.6.1 // indirect
 	github.com/alexflint/go-scalar v1.2.0 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
-	github.com/aws/aws-sdk-go-v2 v1.49.1 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.11 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1 // indirect
-	github.com/aws/smithy-go v1.29.0 // indirect
+	github.com/aws/aws-sdk-go-v2 v1.51.0 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.0 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.1 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1 // indirect
+	github.com/aws/smithy-go v1.31.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
@@ -54,20 +54,22 @@ require (
 	github.com/go-errors/errors v1.5.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/go-openapi/core/json v0.0.5 // indirect
+	github.com/go-openapi/go-yaml v0.0.7 // indirect
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
-	github.com/go-openapi/jsonreference v1.0.3 // indirect
-	github.com/go-openapi/swag v0.29.3 // indirect
-	github.com/go-openapi/swag/cmdutils v0.29.3 // indirect
-	github.com/go-openapi/swag/conv v0.29.3 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
-	github.com/go-openapi/swag/jsonutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.3 // indirect
-	github.com/go-openapi/swag/mangling v0.29.3 // indirect
-	github.com/go-openapi/swag/netutils v0.29.3 // indirect
-	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
-	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
+	github.com/go-openapi/jsonreference v1.0.4 // indirect
+	github.com/go-openapi/swag v0.30.1 // indirect
+	github.com/go-openapi/swag/cmdutils v0.30.1 // indirect
+	github.com/go-openapi/swag/conv v0.30.1 // indirect
+	github.com/go-openapi/swag/fileutils v0.30.1 // indirect
+	github.com/go-openapi/swag/jsonutils v0.30.1 // indirect
+	github.com/go-openapi/swag/loading v0.30.1 // indirect
+	github.com/go-openapi/swag/mangling v0.30.1 // indirect
+	github.com/go-openapi/swag/netutils v0.30.1 // indirect
+	github.com/go-openapi/swag/pools v0.30.1 // indirect
+	github.com/go-openapi/swag/stringutils v0.30.1 // indirect
+	github.com/go-openapi/swag/typeutils v0.30.1 // indirect
+	github.com/go-openapi/swag/yamlutils v0.30.1 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/cel-go v0.29.2 // indirect

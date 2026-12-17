@@ -45,7 +45,7 @@ iced = { version = "=0.14.0", default-features = false, features = [
 liken-iced = { path = "../../brand/iced" }
 # jiff reads the time zone that TZ names from /usr/share/zoneinfo in the
 # image, so the binary bundles no time zone database.
-jiff = { version = "=1.1.0", default-features = false, features = [
+jiff = { version = "=1.1.1", default-features = false, features = [
     "std",
     "tz-system",
     "tzdb-zoneinfo",
@@ -77,7 +77,7 @@ wayland-client = "=0.31.15"
 wayland-scanner = "=0.31.11"
 # tokio runs the connection to mpv's JSON IPC socket, which the display dials
 # again when it closes.
-tokio = { version = "=1.54.1", default-features = false, features = [
+tokio = { version = "=1.54.2", default-features = false, features = [
     "io-util",
     "macros",
     "net",
@@ -97,7 +97,7 @@ ureq = { version = "=3.6.0", default-features = false, features = [
 # exchange X25519MLKEM768 first, so a server that supports ML-KEM negotiates
 # it. A server without ML-KEM still negotiates a classical group from the
 # same list.
-rustls = { version = "=0.23.48", default-features = false, features = [
+rustls = { version = "=0.23.49", default-features = false, features = [
     "aws_lc_rs",
     "prefer-post-quantum",
 ] }
@@ -114,4 +114,4 @@ tiny-skia = { version = "=0.11.4", default-features = false, features = [
 [dev-dependencies]
 # Pause the runtime clock for the playback deadline and the delay
 # between connections to mpv.
-tokio = { version = "=1.54.1", default-features = false, features = ["test-util"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["test-util"] }

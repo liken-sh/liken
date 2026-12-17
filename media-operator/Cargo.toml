@@ -13,7 +13,7 @@ members = ["display", "idle"]
 # media-screen resolve the same serde. media-screen sets rumqttc in its
 # own workspace, which cargo reads when a member builds it.
 [workspace.dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 # media-screen calls only the metrics macros, and idle installs the
 # recorder that receives them.

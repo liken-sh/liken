@@ -25,7 +25,7 @@ openvino = { version = "=0.11.2", features = ["runtime-linking"] }
 # size of 32-bit floats, and the GPU computes in 16 bits anyway.
 half = "=2.7.1"
 base64 = "=0.23.1"
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 # The credits fact writes .liken/credits.yaml, which names the cast that
 # match compares faces with. review also writes its spans as YAML.
