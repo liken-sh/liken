@@ -78,7 +78,7 @@ cache="$here/cache/$version"
 # The sha512 digest of each pinned build's image, from the build's
 # SHA512SUMS file. storage/latest.sh --bump writes it.
 declare -A image_sha512=(
-    ["20261206-2684"]="4dc4bac42224d0ee98f3576ee7144193c000db0d6fec02a21d8e0e88fcd52cd8bd3a3513c73ff5a12eaaa2ae5f03d83f2a005ad784c78e413e1039dcc8fe0d1c"
+    ["20261217-2695"]="2f0fffaf8f3b1d73d8baa4e3cfa088d59abb64dcf5d71a38606c5076eecab285f20167363aa1d436c569180bf44aa9d398844cbf2d3a16e048c8b6a905275f5b"
 )
 
 # The cloud image is large, and a long stream sometimes breaks partway
