@@ -50,7 +50,7 @@ func mountWithAJob(w *world) {
 	w.amend(observatory.MountKind, "east", func(spec map[string]any) {
 		spec["activation"] = []any{
 			map[string]any{"state": "Unparked"},
-			map[string]any{"timeout": "2m", "job": map[string]any{"image": "curlimages/curl:8.23.0", "args": []any{"http://relay.local/1/on"},
+			map[string]any{"timeout": "2m", "job": map[string]any{"image": "curlimages/curl:8.24.0", "args": []any{"http://relay.local/1/on"},
 				"env": []any{map[string]any{"name": "RELAY", "value": "1"}, map[string]any{"name": "LIKEN_TRIGGER", "value": "mine"}}}},
 		}
 	})
