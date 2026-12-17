@@ -299,6 +299,14 @@ func (a *sqliteAgent) wrote(changed int64) any {
 	return version
 }
 
+// nullParams answers whether a query names null where its parameters go.
+// Corrosion takes only a list or an object there, and refuses a null with
+// a 422, so a client with no parameters must send an empty list.
+func nullParams(body []byte) bool {
+	var pair []json.RawMessage
+	return json.Unmarshal(body, &pair) == nil && len(pair) == 2 && string(pair[1]) == "null"
+}
+
 // serveQuery runs one read and streams the events the agent streams:
 // the columns, one row event per row, then the end-of-query marker.
 func (a *sqliteAgent) serveQuery(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +314,12 @@ func (a *sqliteAgent) serveQuery(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	query, params := parseQuery(readBody(r))
+	body := readBody(r)
+	if nullParams(body) {
+		http.Error(w, "data did not match any variant of untagged enum Statement", http.StatusUnprocessableEntity)
+		return
+	}
+	query, params := parseQuery(body)
 	rows, err := a.db.Query(query, params...)
 	enc := json.NewEncoder(w)
 	if err != nil {

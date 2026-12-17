@@ -343,6 +343,10 @@ func (s *progressStore) peersAlive(ctx context.Context) (bool, error) {
 // query answered none. Every read this store makes names a LIMIT of
 // one, so nothing here holds a result set.
 func (s *progressStore) row(ctx context.Context, sql string, params []any) ([]any, error) {
+	// A nil slice encodes as null, which the agent refuses.
+	if params == nil {
+		params = []any{}
+	}
 	payload, _ := json.Marshal([]any{sql, params})
 
 	resp, err := s.post(ctx, queriesPath, payload)
