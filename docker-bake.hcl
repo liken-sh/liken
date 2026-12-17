@@ -180,13 +180,13 @@ target "vulkan" {
     "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/vulkan:20261207-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache", "type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261207-1"]
+  tags       = ["ghcr.io/liken-sh/vulkan:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache", "type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "vulkan" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "vulkan" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261207-1,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "vulkan" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -200,13 +200,13 @@ target "astrometry" {
     "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/astrometry:20261207-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache", "type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261207-1"]
+  tags       = ["ghcr.io/liken-sh/astrometry:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache", "type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "astrometry" ? ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "astrometry" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261207-1,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "astrometry" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -617,13 +617,13 @@ target "weston" {
     "vulkan" = PUBLISHED_VULKAN != "" ? "docker-image://${PUBLISHED_VULKAN}" : "target:vulkan"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/weston:20261207-2"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/weston:buildcache", "type=registry,ref=ghcr.io/liken-sh/weston:buildcache-20261207-2"]
+  tags       = ["ghcr.io/liken-sh/weston:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/weston:buildcache", "type=registry,ref=ghcr.io/liken-sh/weston:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "weston" ? ["type=registry,ref=ghcr.io/liken-sh/weston:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "weston" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/weston:buildcache-20261207-2,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "weston" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/weston:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -718,7 +718,7 @@ target "audio-operator" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/audio-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/audio-operator:buildcache"]
@@ -834,13 +834,13 @@ target "vaapi" {
     "vulkan" = PUBLISHED_VULKAN != "" ? "docker-image://${PUBLISHED_VULKAN}" : "target:vulkan"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/vaapi:20261207-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache", "type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache-20261207-1"]
+  tags       = ["ghcr.io/liken-sh/vaapi:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache", "type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "vaapi" ? ["type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "vaapi" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache-20261207-1,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "vaapi" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vaapi:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -855,13 +855,13 @@ target "ffmpeg" {
     "vaapi" = PUBLISHED_VAAPI != "" ? "docker-image://${PUBLISHED_VAAPI}" : "target:vaapi"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/ffmpeg:20261207-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache", "type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache-20261207-1"]
+  tags       = ["ghcr.io/liken-sh/ffmpeg:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache", "type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "ffmpeg" ? ["type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "ffmpeg" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache-20261207-1,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "ffmpeg" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/ffmpeg:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -996,7 +996,7 @@ target "firmware-operator-scan" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/firmware-operator-scan:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/firmware-operator-scan:buildcache"]
@@ -1018,7 +1018,7 @@ target "git-csi-driver" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/git-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/git-csi-driver:buildcache"]
@@ -1208,13 +1208,13 @@ target "mpv" {
     "manifest" = "toolchains/manifest"
   }
   args = {
-    VERSION = "20261207"
+    VERSION = "20261217"
   }
-  tags       = ["ghcr.io/liken-sh/mpv:20261207-2"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache", "type=registry,ref=ghcr.io/liken-sh/mpv:buildcache-20261207-2"]
+  tags       = ["ghcr.io/liken-sh/mpv:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache", "type=registry,ref=ghcr.io/liken-sh/mpv:buildcache-20261217-1"]
   cache-to = concat(
     CACHE_WRITE == "mpv" ? ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "mpv" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache-20261207-2,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "mpv" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/mpv:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
   )
 }
 
@@ -1256,7 +1256,7 @@ target "media-operator-player" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-player:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-player:buildcache"]
@@ -1281,7 +1281,7 @@ target "media-operator-idle" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-idle:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-idle:buildcache"]
@@ -1306,7 +1306,7 @@ target "media-operator-display" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261207"
+    SNAPSHOT = "20261217"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-display:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-display:buildcache"]
