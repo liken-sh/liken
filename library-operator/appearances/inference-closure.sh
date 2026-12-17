@@ -46,9 +46,9 @@ done
 mkdir -p "$out/opt/openvino/lib"
 runtime=$work/openvino/runtime/lib/intel64
 for name in \
-	libopenvino.so.2026.5.0 libopenvino.so.2650 libopenvino.so \
-	libopenvino_c.so.2026.5.0 libopenvino_c.so.2650 libopenvino_c.so \
-	libopenvino_onnx_frontend.so.2026.5.0 libopenvino_onnx_frontend.so.2650 libopenvino_onnx_frontend.so \
+	libopenvino.so.2026.5.1 libopenvino.so.2651 libopenvino.so \
+	libopenvino_c.so.2026.5.1 libopenvino_c.so.2651 libopenvino_c.so \
+	libopenvino_onnx_frontend.so.2026.5.1 libopenvino_onnx_frontend.so.2651 libopenvino_onnx_frontend.so \
 	libopenvino_intel_cpu_plugin.so \
 	libopenvino_intel_gpu_plugin.so; do
 	cp -a "$runtime/$name" "$out/opt/openvino/lib/"

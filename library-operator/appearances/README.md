@@ -36,13 +36,13 @@ installation.
 To run `detect` or `match` on a workstation, unpack Intel's runtime
 archive and point the loader at it:
 
-    curl -LO https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5/linux/openvino_toolkit_ubuntu26_2026.5.0.23836.73088206582_x86_64.tgz
-    tar xzf openvino_toolkit_ubuntu26_2026.5.0.23836.73088206582_x86_64.tgz
-    runtime=$PWD/openvino_toolkit_ubuntu26_2026.5.0.23836.73088206582_x86_64/runtime
+    curl -LO https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5.1/linux/openvino_toolkit_ubuntu26_2026.5.1.23908.ab249a03430_x86_64.tgz
+    tar xzf openvino_toolkit_ubuntu26_2026.5.1.23908.ab249a03430_x86_64.tgz
+    runtime=$PWD/openvino_toolkit_ubuntu26_2026.5.1.23908.ab249a03430_x86_64/runtime
     export LD_LIBRARY_PATH=$runtime/lib/intel64:$runtime/3rdparty/tbb/lib
 
 The archive's SHA-256 is
-`2e779b0cc74d83958fd20e9e5d8ba309684b9ca8ab5eeb5c6eb3126205b0b60f`. The
+`017f02ec14ca05fd9bbe450d136984ea36c921b328e0e60ca2018847713089f5`. The
 GPU also needs Intel's OpenCL runtime, `intel-opencl-icd` on Debian and
 Ubuntu.
 
