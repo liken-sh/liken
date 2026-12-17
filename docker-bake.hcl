@@ -91,7 +91,7 @@ variable "PUBLISHED_WESTON" {
 # images bare too, and a bump of images.toml reaches it.
 target "toolchains" {
   contexts = {
-    "buildkit" = "docker-image://moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
+    "buildkit" = "docker-image://moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
     "buildkit-syft-scanner" = "docker-image://docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430"
     "buildroot" = "docker-image://registry.gitlab.com/buildroot.org/buildroot/base:20250218.2110@sha256:340aa0de68e8e13e4eca70a00aaf94ec68d3a3891c28f3e7495d844829a8c958"
     "corrosion" = "docker-image://ghcr.io/liken-sh/corrosion:2026.12.11-001@sha256:b72b6cd3a78fcf03f65e685653c7e95bb0daed0eb3daa60085e7b7f1d9c20448"
@@ -100,9 +100,9 @@ target "toolchains" {
     "distroless" = "docker-image://gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
     "grype" = "docker-image://anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
-    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
+    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
-    "syft" = "docker-image://anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+    "syft" = "docker-image://anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
     "ubuntu" = "docker-image://ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
   }
 }
@@ -1120,7 +1120,7 @@ target "library-operator-appearances" {
     "manifest" = "toolchains/manifest"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
-    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
+    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
     "toolchains" = "toolchains"
   }
@@ -1145,7 +1145,7 @@ target "library-operator-titles" {
     "manifest" = "toolchains/manifest"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
-    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
+    "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
     "titles" = "library-operator/titles"
     "toolchains" = "toolchains"

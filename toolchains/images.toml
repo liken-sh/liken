@@ -26,7 +26,7 @@ buildroot = "registry.gitlab.com/buildroot.org/buildroot/base:20250218.2110@sha2
 debian = "debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
 ubuntu = "ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
 distroless = "gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
-oras = "ghcr.io/oras-project/oras:v1.4.0@sha256:5fabb4e523de1781443c227fca62782a51aeacd044413c07f54dc64935d7f013"
+oras = "ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
 corrosion = "ghcr.io/liken-sh/corrosion:2026.12.11-001@sha256:b72b6cd3a78fcf03f65e685653c7e95bb0daed0eb3daa60085e7b7f1d9c20448"
 # The sigstore verifier and signer. No Dockerfile builds from it. A
 # bump script runs it with docker to check a keyless signature before
@@ -49,13 +49,13 @@ buildkit-syft-scanner = "docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf
 # release, so the daemon that builds each published image would change
 # with no change to the tree. ci/buildkit.go reads this line and writes
 # it into the driver-opts of each generated setup-buildx-action step.
-buildkit = "moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
+buildkit = "moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 # The SBOM generator that the OS release runs over its root
 # filesystem, its image archives, its toolkit, and the programs inside
 # k3s. No Dockerfile builds from it. liken/releases/Makefile runs it
 # with docker or podman and reads this line, so the program that
 # writes the release's SBOM changes only with a commit.
-syft = "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+syft = "anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
 # The scanner that matches the SBOM of an OS release against the
 # vulnerability databases. No Dockerfile builds from it.
 # liken/releases/sbom/vulnerabilities.sh runs it with docker or podman
