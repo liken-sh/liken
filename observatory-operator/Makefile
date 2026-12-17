@@ -84,11 +84,12 @@ drivers:
 
 # deploy/firmware/qhy.yaml holds one Firmware for each bare QHY camera
 # chip that a rule of firmware/85-qhyccd.rules loads, on the indi-qhy
-# tag of drivers/generated.go. A test fails when the file is stale.
-# This target writes it again. Run it after make drivers.
+# tag of drivers/generated.go, and sbig.yaml holds one for each chip in
+# firmware/sbig.go. A test fails when a file is stale. This target
+# writes both again. Run it after make drivers.
 .PHONY: firmware
 firmware:
-	go test ./firmware -run TestTheQHYFirmwareIsCurrent -update
+	go test ./firmware -run FirmwareIsCurrent -update
 
 # firmware/85-qhyccd.rules is a copy of the rules file in the indi-qhy
 # image at the tag that indi/package.toml pins. After a bump of the

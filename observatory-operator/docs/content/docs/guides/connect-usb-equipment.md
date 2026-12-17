@@ -1,7 +1,7 @@
 ---
 title: Connect USB equipment
 weight: 30
-description: "Give an INDI device its USB hardware: load the kernel driver on the liken machine, find the device in the node's ResourceSlice, write a DeviceClass, and put a claim in the device's spec.claim. Covers which astronomy equipment can reach a pod and which cannot, and the QHY cameras that need firmware-operator to load their firmware. Use when connecting a real mount, focuser, filter wheel, power box, or camera, or when a device's pod stays Pending."
+description: "Give an INDI device its USB hardware: load the kernel driver on the liken machine, find the device in the node's ResourceSlice, write a DeviceClass, and put a claim in the device's spec.claim. Covers which astronomy equipment can reach a pod and which cannot, and the QHY and SBIG cameras that need firmware-operator to load their firmware. Use when connecting a real mount, focuser, filter wheel, power box, or camera, or when a device's pod stays Pending."
 ---
 
 # Connect USB equipment
@@ -25,6 +25,8 @@ Before you start, know these limits:
   needs firmware does not work at all.
   [QHY cameras that need firmware](#qhy-cameras-that-need-firmware)
   explains.
+* An SBIG camera that powers up with no firmware also needs
+  `firmware-operator`, as [SBIG cameras](#sbig-cameras) explains.
 
 Equipment on the network, such as a mount with a Wi-Fi adapter or a
 weather station that serves its data over HTTP, needs no claim. Give
@@ -86,6 +88,23 @@ until it loses power.
   up as either chip, which on a cluster would also flash a blank logic
   analyzer or development board. So `deploy/firmware/` has no object
   for either ID.
+
+## SBIG cameras
+
+Many SBIG cameras also power up as a bare EZ-USB chip, with the vendor
+ID `0d97` and one of three product IDs. `deploy/firmware/` holds
+a `Firmware` object for each one, and `firmware-operator` runs `fxload`
+from the `indi-sbig` image to load it:
+
+| Bare chip | Cameras |
+|---|---|
+| `0d97:0001` | ST-7, ST-8, ST-9, ST-10, and ST-2K |
+| `0d97:0002` | ST-L |
+| `0d97:0003` | ST-402, ST-1603, ST-3200, and ST-8300 |
+
+Write the camera's `DeviceClass` for the product ID after the load, as
+for a QHY camera. SBIG's 4K camera has the same ID as the ST-7 before
+the load but needs other firmware, so it does not work.
 
 ## 1. Load the kernel driver
 

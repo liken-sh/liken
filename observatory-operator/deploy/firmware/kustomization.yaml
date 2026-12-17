@@ -1,8 +1,9 @@
-# Firmware objects that load the firmware into a QHY camera's bare
-# USB chip. When the bare chip appears on a machine, firmware-operator
-# runs fxload from the indi-qhy image, and the chip enumerates again as
-# the camera that indi_qhy_ccd opens. The header of qhy.yaml says which
-# chips of libqhy's 85-qhyccd.rules have no object.
+# Firmware objects that load the firmware into the bare USB chip of a QHY
+# or an SBIG camera. When the bare chip appears on a machine,
+# firmware-operator runs fxload from the indi-qhy or the indi-sbig image,
+# and the chip enumerates again as the camera that the image's driver
+# opens. The header of qhy.yaml says which chips of libqhy's
+# 85-qhyccd.rules have no object.
 #
 # The Firmware CRD comes from firmware-operator, so the base in deploy/
 # does not include this directory. A cluster that runs
@@ -13,14 +14,16 @@
 #     - https://github.com/liken-sh/liken//observatory-operator/deploy/firmware?ref=<version>
 #
 # A Firmware is cluster-scoped, so this sets no namespace. Each
-# object's image is the indi-qhy tag in drivers/generated.go.
-# TestTheQHYFirmwareIsCurrent fails when qhy.yaml is out of date with
-# that tag or the rules, and `make firmware` writes it again.
+# object's image has the tag in drivers/generated.go.
+# TestTheQHYFirmwareIsCurrent and TestTheSBIGFirmwareIsCurrent fail when
+# a file is out of date with that tag or its source, and `make firmware`
+# writes both again.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
   - qhy.yaml
+  - sbig.yaml
 
 labels:
   - includeSelectors: false

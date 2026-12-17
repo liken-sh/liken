@@ -51,6 +51,22 @@ expect_clean_log() {
 	fi
 }
 
+# expect_data checks that the image holds each file and directory that a
+# data entry of its list names. A driver with no camera attached starts
+# without them, so expect_clean_log cannot find one that is missing.
+expect_data() {
+	local image=$1 list=$2 name path
+	name=$(docker create "$image" /none)
+	while read -r path; do
+		if ! docker cp "$name:$path" - >/dev/null; then
+			docker rm "$name" >/dev/null
+			echo "$image holds no $path" >&2
+			return 1
+		fi
+	done < <(awk '$1 == "data" {print $2}' "$indi/images/$list")
+	docker rm "$name" >/dev/null
+}
+
 # expect_upstream checks that the packages in the image are the
 # upstream releases that package.toml states.
 expect_upstream() {

@@ -38,9 +38,9 @@ run the session from KStars, or `astrophotography-operator` runs it.
 
 The operator is tested against the INDI simulators, in its own tests
 and on a test cluster. Real hardware connects through the same resources, but
-nobody has tested the operator on real equipment yet. A QHY camera that
-powers up with no firmware needs `firmware-operator` to load the
-firmware. A QHY camera on an FX3 chip that needs firmware does not work
+nobody has tested the operator on real equipment yet. A QHY or SBIG
+camera that powers up with no firmware needs `firmware-operator` to load
+the firmware. A QHY camera on an FX3 chip that needs firmware does not work
 yet. [Connect USB equipment](/docs/guides/connect-usb-equipment/)
 has the details.
 

@@ -9,6 +9,8 @@
 // firmware-operator runs the same fxload command in a pod from the
 // indi-qhy image. This package generates the objects from the udev
 // rules, so they follow the package when the INDI images are bumped.
+// SBIG's USB cameras power up the same way, and sbig.go lists their
+// chips.
 //
 // 85-qhyccd.rules in this directory is a byte-for-byte copy of
 // /usr/lib/udev/rules.d/85-qhyccd.rules in the indi-qhy image, which
@@ -17,7 +19,7 @@
 // that indi/package.toml pins.
 package firmware
 
-//go:generate go test -run TestTheQHYFirmwareIsCurrent -update
+//go:generate go test -run FirmwareIsCurrent -update
 
 import (
 	"bufio"
@@ -109,25 +111,30 @@ func QHY(rulesPath string) ([]byte, error) {
 		if i > 0 {
 			out.WriteString("---\n")
 		}
-		writeObject(&out, chip, image)
+		writeObject(&out, "qhy", chip, image)
 	}
 	return out.Bytes(), nil
 }
 
-// writeObject writes one Firmware. The rule passes the device node as
+// writeObject writes one Firmware, named for the brand and the chip. The
+// rule passes the device node as
 // $env{DEVNAME}, which udev sets. Here the command uses
 // $(LIKEN_DEVICE) instead. firmware-operator sets LIKEN_DEVICE in the
 // pod's environment to the usbfs node of the bare chip, and the kubelet
 // expands the reference in the command.
-func writeObject(out *bytes.Buffer, chip load, image string) {
-	command := []string{"fxload", "-t", chip.chip, "-I", chip.image, "-D", "$(LIKEN_DEVICE)"}
+func writeObject(out *bytes.Buffer, brand string, chip load, image string) {
+	command := []string{"fxload"}
+	if chip.chip != "" {
+		command = append(command, "-t", chip.chip)
+	}
+	command = append(command, "-I", chip.image, "-D", "$(LIKEN_DEVICE)")
 	if chip.loader != "" {
 		command = append(command, "-s", chip.loader)
 	}
 	fmt.Fprintf(out, "apiVersion: firmware.liken.sh/v1alpha1\n")
 	fmt.Fprintf(out, "kind: Firmware\n")
 	fmt.Fprintf(out, "metadata:\n")
-	fmt.Fprintf(out, "  name: qhy-%s-%s\n", chip.vendor, chip.product)
+	fmt.Fprintf(out, "  name: %s-%s-%s\n", brand, chip.vendor, chip.product)
 	fmt.Fprintf(out, "spec:\n")
 	fmt.Fprintf(out, "  selector: |\n")
 	fmt.Fprintf(out, "    device.attributes[\"liken.sh\"].vendor == %q &&\n", chip.vendor)

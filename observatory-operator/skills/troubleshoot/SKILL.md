@@ -194,7 +194,8 @@ kubectl describe pod east-mount -n observatory
   is an FX3 chip, which `deploy/firmware/` does not load yet.
   [QHY cameras that need firmware](https://liken.sh/observatory/docs/guides/connect-usb-equipment/#qhy-cameras-that-need-firmware)
   explains both. When the camera is loaded, check that its
-  `DeviceClass` selects the product ID after the load.
+  `DeviceClass` selects the product ID after the load. An SBIG camera
+  works the same way, and its object is named `sbig-0d97-<product>`.
 * **The image does not pull.** A vendor's driver image is large, so
   the first pull on a slow link can take most of the 10 minutes. Run
   the step again once the image is on the node.

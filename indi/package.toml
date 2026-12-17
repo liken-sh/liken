@@ -9,7 +9,7 @@ name = "indi"
 # that the build installs from, as YYYYMMDD. A new INDI is a new date:
 # CI builds these images only when this tag is not published yet.
 version = "20261217"
-revision = 1
+revision = 2
 license = "MIT"
 
 # The upstream releases that the snapshots hold, as the packages name
@@ -103,7 +103,7 @@ smoke = "indi/smoke/drivers.sh"
 name = "indi-sbig"
 description = "INDI drivers for SBIG cameras."
 target = "indi-sbig"
-smoke = "indi/smoke/drivers.sh"
+smoke = "indi/smoke/sbig.sh"
 
 [[outputs.images]]
 name = "indi-mi"

@@ -18,7 +18,8 @@ which driver runs where, or when. `observatory-operator` does that.
 driver from the image that contains that driver. It starts the
 telescope's `indiserver` from `indi`, and PHD2 from `indi-phd2`
 beside the `weston` image. `firmware-operator` runs `fxload` from
-`indi-qhy` to load the firmware of a QHY camera. The entrypoint of
+`indi-qhy` to load the firmware of a QHY camera, and from `indi-sbig`
+for an SBIG camera. The entrypoint of
 the `indi` image is `indiserver`, so you can also run it with Docker
 or in a pod of your own.
 
@@ -31,7 +32,8 @@ or in a pod of your own.
   and the SDK's license file when indi-3rdparty has one. `indi-qhy`
   also contains `fxload`, the QHY firmware files, and `libqhy`'s udev
   rules. `observatory-operator` generates its QHY `Firmware` objects
-  from those udev rules.
+  from those udev rules. `indi-sbig` contains `fxload` and the SBIG
+  firmware files.
 - `indi-open` adds the third-party drivers that link no vendor SDK.
 - `indi-simulators` adds the GSC star catalog. The CCD and guide
   simulators draw their stars from it.

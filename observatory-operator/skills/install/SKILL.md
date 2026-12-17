@@ -228,6 +228,10 @@ firmware stays a bare chip.
 [QHY cameras that need firmware](https://liken.sh/observatory/docs/guides/connect-usb-equipment/#qhy-cameras-that-need-firmware)
 lists which cameras the objects load.
 
+The same directory has the objects for
+[SBIG cameras](https://liken.sh/observatory/docs/guides/connect-usb-equipment/#sbig-cameras), which
+run `fxload` from the `indi-sbig` image.
+
 ## Rollouts and failover
 
 Only one copy of the operator acts at a time: the copy that holds the

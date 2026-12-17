@@ -54,8 +54,8 @@ A driver in an image does not mean that a pod can reach the driver's
 hardware. Most of the cameras in the table
 connect through their vendor's library with no kernel driver, and
 `liken` publishes such a device as a whole, with its USB node. A QHY
-camera that starts with no firmware needs `firmware-operator` to load
-the firmware first, and a QHY camera on an FX3 chip that needs
+or SBIG camera that starts with no firmware needs `firmware-operator` to
+load the firmware first, and a QHY camera on an FX3 chip that needs
 firmware does not work yet.
 [Connect USB equipment](/docs/guides/connect-usb-equipment/#what-can-reach-a-pod)
 has the details.

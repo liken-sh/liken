@@ -3,3 +3,7 @@ sdk libapogee
 license libapogee/LICENSE
 driver indi_apogee_ccd
 driver indi_apogee_wheel
+# libapogee reads a table of every camera model, and that model's readout
+# patterns, each time it opens a camera. It fails to open the camera when
+# they are missing.
+data /etc/Apogee

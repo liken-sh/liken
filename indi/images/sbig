@@ -2,3 +2,18 @@
 sdk libsbig
 license libsbig/LICENSE.firmware
 driver indi_sbig_ccd
+# libsbig uploads this file to the camera at each connect, and looks for
+# it at /lib/firmware/stfga.bin, where /lib is a link to usr/lib. When
+# the file is missing, some cameras, such as the ST-8300, connect but
+# cannot read out a frame.
+data /usr/lib/firmware/stfga.bin
+# Many SBIG cameras power up as a bare Cypress EZ-USB chip, as many QHY
+# cameras do, and firmware-operator runs fxload from this image to
+# load it. The comments in the qhy list explain fxload and its links.
+# deploy/firmware/sbig.yaml of observatory-operator names these files.
+seed /usr/sbin/fxload
+link /sbin usr/sbin
+link /usr/bin/fxload ../sbin/fxload
+data /usr/lib/firmware/sbigucam.hex
+data /usr/lib/firmware/sbiglcam.hex
+data /usr/lib/firmware/sbigfcam.hex

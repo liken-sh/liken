@@ -142,7 +142,10 @@ cannot run every step. Run the steps in this order:
    `firmware/generate_test.go` compares the number of objects with a
    number written in the test. When this step adds or removes an
    object, change that number to the count of objects in
-   `deploy/firmware/qhy.yaml`.
+   `deploy/firmware/qhy.yaml`. `make firmware` also writes
+   `deploy/firmware/sbig.yaml` from `firmware/sbig.go`. After a bump,
+   compare that list with `51-sbig-debian.rules` of the
+   `indi-3rdparty-libs` package, because nothing checks it.
 3. `make captures` runs two targets. `make standard` builds the bare
    drivers of `indi/standard/bare/` against the libindi of the pinned
    snapshots, and captures each one into `indi/standard/`.

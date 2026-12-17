@@ -61,7 +61,7 @@ A change to any file there changes the recipe of every INDI image.
 So the bare drivers, which capture the standard INDI properties, are
 in this component's `indi/standard/bare/`, not in the top-level
 `indi/`. The base in `deploy/`
-does not include the `Firmware`s for the bare QHY chips, because the
+does not include the `Firmware`s for the bare QHY and SBIG chips, because the
 `Firmware` CRD comes from `firmware-operator`.
 
 ## Finding things

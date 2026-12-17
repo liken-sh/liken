@@ -11,6 +11,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ import (
 	"github.com/liken-sh/liken/observatory-operator/drivers"
 )
 
-var update = flag.Bool("update", false, "write deploy/firmware/qhy.yaml from 85-qhyccd.rules and drivers/generated.go")
+var update = flag.Bool("update", false, "write the files of deploy/firmware/ again from their sources")
 
 var generatedFile = filepath.Join("..", "deploy", "firmware", "qhy.yaml")
 
@@ -63,9 +64,15 @@ type firmwareObject struct {
 // committedObjects reads every Firmware in deploy/firmware/qhy.yaml.
 func committedObjects(t *testing.T) []firmwareObject {
 	t.Helper()
-	raw, err := os.ReadFile(generatedFile)
+	return objectsIn(t, generatedFile)
+}
+
+// objectsIn reads every Firmware in one file.
+func objectsIn(t *testing.T, path string) []firmwareObject {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("reading %s: %v", generatedFile, err)
+		t.Fatalf("reading %s: %v", path, err)
 	}
 	var objects []firmwareObject
 	for _, document := range bytes.Split(raw, []byte("\n---\n")) {
@@ -281,8 +288,8 @@ func kustomization(t *testing.T, path string) []string {
 // directory, because the base must apply on a cluster that has no
 // Firmware CRD.
 func TestOnlyTheFirmwareKustomizationListsTheObjects(t *testing.T) {
-	if got := kustomization(t, filepath.Join("..", "deploy", "firmware", "kustomization.yaml")); len(got) != 1 || got[0] != "qhy.yaml" {
-		t.Errorf("deploy/firmware/kustomization.yaml lists %v, want [qhy.yaml]", got)
+	if got := kustomization(t, filepath.Join("..", "deploy", "firmware", "kustomization.yaml")); !slices.Equal(got, []string{"qhy.yaml", "sbig.yaml"}) {
+		t.Errorf("deploy/firmware/kustomization.yaml lists %v, want [qhy.yaml sbig.yaml]", got)
 	}
 	for _, resource := range kustomization(t, filepath.Join("..", "deploy", "kustomization.yaml")) {
 		if strings.Contains(resource, "firmware") {

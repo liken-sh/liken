@@ -16,6 +16,7 @@ list=${list#indi-}
 
 expect_upstream "$image"
 expect_notices "$image" "$list"
+expect_data "$image" "$list"
 mapfile -t drivers < <(drivers_of "$list")
 name=$(serve "$image" "${drivers[@]}")
 trap 'stop "$name"' EXIT

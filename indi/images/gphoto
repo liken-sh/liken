@@ -17,3 +17,6 @@ driver indi_nikon_ccd
 driver indi_pentax
 driver indi_pentax_ccd
 driver indi_sony_ccd
+# libpktriggercord reads the settings of each Pentax model from this
+# directory.
+data /usr/share/pktriggercord
