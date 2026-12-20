@@ -496,23 +496,32 @@ func TestASetterStoresTheVolumeItSent(t *testing.T) {
 	})
 }
 
-// A setter that the device refuses stores nothing, so the state never
-// shows a volume that the device did not accept.
 func TestARefusedSetterStoresNothing(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		amp := startFakeAmp(t)
-		client := amp.client(nil)
-		client.poll(context.Background())
-		before := client.State().Zones[equipment.MainZone].Volume
+	for _, test := range []struct {
+		name    string
+		send    func(*Client) error
+		command string
+	}{
+		{"volume", func(c *Client) error { return c.SetVolume(equipment.MainZone, 42) }, "setPlayerCmd:vol:42"},
+		{"mute", func(c *Client) error { return c.SetMute(equipment.MainZone, true) }, "setPlayerCmd:mute:1"},
+		{"sleep", func(c *Client) error { return c.SetSleep(equipment.MainZone, 10) }, "setShutdown:600"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				amp, client := quietAmp(t)
+				before := client.State().Zones[equipment.MainZone]
+				amp.mutex.Lock()
+				amp.setter = "unknown command"
+				amp.mutex.Unlock()
 
-		amp.mutex.Lock()
-		amp.setter = "unknown command"
-		amp.mutex.Unlock()
-		if err := client.SetVolume(equipment.MainZone, 42); err == nil {
-			t.Fatal("SetVolume returned no error after the device refused it, want one")
-		}
-		mustMatch(t, client.State().Zones[equipment.MainZone].Volume, before)
-	})
+				err := test.send(client)
+
+				mustMatch(t, err != nil, true)
+				mustMatch(t, amp.sent(), []string{test.command})
+				mustMatch(t, client.State().Zones[equipment.MainZone], before)
+			})
+		})
+	}
 }
 
 func TestRunPollsUntilTheContextEnds(t *testing.T) {
@@ -624,9 +633,9 @@ func TestInputForMode(t *testing.T) {
 }
 
 func TestNormalizeUUID(t *testing.T) {
-	mustMatch(t, normalizeUUID("ff98f2f7-aabb-ccdd-eeff-0011ff98f2f7"), "FF98F2F7AABBCCDDEEFF0011")
-	mustMatch(t, normalizeUUID("FF98F2F7AABBCCDDEEFF0011"), "FF98F2F7AABBCCDDEEFF0011")
-	mustMatch(t, normalizeUUID(""), "")
+	mustMatch(t, NormalizeUUID("ff98f2f7-aabb-ccdd-eeff-0011ff98f2f7"), "FF98F2F7AABBCCDDEEFF0011")
+	mustMatch(t, NormalizeUUID("FF98F2F7AABBCCDDEEFF0011"), "FF98F2F7AABBCCDDEEFF0011")
+	mustMatch(t, NormalizeUUID(""), "")
 }
 
 func TestDecodeHex(t *testing.T) {

@@ -255,6 +255,9 @@ func TestApplyDenonLineReadsTheThirdZoneAndRejectsBadDigits(t *testing.T) {
 	}{
 		{name: "the third zone on", line: "Z3ON", zone: zone3, known: true},
 		{name: "the third zone volume", line: "Z390", zone: zone3, known: true},
+		{name: "a bad volume limit", line: "MVMAX XX", known: false},
+		{name: "a bad standby timer", line: "STBY5M", known: false},
+		{name: "a bad input mode", line: "SDOTHER", known: false},
 		{name: "a bad sleep timer", line: "SLP999", known: false},
 		{name: "a bad quick select", line: "MSQUICK9", known: false},
 		{name: "a bad bluetooth word", line: "BTTX MAYBE", known: false},
@@ -314,7 +317,7 @@ func TestApplyDenonLineReadsEveryRestorerWord(t *testing.T) {
 
 func TestApplyDenonLineRejectsParameterSettingsWithNoWord(t *testing.T) {
 	for _, line := range []string{
-		"PSDYNEQ MAYBE", "PSDYNVOL", "PSLOM MAYBE", "PSDRC", "PSLFE XX",
+		"PSDYNEQ MAYBE", "PSREFLEV XX", "PSDYNVOL", "PSLOM MAYBE", "PSDRC", "PSLFE XX",
 		"PSEFF XX", "PSDEL XX", "PSDELAY XX", "PSSWR MAYBE", "PSGEQ MAYBE",
 		"PSHEQ MAYBE", "PSSPV MAYBE", "PSDEH", "PSBAS XX", "PSTRE XX",
 		"PSTONE CTRL MAYBE", "PSMULTEQ:MAGIC", "PSDYNVOL BLARING",

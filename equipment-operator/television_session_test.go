@@ -271,9 +271,20 @@ func TestARoomWithNoTelevisionIsQuiet(t *testing.T) {
 			room.opened(true, "a Play started on Player media/den")
 			room.woke("a Play started on Player media/den")
 			room.slept()
+			name, power := room.television()
+			room.standby("a power request")
 
+			mustMatch(t, name, "")
+			mustMatch(t, power, "")
 			mustMatch(t, api.sessionWriteCount(), 0)
 			mustDeepEqual(t, linesWith(log, "Receiver den"), []string(nil))
+
+			// Only a refused list leaves a standby request to retry.
+			api.defineTelevisions()
+			api.refuseTelevisions(false)
+			room.sessions.retry()
+			tv, _ := api.television("lounge")
+			mustMatch(t, tv.Status.Session.StandbyAt != "", refused)
 		}
 	})
 }

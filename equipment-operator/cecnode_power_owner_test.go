@@ -225,6 +225,8 @@ func TestDirectTVPowerChecksTheOwnerBeforeTheWatchCatchesUp(t *testing.T) {
 		name string
 		edit func(*cecAPI)
 	}{
+		{"unreadable buses", func(api *cecAPI) { api.refusing = true }},
+		{"unreadable TVs", func(api *cecAPI) { api.refusingTelevisions = true }},
 		{"Listen", func(api *cecAPI) { api.buses["den"].Spec.Mode = CECListen }},
 		{"removed adapter", func(api *cecAPI) { api.buses["den"].Spec.Adapters = nil }},
 		{"replaced bus", func(api *cecAPI) { api.buses["den"].Metadata.UID = "another" }},
@@ -254,4 +256,27 @@ func TestDirectTVPowerChecksTheOwnerBeforeTheWatchCatchesUp(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestDirectTVPowerSkipsACommandWhenItCannotReadTheNewVersion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wire := fakeCECBus()
+		api := controlling(t, wire, lounge(""))
+		api.scanned(t, "node-1")
+		before := len(wire.Sent())
+
+		api.refuseTelevisions(true)
+		api.putTelevision(requestingPower("gap", "On"))
+		synctest.Wait()
+
+		api.refuseTelevisions(false)
+		api.nudge()
+		synctest.Wait()
+		tv, _ := api.television("lounge")
+		mustMatch(t, tv.powerResult(), nil)
+		mustMatch(t, len(wire.Sent()), before)
+
+		api.putTelevision(requestingPower("new", "Read"))
+		mustMatch(t, powerReply(t, api, "new").Power, "Standby")
+	})
 }

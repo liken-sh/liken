@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+func TestPendingIncludesEveryNewSettingFromTheAVRX1700H(t *testing.T) {
+	want := foldTranscript(t, "testdata/avr-x1700h.txt").Settings
+	// Power is reported with the settings but declared separately.
+	want.System.Power = ""
+
+	got := want.Pending(Settings{}, Settings{}, true)
+
+	mustMatch(t, declaredJSON(t, got), declaredJSON(t, want))
+}
+
 func TestPendingKeepsOnlyTheFieldsToSend(t *testing.T) {
 	cases := []struct {
 		name     string

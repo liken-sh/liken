@@ -255,3 +255,46 @@ func TestAStandbyThatWaitsTooLongSendsNothing(t *testing.T) {
 		mustMatch(t, len(linesWith(log, "so the standby waits for it")), 1)
 	})
 }
+
+func TestAStandbyWaitsForTheAPIToRecordThePress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		woke := wokeAt(time.Now().Add(-time.Minute))
+		api, wire, _ := awakeAtStart(t, televisionTV(cec.PowerOn), woke)
+		off := pressedOff(woke)
+		api.refuse(true)
+
+		api.putTelevision(waking(off))
+		synctest.Wait()
+		mustMatch(t, sentOf(wire, cec.OpStandby), 0)
+
+		api.refuse(false)
+		time.Sleep(cecAPIRetry)
+		tv := waitForStandbyResult(t, api, off)
+		mustMatch(t, conditionOf(tv.Status.Conditions, conditionStandbyApplied).Reason, reasonConfirmed)
+		mustMatch(t, sentOf(wire, cec.OpStandby), 1)
+	})
+}
+
+func TestAStandbyRetriesOnlyItsResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		woke := wokeAt(time.Now().Add(-time.Minute))
+		api, wire, _ := awakeAtStart(t, televisionTV(cec.PowerOn), woke)
+		off := pressedOff(woke)
+		api.putTelevision(waking(off))
+		synctest.Wait()
+		mustMatch(t, sentOf(wire, cec.OpStandby), 1)
+
+		api.refuse(true)
+		time.Sleep(cecPowerReadEvery)
+		synctest.Wait()
+		pending, _ := api.television("lounge")
+		mustMatch(t, conditionOf(pending.Status.Conditions, conditionStandbyApplied).Reason, reasonEnteringStandby)
+
+		wire.Add(televisionTV(cec.PowerOn))
+		api.refuse(false)
+		time.Sleep(cecAPIRetry)
+		tv := waitForStandbyResult(t, api, off)
+		mustMatch(t, conditionOf(tv.Status.Conditions, conditionStandbyApplied).Reason, reasonConfirmed)
+		mustMatch(t, sentOf(wire, cec.OpStandby), 1)
+	})
+}

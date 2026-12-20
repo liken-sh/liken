@@ -89,6 +89,7 @@ func TestTheCommandBuildersWriteTheWireLines(t *testing.T) {
 		{"an unknown multEQ mode", "", func() (string, error) { return MultEqCommand("magic") }},
 		{"an unknown dynamic volume", "", func() (string, error) { return DynamicVolumeCommand("blaring") }},
 		{"an unknown restorer", "", func() (string, error) { return RestorerCommand("soft") }},
+		{"an unknown headphone EQ", "", func() (string, error) { return HeadphoneEqCommand("maybe") }},
 		{"an unknown switch", "", func() (string, error) { return GraphicEqCommand("maybe") }},
 		{"an unknown auto standby", "", func() (string, error) { return AutoStandbyCommand("5m") }},
 		{"an unknown input mode", "", func() (string, error) { return AudioInputModeCommand("radio") }},
@@ -391,6 +392,8 @@ func TestEveryBuilderWordRoundTripsThroughItsParser(t *testing.T) {
 		get     func(Settings) *string
 		want    string
 	}{
+		{"eco on", EcoCommand, "ECOON", func(s Settings) *string { return s.System.Eco }, "on"},
+		{"eco off", EcoCommand, "ECOOFF", func(s Settings) *string { return s.System.Eco }, "off"},
 		{"multEQ reference", MultEqCommand, "PSMULTEQ:AUDYSSEY", func(s Settings) *string { return s.Audyssey.Multeq }, "reference"},
 		{"multEQ bypass", MultEqCommand, "PSMULTEQ:BYP.LR", func(s Settings) *string { return s.Audyssey.Multeq }, "l/r bypass"},
 		{"multEQ flat", MultEqCommand, "PSMULTEQ:FLAT", func(s Settings) *string { return s.Audyssey.Multeq }, "flat"},

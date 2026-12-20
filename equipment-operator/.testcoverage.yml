@@ -7,4 +7,4 @@ profile: coverage.out
 threshold:
   # Only the total is checked. go test never runs main(), so its
   # statements stay uncovered.
-  total: 93
+  total: 95

@@ -46,7 +46,7 @@ func setLoungeStatusWith(api *cecAPI, stale string, reachable Condition) {
 // input GAME, which controls the lounge Television. The sessions read
 // the Televisions from the store of a running watch, as in the operator,
 // where they read the store of the CECBus loop.
-func theaterRoom(t *testing.T, api *cecAPI, h *sessionHarness) roomEvents {
+func theaterRoom(t *testing.T, api *cecAPI, h *sessionHarness) *roomTelevision {
 	t.Helper()
 	sessions := newTelevisionSessions(api.client)
 	sessions.televisions = &watchStore{}
@@ -120,6 +120,38 @@ func TestAPowerPressWithNoReadDecidesFromTheStatus(t *testing.T) {
 		mustMatch(t, session.PowerReadAt, "")
 		mustMatch(t, waitForLines(t, h.log, "requests toggle", 1)[0],
 			"Receiver theater: status.session.powerAsk requests toggle, and Television lounge reports power On; asked Television lounge to go to standby")
+	})
+}
+
+func TestARefusedPowerReadUsesTheLastReportAndRetriesOnlyStandby(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := startCECAPI(t)
+		api.showing(lounge(""), "acm-0001-receiver")
+		setLoungeStatus(api, "On")
+		h := newSessionHarness(t)
+		room := theaterRoom(t, api, h)
+		h.room = room
+		held := h.beginIdle(t, "GAME")
+		before := api.sessionWriteCount()
+		api.mutex.Lock()
+		api.noSessionWrites = true
+		api.mutex.Unlock()
+
+		powerAsk(held, "toggle")
+		synctest.Wait()
+		mustMatch(t, len(linesWith(h.log, "asked Television lounge to go to standby; the command was not applied")), 1)
+
+		api.mutex.Lock()
+		api.noSessionWrites = false
+		api.mutex.Unlock()
+		room.sessions.retry()
+		room.sessions.retry()
+
+		tv, _ := api.television("lounge")
+		mustMatch(t, tv.Status.Session.StandbyAt != "", true)
+		mustMatch(t, tv.Status.Session.PowerReadAt, "")
+		mustMatch(t, api.sessionWriteCount(), before+1)
+		mustDeepEqual(t, setCommands(h.equipment), []string(nil))
 	})
 }
 

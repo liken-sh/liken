@@ -68,6 +68,8 @@ func TestAPowerPressTurnsARoomWithTheTVOnOff(t *testing.T) {
 				}
 				api, room := televisionRoom(t, h.lines, "On")
 				h.room = room
+				var applied []equipment.Power
+				h.applyPower = func(power equipment.Power) { applied = append(applied, power) }
 
 				pressPower(t, h)
 
@@ -82,6 +84,8 @@ func TestAPowerPressTurnsARoomWithTheTVOnOff(t *testing.T) {
 					press + "asked Television lounge to go to standby",
 					press + c.receiver,
 				})
+				synctest.Wait()
+				mustDeepEqual(t, applied, []equipment.Power{equipment.PowerStandby})
 			})
 		})
 	}
@@ -279,6 +283,24 @@ func TestAPowerPressWithAnUnreachableReceiverStillTogglesTheTV(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestAnOffRequestLeavesAStandbyTVAloneWhenTheReceiverIsUnreachable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newSessionHarness(t)
+		api, room := televisionRoom(t, h.lines, "Standby")
+		h.room = room
+		held := h.beginIdle(t, "GAME")
+		written := api.sessionWriteCount()
+		h.equipment.dropConnections()
+		synctest.Wait()
+
+		powerAsk(held, "off")
+		synctest.Wait()
+
+		mustMatch(t, api.sessionWriteCount(), written)
+		mustMatch(t, len(linesWith(h.log, "the room is already off")), 1)
+	})
 }
 
 // When the TV reports no power and the receiver is unreachable, no

@@ -81,6 +81,50 @@ func TestVolumeResolutionIsTwoStepsPerDisplayUnit(t *testing.T) {
 	mustMatch(t, client.VolumeResolution(), 2)
 }
 
+func TestCapabilitiesReportTheVolumeScaleAndStandby(t *testing.T) {
+	client := NewClient("receiver.example", nil)
+
+	got := client.Capabilities()
+
+	mustMatch(t, got.Standby, true)
+	mustMatch(t, got.Volume, equipment.VolumeRange{Min: 0, Max: 98, Step: 0.5})
+	mustMatch(t, got.Inputs == nil, true)
+	mustMatch(t, got.SoundModes == nil, true)
+}
+
+func TestVolumeChangeRaisesTheLevelWhileMutedAndUnmutesAtTheConfirmedLevel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := startHarness(t)
+		drainQueries(t, h)
+		h.receiver.setMute(true)
+		synctest.Wait()
+
+		mustMatch(t, h.client.MainVolumeRead(true, true), true)
+		mustSucceed(t, h.client.CompleteVolumeChange(111, true))
+		mustMatch(t, h.receiver.waitForCommand(t), "MV555")
+		synctest.Wait()
+
+		mustSucceed(t, h.client.CompleteVolumeChange(111, false))
+		mustMatch(t, h.receiver.waitForCommand(t), "MUOFF")
+	})
+}
+
+func TestTurningTheKnobStopsAnUnmuteAtTheOldLevel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := startHarness(t)
+		drainQueries(t, h)
+		h.receiver.setMute(true)
+		h.receiver.turnKnob(120)
+		synctest.Wait()
+
+		err := h.client.CompleteVolumeChange(100, false)
+
+		mustMatch(t, err != nil, true)
+		synctest.Wait()
+		mustMatch(t, len(h.receiver.commands), 0)
+	})
+}
+
 func TestStateBeforeTheReceiverAnswers(t *testing.T) {
 	client := NewClient("192.0.2.1", nil)
 

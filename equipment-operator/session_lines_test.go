@@ -25,6 +25,38 @@ func TestAPlayThatStartsIsALineForThePowerAndOneForTheInput(t *testing.T) {
 	})
 }
 
+func TestAPlayDuringADisconnectNamesTheRefusedCommandAndDoesNotReplayIt(t *testing.T) {
+	for _, c := range []struct {
+		power, input, command string
+	}{
+		{"PWSTANDBY", "GAME", "PWON"},
+		{"PWON", "GAME", "SIGAME"},
+		{"PWON", "MPLAY", "MSSTEREO"},
+	} {
+		t.Run(c.command, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newSessionHarness(t)
+				h.soundModes = map[string]string{c.input: "STEREO"}
+				held := h.beginIdle(t, c.input)
+				h.equipment.answer(c.power)
+				awaitWake(t, held.firstReadDone, testTimeout)
+				h.equipment.dropConnections()
+				synctest.Wait()
+
+				held.setFlags(true, false)
+				synctest.Wait()
+
+				mustMatch(t, len(linesWith(h.log, "the command was not applied")), 1)
+				mustMatch(t, len(linesWith(h.log, c.command)), 1)
+				seen := h.equipment.waitForCommands(t, denon.Queries[len(denon.Queries)-1])
+				mustDeepEqual(t, seen, denon.Queries)
+				synctest.Wait()
+				mustDeepEqual(t, setCommands(h.equipment), []string(nil))
+			})
+		})
+	}
+}
+
 func TestAToggleOnAReceiverThatIsOnIsOneLine(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

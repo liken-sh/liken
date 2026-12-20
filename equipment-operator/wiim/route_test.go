@@ -11,6 +11,16 @@ import (
 	"github.com/liken-sh/liken/equipment-operator/equipment"
 )
 
+func TestTheWiiMReportsItsControlsBeforeTheFirstRead(t *testing.T) {
+	client := NewClient("amp.example", nil)
+	mustMatch(t, client.Capabilities(), equipment.Capabilities{
+		Standby:    false,
+		Inputs:     []string{"line-in", "bluetooth", "optical", "hdmi", "usb", "udisk", "wifi"},
+		SoundModes: []string{},
+		Volume:     equipment.VolumeRange{Max: 100, Step: 1},
+	})
+}
+
 func TestTheRouteMustNameAWiiMInputAndNoSoundMode(t *testing.T) {
 	t.Parallel()
 	client := NewClient("amp.example", nil)

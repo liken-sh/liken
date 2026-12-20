@@ -169,3 +169,22 @@ func TestAStandbyInADarkRoomAsksNothing(t *testing.T) {
 		mustMatch(t, television.Status.ScreenAsk == nil, true)
 	})
 }
+
+func TestAPickReachesTheScreenAfterTheAPIRecovers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wire := busWithTV(televisionTV(cec.PowerOn))
+		api, _ := sleepingRoom(t, wire)
+		api.refuse(true)
+
+		pickTheDisplay(wire)
+		synctest.Wait()
+		tv, _ := api.television("lounge")
+		mustMatch(t, tv.Status.ScreenAsk, nil)
+
+		api.refuse(false)
+		time.Sleep(cecAPIRetry)
+		ask := screenAsked(t, api, screenWake)
+		mustMatch(t, ask.Player, "media/den")
+		mustMatch(t, len(claimsOf(wire)), 0)
+	})
+}

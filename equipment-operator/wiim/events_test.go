@@ -400,6 +400,7 @@ func TestParseEventReadsWiiMAmpBodies(t *testing.T) {
 func TestTheTimeoutHeaderReads(t *testing.T) {
 	mustMatch(t, timeoutSeconds("Second-1800"), 1800)
 	mustMatch(t, timeoutSeconds("Second-300"), 300)
+	mustMatch(t, timeoutSeconds("Second-infinite"), subscribeSeconds)
 	mustMatch(t, timeoutSeconds("infinite"), subscribeSeconds)
 	mustMatch(t, timeoutSeconds(""), subscribeSeconds)
 }
@@ -495,6 +496,28 @@ func TestAVolumeFieldForAnotherChannelIsIgnored(t *testing.T) {
 	if _, ok := parseRenderControl("not xml"); ok {
 		t.Fatal("parseRenderControl accepted a body that is not XML, want it refused")
 	}
+}
+
+func TestAnEventForAnotherChannelCannotUnmuteTheAmp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, events, _ := subscribedClient(t)
+		events.notify(t, renderControlPath, "0", renderControlBody("30", "1"))
+
+		events.notify(t, renderControlPath, "1", envelope(`<Event><InstanceID val="0"><Mute channel="LF" val="0"/></InstanceID></Event>`))
+
+		mustMatch(t, client.State().Zones[equipment.MainZone].Mute, true)
+	})
+}
+
+func TestABrokenTransportEventKeepsTheLastPlayState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, events, _ := subscribedClient(t)
+		events.notify(t, avTransportPath, "0", avTransportBody("PLAYING"))
+
+		events.notify(t, avTransportPath, "1", envelope(`<Event><InstanceID val="0"><TransportState val="STOPPED"/>`))
+
+		mustMatch(t, client.Status().Playback.Status, "play")
+	})
 }
 
 // A transport state that the driver does not know becomes the device's
