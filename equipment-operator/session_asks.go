@@ -42,7 +42,10 @@ func (u *receiverUnit) takeAsks(spec *ReceiverSession, adopting bool) {
 	if ask := spec.VolumeAsk; ask != nil && ask.At != u.seen.volume {
 		u.seen.volume = ask.At
 		if !adopting {
-			u.volumeAsks.put(*ask)
+			u.volumeAsks.put(volumeRequest{
+				legacy:                true,
+				ReceiverVolumeCommand: ReceiverVolumeCommand{At: ask.At, Level: &ask.Level, Mute: &ask.Mute},
+			})
 		}
 	}
 	if ask := spec.PowerAsk; ask != nil && ask.At != u.seen.power {
@@ -91,7 +94,7 @@ const pendingVolumeWait = time.Second
 // one, and the receiver goes straight to the newest level.
 type volumeAsker struct {
 	mutex sync.Mutex
-	next  *ReceiverVolumeAsk
+	next  *volumeRequest
 	// replaced counts the requests that next replaced, for the log
 	// line.
 	replaced int
@@ -106,9 +109,14 @@ func newVolumeAsker() *volumeAsker {
 }
 
 // put makes ask the next request to send, in place of any unsent one.
-func (a *volumeAsker) put(ask ReceiverVolumeAsk) {
+func (a *volumeAsker) put(ask volumeRequest) {
 	a.mutex.Lock()
 	if a.next != nil {
+		// A stale direct command must not discard a queued key press.
+		if ask.rejection != "" && a.next.legacy {
+			a.mutex.Unlock()
+			return
+		}
 		a.replaced++
 	}
 	a.next = &ask
@@ -116,7 +124,13 @@ func (a *volumeAsker) put(ask ReceiverVolumeAsk) {
 	sendWake(a.wake)
 }
 
-func (a *volumeAsker) take() (*ReceiverVolumeAsk, int) {
+func (a *volumeAsker) pending() bool {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	return a.next != nil
+}
+
+func (a *volumeAsker) take() (*volumeRequest, int) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	ask, replaced := a.next, a.replaced
@@ -135,24 +149,26 @@ func (u *receiverUnit) applyVolumeAsks(ctx context.Context) {
 		case <-u.volumeAsks.wake:
 		}
 		ask, replaced := u.volumeAsks.take()
-		if ask != nil {
-			u.sendVolumeAsk(ctx, *ask, replaced)
+		if ask != nil && ctx.Err() == nil {
+			u.applyVolumeRequest(ctx, *ask, replaced)
 		}
 	}
 }
 
-// sendVolumeAsk sets the receiver to the volume and mute in the
-// request, and sends each one only when the receiver reports a
-// different value. ask.Level is in the receiver's own scale, and
-// stepsFromScale converts it to the nearest whole step of the driver.
-// media-operator keeps the level at or below spec.volume.max,
-// sendVolumeAsk raises a negative level to zero, and each driver's
-// SetVolume lowers a level above the top of its scale to the top.
-func (u *receiverUnit) sendVolumeAsk(ctx context.Context, ask ReceiverVolumeAsk, replaced int) {
+// Legacy asks always supply both values. A direct request may set
+// either one without touching the other, even when the knob moves
+// between the request and the send.
+func (u *receiverUnit) sendVolumeAsk(ctx context.Context, ask volumeRequest, replaced int) (string, string) {
 	resolution := u.driver.VolumeResolution()
-	target := max(stepsFromScale(ask.Level, resolution), 0)
-	trigger := fmt.Sprintf("status.session.volumeAsk at %s requests %s and mute %s",
-		ask.At, volumeWords(equipment.ZoneState{Volume: target}, resolution), onOff(ask.Mute))
+	target := 0
+	if ask.Level != nil {
+		target = max(stepsFromScale(*ask.Level, resolution), 0)
+	}
+	trigger := fmt.Sprintf("status.commands.volume %s", ask.ID)
+	if ask.legacy {
+		trigger = fmt.Sprintf("status.session.volumeAsk at %s requests %s and mute %s",
+			ask.At, volumeWords(equipment.ZoneState{Volume: target}, resolution), onOff(*ask.Mute))
+	}
 	if replaced > 0 {
 		trigger += fmt.Sprintf(", the newest of %d requests", replaced+1)
 	}
@@ -161,34 +177,42 @@ func (u *receiverUnit) sendVolumeAsk(ctx context.Context, ask ReceiverVolumeAsk,
 	var sent []string
 	var words []func(equipment.ZoneState, int) string
 	began := time.Now()
-	if reading.Volume != target {
+	failed := false
+	if ask.Level != nil && reading.Volume != target {
 		volume := volumeWords(equipment.ZoneState{Volume: target}, resolution)
-		if err := u.driver.SetVolume(equipment.MainZone, target); err != nil {
+		if err := u.setVolumeStep(ask, target); err != nil {
+			failed = true
 			u.log.refused(trigger+"; sent "+volume, err)
 		} else {
 			sent = append(sent, volume)
 			words = append(words, volumeWords)
 		}
 	}
-	if reading.Mute != ask.Mute {
-		mute := "mute " + onOff(ask.Mute)
-		if err := u.driver.SetMute(equipment.MainZone, ask.Mute); err != nil {
+	if ask.Mute != nil && reading.Mute != *ask.Mute && ctx.Err() == nil {
+		mute := "mute " + onOff(*ask.Mute)
+		if err := u.setVolumeStep(ask, equipment.Unknown); err != nil {
+			failed = true
 			u.log.refused(trigger+"; sent "+mute, err)
 		} else {
 			sent = append(sent, mute)
 			words = append(words, muteWords)
 		}
 	}
-	if len(sent) == 0 {
-		if reading.Volume == target && reading.Mute == ask.Mute {
-			u.log.printf("%s; sent nothing, because the receiver reports %s and %s", trigger, volumeWords(reading, resolution), muteWords(reading, 0))
-		}
-		return
+	if len(sent) > 0 {
+		what := strings.Join(sent, " and ")
+		check := mainZoneCheck(u.driver, what, words...)
+		u.log.confirm(trigger+"; sent "+what, began, check)
+		u.awaitVolume(ctx, check)
 	}
-	what := strings.Join(sent, " and ")
-	check := mainZoneCheck(u.driver, what, words...)
-	u.log.confirm(trigger+"; sent "+what, began, check)
-	u.awaitVolume(ctx, check)
+	if failed {
+		return "Failed", "DriverError"
+	}
+	if len(sent) == 0 {
+		u.log.printf("%s; sent nothing, because the receiver reports %s and %s",
+			trigger, volumeWords(reading, resolution), muteWords(reading, 0))
+		return "Unchanged", "AlreadySet"
+	}
+	return "Sent", "CommandSent"
 }
 
 // awaitVolume waits until check passes, which means that the receiver

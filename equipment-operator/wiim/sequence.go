@@ -33,7 +33,7 @@ func (c *Client) wrote(field *uint64) {
 
 // publishSince publishes a poll's state, keeping the client's current
 // value of each field that a write numbered after mark changed.
-func (c *Client) publishSince(next Status, mark uint64) {
+func (c *Client) publishSince(next Status, mark uint64, volumeRead, muteRead bool) {
 	c.mutex.Lock()
 	previous := c.state
 	wasReachable := c.reachable
@@ -47,6 +47,7 @@ func (c *Client) publishSince(next Status, mark uint64) {
 		next.Playback.Status = previous.Playback.Status
 	}
 	c.state = next
+	c.volumeRead, c.muteRead = volumeRead, muteRead
 	c.reachable = equipment.ConditionTrue
 	c.mutex.Unlock()
 	c.announce(previous, next, wasReachable)

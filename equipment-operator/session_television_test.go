@@ -200,6 +200,7 @@ func (d *fixedDriver) State() equipment.State            { return d.state }
 func (d *fixedDriver) FirstReadDone() bool               { return true }
 func (d *fixedDriver) Address() string                   { return "" }
 func (d *fixedDriver) VolumeResolution() int             { return 1 }
+func (d *fixedDriver) MainVolumeRead(bool, bool) bool    { return true }
 func (d *fixedDriver) HasStandby() bool                  { return true }
 func (d *fixedDriver) SetPower(string, bool) error       { return nil }
 func (d *fixedDriver) SetInput(string, string) error     { return nil }

@@ -15,8 +15,8 @@ session and sends the receiver its commands. It also finds the
 into that `Television`'s status, so the TV wakes and goes to standby
 with the room.
 
-The operators connect to no message bus. They pass everything through
-these fields:
+`equipment-operator` reads no message bus. The two operators use
+these fields to coordinate the room.
 
 * The session in the `Receiver`'s status. `media-operator` writes it.
 * The `Receiver`'s `spec.volume.indicator`, which says whether the
@@ -41,6 +41,10 @@ over its own network protocol: the Denon and Marantz control protocol,
 or WiiM's HTTPS API. The operator finds WiiM devices on the network and
 creates a `Receiver` for each one. You declare a Denon or Marantz
 receiver yourself.
+
+A client can also [set the main volume or mute the receiver
+directly](/docs/guides/set-the-receiver-volume/). That works even when
+no `Player` uses it.
 
 A WiiM amp sends its volume, mute, and play state to the operator as
 UPnP events, so a change made at the amp shows in the `Receiver` as

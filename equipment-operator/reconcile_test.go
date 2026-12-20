@@ -52,6 +52,7 @@ type fakeAPI struct {
 	powersSet    []equipment.Power
 	refusing     bool
 	powerGate    chan struct{}
+	volumeGate   chan struct{}
 	// lists counts the list requests for Receivers.
 	lists int
 	// applied lists the name of the Receiver in each apply on the main
@@ -98,6 +99,25 @@ func (a *fakeAPI) releaseEvents() {
 }
 
 func (a *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
+	if path.Dir(r.URL.Path) == receiversPath && r.Method == http.MethodGet {
+		a.serveReceiverVolume(w, path.Base(r.URL.Path), nil)
+		return
+	}
+	if r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/status") && strings.HasPrefix(r.Header.Get("Content-Type"), "application/merge-patch+json") {
+		var patch Receiver
+		if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		a.serveReceiverVolume(w, path.Base(path.Dir(r.URL.Path)), &patch)
+		if a.volumeGate != nil {
+			select {
+			case <-a.volumeGate:
+			case <-r.Context().Done():
+			}
+		}
+		return
+	}
 	if r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/status") {
 		a.recordStatus(w, r)
 		return

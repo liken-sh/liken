@@ -171,6 +171,9 @@ type Client struct {
 	// waits for it before it applies a declared setting, so it compares
 	// against the device's own values.
 	firstReadDone bool
+	// An identity reply restores reachability even when getPlayerStatus
+	// fails. The preserved playback snapshot can predate an amp reboot.
+	volumeRead, muteRead bool
 	// description is the amp's UPnP description, and describeRetry is
 	// the earliest time to retry a description read that failed
 	// (description.go). State returns its model and manufacturer, which
@@ -249,6 +252,13 @@ func (c *Client) Address() string { return c.address }
 // VolumeResolution is 1, because the device counts whole steps and the
 // display shows the same number.
 func (c *Client) VolumeResolution() int { return 1 }
+
+// MainVolumeRead reports which values the last poll supplied.
+func (c *Client) MainVolumeRead(level, mute bool) bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return (!level || c.volumeRead) && (!mute || c.muteRead)
+}
 
 // HasStandby is false, because the HTTP API has no power command.
 func (c *Client) HasStandby() bool { return false }
@@ -369,7 +379,7 @@ func (c *Client) poll(ctx context.Context) bool {
 	next.Playback.Mute = c.state.Playback.Mute
 	next.Playback.Status = c.state.Playback.Status
 	c.mutex.Unlock()
-	c.readPlayback(ctx, &next)
+	volumeRead, muteRead := c.readPlayback(ctx, &next)
 	if every {
 		c.readSettings(ctx, &next)
 	} else {
@@ -402,7 +412,7 @@ func (c *Client) poll(ctx context.Context) bool {
 	}
 	c.readings = readingsFrom(device, next.Network.Interface == "wifi")
 	c.mutex.Unlock()
-	c.publishSince(next, mark)
+	c.publishSince(next, mark, volumeRead, muteRead)
 	return true
 }
 
@@ -463,6 +473,7 @@ func (c *Client) rejectForeign(project string) {
 // like the device leaving.
 func (c *Client) miss() {
 	c.mutex.Lock()
+	c.volumeRead, c.muteRead = false, false
 	c.misses++
 	misses := c.misses
 	c.mutex.Unlock()
@@ -751,14 +762,17 @@ func (c *Client) readStaticIP(ctx context.Context, next *Status) {
 	})
 }
 
-func (c *Client) readPlayback(ctx context.Context, next *Status) {
+func (c *Client) readPlayback(ctx context.Context, next *Status) (volumeRead, muteRead bool) {
 	c.read(ctx, playerCommand, func(body []byte) {
 		var player playerStatus
 		if json.Unmarshal(body, &player) != nil {
 			return
 		}
 		applyPlayback(next, player)
+		volumeRead = next.Playback.Volume >= 0 && next.Playback.Volume <= volumeStepMax
+		muteRead = player.Mute == "0" || player.Mute == "1"
 	})
+	return volumeRead, muteRead
 }
 
 // readNowPlaying reads the current track with getMetaInfo. A source

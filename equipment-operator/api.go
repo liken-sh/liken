@@ -182,10 +182,9 @@ func (z ZoneSpec) Pending(observed equipment.ZoneState, reported bool, previous 
 	return pending
 }
 
-// ReceiverVolume is read by media-operator, which turns volume key
-// presses into status.session.volumeAsk. This operator reads none of
-// it. Max and Step are in the receiver's own scale, and an absent Step
-// is one whole unit.
+// ReceiverVolume sets the ceiling for direct volume commands. The
+// media operator also uses Max and Step to turn a volume key into
+// status.session.volumeAsk. Both are in receiver units.
 type ReceiverVolume struct {
 	Max       float64 `json:"max,omitempty"`
 	Step      float64 `json:"step,omitempty"`
@@ -321,7 +320,9 @@ type ReceiverStatus struct {
 // settled (newSettledRecord).
 type ReceiverStoredStatus struct {
 	ReceiverStatus
-	Session *ReceiverSession `json:"session,omitempty"`
+	Commands *ReceiverCommands `json:"commands,omitempty"`
+	Results  *ReceiverResults  `json:"results,omitempty"`
+	Session  *ReceiverSession  `json:"session,omitempty"`
 	// CEC describes the receiver as the audio system of a CECBus
 	// (receiver_cec.go).
 	CEC                *ReceiverCECStatus `json:"cec,omitempty"`

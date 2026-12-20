@@ -25,6 +25,7 @@ type fakeWiim struct {
 
 	mutex    sync.Mutex
 	name     string
+	muted    bool
 	led      bool
 	buttons  bool
 	balance  float64
@@ -49,8 +50,10 @@ func (f *fakeWiim) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case f.unread[command]:
 		fmt.Fprint(w, "unknown command")
+	case command == "getPlayerStatus":
+		fmt.Fprintf(w, `{"vol":"50","mute":"%s"}`, digit(f.muted))
 	case command == "getStatusEx":
-		fmt.Fprintf(w, `{"DeviceName":%q,"uuid":"FF98F2F78136CE45A780D8A1"}`, f.name)
+		fmt.Fprintf(w, `{"DeviceName":%q,"uuid":"FF98F2F78136CE45A780D8A1","max_volume":"70"}`, f.name)
 	case command == "LED_SWITCH_GET":
 		fmt.Fprint(w, digit(f.led))
 	case command == "Button_Enable_GET":
@@ -73,7 +76,8 @@ func (f *fakeWiim) handle(w http.ResponseWriter, r *http.Request) {
 		f.balance, _ = strconv.ParseFloat(strings.TrimPrefix(command, "setChannelBalance:"), 64)
 		f.record(command)
 		fmt.Fprint(w, "OK")
-	case strings.HasPrefix(command, "MCUKeyShortClick:"),
+	case strings.HasPrefix(command, "setPlayerCmd:vol:"), strings.HasPrefix(command, "setPlayerCmd:mute:"),
+		strings.HasPrefix(command, "MCUKeyShortClick:"),
 		strings.HasPrefix(command, "startbtdiscovery:"),
 		strings.HasPrefix(command, "connectbta2dpsynk:"),
 		strings.HasPrefix(command, "disconnectbta2dpsynk:"),

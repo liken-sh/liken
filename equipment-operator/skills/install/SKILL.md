@@ -14,10 +14,8 @@ receiver's power, input, and volume.
 
 You need:
 
-* A `liken` cluster with
-  [`media-operator`](https://liken.sh/media/) installed. When a
-  `Player` plays, `media-operator` writes what the receiver should do
-  into the `Receiver`'s status, and this operator does it.
+* A `liken` cluster. Install [`media-operator`](https://liken.sh/media/)
+  only if you want a `Player` to control the receiver.
 * A receiver on the network that speaks the Denon and Marantz control
   protocol, with network control enabled in its own menu, or a WiiM
   device.
@@ -325,6 +323,9 @@ that serves no description, the `MODEL` column is empty.
 
 `kubectl get receivers -o wide` adds the driver, the address, whether a
 `Play` is active, and the sound mode.
+
+You can now [set the receiver volume](https://liken.sh/equipment/docs/guides/set-the-receiver-volume/)
+directly. To use a `Player` as well, continue below.
 
 ## Put it under a Player
 

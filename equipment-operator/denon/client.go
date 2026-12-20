@@ -71,6 +71,9 @@ type Client struct {
 	// firstReadDone is true after the first full read completes. Until then,
 	// state can hold defaults that the receiver has not reported.
 	firstReadDone bool
+	// State survives reconnects. A conditional unmute needs the
+	// reports from this connection, even if the values are unchanged.
+	volumeRead, muteRead bool
 	// describing is true while a description read runs, so a quick
 	// reconnect does not start a second one.
 	describing bool
@@ -266,6 +269,35 @@ func sleepCommand(minutes int) string {
 // receiver while the connection was down.
 func (d *Client) send(command string) error {
 	d.mutex.Lock()
+	return d.queueLocked(command)
+}
+
+// MainVolumeRead reports whether this connection supplied the requested
+// readings. An MVMAX report says nothing about the current volume.
+func (d *Client) MainVolumeRead(level, mute bool) bool {
+	d.mutex.Lock()
+	defer d.mutex.Unlock()
+	return d.out != nil && (!level || d.volumeRead) && (!mute || d.muteRead)
+}
+
+// CompleteVolumeChange sets the level while muted or unmutes at the
+// confirmed level. Checking the first report under the queue lock
+// keeps a reconnect or a knob change from invalidating it before send.
+func (d *Client) CompleteVolumeChange(halves int, muted bool) error {
+	d.mutex.Lock()
+	if !d.volumeRead || !d.muteRead || !d.state.Main.Mute ||
+		!muted && d.state.Main.Volume != halves {
+		d.mutex.Unlock()
+		return fmt.Errorf("the receiver no longer reports the expected volume or mute")
+	}
+	if muted {
+		return d.queueLocked(VolumeCommand(halves))
+	}
+	return d.queueLocked(MuteCommand(false))
+}
+
+// queueLocked releases the lock before reporting the outcome.
+func (d *Client) queueLocked(command string) error {
 	out := d.out
 	if out == nil {
 		d.mutex.Unlock()
@@ -349,6 +381,7 @@ func (d *Client) runSession(parent context.Context) (answered bool) {
 	out := make(chan string, queueDepth)
 	d.mutex.Lock()
 	d.out = out
+	d.volumeRead, d.muteRead = false, false
 	d.mutex.Unlock()
 
 	var writing sync.WaitGroup
@@ -470,6 +503,10 @@ func (d *Client) fold(line string) bool {
 	if !known {
 		d.mutex.Unlock()
 		return false
+	}
+	if zone == equipment.MainZone {
+		d.volumeRead = d.volumeRead || field == volumeField
+		d.muteRead = d.muteRead || field == muteField
 	}
 	next.Reachable = equipment.ConditionTrue
 	d.state = next

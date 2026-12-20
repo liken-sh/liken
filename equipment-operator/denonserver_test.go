@@ -42,6 +42,7 @@ type fakeDenon struct {
 	// report none of them, which models a receiver that falls behind the
 	// volume commands it receives.
 	holdingEchoes bool
+	omitVolume    bool
 	conns         []net.Conn
 }
 
@@ -106,7 +107,9 @@ func (f *fakeDenon) answer(command string) {
 	case command == "PW?":
 		f.send(f.power)
 	case command == "MV?":
-		f.send("MV" + denon.HalfStepDigits(f.volume))
+		if !f.omitVolume {
+			f.send("MV" + denon.HalfStepDigits(f.volume))
+		}
 		f.send("MVMAX " + denon.HalfStepDigits(f.volumeMax))
 	case command == "MU?":
 		f.send(f.muteLine())
@@ -124,6 +127,9 @@ func (f *fakeDenon) answer(command string) {
 		}
 	case command == "MUON", command == "MUOFF":
 		f.mute = command == "MUON"
+		if f.holdingEchoes {
+			return
+		}
 		f.send(f.muteLine())
 	case strings.HasPrefix(command, "MV"):
 		halves, ok := denon.ParseHalfSteps(command[2:])

@@ -65,12 +65,14 @@ type receiverUnit struct {
 	// foreign tells discovery that the device at an address reports a
 	// project other than WiiM. It is nil in a test that builds a unit
 	// alone.
-	foreign    func(uuid, project, address string)
-	readings   *metrics
-	log        *receiverLog
-	cancel     context.CancelFunc
-	dirty      chan struct{}
-	generation atomic.Int64
+	foreign func(uuid, project, address string)
+	// A discovery event can move the device while a command waits.
+	resolveAddress func(*ReceiverSpec) string
+	readings       *metrics
+	log            *receiverLog
+	cancel         context.CancelFunc
+	dirty          chan struct{}
+	generation     atomic.Int64
 	// The declared inputs are kept on the unit, not on the session, so
 	// an edit to them reaches a running session without a restart.
 	inputs atomic.Pointer[[]ReceiverInput]
@@ -92,10 +94,12 @@ type receiverUnit struct {
 	// starts and written back with the status.
 	settled *settledRecord
 
-	// seen and volumeAsks track the asks of status.session
-	// (session_asks.go).
-	seen       seenAsks
-	volumeAsks *volumeAsker
+	// The pass owns both cursors. The volume sender and the driver
+	// also use the queue and the disconnect count.
+	seen        seenAsks
+	volumeAsks  *volumeAsker
+	volumeID    string
+	disconnects atomic.Uint64
 
 	mutex   sync.Mutex
 	session *session
@@ -111,6 +115,9 @@ type receiverUnit struct {
 // A volume or mute report also wakes the volume ask sender, which waits
 // for the receiver's report of one ask before it sends the next.
 func (u *receiverUnit) observe(event equipment.Event) {
+	if event.Field == equipment.EventReachable && event.State.Reachable != equipment.ConditionTrue {
+		u.disconnects.Add(1)
+	}
 	sendWake(u.dirty)
 	u.log.observe()
 	if u.volumeAsks != nil && (event.Field == equipment.EventVolume || event.Field == equipment.EventMute) {
@@ -772,7 +779,8 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	unit, held := c.units[name]
 	var replaced *receiverUnit
 	var carried *ReceiverSession
-	if held && unit.address != c.resolvedAddress(&receiver.Spec) {
+	newObject := held && unit.reference.UID != receiver.Metadata.UID
+	if held && (newObject || unit.address != c.resolvedAddress(&receiver.Spec)) {
 		// The new unit adopts the old unit's session with its current
 		// flags. lift removes the session from its Television only
 		// after a delay, so when the adopted session opens on the same
@@ -790,7 +798,7 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 		unit = c.start(ctx, receiver)
 		c.units[name] = unit
 		switch {
-		case replaced != nil:
+		case replaced != nil && !newObject:
 			unit.carryPower(replaced)
 			unit.carryAsks(replaced)
 			if carried != nil {
@@ -816,8 +824,13 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	if !c.live {
 		adopted = "the operator found it when it started"
 	}
-	unit.setSession(ctx, receiver.session(), adopted)
-	unit.takeAsks(receiver.session(), !c.live)
+	session := receiver.session()
+	unit.setSession(ctx, session, adopted)
+	previousVolume := unit.seen.volume
+	unit.takeAsks(session, !c.live)
+	// A single snapshot cannot tell which writer acted first. Let a
+	// session press win and consume the direct ID without enqueuing it.
+	unit.takeVolumeCommand(receiver, !held || unit.seen.volume != previousVolume)
 }
 
 // protocolAddress returns the address in the Receiver's protocol block,
@@ -865,6 +878,7 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 	unit.applied.Conditions = receiver.Status.Conditions
 	unit.setInputs(receiver.Spec.Inputs)
 	unit.foreign = c.discovery.skip
+	unit.resolveAddress = c.resolvedAddress
 	unit.startDriver(receiver, unit.address, c.readings.reportCommand)
 	// The generation is stored before anything can write, so the first
 	// status carries the generation of the spec that it was built from.

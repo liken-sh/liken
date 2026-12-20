@@ -3,7 +3,9 @@
 `equipment-operator` lets you read and control a room's A/V receiver
 and TV through the Kubernetes API. A `Receiver` shows the receiver's
 power, input, volume, and settings, and you set its power and its
-settings in the same manifest. A `Television` shows the TV's power
+settings in the same manifest. You can [set the main volume or mute
+the receiver](https://liken.sh/equipment/docs/guides/set-the-receiver-volume/)
+without a `Player`. A `Television` shows the TV's power
 and the input it last switched to, and you set its power the same
 way. The operator does not play media, draw on a screen, or set the
 volume of a speaker that `liken` drives. It does not control lights

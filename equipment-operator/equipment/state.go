@@ -154,6 +154,11 @@ type Driver interface {
 	// in one display unit. The Denon reports half steps, so it returns 2.
 	VolumeResolution() int
 
+	// MainVolumeRead reports whether the driver has current readings for
+	// each requested main-zone control. A driver may keep older values
+	// for status across a lost connection.
+	MainVolumeRead(level, mute bool) bool
+
 	// HasStandby returns whether the device has a standby command. When
 	// a powerAsk turns the room off and this is false, the operator
 	// sends the device no command, leaves it on, and logs that.

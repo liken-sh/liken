@@ -26,7 +26,9 @@ button turns the TV and the receiver off.
 Start here:
 
 * [Install the operator](/docs/guides/install/), declare a `Receiver`,
-  and put it under a `Player`.
+  and optionally put it under a `Player`.
+* [Set the receiver volume](/docs/guides/set-the-receiver-volume/)
+  without a `Player`.
 * [Connect a USB-CEC adapter](/docs/guides/connect-a-cec-adapter/) so
   that the TV wakes when the `Player` plays.
 * Reference: [`Receiver`](/docs/reference/receivers/),

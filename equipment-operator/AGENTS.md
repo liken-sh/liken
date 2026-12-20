@@ -24,6 +24,20 @@ compiled with the build tag `node`. Each workload runs one of them.
   `CECBus` status. It writes the result of each command it sends into
   the `Television` status.
 
+A client can set the main zone's volume and mute through
+`Receiver.status.commands.volume` without a session. Direct commands
+and session requests share one queue so a held key cannot leave
+competing writes in flight. A direct command that fails validation
+on arrival leaves a queued session request in place.
+
+`Sent` in `status.results.volume` means the driver accepted the
+request. The Denon driver queues the command. The WiiM driver records
+the value the amp accepted in `status.zones.main` before reading it
+back. For a direct request that sets a level and unmutes, the driver
+must show the requested level before the operator asks it to unmute.
+For a level change paired with mute, confirm mute first so a higher
+level cannot play aloud before mute takes effect.
+
 A request from a `Player` goes through the workloads in this order:
 
 1. `media-operator` writes the `Player`'s session and each key press
