@@ -3,11 +3,23 @@
 Proposed on 2026-12-20. The first equipment change is built.
 The live drills and the three releases are pending.
 
-A wall knob should be able to change the receiver's volume while a
-turntable is playing. The session API asks for a `Player` and an input.
-A different application drawing on the display has the opposite
-problem. The HDMI adapter tells the TV the source is in standby
-because it has no player session.
+People should be able to use their receivers and TVs through
+`equipment-operator` independently of `media-operator`. They should
+also be able to choose what happens in the room when playback starts.
+
+Today the two operators share the rules for a home theater.
+`media-operator` records playback and screen activity in a `Receiver`
+session. `equipment-operator` uses that activity to decide when to
+wake the TV and switch inputs.
+
+That split makes even basic hardware controls depend on playback
+concepts. The receiver's session API requires a `Player` and an input
+to change the volume. Without a player session, the HDMI-CEC adapter
+reports standby even when another application is drawing on the screen.
+
+`theater-operator` will own the rules for the room. Someone who wants
+different behavior will be able to replace it and keep both the
+player and the device drivers.
 
 ## Who decides
 
@@ -26,10 +38,6 @@ because it has no player session.
   will decide which input to select. When the TV selects that source,
   theater will ask the player to wake its screen.
 
-Putting the room rules in media would couple playback to the wiring
-of a home theater. Putting them in equipment would make another
-application impersonate a player. A separate controller will let
-someone replace either application.
 `library-operator`, audio, display and the OS will need no change.
 As in [root plan 77](completed/77-the-media-bus-stops-at-media-operator.md),
 media alone will publish player volume. A later theater state topic could
