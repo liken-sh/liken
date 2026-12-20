@@ -1,7 +1,7 @@
 # 99, Move room control to theater-operator
 
-Proposed on 2026-12-20. The first equipment change is built.
-The live drills and the three releases are pending.
+Proposed on 2026-12-20. The receiver commands are built.
+Live validation is in progress. The three releases are pending.
 
 People should be able to use their receivers and TVs through
 `equipment-operator` independently of `media-operator`. They should
@@ -86,7 +86,14 @@ unmuting. No application will depend on the new fields yet. After
 both passes, remove the DaemonSet override in a separate idle window
 and verify TV selection and standby on each route.
 
-Next add the remaining commands and the temporary handoff controls.
+The [second equipment build](../equipment-operator/plans/completed/24-main-zone-route.md)
+adds power, input and sound mode. Verify that a session still controls
+its receiver even when the player sleeps. On an idle receiver without
+a session, [choose an input](../equipment-operator/docs/content/docs/guides/choose-a-receiver-input.md)
+and check that a later manual selection survives a controller restart.
+Keep media pinned and leave existing sessions in place.
+
+Next add the TV commands and the temporary handoff controls.
 Install equipment before media. Test the previous media with the new
 equipment, then both new versions with no manifest changes. Confirm
 that only the old sessions drive existing rooms. Prove independent

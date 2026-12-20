@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/equipment"
 	"github.com/liken-sh/liken/equipment-operator/wiim"
@@ -21,11 +22,13 @@ import (
 // fakeWiim is a fake amp whose read commands return the values that its
 // setter commands last set. It serves HTTPS, as the client expects.
 type fakeWiim struct {
-	address string
+	address   string
+	holdInput chan struct{}
 
 	mutex    sync.Mutex
 	name     string
 	muted    bool
+	mode     int
 	led      bool
 	buttons  bool
 	balance  float64
@@ -37,7 +40,7 @@ type fakeWiim struct {
 
 func startFakeWiim(t *testing.T) *fakeWiim {
 	t.Helper()
-	amp := &fakeWiim{name: "Studio", led: true}
+	amp := &fakeWiim{name: "Studio", led: true, mode: 43}
 	certificate := testCertificate(t)
 	amp.address = testNetwork.serveHTTP(t, http.HandlerFunc(amp.handle), &certificate)
 	return amp
@@ -51,7 +54,7 @@ func (f *fakeWiim) handle(w http.ResponseWriter, r *http.Request) {
 	case f.unread[command]:
 		fmt.Fprint(w, "unknown command")
 	case command == "getPlayerStatus":
-		fmt.Fprintf(w, `{"vol":"50","mute":"%s"}`, digit(f.muted))
+		fmt.Fprintf(w, `{"vol":"50","mute":"%s","mode":"%d"}`, digit(f.muted), f.mode)
 	case command == "getStatusEx":
 		fmt.Fprintf(w, `{"DeviceName":%q,"uuid":"FF98F2F78136CE45A780D8A1","max_volume":"70"}`, f.name)
 	case command == "LED_SWITCH_GET":
@@ -76,7 +79,17 @@ func (f *fakeWiim) handle(w http.ResponseWriter, r *http.Request) {
 		f.balance, _ = strconv.ParseFloat(strings.TrimPrefix(command, "setChannelBalance:"), 64)
 		f.record(command)
 		fmt.Fprint(w, "OK")
-	case strings.HasPrefix(command, "setPlayerCmd:vol:"), strings.HasPrefix(command, "setPlayerCmd:mute:"),
+	case command == "setPlayerCmd:switchmode:hdmi" && f.holdInput != nil:
+		f.record(command)
+		f.mutex.Unlock()
+		select {
+		case <-f.holdInput:
+		case <-time.After(time.Second):
+		}
+		f.mutex.Lock()
+		fmt.Fprint(w, "OK")
+	case strings.HasPrefix(command, "setPlayerCmd:switchmode:"),
+		strings.HasPrefix(command, "setPlayerCmd:vol:"), strings.HasPrefix(command, "setPlayerCmd:mute:"),
 		strings.HasPrefix(command, "MCUKeyShortClick:"),
 		strings.HasPrefix(command, "startbtdiscovery:"),
 		strings.HasPrefix(command, "connectbta2dpsynk:"),

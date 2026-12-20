@@ -109,7 +109,7 @@ func sleepMinutes(minutes int) int {
 // sameStatus reports whether writing b over a would change nothing.
 func sameStatus(a, b ReceiverStatus) bool {
 	if a.Driver != b.Driver || a.Model != b.Model || a.Manufacturer != b.Manufacturer || a.SettledPower != b.SettledPower || !maps.Equal(a.SettledSettings, b.SettledSettings) || !reflect.DeepEqual(a.Denon, b.Denon) ||
-		!reflect.DeepEqual(a.Wiim, b.Wiim) ||
+		!reflect.DeepEqual(a.Wiim, b.Wiim) || !reflect.DeepEqual(a.Capabilities, b.Capabilities) ||
 		len(a.Zones) != len(b.Zones) || len(a.Conditions) != len(b.Conditions) {
 		return false
 	}

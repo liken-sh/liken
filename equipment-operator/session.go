@@ -341,7 +341,7 @@ func (s *session) selectTheInput(trigger string) {
 	}
 	line := fmt.Sprintf("%s; sent input %s", trigger, s.spec.Input)
 	began := time.Now()
-	if err := s.driver.SetInput(equipment.MainZone, s.spec.Input); err != nil {
+	if err := s.driver.SetInputContext(s.ctx, equipment.MainZone, s.spec.Input); err != nil {
 		s.log.refused(line, err)
 		return
 	}

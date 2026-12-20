@@ -279,6 +279,7 @@ func (s ReceiverSession) withoutFlags() ReceiverSession {
 
 // ReceiverStatus is the part of the status that this operator applies.
 type ReceiverStatus struct {
+	Capabilities equipment.Capabilities `json:"capabilities,omitzero"`
 	// Address is the address the operator reached the receiver on. It
 	// is the resolved address for a receiver declared by name, and the
 	// discovered address for a WiiM.

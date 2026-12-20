@@ -423,7 +423,7 @@ spec:
                 power:
                   type: string
                   enum: ["On", Standby, "Off"]
-                  description: "The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: \"On\"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value only when the receiver reports another power. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing. The operator also writes this field after it carries out a `status.session.powerAsk`."
+                  description: "The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: \"On\"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value if the receiver reports another power or an earlier route sent the opposite power and the receiver has yet to confirm it. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing. The operator also writes this field after it carries out a `status.session.powerAsk`."
                 zones:
                   type: object
                   description: "The receiver's second and third zones, under the keys `zone2` and `zone3`. The main zone is not here, because `spec.power` and `spec.session` control it. The operator applies a zone's controls under the same rules as `spec.denon.settings`: it sends a control only when the zone reports another value, at most 3 times for one declared value, and sends a control that the zone does not report once each time `spec.zones` changes."
@@ -527,10 +527,76 @@ spec:
                   type: object
                   description: "The WiiM device's own status, in its units: identity, network, playback, now-playing, audio, equalizer, timers, Bluetooth, presets, and controls. The driver defines this shape, and `wiim/AGENTS.md` documents it. The device sends UPnP events for the volume, the mute state, and the transport state. The operator reads `getStatusEx` and `getPlayerStatus` every 10 seconds, so the identity, the network, and the input are at most 10 seconds old. It reads the track again when the player reports a new one, and reads the sleep timer every 10 seconds while the timer runs. The other groups have no events, so the operator reads them when it starts, after it sends a setting in the group, when it opens a UPnP subscription again, when the device responds again after it was unreachable or after it refused to renew a subscription, and every 30 minutes. So a change made in the WiiM Home app to one of those groups appears here within 30 minutes. The block leaves out values that change on their own between reads: the device's clock, the track position, and the seconds left on the sleep timer, which the zone's `sleep` reports in whole minutes. The temperatures, the Wi-Fi signal, noise, signal-to-noise ratio, and rate, and the remote's battery and signal are in the `equipment_wiim_*` metrics."
                   x-kubernetes-preserve-unknown-fields: true
+                capabilities:
+                  type: object
+                  required: [standby, volume]
+                  description: "The main zone controls the driver supports. Check the receiver for the connectors and modes available on a particular model."
+                  properties:
+                    standby:
+                      type: boolean
+                      description: "Whether the driver can put the receiver in standby. A WiiM stays on."
+                    inputs:
+                      type: array
+                      description: "Input names the driver accepts. A missing list means the driver has no complete list. This is independent of the wiring in `spec.inputs`."
+                      items:
+                        type: string
+                    soundModes:
+                      type: array
+                      description: "Sound mode names the driver accepts. An empty list means it cannot set a mode. A missing list means it has no complete list."
+                      items:
+                        type: string
+                    volume:
+                      type: object
+                      required: [min, max, step]
+                      description: "The driver's volume scale. The declared ceiling in `spec.volume.max` and the device's own limits can be lower."
+                      properties:
+                        min:
+                          type: number
+                          description: "The lowest level on the scale."
+                        max:
+                          type: number
+                          description: "The highest level on the scale."
+                        step:
+                          type: number
+                          description: "The smallest change in receiver units, such as 0.5 for a Denon."
                 commands:
                   type: object
-                  description: "Requests that a client can send [without a player](/docs/guides/set-the-receiver-volume/). Each new request replaces the previous one of its kind."
+                  description: "A client can request a route or [change the volume](/docs/guides/set-the-receiver-volume/) without a player. Each new request replaces the previous one of its kind."
                   properties:
+                    route:
+                      type: object
+                      required: [id, at]
+                      description: "[Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone without a player. A session in `status` or `spec` blocks this command. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request."
+                      x-kubernetes-validations:
+                        - rule: "has(self.power) || has(self.input) || has(self.soundMode)"
+                          message: "a route requires power, input or soundMode"
+                        - rule: "!has(self.power) || self.power != 'Standby' || (!has(self.input) && !has(self.soundMode))"
+                          message: "a standby request cannot select an input or a sound mode"
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: "A unique identifier for this request. The operator skips the request present on startup."
+                        at:
+                          type: string
+                          format: date-time
+                          description: "When the client issued the request, in RFC 3339 format. A route must start less than five seconds after this time. A future timestamp is invalid."
+                        power:
+                          type: string
+                          enum: ["On", Standby]
+                          description: "Use `Standby` alone. After sending `On`, the operator waits up to ten seconds for the receiver to report that it is on before trying the input."
+                        input:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                          pattern: '^[!-\x3e@-~]([ -\x3e@-~]*[!-\x3e@-~])?$'
+                          description: "The input name in the receiver's protocol. Without `power`, the operator skips both input and mode if the receiver is off or already on this input. A previous route may still be switching away from this input. In that case the operator sends your choice even if the last report matches."
+                        soundMode:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                          pattern: '^[!-\x3e@-~]([ -\x3e@-~]*[!-\x3e@-~])?$'
+                          description: "The sound mode to select after the input. A Denon Quick Select preset is not a sound mode. To change the mode alone on an awake receiver, omit `input` and `power`."
                     volume:
                       type: object
                       required: [id, at]
@@ -559,6 +625,22 @@ spec:
                   type: object
                   description: "The operator's latest result for each kind of direct command. Check `status.zones.main` for the driver's current readings."
                   properties:
+                    route:
+                      type: object
+                      required: [id, result]
+                      description: "The latest result for `status.commands.route`. A superseded request may have no result. A command can take effect even if the result never arrives."
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: "The `id` of the route this result describes."
+                        result:
+                          type: string
+                          enum: [Started, Sent, Unchanged, Rejected, Failed]
+                          description: "The operator records `Started` before sending. `Sent` means the driver accepted the commands. `Unchanged` means no change was needed. `Rejected` means the operator declined the request. After `Failed`, some changes may already have taken effect."
+                        reason:
+                          type: string
+                          description: "Why the operator reported this result. See [Choose a receiver input](/docs/guides/choose-a-receiver-input/)."
                     volume:
                       type: object
                       required: [id, result]

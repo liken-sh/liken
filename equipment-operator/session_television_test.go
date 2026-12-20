@@ -203,7 +203,6 @@ func (d *fixedDriver) VolumeResolution() int             { return 1 }
 func (d *fixedDriver) MainVolumeRead(bool, bool) bool    { return true }
 func (d *fixedDriver) HasStandby() bool                  { return true }
 func (d *fixedDriver) SetPower(string, bool) error       { return nil }
-func (d *fixedDriver) SetInput(string, string) error     { return nil }
 func (d *fixedDriver) SetVolume(string, int) error       { return nil }
 func (d *fixedDriver) SetMute(string, bool) error        { return nil }
 func (d *fixedDriver) SetSoundMode(string, string) error { return nil }
@@ -211,6 +210,16 @@ func (d *fixedDriver) SetSleep(string, int) error        { return nil }
 func (d *fixedDriver) SameSoundMode(declared, reported string) bool {
 	return declared == reported
 }
+
+func (d *fixedDriver) SetInputContext(context.Context, string, string) error {
+	return nil
+}
+
+func (d *fixedDriver) Capabilities() equipment.Capabilities {
+	return equipment.Capabilities{Standby: true}
+}
+func (d *fixedDriver) MainRouteRead(bool, bool, bool) bool { return true }
+func (d *fixedDriver) ValidateRoute(string, string) string { return "" }
 
 // unreachableDriver reports a receiver that the operator cannot reach,
 // and records every power and input command it is sent.
@@ -224,7 +233,7 @@ func (d *unreachableDriver) SetPower(_ string, on bool) error {
 	return nil
 }
 
-func (d *unreachableDriver) SetInput(_ string, input string) error {
+func (d *unreachableDriver) SetInputContext(_ context.Context, _ string, input string) error {
 	d.sent <- "input " + input
 	return nil
 }

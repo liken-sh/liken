@@ -288,7 +288,7 @@ func TestAPollDoesNotUndoAnEvent(t *testing.T) {
 		next := client.Status()
 		next.Playback.Volume = 29
 		next.Playback.Status = "stop"
-		client.publishSince(next, mark, true, true)
+		client.publishSince(next, mark, playbackRead{volume: true, mute: true, input: true})
 
 		mustMatch(t, client.Status().Playback.Volume, 30)
 		mustMatch(t, client.Status().Playback.Status, "play")
@@ -307,7 +307,7 @@ func TestAPollPublishesTheFieldsNoLaterEventWrote(t *testing.T) {
 		next := client.Status()
 		next.Playback.Volume = 29
 		next.Playback.Status = "stop"
-		client.publishSince(next, mark, true, true)
+		client.publishSince(next, mark, playbackRead{volume: true, mute: true, input: true})
 
 		mustMatch(t, client.Status().Playback.Volume, 29)
 		mustMatch(t, client.Status().Playback.Status, "play")

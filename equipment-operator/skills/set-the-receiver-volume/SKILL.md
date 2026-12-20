@@ -33,8 +33,11 @@ clients.
 
 Check that `REACHABLE` is `True`, `POWER` is `On` and `VOLUME` shows a
 level of at least one. The volume is in the receiver's own units.
-A Denon or Marantz uses half steps from 0 to 98. A WiiM uses whole
-steps from 0 to 100.
+`status.capabilities.volume` gives the protocol's `min`, `max` and
+smallest `step`. A Denon or Marantz uses half steps from 0 to 98.
+A WiiM uses whole steps from 0 to 100. The ceiling you declare in
+`spec.volume.max` can be lower. The operator enforces that ceiling
+on direct commands too.
 
 ## Lower the level by one unit
 
@@ -117,9 +120,10 @@ playback request fails. In either case a command can return
 | `Failed` | `Interrupted` | The operator could no longer verify the request or connection before the second change. |
 
 A request can have no matching result. The operator skips commands
-it finds on startup. Direct commands and `Player` sessions share one
-queue. The newest pending request replaces the previous one. A direct
-command that fails validation on arrival leaves a queued session
-request in place. When both requests arrive in the same update, the
-session wins. After a timeout, check the receiver before trying again.
-A second request could undo a change made at the knob.
+it finds on startup. Direct volume commands and `Player` volume
+requests share one queue. The newest pending request replaces the
+previous one. A direct volume command that fails validation on arrival
+leaves a queued session request in place. When both requests arrive
+in the same update, the session wins. After a timeout, check the
+receiver before trying again. A second request could undo a change
+made at the knob.

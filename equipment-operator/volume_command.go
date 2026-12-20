@@ -7,28 +7,11 @@ import (
 	"github.com/liken-sh/liken/equipment-operator/equipment"
 )
 
-// Clients patch commands independently of the operator's observations.
-// The sender records its results separately so an observation cannot
-// clear a command or overwrite a newer result.
-type ReceiverCommands struct {
-	Volume *ReceiverVolumeCommand `json:"volume,omitempty"`
-}
-
 type ReceiverVolumeCommand struct {
 	ID    string   `json:"id"`
 	At    string   `json:"at"`
 	Level *float64 `json:"level,omitempty"`
 	Mute  *bool    `json:"mute,omitempty"`
-}
-
-type ReceiverResults struct {
-	Volume *VolumeResult `json:"volume,omitempty"`
-}
-
-type VolumeResult struct {
-	ID     string `json:"id"`
-	Result string `json:"result"`
-	Reason string `json:"reason,omitempty"`
 }
 
 type volumeRequest struct {
@@ -84,7 +67,8 @@ func (u *receiverUnit) rejectVolume(request volumeRequest) string {
 		level := *request.Level
 		resolution := u.driver.VolumeResolution()
 		steps := stepsFromScale(level, resolution)
-		if level < 0 || level > 100 || (u.denonClient != nil && level > 98) ||
+		scale := u.driver.Capabilities().Volume
+		if level < scale.Min || level > scale.Max ||
 			float64(steps) != level*float64(resolution) {
 			return "InvalidLevel"
 		}

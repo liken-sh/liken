@@ -6,6 +6,7 @@ package wiim
 import (
 	"encoding/hex"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,24 +101,15 @@ func inputForMode(mode int) string {
 	return "wifi"
 }
 
+func inputNames() []string {
+	return []string{"line-in", "bluetooth", "optical", "hdmi", "usb", "udisk", "wifi"}
+}
+
 // modeForInput returns the switchmode argument for input, and false
 // when the driver does not know the input.
 func modeForInput(input string) (string, bool) {
-	switch input {
-	case "line-in":
-		return "line-in", true
-	case "bluetooth":
-		return "bluetooth", true
-	case "optical":
-		return "optical", true
-	case "hdmi":
-		return "hdmi", true
-	case "usb":
-		return "usb", true
-	case "udisk":
-		return "udisk", true
-	case "wifi":
-		return "wifi", true
+	if slices.Contains(inputNames(), input) {
+		return input, true
 	}
 	return "", false
 }

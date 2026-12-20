@@ -65,7 +65,16 @@ func (a *fakeAPI) serveReceiverVolume(w http.ResponseWriter, name string, patch 
 				w.WriteHeader(http.StatusConflict)
 				return
 			}
-			receiver.Status.Results = patch.Status.Results
+			results := *patch.Status.Results
+			if previous := receiver.Status.Results; previous != nil {
+				if results.Route == nil {
+					results.Route = previous.Route
+				}
+				if results.Volume == nil {
+					results.Volume = previous.Volume
+				}
+			}
+			receiver.Status.Results = &results
 			version, _ := strconv.Atoi(receiver.Metadata.ResourceVersion)
 			receiver.Metadata.ResourceVersion = strconv.Itoa(version + 1)
 			a.list.Items = slices.Clone(a.list.Items)
@@ -77,7 +86,7 @@ func (a *fakeAPI) serveReceiverVolume(w http.ResponseWriter, name string, patch 
 	w.WriteHeader(http.StatusNotFound)
 }
 
-func (a *fakeAPI) lastVolumeResult(t *testing.T) VolumeResult {
+func (a *fakeAPI) lastVolumeResult(t *testing.T) ReceiverCommandResult {
 	t.Helper()
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -107,7 +116,7 @@ func TestDirectVolumeRejected(t *testing.T) {
 				api, controller, _ := reachedController(t, receiver)
 				passWith(t, api, controller, directVolume(t, receiver, "press", c.fields, time.Now().Add(-c.age)))
 				synctest.Wait()
-				mustDeepEqual(t, api.lastVolumeResult(t), VolumeResult{ID: "press", Result: "Rejected", Reason: c.reason})
+				mustDeepEqual(t, api.lastVolumeResult(t), ReceiverCommandResult{ID: "press", Result: "Rejected", Reason: c.reason})
 				mustDeepEqual(t, setCommands(fake), []string(nil))
 			})
 		})
@@ -243,7 +252,7 @@ func TestDirectVolumeOnWiim(t *testing.T) {
 				api, controller, _ := reachedController(t, receiver)
 				passWith(t, api, controller, directVolume(t, receiver, "amp", c.fields, time.Now()))
 				synctest.Wait()
-				mustDeepEqual(t, api.lastVolumeResult(t), VolumeResult{ID: "amp", Result: c.result, Reason: c.reason})
+				mustDeepEqual(t, api.lastVolumeResult(t), ReceiverCommandResult{ID: "amp", Result: c.result, Reason: c.reason})
 				mustDeepEqual(t, amp.sent(), c.want)
 			})
 		})

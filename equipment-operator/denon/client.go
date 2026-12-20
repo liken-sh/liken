@@ -74,6 +74,7 @@ type Client struct {
 	// State survives reconnects. A conditional unmute needs the
 	// reports from this connection, even if the values are unchanged.
 	volumeRead, muteRead bool
+	routeRead            routeRead
 	// describing is true while a description read runs, so a quick
 	// reconnect does not start a second one.
 	describing bool
@@ -161,6 +162,15 @@ func (d *Client) SetPower(zone string, on bool) error {
 		return d.send(zonePrefix(zone) + "OFF")
 	}
 	return unknownZone(zone)
+}
+
+// SetInputContext checks for cancellation before the command enters
+// the connection's write queue. A queued command cannot be recalled.
+func (d *Client) SetInputContext(ctx context.Context, zone, input string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return d.SetInput(zone, input)
 }
 
 // SetInput selects an input on one zone.
@@ -382,6 +392,7 @@ func (d *Client) runSession(parent context.Context) (answered bool) {
 	d.mutex.Lock()
 	d.out = out
 	d.volumeRead, d.muteRead = false, false
+	d.routeRead = routeRead{}
 	d.mutex.Unlock()
 
 	var writing sync.WaitGroup
@@ -507,6 +518,18 @@ func (d *Client) fold(line string) bool {
 	if zone == equipment.MainZone {
 		d.volumeRead = d.volumeRead || field == volumeField
 		d.muteRead = d.muteRead || field == muteField
+		switch field {
+		case powerField:
+			// Once a receiver has reported ZM, PW can reflect another
+			// zone. Wait for ZM on reconnect.
+			if !next.mainFromZM || strings.HasPrefix(line, "ZM") {
+				d.routeRead.power = true
+			}
+		case inputField:
+			d.routeRead.input = true
+		case soundModeField:
+			d.routeRead.soundMode = next.Main.SoundMode != ""
+		}
 	}
 	next.Reachable = equipment.ConditionTrue
 	d.state = next

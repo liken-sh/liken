@@ -4,12 +4,15 @@ title: equipment-operator
 
 # `equipment-operator`
 
-`equipment-operator` controls the TV and the A/V receiver that a
-[`liken`](https://liken.sh/docs/) machine plays through. When a
-`Player` starts playing, it wakes the TV, switches the TV and the
-receiver to the machine's input, and turns the receiver on. The
-`Player`'s remote then sets the receiver's volume, and its power
-button turns the TV and the receiver off.
+`equipment-operator` controls a TV and an A/V receiver through the
+Kubernetes API. You can choose an input and set the receiver's
+volume without a media player.
+
+When a `Player` starts playing, the operator wakes the TV, switches
+the TV and the receiver to the [`liken`](https://liken.sh/docs/)
+machine's input, and turns the receiver on. The `Player`'s remote
+then sets the receiver's volume. Its power button puts the TV in
+standby and does the same for receivers that support it.
 
 * A `Receiver` is an A/V receiver on your network. The operator
   reports its power, input, and volume, and controls it while a
@@ -27,8 +30,10 @@ Start here:
 
 * [Install the operator](/docs/guides/install/), declare a `Receiver`,
   and optionally put it under a `Player`.
-* [Set the receiver volume](/docs/guides/set-the-receiver-volume/)
+* [Choose a receiver input](/docs/guides/choose-a-receiver-input/)
   without a `Player`.
+* [Set the receiver volume](/docs/guides/set-the-receiver-volume/)
+  or mute the main zone.
 * [Connect a USB-CEC adapter](/docs/guides/connect-a-cec-adapter/) so
   that the TV wakes when the `Player` plays.
 * Reference: [`Receiver`](/docs/reference/receivers/),

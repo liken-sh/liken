@@ -1,7 +1,8 @@
 package main
 
-// The operator sends spec.power once for each change, and only when the
-// receiver reports a different power. When it starts, it adopts the
+// The operator sends a change to spec.power once if the receiver
+// reports a different value or the request reverses an unconfirmed
+// power command. When it starts, the operator adopts the
 // spec.power it finds and records it in status.settledPower, unless the
 // value differs from status.settledPower, which makes it a change.
 

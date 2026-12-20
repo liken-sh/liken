@@ -99,6 +99,7 @@ type receiverUnit struct {
 	seen        seenAsks
 	volumeAsks  *volumeAsker
 	volumeID    string
+	route       routeControl
 	disconnects atomic.Uint64
 
 	mutex   sync.Mutex
@@ -119,6 +120,7 @@ func (u *receiverUnit) observe(event equipment.Event) {
 		u.disconnects.Add(1)
 	}
 	sendWake(u.dirty)
+	u.observeRoute(event)
 	u.log.observe()
 	if u.volumeAsks != nil && (event.Field == equipment.EventVolume || event.Field == equipment.EventMute) {
 		sendWake(u.volumeAsks.reported)
@@ -170,6 +172,7 @@ func (u *receiverUnit) write() {
 
 	settings := u.denonSettings()
 	status := buildReceiverStatus(state, settings, u.wiimStatus(), u.driver.Address(), u.driver.VolumeResolution(), u.generation.Load(), u.applied.Conditions, now)
+	status.Capabilities = u.driver.Capabilities()
 	status.SettledSettings = u.settled.snapshot()
 	status.SettledPower = u.powerApplied()
 	if condition, held := inputSelected(u.sessionInput(), state, u.generation.Load(), u.applied.Conditions, now); held {
@@ -304,13 +307,12 @@ func (u *receiverUnit) inputSoundMode(input string) string {
 //
 // The value found in the first pass counts as settled (see
 // resumePower). A Receiver created while the operator runs has no
-// settled value, so its spec.power is sent. The send waits until the
-// receiver is reachable and has finished its first full read, so the operator can read the
-// receiver's power, and it is skipped when the receiver already
-// reports that power. Standby and Off both send
-// standby, because a Denon reports both as Standby. A WiiM has no
-// standby and always reports On. An empty spec.power leaves the
-// receiver as it is.
+// settled value. The operator waits for the receiver's first full
+// read. A matching report can predate an unconfirmed command in the
+// other direction, so an explicit reversal still goes out.
+// Standby and Off both send standby because a Denon reports both
+// as Standby. A WiiM has no standby and always reports On.
+// An empty spec.power leaves the receiver as it is.
 func (u *receiverUnit) setPower(power equipment.Power) {
 	if power == "" || power == u.powerApplied() {
 		return
@@ -320,7 +322,8 @@ func (u *receiverUnit) setPower(power equipment.Power) {
 	}
 	request := fmt.Sprintf("generation %d requests power %s", u.generation.Load(), power)
 	on := power == equipment.PowerOn
-	if observed := mainZone(u.driver.State()); on == (observed.Power == equipment.PowerOn) {
+	reversing := u.route.powerSent.reversing(string(commandedPower(on)))
+	if observed := mainZone(u.driver.State()); !reversing && on == (observed.Power == equipment.PowerOn) {
 		u.log.printf("%s; sent nothing, because the receiver reports %s", request, powerWords(observed, 0))
 		u.applyPower(power)
 		return
@@ -328,7 +331,7 @@ func (u *receiverUnit) setPower(power equipment.Power) {
 	sent := powerWords(equipment.ZoneState{Power: commandedPower(on)}, 0)
 	line := fmt.Sprintf("%s; sent %s", request, sent)
 	began := time.Now()
-	if err := u.driver.SetPower(equipment.MainZone, on); err != nil {
+	if err := u.sendMainPower(on); err != nil {
 		u.log.refused(line, err)
 		return
 	}
@@ -566,7 +569,7 @@ func (u *receiverUnit) applyZone(name string, spec ZoneSpec) error {
 		}
 	}
 	if spec.Input != "" {
-		if err := u.driver.SetInput(name, spec.Input); err != nil {
+		if err := u.driver.SetInputContext(u.ctx, name, spec.Input); err != nil {
 			return fmt.Errorf("setting the input: %w", err)
 		}
 	}
@@ -810,6 +813,7 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	}
 	unit.generation.Store(receiver.Metadata.Generation)
 	unit.setInputs(receiver.Spec.Inputs)
+	powerPending := unit.prepareRoute(receiver)
 	unit.setPower(receiver.Spec.Power)
 	if receiver.Spec.Denon != nil && unit.setSettings(receiver.Spec.Denon.Settings) {
 		unit.recordSettled(denonSettingsBlock, receiver.Spec.Denon.Settings)
@@ -828,6 +832,7 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	unit.setSession(ctx, session, adopted)
 	previousVolume := unit.seen.volume
 	unit.takeAsks(session, !c.live)
+	unit.takeRouteCommand(receiver, !held, powerPending)
 	// A single snapshot cannot tell which writer acted first. Let a
 	// session press win and consume the direct ID without enqueuing it.
 	unit.takeVolumeCommand(receiver, !held || unit.seen.volume != previousVolume)
@@ -870,6 +875,7 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 		// the receiver sends, so volumeAsks must exist before the
 		// driver starts.
 		volumeAsks: newVolumeAsker(),
+		route:      routeControl{power: receiver.Spec.Power},
 	}
 	// The stored conditions are the unit's first previous conditions,
 	// so an operator that restarts keeps each lastTransitionTime and

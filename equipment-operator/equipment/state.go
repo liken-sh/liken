@@ -123,6 +123,24 @@ const (
 	EventModel = "model"
 )
 
+// Capabilities describes the main-zone controls a driver can send. A
+// nil list means the driver cannot enumerate the choices. An empty list
+// means the driver has no command for that control.
+type Capabilities struct {
+	Standby    bool        `json:"standby"`
+	Inputs     []string    `json:"inputs,omitzero"`
+	SoundModes []string    `json:"soundModes,omitzero"`
+	Volume     VolumeRange `json:"volume"`
+}
+
+// VolumeRange describes the protocol scale in display units. The
+// receiver or its declaration may impose a lower ceiling.
+type VolumeRange struct {
+	Min  float64 `json:"min"`
+	Max  float64 `json:"max"`
+	Step float64 `json:"step"`
+}
+
 // Driver is the interface that each protocol implements. A command is
 // sent once and is never sent again after a reconnect, because the
 // device may have changed while the connection was down. A driver for a
@@ -159,6 +177,16 @@ type Driver interface {
 	// for status across a lost connection.
 	MainVolumeRead(level, mute bool) bool
 
+	Capabilities() Capabilities
+
+	// MainRouteRead reports whether each requested field has a
+	// reading from this connection.
+	MainRouteRead(power, input, soundMode bool) bool
+
+	// ValidateRoute returns a rejection reason or an empty string.
+	// Check both names before switching on a receiver for a route.
+	ValidateRoute(input, soundMode string) string
+
 	// HasStandby returns whether the device has a standby command. When
 	// a powerAsk turns the room off and this is false, the operator
 	// sends the device no command, leaves it on, and logs that.
@@ -168,9 +196,10 @@ type Driver interface {
 	// error for an unknown zone.
 	SetPower(zone string, on bool) error
 
-	// SetInput selects an input on one zone. It returns an error for an
-	// unknown zone.
-	SetInput(zone, input string) error
+	// SetInputContext selects an input on one zone. Canceling the
+	// context stops the wait for a reply. The device may still act
+	// on a command the driver has queued or sent.
+	SetInputContext(ctx context.Context, zone, input string) error
 
 	// SetVolume sets the volume of one zone, in the driver's smallest
 	// steps. It returns an error for an unknown zone.

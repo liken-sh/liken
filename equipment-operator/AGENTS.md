@@ -24,11 +24,20 @@ compiled with the build tag `node`. Each workload runs one of them.
   `CECBus` status. It writes the result of each command it sends into
   the `Television` status.
 
+A client can request main zone power, input and sound mode through
+`Receiver.status.commands.route`. A session can switch inputs even
+after the screen goes to sleep, so reject a direct route while either
+`status.session` or `spec.session` is present. A new session or an edit
+to `spec.power` takes precedence over an unfinished route. Keep the
+route separate from the volume queue so a key press cannot replace an
+input change while the receiver powers on.
+
 A client can set the main zone's volume and mute through
-`Receiver.status.commands.volume` without a session. Direct commands
-and session requests share one queue so a held key cannot leave
-competing writes in flight. A direct command that fails validation
-on arrival leaves a queued session request in place.
+`Receiver.status.commands.volume` with or without a session. Direct
+volume commands and session volume requests share one queue so a held
+key cannot leave competing writes in flight. A direct volume command
+that fails validation on arrival leaves a queued session request in
+place.
 
 `Sent` in `status.results.volume` means the driver accepted the
 request. The Denon driver queues the command. The WiiM driver records
@@ -56,7 +65,7 @@ Both workloads use each `Display`'s physical address.
 
 ## Design
 
-The operator sends one command per request and reports the equipment's
+The operator acts on each request once and reports the equipment's
 response. It leaves later changes alone, including when someone
 selects another input or turns the TV off with its remote. After a
 restart, the operator leaves the equipment in the state it finds.

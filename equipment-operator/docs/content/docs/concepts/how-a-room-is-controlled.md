@@ -27,8 +27,8 @@ these fields to coordinate the room.
   example when someone picks the machine's input in the TV's source
   menu. `media-operator` passes it on to the `Player`'s screen.
 
-The operator sends the receiver a power or input command only when the
-receiver reports a value that differs from the session's. So a `Play`
+For a session, the operator sends the receiver a power or input command
+only when the reported value differs from the session's. So a `Play`
 sends nothing to a receiver that is already on the right input. After
 a restart, the operator sends nothing for the sessions it finds.
 
@@ -42,9 +42,13 @@ or WiiM's HTTPS API. The operator finds WiiM devices on the network and
 creates a `Receiver` for each one. You declare a Denon or Marantz
 receiver yourself.
 
-A client can also [set the main volume or mute the receiver
-directly](/docs/guides/set-the-receiver-volume/). That works even when
-no `Player` uses it.
+Without a session, a client can [choose the power, input and sound
+mode](/docs/guides/choose-a-receiver-input/) in a single route.
+A session reserves these controls even when the screen sleeps.
+A client can [set the main volume or mute the receiver
+directly](/docs/guides/set-the-receiver-volume/) with or without a
+session. Volume requests travel separately so a key press cannot
+replace a pending input change.
 
 A WiiM amp sends its volume, mute, and play state to the operator as
 UPnP events, so a change made at the amp shows in the `Receiver` as

@@ -173,7 +173,7 @@ type Client struct {
 	firstReadDone bool
 	// An identity reply restores reachability even when getPlayerStatus
 	// fails. The preserved playback snapshot can predate an amp reboot.
-	volumeRead, muteRead bool
+	playbackRead playbackRead
 	// description is the amp's UPnP description, and describeRetry is
 	// the earliest time to retry a description read that failed
 	// (description.go). State returns its model and manufacturer, which
@@ -257,7 +257,7 @@ func (c *Client) VolumeResolution() int { return 1 }
 func (c *Client) MainVolumeRead(level, mute bool) bool {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	return (!level || c.volumeRead) && (!mute || c.muteRead)
+	return (!level || c.playbackRead.volume) && (!mute || c.playbackRead.mute)
 }
 
 // HasStandby is false, because the HTTP API has no power command.
@@ -379,7 +379,7 @@ func (c *Client) poll(ctx context.Context) bool {
 	next.Playback.Mute = c.state.Playback.Mute
 	next.Playback.Status = c.state.Playback.Status
 	c.mutex.Unlock()
-	volumeRead, muteRead := c.readPlayback(ctx, &next)
+	playback := c.readPlayback(ctx, &next)
 	if every {
 		c.readSettings(ctx, &next)
 	} else {
@@ -412,7 +412,7 @@ func (c *Client) poll(ctx context.Context) bool {
 	}
 	c.readings = readingsFrom(device, next.Network.Interface == "wifi")
 	c.mutex.Unlock()
-	c.publishSince(next, mark, volumeRead, muteRead)
+	c.publishSince(next, mark, playback)
 	return true
 }
 
@@ -473,7 +473,7 @@ func (c *Client) rejectForeign(project string) {
 // like the device leaving.
 func (c *Client) miss() {
 	c.mutex.Lock()
-	c.volumeRead, c.muteRead = false, false
+	c.playbackRead = playbackRead{}
 	c.misses++
 	misses := c.misses
 	c.mutex.Unlock()
@@ -585,7 +585,10 @@ func (c *Client) announce(previous, next Status, wasReachable equipment.Conditio
 		c.notify(equipment.Event{Zone: equipment.MainZone, Field: equipment.EventVolume, State: state})
 	case beforeZone.Mute != afterZone.Mute:
 		c.notify(equipment.Event{Zone: equipment.MainZone, Field: equipment.EventMute, State: state})
-	case beforeZone.Input != afterZone.Input:
+	}
+	// Changing inputs can also restore a saved volume. A route
+	// still needs the input report to confirm the switch.
+	if beforeZone.Input != afterZone.Input {
 		c.notify(equipment.Event{Zone: equipment.MainZone, Field: equipment.EventInput, State: state})
 	}
 	if wasReachable != equipment.ConditionTrue {
@@ -762,17 +765,20 @@ func (c *Client) readStaticIP(ctx context.Context, next *Status) {
 	})
 }
 
-func (c *Client) readPlayback(ctx context.Context, next *Status) (volumeRead, muteRead bool) {
+type playbackRead struct {
+	volume, mute, input bool
+}
+
+func (c *Client) readPlayback(ctx context.Context, next *Status) playbackRead {
+	var read playbackRead
 	c.read(ctx, playerCommand, func(body []byte) {
 		var player playerStatus
 		if json.Unmarshal(body, &player) != nil {
 			return
 		}
-		applyPlayback(next, player)
-		volumeRead = next.Playback.Volume >= 0 && next.Playback.Volume <= volumeStepMax
-		muteRead = player.Mute == "0" || player.Mute == "1"
+		read = applyPlayback(next, player)
 	})
-	return volumeRead, muteRead
+	return read
 }
 
 // readNowPlaying reads the current track with getMetaInfo. A source
@@ -1089,8 +1095,8 @@ func applyStatusEx(s *Status, d statusEx) {
 
 // applyPlayback copies the getPlayerStatus fields into the snapshot.
 // The player sends the title, artist, and album as hex-encoded text.
-func applyPlayback(s *Status, p playerStatus) {
-	mode, _ := atoi(p.Mode)
+func applyPlayback(s *Status, p playerStatus) playbackRead {
+	mode, modeRead := atoi(p.Mode)
 	s.Playback = Playback{
 		Status:        p.Status,
 		Mode:          mode,
@@ -1111,6 +1117,13 @@ func applyPlayback(s *Status, p playerStatus) {
 		Album:         decodeHex(p.Album),
 	}
 	s.Equalizer.Preset = s.Playback.EQPreset
+	return playbackRead{
+		volume: s.Playback.Volume >= 0 && s.Playback.Volume <= volumeStepMax,
+		mute:   p.Mute == "0" || p.Mute == "1",
+		// Both a missing mode and idle produce zero in status. Only
+		// an explicit zero tells us the amp has no active input.
+		input: modeRead && mode >= 0,
+	}
 }
 
 // intOr parses a number that the device sent as a string and returns
@@ -1136,6 +1149,15 @@ func (c *Client) SetPower(zone string, on bool) error {
 }
 
 func (c *Client) SetInput(zone, input string) error {
+	return c.SetInputContext(context.Background(), zone, input)
+}
+
+// SetInputContext lets a superseding route stop waiting for the amp.
+// A canceled request may already have reached the device.
+func (c *Client) SetInputContext(ctx context.Context, zone, input string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if zone != equipment.MainZone {
 		return unknownZone(zone)
 	}
@@ -1143,7 +1165,7 @@ func (c *Client) SetInput(zone, input string) error {
 	if !ok {
 		return fmt.Errorf("unknown input %q, want one of line-in, bluetooth, optical, hdmi, usb, udisk, or wifi", input)
 	}
-	return c.send(context.Background(), setInputPrefix+mode)
+	return c.send(ctx, setInputPrefix+mode)
 }
 
 // SetVolume sets the volume in whole steps. A value outside the

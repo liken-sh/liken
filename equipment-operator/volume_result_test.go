@@ -18,7 +18,7 @@ type volumeResultAPI struct {
 	before    func(*Receiver)
 	loseReply bool
 	refuse    int
-	writes    []VolumeResult
+	writes    []ReceiverCommandResult
 }
 
 func (a *volumeResultAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +33,7 @@ func (a *volumeResultAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ResourceVersion string
 			}
 			Status struct {
-				Results struct{ Volume VolumeResult }
+				Results struct{ Volume ReceiverCommandResult }
 			}
 		}
 		if results := a.receiver.Status.Results; results != nil && results.Volume != nil {
@@ -111,7 +111,7 @@ func TestVolumeResultSurvivesConcurrentStatusChanges(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		api, unit, request := volumeResultFixture(t)
 		api.receiver.Status.Results = &ReceiverResults{
-			Volume: &VolumeResult{ID: "old", Result: "Rejected", Reason: "Expired"},
+			Volume: &ReceiverCommandResult{ID: "old", Result: "Rejected", Reason: "Expired"},
 		}
 		api.before = func(r *Receiver) { r.Status.Session.Awake = true }
 		mustMatch(t, unit.startVolumeCommand(t.Context(), request), true)
@@ -121,7 +121,7 @@ func TestVolumeResultSurvivesConcurrentStatusChanges(t *testing.T) {
 		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Sent", "LevelChanged")
 		mustMatch(t, api.receiver.Status.Session.Awake, true)
 		mustMatch(t, api.receiver.Status.Session.VolumeAsk.At, askAt(1))
-		mustDeepEqual(t, api.writes, []VolumeResult{
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{
 			{ID: request.ID, Result: "Started"},
 			{ID: request.ID, Result: "Sent", Reason: "LevelChanged"},
 		})
@@ -141,7 +141,7 @@ func TestVolumeResultDoesNotStartAnObsoleteRequest(t *testing.T) {
 		{"newer command", func(r *Receiver) { r.Status.Commands.Volume.ID = "turn-up" }},
 		{"same ID, different command", func(r *Receiver) { r.Status.Commands.Volume.Mute = new(true) }},
 		{"already claimed", func(r *Receiver) {
-			r.Status.Results = &ReceiverResults{Volume: &VolumeResult{ID: r.Status.Commands.Volume.ID, Result: "Started"}}
+			r.Status.Results = &ReceiverResults{Volume: &ReceiverCommandResult{ID: r.Status.Commands.Volume.ID, Result: "Started"}}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,7 +174,7 @@ func TestVolumeResultLostStartReplyDoesNotAuthorizeASend(t *testing.T) {
 		api.loseReply = true
 		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
 		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
-		mustDeepEqual(t, api.writes, []VolumeResult{{ID: request.ID, Result: "Started"}})
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Started"}})
 	})
 }
 
@@ -186,7 +186,7 @@ func TestVolumeResultLostFinishReplyDoesNotRepeatTheWrite(t *testing.T) {
 		api.loseReply = true
 		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Rejected", "Expired")
 		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Sent", "LevelChanged")
-		mustDeepEqual(t, api.writes, []VolumeResult{
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{
 			{ID: request.ID, Result: "Started"},
 			{ID: request.ID, Result: "Rejected", Reason: "Expired"},
 		})

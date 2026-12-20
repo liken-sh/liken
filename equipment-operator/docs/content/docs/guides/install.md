@@ -323,8 +323,11 @@ that serves no description, the `MODEL` column is empty.
 `kubectl get receivers -o wide` adds the driver, the address, whether a
 `Play` is active, and the sound mode.
 
-You can now [set the receiver volume](/docs/guides/set-the-receiver-volume/)
-directly. To use a `Player` as well, continue below.
+You can now [choose an input](/docs/guides/choose-a-receiver-input/)
+and [set the receiver volume](/docs/guides/set-the-receiver-volume/)
+directly. To let a `Player` choose the input, continue below.
+While the `Player` holds a session, direct volume commands still work
+but the operator rejects direct routes.
 
 ## Put it under a Player
 

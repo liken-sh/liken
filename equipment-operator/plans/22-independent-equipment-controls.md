@@ -1,8 +1,10 @@
 # 22, Control a receiver and TV independently
 
 Proposed on 2026-12-20. [Equipment plan 23](completed/23-main-zone-volume.md)
-covers the first command, main zone volume and mute. The remaining
-controls and the change of ownership are proposals.
+covers main zone volume and mute. [Equipment plan 24](completed/24-main-zone-route.md)
+adds receiver routes and driver capabilities on 2026-12-20. A session
+blocks a direct route until the handoff described below. TV controls
+and the change of ownership are proposals.
 
 A receiver session names a `Player` and an input even when
 someone wants to operate a receiver on its own. A CEC

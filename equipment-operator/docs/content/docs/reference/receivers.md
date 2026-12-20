@@ -21,7 +21,7 @@ How to reach the receiver, how its inputs are wired, and which settings to apply
 | <span id="spec--volume"></span>`volume` | [object](#specvolume) | no | The loudest level that a key press may set, how far one press moves the volume, and which component draws the volume indicator. Levels are in the receiver's own scale. `media-operator` reads `max` and `step` when it turns a press of a volume key into `status.session.volumeAsk`. A Denon requires `max`. |
 | <span id="spec--inputs"></span>`inputs` | [\[\]object](#specinputs) | no | The receiver inputs that `liken` machines are connected to. The operator cannot discover this wiring, so you declare it. A receiver presents the same EDID on every input, so each machine connected to it publishes the same `Display` name, and each entry also names its machine. |
 | <span id="spec--session"></span>`session` | [object](#specsession) | no | The Player that currently uses the receiver, for a media operator that does not write `status.session`. The operator uses this block only while `status.session` is absent, and applies its fields as `status.session` describes. A media operator applies this block with its own field manager while the Player has a screen on this receiver, and removes it afterward. |
-| <span id="spec--power"></span>`power` | string | no | The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: "On"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value only when the receiver reports another power. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing. The operator also writes this field after it carries out a `status.session.powerAsk`. One of: `On`, `Standby`, `Off`. |
+| <span id="spec--power"></span>`power` | string | no | The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: "On"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value if the receiver reports another power or an earlier route sent the opposite power and the receiver has yet to confirm it. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing. The operator also writes this field after it carries out a `status.session.powerAsk`. One of: `On`, `Standby`, `Off`. |
 | <span id="spec--zones"></span>`zones` | [object](#speczones) | no | The receiver's second and third zones, under the keys `zone2` and `zone3`. The main zone is not here, because `spec.power` and `spec.session` control it. The operator applies a zone's controls under the same rules as `spec.denon.settings`: it sends a control only when the zone reports another value, at most 3 times for one declared value, and sends a control that the zone does not report once each time `spec.zones` changes. |
 
 ### spec.denon
@@ -263,7 +263,8 @@ The operator reports the receiver's state and the outcome of direct commands. Cl
 | <span id="status--zones"></span>`zones` | [map\[string\]object](#statuszones) | no | The driver's state for each zone, keyed by its name in the protocol. A receiver with one zone reports `main`. A WiiM's volume and mute can show values the amp accepted before the driver reads them back. |
 | <span id="status--denon"></span>`denon` | object | no | The Denon receiver's own settings as it reports them, in its units: the system settings, the tone trims, the Audyssey settings, the audio settings, the HDMI setup, and the channel volumes. The driver defines this shape, and `denon/AGENTS.md` documents it. |
 | <span id="status--wiim"></span>`wiim` | object | no | The WiiM device's own status, in its units: identity, network, playback, now-playing, audio, equalizer, timers, Bluetooth, presets, and controls. The driver defines this shape, and `wiim/AGENTS.md` documents it. The device sends UPnP events for the volume, the mute state, and the transport state. The operator reads `getStatusEx` and `getPlayerStatus` every 10 seconds, so the identity, the network, and the input are at most 10 seconds old. It reads the track again when the player reports a new one, and reads the sleep timer every 10 seconds while the timer runs. The other groups have no events, so the operator reads them when it starts, after it sends a setting in the group, when it opens a UPnP subscription again, when the device responds again after it was unreachable or after it refused to renew a subscription, and every 30 minutes. So a change made in the WiiM Home app to one of those groups appears here within 30 minutes. The block leaves out values that change on their own between reads: the device's clock, the track position, and the seconds left on the sleep timer, which the zone's `sleep` reports in whole minutes. The temperatures, the Wi-Fi signal, noise, signal-to-noise ratio, and rate, and the remote's battery and signal are in the `equipment_wiim_*` metrics. |
-| <span id="status--commands"></span>`commands` | [object](#statuscommands) | no | Requests that a client can send [without a player](/docs/guides/set-the-receiver-volume/). Each new request replaces the previous one of its kind. |
+| <span id="status--capabilities"></span>`capabilities` | [object](#statuscapabilities) | no | The main zone controls the driver supports. Check the receiver for the connectors and modes available on a particular model. |
+| <span id="status--commands"></span>`commands` | [object](#statuscommands) | no | A client can request a route or [change the volume](/docs/guides/set-the-receiver-volume/) without a player. Each new request replaces the previous one of its kind. |
 | <span id="status--results"></span>`results` | [object](#statusresults) | no | The operator's latest result for each kind of direct command. Check `status.zones.main` for the driver's current readings. |
 | <span id="status--session"></span>`session` | [object](#statussession) | no | The Player that currently uses the receiver. `media-operator` applies this block with its own field manager while the Player has a screen on this receiver, and removes it afterward. The block is in status, so a change of `active` or `awake` does not change `metadata.generation`. The operator reads this block first, uses `spec.session` only while this block is absent, and never writes this block itself. The operator accepts volume requests from both `volumeAsk` and `status.commands.volume`. It applies each `powerAsk` and `inputAsk` request once. Each time `active` or `awake` changes to `true`, the operator waits until it has read the receiver's state, and then sends the power, the input, and the input's sound mode, each only when the receiver reports another value. A Denon reports a sound mode in other words than the command that selects it, so the operator compares the declared and the reported mode by command family, for the families that the driver knows. A session that appears while the operator runs gets these commands for the flags it starts with. A session that the operator finds in its first pass after a start sends nothing for its flags, because the previous operator already acted on them. The operator does not repeat these commands, so a person can still change the power, the input, or the sound mode with the receiver's remote. |
 | <span id="status--cec"></span>`cec` | [object](#statuscec) | no | The receiver's identity on HDMI-CEC and its System Audio Mode, from the device at logical address 5, the audio system, in the `CECBus`'s `status.devices`. The operator writes this block only on a `Receiver` that is the `via` of a `Display` in a `Television`'s `status.displays`. A `Receiver` is a `via` when the bus has an audio system above the `Display` in the HDMI tree, and an input of the `Receiver` names the `Display`'s machine and monitor. The block is absent on any other `Receiver`, such as one that a `Display` reaches only by an optical cable, which carries no CEC. Power and volume are not here, because `status.zones` reports them. While `systemAudioMode` is `On`, the TV sends its remote's volume keys to the receiver over CEC, so `status.zones` can show volume changes that `liken` did not make. Each change of `systemAudioMode` posts a Normal `Event`, `SystemAudioModeOn` or `SystemAudioModeOff`, because the mode also changes without `liken`: the receiver turns it off before standby, and a person turns it off by choosing the TV's speakers. |
@@ -287,13 +288,47 @@ The driver's state for each zone, keyed by its name in the protocol. A receiver 
 | <span id="statuszones--volumemax"></span>`volumeMax` | string | no | The volume limit that the receiver last reported for this zone, in the same scale. For a direct command the operator checks the WiiM limit when known. It ignores a Denon's reported limit because it changes with the volume. |
 | <span id="statuszones--sleep"></span>`sleep` | integer | no | Minutes until the zone sleeps, and zero when no sleep timer is set. |
 
-### status.commands
+### status.capabilities
 
-Requests that a client can send [without a player](/docs/guides/set-the-receiver-volume/). Each new request replaces the previous one of its kind.
+The main zone controls the driver supports. Check the receiver for the connectors and modes available on a particular model.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="statuscapabilities--standby"></span>`standby` | boolean | yes | Whether the driver can put the receiver in standby. A WiiM stays on. |
+| <span id="statuscapabilities--inputs"></span>`inputs` | []string | no | Input names the driver accepts. A missing list means the driver has no complete list. This is independent of the wiring in `spec.inputs`. |
+| <span id="statuscapabilities--soundmodes"></span>`soundModes` | []string | no | Sound mode names the driver accepts. An empty list means it cannot set a mode. A missing list means it has no complete list. |
+| <span id="statuscapabilities--volume"></span>`volume` | [object](#statuscapabilitiesvolume) | yes | The driver's volume scale. The declared ceiling in `spec.volume.max` and the device's own limits can be lower. |
+
+#### status.capabilities.volume
+
+The driver's volume scale. The declared ceiling in `spec.volume.max` and the device's own limits can be lower.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscapabilitiesvolume--min"></span>`min` | number | yes | The lowest level on the scale. |
+| <span id="statuscapabilitiesvolume--max"></span>`max` | number | yes | The highest level on the scale. |
+| <span id="statuscapabilitiesvolume--step"></span>`step` | number | yes | The smallest change in receiver units, such as 0.5 for a Denon. |
+
+### status.commands
+
+A client can request a route or [change the volume](/docs/guides/set-the-receiver-volume/) without a player. Each new request replaces the previous one of its kind.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscommands--route"></span>`route` | [object](#statuscommandsroute) | no | [Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone without a player. A session in `status` or `spec` blocks this command. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request. |
 | <span id="statuscommands--volume"></span>`volume` | [object](#statuscommandsvolume) | no | Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it. |
+
+#### status.commands.route
+
+[Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone without a player. A session in `status` or `spec` blocks this command. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscommandsroute--id"></span>`id` | string | yes | A unique identifier for this request. The operator skips the request present on startup. |
+| <span id="statuscommandsroute--at"></span>`at` | string | yes | When the client issued the request, in RFC 3339 format. A route must start less than five seconds after this time. A future timestamp is invalid. |
+| <span id="statuscommandsroute--power"></span>`power` | string | no | Use `Standby` alone. After sending `On`, the operator waits up to ten seconds for the receiver to report that it is on before trying the input. One of: `On`, `Standby`. |
+| <span id="statuscommandsroute--input"></span>`input` | string | no | The input name in the receiver's protocol. Without `power`, the operator skips both input and mode if the receiver is off or already on this input. A previous route may still be switching away from this input. In that case the operator sends your choice even if the last report matches. Pattern: `^[!-\x3e@-~]([ -\x3e@-~]*[!-\x3e@-~])?$`. |
+| <span id="statuscommandsroute--soundmode"></span>`soundMode` | string | no | The sound mode to select after the input. A Denon Quick Select preset is not a sound mode. To change the mode alone on an awake receiver, omit `input` and `power`. Pattern: `^[!-\x3e@-~]([ -\x3e@-~]*[!-\x3e@-~])?$`. |
 
 #### status.commands.volume
 
@@ -312,7 +347,18 @@ The operator's latest result for each kind of direct command. Check `status.zone
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="statusresults--route"></span>`route` | [object](#statusresultsroute) | no | The latest result for `status.commands.route`. A superseded request may have no result. A command can take effect even if the result never arrives. |
 | <span id="statusresults--volume"></span>`volume` | [object](#statusresultsvolume) | no | The last result for `status.commands.volume`. A newer request can replace an unsent one. An invalid direct command leaves a pending session request in place. In either case the skipped request can have no result. |
+
+#### status.results.route
+
+The latest result for `status.commands.route`. A superseded request may have no result. A command can take effect even if the result never arrives.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusresultsroute--id"></span>`id` | string | yes | The `id` of the route this result describes. |
+| <span id="statusresultsroute--result"></span>`result` | string | yes | The operator records `Started` before sending. `Sent` means the driver accepted the commands. `Unchanged` means no change was needed. `Rejected` means the operator declined the request. After `Failed`, some changes may already have taken effect. One of: `Started`, `Sent`, `Unchanged`, `Rejected`, `Failed`. |
+| <span id="statusresultsroute--reason"></span>`reason` | string | no | Why the operator reported this result. See [Choose a receiver input](/docs/guides/choose-a-receiver-input/). |
 
 #### status.results.volume
 
