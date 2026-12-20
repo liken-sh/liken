@@ -27,6 +27,17 @@ scheduling and pod lifecycle decisions to Kubernetes. If you need to
 work around an upstream bug, link to the issue in a comment where
 you implement the workaround.
 
+## Hardware operators stand on their own
+
+Design each hardware operator so that someone can use the hardware
+without installing any of our applications. A person can drive a
+telescope through `observatory-operator` with KStars or with
+`astrophotography-operator`. The same principle applies between
+applications. `media-operator` plays a film without knowing how
+`library-operator` found it or why someone chose it. Each layer
+offers a public interface that someone can build on to make
+different choices.
+
 ## Voice
 
 Read [Voice](brand/voice.md) before writing for the project. It
