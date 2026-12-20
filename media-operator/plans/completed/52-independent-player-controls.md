@@ -1,12 +1,14 @@
 # 52, A Player with an external volume control
 
-Proposed on 2026-12-20. Nothing is built.
+Proposed and built through B on 2026-12-20. The live handoff,
+rollback and playback drills have not run. [Plan 53](../53-remove-legacy-control.md)
+covers C.
 
 A volume key can turn up the wrong speakers. Today a match between
 a screen and a `Receiver` decides where the sound goes, even when
 the person is listening on Bluetooth headphones. The player also
 knows the volume scales of specific receiver drivers. Under
-[root plan 99](../../plans/99-theater-operator.md), a provider will
+[root plan 99](../../../plans/99-theater-operator.md), a provider will
 decide which controls serve a room. Anyone will be able to supply
 one without changing the player or connecting to its message bus.
 
@@ -88,14 +90,14 @@ still handling the picture. During migration the theater provider
 will keep today's screen match so a change of controller leaves
 the same speakers in control. Choosing by sound path, including an
 amplifier fed by the panel, will remain open in
-[media plan 43](43-the-level-follows-the-sound.md).
+[media plan 43](../43-the-level-follows-the-sound.md).
 
 A reachable control will report `reachable: true`, absolute `level`,
 boolean `mute`, inclusive limits `min` and `max` and positive `step`
 in one device scale. Media will clamp to those limits and write
 `status.player.volumeAsk` with absolute `level` and `mute`. Only media
 will turn keys and MQTT commands into targets, as in
-[root plan 77](../../plans/completed/77-the-media-bus-stops-at-media-operator.md).
+[root plan 77](../../../plans/completed/77-the-media-bus-stops-at-media-operator.md).
 Held keys will step from the pending target, pace writes at 100 ms
 and settle to the report after one second. Mute will ignore repeats.
 
@@ -103,7 +105,7 @@ Media will publish `(level - min) / (max - min)` and mute on the
 retained volume topic. For `indicator: Player` the screens will draw
 the bar. For `External` media will keep the existing wire value
 `receiver` so deployed screens suppress it. The clients considered
-in [media plan 51](51-players-in-home-assistant.md) can use this same
+in [media plan 51](../51-players-in-home-assistant.md) can use this same
 topic and the existing commands.
 
 A live provider reporting `reachable: false` or omitting volume will

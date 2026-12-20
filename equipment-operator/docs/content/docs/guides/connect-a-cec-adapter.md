@@ -294,6 +294,11 @@ status. A TV in deep standby or an eco mode can stop answering. Then
 `Reachable` is `False` with the reason `NoPowerStatus`, `status.power`
 is empty, and the operator cannot wake that TV.
 
+To control the TV from a separate application, [select a display](/docs/guides/select-a-display/).
+If the operator reports `WaitingForAdapters` during a
+[mode change](/docs/guides/install/#change-control-modes), check the
+pod on the machine named by `ControlReady`.
+
 ## Wake the TV with the room
 
 `media-operator` writes a `Player`'s session into `status.session` of

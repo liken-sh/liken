@@ -77,7 +77,7 @@ var errNoSession = errors.New("the Receiver has no session of this operator")
 type sessionWriter struct {
 	mutex sync.Mutex
 	// sessions has the session of each Receiver, without its requests.
-	sessions map[string]ReceiverSession
+	sessions map[string]receiverSession
 	asks     map[string]receiverAsks
 }
 
@@ -90,44 +90,55 @@ type receiverAsks struct {
 
 func (w *sessionWriter) init() {
 	if w.sessions == nil {
-		w.sessions = map[string]ReceiverSession{}
+		w.sessions = map[string]receiverSession{}
 		w.asks = map[string]receiverAsks{}
 	}
 }
 
 // apply writes a new session to one Receiver, with its cached
 // requests.
-func (w *sessionWriter) apply(client *apiclient.Client, receiver string, session ReceiverSession) error {
+func (w *sessionWriter) apply(client *apiclient.Client, receiver, uid string, session ReceiverSession) error {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	w.init()
 	composed := composeSession(session.base(), w.asks[receiver])
-	if err := ApplyReceiverSession(client, receiver, &composed); err != nil {
+	if err := ApplyReceiverSession(client, receiver, uid, &composed); err != nil {
 		return err
 	}
-	w.sessions[receiver] = session.base()
+	w.sessions[receiver] = receiverSession{receiver: receiver, uid: uid, session: session.base()}
 	return nil
 }
 
 // adopt caches a session that an earlier run of this operator wrote to
 // the Receiver, so a request can be applied with it without writing the
 // session again.
-func (w *sessionWriter) adopt(receiver string, session ReceiverSession) {
+func (w *sessionWriter) adopt(receiver, uid string, session ReceiverSession) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	w.init()
-	w.sessions[receiver] = session.base()
+	w.sessions[receiver] = receiverSession{receiver: receiver, uid: uid, session: session.base()}
+}
+
+// forget drains old requests without deleting a session that another
+// player already owns on this receiver.
+func (w *sessionWriter) forget(receiver, player string) {
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+	if w.sessions[receiver].session.Player == player {
+		delete(w.sessions, receiver)
+		delete(w.asks, receiver)
+	}
 }
 
 // lift removes the whole session block, requests included, from one
 // Receiver.
-func (w *sessionWriter) lift(client *apiclient.Client, receiver string) error {
+func (w *sessionWriter) lift(client *apiclient.Client, receiver, uid string) error {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	w.init()
 	// A deleted Receiver has no block to remove, so the cache entry is
 	// deleted on ErrNotFound too, and the error is still returned.
-	err := ApplyReceiverSession(client, receiver, nil)
+	err := ApplyReceiverSession(client, receiver, uid, nil)
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 		return err
 	}
@@ -151,8 +162,8 @@ func (w *sessionWriter) ask(client *apiclient.Client, receiver string, change fu
 	asks := w.asks[receiver]
 	change(&asks)
 	w.asks[receiver] = asks
-	composed := composeSession(session, asks)
-	return ApplyReceiverSession(client, receiver, &composed)
+	composed := composeSession(session.session, asks)
+	return ApplyReceiverSession(client, receiver, session.uid, &composed)
 }
 
 func composeSession(session ReceiverSession, asks receiverAsks) ReceiverSession {

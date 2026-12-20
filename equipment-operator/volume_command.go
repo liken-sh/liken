@@ -97,7 +97,8 @@ func (u *receiverUnit) applyVolumeRequest(ctx context.Context, request volumeReq
 	}
 	result := "Rejected"
 	if reason == "" {
-		if ctx.Err() != nil || request.generation != u.generation.Load() || u.volumeAsks.pending() {
+		// The Started response may have waited behind a mode change.
+		if !u.stillCurrent(ctx, request) {
 			return
 		}
 		if request.Level != nil && request.Mute != nil {

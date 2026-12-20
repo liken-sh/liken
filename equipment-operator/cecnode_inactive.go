@@ -63,7 +63,7 @@ func darkened(was, asleep *displaySession, television *Television) bool {
 // Inactive Source could make the TV switch away from the video.
 func (n *cecNode) withdrawOnStop() {
 	n.mutex.Lock()
-	control := n.applied.mode == CECControl && n.entry.LogicalAddress != nil && n.awake == nil
+	control := n.controlMode == "" && n.applied.mode == CECControl && n.entry.LogicalAddress != nil && n.awake == nil
 	var own cec.LogicalAddress
 	if control {
 		own = cec.LogicalAddress(*n.entry.LogicalAddress)

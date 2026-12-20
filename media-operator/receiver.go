@@ -207,16 +207,7 @@ func (r *receivers) matchFor(node, monitor string) (*Receiver, string, bool) {
 	if node == "" || monitor == "" {
 		return nil, "", false
 	}
-	if !r.listed {
-		r.listed = true
-		items, err := r.view.Receivers()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the Receivers: %v\n", err)
-			r.failed = true
-			return nil, "", false
-		}
-		r.items = items
-	}
+	r.list()
 	for index := range r.items {
 		receiver := &r.items[index]
 		if input, matched := matchReceiverInput(receiver, node, monitor); matched {
@@ -224,6 +215,19 @@ func (r *receivers) matchFor(node, monitor string) (*Receiver, string, bool) {
 		}
 	}
 	return nil, "", false
+}
+
+func (r *receivers) list() {
+	if !r.listed {
+		r.listed = true
+		items, err := r.view.Receivers()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "reading the Receivers: %v\n", err)
+			r.failed = true
+			return
+		}
+		r.items = items
+	}
 }
 
 // matchReceiverInput returns the name of the input whose machine and
@@ -258,8 +262,8 @@ func receiverCondition(receiver *Receiver, kind string) string {
 // stored because a deleted Player's screen matches no Receiver, and
 // removing the session needs the Receiver to write to.
 type receiverSession struct {
-	receiver string
-	session  ReceiverSession
+	receiver, uid string
+	session       ReceiverSession
 }
 
 // reconcileReceiver applies the session when the Player matches a
@@ -280,7 +284,7 @@ func (o *operator) reconcileReceiver(player *Player, unfinished bool, step power
 		// the Player keeps its entry in o.playerReceivers from the last pass.
 		// Clearing the entry would drop every input request and every
 		// Television screen request for this Player until the next pass.
-		if !o.receiverLookup().failed {
+		if player.Spec.Control != nil || !o.receiverLookup().failed {
 			o.playerReceivers.set(key, receiverWiring{})
 		}
 		return nil
@@ -348,6 +352,9 @@ func (o *operator) awake(player *Player, receiver *Receiver) bool {
 // screen. matchedScreen keeps the screen through a short gap in the
 // claim's allocation, and screengap.go explains why.
 func (o *operator) matchReceiver(player *Player) (*Receiver, string, bool) {
+	if player.Spec.Control != nil {
+		return nil, "", false
+	}
 	found, resolved := o.matchedScreen(player)
 	if !resolved {
 		return nil, "", false
@@ -398,6 +405,14 @@ func (o *operator) applySession(player *Player, receiver *Receiver, input string
 		Awake:  awake,
 	}
 	previous, tracked := o.receiverSessions[key]
+	if tracked && previous.receiver == receiver.Metadata.Name && previous.uid != receiver.Metadata.UID {
+		// A replacement needs its own session. Never carry a press
+		// across a change of receiver, even under the same name.
+		o.sessions.forget(previous.receiver, key)
+		delete(o.receiverSessions, key)
+		delete(o.specReleased, previous.receiver)
+		tracked = false
+	}
 	current := currentSession(receiver)
 	statusHasSession := receiver.Status.Session != nil
 	switch {
@@ -406,8 +421,8 @@ func (o *operator) applySession(player *Player, receiver *Receiver, input string
 	case !tracked && sameSession(current, session) && statusHasSession:
 		// An earlier process of media-operator applied this session, so
 		// record it as applied and do not send it again.
-		o.receiverSessions[key] = receiverSession{receiver: receiver.Metadata.Name, session: session}
-		o.sessions.adopt(receiver.Metadata.Name, session)
+		o.receiverSessions[key] = receiverSession{receiver: receiver.Metadata.Name, uid: receiver.Metadata.UID, session: session}
+		o.sessions.adopt(receiver.Metadata.Name, receiver.Metadata.UID, session)
 	case !tracked && sameSession(current, session):
 		// An earlier version of media-operator wrote this session to
 		// spec.session. Copy it to status.session, so that spec.session
@@ -443,14 +458,14 @@ func sameSession(current *ReceiverSession, session ReceiverSession) bool {
 func (o *operator) writeSession(player *Player, receiver *Receiver, session ReceiverSession, previous receiverSession, tracked bool) bool {
 	key := playerKey(player.Metadata.Namespace, player.Metadata.Name)
 	if tracked && previous.receiver != receiver.Metadata.Name {
-		if !o.removeSession(previous.receiver) {
+		if !o.removeSession(previous.receiver, previous.uid) {
 			return false
 		}
 		delete(o.receiverSessions, key)
 		logLine(o.log, "player %s: removed the session from Receiver %s, because the Player moved to Receiver %s",
 			key, previous.receiver, receiver.Metadata.Name)
 	}
-	if err := o.sessions.apply(o.client, receiver.Metadata.Name, session); err != nil {
+	if err := o.sessions.apply(o.client, receiver.Metadata.Name, receiver.Metadata.UID, session); err != nil {
 		fmt.Fprintf(os.Stderr, "writing the session on Receiver %s: %v\n",
 			receiver.Metadata.Name, err)
 		if !o.receiverFaults[key] {
@@ -468,7 +483,7 @@ func (o *operator) writeSession(player *Player, receiver *Receiver, session Rece
 		o.recorder.Normal(playerRef(player), reasonReceiverWriteRecovered,
 			fmt.Sprintf("Wrote the session to Receiver %s: input %s", receiver.Metadata.Name, session.Input))
 	}
-	o.receiverSessions[key] = receiverSession{receiver: receiver.Metadata.Name, session: session}
+	o.receiverSessions[key] = receiverSession{receiver: receiver.Metadata.Name, uid: receiver.Metadata.UID, session: session}
 	logLine(o.log, "player %s: applied the session on receiver %s: input %s, active %t, awake %t",
 		key, receiver.Metadata.Name, session.Input, session.Active, session.Awake)
 	return true
@@ -492,7 +507,7 @@ func (o *operator) releaseSpecSession(key string, receiver *Receiver, statusHasS
 	if !statusHasSession || o.specReleased[name] {
 		return
 	}
-	if err := ReleaseReceiverSpecSession(o.client, name); err != nil {
+	if err := ReleaseReceiverSpecSession(o.client, name, receiver.Metadata.UID); err != nil {
 		fmt.Fprintf(os.Stderr, "releasing spec.session on Receiver %s: %v\n", name, err)
 		return
 	}
@@ -505,16 +520,16 @@ func (o *operator) releaseSpecSession(key string, receiver *Receiver, statusHasS
 // first the spec.session that an earlier version wrote, then
 // status.session. It returns true when the session is gone. A Receiver
 // that no longer exists has no session, so not found counts as success.
-func (o *operator) removeSession(name string) bool {
+func (o *operator) removeSession(name, uid string) bool {
 	if !o.specReleased[name] {
-		err := ReleaseReceiverSpecSession(o.client, name)
+		err := ReleaseReceiverSpecSession(o.client, name, uid)
 		if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 			fmt.Fprintf(os.Stderr, "releasing spec.session on Receiver %s: %v\n", name, err)
 			return false
 		}
 		o.specReleased[name] = true
 	}
-	err := o.sessions.lift(o.client, name)
+	err := o.sessions.lift(o.client, name, uid)
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 		fmt.Fprintf(os.Stderr, "lifting the session on Receiver %s: %v\n", name, err)
 		return false
@@ -531,7 +546,7 @@ func (o *operator) retainSessions(matched map[string]bool) {
 		if matched[key] {
 			continue
 		}
-		if !o.removeSession(previous.receiver) {
+		if !o.removeSession(previous.receiver, previous.uid) {
 			continue
 		}
 		delete(o.receiverSessions, key)

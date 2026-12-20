@@ -1,16 +1,18 @@
 # 22, Control a receiver and TV independently
 
-Proposed on 2026-12-20. [Equipment plan 23](completed/23-main-zone-volume.md)
-covers main zone volume and mute. [Equipment plan 24](completed/24-main-zone-route.md)
-adds receiver routes and driver capabilities. [Equipment plan 25](completed/25-television-power.md)
+Proposed and built on 2026-12-20. [Equipment plan 23](23-main-zone-volume.md)
+covers main zone volume and mute. [Equipment plan 24](24-main-zone-route.md)
+adds receiver routes and driver capabilities. [Equipment plan 25](25-television-power.md)
 adds TV power commands. A session blocks direct routes and TV power
-commands until the handoff described below. Display selection and the
-change of ownership are proposals.
+commands until the handoff described below. The operator also supports
+display selection, source readiness and a handoff through `Hold`.
+The physical device drills and the removal of the session path in
+release C remain in [root plan 99](../../../plans/99-theater-operator.md).
 
 A receiver session names a `Player` and an input even when
 someone wants to operate a receiver on its own. A CEC
 adapter reports Standby without a session even when another application
-draws on the screen. Under [root plan 99](../../plans/99-theater-operator.md),
+draws on the screen. Under [root plan 99](../../../plans/99-theater-operator.md),
 a client will control either device alone. `theater-operator` will decide
 which devices to use together and when to act.
 
@@ -29,7 +31,7 @@ replace a pending input change.
 | `Television` | `power` | `Read`, `On` or `Standby` in `power`, optional `display` for a wake |
 | `Television` | `show` | The `display` to bring to the front |
 
-As in [root plan 77](../../plans/completed/77-the-media-bus-stops-at-media-operator.md),
+As in [root plan 77](../../../plans/completed/77-the-media-bus-stops-at-media-operator.md),
 a held key will leave the GitOps declaration and `metadata.generation`
 alone. Trusted clients will need get and watch on the object and patch
 on its status. RBAC grants that patch for the whole status. Each will
@@ -115,7 +117,7 @@ retain the two-minute freshness limit and startup guard and yield
 to a person's input choice.
 After the TV selected the source itself, Active Source will suffice.
 Only a successful wake through a receiver will request System Audio
-Mode as in [equipment-operator plan 18](completed/18-system-audio-mode-on-the-wake.md).
+Mode as in [equipment-operator plan 18](18-system-audio-mode-on-the-wake.md).
 For an already awake source, `show` will send Image View On followed by
 Active Source even when the TV reports On, to leave an internal TV app.
 It will do nothing during a wake. Standby will cancel a pending wake.

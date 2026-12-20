@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -225,4 +226,41 @@ func TestBrokenXMLFails(t *testing.T) {
 	})
 	_, err := presentationBlock(filepath.Join(dir, "film.mkv"))
 	mustFail(t, err)
+}
+
+func TestPresentCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name, nfo string
+		code      int
+		output    string
+	}{
+		{"movie", "<movie><title>Comet</title></movie>", 0, "{\"type\":\"video\",\"hint\":\"movie\",\"title\":\"Comet\"}\n"},
+		{"broken", "<movie>", 1, ""},
+		{"invalid year", "<movie><year>late</year></movie>", 1, ""},
+		{"invalid episode", "<episodedetails><season>1</season><episode>next</episode></episodedetails>", 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := fixture(t, map[string]string{"comet.nfo": tc.nfo})
+			var output, problem strings.Builder
+			mustMatch(t, run([]string{filepath.Join(dir, "comet.mkv")}, &output, &problem), tc.code)
+			mustMatch(t, output.String(), tc.output)
+			mustMatch(t, problem.Len() == 0, tc.code == 0)
+		})
+	}
+}
+
+func TestPresentNeedsOneFile(t *testing.T) {
+	var output, problem strings.Builder
+	mustMatch(t, run(nil, &output, &problem), 2)
+	mustMatch(t, output.String(), "")
+	mustMatch(t, strings.Contains(problem.String(), "usage: present"), true)
+}
+
+func TestUnwritablePresentation(t *testing.T) {
+	reader, writer := io.Pipe()
+	mustSucceed(t, reader.Close())
+	defer writer.Close()
+	var problem strings.Builder
+	mustMatch(t, run([]string{filepath.Join(t.TempDir(), "comet.mkv")}, writer, &problem), 1)
+	mustMatch(t, strings.Contains(problem.String(), io.ErrClosedPipe.Error()), true)
 }

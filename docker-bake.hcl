@@ -168,6 +168,7 @@ group "default" {
     "media-operator-cli",
     "people-operator",
     "per-node-csi-driver",
+    "theater-operator",
   ]
 }
 
@@ -1410,6 +1411,24 @@ target "per-node-csi-driver" {
   tags       = ["ghcr.io/liken-sh/per-node-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "per-node-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "theater-operator" {
+  description = "theater-operator, which routes a player to a receiver and television."
+  context    = "theater-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/theater-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/theater-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "theater-operator" ? ["type=registry,ref=ghcr.io/liken-sh/theater-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
 # CI runs this target before the image's build, to copy the

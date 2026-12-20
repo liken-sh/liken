@@ -9,7 +9,9 @@ or [set the volume and mute](https://liken.sh/equipment/docs/guides/set-the-rece
 A `Television` shows the TV's power and the input it last switched
 to. You can set its power in the manifest or
 [read and change TV power](https://liken.sh/equipment/docs/guides/control-tv-power/)
-without editing the manifest.
+without editing the manifest. An application can also
+[select a display](https://liken.sh/equipment/docs/guides/select-a-display/)
+and respond when someone chooses that input on the TV.
 
 The operator does not play media, draw on a screen, or set the volume
 of a speaker that `liken` drives. It does not control lights or other
@@ -37,6 +39,10 @@ input on the TV, the operator records that request, and
 `Control` mode needs the `Display` that `display-operator` publishes
 for the machine's video output, because the adapter announces that
 `Display`'s physical address on the bus.
+
+The default `Legacy` mode supports sessions and independent use.
+To transfer a room to another controller, [change control modes](https://liken.sh/equipment/docs/guides/install/#change-control-modes)
+through `Hold` and wait for the operator to acknowledge each step.
 
 ## The kinds
 

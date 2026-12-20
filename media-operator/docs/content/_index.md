@@ -42,6 +42,8 @@ The operator defines these resources:
   screen, speakers, and GPU with the same
   [CEL](https://kubernetes.io/docs/reference/using-api/cel/) selectors
   that a hand-written `ResourceClaim` uses.
+* A [`PlayerControl`](/docs/reference/playercontrols/) lets an
+  external provider handle one player's volume, power and input.
 * A `Play` is one run of media on a player, like a `Job`: a film, an
   album, or a season. Create it to start, delete it to stop, and
   `kubectl get plays` lists what's playing now.

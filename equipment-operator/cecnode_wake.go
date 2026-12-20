@@ -109,6 +109,7 @@ type wakeState struct {
 
 // wakeJob is a wake in progress.
 type wakeJob struct {
+	current    func(firstClaim time.Time) bool
 	key        commandKey
 	television Television
 	cancel     func()
@@ -231,7 +232,7 @@ func wakeLogPrefix(television *Television) string {
 }
 
 func sessionOf(television *Television) *TelevisionSession {
-	if television == nil {
+	if television == nil || television.Spec.ControlMode == directMode {
 		return nil
 	}
 	return television.Status.Session
@@ -259,6 +260,10 @@ func othersOf(bus *CECBus, machine string, live podLiveness) map[cec.PhysicalAdd
 // One Touch Play is one source that sends Image View On and then
 // Active Source.
 func (n *cecNode) speaksFor(bus *CECBus, display string) (cec.LogicalAddress, cec.PhysicalAddress, bool) {
+	return n.speaksWithPods(bus, display, n.liveness())
+}
+
+func (n *cecNode) speaksWithPods(bus *CECBus, display string, pods podLiveness) (cec.LogicalAddress, cec.PhysicalAddress, bool) {
 	n.mutex.Lock()
 	control := n.applied.mode == CECControl
 	logical := n.entry.LogicalAddress
@@ -268,7 +273,7 @@ func (n *cecNode) speaksFor(bus *CECBus, display string) (cec.LogicalAddress, ce
 	if !control || logical == nil || err != nil {
 		return 0, 0, false
 	}
-	entries := reportedEntries(bus, n.liveness())
+	entries := reportedEntries(bus, pods)
 	for _, adapter := range bus.Spec.Adapters {
 		if adapter.Display != display {
 			continue

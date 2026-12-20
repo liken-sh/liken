@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"reflect"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -17,45 +18,54 @@ import (
 // spec.power edit was pending, even if the session ends or the edit
 // settles before it can write the rejection. A new session or edit
 // supersedes the command.
-func (tv *Television) matchesPowerRequest(live *Television) bool {
-	command, current := tv.powerCommand(), live.powerCommand()
-	return command != nil && current != nil && *command == *current &&
+func (tv *Television) matchesRequest(live *Television, entry string) bool {
+	if live == nil || tv.commandID(entry) == "" {
+		return false
+	}
+	same := reflect.DeepEqual(tv.powerCommand(), live.powerCommand())
+	if entry == "show" {
+		same = reflect.DeepEqual(tv.showCommand(), live.showCommand())
+	}
+	return same &&
 		tv.Metadata.UID != "" && tv.Metadata.UID == live.Metadata.UID &&
 		tv.Metadata.Generation == live.Metadata.Generation &&
-		(live.Status.Session == nil || tv.Status.Session != nil && *tv.Status.Session == *live.Status.Session) &&
+		(sessionOf(live) == nil || reflect.DeepEqual(sessionOf(tv), sessionOf(live))) &&
 		(!live.powerPending() || tv.powerPending())
 }
 
-func (n *cecNode) currentPowerCommand(ctx context.Context, tv *Television) bool {
-	if tv.Status.Session != nil || tv.powerPending() {
-		return false
+func (n *cecNode) currentCommand(ctx context.Context, tv *Television, entry string) *Television {
+	if sessionOf(tv) != nil || tv.powerPending() {
+		return nil
 	}
 	// A newly declared Television can take precedence without changing
 	// the object that holds the command.
 	list, err := readTelevisions(n.client.withContext(ctx), nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "checking the power command on Television %s: %v\n", tv.Metadata.Name, err)
-		return false
+		return nil
 	}
 	live := televisionFor(list.Items, tv.bus())
-	claim := live.powerResult()
-	return ctx.Err() == nil && tv.matchesPowerRequest(live) &&
-		claim != nil && claim.ID == tv.powerCommand().ID && claim.Result == "Started"
+	claim := live.result(entry)
+	if ctx.Err() == nil && tv.matchesRequest(live, entry) &&
+		claim != nil && claim.ID == tv.commandID(entry) && claim.Result == "Started" {
+		return live
+	}
+	return nil
 }
 
 // Retry the status write alone. After an outage the adapter must be
 // free to handle a newer command without repeating the CEC sequence.
-func (n *cecNode) recordPowerResult(ctx context.Context, tv *Television, result TelevisionPowerResult) bool {
+func (n *cecNode) recordTVResult(ctx context.Context, tv *Television, entry string, result TelevisionPowerResult) bool {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	delay := 10 * time.Millisecond
 	for ctx.Err() == nil {
-		written, err := n.tryPowerResult(ctx, tv, result)
+		written, err := n.tryTVResult(ctx, tv, entry, result)
 		if err == nil {
 			return written && ctx.Err() == nil
 		}
-		fmt.Fprintf(os.Stderr, "recording power result %s for command %q on Television %s: %v\n",
-			result.Result, result.ID, tv.Metadata.Name, err)
+		fmt.Fprintf(os.Stderr, "recording %s result %s for command %q on Television %s: %v\n",
+			entry, result.Result, result.ID, tv.Metadata.Name, err)
 		if errors.Is(err, apiclient.ErrNotFound) || errors.Is(err, apiclient.ErrForbidden) {
 			return false
 		}
@@ -69,16 +79,16 @@ func (n *cecNode) recordPowerResult(ctx context.Context, tv *Television, result 
 	return false
 }
 
-func (n *cecNode) tryPowerResult(ctx context.Context, tv *Television, result TelevisionPowerResult) (bool, error) {
+func (n *cecNode) tryTVResult(ctx context.Context, tv *Television, entry string, result TelevisionPowerResult) (bool, error) {
 	name := tv.Metadata.Name
 	live, err := freshTelevision(n.client.withContext(ctx), name)
 	if err != nil {
 		return false, err
 	}
-	if live.Metadata.ResourceVersion == "" || !tv.matchesPowerRequest(live) || result.ID != tv.powerCommand().ID {
+	if live.Metadata.ResourceVersion == "" || !tv.matchesRequest(live, entry) || result.ID != tv.commandID(entry) {
 		return false, nil
 	}
-	previous := live.powerResult()
+	previous := live.result(entry)
 	same := previous != nil && previous.ID == result.ID
 	if result.Result == "Started" {
 		// A lost reply and a claim by another adapter look identical
@@ -99,26 +109,31 @@ func (n *cecNode) tryPowerResult(ctx context.Context, tv *Television, result Tel
 	if result.Power != "" {
 		fields["power"] = result.Power
 	}
-	body, err := json.Marshal(map[string]any{
-		"metadata": ObjectMeta{UID: live.Metadata.UID, ResourceVersion: live.Metadata.ResourceVersion},
-		"status":   map[string]any{"results": map[string]any{"power": fields}},
-	})
+	updated, err := n.patchTV(ctx, live, map[string]any{"results": map[string]any{entry: fields}})
 	if err != nil {
 		return false, err
+	}
+	stored := updated.result(entry)
+	return tv.matchesRequest(updated, entry) && stored != nil && *stored == result, nil
+}
+
+func (n *cecNode) patchTV(ctx context.Context, live *Television, status map[string]any) (*Television, error) {
+	name := live.Metadata.Name
+	body, err := json.Marshal(map[string]any{
+		"metadata": ObjectMeta{UID: live.Metadata.UID, ResourceVersion: live.Metadata.ResourceVersion},
+		"status":   status,
+	})
+	if err != nil {
+		return nil, err
 	}
 	// Drain a patch already on its way when the adapter stops. A patch
 	// waiting behind another status writer in the memo must not start.
 	client := n.client.withWaits(ctx)
-	updated, err := memo.Written[Television](client.versions.televisions, name, func() (*Television, error) {
+	return memo.Written[Television](client.versions.televisions, name, func() (*Television, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		answer := &Television{}
 		return answer, client.Request(http.MethodPatch, televisionPath(name)+"/status", "application/merge-patch+json", body, answer)
 	})
-	if err != nil {
-		return false, err
-	}
-	stored := updated.powerResult()
-	return tv.matchesPowerRequest(updated) && stored != nil && *stored == result, nil
 }

@@ -5,7 +5,7 @@ protocols are pending.
 
 The first development build for [root plan 99](../../../plans/99-theater-operator.md)
 will let a person try the volume control in
-[equipment-operator plan 22](../22-independent-equipment-controls.md)
+[equipment-operator plan 22](22-independent-equipment-controls.md)
 without moving a room or deploying another controller.
 
 A client will replace `Receiver.status.commands.volume` with a unique

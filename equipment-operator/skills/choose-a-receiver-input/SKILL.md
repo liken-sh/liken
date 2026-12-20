@@ -36,6 +36,9 @@ Each permission check should print `yes`. Grant access to patch
 `receivers/status` only to trusted clients. It covers the entire
 status, including the session.
 
+A receiver in `Hold` ignores commands. Wait for any
+[change of control mode](https://liken.sh/equipment/docs/guides/install/#change-control-modes) to finish.
+
 Continue only if `session` is `null`. A `Player` can hold a session
 even when its screen sleeps. While it does, use the player's controls.
 The operator rejects direct routes to keep two clients from switching

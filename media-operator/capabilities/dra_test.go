@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,5 +125,37 @@ func TestAPluginDirectoryThatCannotBeMadeFailsTheServe(t *testing.T) {
 	t.Cleanup(func() { draPluginDir = saved })
 	if err := serveDRAPlugin(context.Background()); err == nil {
 		t.Error("serveDRAPlugin returned no error for a plugin directory under /dev/null")
+	}
+}
+
+func TestRegistrationNeedsAWritableRegistry(t *testing.T) {
+	registry, plugin := draRegistryDir, draPluginDir
+	t.Cleanup(func() { draRegistryDir, draPluginDir = registry, plugin })
+	draPluginDir = t.TempDir()
+	draRegistryDir = filepath.Join(draPluginDir, "missing")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := serveDRAPlugin(ctx); err == nil || !strings.Contains(err.Error(), "registration socket") {
+		t.Fatalf("registration returned %v", err)
+	}
+}
+
+func TestThePluginDoesNotRegisterWithoutAListeningSocket(t *testing.T) {
+	registry, plugin := draRegistryDir, draPluginDir
+	t.Cleanup(func() { draRegistryDir, draPluginDir = registry, plugin })
+	draPluginDir = t.TempDir()
+	draRegistryDir = draPluginDir
+	// A nonempty directory at the endpoint cannot be replaced by
+	// removing the stale socket file.
+	if err := os.MkdirAll(filepath.Join(draPluginDir, "dra.sock", "occupied"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := serveDRAPlugin(ctx); err == nil || !strings.Contains(err.Error(), "plugin socket") {
+		t.Fatalf("startup returned %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(draRegistryDir, DriverName+"-reg.sock")); !os.IsNotExist(err) {
+		t.Errorf("registration socket still exists, stat returned %v", err)
 	}
 }

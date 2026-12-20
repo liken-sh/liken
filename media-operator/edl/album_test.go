@@ -301,3 +301,18 @@ func TestAlbumFactsFromFilesThatCarryNoTags(t *testing.T) {
 		t.Errorf("facts = %+v, want none", facts)
 	}
 }
+
+func TestMissingAlbumFailsInsteadOfProducingAnEmptyPlaylist(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gone")
+	_, err := AlbumFiles(path)
+	mustMatch(t, os.IsNotExist(err), true)
+	mustMatch(t, TitleOf(filepath.Join(path, "02 - Dawn.mp3")), "Dawn")
+}
+
+func TestAlbumIgnoresHiddenTracksAndKeepsNamedBonusTracks(t *testing.T) {
+	dir := t.TempDir()
+	writeTracks(t, dir, ".temp.mp3", "Bonus.mp3", "01.mp3")
+	files, err := AlbumFiles(dir)
+	mustSucceed(t, err)
+	mustMatchAll(t, baseNames(dir, files), []string{"01.mp3", "Bonus.mp3"})
+}

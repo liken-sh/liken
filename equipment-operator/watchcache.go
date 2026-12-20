@@ -2,6 +2,7 @@ package main
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"k8s.io/client-go/tools/cache"
 
@@ -15,8 +16,9 @@ import (
 // caller with no watch, such as a test that runs one pass, reads the
 // API server.
 type watchStore struct {
-	mu   sync.Mutex
-	held informer.View
+	reopened atomic.Uint64
+	mu       sync.Mutex
+	held     informer.View
 	// changes closes at the next change to the store. It is nil while
 	// nobody waits.
 	changes chan struct{}

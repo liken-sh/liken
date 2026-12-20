@@ -32,12 +32,13 @@ func TestPixelFormatsReturnsEachFourCCOnce(t *testing.T) {
 	}
 }
 
-// The test needs libva.so.2 and libva-drm.so.2 on the machine, which
-// the CI job installs with ffmpeg.
-func TestQueryOfNonRenderNodeFails(t *testing.T) {
+// CI installs both libraries with ffmpeg. A machine with only Go
+// should get a diagnostic naming the library that failed to load.
+func TestNativeQueryReportsTheDeviceOrMissingLibrary(t *testing.T) {
 	_, err := queryRenderNode("/dev/null")
-	if err == nil || !strings.Contains(err.Error(), "/dev/null") {
-		t.Errorf("err = %v, want libva-drm's refusal of /dev/null", err)
+	if err == nil || !strings.Contains(err.Error(), "/dev/null") &&
+		!strings.Contains(err.Error(), libvaName) && !strings.Contains(err.Error(), libvaDRMName) {
+		t.Errorf("err = %v, want the failed device or library", err)
 	}
 }
 
@@ -158,5 +159,29 @@ func TestFailedLibvaCallFailsQueryWithLibvaErrorText(t *testing.T) {
 				t.Errorf("err = %v, want the call and libva's text", err)
 			}
 		})
+	}
+}
+
+func TestVideoProcessorWithoutSurfaceFormats(t *testing.T) {
+	driver := tenBitDriver()
+	driver.formats = nil
+	got, err := driver.libva().report(1)
+	if err != nil || len(got.VideoProcFormats) != 0 || len(got.Configs) == 0 {
+		t.Fatalf("driver with an empty format list returned %+v, %v", got, err)
+	}
+}
+
+func TestFailureReadingSurfaceFormatsDiscardsTheReport(t *testing.T) {
+	l := tenBitDriver().libva()
+	query := l.querySurfaceAttributes
+	l.querySurfaceAttributes = func(display uintptr, id uint32, out *surfaceAttrib, count *uint32) int32 {
+		if out != nil {
+			return 1
+		}
+		return query(display, id, out, count)
+	}
+	got, err := l.report(1)
+	if err == nil || !strings.Contains(err.Error(), "vaQuerySurfaceAttributes") || len(got.Configs) != 0 {
+		t.Fatalf("driver failed to fill the buffer, got %+v, %v", got, err)
 	}
 }

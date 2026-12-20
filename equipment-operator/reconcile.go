@@ -48,6 +48,9 @@ const statusDebounce = 250 * time.Millisecond
 // status writes, the declared settings and zones, and the session that a
 // Player writes into the Receiver.
 type receiverUnit struct {
+	work     *sync.WaitGroup
+	mode     string
+	accepted atomic.Int64
 	// Each goroutine of the unit runs under ctx, and the wait group in
 	// ctx counts it (work.go).
 	ctx         context.Context
@@ -173,6 +176,10 @@ func (u *receiverUnit) write() {
 	settings := u.denonSettings()
 	status := buildReceiverStatus(state, settings, u.wiimStatus(), u.driver.Address(), u.driver.VolumeResolution(), u.generation.Load(), u.applied.Conditions, now)
 	status.Capabilities = u.driver.Capabilities()
+	if generation := u.accepted.Load(); generation != 0 {
+		status.ControlMode = u.mode
+		status.Conditions = append(status.Conditions, controlAccepted(u.mode, generation, u.applied.Conditions, now))
+	}
 	status.SettledSettings = u.settled.snapshot()
 	status.SettledPower = u.powerApplied()
 	if condition, held := inputSelected(u.sessionInput(), state, u.generation.Load(), u.applied.Conditions, now); held {
@@ -184,7 +191,7 @@ func (u *receiverUnit) write() {
 	if u.written && sameStatus(status, u.applied) {
 		return
 	}
-	if _, err := ApplyReceiverStatus(u.client, u.name, status); err != nil {
+	if _, err := ApplyReceiverStatus(u.client, ObjectMeta{Name: u.name, UID: u.reference.UID}, status); err != nil {
 		fmt.Fprintf(os.Stderr, "writing the status of receiver %s: %v\n", u.name, err)
 		return
 	}
@@ -235,7 +242,7 @@ func (u *receiverUnit) setSession(ctx context.Context, spec *ReceiverSession, ad
 	}
 	u.log.printf("a session for Player %s started: input %s, active %t, awake %t%s",
 		spec.Player, spec.Input, spec.Active, spec.Awake, adopted)
-	started := newSession(ctx, u.name, *spec, u.driver, u.readings, u.log, u.inputSoundMode, u.applyPower, u.roomFor(spec))
+	started := newSession(ctx, u.name, *spec, u.driver, u.readings, u.log, u.inputSoundMode, u.applyPower, u.roomFor(spec, adopting))
 	u.mutex.Lock()
 	u.session = started
 	u.mutex.Unlock()
@@ -262,11 +269,13 @@ func (u *receiverUnit) setInputs(inputs []ReceiverInput) {
 
 // roomFor returns the link a session uses to tell its Television what
 // it did, or nil for a unit that writes no Television session.
-func (u *receiverUnit) roomFor(spec *ReceiverSession) roomEvents {
+func (u *receiverUnit) roomFor(spec *ReceiverSession, adopting bool) roomEvents {
 	if u.sessions == nil {
 		return nil
 	}
-	return u.sessions.room(u.log, spec.Player, spec.Input, u.inputMonitor)
+	room := u.sessions.room(u.log, spec.Player, spec.Input, u.inputMonitor)
+	room.adopting = adopting
+	return room
 }
 
 // inputMonitor returns the Display whose picture a declared input
@@ -666,7 +675,9 @@ func (u *receiverUnit) stop() {
 
 // controller runs the passes over the Receivers and owns their units.
 type controller struct {
-	client *Client
+	recovered uint64
+	baseline  bool
+	client    *Client
 	// When recorder is nil, no Event is posted.
 	recorder *events.Recorder
 	// dial opens the connection to each receiver and to each UPnP
@@ -736,11 +747,26 @@ func (c *controller) doPass(ctx context.Context) error {
 	// A new unit reads what was settled from the stored status, so the
 	// read must not return a copy older than the operator's last status
 	// write (objectcache.go).
-	list, err := readReceivers(c.client, c.receivers)
+	watch := c.receivers.reopened.Load()
+	store := c.receivers
+	c.baseline = watch != c.recovered
+	if c.baseline {
+		// A reconnect can precede delivery of the last owner's commands.
+		// Establish the baseline from a live list, including status writes.
+		store = nil
+		for _, unit := range c.units {
+			unit.disconnects.Add(1)
+			if active := unit.route.active.Load(); active != nil {
+				active.cancel()
+			}
+		}
+	}
+	list, err := readReceivers(c.client, store)
 	if err != nil {
 		return err
 	}
 
+	c.recovered = watch
 	live := map[string]bool{}
 	for index := range list.Items {
 		receiver := &list.Items[index]
@@ -783,6 +809,29 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	var replaced *receiverUnit
 	var carried *ReceiverSession
 	newObject := held && unit.reference.UID != receiver.Metadata.UID
+	mode := controlMode(receiver.Spec.ControlMode, receiver.Status.ControlMode)
+	if held && unit.mode != "" && mode == "" {
+		mode = legacyMode
+	}
+	changing := held && (unit.mode != mode || unit.ctx.Err() != nil)
+	if changing {
+		player := unit.player()
+		c.sessions.forget(player)
+		unit.stop()
+		if !awaitWork(unit.work, workStopWait) {
+			fmt.Fprintf(os.Stderr, "Receiver %s is still draining before %s mode\n", name, mode)
+			return
+		}
+		c.sessions.forget(player)
+		// A command can arrive while the old connection is draining. Read
+		// the baseline after it closes, even if the watch hasn't caught up.
+		latest, err := GetReceiver(c.client, name)
+		if err != nil || latest.Metadata.UID != receiver.Metadata.UID || latest.Metadata.Generation != receiver.Metadata.Generation {
+			return
+		}
+		receiver = latest
+		held = false
+	}
 	if held && (newObject || unit.address != c.resolvedAddress(&receiver.Spec)) {
 		// The new unit adopts the old unit's session with its current
 		// flags. lift removes the session from its Television only
@@ -798,14 +847,17 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 		}
 	}
 	if !held {
+		receiver.Spec.ControlMode = mode
 		unit = c.start(ctx, receiver)
 		c.units[name] = unit
 		switch {
+		case changing || mode == holdMode || mode != "" && receiver.Status.ControlMode != mode:
+			unit.adoptPower(receiver.Spec.Power)
 		case replaced != nil && !newObject:
 			unit.carryPower(replaced)
 			unit.carryAsks(replaced)
 			if carried != nil {
-				unit.setSession(ctx, carried, "the unit that held it before the wiring changed handed it over")
+				unit.setSession(unit.ctx, carried, "the unit that held it before the wiring changed handed it over")
 			}
 		case !c.live:
 			unit.resumePower(receiver.Status, receiver.Spec.Power)
@@ -813,6 +865,21 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	}
 	unit.generation.Store(receiver.Metadata.Generation)
 	unit.setInputs(receiver.Spec.Inputs)
+	if mode != "" {
+		defer func() {
+			unit.accepted.Store(receiver.Metadata.Generation)
+			sendWake(unit.dirty)
+		}()
+	}
+	if mode == holdMode {
+		if unit.powerApplied() != receiver.Spec.Power {
+			unit.adoptPower(receiver.Spec.Power)
+		}
+		unit.takeAsks(receiver.session(), true)
+		unit.takeRouteCommand(receiver, true, false)
+		unit.takeVolumeCommand(receiver, true)
+		return
+	}
 	powerPending := unit.prepareRoute(receiver)
 	unit.setPower(receiver.Spec.Power)
 	if receiver.Spec.Denon != nil && unit.setSettings(receiver.Spec.Denon.Settings) {
@@ -828,14 +895,17 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	if !c.live {
 		adopted = "the operator found it when it started"
 	}
+	if changing || newObject || !held && mode != "" {
+		adopted = "the operator took control of the receiver"
+	}
 	session := receiver.session()
-	unit.setSession(ctx, session, adopted)
+	unit.setSession(unit.ctx, session, adopted)
 	previousVolume := unit.seen.volume
-	unit.takeAsks(session, !c.live)
-	unit.takeRouteCommand(receiver, !held, powerPending)
+	unit.takeAsks(session, adopted != "" || c.baseline)
+	unit.takeRouteCommand(receiver, !held || c.baseline, powerPending)
 	// A single snapshot cannot tell which writer acted first. Let a
 	// session press win and consume the direct ID without enqueuing it.
-	unit.takeVolumeCommand(receiver, !held || unit.seen.volume != previousVolume)
+	unit.takeVolumeCommand(receiver, !held || c.baseline || unit.seen.volume != previousVolume)
 }
 
 // protocolAddress returns the address in the Receiver's protocol block,
@@ -853,8 +923,11 @@ func protocolAddress(spec *ReceiverSpec) string {
 // start creates the unit for a Receiver and starts its driver, status
 // writer, and volume ask sender.
 func (c *controller) start(parent context.Context, receiver *Receiver) *receiverUnit {
-	ctx, cancel := context.WithCancel(parent)
+	work := &sync.WaitGroup{}
+	ctx, cancel := context.WithCancel(context.WithValue(parent, unitWorkKey{}, work))
 	unit := &receiverUnit{
+		work:      work,
+		mode:      controlMode(receiver.Spec.ControlMode, receiver.Status.ControlMode),
 		ctx:       ctx,
 		name:      receiver.Metadata.Name,
 		address:   c.resolvedAddress(&receiver.Spec),

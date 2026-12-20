@@ -144,6 +144,9 @@ func (f *fakeCluster) view() *clusterView {
 			},
 			Versions: memo.New(),
 		},
+		controls: informer.Held{View: informer.View{
+			Store:  fakeStore[PlayerControl]{source: fakeSource[PlayerControl]{f, valuesOf(f.controls), "/apis/" + mediaAPIVersion + "/playercontrols", controlPath}},
+			Synced: func() bool { return true }, Whole: true}, Versions: memo.New()},
 		players: informer.Held{
 			View: informer.View{
 				Store:  fakeStore[Player]{source: fakeSource[Player]{f, valuesOf(f.players), playersPath, playerPath}},

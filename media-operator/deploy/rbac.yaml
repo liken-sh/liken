@@ -50,6 +50,12 @@ rules:
   - apiGroups: [media.liken.sh]
     resources: [players/status]
     verbs: [update]
+  - apiGroups: [media.liken.sh]
+    resources: [playercontrols]
+    verbs: [get, list, watch]
+  - apiGroups: [media.liken.sh]
+    resources: [playercontrols/status]
+    verbs: [patch]
   # Each Remote has one reader pod. The get verb rereads a Remote when a
   # status write conflicts.
   - apiGroups: [media.liken.sh]

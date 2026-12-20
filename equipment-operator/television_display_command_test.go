@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 )
 
-func TestDirectTVPowerSkipsWakesThatNameADisplay(t *testing.T) {
+func TestDirectTVPowerRejectsAnUnwiredDisplay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wire := fakeCECBus()
 		api := controlling(t, wire, lounge(""))
@@ -18,7 +18,7 @@ func TestDirectTVPowerSkipsWakesThatNameADisplay(t *testing.T) {
 		synctest.Wait()
 
 		stored, _ := api.television("lounge")
-		mustMatch(t, stored.powerResult(), nil)
+		mustMatch(t, stored.powerResult().Reason, "UnknownDisplay")
 		mustMatch(t, len(wire.Sent()), before)
 		api.putTelevision(requestingPower("plain", "Read"))
 		mustMatch(t, powerReply(t, api, "plain").Power, "Standby")

@@ -67,3 +67,13 @@ func TestDecideVersionAction(t *testing.T) {
 		})
 	}
 }
+
+func TestMalformedReleaseTagsAreNotComparable(t *testing.T) {
+	for _, bad := range []string{"2026-001", "2026.10.01-bad", "2026.10.01-001-test-005-abc", "2026.10.01-001-dev-x-abc"} {
+		t.Run(bad, func(t *testing.T) {
+			if _, ok := parseVersion(bad); ok {
+				t.Errorf("accepted %q", bad)
+			}
+		})
+	}
+}

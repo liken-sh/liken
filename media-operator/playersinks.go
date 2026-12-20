@@ -8,6 +8,8 @@ package main
 // Play.
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,13 +23,25 @@ import (
 // the device name of an allocation result is the name of the Sink.
 const audioDriver = "audio.liken.sh"
 
+func sinkSelection(player *Player) string {
+	data, _ := json.Marshal(player.Spec.Sinks)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+func rememberedSinks(player *Player) []PlayerSinkStatus {
+	if selected := player.Status.SinkSelection; selected != "" && selected != sinkSelection(player) {
+		return nil
+	}
+	return player.Status.Sinks
+}
+
 // reconcileSinks returns the list that a pass writes to status.sinks:
 // the Sinks allocated to the running Play's claim. When no Play runs,
 // or its claim is missing, unreadable, or has no audio results yet, it
 // returns the list already in status, so the Sinks stay on the Player
 // after a Play ends.
 func (o *operator) reconcileSinks(player *Player, play string) []PlayerSinkStatus {
-	remembered := player.Status.Sinks
+	remembered := rememberedSinks(player)
 	if play == "" {
 		return remembered
 	}
@@ -39,9 +53,20 @@ func (o *operator) reconcileSinks(player *Player, play string) []PlayerSinkStatu
 		}
 		return remembered
 	}
+	if same, _ := sameClaimSpec(claim.Spec, buildClaim(&Play{}, player).Spec); !same {
+		return remembered
+	}
 	found := sinksOf(claim, len(player.Spec.Sinks))
 	if len(found) == 0 {
 		return remembered
+	}
+	for i, sink := range found {
+		for _, result := range claim.Status.Allocation.Devices.Results {
+			if result.Driver == audioDriver && result.Request == sink.Request {
+				screen, _ := o.screenLookup().screenOfDevice(result)
+				found[i].Monitor = screen.monitor
+			}
+		}
 	}
 	return found
 }

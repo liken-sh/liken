@@ -30,6 +30,7 @@ OPENAPI := ../openapi.json
 
 GENERATED := \
 	$(REFERENCE)/players.md \
+	$(REFERENCE)/playercontrols.md \
 	$(REFERENCE)/plays.md \
 	$(REFERENCE)/remotes.md \
 	$(REFERENCE)/keymaps.md \
@@ -65,6 +66,9 @@ skills:
 
 $(REFERENCE)/players.md: ../deploy/players-crd.yaml crdref/players-preamble.md crdref/players-postamble.md $(CRDREF_SOURCES)
 	$(CRDREF) -title Players -weight 10 -postamble crdref/players-postamble.md $< $@ crdref/players-preamble.md
+
+$(REFERENCE)/playercontrols.md: ../deploy/playercontrols-crd.yaml crdref/playercontrols-preamble.md $(CRDREF_SOURCES)
+	$(CRDREF) -title PlayerControls -weight 15 $< $@ crdref/playercontrols-preamble.md
 
 $(REFERENCE)/plays.md: ../deploy/plays-crd.yaml crdref/plays-preamble.md crdref/plays-postamble.md $(CRDREF_SOURCES)
 	$(CRDREF) -title Plays -weight 20 -postamble crdref/plays-postamble.md $< $@ crdref/plays-preamble.md

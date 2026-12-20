@@ -22,9 +22,10 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
-	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/podcertificates"
 	"github.com/liken-sh/liken/kubernetes/podtls"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 )
 
 // The redirects build their Location header from the display and audio
@@ -254,6 +255,44 @@ func runAPI() {
 		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration: %v\n", err)
 		os.Exit(1)
 	}
+	config, err := rest.InClusterConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration for the watches: %v\n", err)
+		os.Exit(1)
+	}
+	watcher, err := dynamic.NewForConfig(config)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "building the watch client: %v\n", err)
+		os.Exit(1)
+	}
+	pod := apiRuntime{client: client, signer: signerClient, watcher: watcher, lease: config}
+	server, err := pod.start(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	address := environmentOr(apiAddressVariable, defaultAPIAddress)
+	inner, err := net.Listen("tcp", address)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "listening on %s: %v\n", address, err)
+		os.Exit(1)
+	}
+	if err := server.listener().Serve(server.tlsListener(inner)); err != nil {
+		fmt.Fprintf(os.Stderr, "serving on %s: %v\n", address, err)
+		os.Exit(1)
+	}
+}
+
+// The signer has a bounded write client because its term can end
+// while the same replica continues serving captures.
+type apiRuntime struct {
+	client, signer *apiclient.Client
+	watcher        dynamic.Interface
+	lease          *rest.Config
+}
+
+func (p apiRuntime) start(ctx context.Context) (*apiServer, error) {
+	client, watcher := p.client, p.watcher
 	namespace := os.Getenv(podNamespaceVariable)
 	if namespace == "" {
 		namespace = defaultAPINamespace
@@ -264,25 +303,17 @@ func runAPI() {
 
 	tlsSettings, err := podtls.ReadSettings(os.Getenv)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the TLS settings: %v\n", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("reading the TLS settings: %w", err)
 	}
 	signerSettings, err := podcertificates.ReadSettings(os.Getenv, podcertificates.DefaultVariables, podcertificates.DefaultSettings())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the signer settings: %v\n", err)
-		os.Exit(1)
+		return nil, fmt.Errorf("reading the signer settings: %w", err)
 	}
 	if err := deleteOldServingSecret(client, namespace); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", apiComponent, err)
 	}
 
-	watcher, err := informer.InCluster()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration for the watches: %v\n", err)
-		os.Exit(1)
-	}
-	ctx := context.Background()
-	go runSigner(ctx, signerClient, watcher, namespace, os.Getenv(podNameVariable), signerSettings, os.Stderr)
+	go runSigner(ctx, p.signer, watcher, p.lease, namespace, os.Getenv(podNameVariable), signerSettings, os.Stderr)
 
 	identity := newAPIIdentity(client, namespace, signerSettings.LeafLifetime, metrics, writeReport)
 	go identity.follow(ctx, watcher)
@@ -324,21 +355,16 @@ func runAPI() {
 	}
 	cancelFirstRead()
 
-	<-identity.signed
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-identity.signed:
+	}
 	if apiServerResponds(auth) {
 		server.ready.Store(true)
 	}
 
-	address := environmentOr(apiAddressVariable, defaultAPIAddress)
-	inner, err := net.Listen("tcp", address)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "listening on %s: %v\n", address, err)
-		os.Exit(1)
-	}
-	if err := server.listener().Serve(server.tlsListener(inner)); err != nil {
-		fmt.Fprintf(os.Stderr, "serving on %s: %v\n", address, err)
-		os.Exit(1)
-	}
+	return server, nil
 }
 
 // listener sets a timeout on reading request headers and an idle

@@ -206,7 +206,13 @@ No device operator connects to the bus. The media operator writes a
 `Player`'s requested volume, power state, and input into the
 [`Receiver`](https://liken.sh/equipment/docs/reference/receivers/) or
 the [`Sink`](https://liken.sh/audio/docs/reference/sinks/) that serves
-the `Player`, and reads back what the device reports there.
+the `Player`, and reads back what the device reports there. With
+external control, the same topics feed a
+[`PlayerControl`](/docs/reference/playercontrols/). The provider
+reads requests there and reports the level. The operator publishes
+`available: false` on the volume topic when control is unavailable.
+Local control sends volume requests only to sinks and skips input
+requests.
 
 ## The media tree
 
@@ -238,7 +244,7 @@ on the scrubber, and the client that created the `Play` creates the next
 `Play`. It publishes `home` when a person presses home during a film,
 just before the `Play` ends, and the program that draws the idle
 screen treats it as a press of the home key. Any other program can publish `home` there too. The
-operator then asks the `Player`'s `Receiver` to show the `Player`, the same as
+operator then asks the receiver or external provider to show the `Player`, the same as
 it does for a remote's home key.
 
 In this table, "the playback pod" means its command sidecar, which is
@@ -259,13 +265,13 @@ The operator subscribes to these topic filters.
 | `plays/+/+/availability` | accepts a retained report only while the run's current pod is online |
 | `remotes/+/+/focus` | after a restart, reads back the focus marks it published, and publishes only a mark that a restarted broker lost |
 | `remotes/+/+/focus/cycle` | moves the mark to the next bound `Player` |
-| `remotes/+/+/events` | sets the `Player`'s `spec.power` for a power key, and for any key on a `Player` that is off. Changes the volume for a volume key. For any other key, asks the focused `Player`'s `Receiver` to select the `Player`'s input when it is not selected, and to show the `Player` for a home key |
+| `remotes/+/+/events` | sets the `Player`'s `spec.power` for a power key, and for any key on a `Player` that is off. Changes the volume for a volume key. For any other key, asks the focused player's receiver or external provider to select the `Player`'s input when it is not selected, and to show the `Player` for a home key |
 | `remotes/+/+/availability` | accepts the declared codes only while the `Remote`'s pod is online |
 | `remotes/+/+/codes` | subtracts the declared codes from the key table and reports the result in `status.unbound` |
 | `players/+/+/panel` | overrides the screen's `Display` to match the requested panel state |
 | `players/+/+/volume` | reads back the levels it published, so after a restart it does not publish a level that the broker already has |
 | `players/+/+/volume/commands` | changes the volume, the same as a volume key |
-| `players/+/+/commands` | asks the `Player`'s `Receiver` to show the `Player` when a `home` request names no `Remote` |
+| `players/+/+/commands` | asks the receiver or external provider to show the `Player` when a `home` request names no `Remote` |
 
 Most key presses never pass through the operator. A key event goes from
 the `Remote`'s pod directly to the playback pod or the idle client, and

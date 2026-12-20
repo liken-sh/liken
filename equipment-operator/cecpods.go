@@ -96,6 +96,7 @@ func (p cecPod) readiness() (bool, time.Time) {
 // podState describes the node workload's pods on one machine: whether
 // any is Ready, and the latest lastTransitionTime of a pod that is not.
 type podState struct {
+	uid   string
 	ready bool
 	since time.Time
 }
@@ -121,6 +122,13 @@ func livenessOf(pods []cecPod, now time.Time) podLiveness {
 		}
 		state := live.machines[pod.Spec.NodeName]
 		ready, changed := pod.readiness()
+		if ready {
+			if state.ready {
+				state.uid = ""
+			} else {
+				state.uid = pod.Metadata.UID
+			}
+		}
 		state.ready = state.ready || ready
 		if !ready && changed.After(state.since) {
 			state.since = changed

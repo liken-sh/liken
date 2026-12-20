@@ -166,8 +166,8 @@ func (h markHandler[T, M]) updated(before, after any) {
 // each Receiver. It wakes the Receiver loop on every change, because
 // that loop reads spec and status. When specWake is not nil, it wakes
 // the CECBus loop through specWake only for a change that
-// watchReceiverSpecs would report, because that loop reads only the
-// spec. store receives the informer's store, which both loops read.
+// watchReceiverSpecs would report, including a staged session in Hold.
+// Both loops read the same store.
 func watchReceivers(ctx context.Context, client *Client, wake, specWake chan<- struct{}, readings *metrics, store *watchStore) {
 	handler := wakeOnEvery(wake)
 	synced := func() { sendWake(wake) }
@@ -179,7 +179,14 @@ func watchReceivers(ctx context.Context, client *Client, wake, specWake chan<- s
 			sendWake(specWake)
 		}
 	}
-	watchCollection(ctx, client, informer.Source{Resource: receiverResource}, nil, handler, synced, readings.watchRestarted, store)
+	reopened := func() {
+		readings.watchRestarted()
+		if store != nil {
+			store.reopened.Add(1)
+			sendWake(wake)
+		}
+	}
+	watchCollection(ctx, client, informer.Source{Resource: receiverResource}, nil, handler, synced, reopened, store)
 }
 
 // bothHandlers calls first and then second for each change.

@@ -111,6 +111,9 @@ func sinkDevice(sink *Sink) volumeDevice {
 // Receiver's session, or into the Sink's session for this Player.
 func (o *operator) writeVolumeAsk(unit string, device volumeDevice, ask VolumeAsk) error {
 	switch device.kind {
+	case deviceProvider:
+		o.controlVolume(unit, device, ask)
+		return nil
 	case deviceReceiver:
 		return o.sessions.ask(o.client, device.name, func(asks *receiverAsks) { asks.volume = &ask })
 	case deviceSink:
@@ -143,21 +146,10 @@ var volumeKeys = map[string]volumeChange{
 	"KEY_UNMUTE":     {mute: muteOff},
 }
 
-// pressVolume passes one controller key event to the engine when the
-// key is a volume key and the controller's focus is on a Player. A key
-// release, value 0, does nothing, and a repeat, value 2, is passed as a
-// quiet press that writes no log line.
-func (o *operator) pressVolume(namespace, controller string, payload []byte) {
-	var event keyEvent
-	if err := json.Unmarshal(payload, &event); err != nil {
-		return
-	}
+// pressVolume accepts repeats of a step key but never repeats mute.
+func (o *operator) pressVolume(namespace, controller, player, unit string, event keyEvent) {
 	change, bound := volumeKeys[event.Key]
-	if !bound || event.Value == 0 || (event.Value == 2 && change.step == 0) {
-		return
-	}
-	player, unit := o.focusedPlayer(namespace, controller)
-	if unit == "" {
+	if !bound || (event.Value == 2 && change.step == 0) {
 		return
 	}
 	trigger := fmt.Sprintf("remote %s: %s pressed with focus on player %s", controllerKey(namespace, controller), event.Key, player)

@@ -27,25 +27,32 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"sync"
 	"syscall"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == queryMode {
-		os.Exit(runQuery(os.Args[2:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == queryMode {
+		return runQuery(args[1:], stdout, stderr, queryRenderNode)
 	}
 	if err := runAgent(); err != nil {
-		fmt.Fprintf(os.Stderr, "capabilities: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "capabilities: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
 // runAgent builds the agent from the pod's environment and runs it
@@ -67,6 +74,11 @@ func runAgent() error {
 	if err != nil {
 		return err
 	}
+	return startAgent(ctx, client, watches, env, serveDRAPlugin)
+}
+
+func startAgent(ctx context.Context, client *apiclient.Client, watches dynamic.Interface,
+	env map[string]string, serve func(context.Context) error) error {
 	querier, err := selfQuerier()
 	if err != nil {
 		return err
@@ -83,7 +95,7 @@ func runAgent() error {
 			What:     "the ResourceSlice " + likenSlice,
 		}, seen, nil).Done()
 	}
-	return operate(ctx, a, watch, serveDRAPlugin)
+	return operate(ctx, a, watch, serve)
 }
 
 // newAgent reads what stays fixed for the life of the pod: the Node

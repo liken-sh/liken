@@ -117,7 +117,7 @@ func (a *cecAPI) store(television Television) {
 	television.Metadata.Generation = 1
 	delete(a.owners, television.Metadata.Name)
 	television.Status = TelevisionStatus{
-		Session: television.Status.Session, Displays: television.Status.Displays,
+		Sources: television.Status.Sources, Session: television.Status.Session, Displays: television.Status.Displays,
 		Commands: television.Status.Commands, Results: television.Status.Results,
 	}
 	a.televisions[television.Metadata.Name] = &television
@@ -179,6 +179,9 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 		// An apply that includes a uid requires the object to have it.
 		w.WriteHeader(http.StatusConflict)
 		return
+	case body.Metadata.ResourceVersion != "" && body.Metadata.ResourceVersion != a.stored(televisionsPath, name)["metadata"].(map[string]any)["resourceVersion"]:
+		w.WriteHeader(http.StatusConflict)
+		return
 	case isWake && a.refusingWakeWrites:
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -209,6 +212,7 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 		a.applyConditions(television, manager, body.Status.Conditions)
 	default:
 		a.derivedWrites++
+		television.Status.ControlMode = body.Status.ControlMode
 		television.Status.CEC = body.Status.CEC
 		television.Status.Power = body.Status.Power
 		television.Status.ActiveSource = body.Status.ActiveSource
@@ -239,7 +243,9 @@ func (a *cecAPI) patchPowerResult(w http.ResponseWriter, r *http.Request, name s
 	var patch struct {
 		Metadata struct{ UID, ResourceVersion string }
 		Status   struct {
-			Results struct{ Power map[string]string }
+			Results  struct{ Power, Show map[string]string }
+			Requests map[string]TelevisionRequest
+			Adapters map[string]ControlAck `json:"controlAdapters"`
 		}
 	}
 	// A merge patch keeps omitted fields. An explicit null clears them.
@@ -257,10 +263,31 @@ func (a *cecAPI) patchPowerResult(w http.ResponseWriter, r *http.Request, name s
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
-	fields := patch.Status.Results.Power
-	tv.Status.Results = &TelevisionResults{Power: &TelevisionPowerResult{
-		ID: fields["id"], Result: fields["result"], Reason: fields["reason"], Power: fields["power"],
-	}}
+	if entries := patch.Status.Requests; entries != nil {
+		if tv.Status.Requests == nil {
+			tv.Status.Requests = map[string]TelevisionRequest{}
+		}
+		for display, r := range entries {
+			tv.Status.Requests[display] = r
+		}
+	} else if entries := patch.Status.Adapters; entries != nil {
+		if tv.Status.Adapters == nil {
+			tv.Status.Adapters = map[string]ControlAck{}
+		}
+		for machine, ack := range entries {
+			tv.Status.Adapters[machine] = ack
+		}
+	} else {
+		if tv.Status.Results == nil {
+			tv.Status.Results = &TelevisionResults{}
+		}
+		if fields := patch.Status.Results.Show; fields != nil {
+			tv.Status.Results.Show = &TelevisionPowerResult{ID: fields["id"], Result: fields["result"], Reason: fields["reason"]}
+		} else {
+			fields := patch.Status.Results.Power
+			tv.Status.Results.Power = &TelevisionPowerResult{ID: fields["id"], Result: fields["result"], Reason: fields["reason"], Power: fields["power"]}
+		}
+	}
 	a.changedIn(televisionsPath)
 	a.serveStored(w, televisionsPath, name)
 }
@@ -341,6 +368,9 @@ func (a *cecAPI) putTelevision(television Television) {
 		held.Metadata.Generation++
 	}
 	held.Spec = television.Spec
+	if television.Status.Sources != nil {
+		held.Status.Sources = television.Status.Sources
+	}
 	if television.Status.Commands != nil {
 		held.Status.Commands = television.Status.Commands
 	}

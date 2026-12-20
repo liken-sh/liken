@@ -74,3 +74,23 @@ func TestArgAt(t *testing.T) {
 		t.Fatalf("argAt(2) = %q, want an empty string", got)
 	}
 }
+
+func TestRunOffersCompletionBeforeParsingAFlag(t *testing.T) {
+	var out, errOut strings.Builder
+	if err := run(t.Context(), []string{"__complete", "--context", ""}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != ":4\n" {
+		t.Errorf("unexpected context suggestions %q", out.String())
+	}
+}
+
+func TestRunPrintsTheBashCompletionScript(t *testing.T) {
+	var out, errOut strings.Builder
+	if err := run(t.Context(), []string{"completion", "bash"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "__complete") {
+		t.Error("missing completion command")
+	}
+}

@@ -282,6 +282,7 @@ jobs:
             --skip media-operator/
             --skip people-operator/
             --skip per-node-csi-driver/
+            --skip theater-operator/
 
   # The graph job proves that the generated workflows are current, that
   # each pin that several files share names one version, and that each
@@ -1520,6 +1521,42 @@ jobs:
       security-events: write
       id-token: write
 
+  theater-operator:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['theater-operator'].check }}
+    uses: ./.github/workflows/component-theater-operator.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['theater-operator'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['theater-operator'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  theater-operator-publish:
+    needs: [plan, theater-operator, kubernetes, notices, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['theater-operator'].publish != 'none' }}
+    uses: ./.github/workflows/component-theater-operator.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   # The site is every component's manual in one tree: liken's manual
   # at the root, and each other component's manual under its prefix,
   # such as liken.sh/display/. GitHub Pages serves it from this
@@ -1540,7 +1577,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver]
+    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -1716,6 +1753,12 @@ jobs:
           name: coverage-per-node-csi-driver-go
           path: per-node-csi-driver
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].check && contains(fromJSON(needs.plan.outputs.components)['theater-operator'].jobs, 'go') }}
+        with:
+          name: coverage-theater-operator-go
+          path: theater-operator
+
       # Each manual is a target of the root Makefile's site, so -j builds
       # the manuals together, one for each processor.
       - name: build the site
@@ -1836,12 +1879,15 @@ jobs:
           echo "checking the per-node-csi-driver manual"
           fetch https://liken.sh/per-node/ > page.html
           grep -q "<title>" page.html
+          echo "checking the theater-operator manual"
+          fetch https://liken.sh/theater/ > page.html
+          grep -q "<title>" page.html
 
   # The release record is the GitHub release for the tag: every
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish]
+    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

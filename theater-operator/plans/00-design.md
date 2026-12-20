@@ -1,6 +1,6 @@
 # 00, A `Theater` will control the equipment for one `Player`
 
-Proposed on 2026-12-20. Nothing is built.
+Proposed and built on 2026-12-20. Hardware checks are pending.
 
 Home should bring the picture back from a TV app even when the receiver
 already has the right input. Today `media-operator` recognizes the press

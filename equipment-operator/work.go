@@ -17,6 +17,7 @@ import (
 )
 
 type workKey struct{}
+type unitWorkKey struct{}
 
 // withWork returns a context with group. goWork adds every goroutine
 // it starts under that context, or a context derived from it, to group.
@@ -27,6 +28,12 @@ func withWork(ctx context.Context, group *sync.WaitGroup) context.Context {
 // goWork runs work on a goroutine in the group of ctx. When ctx has no
 // group, as in a test that runs one pass, goWork still runs work.
 func goWork(ctx context.Context, work func()) {
+	// Draining one receiver must leave every other receiver running.
+	if unit, ok := ctx.Value(unitWorkKey{}).(*sync.WaitGroup); ok {
+		unit.Add(1)
+		run := work
+		work = func() { defer unit.Done(); run() }
+	}
 	if group, ok := ctx.Value(workKey{}).(*sync.WaitGroup); ok {
 		group.Go(work)
 		return

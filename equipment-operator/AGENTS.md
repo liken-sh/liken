@@ -24,9 +24,20 @@ compiled with the build tag `node`. Each workload runs one of them.
   `CECBus` status. It writes the result of each command it sends into
   the `Television` status.
 
+A device in `Hold` reports observations and adopts staged state
+without sending commands. A change of control mode must drain the
+old writer before acknowledging the new generation. On a TV, the
+Deployment waits for each adapter's current pod and bus generation.
+In `Direct`, ignore player sessions. The default is `Legacy`.
+
+A TV client registers a display in `status.sources`. Verify its
+claim has a surface with a nonempty region before announcing Active
+Source. A wake or show naming a display goes through the adapter
+that announces its address. Keep API calls off the CEC reader.
+
 A client can request main zone power, input and sound mode through
 `Receiver.status.commands.route`. A session can switch inputs even
-after the screen goes to sleep, so reject a direct route while either
+after the screen goes to sleep, so in `Legacy` reject a direct route while either
 `status.session` or `spec.session` is present. A new session or an edit
 to `spec.power` takes precedence over an unfinished route. Keep the
 route separate from the volume queue so a key press cannot replace an
@@ -50,7 +61,7 @@ level cannot play aloud before mute takes effect.
 A direct `Television.status.commands.power` request goes to the
 command adapter. Even a read replaces the previous request. Keep its
 result separate from `status.power`, which can still show an earlier
-reading when the TV misses a reply. A session or an outstanding
+reading when the TV misses a reply. A session in `Legacy` or an outstanding
 `spec.power` takes precedence over direct control.
 
 A request from a `Player` goes through the workloads in this order:

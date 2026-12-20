@@ -52,6 +52,7 @@ const volumePacing = 100 * time.Millisecond
 const volumeSettleWait = time.Second
 
 const (
+	deviceProvider = "provider"
 	deviceReceiver = "receiver"
 	deviceSink     = "sink"
 )
@@ -61,6 +62,9 @@ const (
 // is false until the device reports a level, and until then a press has
 // no level to step from.
 type volumeDevice struct {
+	session  string
+	term     providerTerm
+	min      float64
 	kind     string
 	name     string
 	max      float64
@@ -75,10 +79,23 @@ type volumeDevice struct {
 	indicator string
 }
 
-func (d volumeDevice) key() string { return d.kind + "/" + d.name }
+func (d volumeDevice) key() string {
+	if d.session != "" {
+		return d.session + "/" + d.kind + "/" + d.name
+	}
+	return d.kind + "/" + d.name
+}
+
+func (d volumeDevice) sameRoute(other volumeDevice) bool {
+	return d.key() == other.key() && d.min == other.min && d.max == other.max && d.step == other.step
+}
+
+func (d volumeDevice) expired() bool {
+	return d.term.known && !d.term.live(time.Now())
+}
 
 func (d volumeDevice) sameReport(other volumeDevice) bool {
-	return d.reported == other.reported && d.level == other.level && d.mute == other.mute
+	return d.sameRoute(other) && d.reported == other.reported && d.level == other.level && d.mute == other.mute
 }
 
 // volumeChange is the change that one press or one message makes to a
@@ -101,6 +118,7 @@ const (
 // a fraction of the device's max, the mute, and which component draws
 // the indicator. Without an indicator, the screens draw the bar.
 type relayLevel struct {
+	Available *bool   `json:"available,omitempty"`
 	Level     float64 `json:"level"`
 	Muted     bool    `json:"muted"`
 	Indicator string  `json:"indicator,omitempty"`
@@ -142,15 +160,21 @@ type volumeTarget struct {
 // the device whose level the topic carries, and whether the engine has
 // published the Player's level in this broker session.
 type volumeUnit struct {
-	devices   []volumeDevice
-	relayed   string
-	announced bool
+	// After changing routes, ignore repeats until a fresh press.
+	waitForPress bool
+	devices      []volumeDevice
+	relayed      string
+	announced    bool
 }
 
 // volumeEngine holds every Player's devices and every device's target.
 // The pass, the bus reader, and the timers all call it, so one mutex
 // guards it. Writes to the API server run with the mutex released.
 type volumeEngine struct {
+	// A route change must drain in-flight sends before acknowledging
+	// the handoff. Writes can run together and leave the engine mutex
+	// free to accept repeats while the API server responds.
+	writes  sync.RWMutex
 	mutex   sync.Mutex
 	units   map[string]*volumeUnit
 	targets map[string]*volumeTarget
@@ -174,6 +198,16 @@ func newVolumeEngine(write func(string, volumeDevice, VolumeAsk) error, publish 
 	}
 }
 
+// A volume press that woke the room has already done its job. Its
+// repeats must wait for the person to release the key and press again.
+func (e *volumeEngine) consumePress(unit string) {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	if state := e.units[unit]; state != nil {
+		state.waitForPress = true
+	}
+}
+
 // press moves the target of each of the Player's devices and schedules the
 // writes. A quiet press is a repeat of a held key. It does the same work
 // and writes no log line, because the first press wrote one.
@@ -187,6 +221,10 @@ func (e *volumeEngine) press(unit string, change volumeChange, trigger string, q
 		}
 		return
 	}
+	if quiet && state.waitForPress {
+		return
+	}
+	state.waitForPress = false
 	var moves []string
 	for index, device := range state.devices {
 		moves = append(moves, e.move(unit, device, change, index == 0))
@@ -201,7 +239,10 @@ func (e *volumeEngine) press(unit string, change volumeChange, trigger string, q
 // publishes even when a press at the end of the scale changes nothing,
 // so the screens draw the indicator as feedback for the press.
 func (e *volumeEngine) move(unit string, device volumeDevice, change volumeChange, first bool) string {
-	if device.max <= 0 {
+	if device.expired() {
+		return "ignored a press after the provider Lease expired"
+	}
+	if device.max <= device.min {
 		return fmt.Sprintf("changed nothing on %s %s, because spec.volume.max is not set and its driver has no fixed scale", device.kind, device.name)
 	}
 	target := e.targets[device.key()]
@@ -212,7 +253,11 @@ func (e *volumeEngine) move(unit string, device volumeDevice, change volumeChang
 	case !device.reported:
 		return fmt.Sprintf("changed nothing on %s %s, because it has reported no level", device.kind, device.name)
 	}
-	nextLevel := clampLevel(roundLevel(level+float64(change.step)*device.step), device.max)
+	nextLevel := level + float64(change.step)*device.step
+	if device.kind != deviceProvider {
+		nextLevel = roundLevel(nextLevel)
+	}
+	nextLevel = min(max(nextLevel, device.min), device.max)
 	nextMute := changeMute(mute, change.mute)
 	if first {
 		e.relay(unit, device, nextLevel, nextMute)
@@ -241,7 +286,7 @@ func (e *volumeEngine) startSettleWait(key string, target *volumeTarget) {
 	target.generation++
 	generation := target.generation
 	target.pending = true
-	target.expiry = time.AfterFunc(volumeSettleWait, func() { e.publishUnsettled(key, generation) })
+	target.expiry = time.AfterFunc(volumeSettleWait, func() { e.publishUnsettled(key, target, generation) })
 }
 
 // schedule makes sure the target gets written. A write that waits for
@@ -259,24 +304,26 @@ func (e *volumeEngine) schedule(key string, target *volumeTarget) {
 	target.scheduled = true
 	wait := time.Until(target.lastWrite.Add(volumePacing))
 	if wait <= 0 {
-		go e.flush(key)
+		go e.flush(key, target)
 		return
 	}
-	time.AfterFunc(wait, func() { e.flush(key) })
+	time.AfterFunc(wait, func() { e.flush(key, target) })
 }
 
 // flush writes the target as it is when flush runs. It writes nothing
 // when the target is no longer pending, because the device has reported
 // it or the settle wait has ended.
-func (e *volumeEngine) flush(key string) {
+func (e *volumeEngine) flush(key string, scheduled *volumeTarget) {
+	e.writes.RLock()
+	defer e.writes.RUnlock()
 	e.mutex.Lock()
 	target := e.targets[key]
-	if target == nil {
+	if target != scheduled {
 		e.mutex.Unlock()
 		return
 	}
 	target.scheduled = false
-	if !target.pending {
+	if !target.pending || target.device.expired() {
 		e.mutex.Unlock()
 		return
 	}
@@ -305,11 +352,11 @@ func (e *volumeEngine) flush(key string) {
 // within volumeSettleWait. It ends the wait and, when the device is the
 // Player's first device, publishes the level that the device last
 // reported.
-func (e *volumeEngine) publishUnsettled(key string, generation int) {
+func (e *volumeEngine) publishUnsettled(key string, scheduled *volumeTarget, generation int) {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	target := e.targets[key]
-	if target == nil || !target.pending || target.generation != generation {
+	if target != scheduled || !target.pending || target.generation != generation {
 		return
 	}
 	target.pending = false
@@ -339,6 +386,16 @@ func (e *volumeEngine) publishUnsettled(key string, generation int) {
 // the Player's level once in each broker session, unless the topic already
 // has that payload.
 func (e *volumeEngine) observe(unit string, devices []volumeDevice, announce bool) {
+	e.observeRoute(unit, devices, announce, false)
+}
+
+func (e *volumeEngine) unavailable(unit string, announce bool) {
+	e.observeRoute(unit, nil, announce, true)
+}
+
+func (e *volumeEngine) observeRoute(unit string, devices []volumeDevice, announce, disabled bool) {
+	e.writes.Lock()
+	defer e.writes.Unlock()
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	state := e.units[unit]
@@ -349,8 +406,27 @@ func (e *volumeEngine) observe(unit string, devices []volumeDevice, announce boo
 	previous := map[string]volumeDevice{}
 	for _, device := range state.devices {
 		previous[device.key()] = device
+		if target := e.targets[device.key()]; target != nil && target.unit == unit {
+			e.updateTarget(target, devices)
+		}
+	}
+	if len(state.devices) > 0 && (len(devices) == 0 || !devices[0].sameRoute(state.devices[0])) || disabled {
+		state.waitForPress = true
 	}
 	state.devices = devices
+	if disabled {
+		state.announced = false
+		if announce {
+			last, _ := parseRelayLevel([]byte(e.brokerPayload[unit]))
+			if last.Available == nil || *last.Available {
+				last.Available = new(bool)
+				payload, _ := json.Marshal(last)
+				e.brokerPayload[unit] = string(payload)
+				e.publish(unit, payload)
+			}
+		}
+		return
+	}
 	for index, device := range devices {
 		target := e.targets[device.key()]
 		if target != nil && target.pending {
@@ -360,7 +436,7 @@ func (e *volumeEngine) observe(unit string, devices []volumeDevice, announce boo
 			}
 			continue
 		}
-		if index != 0 || !device.reported || device.max <= 0 {
+		if index != 0 || !device.reported || device.max <= device.min {
 			continue
 		}
 		before, seen := previous[device.key()]
@@ -377,6 +453,20 @@ func (e *volumeEngine) observe(unit string, devices []volumeDevice, announce boo
 			e.relay(unit, device, device.level, device.mute)
 		}
 	}
+}
+
+// Renewing a Lease extends a queued write. Changing the route or
+// scale invalidates it, even if a device of that name comes back
+// before the timer fires.
+func (e *volumeEngine) updateTarget(target *volumeTarget, devices []volumeDevice) {
+	for _, next := range devices {
+		if next.sameRoute(target.device) {
+			target.device = next
+			return
+		}
+	}
+	target.expiry.Stop()
+	delete(e.targets, target.device.key())
 }
 
 // brokerIndicator returns the indicator of the last payload on a Player's
@@ -413,6 +503,8 @@ func (e *volumeEngine) newSession() {
 // device is on no remaining Player and that have nothing pending, scheduled,
 // or in flight.
 func (e *volumeEngine) retain(live map[string]bool) {
+	e.writes.Lock()
+	defer e.writes.Unlock()
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	named := map[string]bool{}
@@ -427,7 +519,8 @@ func (e *volumeEngine) retain(live map[string]bool) {
 		}
 	}
 	for key, target := range e.targets {
-		if !named[key] && !target.pending && !target.writing && !target.scheduled {
+		if !live[target.unit] || !named[key] {
+			target.expiry.Stop()
 			delete(e.targets, key)
 		}
 	}
@@ -446,8 +539,8 @@ func (e *volumeEngine) relay(unit string, device volumeDevice, level float64, mu
 // units, as a fraction of the device's max, with the device's indicator.
 func relayPayload(device volumeDevice, level float64, mute bool) []byte {
 	fraction := 0.0
-	if device.max > 0 {
-		fraction = math.Round(level/device.max*10000) / 10000
+	if device.max > device.min {
+		fraction = math.Round((level-device.min)/(device.max-device.min)*10000) / 10000
 	}
 	fraction = math.Min(math.Max(fraction, 0), 1)
 	payload, err := json.Marshal(relayLevel{Level: fraction, Muted: mute, Indicator: device.indicator})
@@ -461,13 +554,6 @@ func relayPayload(device volumeDevice, level float64, mute bool) []byte {
 // many times in floating point drifts from the receiver's own steps.
 func roundLevel(level float64) float64 {
 	return math.Round(level*1000) / 1000
-}
-
-// clampLevel limits a level to zero through the device's max. A person
-// at the device can set a level above max, and a press from that level
-// then requests max.
-func clampLevel(level, max float64) float64 {
-	return math.Min(math.Max(level, 0), max)
 }
 
 func changeMute(mute bool, change muteChange) bool {

@@ -1,0 +1,63 @@
+---
+name: trace-a-remote-press
+description: "Follow a request from PlayerControl to Theater and the equipment result. Use when Home leaves a TV app visible, a screen stays asleep, a volume key has no effect or a room refuses control."
+---
+
+This skill is the guide at https://liken.sh/theater/docs/guides/trace-a-remote-press/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Trace a remote press
+
+Open these watches in separate terminals, then press Home once.
+Use the names from your [room](https://liken.sh/theater/docs/guides/declare-a-theater/).
+Each watch prints the current object and its changes for two minutes.
+
+```sh
+timeout 2m kubectl -n media get playercontrol studio -w -o yaml
+timeout 2m kubectl -n media get theater studio -w -o yaml
+timeout 2m kubectl get receiver amplifier -w -o yaml
+timeout 2m kubectl get television panel -w -o yaml
+```
+
+## Where did the press stop?
+
+1. Check `Theater.status.conditions`. In `Observe`, read
+   `status.comparison`. In `Control`, a false `Ready` condition
+   explains which reference, wiring, volume setting or acknowledgment
+   needs attention. Check `kubectl get theaters -A` for competing
+   rooms, including rooms in other namespaces.
+2. Look for a new `status.player.inputAsk` in the control. Home asks
+   to `show` the picture even if the input is already selected. An
+   ordinary `ensure` only selects a different input on a powered
+   receiver. A wake already in progress can cover the press.
+3. Match IDs in `Theater.status.commands` with the device's
+   `status.commands` and `status.results`. Compare the request with
+   `status.observed` on the theater. A successful send alone cannot
+   tell you whether the picture appeared. An old or failed request
+   should never switch the input later.
+4. If the TV stays on its own app, check the display's
+   `status.surfaces` for the visible claim and the TV's
+   `status.sources` for that display. The operator must have a ready
+   picture before it asks the TV to show it. A replacement screen can
+   retain its identity for up to 90 seconds while awaiting allocation.
+
+A new leader adopts the requests it finds. Requests older than five
+seconds expire. After correcting a problem, try a fresh press. Use
+`kubectl -n media describe theater studio` for condition changes and
+`kubectl -n liken-system logs deployment/theater-operator --since=5m`
+for the leader's decisions.
+
+## Check the other direction
+
+Selecting the source with the TV remote can produce a `Wake` in the
+TV's `status.requests`. Look for the corresponding
+`status.provider.screenAsk` on the control. The screen's response
+determines readiness. TV standby asks the screen to sleep and leaves
+the player's power setting alone. A TV that sends no CEC message
+can change inputs without the operator hearing about it.
+
+For a volume key, compare `status.player.volumeAsk` with the provider's
+reported level and mute. Check the holder of the `theater-operator`
+Lease in `liken-system` against `status.provider.leaseRef`. A stale
+report cannot provide volume control. Decoded audio can use the
+player's sinks when the receiver is unavailable. A sink cannot adjust
+an encoded stream.

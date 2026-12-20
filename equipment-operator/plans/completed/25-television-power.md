@@ -6,7 +6,7 @@ A TV can go into standby without telling anyone on the bus. The last
 power report can still say `On`. Today only a player session can ask
 for a fresh reading.
 
-This step of [equipment plan 22](../22-independent-equipment-controls.md)
+This step of [equipment plan 22](22-independent-equipment-controls.md)
 will let a client request one fresh reading, a wake or standby through
 `Television.status.commands.power`. Display selection will follow separately.
 

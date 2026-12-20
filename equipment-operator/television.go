@@ -31,7 +31,8 @@ type TelevisionList struct {
 }
 
 type TelevisionSpec struct {
-	CEC *TelevisionCEC `json:"cec,omitempty"`
+	ControlMode string         `json:"controlMode,omitempty"`
+	CEC         *TelevisionCEC `json:"cec,omitempty"`
 	// Power is applied once for each generation and not applied again
 	// afterward, so a person who turns the TV off with its own remote is
 	// not overruled.
@@ -120,10 +121,14 @@ func (t *Television) bus() string {
 // wakes the TV, standbyAt and the StandbyApplied condition when it puts
 // the TV in standby, and screenAsk.
 type TelevisionStatus struct {
-	Commands *TelevisionCommands  `json:"commands,omitempty"`
-	Results  *TelevisionResults   `json:"results,omitempty"`
-	CEC      *TelevisionCECStatus `json:"cec,omitempty"`
-	Power    string               `json:"power,omitempty"`
+	Sources     map[string]TelevisionSource  `json:"sources,omitempty"`
+	Requests    map[string]TelevisionRequest `json:"requests,omitempty"`
+	Adapters    map[string]ControlAck        `json:"controlAdapters,omitempty"`
+	ControlMode string                       `json:"controlMode,omitempty"`
+	Commands    *TelevisionCommands          `json:"commands,omitempty"`
+	Results     *TelevisionResults           `json:"results,omitempty"`
+	CEC         *TelevisionCECStatus         `json:"cec,omitempty"`
+	Power       string                       `json:"power,omitempty"`
 	// ActiveSource is the physical address from the last Active Source
 	// message on the bus.
 	ActiveSource string `json:"activeSource,omitempty"`
@@ -150,7 +155,26 @@ type TelevisionStatus struct {
 	Conditions []Condition          `json:"conditions,omitempty"`
 }
 
+type TelevisionSource struct {
+	Ready bool   `json:"ready"`
+	Claim string `json:"claim,omitempty"`
+}
+
+type TelevisionRequest struct {
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Cause  string `json:"cause"`
+	At     string `json:"at"`
+}
+
+type TelevisionShowCommand struct {
+	ID      string `json:"id"`
+	At      string `json:"at"`
+	Display string `json:"display"`
+}
+
 type TelevisionCommands struct {
+	Show  *TelevisionShowCommand  `json:"show,omitempty"`
 	Power *TelevisionPowerCommand `json:"power,omitempty"`
 }
 
@@ -162,6 +186,7 @@ type TelevisionPowerCommand struct {
 }
 
 type TelevisionResults struct {
+	Show  *TelevisionPowerResult `json:"show,omitempty"`
 	Power *TelevisionPowerResult `json:"power,omitempty"`
 }
 
@@ -176,13 +201,32 @@ func (t *Television) powerCommand() *TelevisionPowerCommand {
 	if t == nil || t.Status.Commands == nil {
 		return nil
 	}
-	// During a rollout a newer CRD can admit a wake that names a
-	// Display. Leave it for an adapter that can select that input.
-	command := t.Status.Commands.Power
-	if command != nil && command.Display != nil {
+	return t.Status.Commands.Power
+}
+
+func (t *Television) showCommand() *TelevisionShowCommand {
+	if t == nil || t.Status.Commands == nil {
 		return nil
 	}
-	return command
+	return t.Status.Commands.Show
+}
+
+func (t *Television) commandID(entry string) string {
+	if entry == "show" {
+		if show := t.showCommand(); show != nil {
+			return show.ID
+		}
+	} else if power := t.powerCommand(); power != nil {
+		return power.ID
+	}
+	return ""
+}
+
+func (t *Television) result(entry string) *TelevisionPowerResult {
+	if entry == "show" && t != nil && t.Status.Results != nil {
+		return t.Status.Results.Show
+	}
+	return t.powerResult()
 }
 
 func (t *Television) powerResult() *TelevisionPowerResult {

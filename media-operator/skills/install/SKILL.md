@@ -1,6 +1,6 @@
 ---
 name: install
-description: "Install media-operator and its message bus on a liken cluster that runs mqtt-operator, choose the device classes, and watch it start. Use when a cluster has no Player, Play, Remote, Keymap, or MediaPreferences yet, when running a development build, when the media-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator, or when removing the operator."
+description: "Install media-operator and its message bus on a liken cluster that runs mqtt-operator, choose the device classes, and watch it start. Use when a cluster has no Player, PlayerControl, Play, Remote, Keymap, or MediaPreferences yet, when running a development build, when the media-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator, or when removing the operator."
 ---
 
 This skill is the guide at https://liken.sh/media/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -10,7 +10,7 @@ This skill is the guide at https://liken.sh/media/docs/guides/install/, emitted 
 This guide installs `media-operator` on a
 [`liken`](https://liken.sh/docs/) cluster. At the end, the operator
 and its message bus run in `liken-system`, and the cluster accepts
-`Player`, `Play`, `Remote`, `Keymap`, and `MediaPreferences`
+`Player`, `PlayerControl`, `Play`, `Remote`, `Keymap`, and `MediaPreferences`
 resources. On each node with a GPU, the capabilities agent publishes
 what the GPU's media driver can decode, encode, and scale.
 
@@ -56,6 +56,7 @@ the install needs no clone:
 
     kubectl apply -n liken-system \
       -f https://liken.sh/media/deploy/players-crd.yaml \
+      -f https://liken.sh/media/deploy/playercontrols-crd.yaml \
       -f https://liken.sh/media/deploy/plays-crd.yaml \
       -f https://liken.sh/media/deploy/remotes-crd.yaml \
       -f https://liken.sh/media/deploy/keymaps-crd.yaml \
@@ -94,6 +95,7 @@ accepts a URL of raw YAML as a resource:
         unsetOnly: true
     resources:
       - https://liken.sh/media/deploy/players-crd.yaml
+      - https://liken.sh/media/deploy/playercontrols-crd.yaml
       - https://liken.sh/media/deploy/plays-crd.yaml
       - https://liken.sh/media/deploy/remotes-crd.yaml
       - https://liken.sh/media/deploy/keymaps-crd.yaml
@@ -485,9 +487,10 @@ line gives the cause in place of `connected`, as
 A copy that logs `waiting for Lease liken-system/media-operator` is a
 second copy. It takes over when the holder releases the `Lease` at
 shutdown, or, when the holder stops without releasing it, 30 seconds
-after the holder's last renewal. A holder that cannot renew the
-`Lease`, for example while the API server restarts, stops writing
-once its last renewal is 10 seconds old, which is before a waiting
+after the holder's last renewal. Before releasing the `Lease` at
+shutdown, the holder discards queued volume changes. A holder that
+cannot renew the `Lease`, for example while the API server restarts,
+stops writing once its last renewal is 10 seconds old, before a waiting
 copy can take the `Lease`.
 
 The capabilities agent logs a line for each GPU, with the driver's
@@ -645,6 +648,6 @@ operator created in its namespace. Delete them with
 `kubectl -n <namespace> delete serviceaccount,rolebinding media-client`.
 
 Deleting a CRD deletes every resource of that kind. Delete the
-`*-crd.yaml` files only when every `Player`, `Play`, `Remote`,
+`*-crd.yaml` files only when every `Player`, `PlayerControl`, `Play`, `Remote`,
 `Keymap`, and `MediaPreferences` in the cluster can be deleted with
 them.

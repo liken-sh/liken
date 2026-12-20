@@ -148,3 +148,18 @@ func TestTheIdentitySignsAgainAtItsRefreshTime(t *testing.T) {
 		mustMatch(t, after.Leaf.NotAfter.After(before.Leaf.NotAfter), true)
 	})
 }
+
+func TestIdentityRetriesABrokenAuthorityWithoutLosingItsLeaf(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := newCoreAPI()
+		lines := &reportedLines{}
+		identity := newAPIIdentity(testAPIClient(t, api.handler()), defaultAPINamespace, 168*time.Hour, newAPIMetrics("test"), lines.report)
+		ca := podcertificatestest.NewCA(t, podcertificates.ECDSAP384)
+		seedCA(t, api, ca)
+		identity.refresh(t.Context(), time.Now())
+		api.seed(t, "secrets/"+mediaCASecretName, caSecret{Data: map[string][]byte{"issuing.crt": []byte("invalid")}})
+		when := identity.refresh(t.Context(), time.Now())
+		mustMatch(t, when, time.Now().Add(identityRetryWait))
+		mustSucceed(t, chainsTo(t, identity, ca, apiServiceNames(defaultAPINamespace)[0], x509.ExtKeyUsageServerAuth))
+	})
+}

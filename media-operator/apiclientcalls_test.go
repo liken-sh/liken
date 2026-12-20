@@ -44,10 +44,10 @@ func TestEveryCallReturnsTheServersFailure(t *testing.T) {
 			return ApplyDisplayOverride(c, "panel", nil)
 		}},
 		{name: "apply a receiver session", call: func(c *apiclient.Client) error {
-			return ApplyReceiverSession(c, "den-receiver", nil)
+			return ApplyReceiverSession(c, "den-receiver", "", nil)
 		}},
 		{name: "release a receiver spec session", call: func(c *apiclient.Client) error {
-			return ReleaseReceiverSpecSession(c, "den-receiver")
+			return ReleaseReceiverSpecSession(c, "den-receiver", "")
 		}},
 	}
 	client := testAPIClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,12 +154,12 @@ func TestTheSessionApplyCarriesTheSessionAlone(t *testing.T) {
 		{
 			name:    "a session with active and awake set",
 			session: &ReceiverSession{Player: "house/theater", Input: "GAME", Active: true, Awake: true},
-			want:    `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver"},"status":{"session":{"player":"house/theater","input":"GAME","active":true,"awake":true}}}`,
+			want:    `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver","uid":"uid-1"},"status":{"session":{"player":"house/theater","input":"GAME","active":true,"awake":true}}}`,
 		},
 		{
 			name:    "a session with neither active nor awake",
 			session: &ReceiverSession{Player: "house/theater", Input: "GAME"},
-			want:    `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver"},"status":{"session":{"player":"house/theater","input":"GAME","active":false,"awake":false}}}`,
+			want:    `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver","uid":"uid-1"},"status":{"session":{"player":"house/theater","input":"GAME","active":false,"awake":false}}}`,
 		},
 		{
 			name: "a session with volume, power, and input asks",
@@ -171,12 +171,12 @@ func TestTheSessionApplyCarriesTheSessionAlone(t *testing.T) {
 				PowerAsk:  &ReceiverAction{Action: "toggle", At: "2026-10-04T12:20:01.002Z"},
 				InputAsk:  &ReceiverAction{Action: inputEnsure, At: "2026-10-04T12:20:07.410Z"},
 			},
-			want: `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver"},"status":{"session":{"player":"house/theater","input":"GAME","active":false,"awake":true,` +
+			want: `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver","uid":"uid-1"},"status":{"session":{"player":"house/theater","input":"GAME","active":false,"awake":true,` +
 				`"volumeAsk":{"level":44.5,"mute":false,"at":"2026-10-04T12:15:25.164Z"},"powerAsk":{"action":"toggle","at":"2026-10-04T12:20:01.002Z"},"inputAsk":{"action":"ensure","at":"2026-10-04T12:20:07.410Z"}}}}`,
 		},
 		{
 			name: "no session",
-			want: `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver"},"status":{}}`,
+			want: `{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver","uid":"uid-1"},"status":{}}`,
 		},
 	}
 	for _, each := range cases {
@@ -185,7 +185,7 @@ func TestTheSessionApplyCarriesTheSessionAlone(t *testing.T) {
 				"PATCH /apis/equipment.liken.sh/v1alpha1/receivers/den-receiver/status": Receiver{},
 			}}
 
-			mustSucceed(t, ApplyReceiverSession(testAPIClient(t, api.handler()), "den-receiver", each.session))
+			mustSucceed(t, ApplyReceiverSession(testAPIClient(t, api.handler()), "den-receiver", "uid-1", each.session))
 
 			mustMatch(t, len(api.requests), 1)
 			mustMatch(t, api.requests[0].Method, http.MethodPatch)
@@ -203,10 +203,10 @@ func TestTheSpecReleaseCarriesAnEmptySpec(t *testing.T) {
 		"PATCH /apis/equipment.liken.sh/v1alpha1/receivers/den-receiver": Receiver{},
 	}}
 
-	mustSucceed(t, ReleaseReceiverSpecSession(testAPIClient(t, api.handler()), "den-receiver"))
+	mustSucceed(t, ReleaseReceiverSpecSession(testAPIClient(t, api.handler()), "den-receiver", "uid-1"))
 
 	mustMatch(t, len(api.requests), 1)
 	mustMatch(t, api.requests[0].Path, "/apis/equipment.liken.sh/v1alpha1/receivers/den-receiver")
 	mustMatch(t, string(api.requests[0].Body),
-		`{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver"},"spec":{}}`)
+		`{"apiVersion":"equipment.liken.sh/v1alpha1","kind":"Receiver","metadata":{"name":"den-receiver","uid":"uid-1"},"spec":{}}`)
 }

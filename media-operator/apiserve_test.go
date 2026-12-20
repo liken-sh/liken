@@ -237,3 +237,32 @@ func TestTheApiServesWhileASiblingCAIsAbsent(t *testing.T) {
 		mustMatch(t, problemOf(t, refused).Detail != "", true)
 	})
 }
+
+func TestAnUnansweredReviewStopsCaptureBeforeReadingThePlayer(t *testing.T) {
+	for _, target := range []string{tokenReviewsPath, subjectAccessReviewsPath} {
+		t.Run(target, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newAPIFixture(t)
+				mux := http.NewServeMux()
+				mux.HandleFunc(target, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "busy", http.StatusServiceUnavailable) })
+				mux.Handle("/", f.plane.handler())
+				f.server.auth = newAuthorizer(testAPIClient(t, mux))
+				reply := f.get(playerPathFor("media.mp4"))
+				mustMatch(t, reply.Code, http.StatusServiceUnavailable)
+				mustMatch(t, reply.Header().Get("Retry-After"), retryAfterSeconds)
+				mustMatch(t, len(f.display.made()), 0)
+				mustMatch(t, len(f.audio.made()), 0)
+			})
+		})
+	}
+}
+
+func TestMissingTokenLeavesTheAPIUnready(t *testing.T) {
+	old := serviceAccountDir
+	serviceAccountDir = t.TempDir()
+	t.Cleanup(func() { serviceAccountDir = old })
+	plane := newControlPlane()
+	auth := newAuthorizer(testAPIClient(t, plane.handler()))
+	mustMatch(t, apiServerResponds(auth), false)
+	mustMatch(t, plane.tokenReviews, 0)
+}

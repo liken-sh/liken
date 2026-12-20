@@ -20,7 +20,7 @@ A `pattern://` URI plays a test pattern from the player image.
 The operator is installed with its message bus, a Mosquitto broker
 that the operator and every pod it creates connect to over MQTT. Your
 own programs, such as a Home Assistant integration, can read and
-publish the same topics. When a `Player`'s screen is connected to an
+publish the same topics. By default, when a `Player`'s screen is connected to an
 A/V receiver that [`equipment-operator`](https://liken.sh/equipment/)
 controls, the operator writes the `Player`'s session into the
 `Receiver`'s `status.session`, and `equipment-operator` sets the
@@ -34,6 +34,10 @@ The operator defines these resources:
 - A `Player` is the screens, speakers, and controllers in one place
   that play together, such as a lone speaker, a TV with its surround
   pair, or a gaming TV with its controllers.
+- A [`PlayerControl`](https://liken.sh/media/docs/reference/playercontrols/)
+  lets a provider such as `theater-operator` manage volume, power and
+  input for one player. Use `spec.control.mode: Local` on the player
+  for its own speakers.
 - A `Play` is one run of media on a `Player`, such as a film, an album,
   or a season of episodes in order. It works like a `Job`: create it to
   start playback and delete it to stop. `kubectl get plays` lists what

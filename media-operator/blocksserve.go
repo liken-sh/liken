@@ -21,6 +21,13 @@ const mpvSocketVariable = "MEDIA_MPV_SOCKET"
 // runBlocksServe runs the sidecar's loop with a report sender that
 // discards each report, because there is no bus.
 func runBlocksServe() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	serveBlocks(ctx, dialMPV)
+}
+
+func serveBlocks(ctx context.Context, dial mpvDialer) {
 	socket := os.Getenv(mpvSocketVariable)
 	if socket == "" {
 		socket = mpvSocketPath
@@ -31,10 +38,7 @@ func runBlocksServe() {
 		next:          parseNext(os.Getenv(nextVariable)),
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-
-	conn, err := dialMPV(ctx, socket)
+	conn, err := dial(ctx, socket)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "serve-blocks: %v\n", err)
 		return

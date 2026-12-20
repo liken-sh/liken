@@ -155,11 +155,17 @@ func DeleteCECBus(c *Client, name string) error {
 // Display is the part of display-operator's Display that this operator
 // reads: the node the monitor is connected to, and the CEC physical
 // address that the monitor's EDID gives that machine's port.
+type DisplaySurface struct {
+	Claim  string `json:"claim,omitempty"`
+	Region string `json:"region,omitempty"`
+}
+
 type Display struct {
 	Metadata ObjectMeta `json:"metadata"`
 	Status   struct {
-		Node            string `json:"node,omitempty"`
-		PhysicalAddress string `json:"physicalAddress,omitempty"`
+		Surfaces        []DisplaySurface `json:"surfaces,omitempty"`
+		Node            string           `json:"node,omitempty"`
+		PhysicalAddress string           `json:"physicalAddress,omitempty"`
 	} `json:"status"`
 }
 
@@ -250,9 +256,8 @@ func displayMark(display Display) displayPlace {
 }
 
 // watchReceiverSpecs wakes the loop when a Receiver is created,
-// deleted, or changes its spec. A Television reads only a Receiver's
-// spec.inputs, and a Receiver's status changes on every volume step, so
-// status writes do not wake the loop.
+// deleted, changes its spec, or stages a session in Hold. Ordinary
+// volume reports never wake the loop.
 func watchReceiverSpecs(ctx context.Context, client *Client, wake chan<- struct{}, restarted func(), held *watchStore) {
 	receivers := markHandler[Receiver, specMark]{what: "the Receivers", wake: wake, mark: receiverSpecMark}
 	watchCollection(ctx, client, informer.Source{Resource: receiverResource}, nil, receivers.handler(), func() { sendWake(wake) }, restarted, held)
@@ -263,12 +268,17 @@ func watchReceiverSpecs(ctx context.Context, client *Client, wake chan<- struct{
 // change. The UID tells a recreated object from the old one, as in
 // displayPlace, because the new object can have the same generation.
 type specMark struct {
+	staged     string
 	uid        string
 	generation int64
 }
 
 func receiverSpecMark(receiver Receiver) specMark {
-	return specMark{uid: receiver.Metadata.UID, generation: receiver.Metadata.Generation}
+	mark := specMark{uid: receiver.Metadata.UID, generation: receiver.Metadata.Generation}
+	if receiver.Spec.ControlMode == holdMode {
+		mark.staged = digest(receiver.session())
+	}
+	return mark
 }
 
 type DisplayList struct {

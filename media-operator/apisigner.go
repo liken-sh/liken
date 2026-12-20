@@ -18,6 +18,7 @@ import (
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
@@ -118,10 +119,10 @@ func (m *mediaSigner) config(settings podcertificates.Settings, log io.Writer, r
 // Lease media-api-signer, until ctx ends. Each CA that the signer reads
 // also goes into the ConfigMap media-api-ca, for the clients of an
 // older release.
-func runSigner(ctx context.Context, client *apiclient.Client, watcher dynamic.Interface, namespace, pod string,
+func runSigner(ctx context.Context, client *apiclient.Client, watcher dynamic.Interface, lease *rest.Config, namespace, pod string,
 	settings podcertificates.Settings, log io.Writer) {
 	report := func(line string) { fmt.Fprintln(log, apiComponent+": "+line) }
-	campaignSigner(ctx, namespace, pod, report, func(term context.Context, mayWrite func() error) bool {
+	campaignSigner(ctx, lease, namespace, pod, report, func(term context.Context, mayWrite func() error) bool {
 		guarded := client.WithWaitContext(term).WithWriteGuard(mayWrite)
 		recorder := events.New(context.Background(), guarded, apiComponent, events.Options{Log: log})
 		m := &mediaSigner{client: guarded, recorder: recorder, namespace: namespace}

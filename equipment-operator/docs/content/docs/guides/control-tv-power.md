@@ -45,6 +45,9 @@ Each permission check should print `yes`. A `Television` is
 cluster-scoped. Grant permission to patch `televisions/status` only
 to trusted clients. It covers the entire status, including the session.
 
+If a controller is [changing modes](/docs/guides/install/#change-control-modes),
+wait until the handoff has finished. A TV in `Hold` ignores commands.
+
 Continue when `inCharge` is `true`, `session` is `null` and `powerPending`
 is `false`. Only one `Television` controls each bus. A session reserves
 the TV even while the screen sleeps. An edit to `spec.power` takes
@@ -119,9 +122,9 @@ It may already have worked.
 ## Wake the TV or put it in standby
 
 Make sure nobody is using the TV. A wake sends Image View On, which
-can switch the TV's input. You can't select a display with this
-command. The adapter sends neither Active Source nor System Audio
-Mode Request.
+can switch the TV's input. With `display: null`, the adapter sends
+neither Active Source nor System Audio Mode Request. To choose an
+input, [select a display](/docs/guides/select-a-display/).
 
 Run the [request block](#ask-for-a-fresh-reading) with `power=On` or
 `power=Standby`, then [check the result](#check-the-result). Standby

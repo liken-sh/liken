@@ -85,6 +85,9 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 	}
 	television := televisionFor(list.Items, bus.Metadata.Name)
 	own, commands := n.commands(bus)
+	if !n.enterControl(bus, television, commands) {
+		return
+	}
 	// Drain direct work before a session or spec.power can send to the
 	// TV. Start a new command only after those handlers have stopped any
 	// work of their own that no longer applies.
@@ -94,6 +97,8 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 	// first.
 	n.passPowerRead(bus, television)
 	n.holdRoom(bus, television)
+	n.writeRequest(television)
+	n.lastStandby = television.commandID("power")
 	// passWake and passStandby run before passTelevision, so a new
 	// generation of spec.power cancels a wake or standby in progress
 	// before the power command sends anything. No wake or standby command
@@ -103,8 +108,12 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 	n.passShow(bus, television)
 	n.passTelevision(television, own, commands)
 	if start {
-		n.startDirectPower(television, own)
+		if cmd := television.powerCommand(); cmd.Display != nil {
+			own, _, _ = n.speaksFor(bus, *cmd.Display)
+		}
+		n.startDirectPower(bus, television, own)
 	}
+	n.passDirectShow(bus, television)
 }
 
 // Both the pass and the check before a direct command need the same

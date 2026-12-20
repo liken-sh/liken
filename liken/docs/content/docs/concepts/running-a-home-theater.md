@@ -52,6 +52,12 @@ receiver on, selects its input, and sets its volume over the network.
 A `CECBus` and a `Television` wake a TV and put it in standby over
 HDMI-CEC, through a USB-CEC adapter.
 
+[`theater-operator`](https://liken.sh/theater/) connects a player to
+a receiver input and optionally a TV. A `Theater` can report what it
+would do before you give it control. For example, pressing Home from
+a TV app should bring the player back even when the receiver already
+has the right input.
+
 ## What they depend on
 
 * A `Player` selects a monitor output from `display-operator`, an
@@ -66,6 +72,10 @@ HDMI-CEC, through a USB-CEC adapter.
   reads each `Display` of `display-operator`, and a `Television`
   reports the `Display` objects whose picture reaches that TV. It does
   not connect to the message bus.
+* Install `theater-operator` after display, equipment and media. It
+  reads the screen's visible surface from the `Display`, exchanges
+  requests and reports with media through a `PlayerControl` and
+  sends commands through the `Receiver` and `Television`.
 * `library-operator` connects to the message bus of `media-operator`,
   so install `media-operator` first. It reads `Player` and `Person`
   objects, and creates each `Play`.

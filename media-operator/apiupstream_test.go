@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -92,4 +93,36 @@ func TestThisApiBoundsTheRequestHeadersAndNotTheResponse(t *testing.T) {
 		mustMatch(t, listener.IdleTimeout, serverIdleTimeout)
 		mustMatch(t, listener.ReadTimeout, time.Duration(0))
 	})
+}
+
+func TestUnavailableCaptureUsesTheTitleAndADefaultRetry(t *testing.T) {
+	r := &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Content-Type": {problemContentType}}, Body: io.NopCloser(strings.NewReader(`{"title":"Waiting for the screen"}`))}
+	fault := relayFault(r, "https://display.example")
+	mustMatch(t, fault.status, http.StatusServiceUnavailable)
+	mustMatch(t, fault.retryAfter, retryAfterSeconds)
+	mustMatch(t, fault.detail, "Waiting for the screen")
+}
+
+func TestInvalidProblemIsABadGateway(t *testing.T) {
+	r := &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {problemContentType}}, Body: io.NopCloser(strings.NewReader("bad json"))}
+	fault := relayFault(r, "https://display.example")
+	mustMatch(t, fault.status, http.StatusBadGateway)
+	mustMatch(t, fault.detail, "bad json")
+}
+
+func TestCaptureRejectsInvalidUpstreamsBeforeDialing(t *testing.T) {
+	for _, tc := range []struct {
+		target string
+		status int
+	}{
+		{"://missing", http.StatusBadGateway},
+		{"https://missing.example", http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			stream, fault := (&upstreamClient{}).open(t.Context(), "absent", tc.target, time.Second)
+			mustMatch(t, stream == nil, true)
+			mustMatch(t, fault.status, tc.status)
+			mustMatch(t, fault.upstream, tc.target)
+		})
+	}
 }

@@ -1,7 +1,8 @@
 # 99, Move room control to theater-operator
 
-Proposed on 2026-12-20. The receiver commands and TV power controls are built.
-Live validation is in progress. The three releases are pending.
+Proposed on 2026-12-20. The interfaces in A and the controller in B
+are built. Hardware checks, migration and removal of the legacy path
+are pending.
 
 People should be able to use their receivers and TVs through
 `equipment-operator` independently of `media-operator`. They should
@@ -23,11 +24,11 @@ player and the device drivers.
 
 ## Who decides
 
-- [Equipment plan 22](../equipment-operator/plans/22-independent-equipment-controls.md)
+- [Equipment plan 22](../equipment-operator/plans/completed/22-independent-equipment-controls.md)
   will let any authorized client operate one device and see what
   happened. The drivers, connections, HDMI timing and device quirks
   will stay in `equipment-operator`.
-- [Media plan 52](../media-operator/plans/52-independent-player-controls.md)
+- [Media plan 52](../media-operator/plans/completed/52-independent-player-controls.md)
   will let a player use its own sinks or name a `PlayerControl`.
   Media will own focus, playback, screen power, key repeats and the
   existing MQTT topics. It will decide whether a stream can pass
@@ -101,8 +102,12 @@ without a session, [read the power](../equipment-operator/docs/content/docs/guid
 and compare the reply with the screen. Try a wake and standby.
 Image View On can switch inputs. Check the input after waking.
 
-Next add source readiness, display selection and the temporary handoff
-controls. Add `PlayerControl` to media.
+During one CEC rollout the picture disappeared while playback kept
+running. A change of source was recorded, but the cause is unconfirmed.
+Schedule CEC updates between plays and check the picture at the TV.
+
+The last part of A adds source readiness, display selection and the
+temporary handoff controls in equipment and `PlayerControl` in media.
 Install equipment before media. Test the previous media with the new
 equipment, then both new versions with no manifest changes. Confirm
 that only the old sessions drive existing rooms. Prove independent

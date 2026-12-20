@@ -32,6 +32,7 @@ type fakeCluster struct {
 
 	plays      map[string]*Play
 	players    map[string]*Player
+	controls   map[string]*PlayerControl
 	remotes    map[string]*Remote
 	keymaps    map[string]*Keymap
 	mediaprefs map[string]*MediaPreferences
@@ -107,7 +108,8 @@ type fakeCluster struct {
 	// fails names the paths that this server answers with a 500, and
 	// whose objects the view returns malformed, so they do not convert
 	// to their Go type. A test uses it to show what a pass does with a
-	// read that fails.
+	// read that fails. A method before the path fails only that request
+	// and leaves the view intact.
 	fails map[string]bool
 
 	// unseen names the objects that the view does not have yet, as when
@@ -166,6 +168,7 @@ func newFakeCluster() *fakeCluster {
 		events:       &eventstest.Events{},
 		plays:        map[string]*Play{},
 		players:      map[string]*Player{},
+		controls:     map[string]*PlayerControl{},
 		remotes:      map[string]*Remote{},
 		keymaps:      map[string]*Keymap{},
 		mediaprefs:   map[string]*MediaPreferences{},
@@ -208,12 +211,14 @@ func (f *fakeCluster) handler(t *testing.T) http.Handler {
 			}
 			<-release
 		}
-		if f.fails[r.URL.Path] {
+		if f.fails[r.URL.Path] || f.fails[r.Method+" "+r.URL.Path] {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		name := path.Base(r.URL.Path)
 		switch {
+		case strings.Contains(r.URL.Path, "/playercontrols/"):
+			f.serveControl(t, w, r)
 		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/players/") && strings.HasSuffix(r.URL.Path, "/status"):
 			// A Player status write answers 409 for a stale read and
 			// moves the version on, as for a Play below.
@@ -231,6 +236,12 @@ func (f *fakeCluster) handler(t *testing.T) http.Handler {
 		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/remotes/") && strings.HasSuffix(r.URL.Path, "/status"):
 			var written Remote
 			_ = json.NewDecoder(r.Body).Decode(&written)
+			if held, exists := f.remotes[written.Metadata.Name]; exists && held.Metadata.ResourceVersion != written.Metadata.ResourceVersion {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			version, _ := strconv.Atoi(written.Metadata.ResourceVersion)
+			written.Metadata.ResourceVersion = strconv.Itoa(version + 1)
 			f.remotes[written.Metadata.Name] = &written
 			_ = json.NewEncoder(w).Encode(written)
 		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/status"):
@@ -467,6 +478,10 @@ func (f *fakeCluster) applySession(w http.ResponseWriter, r *http.Request, name 
 	}
 	var applied receiverStatusApply
 	_ = json.NewDecoder(r.Body).Decode(&applied)
+	if applied.Metadata.UID != held.Metadata.UID {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
 	f.sessions = append(f.sessions, receiverApplied{
 		name:    name,
 		session: applied.Status.Session,
@@ -510,6 +525,10 @@ func (f *fakeCluster) releaseSpecSession(w http.ResponseWriter, r *http.Request,
 	}
 	var applied receiverSpecApply
 	_ = json.NewDecoder(r.Body).Decode(&applied)
+	if applied.Metadata.UID != held.Metadata.UID {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
 	f.specReleases = append(f.specReleases, receiverApplied{
 		name:    name,
 		session: applied.Spec.Session,
@@ -640,7 +659,7 @@ func TestAPassWritesThePlayerStatusFromItsRunningPlay(t *testing.T) {
 
 	got := cluster.players["theater"].Status
 	got.Conditions = withoutBusReady(got.Conditions)
-	want := PlayerStatus{Activity: playerPlaying, Play: "movie", Power: playerPowerOn}
+	want := PlayerStatus{Control: &ControlStatus{Mode: "Legacy"}, Activity: playerPlaying, Play: "movie", Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
 	}
@@ -658,7 +677,7 @@ func TestAPassMarksAPlayerWithNoPlayIdle(t *testing.T) {
 
 	got := cluster.players["theater"].Status
 	got.Conditions = withoutBusReady(got.Conditions)
-	want := PlayerStatus{Activity: playerIdle, Power: playerPowerOn}
+	want := PlayerStatus{Control: &ControlStatus{Mode: "Legacy"}, Activity: playerIdle, Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
 	}

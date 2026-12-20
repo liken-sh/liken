@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -286,19 +287,22 @@ func presentationBlock(media string) (block, error) {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintf(os.Stderr, "present: got %d arguments, want 1\nusage: present <media-file>\n", len(os.Args)-1)
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintf(stderr, "present: got %d arguments, want 1\nusage: present <media-file>\n", len(args))
+		return 2
 	}
-	made, err := presentationBlock(os.Args[1])
+	made, err := presentationBlock(args[0])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "present: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "present: %v\n", err)
+		return 1
 	}
-	encoded, err := json.Marshal(made)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "present: encoding the presentation block: %v\n", err)
-		os.Exit(1)
+	if err := json.NewEncoder(stdout).Encode(made); err != nil {
+		fmt.Fprintf(stderr, "present: encoding the presentation block: %v\n", err)
+		return 1
 	}
-	fmt.Println(string(encoded))
+	return 0
 }

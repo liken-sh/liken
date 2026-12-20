@@ -29,6 +29,7 @@ transformers:
 
 resources:
   - players-crd.yaml
+  - playercontrols-crd.yaml
   - plays-crd.yaml
   - keymaps-crd.yaml
   - remotes-crd.yaml

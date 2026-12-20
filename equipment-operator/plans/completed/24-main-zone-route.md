@@ -4,7 +4,7 @@ Proposed and built on 2026-12-20. Hardware drills are pending.
 
 A client that wants to listen to a source needs to know whether the
 receiver can enter standby and how to select the input. Today it has
-to invent a player session. This step of [equipment plan 22](../22-independent-equipment-controls.md)
+to invent a player session. This step of [equipment plan 22](22-independent-equipment-controls.md)
 will expose the driver's capabilities and accept a single request
 in `Receiver.status.commands.route`. Volume and mute will keep their
 own command so a key press cannot replace a pending input change.

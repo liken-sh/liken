@@ -87,10 +87,14 @@ func (o *operator) passthroughFor(player *Player) passthroughDecision {
 	if count := len(player.Spec.Sinks); count != 1 {
 		return decodes(fmt.Sprintf("spec.sinks has %d entries, and passthrough needs exactly one", count))
 	}
-	if _, sets := o.levelReceiver(player); !sets {
+	if player.Spec.Control != nil {
+		if !o.externalVolumeReady(player) {
+			return decodes("passthrough needs a live provider with reachable external volume")
+		}
+	} else if _, sets := o.levelReceiver(player); !sets {
 		return decodes("no Receiver matches the Player's screen with a Reachable condition of True, and passthrough needs one to set the volume")
 	}
-	if len(player.Status.Sinks) == 0 || player.Status.Sinks[0].Name == "" {
+	if len(rememberedSinks(player)) == 0 || player.Status.Sinks[0].Name == "" {
 		return decodes("status.sinks lists no Sink, and stays empty until the Player's first playback claim is allocated")
 	}
 	name := player.Status.Sinks[0].Name
@@ -122,4 +126,42 @@ func (o *operator) logPassthrough(play *Play, player *Player, decision passthrou
 	}
 	logLine(o.log, "play %s: mpv passes %s through to sink %s, because Player %s sets spec.passthrough to On",
 		key, strings.Join(decision.codecs, ","), decision.sink, player.Metadata.Name)
+}
+
+// A play can outlive the provider or a change of control. The pod's
+// original options determine whether a sink may be carrying a bitstream.
+func (o *operator) passingThrough(p *Player, plays []Play) bool {
+	play := newestControlPlay(p, plays)
+	if play == nil {
+		return false
+	}
+	pod, err := o.view.Pod(p.Metadata.Namespace, podName(play.Name))
+	if err != nil {
+		return !errors.Is(err, apiclient.ErrNotFound)
+	}
+	for _, container := range pod.Spec.Containers {
+		for _, env := range container.Env {
+			if env.Name == playerOptionsVariable && strings.Contains(env.Value, "--audio-spdif=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (o *operator) externalVolumeReady(p *Player) bool {
+	if p.Spec.Control.Mode != controlExternal {
+		return false
+	}
+	key := playerKey(p.Metadata.Namespace, p.Metadata.Name)
+	b := o.controls.bound[key]
+	if !b.live(o.now()) || b.name != p.Spec.Control.Name || b.report.UID != p.Metadata.UID || !b.device().reported {
+		return false
+	}
+	// Pod creation precedes the player pass. Check the control and Lease
+	// again in case that very change woke the pass.
+	if !sameControlScreen(b.report.Screen, o.controlScreen(p, b.report.Play)) {
+		return false
+	}
+	return o.providerCurrent(p, b)
 }

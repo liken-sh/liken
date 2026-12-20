@@ -337,3 +337,38 @@ func indexOf(text, part string) int {
 	}
 	return -1
 }
+
+func TestDiscoveryDocumentsNeedASubject(t *testing.T) {
+	for _, target := range []string{apiBasePath, apiBasePath + "/openapi.json", playerPathFor("")} {
+		t.Run(target, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newAPIFixture(t)
+				reply := f.call(http.MethodGet, target, http.Header{"Authorization": {""}})
+				mustMatch(t, reply.Code, http.StatusUnauthorized)
+				mustMatch(t, len(f.display.made()), 0)
+				mustMatch(t, len(f.audio.made()), 0)
+			})
+		})
+	}
+}
+
+func TestDiscoveryHeadHasTheSameTagAndNoBody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newAPIFixture(t)
+		f.display.contentType = jsonDocumentType
+		f.display.body = []byte(`{"resources":{}}`)
+		get := f.get(apiBasePath)
+		head := f.call(http.MethodHead, apiBasePath, nil)
+		mustMatch(t, head.Code, http.StatusOK)
+		mustMatch(t, head.Header().Get("ETag"), get.Header().Get("ETag"))
+		mustMatch(t, head.Body.Len(), 0)
+	})
+}
+
+func TestMissingPlayerHasNoInfoDocument(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newAPIFixture(t)
+		clear(f.plane.players)
+		mustMatch(t, f.get(playerPathFor("")).Code, http.StatusNotFound)
+	})
+}

@@ -87,12 +87,12 @@ func (q *querier) queryWith(ctx context.Context, path string, run func(context.C
 // runQuery runs in the child. It queries one render node and writes the
 // report to stdout as JSON. It returns the exit code: 2 for wrong
 // arguments and 1 for a failed query.
-func runQuery(args []string, stdout, stderr io.Writer) int {
+func runQuery(args []string, stdout, stderr io.Writer, query func(string) (report, error)) int {
 	if len(args) != 1 {
 		fmt.Fprintf(stderr, "usage: %s %s <render node>\n", os.Args[0], queryMode)
 		return 2
 	}
-	facts, err := queryRenderNode(args[0])
+	facts, err := query(args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

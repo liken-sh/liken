@@ -4,6 +4,12 @@ package main
 // People match them in `kubectl describe` and `kubectl events`, and the
 // guides name them, so do not rename one.
 
+const (
+	conditionControlReady = "ControlReady"
+	reasonControlReady    = "ControlAccepted"
+	reasonAwaitingControl = "WaitingForAdapters"
+)
+
 // The Receiver conditions and their reasons.
 const (
 	reachableConditionType = "Reachable"

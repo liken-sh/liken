@@ -108,6 +108,19 @@ func (t *televisionSessions) attempt(player string, writes func() bool) {
 	t.retries[player] = writes
 }
 
+// Forget the previous writer's failed actions and delayed removal
+// before adopting the next writer's session.
+func (t *televisionSessions) forget(player string) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if lift, ok := t.lifts[player]; ok {
+		lift.timer.Stop()
+		delete(t.lifts, player)
+	}
+	delete(t.retries, player)
+	delete(t.lastDisplay, player)
+}
+
 // retry runs the saved writes again. The reconcile pass calls it at the
 // end of every pass.
 func (t *televisionSessions) retry() {
@@ -159,6 +172,7 @@ func (t *televisionSessions) room(log *receiverLog, player, input string, monito
 // status.displays comes from what its CEC bus reports, and that can
 // change while the session runs.
 type roomTelevision struct {
+	adopting bool
 	sessions *televisionSessions
 	log      *receiverLog
 	player   string
@@ -185,7 +199,7 @@ func (r *roomTelevision) opened(awake bool, trigger string) {
 		pending.timer.Stop()
 		delete(t.lifts, r.player)
 	}
-	wakes := t.live && awake
+	wakes := t.live && awake && !r.adopting
 	t.attempt(r.player, func() bool { return r.open(awake, wakes, lifted, pending.display, trigger) })
 }
 

@@ -36,7 +36,8 @@ standby and does the same for receivers that support it.
   or mute the main zone.
 * [Connect a USB-CEC adapter](/docs/guides/connect-a-cec-adapter/) so
   that the TV wakes when the `Player` plays.
-* [Control TV power](/docs/guides/control-tv-power/) without a `Player`.
+* [Control TV power](/docs/guides/control-tv-power/) or
+  [select a display](/docs/guides/select-a-display/) without a `Player`.
 
 The reference covers [`Receiver`](/docs/reference/receivers/),
 [`CECBus`](/docs/reference/cecbuses/) and

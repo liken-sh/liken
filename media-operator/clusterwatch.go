@@ -51,6 +51,7 @@ func resourceOf(apiVersion, resource string) schema.GroupVersionResource {
 }
 
 var (
+	controlResource     = resourceOf(mediaAPIVersion, "playercontrols")
 	playResource        = resourceOf(mediaAPIVersion, "plays")
 	playerResource      = resourceOf(mediaAPIVersion, "players")
 	remoteResource      = resourceOf(mediaAPIVersion, "remotes")
@@ -119,6 +120,7 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 	wakes := wakeOnChange(wake)
 	collections := []watchedCollection{
 		{kindPlay, collectionWatch{resource: playResource, handler: playWake(wake)}, keepWhole(&view.plays)},
+		{"PlayerControl", collectionWatch{resource: controlResource, handler: controlRule.handler(wake)}, keepWhole(&view.controls)},
 		{kindPlayer, collectionWatch{resource: playerResource, handler: wakes}, keepWhole(&view.players)},
 		{kindRemote, collectionWatch{resource: remoteResource, handler: wakes}, keepIn(&view.remotes)},
 		{kindKeymap, collectionWatch{resource: keymapResource, handler: wakes}, keepIn(&view.keymaps)},
@@ -147,6 +149,7 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 		{kindRoleBinding, collectionWatch{resource: bindingResource, fields: clientObjectsSelector,
 			handler: wakes}, keepIn(&view.clientBindings)},
 	}
+	view.leases = providerLeases{ctx: ctx, client: client, wake: wake}
 	type read struct {
 		kind   string
 		into   func(watchedSource)
@@ -156,6 +159,16 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 	for _, each := range collections {
 		watch := each.watch
 		watch.reopened = watchRestartFunc(metrics, each.kind)
+		if watch.resource == controlResource || watch.resource == playerResource || watch.resource == playResource {
+			restarted := watch.reopened
+			watch.reopened = func() {
+				view.reopened.Store(time.Now().UnixNano())
+				if restarted != nil {
+					restarted()
+				}
+				signalWake(wake)
+			}
+		}
 		watch.synced = func(view informer.View) {
 			source := watchedSource{view: view, client: reader, resource: watch.resource, labels: watch.labels}
 			reads <- read{each.kind, each.into, source}

@@ -59,6 +59,7 @@ The devices of this Player, each selected from the devices that a hardware opera
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="spec--control"></span>`control` | [object](#speccontrol) | no | Select who sets the volume and handles input requests. Omit this field to keep the legacy receiver session. Wait for `status.control` before releasing a held device. |
 | <span id="spec--zone"></span>`zone` | string | no | The area of the building where this Player is, for example `living-room`. The Zone printer column shows it, and the `media_players` metric counts Players by it. The operator does not act on it in any other way. |
 | <span id="spec--displayname"></span>`displayName` | string | no | The name that the idle screen shows for this Player, for example `Studio Lab`. When you omit it, the idle screen shows the object name. |
 | <span id="spec--display"></span>`display` | [object](#specdisplay) | no | The display where this Player shows video. Omit it for an audio-only Player. |
@@ -70,8 +71,17 @@ The devices of this Player, each selected from the devices that a hardware opera
 | <span id="spec--subtitles"></span>`subtitles` | string | no | When this Player shows subtitles. It replaces the setting in the default MediaPreferences. When you omit it, the Player uses that setting. One of: `on`, `off`, `auto`. |
 | <span id="spec--sdh"></span>`sdh` | string | no | Whether a track for the deaf and hard of hearing (SDH) ranks ahead of a full track in the same language. It replaces the setting in the default MediaPreferences. When you omit it, the Player uses that setting. One of: `prefer`, `avoid`. |
 | <span id="spec--idle"></span>`idle` | [object](#specidle) | no | The settings for this Player's idle screen. Each field replaces the same field of the default MediaPreferences. A field that you omit keeps the default. |
-| <span id="spec--power"></span>`power` | string | no | Whether the Player is on. `Off` turns its panel, TV, and receiver off and stops its Play. A Play that starts sets `On`. When you omit it, the Player is on. One of: `On`, `Off`. |
-| <span id="spec--passthrough"></span>`passthrough` | string | no | Whether the Player sends the Dolby and DTS tracks of a film to the receiver without decoding them. The receiver then decodes them, and its height speakers play Dolby Atmos and DTS:X. `On` has an effect only for a Player with one entry in `sinks` whose volume a reachable Receiver sets, and only for the formats that the Sink lists in `status.passthrough`. While a track plays this way, only the volume control of the receiver changes the volume. When you omit it, the Player decodes the tracks (`Off`). One of: `On`, `Off`. |
+| <span id="spec--power"></span>`power` | string | no | Whether the Player is on. `Off` turns its panel off, stops playback and asks the provider or legacy receiver to put the room in standby. A Play that starts sets `On`. When you omit it, the Player is on. One of: `On`, `Off`. |
+| <span id="spec--passthrough"></span>`passthrough` | string | no | Whether the Player sends the Dolby and DTS tracks of a film to the receiver without decoding them. The receiver then decodes them, and its height speakers play Dolby Atmos and DTS:X. `On` has an effect only for a Player with one entry in `sinks` whose volume a reachable receiver or external provider sets, and only for the formats that the Sink lists in `status.passthrough`. While a track plays this way, only the volume control of the receiver changes the volume. When you omit it, the Player decodes the tracks (`Off`). One of: `On`, `Off`. |
+
+### spec.control
+
+Select who sets the volume and handles input requests. Omit this field to keep the legacy receiver session. Wait for `status.control` before releasing a held device.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontrol--mode"></span>`mode` | string | yes | `Local` uses the player's sinks. `External` lets a provider report the volume and receive requests. Both modes stop legacy equipment control. One of: `External`, `Local`. |
+| <span id="speccontrol--name"></span>`name` | string | no | The `PlayerControl` in this namespace whose `spec.playerRef.name` names this player. |
 
 ### spec.display
 
@@ -150,20 +160,32 @@ What this Player is doing now and what it is connected to. Only media-operator w
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="status--control"></span>`control` | [object](#statuscontrol) | no | The selection in effect after the operator finishes any handoff. Check the generation before proceeding. |
+| <span id="status--sinkselection"></span>`sinkSelection` | string | no | A fingerprint of the sink selection for the saved allocation. Changing the selection clears the allocation. |
 | <span id="status--activity"></span>`activity` | string | no | What the Player is doing. `Playing` means a Play runs on it. `Starting` means a Play exists and its pod has not started. `Idle` means no Play on this Player is `Pending` or `Running`. A `Finished` or `Failed` Play can still name the Player until it is deleted. One of: `Playing`, `Starting`, `Idle`. |
 | <span id="status--play"></span>`play` | string | no | The name of the Play on this Player, in the same namespace. Empty while the Player is `Idle`. |
 | <span id="status--power"></span>`power` | string | no | The value of `spec.power` that the media operator last applied to the Player's hardware. One of: `On`, `Off`. |
 | <span id="status--poweredonat"></span>`poweredOnAt` | string | no | When the media operator last applied a change of `spec.power` to `On`. |
 | <span id="status--panel"></span>`panel` | string | no | The state that the screen's Display last reported: `On`, `BacklightOff`, or `Off`. Empty until a Display reports a state for this Player's screen. |
-| <span id="status--receiver"></span>`receiver` | [object](#statusreceiver) | no | The Receiver that this Player's video goes through. The operator finds it from the machine that draws the screen and the monitor id of the screen. Absent for a Player that plays directly to its panel. |
+| <span id="status--receiver"></span>`receiver` | [object](#statusreceiver) | no | The Receiver that this Player's video goes through. The operator finds it from the machine that draws the screen and the monitor id of the screen. Absent for a Player that plays directly to its panel or has an explicit `spec.control`. |
 | <span id="status--screen"></span>`screen` | [object](#statusscreen) | no | The screen that the idle claim last allocated. The operator keeps this value while the panel is disconnected, so it can still read the screen's `Display` and report in the `Screen` condition why the idle pod waits. Absent until the claim has been allocated once. |
 | <span id="status--sinks"></span>`sinks` | [\[\]object](#statussinks) | no | The Sink that each entry of `spec.sinks` was allocated, in the same order. The operator writes the list from an allocated playback claim, and keeps it after the Play ends, as it keeps `status.screen`. Capturing audio from these Sinks still needs a running Play. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | The Player's conditions, `Screen`, `PowerApplied`, and `BusReady`. `Screen` follows the `Connected` condition of the screen's `Display`, and is absent until the idle claim has been allocated once. `True` with reason `Present` means the `Display` reports a panel on its connector. `False` with reason `PanelAway` means it reports no panel, for example because the monitor shows another input. The idle claim is then deallocated and the idle pod stays `Pending` until the panel returns. This is expected, so an alert on `Pending` pods can use this reason to skip the pod. `False` with any other reason copies the reason of the `Display`. `Unknown` with reason `NoDisplay` means no `Display` has the monitor id in `status.screen`, and `Unknown` with reason `NotReported` means the `Display` has no `Connected` condition. `PowerApplied` is absent until `spec.power` first changes. It is `True` with reason `Applied` when the operator applied the last change to the hardware, and `False` with reason `ReceiverAskFailed` or `DisplayWriteFailed` when a write failed. The operator then retries the change on its next pass. `BusReady` says whether the operator can create the pods of this Player that connect to the bus: the idle pod and the playback pods. It is `True` with reason `BrokerAvailable` while the `Broker` that the operator's `MEDIA_BROKER` names has an address. It is `False` with reason `BrokerUnavailable` while that `Broker` does not exist or has no address, with reason `NameInUse` while a `ServiceAccount` or a `RoleBinding` named `media-client` in the namespace was not created by media-operator, and with reason `ServiceAccountNotCreated` while the API server refuses to create them. While it is `False`, the operator creates no such pod, and a pod that runs keeps running. |
 | <span id="status--idle"></span>`idle` | [object](#statusidle) | no | What draws this Player's idle screen, and everything that the operator drawing it needs. An operator that draws the idle screen in place of media-operator sets up its client from this block alone, and sets `MEDIA_PLAYER_NAME` on the client to the Player's `metadata.name`, which is the value of a controller's focus mark while this Player has the focus. It must read this block and not the spec, because only media-operator combines the Player's settings with the default MediaPreferences. The block is absent for a Player that has no screen, and when the cluster has no `DeviceClass` for drawing on a display. |
 
+### status.control
+
+The selection in effect after the operator finishes any handoff. Check the generation before proceeding.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscontrol--mode"></span>`mode` | string | no | The selected mode. `Legacy` means that the operator matches the screen to a receiver again. One of: `Legacy`, `External`, `Local`. |
+| <span id="statuscontrol--name"></span>`name` | string | no | The selected `PlayerControl` for `External`. |
+| <span id="statuscontrol--observedgeneration"></span>`observedGeneration` | integer | no | The generation of the player that the operator applied. |
+
 ### status.receiver
 
-The Receiver that this Player's video goes through. The operator finds it from the machine that draws the screen and the monitor id of the screen. Absent for a Player that plays directly to its panel.
+The Receiver that this Player's video goes through. The operator finds it from the machine that draws the screen and the monitor id of the screen. Absent for a Player that plays directly to its panel or has an explicit `spec.control`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -186,6 +208,7 @@ The Sink that each entry of `spec.sinks` was allocated, in the same order. The o
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="statussinks--monitor"></span>`monitor` | string | no | The audio device's `monitor.liken.sh/id`, when present. |
 | <span id="statussinks--request"></span>`request` | string | no | The name of the request in the claim, for example `audio0` for the first entry of `spec.sinks`. |
 | <span id="statussinks--name"></span>`name` | string | no | The name of the `Sink` object. It is the name that the audio operator gives the device. |
 
@@ -246,6 +269,16 @@ The Player's controllers, one entry for each entry of `spec.remotes`, in the sam
 | --- | --- | --- | --- |
 | <span id="statusidlebusremotes--events"></span>`events` | string | no | The topic where this controller's key events arrive, with the kernel's name for each key. Every Player that lists the controller receives them, so the client checks the focus mark before it acts. |
 | <span id="statusidlebusremotes--focus"></span>`focus` | string | no | The retained topic with this controller's focus mark: the name of the Player that receives the controller's presses now. The client acts on a press only while the mark is this Player's name. To move focus to the next Player, the client publishes to this topic with `/cycle` added. |
+
+## Equipment control
+
+Omit `spec.control` to keep the receiver sessions described below.
+With `Local`, volume presses go straight to the sinks and the operator
+sends no input or equipment power requests. With `External`, a
+[`PlayerControl`](/docs/reference/playercontrols/) carries the requests
+and reports between media and the provider. See
+[Choose the volume control](/docs/guides/declare-a-player/#choose-the-volume-control)
+before changing an existing room.
 
 ## Turning a Player off and on
 
@@ -433,9 +466,14 @@ volume indicator:
     {"level": 0.63, "muted": false}
     {"level": 0.63, "muted": false, "indicator": "receiver"}
 
-`level` is a fraction of the device's `spec.volume.max`, from 0.0 to
-1.0, so a screen draws the same scale for every `Player`. `level` and
-`muted` are always present.
+    {"level": 0.63, "muted": false, "available": false}
+
+`level` is a fraction of the device's range from 0.0 to 1.0. For a
+provider the fraction is `(level - min) / (max - min)`. An unavailable
+external volume control keeps the last level and adds
+`"available": false`. Clients can gray out the control until that
+field disappears. `indicator: External` in the provider report uses
+the same `"receiver"` indicator on the bus as a receiver overlay.
 
 `indicator` is `"receiver"` when the device that sets the level is a
 `Receiver` whose `spec.volume.indicator` is `Receiver`. That receiver
@@ -444,7 +482,7 @@ and the mute state and draw no bar. When `indicator` is absent, which
 includes every time the sinks set the level, the screens draw the
 bar.
 
-The operator is the only writer. It sets the level on the device that
+The operator is the only writer. By default it sets the level on the device that
 controls the volume, which is the
 [`Receiver`](https://liken.sh/equipment/docs/reference/receivers/) that
 the `Player`'s screen is connected to, while the `Receiver`'s

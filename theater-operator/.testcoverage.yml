@@ -1,0 +1,10 @@
+# The coverage gate, which `make test-go` checks. Keep the threshold
+# just under the measured coverage, and raise it when coverage rises,
+# so that a change that loses coverage fails.
+
+profile: coverage.out
+
+threshold:
+  # Only the total is checked. go test never runs main(), so its
+  # statements stay uncovered.
+  total: 95

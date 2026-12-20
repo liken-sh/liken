@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -947,4 +948,34 @@ func skipObserves(t *testing.T, lines <-chan string) {
 		mustMatch(t, waitForLine(t, lines),
 			fmt.Sprintf(`{"command":["observe_property",%d,%q]}`, index+1, name))
 	}
+}
+
+func TestBadPlayerSamplesLeaveTheLastGoodReportAlone(t *testing.T) {
+	for _, change := range []propertyChange{
+		changeOf("time-pos", "-1"), changeOf("duration", "-1"),
+		changeOf(audioLanguageProperty, "42"), changeOf(subtitleLanguageProperty, "42"),
+	} {
+		t.Run(change.Name, func(t *testing.T) {
+			state := playbackState{item: 1, position: "0:00:10", duration: "0:30:00", audioLanguage: "eng", subtitleLanguage: "jpn"}
+			before := state
+			mustMatch(t, state.apply(change), false)
+			mustMatch(t, state, before)
+		})
+	}
+}
+
+func TestFailedPositionReservationKeepsThePreviousSample(t *testing.T) {
+	c := &commander{log: io.Discard}
+	c.clock.path = filepath.Join(t.TempDir(), "missing", "progress-clock")
+	before := playbackState{item: 1, position: "0:00:01"}
+	reporter := playbackReporter{command: c, state: before}
+	_, _, send := reporter.observe(changeOf("time-pos", "2"))
+	mustMatch(t, send, false)
+	mustMatch(t, reporter.state, before)
+}
+
+func TestRepeatedPresentationDoesNotRestartTheOffer(t *testing.T) {
+	c := &commander{}
+	mustMatch(t, c.reachItem(1), true)
+	mustMatch(t, c.reachItem(1), false)
 }

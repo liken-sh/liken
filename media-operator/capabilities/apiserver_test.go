@@ -108,3 +108,33 @@ func startAPIFailing(t *testing.T, code int) (*apiservertest.Server, *apiclient.
 	}))
 	return server, apiclient.New(apiservertest.Host, server.Client(), "")
 }
+
+func TestRejectedSliceWritesAreReported(t *testing.T) {
+	for _, tc := range []struct {
+		method  string
+		current *ResourceSlice
+		devices []SliceDevice
+	}{
+		{http.MethodPost, nil, []SliceDevice{{Name: "new"}}},
+		{http.MethodPut, &ResourceSlice{}, []SliceDevice{{Name: "new"}}},
+		{http.MethodDelete, &ResourceSlice{}, nil},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			api, _ := startAPI(t)
+			if tc.current != nil {
+				api.put(t, resourceSlicesPath+"/node-1-media.liken.sh", tc.current)
+			}
+			server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == tc.method {
+					http.Error(w, "not allowed", http.StatusForbidden)
+					return
+				}
+				api.ServeHTTP(w, r)
+			}))
+			client := apiclient.New(apiservertest.Host, server.Client(), "")
+			if err := ensureResourceSlice(client, "node-1", OwnerReference{}, tc.devices); err == nil {
+				t.Errorf("ignored a refused %s", tc.method)
+			}
+		})
+	}
+}

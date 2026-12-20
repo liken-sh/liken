@@ -39,28 +39,23 @@ const overlayFont = "Source Sans 3"
 // is liken-media-overlay. display/src/arranger.rs has the same value.
 const videoAppID = "liken-media-video"
 
-// runPlayer execs mpv. On a failure it writes the reason to stderr and
-// exits with code 1, so the pod fails.
-func runPlayer(items []string) {
+// A successful exec replaces this process. Only startup failures return.
+func runPlayer(items []string) error {
 	// An item's presentation block says whether it is an album, which
 	// expandItems needs before any item becomes an mpv argument.
 	blocks := parsePresentations(os.Getenv(presentationsVariable))
 	entries, err := expandItems(items, blocks)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "player: %v\n", err)
-		os.Exit(1)
+		return err
 	}
 	argv, err := playerArgv(entries, blocks)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "player: %v\n", err)
-		os.Exit(1)
+		return err
 	}
 	// syscall.Exec does not search PATH, so argv[0] is the full path
 	// that playerArgv resolved.
-	if err := syscall.Exec(argv[0], argv, os.Environ()); err != nil {
-		fmt.Fprintf(os.Stderr, "player: starting %s: %v\n", argv[0], err)
-		os.Exit(1)
-	}
+	err = syscall.Exec(argv[0], argv, os.Environ())
+	return fmt.Errorf("starting %s: %w", argv[0], err)
 }
 
 // playerArgv returns mpv's full argument list, with argv[0] resolved

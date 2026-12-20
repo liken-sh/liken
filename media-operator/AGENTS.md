@@ -72,6 +72,13 @@ are the interfaces between this operator and `liken`.
 `library-operator` reads `media-operator`'s resources and subscribes
 to its bus. `media-operator` reads no data from `library-operator`.
 
+With external control, media owns the player half of `PlayerControl`.
+The provider owns the other half and watches equipment. A Lease change
+or a new binding invalidates outstanding presses. Check the current
+session before a delayed write, since a volume key can still be held
+when the user changes rooms. The default is a legacy receiver session
+until [the handoff](../plans/99-theater-operator.md) is complete.
+
 ## Finding things
 
 - `keycodes.go` is generated from the kernel's `input-event-codes.h`.

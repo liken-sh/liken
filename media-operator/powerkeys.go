@@ -81,15 +81,7 @@ func pressedPower(key, now string) (string, bool) {
 // a volume key must not change the level of a Player that was off. A
 // key repeat or release changes nothing, so a held power key toggles
 // the power once.
-func (o *operator) pressPower(namespace, controller string, payload []byte) bool {
-	key, pressed := pressOf(payload)
-	if !pressed {
-		return false
-	}
-	player, focused := o.focusedPlayer(namespace, controller)
-	if focused == "" {
-		return false
-	}
+func (o *operator) pressPower(namespace, controller, player, key string) bool {
 	trigger := fmt.Sprintf("remote %s: %s pressed with focus on player %s",
 		controllerKey(namespace, controller), key, player)
 	// The controller can have focus on a Player that was deleted.

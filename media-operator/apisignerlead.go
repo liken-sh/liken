@@ -70,15 +70,10 @@ func (c signerCampaign) run(ctx context.Context) error {
 
 // campaignSigner runs the signer in each term that this replica holds
 // the Lease media-api-signer, until ctx ends.
-func campaignSigner(ctx context.Context, namespace, pod string, report func(string),
+func campaignSigner(ctx context.Context, config *rest.Config, namespace, pod string, report func(string),
 	term func(ctx context.Context, mayWrite func() error) bool) {
 	if pod == "" {
 		fmt.Fprintf(os.Stderr, "%s is unset, so media-api cannot name itself in the Lease %s\n", podNameVariable, mediaSignerLease)
-		os.Exit(1)
-	}
-	config, err := rest.InClusterConfig()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the in-cluster config for the Lease %s: %v\n", mediaSignerLease, err)
 		os.Exit(1)
 	}
 	campaign := signerCampaign{lease: config, namespace: namespace, pod: pod, report: report, term: term}

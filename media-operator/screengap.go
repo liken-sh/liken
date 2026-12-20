@@ -32,6 +32,7 @@ const screenGapBound = 90 * time.Second
 // operator started. lostAt is zero while the screen resolves, and
 // otherwise the time the pass first found it unresolved.
 type lastScreen struct {
+	uid    string
 	screen screen
 	lostAt time.Time
 }
@@ -47,11 +48,11 @@ type lastScreen struct {
 func (o *operator) matchedScreen(player *Player) (screen, bool) {
 	key := playerKey(player.Metadata.Namespace, player.Metadata.Name)
 	if found, resolved := o.screenLookup().screenFor(player); resolved {
-		o.lastScreens[key] = lastScreen{screen: found}
+		o.lastScreens[key] = lastScreen{screen: found, uid: player.Metadata.UID}
 		return found, true
 	}
 	last, ok := o.lastScreens[key]
-	if !ok {
+	if !ok || last.uid != player.Metadata.UID {
 		return screen{}, false
 	}
 	now := o.now()

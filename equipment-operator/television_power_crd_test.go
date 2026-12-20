@@ -33,7 +33,7 @@ func TestTelevisionPowerSchema(t *testing.T) {
 	}{
 		{"wake", "commands", map[string]any{"id": "a", "at": at, "power": "On"}, false},
 		{"standby", "commands", map[string]any{"id": "a", "at": at, "power": "Standby"}, false},
-		{"wake with display", "commands", map[string]any{"id": "a", "at": at, "power": "On", "display": "hdmi-a-1"}, true},
+		{"wake with display", "commands", map[string]any{"id": "a", "at": at, "power": "On", "display": "hdmi-a-1"}, false},
 		{"missing power", "commands", map[string]any{"id": "a", "at": at}, true},
 		{"unknown power", "commands", map[string]any{"id": "a", "at": at, "power": "Off"}, true},
 		{"missing id", "commands", map[string]any{"at": at, "power": "Read"}, true},

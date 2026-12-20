@@ -163,15 +163,15 @@ test-go:
 # coverage gate. The idle screen's integration test runs its binary
 # under cage on the headless backend, so it also covers the frame loop
 # and the graphics setup. That test needs cage, wlr-randr, and a Vulkan
-# device, and Mesa's lavapipe is enough. The display has no test that
-# runs it under a compositor, so its window code is not covered and its
-# floor is lower. media-screen's gate runs in its own directory.
+# device, and Mesa's lavapipe is enough. The playback display uses
+# iced's headless renderer to check the overlay pixels without a
+# compositor. media-screen's gate runs in its own directory.
 
 # The floor on line coverage, as a percentage, for each crate. CI
 # enforces the same numbers through this file. Raise a floor when
 # coverage rises, and do not lower it.
 IDLE_COVERAGE_FLOOR := 95
-DISPLAY_COVERAGE_FLOOR := 90
+DISPLAY_COVERAGE_FLOOR := 95
 
 .PHONY: test-rust
 test-rust:

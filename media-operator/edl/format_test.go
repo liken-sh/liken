@@ -65,6 +65,11 @@ func TestParseSegment(t *testing.T) {
 			line: "%many%one.mp3,title=One",
 		},
 		{
+			name: "a truncated quoted title", line: "one.mp3,title=%40%short",
+		},
+		{name: "an unterminated length", line: "%7"},
+		{name: "text after the quoted filename", line: "%7%one.mp3extra"},
+		{
 			name: "a line that names no file",
 			line: ",title=One",
 		},

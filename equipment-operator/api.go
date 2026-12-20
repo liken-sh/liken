@@ -48,6 +48,9 @@ type Receiver struct {
 // the spec to the status compares equal, so the operator does not
 // replace it.
 func (r *Receiver) session() *ReceiverSession {
+	if r.Spec.ControlMode == directMode {
+		return nil
+	}
 	if r.Status.Session != nil {
 		return r.Status.Session
 	}
@@ -63,11 +66,12 @@ type ReceiverList struct {
 // API server refuses a Receiver with neither or both. Session is where
 // an older media-operator writes the session (see Receiver.session).
 type ReceiverSpec struct {
-	Denon   *DenonProtocol   `json:"denon,omitempty"`
-	Wiim    *WiimProtocol    `json:"wiim,omitempty"`
-	Volume  *ReceiverVolume  `json:"volume,omitempty"`
-	Inputs  []ReceiverInput  `json:"inputs,omitempty"`
-	Session *ReceiverSession `json:"session,omitempty"`
+	ControlMode string           `json:"controlMode,omitempty"`
+	Denon       *DenonProtocol   `json:"denon,omitempty"`
+	Wiim        *WiimProtocol    `json:"wiim,omitempty"`
+	Volume      *ReceiverVolume  `json:"volume,omitempty"`
+	Inputs      []ReceiverInput  `json:"inputs,omitempty"`
+	Session     *ReceiverSession `json:"session,omitempty"`
 	// Zones has the declared controls of zone2 and zone3, the only keys
 	// the schema accepts. spec.power and spec.session control the main
 	// zone, so a main key would give it a second writer.
@@ -279,6 +283,7 @@ func (s ReceiverSession) withoutFlags() ReceiverSession {
 
 // ReceiverStatus is the part of the status that this operator applies.
 type ReceiverStatus struct {
+	ControlMode  string                 `json:"controlMode,omitempty"`
 	Capabilities equipment.Capabilities `json:"capabilities,omitzero"`
 	// Address is the address the operator reached the receiver on. It
 	// is the resolved address for a receiver declared by name, and the

@@ -115,3 +115,36 @@ func TestAnAgentWhoseNodeCannotBeReadDoesNotStart(t *testing.T) {
 		t.Errorf("newAgent returned %v, want an error that names node-1", err)
 	}
 }
+
+func TestMissingNodeEnvironmentStopsTheAgent(t *testing.T) {
+	t.Setenv("NODE_NAME", "")
+	if err := runAgent(); err == nil || !strings.Contains(err.Error(), "NODE_NAME") {
+		t.Fatalf("startup returned %v", err)
+	}
+}
+
+func TestAgentStartupMustFindTheClaim(t *testing.T) {
+	for _, tc := range []struct {
+		name, problem string
+		objects       map[string]any
+	}{
+		{"missing node", "reading Node", nil},
+		{"missing pod", "reading pod", map[string]any{"/api/v1/nodes/node-1": map[string]any{"metadata": map[string]string{"uid": "u", "name": "node-1"}}}},
+		{"missing claim", "reading claim", map[string]any{
+			"/api/v1/nodes/node-1":               map[string]any{"metadata": map[string]string{"uid": "u", "name": "node-1"}},
+			"/api/v1/namespaces/media/pods/caps": map[string]any{"status": map[string]any{"resourceClaimStatuses": []map[string]string{{"name": claimName, "resourceClaimName": "render"}}}},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api, client := startAPI(t)
+			for path, obj := range tc.objects {
+				api.put(t, path, obj)
+			}
+			env := map[string]string{"NODE_NAME": "node-1", "POD_NAMESPACE": "media", "POD_NAME": "caps"}
+			_, err := newAgent(client, env, (&fakeQueries{}).query)
+			if err == nil || !strings.Contains(err.Error(), tc.problem) {
+				t.Fatalf("startup returned %v, want %s", err, tc.problem)
+			}
+		})
+	}
+}

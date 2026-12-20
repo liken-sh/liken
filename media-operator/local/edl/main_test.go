@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/liken-sh/liken/media-operator/edl"
@@ -67,4 +69,41 @@ func TestTheBlockFields(t *testing.T) {
 			mustMatch(t, blockJSON(t, files), each.want)
 		})
 	}
+}
+
+func TestAlbumCommand(t *testing.T) {
+	dir := t.TempDir()
+	path := edltest.WriteTrack(t, filepath.Join(dir, "01.mp3"), edltest.TextFrame("TIT2", "Prelude"))
+	for _, tc := range []struct {
+		name            string
+		args            []string
+		code            int
+		output, problem string
+	}{
+		{"timeline", []string{dir}, 0, edl.Header + "\n" + edl.Quote(path) + ",title=" + edl.Quote("Prelude") + "\n", ""},
+		{"block", []string{"-block", dir}, 0, "{\"type\":\"music\",\"hint\":\"album\"}\n", ""},
+		{"missing directory", nil, 2, "", "usage: edl"},
+		{"help", []string{"-h"}, 0, "", "Usage of edl"},
+		{"bad flag", []string{"-bad"}, 2, "", "flag provided"},
+		{"no tracks", []string{t.TempDir()}, 1, "", "no audio files"},
+		{"unreadable", []string{filepath.Join(dir, "missing")}, 1, "", "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output, problem strings.Builder
+			mustMatch(t, run(tc.args, &output, &problem), tc.code)
+			mustMatch(t, output.String(), tc.output)
+			mustMatch(t, strings.Contains(problem.String(), tc.problem), true)
+		})
+	}
+}
+
+func TestUnwritableTimeline(t *testing.T) {
+	reader, writer := io.Pipe()
+	mustSucceed(t, reader.Close())
+	defer writer.Close()
+	dir := t.TempDir()
+	edltest.WriteTrack(t, filepath.Join(dir, "01.mp3"))
+	var problem strings.Builder
+	mustMatch(t, run([]string{dir}, writer, &problem), 1)
+	mustMatch(t, strings.Contains(problem.String(), io.ErrClosedPipe.Error()), true)
 }

@@ -331,6 +331,56 @@ directly. To let a `Player` choose the input, continue below.
 While the `Player` holds a session, direct volume commands still work
 but the operator rejects direct routes.
 
+## Change control modes
+
+You can use the receiver and TV independently with the default
+`Legacy` mode. Leave the mode unset if you want a `Player` session to
+control the room. Use `Direct` to ignore sessions and accept commands
+from a separate controller.
+
+Before changing modes, install the CRDs and update both the Deployment
+and the CEC DaemonSet. An older pod cannot acknowledge a handoff.
+Finish playback and leave the remote idle. Use the following sequence
+for one room at a time.
+
+1. Set `spec.controlMode: Hold` on the `Receiver` and any `Television`.
+   In `Hold` the operator reports observations and ignores commands.
+2. Wait up to two minutes for both devices to acknowledge `Hold`.
+   Stop the previous controller's writes and clear the old receiver
+   session. Prepare the new controller with its writes disabled.
+3. Set `spec.controlMode: Direct` on both devices. Wait for both to
+   acknowledge `Direct` before enabling the new controller. Check the
+   input and volume before resuming playback.
+
+At each step check the mode, the condition and its generation together.
+Substitute your names and the mode you expect. Omit the TV if the
+room has none.
+
+```sh
+mode=Hold
+kubectl get receiver/living-room television/living-room -o json |
+  jq -e --arg mode "$mode" '
+    all(.items[]; .metadata.generation as $generation |
+      .status.controlMode == $mode and
+      any(.status.conditions[]?;
+        .type == "ControlReady" and .status == "True" and
+        .observedGeneration == $generation))'
+```
+
+A mode change drains outstanding work and adopts existing commands and
+power declarations without sending them. Wait for `true` before
+submitting new requests. If the check still fails after two minutes,
+stop the handoff and keep the room idle. Look at `ControlReady` in
+`kubectl describe`. For `WaitingForAdapters`, check that the bus is in
+`Control` and each adapter's pod is ready. Compare
+`status.controlAdapters` with the pod UIDs and the `CECBus` generation.
+
+To reverse the change, disable the new controller and move both
+devices through `Hold` again. Restore the `Player` session on the
+receiver while held. The operator copies the screen state to the TV.
+Wait for that session, set both devices to `Legacy` and check the
+acknowledgements before using the remote.
+
 ## Put it under a Player
 
 You do not declare a session by hand. `media-operator` resolves each
@@ -398,12 +448,13 @@ says when the mode is on.
 
 ## Read what happened to a receiver
 
-When a `Receiver`'s `Reachable`, `SettingsConfirmed`, or `InputSelected`
+When a `Receiver`'s `Reachable`, `ControlReady`, `SettingsConfirmed`, or `InputSelected`
 condition changes, the operator posts one Kubernetes `Event` with the
 condition's reason and message. The `Event`s are:
 
 * `Unreachable`, a Warning, when the receiver stops answering.
 * `Connected` when it answers again.
+* `ControlAccepted` when it first acknowledges a control mode.
 * `NotConfirmed`, a Warning, when the receiver does not confirm a
   declared setting after 3 sends.
 * `SessionInput`, `OtherInput`, or `NoInputReported`, all Normal, when

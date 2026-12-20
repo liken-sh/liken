@@ -78,15 +78,28 @@ func (e *playerReceivers) retain(live map[string]bool) {
 	}
 }
 
-// pressOf returns the key of a Remote's event and whether the event
-// starts a press. Value 1 is a press, 2 is a key repeat, and 0 is a
-// release.
-func pressOf(payload []byte) (string, bool) {
+// Resolve focus once so a change of focus between input and volume
+// cannot send the two effects of one press to different players.
+func (o *operator) remotePress(namespace, controller string, payload []byte) {
 	var event keyEvent
-	if err := json.Unmarshal(payload, &event); err != nil {
-		return "", false
+	if json.Unmarshal(payload, &event) != nil || (event.Value != 1 && event.Value != 2) {
+		return
 	}
-	return event.Key, event.Value == 1
+	player, unit := o.focusedPlayer(namespace, controller)
+	if unit == "" {
+		return
+	}
+	if event.Value == 1 {
+		if o.pressPower(namespace, controller, player, event.Key) {
+			o.levels.consumePress(unit)
+			return
+		}
+		if powerKey(event.Key) {
+			return
+		}
+		o.ensureInput(namespace, controller, player, unit, event.Key)
+	}
+	o.pressVolume(namespace, controller, player, unit, event)
 }
 
 // focusedPlayer returns the name and the namespace/name key of the
@@ -108,22 +121,15 @@ func (o *operator) focusedPlayer(namespace, controller string) (string, string) 
 // after the playback pod applied the Keymap, so a power key is the
 // key that the Keymap maps a button to. A press that writes no request
 // logs nothing, because the playback pod logs every press.
-func (o *operator) ensureInput(namespace, controller string, payload []byte) {
-	key, pressed := pressOf(payload)
-	if !pressed || powerKey(key) {
-		return
-	}
-	player, focused := o.focusedPlayer(namespace, controller)
-	if focused == "" {
-		return
-	}
-	receiver, wired := o.playerReceivers.receiverFor(focused)
-	if !wired {
-		return
-	}
+func (o *operator) ensureInput(namespace, controller, player, focused, key string) {
 	action := inputEnsure
 	if slices.Contains(homeKeys, key) {
 		action = inputShow
+	}
+	receiver, wired := o.playerReceivers.receiverFor(focused)
+	if !wired {
+		o.controlInput(focused, action)
+		return
 	}
 	if action == inputEnsure && receiver.inputSelected {
 		return
@@ -147,6 +153,7 @@ func (o *operator) showForHomeAsk(namespace, name string, payload []byte) {
 	}
 	receiver, wired := o.playerReceivers.receiverFor(playerKey(namespace, name))
 	if !wired {
+		o.controlInput(playerKey(namespace, name), inputShow)
 		return
 	}
 	trigger := fmt.Sprintf("player %s: a home command on its commands topic", playerKey(namespace, name))

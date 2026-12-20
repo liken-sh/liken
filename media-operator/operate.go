@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"time"
 
+	"k8s.io/client-go/dynamic"
+
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
@@ -98,6 +100,7 @@ const defaultTTLSecondsAfterFinished = 300
 // fields and not globals, so a test can build an operator around ones
 // it can inspect.
 type operator struct {
+	controls playerControls
 	// client sends every write, and every read that must include this
 	// operator's own last write. view serves every other read from the
 	// watches' caches (clusterview.go).
@@ -274,7 +277,7 @@ type operator struct {
 
 	// wake is the loop's wake channel. requeueAfter sends on it at a
 	// deadline, so the loop does not wait for the next tick.
-	wake chan<- struct{}
+	wake chan struct{}
 
 	// now is the clock for the screen gap and for status.poweredOnAt. A
 	// test replaces it to move time without waiting.
@@ -305,12 +308,6 @@ func operate() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	topicBase := os.Getenv(topicBaseVariable)
-	if topicBase == "" {
-		topicBase = defaultTopicBase
-	}
-	idleDisplayClass := os.Getenv(idleDisplayClassVariable)
-	playerVerbose := os.Getenv(playerVerboseVariable)
 	metricsAddress := os.Getenv(metricsAddressVariable)
 
 	client, err := inClusterClient(requestTimeout)
@@ -340,7 +337,20 @@ func operate() {
 	// Every write from here on, from the passes, the bus handler, the
 	// volume engine, and the Event recorder, goes through the leader's
 	// write guard.
-	client = leader.guard(client)
+	media := newOperator(leader.guard(client), images, broker, metrics)
+	if err := media.run(stop, leader, informer.InCluster); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func newOperator(client *apiclient.Client, images companionImages, broker brokerReference, metrics *mediaMetrics) *operator {
+	topicBase := os.Getenv(topicBaseVariable)
+	if topicBase == "" {
+		topicBase = defaultTopicBase
+	}
+	idleDisplayClass := os.Getenv(idleDisplayClassVariable)
+	playerVerbose := os.Getenv(playerVerboseVariable)
 
 	// The watches and the bus handler share one wake channel, because a
 	// wake only means "run a pass".
@@ -405,6 +415,10 @@ func operate() {
 	for _, filter := range busFilters(topicBase) {
 		media.bus.Subscribe(filter)
 	}
+	return media
+}
+
+func (media *operator) run(stop context.Context, leader *leadership, openWatcher func() (dynamic.Interface, error)) error {
 	// The bus session must end before the Lease is released, because a
 	// press or a report on the bus can write to the API. Run returns only
 	// after the handler returns.
@@ -412,6 +426,10 @@ func operate() {
 	busDone := make(chan struct{})
 	go func() {
 		media.bus.Run(busContext)
+		// A key repeat can leave a volume write on a timer after its
+		// handler returns. Wait for any write in flight and discard
+		// queued steps while this copy still holds the Lease.
+		media.levels.retain(nil)
 		close(busDone)
 	}()
 	// quiet ends the bus session and reports whether it ended within 5
@@ -439,41 +457,40 @@ func operate() {
 	// When the wait fails or a signal ends it, the operator releases the
 	// Lease before it exits, so a waiting copy takes the Lease on its
 	// next read and does not wait for it to expire.
-	watcher, err := informer.InCluster()
+	watcher, err := openWatcher()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration for the watches: %v\n", err)
 		leader.stepDown(quiet, media.recorder)
-		os.Exit(1)
+		return fmt.Errorf("reading the in-cluster configuration for the watches: %w", err)
 	}
 	watching, stopWatching := context.WithCancel(context.Background())
 	defer stopWatching()
 	firstRead, cancelFirstRead := context.WithTimeout(stop, clusterSyncWait)
-	media.view, err = watchCluster(watching, firstRead, watcher, media.client, broker, wake, metrics)
+	media.view, err = watchCluster(watching, firstRead, watcher, media.client, media.broker, media.wake, media.metrics)
 	cancelFirstRead()
 	if err != nil {
 		if stop.Err() != nil {
 			leader.stepDown(quiet, media.recorder)
-			return
+			return nil
 		}
-		fmt.Fprintf(os.Stderr, "watching the cluster: %v\n", err)
 		leader.stepDown(quiet, media.recorder)
-		os.Exit(1)
+		return fmt.Errorf("watching the cluster: %w", err)
 	}
 	media.reports.readPodsFrom(media.view)
 	plays, _ := media.view.Plays(media.client)
 	remotes, _ := media.view.Remotes()
 	fmt.Printf("media.liken.sh: operating %d plays and %d remotes over the Broker %s\n",
-		len(plays), len(remotes), broker)
+		len(plays), len(remotes), media.broker)
 
 	ticker := time.NewTicker(tickInterval)
+	defer ticker.Stop()
 	for {
 		media.pass()
 		select {
-		case <-wake:
+		case <-media.wake:
 		case <-ticker.C:
 		case <-stop.Done():
 			leader.stepDown(quiet, media.recorder)
-			return
+			return nil
 		}
 	}
 }
@@ -492,6 +509,13 @@ func (o *operator) pass() {
 	}
 	if o.busReconnected.Swap(false) {
 		o.reestablishRetained()
+	}
+	if len(o.controls.bound) > 0 {
+		if err := o.view.refreshControls(o.client); err != nil {
+			fmt.Fprintf(os.Stderr, "refreshing player controls: %v\n", err)
+			o.requeueAfter(time.Second)
+			return
+		}
 	}
 	plays, err := o.view.Plays(o.client)
 	if err != nil {
@@ -715,11 +739,7 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 	// request. A volume key changes the level on the press and on each
 	// repeat.
 	if namespace, name, ok := parseRemoteEventsTopic(o.topicBase, topic); ok {
-		if o.pressPower(namespace, name, payload) {
-			return
-		}
-		o.ensureInput(namespace, name, payload)
-		o.pressVolume(namespace, name, payload)
+		o.remotePress(namespace, name, payload)
 		return
 	}
 	// Availability decides whether the declared codes count, because a
@@ -1011,6 +1031,8 @@ func keymapSource(remote *Remote) string {
 // of the pass with this pass's focus marks and controller links, and
 // sends nothing when those changed nothing.
 func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone string, defaultIdle *IdlePolicy) {
+	controlPass := o.prepareControls(players)
+	defer o.view.leases.prune()
 	published := make(map[string]bool, len(players))
 	live := make(map[string]bool, len(players))
 	// drawn holds the Players whose idle screen something draws. The
@@ -1042,6 +1064,9 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		}
 		if len(player.Spec.Sinks) > 0 {
 			desired.Sinks = o.reconcileSinks(player, desired.Play)
+			if len(desired.Sinks) > 0 {
+				desired.SinkSelection = sinkSelection(player)
+			}
 		}
 		idle := resolveIdle(player.Spec.Idle, defaultIdle, o.idleImage)
 		// A pass that changes spec.power requests the change on the
@@ -1065,7 +1090,9 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		// The session's active flag follows whether a run exists.
 		unfinished := playerHasUnfinishedPlay(player, plays)
 		desired.Receiver = o.reconcileReceiver(player, unfinished, power, &outcome)
-		matched[key] = desired.Receiver != nil
+		// An explicit choice drains its old session in reconcileControl.
+		// Keep retainSessions from sending another release on failure.
+		matched[key] = desired.Receiver != nil || player.Spec.Control != nil
 		o.settlePower(player, plays, power, &outcome, &desired)
 		// The idle block tells a delegate operator what it needs to
 		// draw this Player's screen.
@@ -1074,7 +1101,7 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		// The volume engine publishes the devices' reports and holds a
 		// pending target until a report reaches it, so it receives them
 		// on every pass.
-		o.levels.observe(key, o.volumeDevices(player, desired.Sinks), o.caughtUp())
+		o.reconcileControl(controlPass, key, player, plays, &desired)
 		// Take the activity and the Play from the derivation that the
 		// publish made, so the Player's status and the gauge match the
 		// bus, even when an ending arrived during this Player's work

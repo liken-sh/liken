@@ -1,16 +1,35 @@
 # theater-operator
 
-This operator is proposed. There is no release to install yet.
+Press Home to bring a player's picture back from a TV app, even if
+the receiver already has the right input. A `Theater` connects the
+player to the receiver input, optional television and display, and
+says where the volume keys should act.
 
-A `Theater` will describe how a room should respond when someone
-uses a [player](../media-operator/README.md) or operates the
-[receiver or TV](../equipment-operator/README.md) by hand. For
-example, pressing Home while the TV is showing one of its own apps
-will bring the player's screen back, even when the receiver already
-has the right input.
+The operator watches [media](../media-operator/) and
+[display](../display-operator/) resources and asks
+[equipment](../equipment-operator/) to operate the devices. It uses
+the Kubernetes API. Playback, remote handling, network connections
+to receivers and HDMI-CEC stay with their respective operators.
 
-The [design](plans/00-design.md) shows a room manifest. The
-[rollout](../plans/99-theater-operator.md) explains how to try
-the new controller alongside the current one.
+Rooms start in `Observe`. Compare the decisions with existing
+sessions before handing over one room at a time. For example, this
+room sends sound through an amplifier without controlling a TV.
 
-MIT. See [LICENSE](../LICENSE).
+```yaml
+apiVersion: theater.liken.sh/v1alpha1
+kind: Theater
+metadata:
+  name: studio
+  namespace: media
+spec:
+  playerRef: {name: studio}
+  controlRef: {name: studio}
+  receiverRef: {name: amplifier}
+  input: MPLAY
+```
+
+The [manual](https://liken.sh/theater/) covers installation, wiring,
+the handoff and rollback. The [plans](plans/) explain when the
+operator should leave the room alone.
+
+MIT. See [LICENSE](LICENSE).

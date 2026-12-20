@@ -1,0 +1,348 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: theaters.theater.liken.sh
+spec:
+  group: theater.liken.sh
+  names:
+    kind: Theater
+    listKind: TheaterList
+    plural: theaters
+    singular: theater
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Mode
+          type: string
+          jsonPath: .spec.mode
+        - name: Player
+          type: string
+          jsonPath: .spec.playerRef.name
+        - name: Receiver
+          type: string
+          jsonPath: .spec.receiverRef.name
+        - name: Input
+          type: string
+          jsonPath: .spec.input
+        - name: Ready
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].status
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: "A Theater connects one player to a receiver and, optionally, a television."
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: "The equipment to use for playback and the rules for the volume keys."
+              required: [playerRef, controlRef, receiverRef, input]
+              x-kubernetes-validations:
+                - rule: "has(self.televisionRef) == has(self.displayRef)"
+                  message: "Set televisionRef and displayRef together or omit both."
+              properties:
+                mode:
+                  type: string
+                  enum: [Observe, Control]
+                  default: Observe
+                  description: >-
+                    In Observe the operator reports what it would do. In Control
+                    it can send commands once the player and devices agree to
+                    the handoff. Changing modes does not replay past presses.
+                playerRef:
+                  type: object
+                  description: "The Player in this namespace that owns the screen."
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      description: "The resource name."
+                controlRef:
+                  type: object
+                  description: "The PlayerControl in this namespace that names the same Player."
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      description: "The resource name."
+                receiverRef:
+                  type: object
+                  description: "The cluster-wide Receiver that carries the picture or sound."
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      description: "The resource name."
+                televisionRef:
+                  type: object
+                  description: "The cluster-wide Television in charge of the CEC bus."
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      description: "The resource name."
+                displayRef:
+                  type: object
+                  description: "The cluster-wide Display through which the TV sees this screen."
+                  required: [name]
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      description: "The resource name."
+                input:
+                  type: string
+                  minLength: 1
+                  description: "The receiver input wired to the player's machine and monitor. Its sound mode applies too."
+                volume:
+                  type: object
+                  description: "Where to send volume changes. Omit this to use the receiver and show the level on the player."
+                  properties:
+                    target:
+                      type: string
+                      enum: [Receiver, Sinks]
+                      default: Receiver
+                      description: "Choose Sinks to adjust decoded audio at the player's speakers instead of the receiver."
+                    max:
+                      type: number
+                      description: "Ceiling in receiver units. Supply this when the receiver reports no maximum."
+                    step:
+                      type: number
+                      minimum: 0
+                      exclusiveMinimum: true
+                      default: 1
+                      description: "Change in receiver units for one press."
+                    indicator:
+                      type: string
+                      enum: [Player, External]
+                      default: Player
+                      description: "Choose External when the receiver draws its own volume bar."
+            status:
+              type: object
+              description: "What the leader observed, requested and heard back."
+              properties:
+                observedGeneration:
+                  type: integer
+                  format: int64
+                  description: "The generation of the Theater the leader last processed."
+                binding:
+                  type: object
+                  description: "The identities the operator holds until it clears provider and source reports."
+                  properties:
+                    session:
+                      type: string
+                      description: "The player's session when the leader took control."
+                    player:
+                      type: object
+                      description: "The bound Player."
+                      properties:
+                        name:
+                          type: string
+                          description: "Name at the time of binding."
+                        uid:
+                          type: string
+                          description: "UID that distinguishes the original object from a replacement."
+                    control:
+                      type: object
+                      description: "The bound PlayerControl."
+                      properties:
+                        name:
+                          type: string
+                          description: "Name at the time of binding."
+                        uid:
+                          type: string
+                          description: "UID that distinguishes the original object from a replacement."
+                    receiver:
+                      type: object
+                      description: "The bound Receiver."
+                      properties:
+                        name:
+                          type: string
+                          description: "Name at the time of binding."
+                        uid:
+                          type: string
+                          description: "UID that distinguishes the original object from a replacement."
+                    television:
+                      type: object
+                      description: "The bound Television."
+                      properties:
+                        name:
+                          type: string
+                          description: "Name at the time of binding."
+                        uid:
+                          type: string
+                          description: "UID that distinguishes the original object from a replacement."
+                    display:
+                      type: object
+                      description: "The bound Display."
+                      properties:
+                        name:
+                          type: string
+                          description: "Name at the time of binding."
+                        uid:
+                          type: string
+                          description: "UID that distinguishes the original object from a replacement."
+                comparison:
+                  type: object
+                  description: "How the last decision compares with legacy control."
+                  properties:
+                    trigger:
+                      type: string
+                      description: "What prompted the decision."
+                    legacy:
+                      type: string
+                      description: "The action inferred from a legacy session."
+                    proposed:
+                      type: string
+                      description: "What this room would ask the equipment to do."
+                    verdict:
+                      type: string
+                      enum: [Match, Mismatch, Unknown]
+                      description: "Unknown means evidence is missing. A match cannot confirm a visible picture."
+                    lastMismatch:
+                      type: string
+                      description: "The most recent disagreement, kept through later matches."
+                observed:
+                  type: object
+                  description: "Latest reports from the equipment."
+                  properties:
+                    receiverPower:
+                      type: string
+                      description: "Power of the main zone."
+                    input:
+                      type: string
+                      description: "Input selected in the main zone."
+                    televisionPower:
+                      type: string
+                      description: "Power state reported by the TV."
+                    activeDisplay:
+                      type: string
+                      description: "Display that CEC reports as active."
+                commands:
+                  type: object
+                  description: "Last request of each kind. Only a result with the same ID belongs to that request."
+                  properties:
+                    route:
+                      type: object
+                      description: "Receiver power, input and sound mode."
+                      properties:
+                        id:
+                          type: string
+                          description: "Request identifier."
+                        at:
+                          type: string
+                          description: "Time of issue."
+                        power:
+                          type: string
+                          description: "Requested power action."
+                        input:
+                          type: string
+                          description: "Requested receiver input."
+                        soundMode:
+                          type: string
+                          description: "Requested receiver sound mode."
+                        result:
+                          type: string
+                          description: "Matching equipment result if available."
+                        reason:
+                          type: string
+                          description: "Reason given by the driver."
+                    power:
+                      type: object
+                      description: "TV power or a request to read it."
+                      properties:
+                        id:
+                          type: string
+                          description: "Request identifier."
+                        at:
+                          type: string
+                          description: "Time of issue."
+                        power:
+                          type: string
+                          description: "Requested power action."
+                        display:
+                          type: string
+                          description: "Requested display."
+                        result:
+                          type: string
+                          description: "Matching equipment result if available."
+                        reason:
+                          type: string
+                          description: "Reason given by the driver."
+                    show:
+                      type: object
+                      description: "TV source selection."
+                      properties:
+                        id:
+                          type: string
+                          description: "Request identifier."
+                        at:
+                          type: string
+                          description: "Time of issue."
+                        display:
+                          type: string
+                          description: "Requested display."
+                        result:
+                          type: string
+                          description: "Matching equipment result if available."
+                        reason:
+                          type: string
+                          description: "Reason given by the driver."
+                    volume:
+                      type: object
+                      description: "Receiver volume and mute."
+                      properties:
+                        id:
+                          type: string
+                          description: "Request identifier."
+                        at:
+                          type: string
+                          description: "Time of issue."
+                        result:
+                          type: string
+                          description: "Matching equipment result if available."
+                        reason:
+                          type: string
+                          description: "Reason given by the driver."
+                conditions:
+                  type: array
+                  description: >-
+                    Ready reports whether the room can run in its chosen mode.
+                    Observing confirms that the leader has released control.
+                    Check observedGeneration before continuing a handoff.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        description: "The condition's name."
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: "Whether the condition is true."
+                      reason:
+                        type: string
+                        description: "A one-word reason for the status."
+                      message:
+                        type: string
+                        description: "The reason for the status, in a sentence for a person to read."
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: "The `metadata.generation` of the Theater that the condition was set for."
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: "When the status last changed."

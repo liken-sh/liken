@@ -110,6 +110,7 @@ func televisionApply(name string) (string, string, ObjectMeta) {
 // that stops answering does not keep a stale power.
 func ApplyTelevisionDerived(c *Client, name string, derived televisionDerived) error {
 	type status struct {
+		ControlMode   string               `json:"controlMode,omitempty"`
 		CEC           *TelevisionCECStatus `json:"cec,omitempty"`
 		Power         string               `json:"power,omitempty"`
 		ActiveSource  string               `json:"activeSource,omitempty"`
@@ -122,8 +123,9 @@ func ApplyTelevisionDerived(c *Client, name string, derived televisionDerived) e
 		Kind       string     `json:"kind"`
 		Metadata   ObjectMeta `json:"metadata"`
 		Status     status     `json:"status"`
-	}{Status: status{CEC: derived.cec, Power: derived.power, ActiveSource: derived.activeSource, ActiveDisplay: derived.activeDisplay, Displays: derived.displays, Conditions: []Condition{derived.reachable, derived.inCharge}}}
+	}{Status: status{CEC: derived.cec, Power: derived.power, ActiveSource: derived.activeSource, ActiveDisplay: derived.activeDisplay, Displays: derived.displays, Conditions: derived.conditions(), ControlMode: derived.control}}
 	body.APIVersion, body.Kind, body.Metadata = televisionApply(name)
+	body.Metadata.UID = derived.uid
 	return applyTelevision(c, name, televisionPath(name)+"/status", fieldManager, body)
 }
 
@@ -250,6 +252,11 @@ const sessionFieldManager = "equipment-operator-session"
 // metadata.generation, so the node workload does not read it as a new
 // spec.power.
 func ApplyTelevisionSession(c *Client, name string, session *TelevisionSession) error {
+	return applyTelevisionSession(c, ObjectMeta{Name: name}, session)
+}
+
+func applyTelevisionSession(c *Client, meta ObjectMeta, session *TelevisionSession) error {
+	name := meta.Name
 	type status struct {
 		Session *TelevisionSession `json:"session,omitempty"`
 	}
@@ -260,6 +267,8 @@ func ApplyTelevisionSession(c *Client, name string, session *TelevisionSession) 
 		Status     status     `json:"status"`
 	}{Status: status{Session: session}}
 	body.APIVersion, body.Kind, body.Metadata = televisionApply(name)
+	body.Metadata.UID = meta.UID
+	body.Metadata.ResourceVersion = meta.ResourceVersion
 	return applyTelevision(c, name, televisionPath(name)+"/status", sessionFieldManager, body)
 }
 

@@ -432,8 +432,14 @@ func writePlayerStatus(c *apiclient.Client, versions *memo.Versions, player *Pla
 func writePlayerStatusFrom(c *apiclient.Client, versions *memo.Versions, player *Player, desired PlayerStatus) ([]PlayerCondition, error) {
 	var compared error
 	var moved []PlayerCondition
+	uid, generation := player.Metadata.UID, player.Metadata.Generation
 	wrote, err := informer.SettleStatus(c, versions, playerPath(player.Metadata.Namespace, player.Metadata.Name), player,
 		func(held *Player) bool {
+			// A retry must never acknowledge a replacement player or a
+			// generation whose equipment session we have not reconciled.
+			if held.Metadata.UID != uid || held.Metadata.Generation != generation {
+				return false
+			}
 			same, err := samePlayerStatus(held.Status, desired)
 			if err != nil {
 				compared = err

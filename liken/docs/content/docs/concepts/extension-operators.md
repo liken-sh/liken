@@ -23,8 +23,8 @@ directory of the [`liken` repository](https://github.com/liken-sh/liken).
   `per-node-csi-driver` gives a pod a directory on the node it runs
   on.
 * [Running a home theater](/docs/concepts/running-a-home-theater/):
-  `media-operator`, `library-operator`, `people-operator`, and
-  `equipment-operator` turn a machine connected to a TV into a media
+  `media-operator`, `library-operator`, `people-operator`,
+  `equipment-operator`, and `theater-operator` turn a TV into a media
   player, with a catalog of your films and series, the people who
   watch them, and control of the receiver and the TV.
 * [MQTT brokers](https://liken.sh/mqtt/): `mqtt-operator` runs an

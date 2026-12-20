@@ -222,6 +222,38 @@ To set a default for every `Player` in the cluster, use
 [`MediaPreferences`](/docs/reference/mediapreferences/). Set a field
 on a `Player` only when that `Player` needs a different value.
 
+## Choose the volume control
+
+By default, the operator matches the screen to a receiver and uses
+the receiver's volume while it is reachable. For a player with its
+own speakers and no equipment to operate, you can set
+`spec.control: {mode: Local}`. Volume presses then go to the allocated
+sinks even if a receiver matches the screen.
+
+To let another operator manage equipment, declare a
+[`PlayerControl`](/docs/reference/playercontrols/) in the player's
+namespace and set `spec.control: {mode: External, name: studio}`.
+Use the name of your control in place of `studio`. Both modes release
+the legacy equipment session. **Before changing an existing room**,
+finish playback and hold the equipment. Follow
+[Move a room to theater control](https://liken.sh/theater/docs/guides/move-a-room-to-theater-control/)
+for the order of changes and the rollback procedure.
+
+    kubectl -n media get player studio -o yaml
+    kubectl -n media get playercontrol studio -o yaml
+
+On the player, check that `status.control` matches your choice and
+its `observedGeneration` equals `metadata.generation`. For external
+control, check that `status.provider.session` on the control matches
+`status.player.session`. If the sessions differ, check the provider's
+leader election lease and the media operator's permission to watch it.
+
+A live provider can omit `volume` or report `reachable: false` to
+use the sinks for decoded audio. Without a current provider report,
+or with an invalid volume scale, volume changes stop. The
+[volume topic](/docs/reference/players/#volume) shows the last level
+with `available: false` until control returns.
+
 ## Send Dolby and DTS to the receiver
 
 With `passthrough: On`, `mpv` sends a film's Dolby and DTS tracks to
@@ -236,7 +268,8 @@ You need:
 * A `Receiver` that belongs to the `Player`, with a `Reachable`
   condition of `True`. The equipment operator's
   [install guide](https://liken.sh/equipment/docs/guides/install/#put-it-under-a-player)
-  wires it in.
+  wires it in. With external control, the provider must report a
+  reachable volume with a valid scale. Local control always decodes.
 * Exactly one entry in `spec.sinks`, because `mpv` sends one stream
   to one sink.
 * A `Sink` that lists the formats that the receiver accepts.
@@ -254,7 +287,9 @@ Passthrough is off by default, because it changes how volume works.
 PipeWire cannot scale an encoded track, so while one plays, the sink's
 level and mute have no effect. The remote's volume keys change the
 receiver's own volume, as they do for every `Player` whose volume a
-reachable `Receiver` sets.
+reachable `Receiver` sets. If external volume disappears during a
+play started with passthrough, volume stays unavailable until it
+returns. Restart the play with passthrough off to use the sinks.
 
 The operator reads the sink's formats when it creates the playback
 pod, from the sink in the `Player`'s `status.sinks`. So `mpv` decodes

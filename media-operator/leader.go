@@ -87,25 +87,30 @@ func (l *leadership) stepDown(quiet func() bool, recorder *events.Recorder) {
 // with status 0 if stop ends first, and exits it if the Lease is lost
 // later.
 func lead(stop context.Context) *leadership {
-	namespace, pod := os.Getenv(podNamespaceVariable), os.Getenv(podNameVariable)
-	if namespace == "" || pod == "" {
-		fmt.Fprintf(os.Stderr, "%s and %s are unset, so the operator cannot name its Lease\n",
-			podNamespaceVariable, podNameVariable)
-		os.Exit(1)
-	}
-	config, err := rest.InClusterConfig()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the in-cluster config for the Lease: %v\n", err)
-		os.Exit(1)
-	}
-	report := prefixed(func(line string) { fmt.Println(line) })
-	l, err := election.Start(stop, config, leaseOptions(namespace, pod, report))
+	leader, err := takeLease(stop, rest.InClusterConfig)
 	if errors.Is(err, election.ErrStopped) {
 		os.Exit(0)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "running the leader election: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	return &leadership{Lead: l, report: report}
+	return leader
+}
+
+func takeLease(stop context.Context, load func() (*rest.Config, error)) (*leadership, error) {
+	namespace, pod := os.Getenv(podNamespaceVariable), os.Getenv(podNameVariable)
+	if namespace == "" || pod == "" {
+		return nil, fmt.Errorf("%s and %s are unset, so the operator cannot name its Lease", podNamespaceVariable, podNameVariable)
+	}
+	config, err := load()
+	if err != nil {
+		return nil, fmt.Errorf("reading the in-cluster config for the Lease: %w", err)
+	}
+	report := prefixed(func(line string) { fmt.Println(line) })
+	l, err := election.Start(stop, config, leaseOptions(namespace, pod, report))
+	if err != nil {
+		return nil, fmt.Errorf("running the leader election: %w", err)
+	}
+	return &leadership{Lead: l, report: report}, nil
 }

@@ -81,7 +81,7 @@ func TestAReceiverReadAfterItsOwnStatusWriteReturnsTheWrite(t *testing.T) {
 		api := startCECAPI(t)
 		api.putReceiver(receiverAt("uid-1", 1, "10.0.0.8"))
 		held := snapshot(t, api, receiversPath)
-		_, err := ApplyReceiverStatus(api.client, "theater", ReceiverStatus{Address: "10.0.0.9"})
+		_, err := ApplyReceiverStatus(api.client, ObjectMeta{Name: "theater"}, ReceiverStatus{Address: "10.0.0.9"})
 		mustSucceed(t, err)
 
 		list, err := readReceivers(api.client, held)

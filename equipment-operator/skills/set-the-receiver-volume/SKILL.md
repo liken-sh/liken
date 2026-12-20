@@ -14,6 +14,9 @@ other zones alone. If you turn the knob afterward, your choice stands.
 ## Check access and the current level
 
 [Install the operator and declare a receiver](https://liken.sh/equipment/docs/guides/install/).
+Wait for any [change of control mode](https://liken.sh/equipment/docs/guides/install/#change-control-modes)
+to finish. A receiver in `Hold` ignores volume commands.
+
 You can omit `spec.inputs` when you control the receiver directly.
 The example uses `kubectl`, `jq` and `uuidgen`. Replace `amplifier`
 with your receiver's name.

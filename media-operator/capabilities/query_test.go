@@ -110,14 +110,75 @@ func TestAQueryThatWritesNoJSONFails(t *testing.T) {
 
 func TestTheChildRefusesAQueryWithNoRenderNode(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runQuery(nil, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
+	if code := run([]string{queryMode}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
 		t.Errorf("code = %d, stderr = %q, want code 2 and a usage line", code, stderr.String())
 	}
 }
 
 func TestTheChildWritesTheQueryFailureToStderrAndExitsWith1(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runQuery([]string{"/dev/null"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "/dev/null") {
-		t.Errorf("code = %d, stderr = %q, want code 1 and the render node path", code, stderr.String())
+	driver := &libva{getDisplayDRM: func(int32) uintptr { return 0 }}
+	code := runQuery([]string{"/dev/null"}, &stdout, &stderr, driver.query)
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "vaGetDisplayDRM returned no display for /dev/null") {
+		t.Fatalf("exit %d, report %q, diagnostic %q", code, &stdout, &stderr)
+	}
+}
+
+// The child owns its display for exactly one query. A driver can
+// refuse initialization even after libva found the DRM display.
+func queryDriver(t *testing.T, initStatus int32) *libva {
+	t.Helper()
+	l := tenBitDriver().libva()
+	l.getDisplayDRM = func(int32) uintptr { return 1 }
+	l.initialize = func(uintptr, *int32, *int32) int32 { return initStatus }
+	closed := false
+	l.terminate = func(uintptr) int32 { closed = true; return vaStatusSuccess }
+	t.Cleanup(func() {
+		if closed != (initStatus == vaStatusSuccess) {
+			t.Errorf("vaTerminate called = %t after vaInitialize returned %d", closed, initStatus)
+		}
+	})
+	return l
+}
+
+func TestTheParentReadsTheChildsDriverReport(t *testing.T) {
+	driver := queryDriver(t, vaStatusSuccess)
+	child := func(_ context.Context, path string, stdout, stderr io.Writer) error {
+		if code := runQuery([]string{path}, stdout, stderr, driver.query); code != 0 {
+			return errors.New("the query failed")
+		}
+		return nil
+	}
+	q := querier{timeout: queryTimeout}
+	got, err := q.queryWith(t.Context(), "/dev/null", child)
+	if err != nil || got.Vendor != "Fake VA driver 1.0" || !capabilitiesOf(got)["scale10bit"] {
+		t.Fatalf("driver report = %+v, %v", got, err)
+	}
+}
+
+func TestTheChildReportsAFailureToInitializeTheDriver(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runQuery([]string{"/dev/null"}, &stdout, &stderr, queryDriver(t, 1).query)
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "vaInitialize on /dev/null: operation failed") {
+		t.Fatalf("exit %d, report %q, diagnostic %q", code, &stdout, &stderr)
+	}
+}
+
+func TestTheChildFailsWhenTheReportPipeCloses(t *testing.T) {
+	var stderr bytes.Buffer
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	reader.Close()
+	code := runQuery([]string{"/dev/null"}, writer, &stderr, queryDriver(t, vaStatusSuccess).query)
+	if code != 1 || !strings.Contains(stderr.String(), io.ErrClosedPipe.Error()) {
+		t.Fatalf("exit %d, diagnostic %q", code, &stderr)
+	}
+}
+
+func TestQueryingARemovedDeviceReportsItsPath(t *testing.T) {
+	path := t.TempDir() + "/removed"
+	_, err := (&libva{}).query(path)
+	if !os.IsNotExist(err) || !strings.Contains(err.Error(), path) {
+		t.Fatalf("query of removed device returned %v", err)
 	}
 }

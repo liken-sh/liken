@@ -183,11 +183,12 @@ type receiverStatusApply struct {
 // has no session field, so this apply leaves the session alone.
 // force=true is safe because no other writer sets a field of
 // ReceiverStatus.
-func ApplyReceiverStatus(c *Client, name string, status ReceiverStatus) (*Receiver, error) {
+func ApplyReceiverStatus(c *Client, meta ObjectMeta, status ReceiverStatus) (*Receiver, error) {
+	name := meta.Name
 	body, err := json.Marshal(&receiverStatusApply{
 		APIVersion: equipmentAPIVersion,
 		Kind:       "Receiver",
-		Metadata:   ObjectMeta{Name: name},
+		Metadata:   ObjectMeta{Name: name, UID: meta.UID},
 		Status:     status,
 	})
 	if err != nil {

@@ -79,8 +79,10 @@ type Player struct {
 }
 
 type PlayerStatus struct {
-	Activity string `json:"activity,omitempty"`
-	Play     string `json:"play,omitempty"`
+	Control       *ControlStatus `json:"control,omitempty"`
+	SinkSelection string         `json:"sinkSelection,omitempty"`
+	Activity      string         `json:"activity,omitempty"`
+	Play          string         `json:"play,omitempty"`
 
 	// Power is the `spec.power` that the operator last applied to the
 	// hardware. A pass sends power commands only when `spec.power`
@@ -134,6 +136,7 @@ type PlayerStatus struct {
 // is the device name that audio-operator gives the `Sink`, which a
 // client passes to the audio API.
 type PlayerSinkStatus struct {
+	Monitor string `json:"monitor,omitempty"`
 	Request string `json:"request,omitempty"`
 	Name    string `json:"name,omitempty"`
 }
@@ -243,6 +246,7 @@ const (
 // `sinks` is a list because a `Player` can play through several audio
 // outputs. The CRD requires a display or at least one sink.
 type PlayerSpec struct {
+	Control *ControlChoice `json:"control,omitempty"`
 	// Zone is shown in the `Zone` printer column and is the `zone`
 	// label of the `media_players` metric. The operator does nothing
 	// else with it.

@@ -31,6 +31,9 @@ func (n *cecNode) noteSource(address cec.PhysicalAddress) {
 	n.mutex.Lock()
 	changed := n.source != address
 	n.source = address
+	if address == 0 {
+		n.choice++
+	}
 	route := routeState{address: address, known: true, chosen: address == 0, by: cec.OpActiveSource, words: "Active Source for " + address.String()}
 	if n.route.chosen && n.route.address == address {
 		route = n.route
@@ -60,8 +63,15 @@ func (n *cecNode) currentSource() cec.PhysicalAddress {
 // device's request calls announceSource. On a failure it returns the
 // name of the message that failed, with the error.
 func (n *cecNode) claimInput(own cec.LogicalAddress, physical cec.PhysicalAddress) (string, error) {
+	return n.checkedClaim(own, physical, nil)
+}
+
+func (n *cecNode) checkedClaim(own cec.LogicalAddress, physical cec.PhysicalAddress, current func() bool) (string, error) {
 	if _, err := n.device.Transmit(cec.ImageViewOn(own, cec.AddressTV), 0, 0); err != nil {
 		return "Image View On", err
+	}
+	if current != nil && !current() {
+		return "Active Source", context.Canceled
 	}
 	return n.announceSource(own, physical)
 }
@@ -103,6 +113,8 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 	drainWakes(n.sources)
 	claim := claimWords{pair: !n.consumeStreamPath(physical)}
 	sends := 0
+	var began time.Time
+	current := func() bool { return job.current == nil || job.current(began) }
 	send := func() *powerResult {
 		n.mutex.Lock()
 		budget := &n.woken.claims
@@ -117,10 +129,13 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 		if spent {
 			return nil
 		}
+		if !current() {
+			return &powerResult{stopped: true}
+		}
 		var failed string
 		var err error
 		if claim.pair {
-			failed, err = n.claimInput(own, physical)
+			failed, err = n.checkedClaim(own, physical, current)
 		} else {
 			failed, err = n.announceSource(own, physical)
 		}
@@ -139,7 +154,7 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 	if ended := send(); ended != nil {
 		return *ended
 	}
-	began := time.Now()
+	began = time.Now()
 	stopped := func() powerResult {
 		return powerResult{stopped: true, log: fmt.Sprintf("the adapter on %s sent %s for %s %s, and the wake stopped after %s", n.machine, claim, physical, times(sends), elapsed(time.Since(began)))}
 	}

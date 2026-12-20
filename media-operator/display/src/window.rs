@@ -18,6 +18,8 @@ use tokio::sync::{broadcast, watch};
 mod arranging;
 mod copies;
 mod detaching;
+#[cfg(test)]
+mod rendering;
 mod subtitles;
 
 use crate::arranger::link::{self, Link};
@@ -1528,7 +1530,7 @@ mod tests {
         );
     }
 
-    fn words(words: &[&str]) -> Message {
+    pub(super) fn words(words: &[&str]) -> Message {
         Message::Mpv(ipc::Event::Message(
             words.iter().map(|word| word.to_string()).collect(),
         ))
@@ -1628,7 +1630,7 @@ mod tests {
         assert_eq!(display.presentation.title(&display.film), None);
     }
 
-    fn present(block: &str) -> Message {
+    pub(super) fn present(block: &str) -> Message {
         Message::Mpv(ipc::Event::Message(vec![
             "presentation".to_string(),
             block.to_string(),

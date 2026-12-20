@@ -195,6 +195,13 @@ func (a *fakeAPI) recordStatus(w http.ResponseWriter, r *http.Request) {
 	var applied receiverStatusApply
 	_ = json.Unmarshal(body, &applied)
 	a.mutex.Lock()
+	for _, held := range a.list.Items {
+		if applied.Metadata.Name == held.Metadata.Name && applied.Metadata.UID != "" && applied.Metadata.UID != held.Metadata.UID {
+			a.mutex.Unlock()
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+	}
 	a.statuses = append(a.statuses, applied.Status)
 	a.statusBodies = append(a.statusBodies, body)
 	a.mutex.Unlock()

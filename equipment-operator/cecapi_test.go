@@ -28,11 +28,13 @@ import (
 )
 
 type cecAPI struct {
-	mutex       sync.Mutex
-	buses       map[string]*CECBus
-	displays    map[string]*Display
-	televisions map[string]*Television
-	receivers   map[string]Receiver
+	displayFailure int
+	displayRead    func()
+	mutex          sync.Mutex
+	buses          map[string]*CECBus
+	displays       map[string]*Display
+	televisions    map[string]*Television
+	receivers      map[string]Receiver
 	// pods are the node workload's pods that a test declared, by name.
 	// podsDeclared is true when a test declared any (cecpodapi_test.go).
 	pods         map[string]fakePod
@@ -432,7 +434,17 @@ func (a *cecAPI) handle(w http.ResponseWriter, r *http.Request) {
 
 func (a *cecAPI) serveDisplay(w http.ResponseWriter, name string) {
 	a.mutex.Lock()
+	gate := a.displayRead
+	a.mutex.Unlock()
+	if gate != nil {
+		gate()
+	}
+	a.mutex.Lock()
 	defer a.mutex.Unlock()
+	if a.displayFailure != 0 {
+		w.WriteHeader(a.displayFailure)
+		return
+	}
 	display, found := a.displays[name]
 	if !found {
 		w.WriteHeader(http.StatusNotFound)

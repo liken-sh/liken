@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -173,4 +174,37 @@ func useSocket(t *testing.T, path string) {
 	was := mpvSocketPath
 	t.Cleanup(func() { mpvSocketPath = was })
 	mpvSocketPath = path
+}
+
+func TestThePlayerReportsWhichStepFailedBeforePlayback(t *testing.T) {
+	cases := []struct {
+		name    string
+		prepare func(*testing.T) string
+	}{
+		{"a missing album", func(t *testing.T) string {
+			t.Setenv(presentationsVariable, `[{"type":"music","hint":"album"}]`)
+			return "missing-album"
+		}},
+		{"a missing binary", func(t *testing.T) string {
+			mpvBinary = filepath.Join(t.TempDir(), "missing-mpv")
+			return mpvBinary
+		}},
+		{"a binary the kernel cannot load", func(t *testing.T) string {
+			path := useMPV(t)
+			mustSucceed(t, os.WriteFile(path, []byte("invalid executable"), 0755))
+			return "starting " + path
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			old := mpvBinary
+			t.Cleanup(func() { mpvBinary = old })
+			t.Setenv(presentationsVariable, "")
+			mpvBinary = filepath.Join(t.TempDir(), "absent")
+			fragment := tc.prepare(t)
+			err := runPlayer([]string{filepath.Join(t.TempDir(), "missing-album")})
+			mustFail(t, err)
+			mustMatch(t, strings.Contains(err.Error(), fragment), true)
+		})
+	}
 }

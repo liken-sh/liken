@@ -40,7 +40,7 @@ import (
 // claim's CDI spec mounts the controller's nodes at their kernel paths,
 // and the pod does not receive the paths, so matchingNodes opens every
 // node and keeps the ones that declare bindable codes.
-var inputNodePattern = "/dev/input/event*"
+const inputNodePattern = "/dev/input/event*"
 
 // nodePollDelay is the time between scans of /dev/input while no node
 // can be read. An inotify watch would report nothing, because the
@@ -54,6 +54,9 @@ var inputNodePattern = "/dev/input/event*"
 var nodePollDelay = 2 * time.Second
 
 type reader struct {
+	inputPattern string
+	inspect      func(int, string) (openNode, bool)
+
 	bus               *Bus
 	eventsTopic       string
 	availabilityTopic string
@@ -91,25 +94,11 @@ type reader struct {
 // missing, so a pod built wrong fails where kubectl shows it, and does
 // not publish to a malformed topic.
 func runReader() {
-	namespace := os.Getenv(remoteNamespaceVariable)
-	name := os.Getenv(remoteNameVariable)
-	busAddress := os.Getenv(busAddressVariable)
-	if namespace == "" || name == "" || busAddress == "" {
-		fmt.Fprintf(os.Stderr,
-			"remote: %s, %s, and %s must all be set. The operator sets them in every Remote pod\n",
-			remoteNamespaceVariable, remoteNameVariable, busAddressVariable)
-		os.Exit(1)
-	}
-	target, err := parseBusAddress(busAddress)
+	r, err := readerFromEnvironment()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "remote: reading %s: %v\n", busAddressVariable, err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	base := os.Getenv(topicBaseVariable)
-	if base == "" {
-		base = defaultTopicBase
-	}
-
 	// This process is PID 1 of its container, and the kernel ignores a
 	// signal to PID 1 that has no handler. Without this handler the
 	// kubelet's SIGTERM does nothing, and the pod runs until its grace
@@ -117,7 +106,30 @@ func runReader() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
+	r.run(ctx)
+	os.Exit(0)
+}
+
+func readerFromEnvironment() (*reader, error) {
+	namespace := os.Getenv(remoteNamespaceVariable)
+	name := os.Getenv(remoteNameVariable)
+	busAddress := os.Getenv(busAddressVariable)
+	if namespace == "" || name == "" || busAddress == "" {
+		return nil, fmt.Errorf("remote: %s, %s, and %s must all be set. The operator sets them in every Remote pod",
+			remoteNamespaceVariable, remoteNameVariable, busAddressVariable)
+	}
+	target, err := parseBusAddress(busAddress)
+	if err != nil {
+		return nil, fmt.Errorf("remote: reading %s: %w", busAddressVariable, err)
+	}
+	base := os.Getenv(topicBaseVariable)
+	if base == "" {
+		base = defaultTopicBase
+	}
+
 	r := &reader{
+		inputPattern:      inputNodePattern,
+		inspect:           inspectNode,
 		eventsTopic:       remoteEventsTopic(base, namespace, name),
 		availabilityTopic: remoteAvailabilityTopic(base, namespace, name),
 		codesTopic:        remoteCodesTopic(base, namespace, name),
@@ -144,10 +156,12 @@ func runReader() {
 	// as the pod connects. The Bus subscribes again on each reconnect,
 	// so this call is needed once.
 	r.bus.Subscribe(r.keysTopic)
-	go r.bus.Run(ctx)
+	return r, nil
+}
 
+func (r *reader) run(ctx context.Context) {
+	go r.bus.Run(ctx)
 	r.publishEvents(ctx)
-	os.Exit(0)
 }
 
 // handle receives a message from the bus. The pod subscribes only to
@@ -253,7 +267,7 @@ func (r *reader) awaitNodes(ctx context.Context) ([]openNode, error) {
 // before an *os.File exists. It skips a node that does not open or does
 // not respond to the ioctls.
 func (r *reader) matchingNodes() []openNode {
-	paths, err := filepath.Glob(inputNodePattern)
+	paths, err := filepath.Glob(r.inputPattern)
 	if err != nil {
 		return nil
 	}
@@ -264,7 +278,7 @@ func (r *reader) matchingNodes() []openNode {
 		if err != nil {
 			continue
 		}
-		node, answered := inspectNode(descriptor, path)
+		node, answered := r.inspect(descriptor, path)
 		if !answered {
 			syscall.Close(descriptor)
 			continue

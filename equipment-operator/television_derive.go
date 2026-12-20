@@ -17,6 +17,9 @@ import (
 // televisionDerived is the status the Deployment writes for one
 // Television.
 type televisionDerived struct {
+	control       string
+	ready         Condition
+	uid           string
 	cec           *TelevisionCECStatus
 	power         string
 	activeSource  string
@@ -54,6 +57,8 @@ func deriveTelevision(television *Television, inCharge string, bus *CECBus, disp
 	derived.reachable = stampCondition(conditionReachable, verdict, television.Metadata.Generation, television.Status.Conditions, now)
 	charge := televisionInCharge(television.Metadata.Name, inCharge, name)
 	derived.inCharge = stampCondition(conditionInCharge, charge, television.Metadata.Generation, television.Status.Conditions, now)
+	derived.uid = television.Metadata.UID
+	derived.controlStatus(television, bus, live, now)
 	return derived
 }
 

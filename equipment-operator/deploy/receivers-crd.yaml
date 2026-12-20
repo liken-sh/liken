@@ -78,6 +78,8 @@ spec:
               # A `Receiver` has exactly one protocol block. A new
               # protocol adds an entry to this list.
               x-kubernetes-validations:
+                - rule: "(has(self.controlMode) && self.controlMode == 'Hold') || (has(oldSelf.controlMode) && oldSelf.controlMode == 'Hold') || ((has(self.controlMode) && self.controlMode == 'Direct') == (has(oldSelf.controlMode) && oldSelf.controlMode == 'Direct'))"
+                  message: "change controlMode through Hold between Legacy and Direct"
                 - rule: "[has(self.denon), has(self.wiim)].exists_one(block, block)"
                   message: "a Receiver names exactly one protocol block"
                 # A Denon sends a volume limit with each volume report,
@@ -91,6 +93,10 @@ spec:
                 - rule: "!has(self.session) || (has(self.inputs) && self.inputs.exists(input, input.name == self.session.input))"
                   message: "a session names an input the wiring declares"
               properties:
+                controlMode:
+                  type: string
+                  enum: [Legacy, Hold, Direct]
+                  description: "Omit this field or use `Legacy` to keep player sessions. Use `Direct` for independent controls and ignore sessions. To switch either way, set `Hold` first and wait for `ControlReady=True` for the current generation. In `Hold`, the operator reports observations and sends no controls. Each change of mode adopts existing commands and power settings without sending them."
                 denon:
                   type: object
                   required: [address]
@@ -480,6 +486,10 @@ spec:
               type: object
               description: "The operator reports the receiver's state and the outcome of direct commands. Clients write `commands` and `media-operator` writes `session`."
               properties:
+                controlMode:
+                  type: string
+                  enum: [Legacy, Hold, Direct]
+                  description: "The last mode the operator acknowledged. Check that `ControlReady=True` and its `observedGeneration` equals `metadata.generation`. A device that has always used the default mode can omit this field."
                 address:
                   type: string
                   description: "The address where the operator reaches the receiver. For a WiiM it is the declared address, or the address that discovery found when the spec has none. For a Denon it is the declared address, resolved. It is empty until the operator has created the driver."
@@ -773,7 +783,7 @@ spec:
                   description: "A field that an earlier version of the operator wrote: the `metadata.generation` whose declared settings it had sent. When the operator starts and finds this field with no `settledSettings`, it records each declared block as sent and sends nothing for it. The operator does not write this field, and its first status apply removes it."
                 conditions:
                   type: array
-                  description: "`Reachable` is `True` only when the receiver has recently answered a request. An open socket alone does not count. `SettingsConfirmed` is `False` with reason `NotConfirmed` while a declared setting or zone control has been sent 3 times at its declared value and the receiver still reports another value. Its message lists each such field by its path in the spec. The condition is absent otherwise. `InputSelected` is present while a session exists. It is `True` with reason `SessionInput` while the receiver reports the session's input, `False` with reason `OtherInput` while it reports another input, and `Unknown` with reason `Unreachable` or `NoInputReported` while the operator cannot reach the receiver or the receiver has reported no input."
+                  description: "`ControlReady` reports whether the operator has finished changing control modes. Wait for the current generation before issuing commands.\n\n`Reachable` is `True` only when the receiver has recently answered a request. An open socket alone does not count. `SettingsConfirmed` is `False` with reason `NotConfirmed` while a declared setting or zone control has been sent 3 times at its declared value and the receiver still reports another value. Its message lists each such field by its path in the spec. The condition is absent otherwise. `InputSelected` is present while a session exists. It is `True` with reason `SessionInput` while the receiver reports the session's input, `False` with reason `OtherInput` while it reports another input, and `Unknown` with reason `Unreachable` or `NoInputReported` while the operator cannot reach the receiver or the receiver has reported no input."
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

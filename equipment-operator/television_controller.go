@@ -73,6 +73,13 @@ func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 		}
 		derived := deriveTelevision(television, inCharge, byName[television.bus()], displays.Items, receivers.Items, live, c.now())
 		derivedOf[television.Metadata.Name] = derived
+		if changed, err := c.stageControl(television, derived, receivers.Items); changed {
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "adopting the session of Television %s: %v\n", television.Metadata.Name, err)
+				c.retryLater()
+			}
+			continue
+		}
 		if televisionUnchanged(television.Status, derived) {
 			continue
 		}
@@ -81,7 +88,7 @@ func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 			c.retryLater()
 			continue
 		}
-		postTransitions(c.recorder, reference("Television", television.Metadata), television.Status.Conditions, []Condition{derived.reachable, derived.inCharge})
+		postTransitions(c.recorder, reference("Television", television.Metadata), television.Status.Conditions, derived.conditions())
 	}
 	c.passReceiverCEC(receivers.Items, receiverBuses(televisions.Items, derivedOf), byName)
 }
@@ -118,7 +125,9 @@ func replacedBy(televisions []Television, name string) string {
 // derived one. It compares only the fields and conditions that the
 // Deployment writes, because the node workloads write the others.
 func televisionUnchanged(status TelevisionStatus, derived televisionDerived) bool {
-	return reflect.DeepEqual(status.CEC, derived.cec) &&
+	return status.ControlMode == derived.control &&
+		conditionOf(status.Conditions, conditionControlReady) == derived.ready &&
+		reflect.DeepEqual(status.CEC, derived.cec) &&
 		status.Power == derived.power &&
 		status.ActiveSource == derived.activeSource &&
 		status.ActiveDisplay == derived.activeDisplay &&

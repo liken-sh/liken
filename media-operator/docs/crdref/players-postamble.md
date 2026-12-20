@@ -1,3 +1,13 @@
+## Equipment control
+
+Omit `spec.control` to keep the receiver sessions described below.
+With `Local`, volume presses go straight to the sinks and the operator
+sends no input or equipment power requests. With `External`, a
+[`PlayerControl`](/docs/reference/playercontrols/) carries the requests
+and reports between media and the provider. See
+[Choose the volume control](/docs/guides/declare-a-player/#choose-the-volume-control)
+before changing an existing room.
+
 ## Turning a Player off and on
 
 `spec.power` is `On` or `Off`, and a `Player` with no value is `On`.
@@ -184,9 +194,14 @@ volume indicator:
     {"level": 0.63, "muted": false}
     {"level": 0.63, "muted": false, "indicator": "receiver"}
 
-`level` is a fraction of the device's `spec.volume.max`, from 0.0 to
-1.0, so a screen draws the same scale for every `Player`. `level` and
-`muted` are always present.
+    {"level": 0.63, "muted": false, "available": false}
+
+`level` is a fraction of the device's range from 0.0 to 1.0. For a
+provider the fraction is `(level - min) / (max - min)`. An unavailable
+external volume control keeps the last level and adds
+`"available": false`. Clients can gray out the control until that
+field disappears. `indicator: External` in the provider report uses
+the same `"receiver"` indicator on the bus as a receiver overlay.
 
 `indicator` is `"receiver"` when the device that sets the level is a
 `Receiver` whose `spec.volume.indicator` is `Receiver`. That receiver
@@ -195,7 +210,7 @@ and the mute state and draw no bar. When `indicator` is absent, which
 includes every time the sinks set the level, the screens draw the
 bar.
 
-The operator is the only writer. It sets the level on the device that
+The operator is the only writer. By default it sets the level on the device that
 controls the volume, which is the
 [`Receiver`](https://liken.sh/equipment/docs/reference/receivers/) that
 the `Player`'s screen is connected to, while the `Receiver`'s

@@ -150,6 +150,17 @@ type cecNode struct {
 	probes chan chan struct{}
 
 	mutex sync.Mutex
+	// Serialize the last CEC reply with a change of owners. The
+	// reader never holds this lock across a Kubernetes request.
+	replies                 sync.Mutex
+	muted                   bool
+	controlMode, controlUID string
+	podUID                  string
+	sourceReady             chan struct{}
+	lastStandby             string
+	choice                  uint64
+	request                 *sourceRequest
+
 	// bus is the name of the CECBus that this adapter reports to, and
 	// applied is the configuration that the adapter runs.
 	bus     string
@@ -267,6 +278,8 @@ func newCECNode(client *Client, namespace, machine string, device *cec.Device) (
 		client:        client,
 		namespace:     namespace,
 		machine:       machine,
+		podUID:        os.Getenv("POD_UID"),
+		sourceReady:   make(chan struct{}, 1),
 		device:        device,
 		caps:          caps,
 		directory:     cec.NewDirectory(),

@@ -36,7 +36,10 @@
 // writes a Play's status.
 package main
 
-import "os"
+import (
+	"fmt"
+	"os"
+)
 
 // The paths of the two builds in the operator image. The operator runs
 // the full build, and the containers it creates run the pod build. The
@@ -62,8 +65,8 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case playerMode:
-			runPlayer(os.Args[2:])
-			return
+			fmt.Fprintf(os.Stderr, "player: %v\n", runPlayer(os.Args[2:]))
+			os.Exit(1)
 		case remoteMode:
 			runReader()
 			return

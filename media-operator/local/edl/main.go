@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/liken-sh/liken/media-operator/edl"
@@ -27,28 +28,43 @@ type block struct {
 }
 
 func main() {
-	asBlock := flag.Bool("block", false, "print the presentation block instead of the timeline")
-	flag.Parse()
-	if flag.NArg() != 1 {
-		fmt.Fprintf(os.Stderr, "edl: want one album directory, got %d arguments\nusage: edl [-block] <album-dir>\n", flag.NArg())
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("edl", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	asBlock := flags.Bool("block", false, "print the presentation block instead of the timeline")
+	if err := flags.Parse(args); err == flag.ErrHelp {
+		return 0
+	} else if err != nil {
+		return 2
+	}
+	if flags.NArg() != 1 {
+		fmt.Fprintf(stderr, "edl: want one album directory, got %d arguments\nusage: edl [-block] <album-dir>\n", flags.NArg())
+		return 2
 	}
 
-	files, err := edl.AlbumFiles(flag.Arg(0))
+	files, err := edl.AlbumFiles(flags.Arg(0))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "edl: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "edl: %v\n", err)
+		return 1
 	}
 	if len(files) == 0 {
-		fmt.Fprintf(os.Stderr, "edl: no audio files in %q\n", flag.Arg(0))
-		os.Exit(1)
+		fmt.Fprintf(stderr, "edl: no audio files in %q\n", flags.Arg(0))
+		return 1
 	}
 
 	if *asBlock {
-		printBlock(files)
-		return
+		err = json.NewEncoder(stdout).Encode(albumBlock(files))
+	} else {
+		_, err = fmt.Fprint(stdout, edl.Timeline(files))
 	}
-	fmt.Print(edl.Timeline(files))
+	if err != nil {
+		fmt.Fprintf(stderr, "edl: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // albumBlock sets Type and Hint whatever the tags say, because the
@@ -63,13 +79,4 @@ func albumBlock(files []string) block {
 		Album:  facts.Album,
 		Year:   facts.Year,
 	}
-}
-
-func printBlock(files []string) {
-	encoded, err := json.Marshal(albumBlock(files))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "edl: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Println(string(encoded))
 }

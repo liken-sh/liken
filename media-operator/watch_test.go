@@ -515,6 +515,7 @@ func servedCluster(t *testing.T, cluster *fakeCluster) *collectionServer {
 	}{
 		{playResource, "Play", view.plays.View.Store.List()},
 		{playerResource, "Player", view.players.View.Store.List()},
+		{controlResource, "PlayerControl", view.controls.View.Store.List()},
 		{remoteResource, "Remote", listed(view.remotes)},
 		{keymapResource, "Keymap", listed(view.keymaps)},
 		{preferencesResource, "MediaPreferences", listed(view.preferences)},

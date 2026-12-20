@@ -97,6 +97,31 @@ spec:
                     a Player needs a display or at least one sink,
                     because a render node alone plays nothing
               properties:
+                control:
+                  type: object
+                  description: >-
+                    Select who sets the volume and handles input requests.
+                    Omit this field to keep the legacy receiver session.
+                    Wait for `status.control` before releasing a held device.
+                  required: [mode]
+                  x-kubernetes-validations:
+                    - rule: "(self.mode == 'External') == has(self.name)"
+                      message: only External control requires a PlayerControl name
+                  properties:
+                    mode:
+                      type: string
+                      enum: [External, Local]
+                      description: >-
+                        `Local` uses the player's sinks. `External` lets a
+                        provider report the volume and receive requests.
+                        Both modes stop legacy equipment control.
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The `PlayerControl` in this namespace whose
+                        `spec.playerRef.name` names this player.
                 zone:
                   type: string
                   description: >-
@@ -381,8 +406,9 @@ spec:
                   type: string
                   enum: ["On", "Off"]
                   description: >-
-                    Whether the Player is on. `Off` turns its panel, TV,
-                    and receiver off and stops its Play. A Play that
+                    Whether the Player is on. `Off` turns its panel
+                    off, stops playback and asks the provider or
+                    legacy receiver to put the room in standby. A Play that
                     starts sets `On`. When you omit it, the Player is on.
                 passthrough:
                   type: string
@@ -393,7 +419,8 @@ spec:
                     receiver then decodes them, and its height speakers
                     play Dolby Atmos and DTS:X. `On` has an effect only
                     for a Player with one entry in `sinks` whose volume a
-                    reachable Receiver sets, and only for the formats that
+                    reachable receiver or external provider sets, and
+                    only for the formats that
                     the Sink lists in `status.passthrough`. While a track
                     plays this way, only the volume control of the
                     receiver changes the volume. When you omit it, the
@@ -405,6 +432,30 @@ spec:
                 to. Only media-operator writes it, for every Player,
                 idle or playing.
               properties:
+                control:
+                  type: object
+                  description: >-
+                    The selection in effect after the operator finishes
+                    any handoff. Check the generation before proceeding.
+                  properties:
+                    mode:
+                      type: string
+                      enum: [Legacy, External, Local]
+                      description: >-
+                        The selected mode. `Legacy` means that the operator
+                        matches the screen to a receiver again.
+                    name:
+                      type: string
+                      description: The selected `PlayerControl` for `External`.
+                    observedGeneration:
+                      type: integer
+                      format: int64
+                      description: The generation of the player that the operator applied.
+                sinkSelection:
+                  type: string
+                  description: >-
+                    A fingerprint of the sink selection for the saved
+                    allocation. Changing the selection clears the allocation.
                 activity:
                   type: string
                   enum: [Playing, Starting, Idle]
@@ -443,7 +494,8 @@ spec:
                     The Receiver that this Player's video goes through. The
                     operator finds it from the machine that draws the
                     screen and the monitor id of the screen. Absent for a
-                    Player that plays directly to its panel.
+                    Player that plays directly to its panel or has an
+                    explicit `spec.control`.
                   properties:
                     name:
                       type: string
@@ -499,6 +551,9 @@ spec:
                   items:
                     type: object
                     properties:
+                      monitor:
+                        type: string
+                        description: The audio device's `monitor.liken.sh/id`, when present.
                       request:
                         type: string
                         description: >-

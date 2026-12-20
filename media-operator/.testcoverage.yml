@@ -7,15 +7,15 @@
 profile: coverage.out
 
 threshold:
-  total: 88
+  total: 95
 
 override:
   # mpv's EDL format: parsing and timeline arithmetic, with no I/O.
   - path: ^edl$
-    threshold: 93
+    threshold: 97
   # A developer tool that prints a timeline on a workstation. No image
   # ships it.
   - path: ^local/edl$
-    threshold: 8
+    threshold: 95
   - path: ^local/present$
-    threshold: 86
+    threshold: 95

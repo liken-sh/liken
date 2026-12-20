@@ -110,6 +110,10 @@ func queryRenderNode(path string) (report, error) {
 	if err != nil {
 		return report{}, err
 	}
+	return l.query(path)
+}
+
+func (l *libva) query(path string) (report, error) {
 	node, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return report{}, err

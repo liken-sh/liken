@@ -10,6 +10,8 @@ messages that its pods send to each other:
 
 * [Players](/docs/reference/players/) declare the units of equipment,
   and [Plays](/docs/reference/plays/) are the runs of media on them.
+* [PlayerControls](/docs/reference/playercontrols/) let an external
+  provider handle volume, power and input requests.
 * [Remotes](/docs/reference/remotes/) declare the controllers, and
   [Keymaps](/docs/reference/keymaps/) map their buttons to actions.
 * [MediaPreferences](/docs/reference/mediapreferences/) sets the
@@ -24,7 +26,6 @@ messages that its pods send to each other:
   the `media.liken.sh` devices that list what each GPU can decode,
   encode, and scale.
 
-Each resource page lists the resource's fields, and then its topics
-and payloads under "On the bus". `MediaPreferences` has no topics,
-because the operator copies its values into the pods that it creates.
+The pages of resources that use the bus list their topics and
+payloads under "On the bus".
 The bus page describes the rules for the whole topic tree.

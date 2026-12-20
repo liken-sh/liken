@@ -148,7 +148,7 @@ func TestApplyReceiverStatusPatchesTheStatusSubresource(t *testing.T) {
 		}},
 	}
 
-	written, err := ApplyReceiverStatus(testAPIClient(t, api.handler()), "theater", status)
+	written, err := ApplyReceiverStatus(testAPIClient(t, api.handler()), ObjectMeta{Name: "theater"}, status)
 	mustSucceed(t, err)
 	mustMatch(t, written.Status.Zones["main"].Power, "On")
 
@@ -221,7 +221,7 @@ func TestTheClientReturnsNamedErrorsFor404And409(t *testing.T) {
 		}
 	})
 	t.Run("409 returns ErrConflict", func(t *testing.T) {
-		_, err := ApplyReceiverStatus(client, "theater", ReceiverStatus{})
+		_, err := ApplyReceiverStatus(client, ObjectMeta{Name: "theater"}, ReceiverStatus{})
 		if err != apiclient.ErrConflict {
 			t.Fatalf("the error is %v, want %v", err, apiclient.ErrConflict)
 		}

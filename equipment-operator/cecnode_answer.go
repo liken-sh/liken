@@ -114,6 +114,9 @@ func (n *cecNode) followRoute(message cec.Message, own cec.LogicalAddress) {
 	words, _ := cec.Describe(message)
 	chosen := opcode == cec.OpRoutingChange || opcode == cec.OpStandby || (opcode == cec.OpSetStreamPath && message.From == cec.AddressTV)
 	n.mutex.Lock()
+	if chosen {
+		n.choice++
+	}
 	n.route = routeState{address: address, known: true, chosen: chosen, by: opcode, words: words}
 	n.mutex.Unlock()
 	sendWake(n.sources)
@@ -123,6 +126,8 @@ func (n *cecNode) followRoute(message cec.Message, own cec.LogicalAddress) {
 // Television, the session's Player and Display, and the physical
 // address that the adapter announces for the Display.
 type displaySession struct {
+	claim      string
+	uid        string
 	television string
 	player     string
 	display    string
@@ -151,6 +156,10 @@ func (n *cecNode) holdRoom(bus *CECBus, television *Television) {
 			}
 		}
 	}
+	if sessionOf(television) == nil && television != nil {
+		n.holdSource(bus, television)
+		return
+	}
 	n.mutex.Lock()
 	was := n.awake
 	n.awake, n.asleep = held, asleep
@@ -173,7 +182,7 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		return
 	}
 	n.mutex.Lock()
-	room, asleep, job, route := n.awake, n.asleep, n.woken.job, n.route
+	room, asleep, job, route, source := n.awake, n.asleep, n.woken.job, n.route, n.source
 	n.mutex.Unlock()
 	words, _ := cec.Describe(message)
 	received := fmt.Sprintf("%s broadcast %s", heardSender(from), words)
@@ -191,7 +200,7 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		}
 		return
 	}
-	if room == nil {
+	if room == nil || room.uid != "" && (!route.known || source != room.physical) {
 		return
 	}
 	prefix := fmt.Sprintf("Television %s: %s", room.television, received)
@@ -216,6 +225,10 @@ func (n *cecNode) answer(prefix string, own cec.LogicalAddress, room *displaySes
 			return
 		}
 		fmt.Fprintf(os.Stderr, "%s; the adapter on %s did not send %s: %v\n", prefix, n.machine, failed, err)
+		return
+	}
+	if room.uid != "" {
+		fmt.Fprintf(n.log, "%s: the adapter on %s answered with Active Source for Display %s at %s\n", prefix, n.machine, room.display, room.physical)
 		return
 	}
 	fmt.Fprintf(n.log, "%s; the adapter on %s answered with Active Source for %s, Display %s, because Player %s's session is awake\n",

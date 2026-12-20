@@ -234,11 +234,11 @@ func ApplyDisplayOverride(c *apiclient.Client, name string, override *DisplayOve
 // metadata.generation. equipment-operator sends a Receiver's settings
 // to the receiver again for each new generation, so a session in spec
 // would resend the settings on every change to the session.
-func ApplyReceiverSession(c *apiclient.Client, name string, session *ReceiverSession) error {
+func ApplyReceiverSession(c *apiclient.Client, name, uid string, session *ReceiverSession) error {
 	body, err := json.Marshal(&receiverStatusApply{
 		APIVersion: receiverAPIVersion,
 		Kind:       "Receiver",
-		Metadata:   ObjectMeta{Name: name},
+		Metadata:   ObjectMeta{Name: name, UID: uid},
 		Status:     receiverSessionStatus{Session: session},
 	})
 	if err != nil {
@@ -252,11 +252,11 @@ func ApplyReceiverSession(c *apiclient.Client, name string, session *ReceiverSes
 // field manager, so the API server removes any spec.session that this
 // manager set. Fields that another manager set, such as the inputs and
 // topics, stay.
-func ReleaseReceiverSpecSession(c *apiclient.Client, name string) error {
+func ReleaseReceiverSpecSession(c *apiclient.Client, name, uid string) error {
 	body, err := json.Marshal(&receiverSpecApply{
 		APIVersion: receiverAPIVersion,
 		Kind:       "Receiver",
-		Metadata:   ObjectMeta{Name: name},
+		Metadata:   ObjectMeta{Name: name, UID: uid},
 	})
 	if err != nil {
 		return err

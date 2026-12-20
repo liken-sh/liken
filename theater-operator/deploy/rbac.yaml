@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: theater-operator
+---
+# Rooms can be in different namespaces and still share a receiver.
+# The leader must see all of them before deciding who can act.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: theater-operator
+rules:
+  - apiGroups: [theater.liken.sh]
+    resources: [theaters]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [theater.liken.sh]
+    resources: [theaters/status]
+    verbs: [patch]
+  - apiGroups: [media.liken.sh]
+    resources: [players, playercontrols, plays]
+    verbs: [get, list, watch]
+  - apiGroups: [media.liken.sh]
+    resources: [playercontrols/status]
+    verbs: [patch]
+  - apiGroups: [display.liken.sh]
+    resources: [displays]
+    verbs: [get, list, watch]
+  - apiGroups: [equipment.liken.sh]
+    resources: [receivers, televisions]
+    verbs: [get, list, watch]
+  - apiGroups: [equipment.liken.sh]
+    resources: [receivers/status, televisions/status]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: theater-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: theater-operator
+subjects:
+  - kind: ServiceAccount
+    name: theater-operator
+    namespace: liken-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: theater-operator-lease
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [theater-operator]
+    verbs: [get, update]
+  # RBAC cannot match a name on a create request.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: theater-operator-lease
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: theater-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: theater-operator
+    namespace: liken-system
+---
+# Media watches this Lease by name to expire a provider report even
+# when no room changes while the leader is down.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: theater-operator-provider
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [theater-operator]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: theater-operator-provider
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: theater-operator-provider
+subjects:
+  - kind: ServiceAccount
+    name: media-operator
+    namespace: liken-system

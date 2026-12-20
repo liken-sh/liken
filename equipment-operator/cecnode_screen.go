@@ -31,6 +31,8 @@ import (
 // streamPathRequest records a Set Stream Path from the TV for the Display
 // of a sleeping session, and the time the adapter received it.
 type streamPathRequest struct {
+	choice   uint64
+	display  string
 	physical cec.PhysicalAddress
 	at       time.Time
 }
@@ -47,6 +49,10 @@ type unwrittenScreenAsk struct {
 // would delay every message received after it, and HDMI-CEC 1.3a, CEC
 // 9.2, gives a follower one second to answer.
 func (n *cecNode) queueScreenAsk(room *displaySession, screen, heard, words string) {
+	if room.uid != "" {
+		n.queueRequest(room, screen)
+		return
+	}
 	ask := TelevisionScreenAsk{At: n.now().UTC().Format(wakeTimeLayout), Player: room.player, Screen: screen, Cause: heard}
 	n.mutex.Lock()
 	n.screenAsk = &unwrittenScreenAsk{television: room.television, ask: ask}
@@ -59,7 +65,7 @@ func (n *cecNode) queueScreenAsk(room *displaySession, screen, heard, words stri
 // session and requests a screen wake.
 func (n *cecNode) recordStreamPath(asked string, room *displaySession) {
 	n.mutex.Lock()
-	n.streamPath = &streamPathRequest{physical: room.physical, at: n.now()}
+	n.streamPath = &streamPathRequest{physical: room.physical, at: n.now(), choice: n.choice, display: room.display}
 	n.mutex.Unlock()
 	n.queueScreenAsk(room, screenWake, asked, fmt.Sprintf(
 		"Player %s's session is asleep, so the adapter on %s asked the Player's screen to wake, and sends Active Source for %s when the session wakes",

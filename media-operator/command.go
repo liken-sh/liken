@@ -161,28 +161,35 @@ type commander struct {
 // the run. It returns when mpv closes its socket or the pod receives
 // SIGTERM.
 func runCommand() {
-	namespace := os.Getenv(playNamespaceVariable)
-	name := os.Getenv(playNameVariable)
 	target, err := parseBusAddress(os.Getenv(busAddressVariable))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "command: reading %s: %v\n", busAddressVariable, err)
 		os.Exit(1)
 	}
-	base := os.Getenv(topicBaseVariable)
-	if base == "" {
-		base = defaultTopicBase
-	}
-
 	// The sidecar is PID 1 in its container, and the kernel ignores a
 	// signal that PID 1 has no handler for. So the sidecar handles
 	// SIGTERM itself, publishes the ending, and quits mpv before the pod's
 	// termination grace period ends. The kubelet also sends SIGTERM to mpv,
 	// which handles it on its own.
-	runCtx, stopRun := context.WithCancel(context.Background())
-	defer stopRun()
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(signals)
+
+	cmd, err := newCommandSidecar(target)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "command: %v\n", err)
+		return
+	}
+	cmd.runSidecar(signals, dialMPV)
+}
+
+func newCommandSidecar(target *busTarget) (*commander, error) {
+	namespace := os.Getenv(playNamespaceVariable)
+	name := os.Getenv(playNameVariable)
+	base := os.Getenv(topicBaseVariable)
+	if base == "" {
+		base = defaultTopicBase
+	}
 
 	// deploy/monitoring/podmonitor-screens.yaml scrapes the metrics port
 	// that the operator sets on the command container. When the address
@@ -209,16 +216,12 @@ func runCommand() {
 		log:   os.Stdout,
 	}
 	if err := cmd.startPositionClock(); err != nil {
-		fmt.Fprintf(os.Stderr, "command: starting progress clock: %v\n", err)
-		return
+		return nil, fmt.Errorf("starting progress clock: %w", err)
 	}
 	if cmd.playerName != "" {
 		cmd.playerCommandsTopic = playerCommandsTopic(base, namespace, cmd.playerName)
 	}
 
-	// The bus has its own context and not runCtx, so the connection stays
-	// open for the closing publishes after SIGTERM cancels runCtx.
-	busCtx, stopBus := context.WithCancel(context.Background())
 	cmd.bus = newBus(target, busClientID("play", namespace, name), cmd.will(), cmd.onConnect, cmd.handle)
 	cmd.bus.retainedHandler = cmd.handleRetained
 	// The Bus subscribes again after every reconnect.
@@ -227,11 +230,22 @@ func runCommand() {
 		cmd.bus.Subscribe(cmd.volumeTopic)
 	}
 	cmd.subscribeRemotes(cmd.bus)
+	return cmd, nil
+}
+
+type mpvDialer func(context.Context, string) (net.Conn, error)
+
+func (cmd *commander) runSidecar(signals <-chan os.Signal, dial mpvDialer) {
+	runCtx, stopRun := context.WithCancel(context.Background())
+	defer stopRun()
+	// The bus has its own context and not runCtx, so the connection stays
+	// open for the closing publishes after SIGTERM cancels runCtx.
+	busCtx, stopBus := context.WithCancel(context.Background())
 	go cmd.bus.Run(busCtx)
 
 	go cmd.exitOnSignal(runCtx, signals, stopRun)
 
-	cmd.report(runCtx)
+	cmd.report(runCtx, dial)
 
 	// The run has ended. Delete the retained status, so a
 	// finished Play does not read as playing, and mark the pod offline.
@@ -367,8 +381,8 @@ func isNavigation(action string) bool {
 	return false
 }
 
-func (c *commander) report(ctx context.Context) {
-	conn, err := dialMPV(ctx, mpvSocketPath)
+func (c *commander) report(ctx context.Context, dial mpvDialer) {
+	conn, err := dial(ctx, mpvSocketPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "command: no reports for this run: %v\n", err)
 		return

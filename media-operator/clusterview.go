@@ -24,6 +24,7 @@ package main
 import (
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/informer"
@@ -43,6 +44,10 @@ type objectSource interface {
 }
 
 type clusterView struct {
+	controls    informer.Held
+	reopened    atomic.Int64
+	refreshed   int64
+	leases      providerLeases
 	plays       informer.Held
 	players     informer.Held
 	remotes     objectSource

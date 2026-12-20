@@ -38,6 +38,8 @@ machine at a time. Each component's README links to its manual on
   media libraries, and draws a media browser on a `Player`'s screen.
 - [`equipment-operator/`](equipment-operator/) controls the TV and
   the A/V receiver in a room, over the network and HDMI-CEC.
+- [`theater-operator/`](theater-operator/) connects a player to its
+  receiver and TV and decides when to switch inputs or wake the room.
 - [`people-operator/`](people-operator/) defines the `Person` that
   the other operators use to refer to the people of a cluster.
 - [`media-screen/`](media-screen/) is the Rust crate with the message
