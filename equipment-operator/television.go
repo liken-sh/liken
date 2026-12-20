@@ -112,15 +112,18 @@ func (t *Television) bus() string {
 //
 // The node workload of the adapter that sends the bus's commands
 // writes powerGeneration and the PowerApplied condition when it applies
-// spec.power, and powerRead for each session.powerReadAt.
+// spec.power, and powerRead for each session.powerReadAt. A client
+// writes commands.power and the same node writes results.power.
 //
 // The node workload of the adapter whose spec.adapters entry names the
 // session's Display writes wokeAt and the WakeApplied condition when it
 // wakes the TV, standbyAt and the StandbyApplied condition when it puts
 // the TV in standby, and screenAsk.
 type TelevisionStatus struct {
-	CEC   *TelevisionCECStatus `json:"cec,omitempty"`
-	Power string               `json:"power,omitempty"`
+	Commands *TelevisionCommands  `json:"commands,omitempty"`
+	Results  *TelevisionResults   `json:"results,omitempty"`
+	CEC      *TelevisionCECStatus `json:"cec,omitempty"`
+	Power    string               `json:"power,omitempty"`
 	// ActiveSource is the physical address from the last Active Source
 	// message on the bus.
 	ActiveSource string `json:"activeSource,omitempty"`
@@ -145,6 +148,52 @@ type TelevisionStatus struct {
 	ScreenAsk  *TelevisionScreenAsk `json:"screenAsk,omitempty"`
 	Displays   []TelevisionDisplay  `json:"displays,omitempty"`
 	Conditions []Condition          `json:"conditions,omitempty"`
+}
+
+type TelevisionCommands struct {
+	Power *TelevisionPowerCommand `json:"power,omitempty"`
+}
+
+type TelevisionPowerCommand struct {
+	ID      string  `json:"id"`
+	At      string  `json:"at"`
+	Power   string  `json:"power"`
+	Display *string `json:"display,omitempty"`
+}
+
+type TelevisionResults struct {
+	Power *TelevisionPowerResult `json:"power,omitempty"`
+}
+
+type TelevisionPowerResult struct {
+	ID     string `json:"id"`
+	Result string `json:"result"`
+	Reason string `json:"reason,omitempty"`
+	Power  string `json:"power,omitempty"`
+}
+
+func (t *Television) powerCommand() *TelevisionPowerCommand {
+	if t == nil || t.Status.Commands == nil {
+		return nil
+	}
+	// During a rollout a newer CRD can admit a wake that names a
+	// Display. Leave it for an adapter that can select that input.
+	command := t.Status.Commands.Power
+	if command != nil && command.Display != nil {
+		return nil
+	}
+	return command
+}
+
+func (t *Television) powerResult() *TelevisionPowerResult {
+	if t == nil || t.Status.Results == nil {
+		return nil
+	}
+	return t.Status.Results.Power
+}
+
+func (t *Television) powerPending() bool {
+	return t != nil && t.Spec.Power != "" && t.Status.PowerGeneration != t.Metadata.Generation
 }
 
 // TelevisionCECStatus is the TV as the bus's scan found it. A field

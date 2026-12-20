@@ -47,6 +47,12 @@ must show the requested level before the operator asks it to unmute.
 For a level change paired with mute, confirm mute first so a higher
 level cannot play aloud before mute takes effect.
 
+A direct `Television.status.commands.power` request goes to the
+command adapter. Even a read replaces the previous request. Keep its
+result separate from `status.power`, which can still show an earlier
+reading when the TV misses a reply. A session or an outstanding
+`spec.power` takes precedence over direct control.
+
 A request from a `Player` goes through the workloads in this order:
 
 1. `media-operator` writes the `Player`'s session and each key press

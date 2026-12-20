@@ -12,6 +12,10 @@ of the room's remote, wakes the TV and switches it to the machine, and
 the power button also turns the TV off. The TV's own remote controls
 the `Player` and sets the receiver's volume.
 
+For [direct TV power control](/docs/guides/control-tv-power/), stop
+when you see the [discovered TV](#adopt-the-television). You can
+skip the `Receiver` and `Player` setup.
+
 The room in this guide has a TV, an AV receiver on one of the TV's
 inputs, and the machine `node-1` on one of the receiver's inputs.
 `equipment-operator` supports the Pulse-Eight
@@ -191,11 +195,11 @@ back.
 
 The adapter scans the bus once when it joins. The scan polls every
 logical address and asks each device that answers for its name,
-vendor, CEC version, and power. After the scan, the adapter sends
-nothing on a timer, because a TV can react to a repeated scan by
-switching its own input. The adapter keeps its device list current
-from the messages it receives, and it queries a device only when that
-device announces itself.
+vendor, CEC version, and power. A TV can react to a repeated scan by
+switching its own input. After the scan, the adapter keeps its device
+list current from the messages it receives and queries devices as
+they announce themselves. It also reads the TV's power on request
+and to check a power change.
 
 `kubectl get cecbuses -o wide` shows the result:
 
@@ -591,11 +595,11 @@ wrong:
    own volume, read `SystemAudioApplied` and the `Receiver`'s
    `status.cec`.
 
-A `Television` with no `status.session` gets no wake. Check that the
-`Receiver`'s input names the same `Display` as the `CECBus`'s adapter,
-and that the `Television`'s `status.displays` lists it. A TV that is
-connected straight to the machine, with no `Receiver`, has no session,
-and it does not wake with the room.
+A `Television` needs a `status.session` to wake with the room. Check
+that the `Receiver`'s input names the same `Display` as the `CECBus`'s
+adapter, and that the `Television`'s `status.displays` lists it. A TV
+connected straight to the machine with no `Receiver` has no session.
+You can [wake it directly](/docs/guides/control-tv-power/).
 
 Each change of a condition of a `CECBus` or a `Television` posts one
 Kubernetes `Event` with the condition's reason and message, so

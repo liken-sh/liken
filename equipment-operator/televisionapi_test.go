@@ -108,15 +108,18 @@ func (a *cecAPI) createTelevision(w http.ResponseWriter, r *http.Request) {
 	a.serveStored(w, televisionsPath, body.Metadata.Name)
 }
 
-// store saves a new object with a new uid and generation 1, and keeps
-// only the session and displays of its status. The caller holds the
-// mutex.
+// store saves a new object with a new uid and generation 1. A test can
+// seed commands and results to simulate a restart. The caller holds
+// the mutex.
 func (a *cecAPI) store(television Television) {
 	a.uids++
 	television.Metadata.UID = fmt.Sprintf("uid-%d", a.uids)
 	television.Metadata.Generation = 1
 	delete(a.owners, television.Metadata.Name)
-	television.Status = TelevisionStatus{Session: television.Status.Session, Displays: television.Status.Displays}
+	television.Status = TelevisionStatus{
+		Session: television.Status.Session, Displays: television.Status.Displays,
+		Commands: television.Status.Commands, Results: television.Status.Results,
+	}
 	a.televisions[television.Metadata.Name] = &television
 }
 
@@ -131,6 +134,10 @@ func sortedKeys[V any](held map[string]V) []string {
 
 func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest string) {
 	name, status := strings.CutSuffix(rest, "/status")
+	if status && r.Method == http.MethodPatch && r.Header.Get("Content-Type") == "application/merge-patch+json" {
+		a.patchPowerResult(w, r, name)
+		return
+	}
 	var body Television
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	manager := r.URL.Query().Get("fieldManager")
@@ -217,6 +224,47 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 	a.serveStored(w, televisionsPath, name)
 }
 
+func (a *cecAPI) patchPowerResult(w http.ResponseWriter, r *http.Request, name string) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.refusingPowerWrites {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	tv := a.televisions[name]
+	if tv == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	var patch struct {
+		Metadata struct{ UID, ResourceVersion string }
+		Status   struct {
+			Results struct{ Power map[string]string }
+		}
+	}
+	// A merge patch keeps omitted fields. An explicit null clears them.
+	if old := tv.powerResult(); old != nil {
+		patch.Status.Results.Power = map[string]string{"reason": old.Reason, "power": old.Power}
+	}
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&patch); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	current := a.stored(televisionsPath, name)["metadata"].(map[string]any)
+	if patch.Metadata.UID != tv.Metadata.UID || patch.Metadata.ResourceVersion != current["resourceVersion"] {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	fields := patch.Status.Results.Power
+	tv.Status.Results = &TelevisionResults{Power: &TelevisionPowerResult{
+		ID: fields["id"], Result: fields["result"], Reason: fields["reason"], Power: fields["power"],
+	}}
+	a.changedIn(televisionsPath)
+	a.serveStored(w, televisionsPath, name)
+}
+
 // applyReceiverStatus applies a Receiver's status. An apply from
 // receiverCECFieldManager replaces only status.cec.
 func (a *cecAPI) applyReceiverStatus(w http.ResponseWriter, r *http.Request, name string) {
@@ -278,9 +326,8 @@ func copyTelevision(television *Television) Television {
 // putTelevision stores a Television as a person would apply it. An
 // existing object keeps its uid, its status, and the labels that
 // television does not set, and a changed spec increments the
-// generation. A status.session, status.screenAsk, or status.displays in
-// television replaces the stored one, so a test can set them without
-// running the workload that writes them.
+// generation. Tests can also supply session, screenAsk, displays,
+// commands and results without running the workload that writes them.
 func (a *cecAPI) putTelevision(television Television) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -294,6 +341,12 @@ func (a *cecAPI) putTelevision(television Television) {
 		held.Metadata.Generation++
 	}
 	held.Spec = television.Spec
+	if television.Status.Commands != nil {
+		held.Status.Commands = television.Status.Commands
+	}
+	if television.Status.Results != nil {
+		held.Status.Results = television.Status.Results
+	}
 	if television.Status.Session != nil {
 		held.Status.Session = television.Status.Session
 	}
@@ -319,7 +372,7 @@ func (a *cecAPI) removeTelevision(name string) {
 	a.changed()
 }
 
-// refusePowerWrites makes the node workloads' power applies fail with a
+// refusePowerWrites makes the node workloads' power writes fail with a
 // 500. Their wake, standby, power read, and screen applies still
 // succeed.
 func (a *cecAPI) refusePowerWrites(refusing bool) {

@@ -68,7 +68,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: "A TV on a CEC bus. With a `Television`, you set the TV's power with `spec.power`, and the TV wakes, switches to the `Player`'s `Display`, and goes to standby with the `Player`'s room. A CEC bus has at most one TV, and the TV is always at physical address `0.0.0.0` and logical address `0`, so `spec.cec.bus` identifies it.\n\nA CEC node workload is the pod of the `equipment-operator-cec` `DaemonSet` that runs one adapter of the bus. The command adapter is the first adapter in the `CECBus`'s `spec.adapters` that is in `Control` and has a logical address. Its node workload applies `spec.power` and reads the TV's power for `status.session.powerReadAt`, so the TV gets each command once. A `Display`'s adapter is the first adapter in `spec.adapters` that names that `Display` and is in `Control` with a logical address. Its node workload wakes the TV and puts it in standby for a session on that `Display`, because Active Source carries the sender's physical address, and that adapter announces the `Display`'s physical address.\n\nWhen a `CECBus` in `Control` finds a TV and no `Television` names that bus, the operator creates a `Television` with the bus's name and the label `equipment.liken.sh/discovered`. To set its spec, apply your own `Television` with the bus's name. The object keeps the label, and the operator keeps the object while no other `Television` names the bus. When you create a `Television` with another name for the same bus, the operator deletes the discovered one. The operator manages only a labeled `Television` whose name is the bus's name, so a labeled `Television` with any other name is yours."
+          description: "A TV on a CEC bus. You can [read and change TV power](/docs/guides/control-tv-power/) without a `Player` or declare the power state in `spec.power`. With a `Player`, the TV wakes, switches to the `Player`'s `Display`, and goes to standby with the room. A CEC bus has at most one TV, and the TV is always at physical address `0.0.0.0` and logical address `0`, so `spec.cec.bus` identifies it.\n\nA CEC node workload is the pod of the `equipment-operator-cec` `DaemonSet` that runs one adapter of the bus. The command adapter is the first adapter in the `CECBus`'s `spec.adapters` with a current report, `Control` mode and a logical address. Its node workload handles `status.commands.power`, applies `spec.power`, and reads the TV's power for `status.session.powerReadAt`. A `Display`'s adapter is the first adapter in `spec.adapters` that names that `Display` and is in `Control` with a logical address. Its node workload wakes the TV and puts it in standby for a session on that `Display`, because Active Source carries the sender's physical address, and that adapter announces the `Display`'s physical address.\n\nWhen a `CECBus` in `Control` finds a TV and no `Television` names that bus, the operator creates a `Television` with the bus's name and the label `equipment.liken.sh/discovered`. To set its spec, apply your own `Television` with the bus's name. The object keeps the label, and the operator keeps the object while no other `Television` names the bus. When you create a `Television` with another name for the same bus, the operator deletes the discovered one. The operator manages only a labeled `Television` whose name is the bus's name, so a labeled `Television` with any other name is yours."
           required: [spec]
           properties:
             spec:
@@ -91,10 +91,10 @@ spec:
                 power:
                   type: string
                   enum: ["On", Standby]
-                  description: "The power state you want for the TV: `On` or `Standby`. When the field is absent, the operator leaves the TV's power alone. Quote `On` in YAML, as `power: \"On\"`, because kubectl reads a bare `On` as the boolean `true`, and the API server refuses it.\n\nThe command adapter's node workload applies each `metadata.generation` once, so when a person turns the TV off with its own remote, the operator does not turn it back on. To apply the same value again, change the spec, for example by removing the field and adding it back. A new `Television` applies its `spec.power`, so a GitOps prune or a restore that deletes and creates the object applies it again. When several `Television` objects name one bus, only the one whose `InCharge` condition is `True` applies `spec.power`. When that one is deleted, the next one applies its `spec.power` once, as a new object does.\n\nThe node workload reads the TV's power first, and sends nothing when the TV already reports the state. A TV reports its old state for a while after a command, so the node workload trusts the read only when it sent the TV no command in the last 15 seconds. For `On` it sends Image View On, which also asks the TV to show the sender's input, so the TV can switch to the adapter's `Display` as it wakes. For `Standby` it sends Standby to the TV alone. Then it reads the power every second. When 10 seconds pass and the TV reports neither the new state nor the change toward it (`ToOn` or `ToStandby`), it sends the command again. It sends at most three commands for one generation, and stops reading after 30 seconds. A new generation cancels the work on an older one. `status.powerGeneration` and the `PowerApplied` condition report the result."
+                  description: "The power state you want for the TV: `On` or `Standby`. Omit this field to control power only through sessions or direct commands. Quote `On` in YAML, as `power: \"On\"`, because kubectl reads a bare `On` as the boolean `true`, and the API server refuses it.\n\nThe command adapter's node workload applies each `metadata.generation` once, so when a person turns the TV off with its own remote, the operator does not turn it back on. To apply the same value again, change the spec, for example by removing the field and adding it back. A new `Television` applies its `spec.power`, so a GitOps prune or a restore that deletes and creates the object applies it again. When several `Television` objects name one bus, only the one whose `InCharge` condition is `True` applies `spec.power`. When that one is deleted, the next one applies its `spec.power` once, as a new object does.\n\nThe node workload reads the TV's power first, and sends nothing when the TV already reports the state. A TV reports its old state for a while after a command, so the node workload trusts the read only when it sent the TV no command in the last 15 seconds. For `On` it sends Image View On, which also asks the TV to show the sender's input, so the TV can switch to the adapter's `Display` as it wakes. For `Standby` it sends Standby to the TV alone. Then it reads the power every second. When 10 seconds pass and the TV reports neither the new state nor the change toward it (`ToOn` or `ToStandby`), it sends the command again. It sends at most three commands for one generation, and stops reading after 30 seconds. A new generation cancels the work on an older one. `status.powerGeneration` and the `PowerApplied` condition report the result."
             status:
               type: object
-              description: "What the bus reports about the TV, and what the operator and the CEC node workloads did."
+              description: "The TV's reports, direct commands from clients and the operator's response."
               properties:
                 cec:
                   type: object
@@ -120,7 +120,7 @@ spec:
                       description: "The CEC version that the TV reports, from `1.1` to `2.0`."
                 power:
                   type: string
-                  description: "The power status that the TV last reported: `On`, `Standby`, `ToOn`, or `ToStandby`.\n\nThe operator never reads the TV's power on a timer, because some TVs switch their own input when they get messages they did not expect. An adapter in `Control` sends Give Device Power Status when it joins the bus, before and after each command it sends the TV, and for each `status.session.powerAsk` on the `Receiver`. Between those reads, the operator updates the value from messages on the bus. A Report Power Status from the TV sets the reported value. A Standby to the TV or to all devices sets `Standby`. A Routing Change, a Set Stream Path, or a Request Active Source from the TV, or an Active Source from any device, sets `On`.\n\nAn adapter receives only broadcasts and the messages sent to its own address. So when a person turns the TV on or off with the TV's own remote and the TV sends none of those messages, the value is out of date until the next read. A `powerAsk` reads the TV first, so its result does not depend on this value.\n\nA TV in deep standby or an eco mode can stop answering. After two reads in a row with no answer, the field is absent and `Reachable` is `False`. After one missed answer, the field keeps the last value, because a TV can miss one answer while it wakes. The operator never reports `Standby` for a TV that did not answer."
+                  description: "The power status that the TV last reported: `On`, `Standby`, `ToOn`, or `ToStandby`.\n\nAn adapter in `Control` sends Give Device Power Status when it joins the bus, to check a power change, for a direct `Read` and for each `status.session.powerAsk` on the `Receiver`. It can also ask a TV that announces itself if the adapter has no power reading yet. Some TVs switch inputs in response to unexpected messages, so the adapter avoids polling an idle TV. Between those reads, the operator updates the value from messages on the bus. A Report Power Status from the TV sets the reported value. A Standby to the TV or to all devices sets `Standby`. A Routing Change, a Set Stream Path, or a Request Active Source from the TV, or an Active Source from any device, sets `On`.\n\nAn adapter receives only broadcasts and the messages sent to its own address. So when a person turns the TV on or off with the TV's own remote and the TV sends none of those messages, the value is out of date until the next read. A `powerAsk` reads the TV first, so its result does not depend on this value. Without a session, [request a fresh reading](/docs/guides/control-tv-power/) through `status.commands.power`.\n\nA TV in deep standby or an eco mode can stop answering. After two reads in a row with no answer, the field is absent and `Reachable` is `False`. After one missed answer, the field keeps the last value, because a TV can miss one answer while it wakes. The operator never reports `Standby` for a TV that did not answer."
                 activeSource:
                   type: string
                   description: "The physical address in the last Active Source message on the bus. The operator reads it from the first adapter in the `CECBus`'s `spec.adapters` that has a current entry and has received an Active Source. CEC has no message that asks the TV which input it shows, and a TV that switches to its own apps or to an input without CEC sends nothing. So this field can differ from what the TV shows."
@@ -131,6 +131,60 @@ spec:
                   type: integer
                   format: int64
                   description: "The last `metadata.generation` whose `spec.power` the command adapter's node workload applied. The node workload applies `spec.power` only when the generation differs from this field, so a restart of the node workload does not apply a generation twice."
+                commands:
+                  type: object
+                  description: "A client can [read and change TV power](/docs/guides/control-tv-power/) without a `Player`. Use a merge patch on the status subresource with the current `metadata.resourceVersion`."
+                  properties:
+                    power:
+                      type: object
+                      required: [id, at, power]
+                      description: "One request to the command adapter of the `Television` with `InCharge=True`. Each request replaces the previous one. A session, even a sleeping one, or an unapplied `spec.power` takes precedence. A direct request leaves `spec.power` and `status.powerGeneration` alone."
+                      x-kubernetes-validations:
+                        - rule: "!has(self.display)"
+                          message: "omit display from a TV power command"
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: "A unique identifier for this request. The adapter skips the request it finds on startup, when it takes charge or when it recovers its watch."
+                        at:
+                          type: string
+                          format: date-time
+                          description: "When the client issued the request, in RFC 3339 format. The request must start less than five seconds after this time. A future timestamp is invalid."
+                        power:
+                          type: string
+                          enum: [Read, "On", Standby]
+                          description: "Use `Read` to ask the TV for its power state once. If a query is already in flight, the adapter shares its reply. For `On` and `Standby`, the adapter uses the same power sequence as for `spec.power`. Image View On can switch the TV's input even though the adapter sends neither Active Source nor System Audio Mode Request."
+                        # Without this field the API server would prune the
+                        # requested display before validation and the TV
+                        # could wake on the wrong input.
+                        display:
+                          type: string
+                          description: "Omit this field. The API server rejects requests that select a display."
+                results:
+                  type: object
+                  description: "The command adapter's response to a direct command."
+                  properties:
+                    power:
+                      type: object
+                      required: [id, result]
+                      description: "The latest result for `status.commands.power`. An interrupted request can take effect without a final result."
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: "The `id` of the request this result describes."
+                        result:
+                          type: string
+                          enum: [Started, Sent, Unchanged, Rejected, Failed]
+                          description: "The adapter records `Started` before sending. `Sent` means the TV answered a read or confirmed the requested state after a power command. `Unchanged` means it already reported that state. `Rejected` means the adapter declined the request. After `Failed`, the TV may still have changed state."
+                        reason:
+                          type: string
+                          description: "Why the adapter reported this result. See [Control TV power](/docs/guides/control-tv-power/)."
+                        power:
+                          type: string
+                          enum: ["On", Standby, ToOn, ToStandby]
+                          description: "The TV's reply to this request, when available. `ToOn` and `ToStandby` mean the TV is still changing state. A failed read never copies an older value from `status.power`."
                 session:
                   type: object
                   description: "The `Receiver` session whose input shows on this TV, so that the TV wakes and goes to standby with the `Player`. The operator's `Deployment` writes it under its own field manager. So your apply of the spec does not remove it, and a write of it does not change `metadata.generation` or apply `spec.power` again.\n\nThe operator takes the `Display` that is the monitor of the session's input in the `Receiver`'s `spec.inputs`, and writes the session to the `Television` whose `status.displays` lists that `Display`. It writes a new `wokeAt` when it sees the room wake: a `Play` starts on an existing session, the `Player`'s screen wakes, a `powerAsk` turns the room on, or a session appears with its `Play` or its screen already on. It writes a new `standbyAt` only when a `powerAsk` turns the room off. The `Display`'s adapter then wakes the TV and makes the `Display` the active source, or puts the TV in standby.\n\nWhen the operator starts, it keeps each session that it finds here with the same `Player` and `Display`, with its `awake`, `wokeAt`, and `standbyAt` unchanged, and it wakes nothing and puts nothing in standby.\n\nThe operator removes the field 60 seconds after the `Receiver`'s session ends, the `Receiver` is deleted, or the `Receiver`'s address changes, unless a session of the same `Player` starts first. So when `media-operator` removes a session and writes it again a moment later, the TV is not woken again. If the API server refuses the removal, the operator tries again after 10 seconds."
@@ -214,7 +268,7 @@ spec:
                         description: "The `Display`'s physical address from `display-operator`, in dotted form such as `1.3.0.0`."
                       via:
                         type: object
-                        description: "The `Receiver` that the picture passes through on its way to the TV. The operator sets it when the `CECBus` has an audio system whose physical address is above the `Display`'s, and a `Receiver` has an input whose machine is the `Display`'s machine and whose monitor is this `Display`. When several `Receiver` objects match, it takes the first by name. For example, an audio system at `1.0.0.0` is above a `Display` at `1.3.0.0` and not above one at `2.0.0.0`. The field is absent when no audio system is on the path, for example when a `Receiver`'s optical input carries the sound of a `Display` that connects straight to the TV. A wake asks this receiver for System Audio Mode."
+                        description: "The `Receiver` that the picture passes through on its way to the TV. The operator sets it when the `CECBus` has an audio system whose physical address is above the `Display`'s, and a `Receiver` has an input whose machine is the `Display`'s machine and whose monitor is this `Display`. When several `Receiver` objects match, it takes the first by name. For example, an audio system at `1.0.0.0` is above a `Display` at `1.3.0.0` and not above one at `2.0.0.0`. The field is absent when no audio system is on the path, for example when a `Receiver`'s optical input carries the sound of a `Display` that connects straight to the TV. A session wake asks this receiver for System Audio Mode."
                         required: [kind, name]
                         properties:
                           kind:

@@ -78,7 +78,8 @@ A `CECBus` starts in `Listen`, where the adapter hears the bus and
 sends nothing. When you set a `CECBus` to `Control`, the adapter joins
 the bus as a playback device, announces the machine's physical address,
 and finds the devices on the bus. The operator creates a `Television`
-for each TV it finds. From then on the adapter does these things:
+for each TV it finds. With a `Player`, the adapter helps control
+the room.
 
 * It wakes the TV and switches it to the machine when the room wakes.
 * It puts the TV in standby when the room turns off.
@@ -89,7 +90,11 @@ wake also asks the receiver to turn on System Audio Mode. The TV then
 mutes its own speakers and sends the volume keys of its remote to the
 receiver, so the TV remote sets the volume that the room hears.
 
-The adapter scans the bus once, when it joins, and sends nothing on a
-timer after that. It sends a device a query only when that device
-announces itself, because a TV can switch its own input in reply to an
-adapter that queries it too often.
+Without a session, a client can [read and change TV power
+directly](/docs/guides/control-tv-power/). A direct wake can switch
+the TV's input. It sends no System Audio Mode Request.
+
+The adapter scans the bus once when it joins. It follows messages
+on the bus and queries devices as they announce themselves. It also
+asks the TV for its power state on request and to check a power
+change. Repeating a scan on a timer can make a TV switch inputs.

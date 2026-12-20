@@ -43,6 +43,14 @@ func (n *cecNode) readPower(own cec.LogicalAddress) (cec.PowerStatus, error) {
 // state is read from memory, which is newer than its entry. Another
 // adapter counts only while its entry is current.
 func (n *cecNode) commands(bus *CECBus) (cec.LogicalAddress, bool) {
+	var pods podLiveness
+	if len(bus.Spec.Adapters) > 0 && bus.Spec.Adapters[0].Machine != n.machine && bus.Spec.Mode == CECControl {
+		pods = n.liveness()
+	}
+	return n.commandsWithPods(bus, pods)
+}
+
+func (n *cecNode) commandsWithPods(bus *CECBus, pods podLiveness) (cec.LogicalAddress, bool) {
 	n.mutex.Lock()
 	control := n.applied.mode == CECControl
 	logical := n.entry.LogicalAddress
@@ -50,7 +58,7 @@ func (n *cecNode) commands(bus *CECBus) (cec.LogicalAddress, bool) {
 	if !control || logical == nil {
 		return 0, false
 	}
-	entries := reportedEntries(bus, n.liveness())
+	entries := reportedEntries(bus, pods)
 	for _, adapter := range bus.Spec.Adapters {
 		if adapter.Machine == n.machine {
 			return cec.LogicalAddress(*logical), true

@@ -13,16 +13,17 @@ package main
 // accepts it. A pass that acted on that copy would repeat a change: a
 // Receiver unit would send the receiver the same setting again, and a
 // status compared with the old copy would be written again with a new
-// lastTransitionTime. So each apply and create records the object's new
+// lastTransitionTime. So each apply, patch and create records the new
 // resourceVersion in the Client's memo for its kind (objectVersions),
 // and the informer package reads an object from the API server when the
 // store's copy has a different version.
 //
-// Every write is a server-side apply, a create, or a delete. An apply
-// sends no resourceVersion, so a stale copy never makes the API server
-// reject it, and no write retries from a fresh copy. A 409 means a
-// create whose name already exists, or an apply whose metadata.uid
-// names an object that was deleted since.
+// A server-side apply sends no resourceVersion. A 409 on an apply
+// means its metadata.uid names an object that was deleted. For a
+// create it means the name already exists. Receiver and Television
+// command results use merge patches with a UID and resourceVersion.
+// After a 409 the sender rereads the object and retries the write
+// only if the command is still current.
 
 import (
 	"github.com/liken-sh/liken/kubernetes/informer"

@@ -7,7 +7,9 @@ settings in the same manifest. Without a `Player`, you can
 [choose an input and sound mode](https://liken.sh/equipment/docs/guides/choose-a-receiver-input/)
 or [set the volume and mute](https://liken.sh/equipment/docs/guides/set-the-receiver-volume/).
 A `Television` shows the TV's power and the input it last switched
-to. You can set its power in the manifest.
+to. You can set its power in the manifest or
+[read and change TV power](https://liken.sh/equipment/docs/guides/control-tv-power/)
+without editing the manifest.
 
 The operator does not play media, draw on a screen, or set the volume
 of a speaker that `liken` drives. It does not control lights or other

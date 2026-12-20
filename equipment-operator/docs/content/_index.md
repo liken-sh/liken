@@ -5,8 +5,8 @@ title: equipment-operator
 # `equipment-operator`
 
 `equipment-operator` controls a TV and an A/V receiver through the
-Kubernetes API. You can choose an input and set the receiver's
-volume without a media player.
+Kubernetes API. Without a media player you can wake the TV,
+choose a receiver input and set the volume.
 
 When a `Player` starts playing, the operator wakes the TV, switches
 the TV and the receiver to the [`liken`](https://liken.sh/docs/)
@@ -26,7 +26,7 @@ standby and does the same for receivers that support it.
   the `Player` turns off, and sends the key presses of the TV's own
   remote to the `Player`.
 
-Start here:
+## Guides
 
 * [Install the operator](/docs/guides/install/), declare a `Receiver`,
   and optionally put it under a `Player`.
@@ -36,9 +36,11 @@ Start here:
   or mute the main zone.
 * [Connect a USB-CEC adapter](/docs/guides/connect-a-cec-adapter/) so
   that the TV wakes when the `Player` plays.
-* Reference: [`Receiver`](/docs/reference/receivers/),
-  [`CECBus`](/docs/reference/cecbuses/), and
-  [`Television`](/docs/reference/televisions/).
+* [Control TV power](/docs/guides/control-tv-power/) without a `Player`.
+
+The reference covers [`Receiver`](/docs/reference/receivers/),
+[`CECBus`](/docs/reference/cecbuses/) and
+[`Television`](/docs/reference/televisions/).
 
 `equipment-operator` is one of the extension operators for
 [running a home theater](https://liken.sh/docs/concepts/running-a-home-theater/).

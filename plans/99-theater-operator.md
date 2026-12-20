@@ -1,6 +1,6 @@
 # 99, Move room control to theater-operator
 
-Proposed on 2026-12-20. The receiver commands are built.
+Proposed on 2026-12-20. The receiver commands and TV power controls are built.
 Live validation is in progress. The three releases are pending.
 
 People should be able to use their receivers and TVs through
@@ -93,7 +93,16 @@ a session, [choose an input](../equipment-operator/docs/content/docs/guides/choo
 and check that a later manual selection survives a controller restart.
 Keep media pinned and leave existing sessions in place.
 
-Next add the TV commands and the temporary handoff controls.
+The [third equipment build](../equipment-operator/plans/completed/25-television-power.md)
+adds TV power commands. Install the Television CRD before updating
+the CEC pods. Leave media pinned. Check that a TV with a session
+rejects a direct read even when the player sleeps. On an idle TV
+without a session, [read the power](../equipment-operator/docs/content/docs/guides/control-tv-power.md)
+and compare the reply with the screen. Try a wake and standby.
+Image View On can switch inputs. Check the input after waking.
+
+Next add source readiness, display selection and the temporary handoff
+controls. Add `PlayerControl` to media.
 Install equipment before media. Test the previous media with the new
 equipment, then both new versions with no manifest changes. Confirm
 that only the old sessions drive existing rooms. Prove independent

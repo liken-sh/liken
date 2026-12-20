@@ -56,6 +56,13 @@ func powerKeyOf(television *Television) commandKey {
 type commandBudget struct {
 	sent  commandKey
 	sends int
+	// A client can supersede a direct command while a CEC read blocks,
+	// before the watch has delivered the change to the pass.
+	current func() bool
+}
+
+func (b *commandBudget) allowed(ctx context.Context) bool {
+	return ctx.Err() == nil && (b.current == nil || b.current())
 }
 
 // powerState is the node workload's record of its applications of
@@ -91,9 +98,8 @@ type powerRecord struct {
 // generation is not applied yet. It cancels a running application when
 // a new generation replaces it, when the `Television` is gone, or when
 // this adapter no longer sends the bus's commands.
-func (n *cecNode) passTelevision(bus *CECBus, television *Television) {
+func (n *cecNode) passTelevision(television *Television, own cec.LogicalAddress, commands bool) {
 	n.writePower()
-	own, commands := n.commands(bus)
 	if !commands {
 		n.cancelPower()
 		return
@@ -105,7 +111,7 @@ func (n *cecNode) passTelevision(bus *CECBus, television *Television) {
 	pending := false
 	if television != nil {
 		key = powerKeyOf(television)
-		pending = television.Spec.Power != "" && television.Status.PowerGeneration != television.Metadata.Generation && done != key
+		pending = television.powerPending() && done != key
 	}
 	if running != nil && (!pending || running.key != key) {
 		n.cancelPower()
@@ -222,6 +228,7 @@ func (n *cecNode) writePower() {
 type powerResult struct {
 	verdict verdict
 	stopped bool
+	reading string
 	// log is the line that the node workload logs for the outcome.
 	log string
 	// audio is the outcome of the System Audio Mode Request that a wake
@@ -300,7 +307,10 @@ func (n *cecNode) confirmPower(ctx context.Context, budget *commandBudget, key c
 		}
 		if power == target {
 			message := fmt.Sprintf("the TV already reported %s, so the adapter on %s sent no command", target, n.machine)
-			return powerResult{verdict: verdict{ConditionTrue, reasonConfirmed, message}, log: message}
+			return powerResult{reading: power.String(), verdict: verdict{ConditionTrue, reasonConfirmed, message}, log: message}
+		}
+		if !budget.allowed(ctx) {
+			return powerResult{stopped: true}
 		}
 	}
 	command := cec.PowerCommand(own, target == cec.PowerOn)
@@ -319,11 +329,15 @@ func (n *cecNode) confirmPower(ctx context.Context, budget *commandBudget, key c
 	start := time.Now()
 	windowEnd := start.Add(cecPowerWindow)
 	progressed := false
-	for time.Since(start) < time.Duration(cecPowerSends)*cecPowerWindow {
+	end := start.Add(cecPowerSends * cecPowerWindow)
+	for time.Now().Before(end) {
 		select {
 		case <-ctx.Done():
 			return powerResult{stopped: true}
 		case <-time.After(cecPowerReadEvery):
+		}
+		if !budget.allowed(ctx) {
+			return powerResult{stopped: true}
 		}
 		var err error
 		if power, err = n.readTVPower(own); err != nil {
@@ -332,6 +346,7 @@ func (n *cecNode) confirmPower(ctx context.Context, budget *commandBudget, key c
 		if power == target {
 			sends := times(n.sendsFor(budget, key))
 			return powerResult{
+				reading: power.String(),
 				verdict: verdict{ConditionTrue, reasonConfirmed, fmt.Sprintf(
 					"the TV reported %s after the adapter on %s sent %s %s", target, n.machine, name, sends)},
 				log: fmt.Sprintf("the adapter on %s sent %s to the TV %s; the TV reported %s after %s",
@@ -344,6 +359,14 @@ func (n *cecNode) confirmPower(ctx context.Context, budget *commandBudget, key c
 		}
 		windowEnd = time.Now().Add(cecPowerWindow)
 		if !progressed {
+			if !budget.allowed(ctx) {
+				return powerResult{stopped: true}
+			}
+			// A slow answer or a live ownership check can use up
+			// the last window before the retry reaches the wire.
+			if !time.Now().Before(end) {
+				break
+			}
 			sent, transmitted, stop := n.send(ctx, budget, key, command, name)
 			if stop != nil {
 				return *stop
@@ -362,7 +385,7 @@ func (n *cecNode) confirmPower(ctx context.Context, budget *commandBudget, key c
 	if last != nil && !last.Acked {
 		message += "; the TV did not acknowledge the last command: " + last.Status
 	}
-	return powerResult{verdict: verdict{ConditionFalse, reasonUnconfirmed, message}, log: fmt.Sprintf("%s; the application ended after %s", message, elapsed(time.Since(began)))}
+	return powerResult{reading: power.String(), verdict: verdict{ConditionFalse, reasonUnconfirmed, message}, log: fmt.Sprintf("%s; the application ended after %s", message, elapsed(time.Since(began)))}
 }
 
 // times writes a count of sends as a phrase: "once" or "N times".

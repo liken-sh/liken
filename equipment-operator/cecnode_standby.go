@@ -90,7 +90,7 @@ func (n *cecNode) passStandby(bus *CECBus, television *Television) {
 	}
 	running, done, seenAt, found := n.standby.job, n.standby.done, n.standby.seenAt, n.standby.foundAtStart
 	n.mutex.Unlock()
-	powerPending := television != nil && television.Spec.Power != "" && television.Status.PowerGeneration != television.Metadata.Generation
+	powerPending := television.powerPending()
 	if running != nil && powerPending {
 		running.superseded.Store(true)
 		n.cancelStandby()

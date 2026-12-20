@@ -6,5 +6,6 @@ weight: 10
 # Guides
 
 The guides show how to install the operator, choose a receiver input,
-set the volume directly or through a `Player`, and connect a USB-CEC
-adapter so that the TV wakes when the `Player` plays.
+set the volume and connect a USB-CEC adapter. You can
+[control TV power](/docs/guides/control-tv-power/) directly or have
+the TV wake when a `Player` plays.

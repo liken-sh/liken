@@ -164,10 +164,9 @@ rules:
   - apiGroups: [display.liken.sh]
     resources: [displays]
     verbs: [get, list, watch]
-  # The pod sends the CEC commands that a Television's spec.power and
-  # status.session request, and writes their results to the status:
-  # powerGeneration, wokeAt, standbyAt, powerRead, screenAsk, and their
-  # conditions.
+  # The pod handles spec.power, sessions and direct TV power requests.
+  # It reads the current command before sending and patches only its
+  # results so a concurrent request survives.
   - apiGroups: [equipment.liken.sh]
     resources: [televisions]
     verbs: [get, list, watch]

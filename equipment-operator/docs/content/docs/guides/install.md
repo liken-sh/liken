@@ -46,6 +46,8 @@ machine offers both. On a node with no adapter the pod stays
 The [`CECBus`](/docs/reference/cecbuses/) reference describes what the
 pod reports, and the [`Television`](/docs/reference/televisions/)
 reference describes the TV that a `CECBus` in `Control` finds.
+To [control TV power](/docs/guides/control-tv-power/) on its own,
+you can skip the receiver and `Player` setup below.
 
 Each pod serves its readiness and liveness probes at `/healthz` on port
 9200, and they succeed only while the node workload's main loop

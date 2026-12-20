@@ -1,9 +1,11 @@
 package main
 
 // The API calls for Television. Several writers share one Television,
-// and each applies only the fields it owns:
+// and each writes only the fields it owns:
 //
 //   - A person writes the spec.
+//   - A client patches status.commands.power. The node workload that
+//     sends the command patches status.results.power (television_result.go).
 //   - The Deployment writes the status it derives from the CECBus,
 //     with the Reachable and InCharge conditions, under fieldManager,
 //     and status.session under sessionFieldManager.
@@ -37,6 +39,13 @@ const televisionsPath = "/apis/" + equipmentAPIVersion + "/televisions"
 
 func televisionPath(name string) string {
 	return televisionsPath + "/" + name
+}
+
+// A client can replace a command or a session can start before the watch
+// delivers either change. Read the object directly before each send and
+// each attempt to record a result.
+func freshTelevision(c *Client, name string) (*Television, error) {
+	return memo.ReadFresh[Television](c.Client, c.versions.televisions, name, televisionPath(name))
 }
 
 // ListTelevisions lists every Television from the API server. When the

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -196,11 +197,13 @@ type cecNode struct {
 	// spec.power, woken for the session's wake, standby for a powerAsk
 	// that turns the room off, powerRead for a powerAsk's read of the
 	// TV's power, and shown for a home press.
-	powered   powerState
-	woken     wakeState
-	standby   standbyState
-	powerRead powerReadState
-	shown     showState
+	powerWatch atomic.Uint64
+	direct     directPowerState
+	powered    powerState
+	woken      wakeState
+	standby    standbyState
+	powerRead  powerReadState
+	shown      showState
 	// In Control mode, arrived sends on arrivals the logical address of
 	// each device that is new or announced a new physical address, and
 	// the mode's goroutine queries that device with cec.Introduce.
@@ -390,7 +393,7 @@ func (n *cecNode) loop(ctx context.Context, started *sync.WaitGroup) error {
 	if err != nil {
 		return fmt.Errorf("listing CECBuses: %w", err)
 	}
-	started.Go(func() { watchCECBuses(ctx, n.client, n.wake, nil, n.buses) })
+	started.Go(func() { watchCECBuses(ctx, n.client, n.wake, n.powerWatchReopened, n.buses) })
 	// The list before each watch makes a refused list, such as one with
 	// a missing RBAC permission, end the node workload at start, where a
 	// person sees it, because the watch retries a refused list. A missing
@@ -407,7 +410,7 @@ func (n *cecNode) loop(ctx context.Context, started *sync.WaitGroup) error {
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", televisionsPath, err)
 	}
-	started.Go(func() { watchTelevisions(ctx, n.client, n.wake, nil, n.televisions) })
+	started.Go(func() { watchTelevisions(ctx, n.client, n.wake, n.powerWatchReopened, n.televisions) })
 	started.Go(func() { nodeDisplays(n.machine)(ctx, n.client, n.wake, nil, n.displays) })
 	err = retryWhileThrottled(ctx, func() error {
 		_, err := readCECPods(n.client, nil, n.namespace, n.now())

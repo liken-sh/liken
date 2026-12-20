@@ -183,7 +183,7 @@ func (n *cecNode) passWake(bus *CECBus, television *Television) {
 	}
 	running, done, seenAt, found := n.woken.job, n.woken.done, n.woken.seenAt, n.woken.foundAtStart
 	n.mutex.Unlock()
-	powerPending := television != nil && television.Spec.Power != "" && television.Status.PowerGeneration != television.Metadata.Generation
+	powerPending := television.powerPending()
 	if running != nil && powerPending {
 		running.superseded.Store(true)
 		n.cancelWake()

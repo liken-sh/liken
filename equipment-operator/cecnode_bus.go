@@ -26,6 +26,7 @@ func (n *cecNode) pass(ctx context.Context) error {
 	// of each object this workload wrote (objectcache.go).
 	list, err := readCECBuses(n.client, n.buses)
 	if err != nil {
+		n.direct.reset()
 		fmt.Fprintf(os.Stderr, "listing CECBuses: %v\n", err)
 		n.retryLater()
 		return nil
@@ -42,6 +43,7 @@ func (n *cecNode) pass(ctx context.Context) error {
 		fmt.Fprintf(n.log, "the adapter on %s moves from %s to %s\n", n.machine, busLogName(previous), busLogName(chosen))
 	}
 	if previous != "" && chosen != previous {
+		n.direct.reset()
 		n.leave(previous)
 	}
 	if bus == nil {
@@ -67,12 +69,13 @@ func (n *cecNode) pass(ctx context.Context) error {
 
 // passTelevisions reads the bus's Television once and runs each
 // handler on it. When the list fails, it only retries the result writes
-// that the API server has not accepted. It cancels no running wake,
-// standby, or power command, because the Television may still ask for
-// it.
+// that the API server has not accepted. It stops direct commands
+// until ownership is known again. The session and spec.power jobs
+// continue because the Television may still ask for them.
 func (n *cecNode) passTelevisions(bus *CECBus) {
 	list, err := readTelevisions(n.client, n.televisions)
 	if err != nil {
+		n.direct.reset()
 		fmt.Fprintf(os.Stderr, "listing Televisions: %v\n", err)
 		n.retryLater()
 		n.writePower()
@@ -81,6 +84,11 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 		return
 	}
 	television := televisionFor(list.Items, bus.Metadata.Name)
+	own, commands := n.commands(bus)
+	// Drain direct work before a session or spec.power can send to the
+	// TV. Start a new command only after those handlers have stopped any
+	// work of their own that no longer applies.
+	start := n.prepareDirectPower(bus, television, commands)
 	n.writeScreenAsk(television)
 	// The power command waits for the power read, so the read runs
 	// first.
@@ -93,7 +101,28 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 	n.passWake(bus, television)
 	n.passStandby(bus, television)
 	n.passShow(bus, television)
-	n.passTelevision(bus, television)
+	n.passTelevision(television, own, commands)
+	if start {
+		n.startDirectPower(television, own)
+	}
+}
+
+// Both the pass and the check before a direct command need the same
+// order of preference. Only the pass may create or prune a bus.
+func (n *cecNode) busesForMachine(list *CECBusList) (declared, discovered []*CECBus, taken bool) {
+	for index := range list.Items {
+		bus := &list.Items[index]
+		taken = taken || bus.Metadata.Name == n.machine
+		if _, named := bus.Spec.names(n.machine); !named {
+			continue
+		}
+		if bus.Metadata.Labels[discoveredLabel] != "" {
+			discovered = append(discovered, bus)
+		} else {
+			declared = append(declared, bus)
+		}
+	}
+	return declared, discovered, taken
 }
 
 // choose returns the CECBus for this machine's adapter, or nil when
@@ -104,20 +133,7 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 // and returns nil. The watch event for the new CECBus starts the next
 // pass.
 func (n *cecNode) choose(list *CECBusList) *CECBus {
-	var declared, discovered []*CECBus
-	taken := map[string]bool{}
-	for index := range list.Items {
-		bus := &list.Items[index]
-		taken[bus.Metadata.Name] = true
-		if _, named := bus.Spec.names(n.machine); !named {
-			continue
-		}
-		if bus.Metadata.Labels[discoveredLabel] != "" {
-			discovered = append(discovered, bus)
-		} else {
-			declared = append(declared, bus)
-		}
-	}
+	declared, discovered, taken := n.busesForMachine(list)
 	if len(declared) > 0 {
 		for _, own := range discovered {
 			if err := DeleteCECBus(n.client, own.Metadata.Name); err != nil {
@@ -134,7 +150,7 @@ func (n *cecNode) choose(list *CECBusList) *CECBus {
 	if len(discovered) > 0 {
 		return discovered[0]
 	}
-	if taken[n.machine] {
+	if taken {
 		fmt.Fprintf(os.Stderr, "a CECBus named %s exists and does not name machine %s, so the adapter makes no CECBus of its own\n", n.machine, n.machine)
 		return nil
 	}
