@@ -12,7 +12,7 @@ A Theater connects one player to a receiver and, optionally, a television.
 
 ## spec
 
-The equipment to use for playback and the rules for the volume keys.
+The equipment to use for playback, when to wake it and where to send volume changes.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ The equipment to use for playback and the rules for the volume keys.
 | <span id="spec--televisionref"></span>`televisionRef` | [object](#spectelevisionref) | no | The cluster-wide Television in charge of the CEC bus. |
 | <span id="spec--displayref"></span>`displayRef` | [object](#specdisplayref) | no | The cluster-wide Display through which the TV sees this screen. |
 | <span id="spec--input"></span>`input` | string | yes | The receiver input wired to the player's machine and monitor. Its sound mode applies too. |
+| <span id="spec--wake"></span>`wake` | [object](#specwake) | no | The order in which the operator wakes the receiver and TV in `Control` mode. |
 | <span id="spec--volume"></span>`volume` | [object](#specvolume) | no | Where to send volume changes. Omit this to use the receiver and show the level on the player. |
 
 ### spec.playerRef
@@ -64,6 +65,15 @@ The cluster-wide Display through which the TV sees this screen.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="specdisplayref--name"></span>`name` | string | yes | The resource name. |
+
+### spec.wake
+
+The order in which the operator wakes the receiver and TV in `Control` mode.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specwake--strategy"></span>`strategy` | string | no | With `Parallel`, the operator asks both devices to wake together. With `ReceiverFirst`, the room must have a TV. The operator waits for the receiver's main zone to report power `On` and the input in `spec.input`. The total wait before requesting TV power is at most eight seconds, including the settling time. One of: `Parallel`, `ReceiverFirst`. Default: `Parallel`. |
+| <span id="specwake--settleseconds"></span>`settleSeconds` | integer | no | Only for `ReceiverFirst`. Allow 0 through 5 seconds for HDMI to settle after the receiver confirms the input and power. The operator waits 3 seconds by default and skips the delay if the receiver is already on and set to that input. |
 
 ### spec.volume
 

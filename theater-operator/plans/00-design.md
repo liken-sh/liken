@@ -99,10 +99,11 @@ transitions will post `Event`s. Individual presses will go to the log.
 
 - **Wake.** When either `active` or `awake` rises, even if the other
   was already true, the leader will request one receiver route with
-  power `On`, input and the input's sound mode. It will request a TV
-  wake with the display without waiting for the receiver. Both rising
-  together will count once. Power may have to come on before the screen
-  can draw. While either flag holds, the leader will report readiness
+  power `On`, input and the input's sound mode. By default it will ask
+  the TV to wake and show the display at the same time. A room can
+  [wake the receiver first](completed/01-receiver-first.md) to give the
+  HDMI link time to settle. Both flags rising together will count once.
+  While either flag holds, the leader will report readiness
   for the visible `playClaim` or `idleClaim` in `Display.status.surfaces`.
   When both fall, it will withdraw readiness and cancel the wake,
   leaving the equipment on.

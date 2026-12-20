@@ -86,6 +86,12 @@ func TestRoomAdmission(t *testing.T) {
 	}
 	rules := cel.NewValidator(structural, true, celconfig.PerCallLimit)
 	ref := map[string]any{"name": "studio"}
+	screen := func(wake map[string]any) map[string]any {
+		return map[string]any{"televisionRef": ref, "displayRef": ref, "wake": wake}
+	}
+	settle := func(seconds int64) map[string]any {
+		return screen(map[string]any{"strategy": "ReceiverFirst", "settleSeconds": seconds})
+	}
 	for _, tc := range []struct {
 		name   string
 		fields map[string]any
@@ -93,6 +99,16 @@ func TestRoomAdmission(t *testing.T) {
 	}{
 		{"receiver alone", nil, true},
 		{"screen", map[string]any{"televisionRef": ref, "displayRef": ref, "mode": "Control"}, true},
+		{"parallel", screen(map[string]any{"strategy": "Parallel"}), true},
+		{"receiver first", screen(map[string]any{"strategy": "ReceiverFirst"}), true},
+		{"receiver first without TV", map[string]any{"wake": map[string]any{"strategy": "ReceiverFirst"}}, false},
+		{"unknown order", screen(map[string]any{"strategy": "TelevisionFirst"}), false},
+		{"settle in parallel", screen(map[string]any{"strategy": "Parallel", "settleSeconds": int64(0)}), false},
+		{"settle without strategy", screen(map[string]any{"settleSeconds": int64(3)}), false},
+		{"negative delay", settle(-1), false},
+		{"no delay", settle(0), true},
+		{"maximum delay", settle(5), true},
+		{"excessive delay", settle(6), false},
 		{"no display", map[string]any{"televisionRef": ref}, false},
 		{"no television", map[string]any{"displayRef": ref}, false},
 		{"no input", map[string]any{"input": ""}, false},
@@ -107,6 +123,8 @@ func TestRoomAdmission(t *testing.T) {
 				spec[k] = v
 			}
 			obj := map[string]any{"spec": spec}
+			pruning.Prune(obj, structural, true)
+			defaulting.Default(obj, structural)
 			errs := validation.ValidateCustomResource(field.NewPath("theater"), obj, validator)
 			extra, _ := rules.Validate(t.Context(), field.NewPath("theater"), structural, obj, nil, celconfig.RuntimeCELCostBudget)
 			if (len(errs)+len(extra) == 0) != tc.valid {
@@ -138,5 +156,8 @@ func TestAPIServerPreservesTheBindingAndDefaultsToObservation(t *testing.T) {
 	}
 	if obj["spec"].(map[string]any)["mode"] != "Observe" {
 		t.Errorf("unsafe default %v", obj)
+	}
+	if got := obj["spec"].(map[string]any)["wake"]; !reflect.DeepEqual(got, map[string]any{"strategy": "Parallel"}) {
+		t.Errorf("default wake %v, want Parallel without a delay", got)
 	}
 }

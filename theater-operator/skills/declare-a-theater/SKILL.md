@@ -1,6 +1,6 @@
 ---
 name: declare-a-theater
-description: "Bind a Player and PlayerControl to a receiver input and optional television in Observe mode. Use when wiring a room, choosing volume limits or comparing theater decisions with legacy sessions before handoff."
+description: "Bind a Player and PlayerControl to a receiver input and optional television in Observe mode. Use when wiring a room, waking the receiver before the TV, choosing volume limits or comparing theater decisions with legacy sessions before handoff."
 ---
 
 This skill is the guide at https://liken.sh/theater/docs/guides/declare-a-theater/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -86,3 +86,35 @@ room off. Read `status.comparison` after each action. Repeat an
 
 Once those checks agree with what you saw, [move one room to
 theater control](https://liken.sh/theater/docs/guides/move-a-room-to-theater-control/).
+
+## Wake the receiver before the TV
+
+By default, the operator asks the receiver and TV to wake together
+(`Parallel`). If the TV opens its home screen before the receiver
+can pass the player's picture through, try `ReceiverFirst`. Add this
+to the `Theater` alongside `spec.televisionRef` and `spec.displayRef`.
+The order takes effect in `Control` mode.
+
+```yaml
+spec:
+  wake:
+    strategy: ReceiverFirst
+    settleSeconds: 3
+```
+
+The operator asks the receiver to turn on and select the player's
+input. Once the main zone reports both, the operator gives HDMI
+three seconds to settle before asking the TV to turn on and show
+the display. If the receiver is already on with that input selected,
+the operator asks the TV immediately.
+
+Set `settleSeconds` to a whole number from 0 through 5. The default
+is 3. Zero skips the settling time while still waiting for the
+receiver's report. Some receivers need the TV on to establish a
+signal, so the operator requests TV power after at most eight
+seconds from the start of the wake, including any settling time.
+
+Start with both devices off. Wake the screen and check which picture
+appears on the TV. To compare with `Parallel`, remove the entire
+`wake` block and repeat the test. Only `ReceiverFirst` accepts
+`settleSeconds`.

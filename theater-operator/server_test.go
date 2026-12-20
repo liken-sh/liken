@@ -167,7 +167,7 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if strings.Contains(r.Header.Get("Content-Type"), "apply") {
-		if r.URL.Query().Get("fieldManager") != "theater-operator" || key != controlKey {
+		if r.URL.Query().Get("fieldManager") != "theater-operator" || path.Base(path.Dir(key)) != "playercontrols" || lookup(patch, "metadata.name") != path.Base(key) {
 			w.t.Errorf("unexpected apply %s", r.URL)
 		}
 		old = merge(old, doc{"status": doc{"provider": nil}})
@@ -292,20 +292,40 @@ func direct(extra string) []doc {
 
 func studio(t *testing.T) *world {
 	w := newWorld(t)
-	ref := func(name string) doc { return doc{"name": name} }
-	spec := doc{"mode": "Control", "playerRef": ref("player"), "controlRef": ref("remote"), "receiverRef": ref("amp"), "input": "MPLAY", "televisionRef": ref("tv"), "displayRef": ref("panel"), "volume": doc{"max": 70}}
-	screen := doc{"node": "node-1", "monitor": "panel", "idleClaim": "media/idle", "playClaim": "media/movie"}
-	w.change(roomKey, resource(roomKey, "Theater", spec, nil))
-	w.change(playerKey, resource(playerKey, "Player", doc{"power": "On", "control": doc{"mode": "External", "name": "remote"}}, doc{"control": doc{"mode": "External", "name": "remote", "observedGeneration": 1}, "screen": screen}))
-	w.change(controlKey, resource(controlKey, "PlayerControl", doc{"playerRef": ref("player")}, doc{"player": doc{"uid": "player-uid", "generation": 1, "session": "session", "power": "On", "screen": screen, "active": false, "awake": true}}))
-	input := doc{"name": "MPLAY", "machine": "node-1", "monitor": "panel", "soundMode": "STEREO"}
-	w.change(receiverKey, resource(receiverKey, "Receiver", doc{"inputs": []doc{input}, "controlMode": "Direct"}, doc{
+	w.addStudio("")
+	return w
+}
+
+func (w *world) addStudio(suffix string) {
+	add := func(key, kind string, spec, status doc) {
+		w.change(key+suffix, resource(key+suffix, kind, spec, status))
+	}
+	ref := func(name string) doc { return doc{"name": name + suffix} }
+	spec := doc{
+		"mode": "Control", "playerRef": ref("player"), "controlRef": ref("remote"),
+		"receiverRef": ref("amp"), "input": "MPLAY", "televisionRef": ref("tv"),
+		"displayRef": ref("panel"), "volume": doc{"max": 70},
+	}
+	screen := doc{"node": "node-1" + suffix, "monitor": "panel" + suffix, "idleClaim": "media/idle" + suffix, "playClaim": "media/movie" + suffix}
+	add(roomKey, "Theater", spec, nil)
+	control := doc{"mode": "External", "name": "remote" + suffix}
+	add(playerKey, "Player", doc{"power": "On", "control": control}, doc{
+		"control": merge(control, doc{"observedGeneration": 1}), "screen": screen,
+	})
+	add(controlKey, "PlayerControl", doc{"playerRef": ref("player")}, doc{"player": doc{
+		"uid": "player" + suffix + "-uid", "generation": 1, "session": "session" + suffix,
+		"power": "On", "screen": screen, "active": false, "awake": true,
+	}})
+	input := doc{"name": "MPLAY", "machine": screen["node"], "monitor": screen["monitor"], "soundMode": "STEREO"}
+	add(receiverKey, "Receiver", doc{"inputs": []doc{input}, "controlMode": "Direct"}, doc{
 		"controlMode": "Direct", "conditions": direct("Connected"),
 		"capabilities": doc{"standby": true, "volume": doc{"min": 0, "max": 98, "step": 0.5}},
-		"zones":        doc{"main": doc{"input": "GAME", "power": "On", "volume": "30.5"}}}))
-	w.change(tvKey, resource(tvKey, "Television", doc{"controlMode": "Direct"}, doc{"controlMode": "Direct", "conditions": direct("InCharge"), "power": "On", "displays": []doc{ref("panel")}}))
-	w.change(displayKey, resource(displayKey, "Display", nil, doc{"node": "node-1", "surfaces": []doc{{"claim": "media/idle", "region": "full"}}}))
-	return w
+		"zones":        doc{"main": doc{"input": "GAME", "power": "On", "volume": "30.5"}},
+	})
+	add(tvKey, "Television", doc{"controlMode": "Direct"}, doc{
+		"controlMode": "Direct", "conditions": direct("InCharge"), "power": "On", "displays": []doc{ref("panel")},
+	})
+	add(displayKey, "Display", nil, doc{"node": screen["node"], "surfaces": []doc{{"claim": screen["idleClaim"], "region": "full"}}})
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }

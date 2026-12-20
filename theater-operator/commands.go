@@ -35,7 +35,17 @@ func (c command) patch(kind string) any {
 	return body
 }
 
+func (h *history) done(kind string) {
+	delete(h.pending, kind)
+	if kind == "power" {
+		h.wake = nil
+	}
+}
+
 func (h *history) changes(r room) (fields, fields) {
+	if h.wake != nil {
+		h.advanceWake(r)
+	}
 	receiver, tv := fields{}, fields{}
 	a := r.control.Status.Player
 	dark := h.off || !a.Active && !a.Awake
@@ -64,12 +74,12 @@ func (h *history) changes(r room) (fields, fields) {
 			// A response can be lost even though the API server applied
 			// the patch. Keep the ID for the result, never send it again.
 			h.sent[kind] = c.receipt
-			delete(h.pending, kind)
+			h.done(kind)
 		case current != c.replaces || !fresh(c.At),
 			kind == "route" && c.Power == "" && !r.needsInput(),
 			kind == "show" && !r.visible().Ready,
 			kind == "volume" && (r.volume == nil || !r.volume.Reachable || c.level > r.volume.Max || c.level < r.volume.Min):
-			delete(h.pending, kind)
+			h.done(kind)
 		case kind == "route" || kind == "volume":
 			putCommand(receiver, kind, c.patch(kind))
 		default:
@@ -128,9 +138,12 @@ func (o *operator) act(r room, h *history, status *theaterStatus) error {
 			receiver, tv = h.changes(r)
 		}
 	}
-	// The TV can wake before a picture is visible. Send both requests
-	// without waiting for either device's result.
 	aerr := o.device("receivers", r.receiver.Metadata, receiver)
+	if aerr != nil && h.wake != nil {
+		// The receiver may have changed inputs since the preflight.
+		// Check the route again before waking the TV.
+		return aerr
+	}
 	terr := o.device("televisions", r.tv.Metadata, tv)
 	for kind, c := range h.pending {
 		failed := terr
@@ -140,7 +153,7 @@ func (o *operator) act(r room, h *history, status *theaterStatus) error {
 		if failed == nil {
 			slog.Info("Requested equipment command", "theater", r.key(), "command", kind, "id", c.ID)
 			h.sent[kind] = c.receipt
-			delete(h.pending, kind)
+			h.done(kind)
 		}
 	}
 	if err := errors.Join(aerr, terr); err != nil {

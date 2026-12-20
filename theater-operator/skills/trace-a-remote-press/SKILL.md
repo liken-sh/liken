@@ -46,6 +46,26 @@ seconds expire. After correcting a problem, try a fresh press. Use
 `kubectl -n liken-system logs deployment/theater-operator --since=5m`
 for the leader's decisions.
 
+## Why did the TV wake later?
+
+With [`ReceiverFirst`](https://liken.sh/theater/docs/guides/declare-a-theater/#wake-the-receiver-before-the-tv),
+compare `status.commands.route.at` and `status.commands.power.at` on
+the theater for the same wake. Look for `receiverPower: On` and the
+requested `input` in `status.observed`. A `Sent` result alone cannot
+start the settling time. If the screen wakes and playback starts
+during the wait, they share one wake.
+
+A missing report interrupts the settling time. A fresh match starts
+it again, but the eight-second deadline stays put. In the leader's
+log, `Queued TV wake` with `deadlineReached=true` means the deadline
+ended the wait. Match the ID with the TV command to check whether
+the request reached the API server.
+
+The operator cancels a pending TV wake if you turn the room off or
+the screen sleeps while nothing is playing. If you switch inputs
+after the receiver confirms the route, your choice stands. A new
+leader skips any wake that was pending when it took over.
+
 ## Check the other direction
 
 Selecting the source with the TV remote can produce a `Wake` in the

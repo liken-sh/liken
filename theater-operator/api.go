@@ -49,7 +49,13 @@ type theaterSpec struct {
 	Television ref        `json:"televisionRef"`
 	Display    ref        `json:"displayRef"`
 	Input      string     `json:"input"`
+	Wake       wakeSpec   `json:"wake,omitzero"`
 	Volume     volumeSpec `json:"volume"`
+}
+
+type wakeSpec struct {
+	Strategy      string `json:"strategy,omitempty"`
+	SettleSeconds *int   `json:"settleSeconds,omitempty"`
 }
 
 type volumeSpec struct {

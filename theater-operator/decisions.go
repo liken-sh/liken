@@ -13,6 +13,7 @@ type history struct {
 	screenAsk  *ask
 	pending    map[string]command
 	sent       map[string]receipt
+	wake       *tvWake
 	reading    string
 	until      time.Time
 	off        bool
@@ -115,12 +116,6 @@ func (h *history) decide(r room) {
 		} else {
 			h.standby(r, "")
 		}
-	case !off && rises(a, before):
-		clearPower(h)
-		h.queue(r, "route", receipt{Power: "On", Input: r.input.Name, SoundMode: r.input.SoundMode}, ask{})
-		if r.tv.Name != "" {
-			h.queue(r, "power", receipt{Power: "On", Display: r.display.Name}, ask{})
-		}
 	case h.reading != "":
 		current := r.tv.Status.Commands["power"].ID
 		result := r.tv.Status.Results["power"]
@@ -137,6 +132,11 @@ func (h *history) decide(r room) {
 	case h.off:
 	case !a.Awake && !a.Active:
 		clearPower(h)
+	case h.wake != nil:
+		// The same wake covers another rise, ensure or Home until
+		// we finish writing the TV request.
+	case rises(a, before):
+		h.startWake(r)
 	case next(a.InputAsk, before.InputAsk):
 		if h.waking(r) {
 			return
@@ -154,6 +154,7 @@ func clearPower(h *history) {
 	delete(h.pending, "power")
 	delete(h.pending, "route")
 	delete(h.pending, "show")
+	h.wake = nil
 	h.reading = ""
 	h.until = time.Time{}
 }
