@@ -134,7 +134,7 @@ func TestParseAttributesRefuses(t *testing.T) {
 		{
 			name:        "an unknown attribute",
 			request:     inlineRequest(map[string]string{"url": "u", "branch": "main"}),
-			wantMessage: "branch: unknown attribute, want one of url, ref, pull, depth, offline, webhookSecret, paths",
+			wantMessage: "branch: unknown attribute, want one of url, ref, pull, depth, offline, webhookSecret, webhookMode, paths",
 		},
 		{
 			name:        "a pull that is not a duration",
@@ -147,6 +147,11 @@ func TestParseAttributesRefuses(t *testing.T) {
 				"url": "u", "webhookSecret": "x-webhook",
 			}),
 			wantMessage: "webhookSecret: an inline volume has no PersistentVolume for a webhook to mark",
+		},
+		{
+			name:        "an inline volume that sets a webhook mode",
+			request:     inlineRequest(map[string]string{"url": "u", "webhookMode": "push"}),
+			wantMessage: "webhookMode: an inline volume has no PersistentVolume for a webhook to mark",
 		},
 		{
 			name:    "an inline volume that pulls on demand",
@@ -263,7 +268,7 @@ func TestParseAttributesAcceptsTheURLSchemesGitFetchesFrom(t *testing.T) {
 func TestParseStageAttributesRefusesAReadOnlyAttribute(t *testing.T) {
 	for attribute, value := range map[string]string{
 		"pull": "5m", "depth": "1", "offline": "allowStale",
-		"webhookSecret": "x-webhook",
+		"webhookSecret": "x-webhook", "webhookMode": "push",
 	} {
 		t.Run(attribute, func(t *testing.T) {
 			_, err := parseStageAttributes(writeableVolume, map[string]string{
@@ -325,5 +330,26 @@ func TestParseStageAttributesAcceptsAWebhookSecret(t *testing.T) {
 	}
 	if parsed.webhookSecret != "x-webhook" {
 		t.Errorf("parseStageAttributes returned the Secret %q, want x-webhook", parsed.webhookSecret)
+	}
+}
+
+func TestWebhookModeOnAReadOnlyClaim(t *testing.T) {
+	for _, c := range []struct {
+		name, mode, secret, want string
+	}{
+		{name: "push", mode: "push", secret: "events"},
+		{name: "any", mode: "any", secret: "events"},
+		{name: "empty", secret: "events", want: `webhookMode: "" is not push or any`},
+		{name: "unknown", mode: "wiki", secret: "events", want: `webhookMode: "wiki" is not push or any`},
+		{name: "no Secret", mode: "any", want: "webhookMode: any requires a webhookSecret"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := parseStageAttributes(readOnlyClaim, map[string]string{
+				"url": "https://example.com/data.git", "webhookMode": c.mode, "webhookSecret": c.secret,
+			})
+			if got := status.Convert(err).Message(); got != c.want {
+				t.Errorf("parseStageAttributes message is %q, want %q", got, c.want)
+			}
+		})
 	}
 }

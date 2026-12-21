@@ -1,7 +1,7 @@
 ---
 title: Mount a repository read-only
 weight: 20
-description: "Mount a git repository read-only, inline in a pod spec or through a claim, with pull on demand, webhooks, and paths to check out only some directories. Use when a pod needs a checkout it never writes, including a checkout of a private repository or of a few directories of a large repository."
+description: "Mount a git repository read-only, inline in a pod spec or through a claim, with pull on demand, webhooks for pushes or wiki edits, and paths to check out only some directories. Use when a pod needs a checkout it never writes, including a checkout of a private repository or of a few directories of a large repository."
 ---
 
 # Mount a repository read-only
@@ -284,32 +284,54 @@ example above, the path is `/webhook/sites/franchises-webhook`. On
 GitHub, GitLab, Gitea, and Forgejo, choose the push event and enter the
 same string in the secret field.
 
-For each push, the controller reads that `Secret` and verifies the
-request's signature with it. Then it writes the demand annotation on
-every read-only `PersistentVolume` that has this `Secret` in
-`webhookSecret`, is bound to a claim in the same namespace, and uses the
-repository and ref of the push. So a push signed with one namespace's
-`Secret` never marks a volume in another namespace. The response body
-gives the number of volumes marked, and `marked 0` means that no volume
-matched the repository and ref.
+The controller verifies each request with the `Secret` named in the
+URL. It writes the demand annotation only on read-only volumes that
+name that `Secret` and have a claim in its namespace. By default
+(`webhookMode: push`), the repository and ref must match the push.
+
+A wiki edit may name the project without saying which repository
+holds the wiki. Choose wiki events on the forge and set these
+attributes on the wiki's `PersistentVolume`, using the wiki's own
+clone URL and branch:
+
+```yaml
+volumeAttributes:
+  url: https://code.example.com/data/franchises.wiki.git
+  ref: main
+  pull: on-demand
+  webhookSecret: franchises-webhook
+  webhookMode: any
+```
+
+With `any`, the controller marks the volume for a pull of its own
+`url` and `ref` on every verified delivery, even if the body isn't
+JSON. The two examples share a `Secret`, so a push to the project's
+`main` branch marks both volumes. A wiki edit that omits the ref
+marks only the wiki. Give unrelated sources separate `Secret`s.
+
+Edit a wiki page and check the delivery's response. With one matching
+volume, expect `202` and `marked 1`. Check the edited file in the pod
+after the pull. The count tells you how many volumes the controller
+marked, even if the node hasn't fetched the change yet.
 
 | Status | Meaning |
 |---|---|
 | `202` | The request is verified. The body is `marked <count>`. |
 | `401` | The path does not name a `Secret` that has a `secret` key, the request has no signature that the controller recognizes, or the signature is wrong. |
-| `400` | The body is not the JSON of a push, or it is larger than 1 MiB. |
-| `500` | The controller could not read the cluster. Send the push again. |
+| `400` | The body exceeds 1 MiB, or it cannot describe a push and no volume accepts it with `any`. |
+| `500` | The controller could not read the cluster. Send the request again. |
 
-The controller compares repositories by host and path. It ignores the
-scheme, the user, the port, and a trailing `.git`, so a volume that
-clones over `ssh://` matches a forge that reports an `https://` URL. It
-compares the ref of the push with `refs/heads/<ref>` and
+If a push returns `marked 0`, check the repository and ref. In `push`
+mode the controller compares repositories by host and path. It ignores
+the scheme, the user, the port, and a trailing `.git`, so a volume
+that clones over `ssh://` matches a forge that reports an `https://`
+URL. It compares the ref of the push with `refs/heads/<ref>` and
 `refs/tags/<ref>`.
 
-A push that arrives while the controller restarts is lost, so the
+A webhook that arrives while the controller restarts is lost, so the
 controller marks every read-only volume when it starts. A writeable
 volume ignores demands, and an inline volume has no `PersistentVolume`
-to mark, so the driver refuses `webhookSecret` on both.
+to mark, so both refuse `webhookSecret` and `webhookMode`.
 
 The controller writes one log line per request, with the `Secret`, the
 forge, the ref, and the count. Its metrics port exports the counters

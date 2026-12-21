@@ -138,7 +138,7 @@ func newMetrics() *metrics {
 		webhookRequests: prometheus.NewCounterVec(
 			prometheus.CounterOpts{Name: "git_csi_webhook_requests_total", Help: "Webhook requests that the controller received, by result."}, webhookLabels),
 		webhookMarks: prometheus.NewCounter(
-			prometheus.CounterOpts{Name: "git_csi_webhook_marked_total", Help: "PersistentVolumes that a verified push annotated for a pull."}),
+			prometheus.CounterOpts{Name: "git_csi_webhook_marked_total", Help: "PersistentVolumes that a verified webhook annotated for a pull."}),
 	}
 	registry.registry.MustRegister(
 		collectors.NewGoCollector(),
@@ -308,7 +308,7 @@ func (m *metrics) countWebhookRequest(result string) {
 }
 
 // webhookMarked adds the number of PersistentVolumes that one verified
-// push marked, which is zero when the push matched no volume.
+// webhook marked. A failed patch does not count.
 func (m *metrics) webhookMarked(count int) {
 	m.webhookMarks.Add(float64(count))
 }

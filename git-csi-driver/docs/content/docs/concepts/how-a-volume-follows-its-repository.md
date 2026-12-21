@@ -37,8 +37,9 @@ with only a `csi` block in its spec.
 
 The `pull` attribute of a read-only volume sets when it pulls new
 commits: never, only on demand, or at an interval. You demand a pull with an
-annotation on the `PersistentVolume`, or a forge demands one on each
-push through the driver's webhook. When several pods on one node mount
+annotation on the `PersistentVolume`. A forge can also request a pull
+through a [webhook](../../guides/read-only/#webhooks), for example
+when someone edits a wiki page. When several pods on one node mount
 the same repository, the node plugin fetches it once for all of them.
 
 ### What a new commit writes

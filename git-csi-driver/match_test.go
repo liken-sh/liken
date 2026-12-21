@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +83,19 @@ func TestTheSecretScopesWhatAPushMarks(t *testing.T) {
 	}{
 		{name: "a volume the Secret scopes", volume: func(*corev1.PersistentVolume) {}, matches: true},
 		{
+			name: "an explicit push mode",
+			volume: func(pv *corev1.PersistentVolume) {
+				pv.Spec.CSI.VolumeAttributes["webhookMode"] = "push"
+			},
+			matches: true,
+		},
+		{
+			name: "an invalid mode on a volume that has not staged",
+			volume: func(pv *corev1.PersistentVolume) {
+				pv.Spec.CSI.VolumeAttributes["webhookMode"] = "wiki"
+			},
+		},
+		{
 			name: "a volume of another Secret",
 			volume: func(pv *corev1.PersistentVolume) {
 				pv.Spec.CSI.VolumeAttributes[webhookSecretAttribute] = "other-webhook"
@@ -116,6 +130,7 @@ func TestTheSecretScopesWhatAPushMarks(t *testing.T) {
 		{
 			name: "a writeable volume",
 			volume: func(pv *corev1.PersistentVolume) {
+				pv.Spec.CSI.VolumeAttributes["webhookMode"] = "any"
 				pv.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{
 					corev1.ReadWriteOncePod,
 				}
@@ -169,10 +184,10 @@ func TestTheSecretScopesWhatAPushMarks(t *testing.T) {
 			}
 			c.volume(pv)
 
-			got := matchesPush(pv, "sites", "x-webhook",
+			got := matchesWebhook(pv, "sites", "x-webhook",
 				comparisonKeys(pushed.urls), pushed.ref)
 			if got != c.matches {
-				t.Errorf("matchesPush = %v, want %v", got, c.matches)
+				t.Errorf("matchesWebhook = %v, want %v", got, c.matches)
 			}
 		})
 	}
@@ -200,7 +215,7 @@ func TestMarkAnnotatesEveryVolumeThePushNames(t *testing.T) {
 		"url": "https://code.example.com/data/y.git", webhookSecretAttribute: "x-webhook",
 	})
 
-	marked, err := hooks.mark(t.Context(), "sites", "x-webhook",
+	marked, _, err := hooks.mark(t.Context(), "sites", "x-webhook",
 		pushedTo("https://code.example.com/data/x.git", "refs/heads/main"))
 
 	if err != nil {
@@ -219,25 +234,25 @@ func TestMarkAnnotatesEveryVolumeThePushNames(t *testing.T) {
 	}
 }
 
-func TestMarkReportsWhatItCouldNotWrite(t *testing.T) {
+func TestAVerifiedEventIsAcceptedEvenWhenThePatchFails(t *testing.T) {
 	logs := &logbook{}
 	hooks := testWebhook(t, logs)
+	webhookSecret(t, hooks, "sites", "x-webhook", "s")
 	followingVolume(t, hooks, "x", "sites", map[string]string{
 		"url": "https://code.example.com/data/x.git", webhookSecretAttribute: "x-webhook",
+		"webhookMode": "any",
 	})
 	hooks.client.(*fake.Clientset).PrependReactor("patch", "persistentvolumes",
 		func(k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, errors.New("the API server refused the request")
 		})
 
-	marked, err := hooks.mark(t.Context(), "sites", "x-webhook",
-		pushedTo("https://code.example.com/data/x.git", "refs/heads/main"))
+	body := "changed"
+	header := map[string]string{forgejoSignatureHeader: signature(body, "s")}
+	code, response := post(t, listening(t, hooks), "/webhook/sites/x-webhook", header, body)
 
-	if err != nil {
-		t.Fatalf("marking the volumes: %v", err)
-	}
-	if marked != 0 {
-		t.Errorf("mark returned %d, want 0", marked)
+	if code != http.StatusAccepted || response != "marked 0\n" {
+		t.Errorf("got %d %q, want 202 marked 0", code, response)
 	}
 	if !strings.Contains(logs.String(), "The pull demand was not set on the PersistentVolume") {
 		t.Errorf("the log is %q, want the volume that was not marked in it", logs)
@@ -252,7 +267,7 @@ func TestMarkReturnsAListError(t *testing.T) {
 			return true, nil, refused
 		})
 
-	marked, err := hooks.mark(t.Context(), "sites", "x-webhook",
+	marked, _, err := hooks.mark(t.Context(), "sites", "x-webhook",
 		pushedTo("https://code.example.com/data/x.git", "refs/heads/main"))
 
 	if !strings.Contains(err.Error(), refused.Error()) {

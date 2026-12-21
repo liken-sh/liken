@@ -7,9 +7,10 @@ weight: 10
 
 `volumeAttributes` set the repository of a volume and the part of it
 that the driver checks out. They go in the `csi` block of an inline
-volume or of a `PersistentVolume`. An inline volume and a
-`ReadOnlyMany` `PersistentVolume` are read-only, and they accept every
-attribute below. A `ReadWriteOncePod` `PersistentVolume` is writeable,
+volume or of a `PersistentVolume`. A `ReadOnlyMany` `PersistentVolume`
+accepts every attribute below. An inline volume is also read-only,
+but it refuses both webhook attributes, even an explicit
+`webhookMode: push`. A `ReadWriteOncePod` `PersistentVolume` is writeable,
 and it accepts `url`, `ref`, and `paths`. [Access modes](#access-modes)
 gives the reason. The [read-only guide](../../guides/read-only/) and
 the [writeable guide](../../guides/writeable/) show how to use them.
@@ -24,7 +25,8 @@ malformed value, and an inline volume that does not set
 | `pull` | A Go duration such as `5m` or `30s`, `on-demand`, or `never`. | `5m` |
 | `depth` | The number of commits to fetch, as a whole number, or `0` for the full history. It applies only to the first fetch of the repository on a node. | `0` |
 | `offline` | What to do when the fetch fails at pod start. `refuse` refuses the volume. `allowStale` mounts the node's last copy of the ref. | `refuse` |
-| `webhookSecret` | The name of a `Secret` in the claim's namespace. The controller verifies a push from the forge against the `secret` key of this `Secret` before it marks this volume for a pull. | none |
+| `webhookSecret` | The name of a `Secret` in the claim's namespace. The controller verifies each delivery with its `secret` key. | none |
+| `webhookMode` | `push` matches the repository and ref. `any` requires `webhookSecret` and requests a pull on every delivery verified with that `Secret`. See [Webhooks](../../guides/read-only/#webhooks). | `push` |
 | `paths` | The directories and files of the repository to check out, separated by commas or one on each line. [The paths attribute](#the-paths-attribute) gives the rules. | the whole tree |
 
 `pull` takes one of three values.
@@ -124,8 +126,8 @@ accepts. An inline volume has no access mode and is always read-only.
 | `ReadWriteOncePod` | A writeable volume. See the [writeable guide](../../guides/writeable/). |
 | `ReadOnlyMany` | A read-only claim, which the driver publishes to every pod on the node that uses it. |
 
-A read-only claim accepts `pull`, `depth`, `offline`, and
-`webhookSecret`. A writeable volume refuses all four, because it
+A read-only claim accepts `pull`, `depth`, `offline`, `webhookSecret`,
+and `webhookMode`. A writeable volume refuses these attributes because it
 updates from its ref only at stage. Both accept `url`, `ref`, and
 `paths`. A pod must set `readOnly: true` on
 the `persistentVolumeClaim` volume that uses a read-only claim, or the

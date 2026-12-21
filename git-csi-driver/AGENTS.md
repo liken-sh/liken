@@ -23,11 +23,12 @@ plugin removes its work tree.
 
 The controller plugin validates the parameters of a
 `VolumeAttributesClass`. It does not implement `CreateVolume`. The
-same process receives push webhooks from a forge and verifies each one
-with its `Secret`. It then writes the annotation
-`git.liken.sh/pull-requested-at` on each read-only `PersistentVolume`
-that follows the pushed ref. The node plugin of the volume's node
-reads the annotation and fetches.
+same process verifies webhooks with the `Secret` named in the request
+path. It writes `git.liken.sh/pull-requested-at` on each matching
+read-only `PersistentVolume`. Check `webhookMode` per volume because
+one `Secret` can serve both a repository that follows pushes and a
+wiki that accepts every verified delivery. The node plugin reads the
+annotation and fetches the volume's configured ref.
 
 The kubelet reads a volume's credential `Secret` and sends its data in
 the stage or publish call. The node plugin keeps the credential in

@@ -1,8 +1,8 @@
 package main
 
-// match.go finds the PersistentVolumes that a push applies to and
+// match.go finds the PersistentVolumes that accept a webhook and
 // annotates them with a demand. The Secret named in the request path
-// narrows the list first, so a push verified against one team's Secret
+// narrows the list first, so a delivery verified against one team's Secret
 // can annotate only that team's volumes.
 
 import (
@@ -16,29 +16,23 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// mark annotates every PersistentVolume that matches the push with a
-// demand and returns how many it annotated. A list that the API server
-// refuses returns the error and not zero, because the person who
-// configures a webhook reads the count.
-//
-// mark lists PersistentVolumes on every push and does not watch them. A
-// watch would keep a copy of every PersistentVolume in the cluster for
-// the controller's whole life, to serve requests that come only when
-// someone pushes.
+// mark lists PersistentVolumes once per delivery. A volume can accept a
+// delivery even if its patch fails. The listener must not report a bad
+// request in that case, so matched is separate from the count marked.
 func (w *webhook) mark(
 	ctx context.Context, namespace, secret string, pushed push,
-) (int, error) {
+) (marked int, matched bool, err error) {
 	volumes, err := w.client.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	keys := comparisonKeys(pushed.urls)
-	marked := 0
 	for i := range volumes.Items {
 		pv := &volumes.Items[i]
-		if !matchesPush(pv, namespace, secret, keys, pushed.ref) {
+		if !matchesWebhook(pv, namespace, secret, keys, pushed.ref) {
 			continue
 		}
+		matched = true
 		if err := w.demandPull(ctx, pv.Name); err != nil {
 			w.logger.WarnContext(ctx, "The pull demand was not set on the PersistentVolume",
 				"volume", pv.Name, "error", err)
@@ -47,7 +41,7 @@ func (w *webhook) mark(
 		marked++
 	}
 	w.metrics.webhookMarked(marked)
-	return marked, nil
+	return marked, matched, nil
 }
 
 // demandAll demands a pull on every read-only volume of this driver
@@ -94,11 +88,10 @@ func (w *webhook) demandPull(ctx context.Context, name string) error {
 	return err
 }
 
-// matchesPush reports whether the push applies to the PersistentVolume.
-// It does when the volume belongs to this driver, names this Secret as
-// its webhookSecret, is bound to a claim in this namespace, is read-
-// only, and follows a URL and a ref that the push names.
-func matchesPush(
+// Only a read-only claim that names the verified Secret in its own
+// namespace can request a pull. The mode decides whether the payload
+// must also name the volume's repository and ref.
+func matchesWebhook(
 	pv *corev1.PersistentVolume, namespace, secret string, keys map[string]bool, ref string,
 ) bool {
 	source := pv.Spec.CSI
@@ -117,10 +110,14 @@ func matchesPush(
 		return false
 	}
 	url := source.VolumeAttributes["url"]
-	if url == "" || !keys[comparisonKey(url)] {
+	if url == "" {
 		return false
 	}
-	return refMatches(ref, volumeRef(source.VolumeAttributes))
+	mode, set := source.VolumeAttributes[webhookModeAttribute]
+	if !set || mode == "push" {
+		return keys[comparisonKey(url)] && refMatches(ref, volumeRef(source.VolumeAttributes))
+	}
+	return mode == "any"
 }
 
 // volumeRef returns the ref the volume follows. It is main when the ref

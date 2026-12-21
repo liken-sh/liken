@@ -89,7 +89,7 @@ type attributes struct {
 	ephemeral bool
 	pod       podReference
 	// webhookSecret is the name of a Secret in the claim's namespace. The
-	// controller verifies a forge's push against it before it demands a
+	// controller verifies a webhook against it before it demands a
 	// pull on this volume.
 	webhookSecret string
 	// paths is the sorted, deduplicated list of the repository's
@@ -113,6 +113,10 @@ func parseAttributes(request *csi.NodePublishVolumeRequest) (*attributes, error)
 	// The webhook and a demand both work by annotating the volume's
 	// PersistentVolume. An inline volume has no PersistentVolume, so
 	// neither can reach it.
+	if _, set := request.GetVolumeContext()[webhookModeAttribute]; parsed.ephemeral && set {
+		return nil, status.Error(codes.InvalidArgument,
+			"webhookMode: an inline volume has no PersistentVolume for a webhook to mark")
+	}
 	if parsed.ephemeral && parsed.webhookSecret != "" {
 		return nil, status.Error(codes.InvalidArgument,
 			"webhookSecret: an inline volume has no PersistentVolume for a webhook to mark")
@@ -128,7 +132,7 @@ func parseAttributes(request *csi.NodePublishVolumeRequest) (*attributes, error)
 // readOnlyAttributes are the attributes that only a read-only volume
 // accepts. A writeable volume checks out its ref once, at stage, and the
 // driver never pulls it after that.
-var readOnlyAttributes = []string{"pull", "depth", "offline", "webhookSecret"}
+var readOnlyAttributes = []string{"pull", "depth", "offline", webhookSecretAttribute, webhookModeAttribute}
 
 // parseStageAttributes reads the attributes of a persistent volume. A
 // writeable volume refuses the read-only attributes. A read-only claim
@@ -169,8 +173,18 @@ func parseVolumeContext(context map[string]string) (*attributes, error) {
 				return nil, err
 			}
 			parsed.depth = depth
-		case "webhookSecret":
+		case webhookSecretAttribute:
 			parsed.webhookSecret = value
+		case webhookModeAttribute:
+			switch value {
+			case "push":
+			case "any":
+				if context[webhookSecretAttribute] == "" {
+					return nil, status.Error(codes.InvalidArgument, "webhookMode: any requires a webhookSecret")
+				}
+			default:
+				return nil, status.Errorf(codes.InvalidArgument, "webhookMode: %q is not push or any", value)
+			}
 		case "paths":
 			paths, err := parsePaths(value)
 			if err != nil {
@@ -196,7 +210,7 @@ func parseVolumeContext(context map[string]string) (*attributes, error) {
 		case serviceAccountKey:
 			// The kubelet sends it. The driver accepts it and does not use it.
 		default:
-			return nil, status.Errorf(codes.InvalidArgument, "%s: unknown attribute, want one of url, ref, pull, depth, offline, webhookSecret, paths", key)
+			return nil, status.Errorf(codes.InvalidArgument, "%s: unknown attribute, want one of url, ref, pull, depth, offline, webhookSecret, webhookMode, paths", key)
 		}
 	}
 

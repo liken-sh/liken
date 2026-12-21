@@ -57,7 +57,9 @@ The driver defines no custom resources.
   A writeable volume commits nothing until its claim sets a class.
 - A `PersistentVolumeClaim` binds a volume and sets its class. A
   read-only volume needs no class. Its inline form needs only the
-  `csi` block in a pod spec.
+  `csi` block in a pod spec. With a claim, a [webhook](https://liken.sh/git/docs/guides/read-only/#webhooks)
+  can request a pull on a matching push or on every verified delivery,
+  such as a wiki edit.
 
 ## A read-only volume
 

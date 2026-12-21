@@ -1,10 +1,10 @@
 package main
 
-// The controller's HTTP listener receives push webhooks from a forge at
+// The controller's HTTP listener receives webhooks from a forge at
 // /webhook/<namespace>/<name>. It verifies the request's signature with
 // that Secret, then writes the pull demand annotation on each read-only
 // PersistentVolume that names the Secret in its webhookSecret attribute
-// and follows the pushed repository and ref.
+// and accepts the delivery under its webhookMode.
 
 import (
 	"context"
@@ -31,6 +31,7 @@ const webhookPath = "/webhook/"
 const webhookSecretKey = "secret"
 
 const webhookSecretAttribute = "webhookSecret"
+const webhookModeAttribute = "webhookMode"
 
 // webhookBodyLimit is the largest request body the listener reads. The
 // payload of one push is far smaller than a megabyte.
@@ -158,14 +159,13 @@ func (w *webhook) handle(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	pushed, isPush := parsePush(body)
-	if !isPush {
-		w.malformed(ctx, writer, secretName, "the body is not the JSON of a push")
-		return
-	}
-
-	marked, err := w.mark(ctx, namespace, name, pushed)
+	marked, matched, err := w.mark(ctx, namespace, name, pushed)
 	if err != nil {
 		w.failed(ctx, writer, secretName, "listing the PersistentVolumes: "+err.Error())
+		return
+	}
+	if !isPush && !matched {
+		w.malformed(ctx, writer, secretName, "the body is not the JSON of a push")
 		return
 	}
 	w.metrics.countWebhookRequest(resultAccepted)

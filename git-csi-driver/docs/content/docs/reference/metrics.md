@@ -38,7 +38,7 @@ components:
 | git-csi-driver | `git_csi_reconcile_errors_total{kind}` | counter | CSI calls that failed, which the kubelet retries |
 | git-csi-driver | `git_csi_watch_restarts_total{kind}` | counter | times the node plugin opened a watch again after it ended, by the kind it watches. The node plugin runs one watch of `PersistentVolume`s, and one watch of a `PersistentVolumeClaim` for each writeable volume. client-go ends each watch after 5 to 10 minutes and opens it again, so a healthy watch restarts 6 to 12 times an hour. A higher rate means watches that fail soon after they open. A refused watch is not counted, so a rate near zero can mean the API server refuses every watch |
 | git-csi-driver | `git_csi_webhook_requests_total{result}` | counter | webhook requests the controller handled, by `result`: `accepted`, `unauthenticated`, `malformed`, or `failed` |
-| git-csi-driver | `git_csi_webhook_marked_total` | counter | `PersistentVolume`s that the controller marked for a pull after a push that it verified |
+| git-csi-driver | `git_csi_webhook_marked_total` | counter | `PersistentVolume`s that the controller marked for a pull after a verified webhook |
 
 The node plugin answers the CSI call `NodeGetVolumeStats` with the
 size of the files in the volume's tree, as both the space used and the
