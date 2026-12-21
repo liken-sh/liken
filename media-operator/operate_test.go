@@ -69,10 +69,9 @@ type fakeCluster struct {
 	// dashes.
 	peripherals map[string]*Peripheral
 
-	// The Sinks that audio-operator publishes, and every session apply
-	// that this operator sent to a Sink, in order.
+	// The sinks and the volume commands they received, in order.
 	sinks        map[string]*Sink
-	sinkSessions []sinkApplied
+	sinkCommands []sinkPatch
 
 	// podPatchFails makes the API server refuse a pod label patch. A
 	// pass leaves the pod unlabeled and patches it again on the next
@@ -132,13 +131,6 @@ type playerApplied struct {
 	fields  string
 	manager string
 	force   bool
-}
-
-// sinkApplied is one session apply that the operator made on a Sink.
-type sinkApplied struct {
-	name    string
-	session *SinkSession
-	manager string
 }
 
 func newFakeCluster() *fakeCluster {
@@ -255,7 +247,7 @@ func (f *fakeCluster) handler(t *testing.T) http.Handler {
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/players/"):
 			f.applyPlayer(w, r, name)
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/sinks/") && name == "status":
-			f.applySinkSession(w, r, path.Base(path.Dir(r.URL.Path)))
+			f.patchSink(t, w, r, path.Base(path.Dir(r.URL.Path)))
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/displays/"):
 			f.apply(w, r, name)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/resourceclaims/"):
@@ -439,23 +431,19 @@ func (f *fakeCluster) apply(w http.ResponseWriter, r *http.Request, name string)
 	_ = json.NewEncoder(w).Encode(held)
 }
 
-// applySinkSession applies one server-side apply of the status to a
-// Sink. The session in the body replaces the session in the status.
-func (f *fakeCluster) applySinkSession(w http.ResponseWriter, r *http.Request, name string) {
-	held, exists := f.sinks[name]
-	if !exists {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var applied sinkStatusApply
-	_ = json.NewDecoder(r.Body).Decode(&applied)
-	f.sinkSessions = append(f.sinkSessions, sinkApplied{
-		name:    name,
-		session: applied.Status.Session,
-		manager: r.URL.Query().Get("fieldManager"),
+type sinkPatch struct {
+	uri         string
+	contentType string
+	body        map[string]any
+}
+
+func (f *fakeCluster) patchSink(t *testing.T, w http.ResponseWriter, r *http.Request, name string) {
+	var body map[string]any
+	mustSucceed(t, json.NewDecoder(r.Body).Decode(&body))
+	f.sinkCommands = append(f.sinkCommands, sinkPatch{
+		uri: r.URL.RequestURI(), contentType: r.Header.Get("Content-Type"), body: body,
 	})
-	held.Status.Session = applied.Status.Session
-	_ = json.NewEncoder(w).Encode(held)
+	writeObject(w, f.sinks[name])
 }
 
 // writeObject writes the object as JSON, or a 404 when the cluster does not
@@ -540,7 +528,7 @@ func housePlayer() *Player {
 		Spec: PlayerSpec{
 			Zone:    "living-room",
 			Display: &PlayerDevice{Class: "display-output"},
-			Sinks:   []PlayerDevice{{Class: "audio-sink"}},
+			Sinks:   []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}},
 			Render:  &PlayerDevice{Class: "gpu-render"},
 		},
 	}

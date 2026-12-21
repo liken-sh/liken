@@ -66,7 +66,7 @@ func (o *operator) observeControl(p *Player, key string, desired *PlayerStatus, 
 		o.levels.unavailable(key, o.caughtUp())
 		return
 	}
-	devices := o.sinkDevices(desired.Sinks)
+	devices := o.sinkDevices(p.Spec.Sinks, desired.Sinks)
 	for i := range devices {
 		devices[i].session = session
 		devices[i].term = term

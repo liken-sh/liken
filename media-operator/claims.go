@@ -36,6 +36,10 @@ const (
 	remoteDisconnectedTaint = "bluetooth.liken.sh/disconnected"
 )
 
+func audioRequestName(index int) string {
+	return audioRequestPrefix + strconv.Itoa(index)
+}
+
 func remoteRequestName(remote string) string {
 	return remoteRequestPrefix + remote
 }
@@ -89,7 +93,7 @@ func buildClaim(play *Play, player *Player) *ResourceClaim {
 		claim.add(screenRequest, *player.Spec.Display, nil)
 	}
 	for index, sink := range player.Spec.Sinks {
-		claim.add(audioRequestPrefix+strconv.Itoa(index), sink, nil)
+		claim.add(audioRequestName(index), sink.PlayerDevice, nil)
 	}
 	if player.Spec.Render != nil {
 		claim.add(renderRequest, *player.Spec.Render, nil)

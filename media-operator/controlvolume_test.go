@@ -92,7 +92,7 @@ func TestControlFallbackRequiresALiveReportAndDecodedAudio(t *testing.T) {
 				press(r.media, "KEY_VOLUMEUP", 1)
 				synctest.Wait()
 				r.pass(runningPlays()...)
-				mustMatch(t, len(r.cluster.sinkSessions), c.sinks)
+				mustMatch(t, len(r.cluster.sinkCommands), c.sinks)
 				mustMatch(t, r.control.Status.Player.VolumeAsk, nil)
 			})
 		})
@@ -132,14 +132,14 @@ func TestRemovingExternalControlDuringPassthroughKeepsTheSinksQuiet(t *testing.T
 		r.media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
 		synctest.Wait()
 		mustMatch(t, r.control.Status.Player, nil)
-		mustMatch(t, len(r.cluster.sinkSessions), 0)
+		mustMatch(t, len(r.cluster.sinkCommands), 0)
 		messages := r.messages[theaterVolumeTopic()]
 		mustMatch(t, string(messages[len(messages)-1].payload), `{"available":false,"level":0.5,"muted":false,"indicator":"receiver"}`)
 
 		r.pass()
 		r.media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
 		synctest.Wait()
-		mustMatch(t, len(r.cluster.sinkSessions), 1)
+		mustMatch(t, len(r.cluster.sinkCommands), 1)
 	})
 }
 

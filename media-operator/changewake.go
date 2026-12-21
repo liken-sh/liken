@@ -7,7 +7,7 @@ package main
 //
 // A mark leaves out the fields that this operator writes, so that its own
 // write does not wake the pass again: a Display's spec.override, a Sink's
-// session or the player report on a PlayerControl.
+// volume command or the player report on a PlayerControl.
 //
 // A mark that is not empty includes the UID and the deletion timestamp,
 // because the start of a delete changes what the pass does, and because
@@ -38,6 +38,8 @@ type changeRule[T any] struct {
 	// mark encodes the fields that the pass reads and that another
 	// writer can change.
 	mark func(T) string
+	// alsoWake checks transitions that matter only in one direction.
+	alsoWake func(before, after T) bool
 	// added reports whether a new object wakes the pass. A nil added
 	// wakes the pass for every new object.
 	added func(T) bool
@@ -71,7 +73,10 @@ func (r changeRule[T]) handler(wake chan<- struct{}) cache.ResourceEventHandler 
 				}
 				return
 			}
-			if (r.matters(item) || r.matters(old)) && r.mark(item) != r.mark(old) {
+			if !r.matters(item) && !r.matters(old) {
+				return
+			}
+			if r.mark(item) != r.mark(old) || r.alsoWake != nil && r.alsoWake(old, item) {
 				signalWake(wake)
 			}
 		},
@@ -208,12 +213,17 @@ var displayRule = changeRule[Display]{
 	},
 }
 
-// sinkRule wakes the pass when a person changes a Sink's volume scale, or
-// when audio-operator reports a new level or mute, which the pass gives to
-// the volume engine. The mark leaves out the session, which this operator
-// writes, and the rest of the status, which the pass does not read.
+// A command can come from any client. Wait for the sink to report the
+// level it applied before telling the volume engine about the change.
 var sinkRule = changeRule[Sink]{
 	what: "the Sinks",
+	// A second client can request the level already on the speaker.
+	// Audio then has no new observation to publish. Ignore a command
+	// that still awaits its report, including our own writes.
+	alsoWake: func(before, after Sink) bool {
+		at := after.matchedVolumeAt()
+		return at != "" && at != before.matchedVolumeAt()
+	},
 	mark: func(sink Sink) string {
 		return identity(sink.Metadata) + "|" + markOf(sink.Spec.Volume) + "|" + markOf(sink.Status.Observed)
 	},

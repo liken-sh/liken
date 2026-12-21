@@ -5,8 +5,8 @@ package main
 // and not to a namespace.
 //
 // The operator creates an object for each endpoint that it publishes,
-// and writes its status, except a Sink's status.session, which the
-// media operator writes. The cluster owner declares the endpoint's
+// and writes its status, except for status.commands on a Sink, which
+// clients write. The cluster owner declares the endpoint's
 // resting level, mute, and other settings in the spec.
 //
 // These structs have only the fields that this operator reads and
@@ -85,9 +85,8 @@ type EndpointMeta struct {
 }
 
 // SinkSpec declares the settings that a playback endpoint rests at.
-// Each field is a pointer, a map, or a slice, so that nil means the
-// spec declares nothing and the operator writes nothing. A person can
-// declare a level of 0 or a mute of false, so a zero value cannot mean
+// Nil means a setting is absent. A person can declare a level
+// of 0 or a mute of false, so a zero value cannot mean
 // absent. Codec applies only to Bluetooth speakers. Layout and Headroom
 // apply only to ALSA sinks, and an empty layout leaves the layout as
 // the hardware has it. SharedClaims is the number of claims that can hold the
@@ -109,14 +108,10 @@ type SinkHeadroom struct {
 	Samples int `json:"samples"`
 }
 
-// SinkVolume is in percent. This operator writes Level as the resting
-// level. Max and Step limit the volume requests that the media operator
-// writes into status.session.volumeAsk. This operator reads neither,
-// and the API server sets their defaults, 100 and 5, from the CRD.
+// SinkVolume uses whole percentages of unity gain.
 type SinkVolume struct {
 	Level *int `json:"level,omitempty"`
 	Max   *int `json:"max,omitempty"`
-	Step  *int `json:"step,omitempty"`
 }
 
 // SourceSpec has no Codec, because this operator publishes no
@@ -132,6 +127,7 @@ type SourceSpec struct {
 // declaration is the part of SinkSpec and SourceSpec that reconcile
 // reads, so that one code path handles both kinds.
 type declaration struct {
+	Max      *int
 	Volume   *int
 	Mute     *bool
 	Controls map[string]string
@@ -139,11 +135,12 @@ type declaration struct {
 }
 
 func (s SinkSpec) declaration() declaration {
-	var level *int
+	d := declaration{Mute: s.Mute, Controls: s.Controls, Codec: s.Codec}
 	if s.Volume != nil {
-		level = s.Volume.Level
+		d.Volume = s.Volume.Level
+		d.Max = s.Volume.Max
 	}
-	return declaration{Volume: level, Mute: s.Mute, Controls: s.Controls, Codec: s.Codec}
+	return d
 }
 
 func (s SourceSpec) declaration() declaration {
@@ -174,27 +171,20 @@ type EndpointStatus struct {
 	Conditions     []EndpointCondition          `json:"conditions,omitempty"`
 }
 
-// SinkStatus adds Session, which the media operator writes under its
-// own field manager. EndpointStatus is a separate type so that a status
-// write from this operator has no session field, and cannot set,
-// change, or remove the session (endpointreads.go).
+// Keeping Commands outside EndpointStatus means the operator's patch
+// can never overwrite a command a client just sent.
 type SinkStatus struct {
 	EndpointStatus
-	Session *SinkSession `json:"session,omitempty"`
+	Commands *SinkCommands `json:"commands,omitempty"`
 }
 
-// SinkSession names the Player that plays through the Sink, and holds
-// the latest volume request from a remote's key press.
-type SinkSession struct {
-	Player    string     `json:"player,omitempty"`
-	VolumeAsk *VolumeAsk `json:"volumeAsk,omitempty"`
+type SinkCommands struct {
+	Volume *VolumeCommand `json:"volume,omitempty"`
 }
 
-// VolumeAsk is a request for a level in percent and a mute. This
-// operator applies each distinct At once (asks.go).
-type VolumeAsk struct {
+type VolumeCommand struct {
 	Level int    `json:"level"`
-	Mute  bool   `json:"mute,omitempty"`
+	Mute  bool   `json:"mute"`
 	At    string `json:"at"`
 }
 
@@ -256,17 +246,11 @@ type EndpointObserved struct {
 	Controls map[string]string `json:"controls,omitempty"`
 }
 
-// EndpointApplied records the PipeWire node that the operator last
-// checked against the declared volume and mute, and the declaration
-// that it checked. After an operator restart, a node with the same
-// PipeWire cookie and node id is a node that kept running. A volume
-// request or the speaker's own buttons can have changed its level, so
-// the operator writes the declaration to it only when the declaration
-// differs from Volume and Mute here. Any other node is new, and the
-// operator writes the declaration to it, or unity volume when the spec
-// declares no level. Volume and Mute are nil when the spec declared no
-// level at that check.
+// EndpointApplied records the raw declaration at the last comparison.
+// A change of maximum alone must never restore the declared volume
+// over an adjustment at the speaker.
 type EndpointApplied struct {
+	Max            *int   `json:"max,omitempty"`
 	PipeWireCookie uint32 `json:"pipewireCookie"`
 	Node           int    `json:"node"`
 	Volume         *int   `json:"volume,omitempty"`

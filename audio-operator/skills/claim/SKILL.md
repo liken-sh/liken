@@ -233,14 +233,14 @@ a claim overrides the codec of the class. Put the entry in the claim
 when one workload needs a codec, and in the class when every
 workload of that class does.
 
-The pod does not start until the switch finishes. Each time a claim
-on a speaker is prepared and no other claim has the speaker, the
-operator sets the speaker's sink to unity volume, so set the loudness
-with your player's own stream volume. You can also declare the speaker's default level
-on its `Sink`, as
-[Set endpoint volume and controls](https://liken.sh/audio/docs/guides/rest/) shows. A codec
-declared there is the default, and the `codec` parameter of a claim
-overrides it.
+The pod starts after the switch finishes. Preparing a claim leaves
+the speaker's volume alone. A codec switch rebuilds the PipeWire
+node, so the new node takes the default level declared on its
+`Sink`. If you set no default and the speaker reports its own
+volume, the new node keeps that level up to `spec.volume.max`.
+[Set endpoint volume and controls](https://liken.sh/audio/docs/guides/rest/)
+shows how to set the level and the default codec. The `codec`
+parameter of a claim overrides that default codec.
 
 ## Record from a source
 

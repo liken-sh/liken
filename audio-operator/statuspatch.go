@@ -1,15 +1,11 @@
 package main
 
-// This operator and media-operator both write a Sink's status.
-// media-operator writes status.session by server-side apply, so this
-// operator does not replace the whole status, which would delete the
-// session. It sends a JSON merge patch (RFC 7386) that names only the
-// fields it changes, with null for each field it removes.
-//
-// It does not use server-side apply, because an apply removes a field
-// only when no other field manager owns it. A field such as
-// status.claims or a condition can be owned by the manager of an
-// earlier update, and would stay after the operator stopped setting it.
+// Clients patch status.commands. Replacing the whole status would
+// delete their commands, so the operator sends a JSON merge patch
+// (RFC 7386) with only the fields it changes.
+
+// Server-side apply removes a field only when no other field manager
+// owns it. Another writer could keep a released claim in status.claims.
 //
 // The patch includes the resourceVersion of the copy it was computed
 // from, so the API server returns 409 Conflict when another writer has

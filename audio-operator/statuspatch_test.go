@@ -84,20 +84,16 @@ func TestAStatusPatchTurnsThePublishedFactsIntoTheComposed(t *testing.T) {
 	}
 }
 
-// denSession is the status.session that media-operator applies to a
-// Sink while the Player media/den uses it.
-func denSession() *SinkSession {
-	return &SinkSession{Player: "media/den",
-		VolumeAsk: &VolumeAsk{Level: 30, At: "2026-10-04T12:15:25.164Z"}}
+func firstCommands() *SinkCommands {
+	return &SinkCommands{Volume: &VolumeCommand{Level: 30, At: firstAsk}}
 }
 
-// A status write leaves the status.session that media-operator wrote.
-func TestAStatusWriteLeavesTheSession(t *testing.T) {
+func TestAStatusWriteLeavesTheCommand(t *testing.T) {
 	api := newEndpointAPI()
 	control := testEndpointControl(t, api, &writeRecord{})
 	api.sinks[testAnalogName] = &Sink{
 		Metadata: EndpointMeta{Name: testAnalogName, ResourceVersion: api.nextVersion()},
-		Status:   SinkStatus{EndpointStatus: EndpointStatus{Node: "liken-1"}, Session: denSession()},
+		Status:   SinkStatus{EndpointStatus: EndpointStatus{Node: "liken-1"}, Commands: firstCommands()},
 	}
 
 	if err := control.pass(context.Background(), labEndpoints(), nil, labGraph(), nil); err != nil {
@@ -107,7 +103,7 @@ func TestAStatusWriteLeavesTheSession(t *testing.T) {
 	if status.NodeName != sinkNodeName(0, 0) {
 		t.Fatalf("the status after the pass is %+v, want the node name %s written", status, sinkNodeName(0, 0))
 	}
-	if !reflect.DeepEqual(status.Session, denSession()) {
-		t.Errorf("the session after the write is %+v, want %+v", status.Session, denSession())
+	if !reflect.DeepEqual(status.Commands, firstCommands()) {
+		t.Errorf("the commands after the write is %+v, want %+v", status.Commands, firstCommands())
 	}
 }

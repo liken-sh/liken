@@ -16,9 +16,9 @@ const (
 
 func twoSinkPlayer() *Player {
 	player := housePlayer()
-	player.Spec.Sinks = []PlayerDevice{
-		{Class: "audio-sink"},
-		{Class: "audio-speaker"},
+	player.Spec.Sinks = []PlayerSink{
+		{PlayerDevice: PlayerDevice{Class: "audio-sink"}},
+		{PlayerDevice: PlayerDevice{Class: "audio-speaker"}},
 	}
 	return player
 }

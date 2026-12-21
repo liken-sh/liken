@@ -93,17 +93,16 @@ func TestAChangeWakesTheLoopOnlyForAnEdit(t *testing.T) {
 	}
 }
 
-// asking sets status.session.volumeAsk on a Sink, with the given time
+// asking sets status.commands.volume on a Sink, with the given time
 // in its at field.
 func asking(sink map[string]any, at string) map[string]any {
-	sink["status"].(map[string]any)["session"] = map[string]any{
-		"player":    "media/den",
-		"volumeAsk": map[string]any{"level": int64(30), "at": at},
+	sink["status"].(map[string]any)["commands"] = map[string]any{
+		"volume": map[string]any{"level": int64(30), "mute": false, "at": at},
 	}
 	return sink
 }
 
-// A new status.session.volumeAsk.at calls onVolumeAsk and does not wake
+// A new status.commands.volume.at calls onVolumeAsk and does not wake
 // the loop. Any other status write does not call onVolumeAsk.
 func TestANewVolumeAskCallsOnVolumeAskAndNothingElse(t *testing.T) {
 	const first, second = "2026-10-04T12:15:25.164Z", "2026-10-04T12:15:25.264Z"
@@ -116,7 +115,7 @@ func TestANewVolumeAskCallsOnVolumeAskAndNothingElse(t *testing.T) {
 		{name: "a new request", deliver: updated(original, asObject(t, asking(sinkAt("2", 1), second))), asked: true},
 		{name: "a first request", deliver: updated(asObject(t, sinkAt("1", 1)), original), asked: true},
 		{name: "a status write that keeps the request", deliver: updated(original, asObject(t, asking(sinkAt("2", 1), first)))},
-		{name: "a session with no request", deliver: updated(original, asObject(t, sinkAt("2", 1)))},
+		{name: "a Sink with no command", deliver: updated(original, asObject(t, sinkAt("2", 1)))},
 		{name: "a Sink that enters the selection with a request", deliver: added(original)},
 	}
 	for _, c := range cases {

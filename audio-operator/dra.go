@@ -55,24 +55,20 @@ type draPlugin struct {
 	claims *preparedClaims
 	// graph and changes read the graph feed that the reconcile pass
 	// also reads, so a prepare starts no pw-dump process. A codec
-	// switch waits on changes for the rebuilt sink. These and the
-	// PipeWire writes below are fields so that a test can run a prepare
-	// without PipeWire.
-	graph      func(context.Context) (pwGraph, error)
-	changes    func() <-chan struct{}
-	setCodec   func(ctx context.Context, device, codec int) error
-	setVolumes func(ctx context.Context, node int, volumes []float64) error
+	// switch waits on changes for the rebuilt sink.
+	graph    func(context.Context) (pwGraph, error)
+	changes  func() <-chan struct{}
+	setCodec func(ctx context.Context, device, codec int) error
 }
 
 func newDRAPlugin(client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed) *draPlugin {
 	return &draPlugin{
-		client:     client,
-		endpoints:  endpoints,
-		claims:     claims,
-		graph:      feed.read,
-		changes:    feed.changes,
-		setCodec:   setDeviceCodec,
-		setVolumes: setNodeVolumes,
+		client:    client,
+		endpoints: endpoints,
+		claims:    claims,
+		graph:     feed.read,
+		changes:   feed.changes,
+		setCodec:  setDeviceCodec,
 	}
 }
 
@@ -223,29 +219,13 @@ func (p *draPlugin) prepareClaim(ctx context.Context, claim *drav1.Claim) *drav1
 		if err != nil {
 			return fail("%v", err)
 		}
-		if isSpeaker {
-			speakerSink := graph.Speakers[address]
-			if codec != "" {
-				// Wait until the sink reports the new codec, because a
-				// pod that connects before the rebuild plays through the
-				// old codec.
-				switched, err := p.selectCodec(ctx, address, codec, speakerSink)
-				if err != nil {
-					return fail("%v", err)
-				}
-				speakerSink = switched
-				node = switched.Node
+		if isSpeaker && codec != "" {
+			// Wait for the rebuilt node so the pod cannot start on the old codec.
+			switched, err := p.selectCodec(ctx, address, codec, graph.Speakers[address])
+			if err != nil {
+				return fail("%v", err)
 			}
-			// Each prepare of a speaker sets its sink to unity volume,
-			// with or without a codec, so every claim starts from the
-			// same level. A claim that shares a speaker that another
-			// claim holds skips the write, because it would change the
-			// volume of the stream that already plays.
-			if !p.claims.heldByAnother(result.Device, claim.Uid) {
-				if err := p.setSinkToUnity(ctx, address, speakerSink); err != nil {
-					return fail("%v", err)
-				}
-			}
+			node = switched.Node
 		}
 		held = append(held, result.Device)
 		name := claim.Uid + "-" + result.Device
@@ -269,25 +249,6 @@ func (p *draPlugin) prepareClaim(ctx context.Context, claim *drav1.Claim) *drav1
 	// never lists a device whose pod cannot start yet.
 	p.claims.record(claim.Uid, EndpointClaim{Namespace: claim.Namespace, Name: claim.Name}, held)
 	return &drav1.NodePrepareResourceResponse{Devices: devices}
-}
-
-// setSinkToUnity sets every channel of a speaker's sink to 1.0. A
-// failed write fails the prepare, because the kubelet retries, and a
-// pod that started anyway would play at an unknown volume.
-//
-// Object 0 in PipeWire is the core, so a NodeID of 0 means that the
-// graph had no id for this sink, and the prepare continues without the
-// write. A sound card's output gets no write at prepare. The reconcile
-// pass sets a sink node that PipeWire has just built to unity when its
-// spec declares no level (resting.go).
-func (p *draPlugin) setSinkToUnity(ctx context.Context, address string, sink bluezSink) error {
-	if sink.NodeID == 0 {
-		return nil
-	}
-	if err := p.setVolumes(ctx, sink.NodeID, unityLevels(sink)); err != nil {
-		return fmt.Errorf("setting speaker %s's sink to unity: %w", speakerName(address), err)
-	}
-	return nil
 }
 
 // endpointNode returns the name of the PipeWire node that the pod's

@@ -10,14 +10,27 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-func onlySinkRequest(t *testing.T, cluster *fakeCluster) *SinkVolumeAsk {
+func onlySinkPatch(t *testing.T, cluster *fakeCluster) sinkPatch {
 	t.Helper()
-	if len(cluster.sinkSessions) != 1 {
-		t.Fatalf("got %d sink requests, want 1", len(cluster.sinkSessions))
+	if len(cluster.sinkCommands) != 1 {
+		t.Fatalf("got %d sink requests, want 1", len(cluster.sinkCommands))
 	}
-	return cluster.sinkSessions[0].session.VolumeAsk
+	return cluster.sinkCommands[0]
+}
+
+func onlySinkLevel(t *testing.T, cluster *fakeCluster) float64 {
+	t.Helper()
+	body := onlySinkPatch(t, cluster).body
+	level, found, err := unstructured.NestedFloat64(body, "status", "commands", "volume", "level")
+	mustSucceed(t, err)
+	if !found {
+		t.Fatalf("missing status.commands.volume.level in %v", body)
+	}
+	return level
 }
 
 func TestLocalVolumeWithOrWithoutAnExplicitControl(t *testing.T) {
@@ -40,7 +53,7 @@ func TestLocalVolumeWithOrWithoutAnExplicitControl(t *testing.T) {
 				mustMatch(t, *cluster.players["theater"].Status.Control, ControlStatus{Mode: "Local", ObservedGeneration: 3})
 				media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
 				synctest.Wait()
-				mustMatch(t, onlySinkRequest(t, cluster).Level, 45)
+				mustMatch(t, onlySinkLevel(t, cluster), 45)
 			})
 		})
 	}
@@ -170,6 +183,6 @@ func TestControlPublishesSessionAndReceivesTheProvidersScale(t *testing.T) {
 		next := r.control.Status.Player
 		mustMatch(t, next.VolumeAsk.Level, -29.5)
 		mustMatch(t, next.InputAsk.Action, inputEnsure)
-		mustMatch(t, len(r.cluster.sinkSessions), 0)
+		mustMatch(t, len(r.cluster.sinkCommands), 0)
 	})
 }

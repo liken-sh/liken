@@ -23,7 +23,7 @@ import (
 )
 
 // run starts a pass on each wake from settled, and applies each new
-// status.session.volumeAsk as it arrives. It returns nil when ctx ends,
+// status.commands.volume as it arrives. It returns nil when ctx ends,
 // and an error when the operator must exit so that the kubelet restarts
 // its container.
 //
@@ -133,7 +133,7 @@ type reconciler struct {
 	lastShares map[string]int
 
 	// volumeAsks receives a wake when a Sink of this machine has a new
-	// status.session.volumeAsk, and requestPass queues a pass through
+	// status.commands.volume, and requestPass queues a pass through
 	// settled. Both are nil in a test that sends no volume request.
 	volumeAsks  <-chan struct{}
 	requestPass func()

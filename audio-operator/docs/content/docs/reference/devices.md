@@ -472,23 +472,19 @@ reconnects, when WirePlumber picks the codec again.
 
 ## The sink's volume
 
-The pod creates every sink at unity gain (100 percent), and it stores
-no volumes. WirePlumber's own default for a sink with no stored volume
-is 40 percent. That default suits a desktop. On a machine that plays
-only what its claims send, it would lower the resolution of the
-signal. A consumer's stream volume is the consumer's own
-setting. You set the endpoint's level in `spec.volume.level` on its
-`Sink`, as [Set endpoint volume and controls](/docs/guides/rest/)
-shows, and an endpoint with no declared level stays at unity.
+WirePlumber starts sinks at unity gain (100 percent). The operator
+then applies the default level and maximum from the `Sink`. The
+maximum limits what the operator writes. A device can start louder
+before the operator applies the settings.
 
-When no other claim has a Bluetooth speaker, a prepare on it writes
-unity on every channel of the sink that it gives to the consumer, even
-if the claim has no volume setting. Any level that the prepare finds
-was left by an earlier consumer or by a tool that somebody ran by
-hand, and the arriving consumer did not choose it. A prepare of a
-share that arrives while another claim has the speaker writes no
-level, because the stream of that claim plays at the level that the
-speaker has now. The card's own outputs get no such write.
+Preparing a claim leaves the speaker's volume alone, even when the
+kubelet prepares the same claim again. If the claim switches codecs,
+PipeWire creates a new node. If you set no default level and the
+speaker reports its own volume, the operator leaves that volume
+alone unless it exceeds the maximum. A pod's own stream volume is
+independent of the endpoint level.
+[Set endpoint volume and controls](/docs/guides/rest/) shows how
+to change the default and the current volume.
 
 ## Shared endpoints
 

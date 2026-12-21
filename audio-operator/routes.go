@@ -15,7 +15,7 @@ package main
 // key (spa/plugins/bluez5/media-sink.c in pipewire 1.4.2).
 //
 // The operator writes the Route for a Sink's spec.volume.level and for
-// a volume request in status.session.volumeAsk (asks.go). A Route with no
+// a volume request in status.commands.volume (asks.go). A Route with no
 // volumeStep means that the transport has no volume of its own, and the
 // operator writes the node's software gain instead, as for an ALSA
 // endpoint.

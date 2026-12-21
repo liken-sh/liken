@@ -167,6 +167,18 @@ A Flux `Kustomization` that applies the base must not set
 top-level `namespace:` field does, and the `RoleBinding` in
 `api-authentication.yaml` must stay in `kube-system`.
 
+## Upgrade from a sink with a volume step
+
+Upgrade `audio-operator` and `media-operator` together. While their
+versions disagree about where to send a volume command, local
+volume keys may have no effect.
+
+Before replacing the CRDs, record each custom `spec.volume.step`
+on a `Sink`. Remove that field from your sink manifests. Apply both
+operators and their CRDs, then set
+[`volumeStep` on each player output](https://liken.sh/media/docs/guides/declare-a-player/#choose-the-volume-control)
+that uses the sink. The default remains five percentage points.
+
 ## Upgrade from the Mosquitto bus of an older release
 
 An older release ran the bus from `bus.yaml`: a `Deployment`, a

@@ -1,33 +1,11 @@
 package main
 
-// A remote's volume key is a press on the media bus. media-operator turns
-// each press into an absolute level and writes it, with the time of the
-// press, into the Sink's status.session.volumeAsk by server-side apply.
-// This operator applies each new request once, with the same level write
-// as a declared level, and then reports the device's level in
-// status.observed. It does not write the request's level again, so a
-// level set later with the speaker's own button stays.
+// A client patches status.commands.volume with an absolute target.
+// A newer command supersedes any previous one still waiting. Replaying
+// a command could undo a later turn of the speaker's own knob.
 //
-// The time of the press, VolumeAsk.At, identifies a request, so each new
-// time is a new request:
-//
-//   - The operator records the request that it finds the first time it reads
-//     a Sink, and does not apply it. That read happens in the first pass
-//     after a start, or when the Sink's status.node changes to this
-//     machine. The operator that ran before applied that request, or a press
-//     of the speaker's own button came after it, so the device's level
-//     is newer.
-//   - When requests arrive faster than the operator applies them, only the
-//     newest is applied, because a read of the Sink returns only the
-//     newest request.
-//   - A request for a Sink whose endpoint has no node is dropped, because
-//     there is no node to write. When the node appears, the pass writes
-//     the declared level to it (resting.go).
-//
-// A request does not wait for settleWindow (main.go). The window collects
-// a burst of hardware events into one ResourceSlice write, and a level
-// write changes no ResourceSlice. A held key sends a request on each
-// repeat, and the window would apply only the last of them.
+// A command bypasses settleWindow because a volume change needs no
+// ResourceSlice update and a held key sends several commands a second.
 
 import (
 	"context"
@@ -35,11 +13,11 @@ import (
 	"os"
 )
 
-func (s *Sink) volumeAsk() *VolumeAsk {
-	if s.Status.Session == nil {
+func (s *Sink) volumeAsk() *VolumeCommand {
+	if s.Status.Commands == nil {
 		return nil
 	}
-	return s.Status.Session.VolumeAsk
+	return s.Status.Commands.Volume
 }
 
 func askTime(sink *Sink) string {
@@ -49,25 +27,17 @@ func askTime(sink *Sink) string {
 	return ""
 }
 
-// noteAsk records the Sink's current request the first time the operator
-// reads the Sink, so applyAsks never applies it. Later calls change
-// nothing, because only applyAsks updates the record.
+// The command already on the Sink at startup or when a speaker moves
+// belongs to the previous operator. A speaker can move away and back,
+// so the name alone cannot tell us whether we handled its last command.
 func (e *endpointControl) noteAsk(sink *Sink) {
-	if _, seen := e.asks[sink.Metadata.Name]; !seen {
+	if _, seen := e.asks[sink.Metadata.Name]; !seen || sink.Status.Node != e.machine {
 		e.asks[sink.Metadata.Name] = askTime(sink)
 	}
 }
 
-// reportAsk writes the level that a request set into status.observed. It
-// changes only status.observed.volume and status.observed.mute, and
-// keeps the rest of the published status.
-//
-// media-operator treats a pressed level as pending until the Sink
-// reports it, and stops waiting after one second. The pass that reads
-// the graph runs after settleWindow, 1.5 s or more after the write,
-// which is too late. The level write succeeded, so the level is the
-// device's level, and the next pass replaces it with what PipeWire
-// reports.
+// Report the successful write now so clients can use it before the
+// settle window closes. The next pass reads the device again.
 func (e *endpointControl) reportAsk(sink *Sink, level levelWrite) error {
 	return e.settleSinkStatus(sink, func(published EndpointStatus) (EndpointStatus, bool) {
 		observed := EndpointObserved{}
@@ -83,15 +53,8 @@ func (e *endpointControl) reportAsk(sink *Sink, level levelWrite) error {
 	})
 }
 
-// applyAsks applies each new request of this machine's Sinks and reports
-// whether it wrote a level. It writes the level with applyLevel, to the
-// node or the speaker's Route that the last pass read.
-//
-// It also sets the nodeRecord's written level, because an idle node
-// reports no change in the graph, and the pass then reports the written
-// level in status.observed (sinkstatus.go). It leaves the nodeRecord's
-// reconciled level as it is, so the next pass does not treat the request
-// as a change to the spec and write the spec back.
+// Save the level we sent because an idle node can report stale gain.
+// Leave the declaration alone so the next pass preserves the command.
 func (e *endpointControl) applyAsks(ctx context.Context) bool {
 	sinks, err := e.readSinks()
 	if err != nil {
@@ -113,7 +76,8 @@ func (e *endpointControl) applyAsks(ctx context.Context) bool {
 			fmt.Fprintf(os.Stderr, "%s: dropped the volume request at %s, because the Sink's endpoint has no node\n", name, ask.At)
 			continue
 		}
-		level := levelWrite{Volume: &ask.Level, Mute: &ask.Mute}
+		limit := maximumVolume(sink.Spec.declaration().Max)
+		level := levelWrite{Volume: new(min(ask.Level, limit)), Mute: &ask.Mute}
 		if err := e.applyLevel(ctx, facts, level); err != nil {
 			e.readings.controlFailed(operationVolume)
 			fmt.Fprintf(os.Stderr, "%s: applying the volume request at %s: %v\n", name, ask.At, err)

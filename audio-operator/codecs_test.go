@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -360,30 +359,22 @@ type codecWrite struct {
 	Codec  int
 }
 
-// volumeWrite is one pw-cli set-param on a sink node.
-type volumeWrite struct {
-	Node    int
-	Volumes []float64
-}
-
-// fakePipeWire is a fake of the graph read and of the codec and volume
-// writes. After a codec write and settleReads more reads, a read reports
+// fakePipeWire reports a codec switch after settleReads reads. It reports
 // the new codec on a node with newNodeID and the same name, as PipeWire
 // rebuilds the sink node. When stuck is true, no read reports the new
 // codec.
 type fakePipeWire struct {
-	mu           sync.Mutex
-	sink         bluezSink
-	outputs      map[pcmAddress]string
-	newNodeID    int
-	settleReads  int
-	stuck        bool
-	pending      int
-	switching    bool
-	next         string
-	reads        int
-	codecWrites  []codecWrite
-	volumeWrites []volumeWrite
+	mu   sync.Mutex
+	sink bluezSink
+
+	newNodeID   int
+	settleReads int
+	stuck       bool
+	pending     int
+	switching   bool
+	next        string
+	reads       int
+	codecWrites []codecWrite
 }
 
 // currentSink returns the sink of a connected speaker before any
@@ -405,9 +396,6 @@ func (f *fakePipeWire) read(context.Context) (pwGraph, error) {
 	f.reads++
 	f.settle()
 	graph := pwGraph{Nodes: map[nodeAddress]pwNode{}, Speakers: map[string]bluezSink{}}
-	for output, node := range f.outputs {
-		graph.Nodes[nodeAddress{pcmAddress: output, Direction: directionSink}] = pwNode{Name: node}
-	}
 	if f.sink.Node != "" {
 		graph.Speakers[testSpeakerAddress] = f.sink
 	}
@@ -453,13 +441,6 @@ func (f *fakePipeWire) writeCodec(_ context.Context, device, codec int) error {
 	return nil
 }
 
-func (f *fakePipeWire) writeVolumes(_ context.Context, node int, volumes []float64) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.volumeWrites = append(f.volumeWrites, volumeWrite{Node: node, Volumes: volumes})
-	return nil
-}
-
 func codecNameByID(codecs []bluezCodec, id int) string {
 	for _, codec := range codecs {
 		if codec.ID == id {
@@ -476,7 +457,6 @@ func codecPlugin(t *testing.T, claim string, pipewire *fakePipeWire) *draPlugin 
 	plugin := testPlugin(t, claim, pwGraph{})
 	plugin.graph = pipewire.read
 	plugin.setCodec = pipewire.writeCodec
-	plugin.setVolumes = pipewire.writeVolumes
 	plugin.changes = pipewire.changes
 	return plugin
 }
@@ -495,8 +475,7 @@ func nodeInSpec(t *testing.T, dir string) string {
 }
 
 // The driver writes the codec by its integer ID, waits for the rebuilt
-// node to report it, writes unity volume on the new node, and then
-// returns the node name.
+// node to report it, and returns the node name.
 func TestPrepareSwitchesToTheCodecTheClaimSelects(t *testing.T) {
 	dir := specDirectory(t)
 	pipewire := &fakePipeWire{sink: currentSink(), newNodeID: 99, settleReads: 2}
@@ -511,22 +490,12 @@ func TestPrepareSwitchesToTheCodecTheClaimSelects(t *testing.T) {
 	if !reflect.DeepEqual(pipewire.codecWrites, writes) {
 		t.Errorf("codec writes = %+v, want %+v", pipewire.codecWrites, writes)
 	}
-	// The unity write is on the rebuilt node, not on the node that the
-	// switch destroyed.
-	unity := []volumeWrite{{Node: 99, Volumes: []float64{1, 1}}}
-	if !reflect.DeepEqual(pipewire.volumeWrites, unity) {
-		t.Errorf("volume writes = %+v, want %+v", pipewire.volumeWrites, unity)
-	}
 	if got := nodeInSpec(t, dir); got != testSpeakerNode {
 		t.Errorf("the prepared node is %q, want %q", got, testSpeakerNode)
 	}
 }
 
-// A prepare of a speaker that no other claim holds sets its sink to
-// unity, whether the claim selects a codec, the codec already playing,
-// or no codec. A level that the prepare finds was set for an earlier
-// claim, not for this one.
-func TestPrepareDeliversASpeakerAtUnity(t *testing.T) {
+func TestPrepareSwitchesOnlyWhenTheSelectedCodecDiffers(t *testing.T) {
 	cases := []struct {
 		name   string
 		config string
@@ -559,108 +528,10 @@ func TestPrepareDeliversASpeakerAtUnity(t *testing.T) {
 			if len(pipewire.codecWrites) != c.codecs {
 				t.Errorf("codec writes = %+v, want %d", pipewire.codecWrites, c.codecs)
 			}
-			if len(pipewire.volumeWrites) != 1 {
-				t.Fatalf("volume writes = %+v, want one", pipewire.volumeWrites)
-			}
-			if levels := pipewire.volumeWrites[0].Volumes; !reflect.DeepEqual(levels, []float64{1, 1}) {
-				t.Errorf("levels = %v, want unity on both channels", levels)
-			}
 			if got := nodeInSpec(t, dir); got != testSpeakerNode {
 				t.Errorf("the prepared node is %q, want %q", got, testSpeakerNode)
 			}
 		})
-	}
-}
-
-// The unity write has one value for each channel of the node, and two
-// for a node that reported no channels. Object 0 is not a node, so a
-// sink with no node id gets no write.
-func TestPrepareWritesUnityOnEveryChannelTheNodeHas(t *testing.T) {
-	sixChannels := currentSink()
-	sixChannels.Volumes = []float64{0.3, 0.3, 0.3, 0.3, 0.3, 0.3}
-	noVolumes := currentSink()
-	noVolumes.Volumes = nil
-	noID := currentSink()
-	noID.NodeID = 0
-	cases := []struct {
-		name string
-		sink bluezSink
-		want []volumeWrite
-	}{
-		{
-			name: "a stereo node",
-			sink: currentSink(),
-			want: []volumeWrite{{Node: 63, Volumes: []float64{1, 1}}},
-		},
-		{
-			name: "a node with six channels",
-			sink: sixChannels,
-			want: []volumeWrite{{Node: 63, Volumes: []float64{1, 1, 1, 1, 1, 1}}},
-		},
-		{
-			name: "a node that reported no channels",
-			sink: noVolumes,
-			want: []volumeWrite{{Node: 63, Volumes: []float64{1, 1}}},
-		},
-		{
-			name: "a node the graph gave no id",
-			sink: noID,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			specDirectory(t)
-			pipewire := &fakePipeWire{sink: c.sink}
-			plugin := codecPlugin(t, claimWith(testSpeakerName, ""), pipewire)
-
-			entry := prepare(t, plugin, "claim-1")
-			if entry.Error != "" {
-				t.Fatalf("preparing the claim: %s", entry.Error)
-			}
-			if !reflect.DeepEqual(pipewire.volumeWrites, c.want) {
-				t.Errorf("volume writes = %+v, want %+v", pipewire.volumeWrites, c.want)
-			}
-		})
-	}
-}
-
-// The level of a sound card's output is set on its route, which a
-// prepare does not change.
-func TestPrepareWritesNoVolumeOnTheCardsOutputs(t *testing.T) {
-	specDirectory(t)
-	pipewire := &fakePipeWire{outputs: map[pcmAddress]string{
-		{Card: 0, PCM: 3}: "alsa_output.pci-0000_00_1f.3.hdmi-stereo",
-	}}
-	plugin := codecPlugin(t, allocatedClaim, pipewire)
-
-	entry := prepare(t, plugin, "claim-1")
-	if entry.Error != "" {
-		t.Fatalf("preparing the claim: %s", entry.Error)
-	}
-	if len(pipewire.volumeWrites) != 0 {
-		t.Errorf("volume writes = %+v on an ALSA output, want none", pipewire.volumeWrites)
-	}
-}
-
-// The kubelet retries a failed prepare. A prepare that succeeded after a
-// failed unity write would play at the level set for an earlier claim.
-func TestPrepareFailsWhenTheUnityWriteFails(t *testing.T) {
-	dir := specDirectory(t)
-	pipewire := &fakePipeWire{sink: currentSink()}
-	plugin := codecPlugin(t, claimWith(testSpeakerName, ""), pipewire)
-	plugin.setVolumes = func(context.Context, int, []float64) error {
-		return errors.New("running pw-cli set-param: no such file or directory")
-	}
-
-	entry := prepare(t, plugin, "claim-1")
-	if entry.Error == "" {
-		t.Fatalf("prepare returned %+v, want a refusal because the unity write returned an error", entry.Devices)
-	}
-	if !strings.Contains(entry.Error, "unity") {
-		t.Errorf("error = %q, want it to name the unity write", entry.Error)
-	}
-	if left := specFiles(t, dir); len(left) != 0 {
-		t.Errorf("a refused claim left the spec files %v, want none", left)
 	}
 }
 

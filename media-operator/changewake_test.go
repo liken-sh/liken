@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -162,27 +163,25 @@ func TestASinkWakesThePassWhenItsScaleOrItsReportChanges(t *testing.T) {
 	level := 45
 	reported.Status.Observed.Volume = &level
 	rescaled := frontSink()
-	maxPercent := 80
-	rescaled.Spec.Volume = &SinkVolume{Max: &maxPercent}
-	withVolumeAsk := frontSink()
-	withVolumeAsk.Status.Session = &SinkSession{Player: "house/theater",
-		VolumeAsk: &SinkVolumeAsk{Level: 45, At: "2026-10-04T12:15:25.164Z"}}
+	rescaled.Spec.Volume.Max = 80
+	withCommand := asUnstructured(baseline)
+	command := map[string]any{"level": int64(45), "mute": false, "at": "2026-10-04T12:15:25.164Z"}
+	mustSucceed(t, unstructured.SetNestedMap(withCommand.Object, command, "status", "commands", "volume"))
 
 	cases := []struct {
-		name   string
-		before *Sink
-		after  *Sink
-		want   bool
+		name  string
+		after *unstructured.Unstructured
+		want  bool
 	}{
-		{name: "the sink reports a level", before: baseline, after: reported, want: true},
-		{name: "a person changes the volume scale", before: baseline, after: rescaled, want: true},
-		{name: "this operator writes a volume ask", before: baseline, after: withVolumeAsk, want: false},
+		{name: "the sink reports a level", after: asUnstructured(reported), want: true},
+		{name: "a person changes the volume scale", after: asUnstructured(rescaled), want: true},
+		{name: "a client sends a command", after: withCommand, want: false},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
 			wake := make(chan struct{}, 1)
 
-			handChange(t, sinkRule.handler(wake), each.before, each.after)
+			sinkRule.handler(wake).OnUpdate(asUnstructured(baseline), each.after)
 
 			mustMatch(t, len(wake) == 1, each.want)
 		})

@@ -3,11 +3,9 @@ package main
 // writeVolumeConfig writes a WirePlumber fragment that starts every
 // sink at unity, and the text of volumeConfig gives the reason.
 //
-// This file also builds the writes that set a node's per-channel
-// levels: the unity write when a speaker's claim is prepared, and the
-// write for a declared level and mute or for a volume request
-// (status.session.volumeAsk, asks.go). Each write is a Props object in
-// PipeWire's SPA POD format, which pw-cli parses from text.
+// PipeWire applies channelVolumes as a separate multiplier from
+// volume. Use the same property as WirePlumber so our writes replace
+// the default gain.
 
 import (
 	"context"
@@ -62,18 +60,6 @@ func levelList(volumes []float64) string {
 		levels = append(levels, strconv.FormatFloat(volume, 'f', -1, 64))
 	}
 	return strings.Join(levels, ", ")
-}
-
-// volumeProps returns the Props POD that sets a node's per-channel
-// levels, as linear gain where 1.0 is unity. It sets channelVolumes and
-// not the volume property, because the two are separate multipliers and
-// WirePlumber writes its default into channelVolumes.
-func volumeProps(volumes []float64) string {
-	return fmt.Sprintf("{ channelVolumes: [ %s ] }", levelList(volumes))
-}
-
-func setNodeVolumes(ctx context.Context, node int, volumes []float64) error {
-	return setParam(ctx, node, "Props", volumeProps(volumes))
 }
 
 // levelProps returns the Props POD that sets a node's level, its mute,
@@ -151,9 +137,3 @@ func channelCount(volumes []float64) int {
 }
 
 const unityPercent = 100
-
-// unityLevels returns 1.0 for every channel of a speaker's sink, the
-// levels that setSinkToUnity writes when a claim is prepared.
-func unityLevels(sink bluezSink) []float64 {
-	return volumeLevels(unityPercent, channelCount(sink.Volumes))
-}

@@ -209,7 +209,7 @@ func operate() {
 	if err != nil {
 		fatal("reading the in-cluster config for the watches: %v", err)
 	}
-	// A new status.session.volumeAsk on a Sink signals volumeAsks
+	// A new status.commands.volume on a Sink signals volumeAsks
 	// instead of waking a pass, so the loop applies it without the
 	// settle delay. One buffered signal covers a burst, because the loop
 	// reads the newest request of each Sink.

@@ -16,9 +16,8 @@ has the same name as the device in the `ResourceSlice`. You never
 create one, and you delete one only after its card has gone. The
 operator writes `status`, which has the endpoint's location, the
 controls that the card declares, and the values that the operator last
-read. media-operator writes `status.session`, which has the last
-volume request from a remote's volume key. You write `spec`, the
-settings you want for the endpoint.
+read. A client can set the current volume in `status.commands.volume`.
+You declare the default level and other settings in `spec`.
 
 ```yaml
 apiVersion: audio.liken.sh/v1alpha1
@@ -29,7 +28,6 @@ spec:
   volume:
     level: 80
     max: 100
-    step: 5
   controls:
     PCM Playback Volume: "120"
 status:
@@ -86,12 +84,12 @@ A `Sink` is one playback endpoint: an analog jack, an HDMI or DisplayPort output
 
 ## spec
 
-The settings you want for the endpoint. Every field is optional. The operator writes `volume.level` and `mute` to the endpoint only when you change them and when the endpoint appears, for example when a speaker reconnects or PipeWire creates the node again. Between those times, a level set at the device stays, and the operator reports it in `status.observed`. The operator writes a declared control or codec to the hardware whenever the hardware differs from it. It never writes a setting that `spec` leaves out.
+The settings you want for the endpoint. Every field is optional. The operator writes `volume.level` and `mute` to the endpoint only when you change them and when the endpoint appears, for example when a speaker reconnects or PipeWire creates the node again. Between those times, a level set at the device stays, and the operator reports it in `status.observed`. The operator writes a declared control or codec to the hardware whenever the hardware differs from it. The operator limits its writes to `volume.max`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="spec--volume"></span>`volume` | [object](#specvolume) | no | The endpoint's volume, as a percent of unity gain, where 100 is unity. The operator writes `level` to the endpoint. `max` and `step` control the volume requests that media-operator writes to `status.session.volumeAsk`, and this operator does not read them. |
-| <span id="spec--mute"></span>`mute` | boolean | no | `true` silences the endpoint, and `false` unmutes it. The operator writes it at the same times as `volume.level`. |
+| <span id="spec--volume"></span>`volume` | [object](#specvolume) | no | The default level and the limit on volume writes, as percentages of unity gain. At 100 percent, the gain is 1. |
+| <span id="spec--mute"></span>`mute` | boolean | no | `true` silences the endpoint, and `false` unmutes it. The operator writes it when you change it and when the endpoint appears. Changing only `mute` leaves the level alone. |
 | <span id="spec--controls"></span>`controls` | map[string]string | no | The card's own controls, keyed by the kernel's control name as `status.capabilities` lists it, for example `Master Playback Volume`. An integer control takes a number within its range, a boolean control takes `on` or `off`, and an enumerated control takes one of its values. The operator writes a control only when `spec` lists it. When two endpoints share one control, the last write wins, because the hardware has one register. |
 | <span id="spec--layout"></span>`layout` | []string | no | The channel position of each PCM slot of an ALSA sink, in slot order, in PipeWire's channel names such as `FL`, `FR`, `FC`, `LFE`, `RL`, `RR`, `SL`, and `SR`. `NA` marks a slot that plays nothing. For a 7.1 receiver on HDMI, write `[FL, FR, RL, RR, FC, LFE, SL, SR]`. When this field is absent, the operator reads the layout from the monitor's ELD on HDMI and DisplayPort and from the device's channel map on USB. On the analog jack it declares no positions, so streams there play in stereo. The number of positions must be a channel count that the device accepts, or PipeWire ignores the layout. A Bluetooth speaker ignores this field. |
 | <span id="spec--headroom"></span>`headroom` | [object](#specheadroom) | no | Extra audio that PipeWire keeps queued on an ALSA sink's card, so that the card does not run out of samples when PipeWire's estimate of the card's position is off. Set it on a sink whose `pipewire` container logs `XRun!` lines for it. Every stream on the sink then plays later by the headroom, so leave it absent on a sink that has no underruns. When this field is absent, PipeWire keeps no headroom. A change waits until no stream plays on the machine, restarts PipeWire, and `LayoutApplied` reports it as it reports a layout change. A Bluetooth speaker ignores this field. |
@@ -100,13 +98,12 @@ The settings you want for the endpoint. Every field is optional. The operator wr
 
 ### spec.volume
 
-The endpoint's volume, as a percent of unity gain, where 100 is unity. The operator writes `level` to the endpoint. `max` and `step` control the volume requests that media-operator writes to `status.session.volumeAsk`, and this operator does not read them.
+The default level and the limit on volume writes, as percentages of unity gain. At 100 percent, the gain is 1.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specvolume--level"></span>`level` | integer | no | The default level, as a percent of unity, applied to every channel alike. On an ALSA endpoint it is a software gain in PipeWire. On a Bluetooth speaker it is the speaker's own volume, sent over AVRCP when the speaker supports absolute volume, and a software gain when it does not. The operator writes it when it changes and when the endpoint appears, whether or not a claim holds the endpoint. A pod's own stream volume applies on top of this level. When the level later changes at the device or by a volume request, the operator does not write this value back, and `status.observed.volume` reports the new level. When this field is absent, a node that PipeWire creates while the operator runs starts at unity. |
-| <span id="specvolume--max"></span>`max` | integer | no | The highest level, as a percent of unity, that a volume request can set. The default is 100. media-operator keeps its requests at or below this value. Someone at the device can still set a higher level. Default: `100`. |
-| <span id="specvolume--step"></span>`step` | integer | no | How many percentage points one press of a remote's volume key raises or lowers the level that media-operator requests. The default is 5. Default: `5`. |
+| <span id="specvolume--level"></span>`level` | integer | no | The default level, as a percent of unity, applied to every channel alike. On an ALSA endpoint it is a software gain in PipeWire. On a Bluetooth speaker it is the speaker's own volume, sent over AVRCP when the speaker supports absolute volume, and a software gain when it does not. The operator writes it when it changes and when the endpoint appears, whether or not a claim holds the endpoint. A pod's own stream volume applies on top of this level. When the level later changes at the device or by a volume request, the operator does not write this value back, and `status.observed.volume` reports the new level. The default software gain is 100 percent. A Bluetooth speaker that reports its own volume keeps that level when you omit `level`. The operator limits both the declared level and the default to `max`. |
+| <span id="specvolume--max"></span>`max` | integer | no | The highest level the operator writes, in percent. It defaults to 100. Lowering it brings a known louder level down once. Raising it leaves the current level alone. The limit applies to the initial level, changes to `level` and commands in `status.commands.volume`. Device startup, physical controls and other PipeWire clients can still set a higher level. Default: `100`. |
 
 ### spec.headroom
 
@@ -118,11 +115,11 @@ Extra audio that PipeWire keeps queued on an ALSA sink's card, so that the card 
 
 ## status
 
-The hardware facts and the values that the operator last read. The operator writes every field here except `session`, which media-operator writes.
+The operator reports hardware facts and current settings. Clients write `commands`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="status--session"></span>`session` | [object](#statussession) | no | The `Player` that uses the `Sink`, and the last volume request from a remote's key. media-operator writes this block by server-side apply under its own field manager. This operator writes the rest of `status` with a merge patch that never includes this block, so neither writer removes the other's fields. The block is in `status` because no person declares it, and a status write does not change `metadata.generation`. |
+| <span id="status--commands"></span>`commands` | [object](#statuscommands) | no | One-time requests from clients. Send a JSON merge patch to the `status` subresource so a command leaves `spec` and the operator's reports alone. |
 | <span id="status--node"></span>`node` | string | no | The machine that has the endpoint now. For a Bluetooth speaker, the value changes when the speaker moves to another machine. The name of every other `Sink` starts with this machine's name, so a card that moves to another machine gets a new `Sink`. The operator on each machine lists and watches only the `Sink`s whose `status.node` is that machine. |
 | <span id="status--location"></span>`location` | string | no | Where the card is on the machine, in the kernel's notation: a PCI address such as `0000:00:1f.3`, or a USB port path such as `1-6`. Absent on a Bluetooth speaker. |
 | <span id="status--connectiontype"></span>`connectionType` | string | no | The way sound leaves the machine. One of: `analog`, `hdmi`, `displayport`, `usb`, `bluetooth`. |
@@ -137,28 +134,27 @@ The hardware facts and the values that the operator last read. The operator writ
 | <span id="status--layoutsource"></span>`layoutSource` | string | no | Where the layout comes from. `Spec` is `spec.layout`. `ELD` is the monitor's speaker allocation, limited to the largest LPCM channel count that the monitor accepts. `ChannelMap` is the channel map that a USB device describes. `None` means no positions, and a multichannel stream then plays in stereo. An HDMI sink keeps its ELD layout while its monitor is off. Absent on a Bluetooth speaker. One of: `Spec`, `ELD`, `ChannelMap`, `None`. |
 | <span id="status--passthrough"></span>`passthrough` | []string | no | The encoded formats that the sink can send to its monitor without decoding them, in PipeWire's names. `AC3` is Dolby Digital, `EAC3` is Dolby Digital Plus, and `TrueHD` and `DTS-HD` are the lossless formats. Dolby Atmos is inside `EAC3` or `TrueHD`, and DTS:X is inside `DTS-HD`. The operator declares the sink with the formats that the monitor's ELD lists, so a player can send a track in one of these formats as a bitstream, and must decode every other track to PCM. Absent when the monitor lists none, on an output of a card whose driver is not `HDA-Intel`, and on every analog, USB, and Bluetooth sink. An HDMI sink keeps its formats while its monitor is off. A change of the formats is a layout change, and `LayoutApplied` reports it in the same way. |
 | <span id="status--observed"></span>`observed` | [object](#statusobserved) | no | The last value that the operator read for each setting. The operator reads the card's control device on each control event, and PipeWire's graph on each change that PipeWire reports, so a change at a knob or by a client appears here without waiting for a timer. |
-| <span id="status--applied"></span>`applied` | [object](#statusapplied) | no | The node that the operator last wrote the declared volume and mute to, and the values that it wrote. When the operator starts, a node whose PipeWire cookie and node id match this record kept running through the restart. The operator keeps that node's level, and writes the declaration only when it differs from the one recorded here. Any other node is one that PipeWire created since, for example after the machine boots, so the operator writes the declaration to it, or unity when the sink declares no level. Absent while the endpoint has no node. |
+| <span id="status--applied"></span>`applied` | [object](#statusapplied) | no | The PipeWire node and the declaration the operator last checked. After a restart the operator uses this record to avoid overwriting changes made at the device. Absent while the endpoint has no node. |
 | <span id="status--claims"></span>`claims` | [\[\]object](#statusclaims) | no | The claims that hold the endpoint now, sorted by namespace and name, so you can see which workloads use the speaker. The list has one claim, or up to `spec.sharedClaims` claims on a shared endpoint, and it is absent when no claim holds the endpoint. The operator records a claim when the kubelet prepares it on this machine, and keeps that record only in memory. So after the operator restarts, a running pod's claim is missing here until the kubelet prepares it again. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | The conditions of the endpoint. `Connected` is `True` when the endpoint can play now: a monitor is on the HDMI output, a plug is in the analog jack, the speaker is connected, or the endpoint is USB, which is always connected. The operator treats a monitor as gone only after its ELD has been empty for 5 seconds, so a shorter drop of hot plug detect, such as an A/V receiver in standby causes, changes neither condition. `Ready` is `True` when PipeWire has a node for the endpoint. `Connected` and `Ready` show a person what the device's taints in the `ResourceSlice` tell the scheduler. `LayoutApplied`, on a sink of a sound card, is `True` when PipeWire runs the sink with the layout and the encoded formats that the operator selected. It is `False` with the reason `AwaitingIdle` while a new layout waits for every stream on the machine to end, and with the reason `Restarting` while PipeWire restarts to load it. |
 
-### status.session
+### status.commands
 
-The `Player` that uses the `Sink`, and the last volume request from a remote's key. media-operator writes this block by server-side apply under its own field manager. This operator writes the rest of `status` with a merge patch that never includes this block, so neither writer removes the other's fields. The block is in `status` because no person declares it, and a status write does not change `metadata.generation`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| <span id="statussession--player"></span>`player` | string | no | The `Player` that uses the `Sink`, as `namespace/name`. |
-| <span id="statussession--volumeask"></span>`volumeAsk` | [object](#statussessionvolumeask) | no | The last volume request, from a press of a remote's volume key. The operator applies each new request once, with the same write as `spec.volume.level`. When several requests arrive before the operator applies one, it applies only the newest. It does not apply the request that it finds the first time it reads the `Sink`, for example in its first pass after a start, and it drops a request for an endpoint that has no node. It never writes a request's level again, so a later press of the speaker's own button stays, and `status.observed.volume` reports the level that the endpoint plays at. |
-
-#### status.session.volumeAsk
-
-The last volume request, from a press of a remote's volume key. The operator applies each new request once, with the same write as `spec.volume.level`. When several requests arrive before the operator applies one, it applies only the newest. It does not apply the request that it finds the first time it reads the `Sink`, for example in its first pass after a start, and it drops a request for an endpoint that has no node. It never writes a request's level again, so a later press of the speaker's own button stays, and `status.observed.volume` reports the level that the endpoint plays at.
+One-time requests from clients. Send a JSON merge patch to the `status` subresource so a command leaves `spec` and the operator's reports alone.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="statussessionvolumeask--level"></span>`level` | integer | yes | The requested level, as a percent of unity. |
-| <span id="statussessionvolumeask--mute"></span>`mute` | boolean | no | Whether the request mutes the endpoint. Absent means not muted. |
-| <span id="statussessionvolumeask--at"></span>`at` | string | yes | When the key was pressed, with millisecond precision. Each new time is a new request. |
+| <span id="statuscommands--volume"></span>`volume` | [object](#statuscommandsvolume) | no | The latest absolute volume command. The operator applies a new command once and reports the result in `status.observed`. It skips a command already present at startup or when a speaker arrives from another machine. It drops commands for endpoints without a PipeWire node. |
+
+#### status.commands.volume
+
+The latest absolute volume command. The operator applies a new command once and reports the result in `status.observed`. It skips a command already present at startup or when a speaker arrives from another machine. It drops commands for endpoints without a PipeWire node.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscommandsvolume--level"></span>`level` | integer | yes | The requested level, as a percent of unity. The operator limits it to `spec.volume.max`. |
+| <span id="statuscommandsvolume--mute"></span>`mute` | boolean | yes | Set to `true` to mute the endpoint or `false` to unmute it. |
+| <span id="statuscommandsvolume--at"></span>`at` | string | yes | A fresh RFC 3339 timestamp for each command. The operator uses a change of this value to recognize a new command. |
 
 ### status.card
 
@@ -241,10 +237,11 @@ The last value that the operator read for each setting. The operator reads the c
 
 ### status.applied
 
-The node that the operator last wrote the declared volume and mute to, and the values that it wrote. When the operator starts, a node whose PipeWire cookie and node id match this record kept running through the restart. The operator keeps that node's level, and writes the declaration only when it differs from the one recorded here. Any other node is one that PipeWire created since, for example after the machine boots, so the operator writes the declaration to it, or unity when the sink declares no level. Absent while the endpoint has no node.
+The PipeWire node and the declaration the operator last checked. After a restart the operator uses this record to avoid overwriting changes made at the device. Absent while the endpoint has no node.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="statusapplied--max"></span>`max` | integer | no | The last declared maximum, in percent. When absent, the operator compares against the default of 100. |
 | <span id="statusapplied--pipewirecookie"></span>`pipewireCookie` | integer | no | The random number that the PipeWire daemon chose when it started, from its `Core` object. PipeWire reuses node ids after a restart, so an id identifies a node only together with this number. |
 | <span id="statusapplied--node"></span>`node` | integer | no | The PipeWire object id of the node. |
 | <span id="statusapplied--volume"></span>`volume` | integer | no | The declared level that the node was compared with, as a percent of unity. Absent when `spec` declared no level. |
@@ -323,47 +320,38 @@ the output does not change.
 
 ## How the operator applies the `spec`
 
-The operator writes a declared `volume.level` and `mute` in two cases:
-when the declaration changes, and when the endpoint appears, for
-example when a speaker reconnects or PipeWire creates the nodes again.
-At other times the operator leaves the level alone. When someone
-presses a button on the speaker, a client changes the graph, or a
-volume request arrives, the level changes, and the operator reports
-the new level in `status.observed` without writing the declaration
-back.
+The operator applies `volume.level` and `mute` when the endpoint
+appears and when you change those settings. Changing just one leaves
+the other alone. If a person turns the speaker's knob, the operator
+reports the change in `status.observed`. Preparing a claim leaves
+the level alone. When a Bluetooth speaker reports its own volume
+and you have set no default level, a new PipeWire node keeps the
+speaker's level up to `volume.max`. A codec switch can create a new
+node while the speaker is still connected.
+
+`volume.max` limits the levels the operator writes. It defaults to
+100 percent. The limit applies to the declared level, the default of
+100 percent on a new sink and every volume command. If you lower
+`max` below the current level, the operator brings the level down
+once. If you raise `max`, the level stays where it is. A physical
+control, another PipeWire client or the device itself at startup
+can still set a higher level.
 
 A declared control and a declared `codec` work differently. The
 operator compares each one with the value it last read, and writes to
 the hardware only when the two differ. It checks each declared control
 against `status.capabilities`. When the card does not declare the
 control name, or the value is outside the control's range, the
-operator does not write it and logs the reason. An empty `spec` writes
-nothing. The operator writes no value that you did not declare, with
-one exception: it sets every sink to unity gain when PipeWire creates
-the node, so that no software gain below unity lowers the resolution
-of the samples before they reach the card. It writes unity only to a node that PipeWire created since
-the operator last applied the declaration.
+operator does not write it and logs the reason.
 
-The operator records in `status.applied` the node that it applied the
-declaration to, by the node's id and the cookie of the PipeWire that
-created it, and the `volume.level` and `mute` that it applied. After a
-restart, the operator uses this record to tell which nodes kept
-running. A node that `status.applied` names keeps its current level,
-because that level can come from a volume request or a press of the
-speaker's button, and the declaration does not include those. The
-operator writes the declaration to such a node only when it differs
-from the declaration in `status.applied`, for example when you changed
-it while the operator was down. Every other node is new, so it takes
-the declaration, or unity on a sink with no declared level. When the
-machine boots, PipeWire starts with a new cookie and creates every
-node again, unmuted at its configured level, so each node takes the
-declaration on the operator's first pass.
-
-`volume.max` and `volume.step` control the volume requests that the
-next section describes, and the operator never writes them to the
-hardware. `volume.max` defaults to 100 percent and `volume.step` to 5
-percentage points. The API server fills in the defaults when
-`spec.volume` is present.
+The operator records the node id, PipeWire cookie and declaration in
+`status.applied`. When the operator restarts, it compares the id and
+cookie to see whether PipeWire kept the same node. If so, the
+operator applies only the settings you changed while it was down.
+If the same node is idle, PipeWire can report an old level. The
+operator then uses `status.observed` to check a lower maximum. Once
+the node runs again, the device reports its current level. A new
+node gets the declared settings.
 
 `volume.level`, `mute`, and `controls` apply at once, whether or not a
 claim holds the endpoint. `codec` waits until the claim ends, because
@@ -379,39 +367,30 @@ the fields that the slice publishes.
 
 ## Volume requests
 
-A remote's volume key reaches a `Sink` through media-operator.
-media-operator turns each key press into an absolute level, at most `volume.max`, and
-writes the level with the time of the press to
-`status.session.volumeAsk`. It writes that block by server-side apply
-under its own field manager. This operator writes the rest of `status`
-as a merge patch that never names the block, so neither writer removes
-the other's fields.
+Send a JSON merge patch to the `status` subresource with all three
+fields in `status.commands.volume`. The
+[volume guide](/docs/guides/rest/) shows the command and RBAC.
+Each client chooses the absolute level and whether to mute.
 
 ```yaml
 status:
-  session:
-    player: media/den
-    volumeAsk:
+  commands:
+    volume:
       level: 45
       mute: false
-      at: "2026-10-04T12:15:25.164Z"
+      at: "2026-12-20T12:15:25.164Z"
 ```
 
-Each new `at` value is one volume request. The operator applies it
-once, with the same write as `volume.level`: the node's gain, or a
-Bluetooth speaker's own volume over AVRCP. When several requests arrive before the operator
-applies one, it applies only the newest. After the write succeeds, the
-operator writes the requested level and mute to `status.observed`
-immediately, and the next pass replaces them with what PipeWire
-reports. If a Bluetooth speaker moves to another machine before the
-operator reports the request, the old machine leaves the new
-machine's volume and mute in `status.observed`.
+Change `at` for every command. When several commands arrive before
+the operator reads the `Sink`, it applies only the latest one. After
+a successful write, `status.observed` shows the level the operator
+sent, limited to `spec.volume.max`, and the mute setting. The next
+pass replaces them with what PipeWire reports.
 
-The operator does not apply a request that it finds the first time it
-reads the `Sink`, as in its first pass after a start, because either
-the previous operator applied that request or the device's level is
-newer. It drops a request for an endpoint with no node, and the
-endpoint takes `volume.level` when its node appears.
+The operator skips the command already present at startup or when
+a Bluetooth speaker arrives from another machine. Replaying that
+command could undo a later adjustment at the speaker. The operator
+drops commands for endpoints without a PipeWire node.
 
 ## Observation
 

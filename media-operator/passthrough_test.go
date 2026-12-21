@@ -46,7 +46,7 @@ func TestPassthroughDecision(t *testing.T) {
 		{name: "passthrough unset", change: func(c *fakeCluster) { c.players["theater"].Spec.Passthrough = "" }},
 		{name: "passthrough Off", change: func(c *fakeCluster) { c.players["theater"].Spec.Passthrough = passthroughOff }},
 		{name: "two sinks", change: func(c *fakeCluster) {
-			c.players["theater"].Spec.Sinks = append(c.players["theater"].Spec.Sinks, PlayerDevice{Class: "audio-speaker"})
+			c.players["theater"].Spec.Sinks = append(c.players["theater"].Spec.Sinks, PlayerSink{PlayerDevice: PlayerDevice{Class: "audio-speaker"}})
 		}, reason: "spec.sinks has 2 entries, and passthrough needs exactly one"},
 		{name: "local by default", change: func(c *fakeCluster) { c.players["theater"].Spec.Control = nil },
 			reason: "passthrough needs a live provider with reachable external volume"},

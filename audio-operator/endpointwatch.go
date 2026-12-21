@@ -27,9 +27,9 @@ package main
 // status.node to this machine, the watch delivers an added event, and
 // the pass that it wakes reads the spec that a person wrote earlier.
 //
-// A Sink's status.session.volumeAsk is the exception. The media operator
+// A Sink's status.commands.volume is the exception. A client
 // writes it, and a status write does not change the generation, so the
-// Sinks' handler also compares status.session.volumeAsk.at and calls
+// Sinks' handler also compares status.commands.volume.at and calls
 // onVolumeAsk when it changes. That call does not wake a pass, so the
 // loop applies the volume request without waiting for the settle window
 // (asks.go).
@@ -144,7 +144,7 @@ func (h editHandler[T]) updated(before, after any) {
 }
 
 // sinkHandler wakes the loop for edits, as editHandler does, and calls
-// onVolumeAsk when status.session.volumeAsk.at changes. A Sink that
+// onVolumeAsk when status.commands.volume.at changes. A Sink that
 // enters the selection does not call onVolumeAsk, because the operator
 // records and does not apply the volume request that it finds on its
 // first read of a Sink (asks.go), and the pass that the add wakes makes
@@ -177,14 +177,14 @@ func (h sinkHandler) updated(before, after any) {
 	}
 }
 
-// askAtOf returns status.session.volumeAsk.at of a Sink, or an empty
+// askAtOf returns status.commands.volume.at of a Sink, or an empty
 // string when the status has none.
 func askAtOf(object any) (string, error) {
 	item, err := unwrap(object)
 	if err != nil {
 		return "", err
 	}
-	at, _, err := unstructured.NestedString(item.Object, "status", "session", "volumeAsk", "at")
+	at, _, err := unstructured.NestedString(item.Object, "status", "commands", "volume", "at")
 	if err != nil {
 		return "", fmt.Errorf("reading the volume request of %s: %w", item.GetName(), err)
 	}

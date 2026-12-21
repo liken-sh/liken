@@ -263,7 +263,7 @@ func TestBuildIdlePodCarriesTheIdentity(t *testing.T) {
 		Spec: PlayerSpec{
 			DisplayName: "Studio Lab",
 			Display:     &PlayerDevice{Class: "display-output", DisplayName: "Portable Screen"},
-			Sinks:       []PlayerDevice{{Class: "audio-sink", DisplayName: "Built-in Speakers"}},
+			Sinks:       []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink", DisplayName: "Built-in Speakers"}}},
 			Remotes:     []PlayerRemote{{Name: "pad", DisplayName: "Studio Dualsense Controller"}},
 		},
 	}
@@ -295,9 +295,9 @@ func TestIdleComponentsOrderAndFallback(t *testing.T) {
 	player := &Player{
 		Spec: PlayerSpec{
 			Display: &PlayerDevice{Class: "display-output", DisplayName: "Portable Screen"},
-			Sinks: []PlayerDevice{
-				{Class: "audio-sink", DisplayName: "Built-in Speakers"},
-				{Class: "hdmi-audio"},
+			Sinks: []PlayerSink{
+				{PlayerDevice: PlayerDevice{Class: "audio-sink", DisplayName: "Built-in Speakers"}},
+				{PlayerDevice: PlayerDevice{Class: "hdmi-audio"}},
 			},
 			Remotes: []PlayerRemote{
 				{Name: "pad", DisplayName: "Studio Dualsense Controller"},
@@ -547,7 +547,7 @@ func namedIdlePod(player *Player, image string) *Pod {
 
 func TestBuildIdlePodRunsTheNamedImageAndChangesNothingElse(t *testing.T) {
 	player := playerWithDisplay()
-	player.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
+	player.Spec.Sinks = []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}}
 	fallback := plainIdlePod(player, buildIdleClaim(player, "display-draw"),
 		testBus, testTopicBase, "America/New_York")
 	named := namedIdlePod(player, namedIdleImage)
@@ -575,7 +575,7 @@ func TestBuildIdlePodSetsTheVolumeTopicOnlyWithSinks(t *testing.T) {
 	mustMatch(t, envValue(pod.Spec.Containers[0], playerVolumeTopicVariable), "")
 
 	speakered := playerWithDisplay()
-	speakered.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
+	speakered.Spec.Sinks = []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}}
 	pod = plainIdlePod(speakered, buildIdleClaim(speakered, "display-draw"),
 		testBus, testTopicBase, "")
 	mustMatch(t, envValue(pod.Spec.Containers[0], playerVolumeTopicVariable),

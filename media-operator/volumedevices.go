@@ -9,14 +9,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"strings"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
-func (o *operator) sinkDevices(sinks []PlayerSinkStatus) []volumeDevice {
+func (o *operator) sinkDevices(selected []PlayerSink, sinks []PlayerSinkStatus) []volumeDevice {
+	// status.sinks omits requests that the audio driver did not
+	// allocate, so a sink's position need not match its spec entry.
+	steps := make(map[string]int, len(selected))
+	for index, sink := range selected {
+		steps[audioRequestName(index)] = sink.VolumeStep
+	}
 	var devices []volumeDevice
 	for _, each := range sinks {
 		sink, err := o.view.Sink(each.Name)
@@ -26,16 +31,17 @@ func (o *operator) sinkDevices(sinks []PlayerSinkStatus) []volumeDevice {
 			}
 			continue
 		}
-		devices = append(devices, sinkDevice(sink))
+		devices = append(devices, sinkDevice(sink, steps[each.Request]))
 	}
 	return devices
 }
 
-// sinkDevice builds a volumeDevice from a Sink's scale and the volume and
-// mute in its status.observed.
-func sinkDevice(sink *Sink) volumeDevice {
-	device := volumeDevice{kind: deviceSink, name: sink.Metadata.Name}
-	device.max, device.step = sinkScale(sink)
+func sinkDevice(sink *Sink, step int) volumeDevice {
+	if step == 0 {
+		step = 5
+	}
+	device := volumeDevice{kind: deviceSink, name: sink.Metadata.Name, max: sink.maximum(), step: float64(step)}
+	device.matchedAt = sink.matchedVolumeAt()
 	if observed := sink.Status.Observed; observed.Volume != nil {
 		device.level, device.reported = float64(*observed.Volume), true
 		if observed.Mute != nil {
@@ -51,14 +57,7 @@ func (o *operator) writeVolumeAsk(unit string, device volumeDevice, ask VolumeAs
 		o.controlVolume(unit, device, ask)
 		return nil
 	case deviceSink:
-		return ApplySinkSession(o.client, device.name, &SinkSession{
-			Player: unit,
-			VolumeAsk: &SinkVolumeAsk{
-				Level: int(math.Round(ask.Level)),
-				Mute:  ask.Mute,
-				At:    ask.At,
-			},
-		})
+		return patchSinkVolume(o.client, device.name, ask)
 	}
 	return fmt.Errorf("volume device %s has kind %q, want %q or %q", device.name, device.kind, deviceProvider, deviceSink)
 }

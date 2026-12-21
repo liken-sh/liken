@@ -382,3 +382,20 @@ func TestInvalidScaleLogsBothBounds(t *testing.T) {
 	engine.press(enginePlayer, stepDown, "press", false)
 	mustMatchAll(t, log.lines(), []string{"press, changed nothing on provider room, because volume maximum 3 must exceed minimum 4"})
 }
+
+func TestChangingASecondSinkScaleStopsTheHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first := volumeDevice{kind: deviceSink, name: "front", max: 100, step: 5, level: 40, reported: true}
+		second := first
+		second.name = "rear"
+		engine, recorder := engineFor(first, second)
+		engine.press(enginePlayer, stepDown, "down", false)
+		synctest.Wait()
+		second.step = 2
+		engine.observe(enginePlayer, []volumeDevice{first, second}, true)
+		engine.press(enginePlayer, stepDown, "repeat", true)
+		time.Sleep(volumePacing)
+		synctest.Wait()
+		mustMatch(t, len(recorder.written()), 2)
+	})
+}

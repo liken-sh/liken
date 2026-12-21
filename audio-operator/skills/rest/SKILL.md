@@ -88,20 +88,42 @@ operator alone writes nothing, so a level that a person chose before
 the restart stays. When the machine boots, PipeWire builds every node
 again, and each node gets your declared level and mute.
 `status.applied` records the node and the declaration that the
-operator last applied. If you never declare a level, the operator
-sets each sink that PipeWire builds to 100.
+operator last applied.
 
-A remote's volume key changes a `Sink` through the media operator.
-For each press, the media operator writes a volume request in
-`status.session.volumeAsk`, and this operator applies each new
-request once. `volume.max` is the highest level that a request sets. It
-defaults to 100. `volume.step` is how far one press moves the level,
-and it defaults to 5. The media operator reads both:
+Set `volume.max` to limit the level the operator writes. This example
+sets a default of 40 percent and a limit of 80 percent.
 
     kubectl patch sink a0-ab-51-33-b7-12 --type merge \
-      -p '{"spec":{"volume":{"level":40,"max":80,"step":2}}}'
+      -p '{"spec":{"volume":{"level":40,"max":80}}}'
 
-A person at the speaker can still turn the volume above `max`.
+The limit applies to the declared level, the default software gain
+of 100 percent and every volume command. If a Bluetooth speaker
+reports its own level and you declare no default, a new PipeWire
+node keeps that level up to the limit. Lowering the limit below the
+current level turns the speaker down once. Raising the limit leaves
+the level alone. A person at the speaker or another PipeWire client
+can still turn it up. A device can also start louder before the
+operator applies the limit.
+
+### Change the level once
+
+To set the current level without changing the default, send an
+absolute target to `status.commands.volume`. You need permission to
+[patch the status](#grant-volume-control). This example unmutes the
+speaker and sets the level to 25 percent.
+
+    sink=a0-ab-51-33-b7-12
+    at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    kubectl patch sink "$sink" --subresource=status --type merge \
+      -p '{"status":{"commands":{"volume":{"level":25,"mute":false,"at":"'"$at"'"}}}}'
+    kubectl get sink "$sink" -o jsonpath='{.status.observed}'
+
+Send all three fields each time. Give each command a fresh RFC 3339
+timestamp. The example uses whole seconds. Include fractional seconds
+for faster changes. If several commands arrive before the operator
+reads the `Sink`, it applies only the last one. When a command
+depends on a previous reading, include `metadata.resourceVersion`
+from that reading in the patch to detect a concurrent change.
 
 ## 3. Mute an output, or close a microphone
 
@@ -151,11 +173,9 @@ controls.
 ## 5. Remove a declared setting
 
 When you remove a field, the operator stops applying it, and the
-hardware keeps the value it has at that moment. The exception is the
-level of a sink with no `volume` and no `mute`: when PipeWire builds
-that sink's node again, the operator sets it to 100, as for a sink
-whose level you never declared. Removing `volume` also removes `max`
-and `step`, so a remote's volume key steps by the defaults:
+hardware keeps its current value. Removing `volume` restores the
+default limit of 100 percent. The next time PipeWire creates the
+node, it uses the defaults described in step 2.
 
     kubectl patch sink a0-ab-51-33-b7-12 --type json \
       -p '[{"op":"remove","path":"/spec/volume"}]'
@@ -277,10 +297,10 @@ stays Pending until the endpoint has room under the new count:
 
 ## Grant volume control
 
-`Sink` and `Source` are ordinary Kubernetes resources, so RBAC
-decides who can change them. A role that can patch `sinks` but not
-`sources` suits a wall remote or a home automation rule that sets the
-volume and must never change a microphone:
+A client that sends one-time commands needs `patch` on
+`sinks/status`. Grant it only to a trusted client. Kubernetes gives
+it permission to patch the whole status, including hardware reports.
+Limit access to the intended speaker with `resourceNames`.
 
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
@@ -289,11 +309,12 @@ volume and must never change a microphone:
     rules:
       - apiGroups: [audio.liken.sh]
         resources: [sinks]
-        verbs: [get, list, watch, patch]
+        resourceNames: [a0-ab-51-33-b7-12]
+        verbs: [get]
+      - apiGroups: [audio.liken.sh]
+        resources: [sinks/status]
+        resourceNames: [a0-ab-51-33-b7-12]
+        verbs: [patch]
 
-When two writers change one resource, use server-side apply, which
-tracks the fields of each writer separately. A remote that applies
-only `spec.volume.level` under its own field manager and a person who
-sets `spec.controls` do not overwrite each other. If both write the
-same field, the API server returns a conflict instead of keeping the
-last write.
+Bind the role to the client's identity with a `ClusterRoleBinding`.
+Changing the declared defaults requires `patch` on `sinks` itself.

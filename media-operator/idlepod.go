@@ -95,7 +95,7 @@ func idleComponents(player *Player) []string {
 		components = append(components, deviceDisplayName(*player.Spec.Display))
 	}
 	for _, sink := range player.Spec.Sinks {
-		components = append(components, deviceDisplayName(sink))
+		components = append(components, deviceDisplayName(sink.PlayerDevice))
 	}
 	for _, remote := range player.Spec.Remotes {
 		components = append(components, remoteDisplayName(remote))

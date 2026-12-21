@@ -85,11 +85,12 @@ capture image builds on the `ffmpeg` image.
 * One monitor with its own speakers. A claim can request a monitor
   output and the audio output of the same monitor together, with a
   constraint that both have the same `monitor.liken.sh/id`.
-* Volume control from another program. A program that writes
-  `status.session.volumeAsk` on a `Sink` requests a volume level, and
-  `audio-operator` applies each new request once. `media-operator`
-  writes these requests for a remote's volume keys, and keeps each
-  request at or below the `Sink`'s `spec.volume.max`.
+* Volume control from another program. A client can
+  [set a speaker's level and mute state](https://liken.sh/audio/docs/guides/rest/)
+  by writing `status.commands.volume` on a `Sink`. `audio-operator`
+  applies the latest command once and limits the level it writes to
+  `spec.volume.max`. The client chooses how far each press moves the
+  level.
 * Capture. `kubectl liken display capture` and
   `kubectl liken audio capture` record what a monitor shows and what a
   speaker plays, and each operator serves the same capture over HTTP.

@@ -6,9 +6,8 @@ has the same name as the device in the `ResourceSlice`. You never
 create one, and you delete one only after its card has gone. The
 operator writes `status`, which has the endpoint's location, the
 controls that the card declares, and the values that the operator last
-read. media-operator writes `status.session`, which has the last
-volume request from a remote's volume key. You write `spec`, the
-settings you want for the endpoint.
+read. A client can set the current volume in `status.commands.volume`.
+You declare the default level and other settings in `spec`.
 
 ```yaml
 apiVersion: audio.liken.sh/v1alpha1
@@ -19,7 +18,6 @@ spec:
   volume:
     level: 80
     max: 100
-    step: 5
   controls:
     PCM Playback Volume: "120"
 status:

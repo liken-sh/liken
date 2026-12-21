@@ -29,7 +29,7 @@ rules:
   # Sinks and Sources (sinks.go, sinkcontrol.go). The operator creates
   # one for each endpoint it publishes and writes its status. It writes
   # a Sink's status with a merge patch, which leaves alone the
-  # status.session field that media-operator writes (statuspatch.go),
+  # status.commands field that clients write (statuspatch.go),
   # and a Source's status with an update.
   #
   # It lists and watches them with a status.node field selector, so

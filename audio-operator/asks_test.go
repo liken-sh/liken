@@ -8,13 +8,11 @@ import (
 	"time"
 )
 
-// writeVolumeAsk stores a volume request in a Sink of the fake API
-// server, as the media operator does.
 func writeVolumeAsk(api *endpointAPI, name string, level int, at string) {
 	api.mutex.Lock()
 	defer api.mutex.Unlock()
 	sink := api.sinks[name]
-	sink.Status.Session = &SinkSession{Player: "media/den", VolumeAsk: &VolumeAsk{Level: level, At: at}}
+	sink.Status.Commands = &SinkCommands{Volume: &VolumeCommand{Level: level, At: at}}
 	sink.Metadata.ResourceVersion = api.nextVersion()
 }
 
@@ -122,7 +120,7 @@ func TestAnAskFoundInTheFirstPassIsNotApplied(t *testing.T) {
 	record := &writeRecord{}
 	api.sinks[testAnalogName] = &Sink{
 		Metadata: EndpointMeta{Name: testAnalogName, ResourceVersion: api.nextVersion()},
-		Status:   SinkStatus{EndpointStatus: EndpointStatus{Node: "liken-1"}, Session: denSession()},
+		Status:   SinkStatus{EndpointStatus: EndpointStatus{Node: "liken-1"}, Commands: firstCommands()},
 	}
 	control := startedControl(t, api, record, labGraph())
 

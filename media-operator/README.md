@@ -21,7 +21,9 @@ The operator is installed with its message bus, a Mosquitto broker
 that the operator and every pod it creates connect to over MQTT. Your
 own programs, such as a Home Assistant integration, can read and
 publish the same topics. By default, volume keys adjust the player's
-audio outputs. To control a receiver or TV, bind the player to a
+audio outputs. Set `volumeStep` on an entry in `Player.spec.sinks` to
+change how far each press moves that output's level. To control a
+receiver or TV, bind the player to a
 provider such as [`theater-operator`](https://liken.sh/theater/).
 
 You can create each `Play` by

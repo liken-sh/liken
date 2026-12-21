@@ -84,17 +84,3 @@ func (p *preparedClaims) holders(device string) []EndpointClaim {
 	})
 	return claims
 }
-
-func (p *preparedClaims) heldByAnother(device, uid string) bool {
-	if p == nil {
-		return false
-	}
-	p.mutex.RLock()
-	defer p.mutex.RUnlock()
-	for holder := range p.held[device] {
-		if holder != uid {
-			return true
-		}
-	}
-	return false
-}

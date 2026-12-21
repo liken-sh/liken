@@ -66,6 +66,16 @@ func speakerSink(volume int, codec string) endpointFacts {
 	return facts
 }
 
+func previousDeclaration(newNode bool, applied *EndpointApplied) nodeRecord {
+	if newNode {
+		return nodeRecord{}
+	}
+	if applied == nil {
+		applied = &EndpointApplied{}
+	}
+	return nodeRecord{applied: applied}
+}
+
 func TestPlannedWrites(t *testing.T) {
 	master := control{Name: "Master Playback Volume", Interface: ctlElemIfaceMixer,
 		Capability: controlCapability{Type: capabilityInteger,
@@ -81,7 +91,7 @@ func TestPlannedWrites(t *testing.T) {
 		spec       declaration
 		facts      endpointFacts
 		newNode    bool
-		reconciled *levelWrite
+		reconciled *EndpointApplied
 		level      *levelWrite
 		controls   []controlWrite
 		codec      string
@@ -122,7 +132,7 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "a changed declaration the endpoint does not match",
 			spec:       declaration{Volume: pointerTo(50)},
 			facts:      alsaSink(100, false),
-			reconciled: &levelWrite{Volume: pointerTo(70)},
+			reconciled: &EndpointApplied{Volume: pointerTo(70)},
 			level:      &levelWrite{Volume: pointerTo(50)},
 		},
 		{
@@ -131,14 +141,14 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "an endpoint that drifted from the declaration it was judged against",
 			spec:       declaration{Volume: pointerTo(50)},
 			facts:      alsaSink(30, false),
-			reconciled: &levelWrite{Volume: pointerTo(50)},
+			reconciled: &EndpointApplied{Volume: pointerTo(50)},
 		},
 		{
 			name:       "a declaration on a node that is new",
 			spec:       declaration{Volume: pointerTo(50)},
 			facts:      alsaSink(30, false),
 			newNode:    true,
-			reconciled: &levelWrite{Volume: pointerTo(50)},
+			reconciled: &EndpointApplied{Volume: pointerTo(50)},
 			level:      &levelWrite{Volume: pointerTo(50)},
 		},
 		{
@@ -231,14 +241,14 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "the same declaration again on a node with no level",
 			spec:       declaration{Mute: pointerTo(true)},
 			facts:      sinkWithNoLevel(),
-			reconciled: &levelWrite{Mute: pointerTo(true)},
+			reconciled: &EndpointApplied{Mute: pointerTo(true)},
 		},
 		{
 			name:       "a changed declaration on a node with no level",
 			spec:       declaration{Volume: pointerTo(40), Mute: pointerTo(true)},
 			facts:      sinkWithNoLevel(),
-			reconciled: &levelWrite{Mute: pointerTo(true)},
-			level:      &levelWrite{Volume: pointerTo(40), Mute: pointerTo(true)},
+			reconciled: &EndpointApplied{Mute: pointerTo(true)},
+			level:      &levelWrite{Volume: pointerTo(40)},
 		},
 		{
 			// The node prints no level, so after an operator restart the
@@ -246,7 +256,7 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "an unchanged declaration on a node with no level after an operator restart",
 			spec:       declaration{Volume: pointerTo(40)},
 			facts:      sinkWithNoLevel(),
-			reconciled: &levelWrite{Volume: pointerTo(40)},
+			reconciled: &EndpointApplied{Volume: pointerTo(40)},
 		},
 		{
 			// The level can have come from a volume request or a button
@@ -254,7 +264,7 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "an unchanged declaration on a running node that moved away from it",
 			spec:       declaration{Volume: pointerTo(40)},
 			facts:      alsaSink(50, false),
-			reconciled: &levelWrite{Volume: pointerTo(40)},
+			reconciled: &EndpointApplied{Volume: pointerTo(40)},
 		},
 		{
 			// A suspended node prints the volume it had when it last ran,
@@ -263,7 +273,7 @@ func TestPlannedWrites(t *testing.T) {
 			name:       "a changed declaration on a suspended node that prints it",
 			spec:       declaration{Volume: pointerTo(100)},
 			facts:      staleSink(),
-			reconciled: &levelWrite{Volume: pointerTo(70)},
+			reconciled: &EndpointApplied{Volume: pointerTo(70)},
 			level:      &levelWrite{Volume: pointerTo(100)},
 		},
 		{
@@ -273,7 +283,7 @@ func TestPlannedWrites(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			writes, refusals := plannedWrites(c.spec, c.facts, nodeHistory{New: c.newNode, Reconciled: c.reconciled})
+			writes, refusals := plannedWrites(c.spec, c.facts, previousDeclaration(c.newNode, c.reconciled))
 			if !sameLevel(writes.Level, c.level) {
 				t.Errorf("level = %+v, want %+v", writes.Level, c.level)
 			}
@@ -380,7 +390,7 @@ func TestALevelWriteGoesToTheRouteOnlyForASpeakerWithAbsoluteVolume(t *testing.T
 func TestAnEmptySpecWritesNothing(t *testing.T) {
 	record := &writeRecord{}
 	control := recordingControl(record)
-	writes, refusals := plannedWrites(declaration{}, alsaSink(50, false), nodeHistory{})
+	writes, refusals := plannedWrites(declaration{}, alsaSink(50, false), nodeRecord{applied: &EndpointApplied{}})
 	if err := control.apply(context.Background(), endpoint{facts: alsaSink(50, false)}, writes); err != nil {
 		t.Fatalf("applying the planned writes: %v", err)
 	}

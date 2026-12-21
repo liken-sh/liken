@@ -4,10 +4,10 @@ package main
 // fake API server of operate_test.go and the fake broker of bus_test.go.
 
 import (
+	"encoding/json"
 	"testing"
 	"testing/synctest"
-
-	"github.com/liken-sh/liken/kubernetes/informer"
+	"time"
 )
 
 // frontSink is the house Player's Sink, at a volume of 40.
@@ -28,18 +28,18 @@ func houseSinks() []PlayerSinkStatus {
 }
 
 func TestADevicesScaleAndReport(t *testing.T) {
-	maxPercent, stepPercent, muted := 80, 2, true
+	muted := true
 	stated := frontSink()
-	stated.Spec.Volume = &SinkVolume{Max: &maxPercent, Step: &stepPercent}
+	stated.Spec.Volume.Max = 80
 	stated.Status.Observed.Mute = &muted
 	cases := []struct {
 		name   string
 		device volumeDevice
 		want   volumeDevice
 	}{
-		{name: "a sink with no scale", device: sinkDevice(frontSink()),
+		{name: "a sink with no scale", device: sinkDevice(frontSink(), 0),
 			want: volumeDevice{kind: deviceSink, name: "front", max: 100, step: 5, level: 40, reported: true}},
-		{name: "a sink with a scale", device: sinkDevice(stated),
+		{name: "a sink with a scale", device: sinkDevice(stated, 2),
 			want: volumeDevice{kind: deviceSink, name: "front", max: 80, step: 2, level: 40, mute: true, reported: true}},
 	}
 	for _, each := range cases {
@@ -49,39 +49,61 @@ func TestADevicesScaleAndReport(t *testing.T) {
 	}
 }
 
-// An audio-operator that serves spec.volume as an integer still gives
-// a Sink that converts, with the integer as spec.volume.level.
-func TestASinkWithAnIntegerVolumeConverts(t *testing.T) {
-	object := asUnstructured(map[string]any{
-		"apiVersion": sinkAPIVersion, "kind": "Sink",
-		"metadata": map[string]any{"name": "front"},
-		"spec":     map[string]any{"volume": 60},
-	})
-
-	sink, err := informer.Convert[Sink](object)
-
-	mustSucceed(t, err)
-	mustMatch(t, *sink.Spec.Volume.Level, 60)
-	maxPercent, step := sinkScale(&sink)
-	mustMatch(t, maxPercent, 100.0)
-	mustMatch(t, step, 5.0)
-}
-
-// A volume request on a Sink rounds the level to a whole number.
-func TestAVolumeAskOnASinkNamesThePlayer(t *testing.T) {
+func TestASinkVolumeCommandIsACompleteMergePatch(t *testing.T) {
 	cluster := volumeCluster()
 	media := testOperator(t, cluster, make(chan struct{}, 1))
+	ask := VolumeAsk{Level: 44.6, At: "2026-10-04T12:15:25.164Z"}
 
-	err := media.writeVolumeAsk("house/theater", sinkDevice(frontSink()),
-		VolumeAsk{Level: 44.6, Mute: true, At: "2026-10-04T12:15:25.164Z"})
+	mustSucceed(t, media.writeVolumeAsk(enginePlayer, sinkDevice(frontSink(), 0), ask))
 
+	patch := onlySinkPatch(t, cluster)
+	mustMatch(t, patch.uri, sinksPath+"/front/status")
+	mustMatch(t, patch.contentType, "application/merge-patch+json")
+	body, err := json.Marshal(patch.body)
 	mustSucceed(t, err)
-	mustMatch(t, len(cluster.sinkSessions), 1)
-	applied := cluster.sinkSessions[0]
-	mustMatch(t, applied.name, "front")
-	mustMatch(t, applied.manager, applyFieldManager)
-	mustMatch(t, applied.session.Player, "house/theater")
-	mustMatch(t, *applied.session.VolumeAsk, SinkVolumeAsk{Level: 45, Mute: true, At: "2026-10-04T12:15:25.164Z"})
+	mustMatch(t, string(body), `{"status":{"commands":{"volume":{"at":"2026-10-04T12:15:25.164Z","level":45,"mute":false}}}}`)
+}
+
+func TestChangingTheSecondSinkStepKeepsItsIdleAllocation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cluster := volumeCluster()
+		player := twoSinkPlayer()
+		player.Status.Sinks = []PlayerSinkStatus{{Request: "audio1", Name: "front"}}
+		player.Status.SinkSelection = sinkSelection(player)
+		cluster.players["theater"] = player
+		media := testOperator(t, cluster, make(chan struct{}, 1))
+		player.Spec.Sinks[0].VolumeStep = 9
+		player.Spec.Sinks[1].VolumeStep = 2
+
+		media.pass()
+		media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
+		synctest.Wait()
+
+		mustMatchAll(t, cluster.players["theater"].Status.Sinks, player.Status.Sinks)
+		mustMatch(t, onlySinkLevel(t, cluster), 42)
+	})
+}
+
+func TestAHeldKeyUsesThePlayerStepAndTheSinkMaximum(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cluster := volumeCluster()
+		cluster.sinks["front"].Spec.Volume.Max = 47
+		player := cluster.players["theater"]
+		player.Spec.Sinks[0].VolumeStep = 3
+		media := testOperator(t, cluster, make(chan struct{}, 1))
+		media.pass()
+		media.focus.setMark(controllerKey("house", "sofa"), "theater")
+
+		press(media, "KEY_VOLUMEUP", 1)
+		synctest.Wait()
+		mustMatch(t, onlySinkLevel(t, cluster), 43)
+		cluster.sinkCommands = nil
+		press(media, "KEY_VOLUMEUP", 2)
+		press(media, "KEY_VOLUMEUP", 2)
+		time.Sleep(volumePacing)
+		synctest.Wait()
+		mustMatch(t, onlySinkLevel(t, cluster), 47)
+	})
 }
 
 // A key press, a repeat, and a volume/commands message each move the
@@ -104,12 +126,12 @@ func TestAKeyPressAndAVolumeCommandMoveTheSink(t *testing.T) {
 				media := testOperator(t, cluster, make(chan struct{}, 1))
 				runPlayers(media, []Player{*cluster.players["theater"]}, nil)
 				media.focus.setMark(controllerKey("house", "sofa"), "theater")
-				cluster.sinkSessions = nil
+				cluster.sinkCommands = nil
 
 				each.send(media)
 				synctest.Wait()
 
-				mustMatch(t, onlySinkRequest(t, cluster).Level, 35)
+				mustMatch(t, onlySinkLevel(t, cluster), 35)
 			})
 		})
 	}
@@ -131,12 +153,12 @@ func TestAPressThatMovesNoLevel(t *testing.T) {
 				media := testOperator(t, cluster, make(chan struct{}, 1))
 				runPlayers(media, []Player{*cluster.players["theater"]}, nil)
 				media.focus.setMark(controllerKey("house", "sofa"), each.focus)
-				cluster.sinkSessions = nil
+				cluster.sinkCommands = nil
 
 				press(media, "KEY_VOLUMEDOWN", each.value)
 				synctest.Wait()
 
-				mustMatch(t, len(cluster.sinkSessions), 0)
+				mustMatch(t, len(cluster.sinkCommands), 0)
 			})
 		})
 	}
@@ -176,7 +198,7 @@ func TestAnUnreadableSinkLeavesOtherDevicesAvailable(t *testing.T) {
 	c.sinks["rear"] = frontSink()
 	c.sinks["rear"].Metadata.Name = "rear"
 	media := testOperator(t, c, make(chan struct{}, 1))
-	devices := media.sinkDevices([]PlayerSinkStatus{{Name: "front"}, {Name: "rear"}})
+	devices := media.sinkDevices(nil, []PlayerSinkStatus{{Name: "front"}, {Name: "rear"}})
 	mustMatch(t, len(devices), 1)
 	mustMatch(t, devices[0].name, "rear")
 	mustFail(t, media.writeVolumeAsk(enginePlayer, volumeDevice{name: "gone", kind: "unknown"}, VolumeAsk{}))

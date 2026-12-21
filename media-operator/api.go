@@ -242,7 +242,7 @@ type PlayerSpec struct {
 	DisplayName string `json:"displayName,omitempty"`
 
 	Display *PlayerDevice  `json:"display,omitempty"`
-	Sinks   []PlayerDevice `json:"sinks,omitempty"`
+	Sinks   []PlayerSink   `json:"sinks,omitempty"`
 	Render  *PlayerDevice  `json:"render,omitempty"`
 	Remotes []PlayerRemote `json:"remotes,omitempty"`
 
@@ -323,6 +323,13 @@ type PlayerRemote struct {
 	// controller in its parts list. When it is unset, the idle screen
 	// shows `name`.
 	DisplayName string `json:"displayName,omitempty"`
+}
+
+// PlayerSink keeps the step for volume keys separate from the fields
+// that select a device for a claim.
+type PlayerSink struct {
+	PlayerDevice `json:",inline"`
+	VolumeStep   int `json:"volumeStep,omitempty"`
 }
 
 // PlayerDevice selects one device. `class`, `selector`, and

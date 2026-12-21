@@ -206,6 +206,17 @@ spec:
                           device in its list of parts, for example
                           `Built-in Speakers`. When you omit it, the idle
                           screen shows the `DeviceClass` name.
+                      volumeStep:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                        default: 5
+                        description: >-
+                          How many percentage points one press or repeat of
+                          a volume key changes this output's level. The
+                          player stops at the `Sink`'s `spec.volume.max`.
+                          When a provider controls the volume, the player
+                          uses the provider's step.
                       selector:
                         type: string
                         description: >-

@@ -19,12 +19,12 @@ func TestControlHandoffDropsPendingVolumeAndTheRestOfAHeldPress(t *testing.T) {
 		press(r.media, "KEY_VOLUMEUP", 2)
 		time.Sleep(time.Second)
 		r.pass()
-		mustMatch(t, len(r.cluster.sinkSessions), 0)
+		mustMatch(t, len(r.cluster.sinkCommands), 0)
 		mustMatch(t, r.control.Status.Player, nil)
 		mustMatch(t, *r.player().Status.Control, ControlStatus{Mode: "Local", ObservedGeneration: 4})
 		press(r.media, "KEY_VOLUMEUP", 1)
 		synctest.Wait()
-		mustMatch(t, len(r.cluster.sinkSessions), 1)
+		mustMatch(t, len(r.cluster.sinkCommands), 1)
 	})
 }
 

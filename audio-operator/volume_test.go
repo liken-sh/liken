@@ -140,29 +140,6 @@ func TestLevelProps(t *testing.T) {
 	}
 }
 
-func TestUnityLevels(t *testing.T) {
-	cases := []struct {
-		name string
-		sink bluezSink
-		want []float64
-	}{
-		{name: "the graph reported none", sink: bluezSink{}, want: []float64{1, 1}},
-		{name: "stereo", sink: bluezSink{Volumes: []float64{0.3, 0.3}}, want: []float64{1, 1}},
-		{
-			name: "six channels",
-			sink: bluezSink{Volumes: []float64{0.3, 0.3, 0.3, 0.3, 0.3, 0.3}},
-			want: []float64{1, 1, 1, 1, 1, 1},
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := unityLevels(c.sink); !reflect.DeepEqual(got, c.want) {
-				t.Errorf("levels = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
 // sinkNode copies a speaker's sink into a pwNode, so setNodeLevel
 // writes a speaker's node the same way as an ALSA node.
 func TestSpeakerSinkNodeCopiesTheNodeFacts(t *testing.T) {
@@ -182,24 +159,5 @@ func TestSpeakerSinkNodeCopiesTheNodeFacts(t *testing.T) {
 	}
 	if got := sink.sinkNode(); !reflect.DeepEqual(got, want) {
 		t.Errorf("node = %+v, want %+v", got, want)
-	}
-}
-
-func TestVolumeProps(t *testing.T) {
-	cases := []struct {
-		name    string
-		volumes []float64
-		want    string
-	}{
-		{name: "two channels", volumes: []float64{0.064, 0.064}, want: "{ channelVolumes: [ 0.064, 0.064 ] }"},
-		{name: "unity", volumes: []float64{1, 1}, want: "{ channelVolumes: [ 1, 1 ] }"},
-		{name: "one channel", volumes: []float64{0.5}, want: "{ channelVolumes: [ 0.5 ] }"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := volumeProps(c.volumes); got != c.want {
-				t.Errorf("props = %q, want %q", got, c.want)
-			}
-		})
 	}
 }

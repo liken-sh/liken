@@ -57,9 +57,8 @@ stdbuf=$(dpkg -L coreutils | grep '/libstdbuf\.so$')
 # dropouts. Without it, the only reading is a debug environment
 # variable that takes two pod restarts to set. pw-metadata reads and
 # writes the settings in the graph's metadata object, for example
-# clock.force-quantum. The operator also runs pw-cli set-param: a
-# prepare request that sets a codec writes it to the bluez5 device, and
-# every prepare of a speaker sets the delivered sink's level to unity.
+# clock.force-quantum. The operator runs pw-cli set-param to select a
+# Bluetooth codec and to set an endpoint's volume and mute.
 # pw-top needs libncursesw and libtinfo, pw-cli needs libreadline, and
 # pw-metadata needs no other libraries.
 #

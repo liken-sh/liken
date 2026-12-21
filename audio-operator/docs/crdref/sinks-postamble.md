@@ -50,47 +50,38 @@ the output does not change.
 
 ## How the operator applies the `spec`
 
-The operator writes a declared `volume.level` and `mute` in two cases:
-when the declaration changes, and when the endpoint appears, for
-example when a speaker reconnects or PipeWire creates the nodes again.
-At other times the operator leaves the level alone. When someone
-presses a button on the speaker, a client changes the graph, or a
-volume request arrives, the level changes, and the operator reports
-the new level in `status.observed` without writing the declaration
-back.
+The operator applies `volume.level` and `mute` when the endpoint
+appears and when you change those settings. Changing just one leaves
+the other alone. If a person turns the speaker's knob, the operator
+reports the change in `status.observed`. Preparing a claim leaves
+the level alone. When a Bluetooth speaker reports its own volume
+and you have set no default level, a new PipeWire node keeps the
+speaker's level up to `volume.max`. A codec switch can create a new
+node while the speaker is still connected.
+
+`volume.max` limits the levels the operator writes. It defaults to
+100 percent. The limit applies to the declared level, the default of
+100 percent on a new sink and every volume command. If you lower
+`max` below the current level, the operator brings the level down
+once. If you raise `max`, the level stays where it is. A physical
+control, another PipeWire client or the device itself at startup
+can still set a higher level.
 
 A declared control and a declared `codec` work differently. The
 operator compares each one with the value it last read, and writes to
 the hardware only when the two differ. It checks each declared control
 against `status.capabilities`. When the card does not declare the
 control name, or the value is outside the control's range, the
-operator does not write it and logs the reason. An empty `spec` writes
-nothing. The operator writes no value that you did not declare, with
-one exception: it sets every sink to unity gain when PipeWire creates
-the node, so that no software gain below unity lowers the resolution
-of the samples before they reach the card. It writes unity only to a node that PipeWire created since
-the operator last applied the declaration.
+operator does not write it and logs the reason.
 
-The operator records in `status.applied` the node that it applied the
-declaration to, by the node's id and the cookie of the PipeWire that
-created it, and the `volume.level` and `mute` that it applied. After a
-restart, the operator uses this record to tell which nodes kept
-running. A node that `status.applied` names keeps its current level,
-because that level can come from a volume request or a press of the
-speaker's button, and the declaration does not include those. The
-operator writes the declaration to such a node only when it differs
-from the declaration in `status.applied`, for example when you changed
-it while the operator was down. Every other node is new, so it takes
-the declaration, or unity on a sink with no declared level. When the
-machine boots, PipeWire starts with a new cookie and creates every
-node again, unmuted at its configured level, so each node takes the
-declaration on the operator's first pass.
-
-`volume.max` and `volume.step` control the volume requests that the
-next section describes, and the operator never writes them to the
-hardware. `volume.max` defaults to 100 percent and `volume.step` to 5
-percentage points. The API server fills in the defaults when
-`spec.volume` is present.
+The operator records the node id, PipeWire cookie and declaration in
+`status.applied`. When the operator restarts, it compares the id and
+cookie to see whether PipeWire kept the same node. If so, the
+operator applies only the settings you changed while it was down.
+If the same node is idle, PipeWire can report an old level. The
+operator then uses `status.observed` to check a lower maximum. Once
+the node runs again, the device reports its current level. A new
+node gets the declared settings.
 
 `volume.level`, `mute`, and `controls` apply at once, whether or not a
 claim holds the endpoint. `codec` waits until the claim ends, because
@@ -106,39 +97,30 @@ the fields that the slice publishes.
 
 ## Volume requests
 
-A remote's volume key reaches a `Sink` through media-operator.
-media-operator turns each key press into an absolute level, at most `volume.max`, and
-writes the level with the time of the press to
-`status.session.volumeAsk`. It writes that block by server-side apply
-under its own field manager. This operator writes the rest of `status`
-as a merge patch that never names the block, so neither writer removes
-the other's fields.
+Send a JSON merge patch to the `status` subresource with all three
+fields in `status.commands.volume`. The
+[volume guide](/docs/guides/rest/) shows the command and RBAC.
+Each client chooses the absolute level and whether to mute.
 
 ```yaml
 status:
-  session:
-    player: media/den
-    volumeAsk:
+  commands:
+    volume:
       level: 45
       mute: false
-      at: "2026-10-04T12:15:25.164Z"
+      at: "2026-12-20T12:15:25.164Z"
 ```
 
-Each new `at` value is one volume request. The operator applies it
-once, with the same write as `volume.level`: the node's gain, or a
-Bluetooth speaker's own volume over AVRCP. When several requests arrive before the operator
-applies one, it applies only the newest. After the write succeeds, the
-operator writes the requested level and mute to `status.observed`
-immediately, and the next pass replaces them with what PipeWire
-reports. If a Bluetooth speaker moves to another machine before the
-operator reports the request, the old machine leaves the new
-machine's volume and mute in `status.observed`.
+Change `at` for every command. When several commands arrive before
+the operator reads the `Sink`, it applies only the latest one. After
+a successful write, `status.observed` shows the level the operator
+sent, limited to `spec.volume.max`, and the mute setting. The next
+pass replaces them with what PipeWire reports.
 
-The operator does not apply a request that it finds the first time it
-reads the `Sink`, as in its first pass after a start, because either
-the previous operator applied that request or the device's level is
-newer. It drops a request for an endpoint with no node, and the
-endpoint takes `volume.level` when its node appears.
+The operator skips the command already present at startup or when
+a Bluetooth speaker arrives from another machine. Replaying that
+command could undo a later adjustment at the speaker. The operator
+drops commands for endpoints without a PipeWire node.
 
 ## Observation
 

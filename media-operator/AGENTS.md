@@ -72,6 +72,13 @@ are the interfaces between this operator and `liken`.
 `library-operator` reads `media-operator`'s resources and subscribes
 to its bus. `media-operator` reads no data from `library-operator`.
 
+For local volume, send a complete merge patch to
+`Sink.status.commands.volume`. Other clients can set the same
+output. A partial command could keep another client's mute setting.
+The player chooses the step on each `spec.sinks` entry. Keep that
+step out of the claim and the saved selection so a change while
+idle leaves the speakers available.
+
 With external control, media owns the player half of `PlayerControl`.
 The provider owns the other half and watches equipment. A Lease change
 or a new binding invalidates outstanding presses. Check the current

@@ -49,9 +49,9 @@ type compose func(published EndpointStatus) (EndpointStatus, bool)
 
 // settleSinkStatus patches the Sink's status to the one that want
 // composes, and skips the write when nothing changed. The merge patch
-// names only this operator's fields, so it leaves status.session, which
-// media-operator writes, in place (statuspatch.go). After a 409 or a
-// 404, it reads the Sink from the API server and calls want again on
+// names only this operator's fields, so it leaves status.commands
+// in place (statuspatch.go). After a 409 or a 404, it reads the Sink
+// from the API server and calls want again on
 // that copy, so a Sink that another machine took in the meantime is not
 // written. It returns apiclient.ErrNotFound when the Sink has been
 // deleted.

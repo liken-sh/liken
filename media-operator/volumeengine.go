@@ -28,6 +28,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,16 +88,17 @@ const (
 // is false until the device reports a level, and until then a press has
 // no level to step from.
 type volumeDevice struct {
-	session  string
-	term     providerTerm
-	min      float64
-	kind     string
-	name     string
-	max      float64
-	step     float64
-	level    float64
-	mute     bool
-	reported bool
+	session   string
+	term      providerTerm
+	min       float64
+	kind      string
+	name      string
+	max       float64
+	step      float64
+	level     float64
+	mute      bool
+	reported  bool
+	matchedAt string
 	// indicator is the indicator field of the topic payload for this
 	// device. It is empty when the Player's screens draw the volume bar,
 	// and relayIndicatorReceiver for a device that draws its own
@@ -175,7 +177,10 @@ type volumeTarget struct {
 	// A press during a write sets again, and flush then schedules one
 	// more write.
 	lastWrite time.Time
-	lastAt    string
+	// A sink can report an earlier write while a hold keeps moving
+	// the target. Remember a settle window of writes by timestamp.
+	// Other clients' clocks need not agree with this machine's.
+	sentAt    [volumeSettleWait/volumePacing + 1]string
 	scheduled bool
 	writing   bool
 	again     bool
@@ -353,8 +358,9 @@ func (e *volumeEngine) flush(key string, scheduled *volumeTarget) {
 		return
 	}
 	now := time.Now()
-	ask := VolumeAsk{Level: target.level, Mute: target.mute, At: nextAskTime(target.lastAt, now)}
-	target.lastAt, target.lastWrite, target.writing = ask.At, now, true
+	ask := VolumeAsk{Level: target.level, Mute: target.mute, At: nextAskTime(target.sentAt[0], now)}
+	copy(target.sentAt[1:], target.sentAt[:])
+	target.sentAt[0], target.lastWrite, target.writing = ask.At, now, true
 	unit, device := target.unit, target.device
 	e.mutex.Unlock()
 
@@ -435,7 +441,9 @@ func (e *volumeEngine) observeRoute(unit string, devices []volumeDevice, announc
 			e.updateTarget(target, devices)
 		}
 	}
-	if len(state.devices) > 0 && (len(devices) == 0 || !devices[0].sameRoute(state.devices[0])) || disabled {
+	// A repeat moves every sink. Even when the first route stays put,
+	// a second speaker could now take a much larger step.
+	if disabled || len(state.devices) > 0 && !slices.EqualFunc(state.devices, devices, volumeDevice.sameRoute) {
 		state.waitForPress = true
 	}
 	state.devices = devices
@@ -454,17 +462,26 @@ func (e *volumeEngine) observeRoute(unit string, devices []volumeDevice, announc
 	}
 	for index, device := range devices {
 		target := e.targets[device.key()]
+		before, seen := previous[device.key()]
 		if target != nil && target.pending {
-			if device.reported && device.level == target.level && device.mute == target.mute {
-				target.pending = false
-				target.expiry.Stop()
+			superseded := device.matchedAt != "" && device.matchedAt != before.matchedAt &&
+				!slices.Contains(target.sentAt[:], device.matchedAt)
+			if !superseded && (!device.reported || device.level != target.level || device.mute != target.mute) {
+				continue
 			}
-			continue
+			// A scheduled flush must see no pending level unless a
+			// fresh press moves it again. Keep the pacing interval.
+			target.pending = false
+			target.expiry.Stop()
+			if !superseded {
+				continue
+			}
+			e.units[target.unit].waitForPress = true
+			seen = false
 		}
 		if index != 0 || !device.reported || device.max <= device.min {
 			continue
 		}
-		before, seen := previous[device.key()]
 		switch {
 		case !state.announced && announce:
 			state.announced, state.relayed = true, device.key()

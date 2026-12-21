@@ -62,9 +62,13 @@ settings that a `Sink` or a `Source` declares.
 The operator talks to `liken`, `display-operator`, and
 `bluetooth-operator` only through claims and device attributes. When
 it needs a new fact about a card or a radio, the driver that owns the
-device publishes that fact as an attribute. `media-operator` owns
-`status.session` of a `Sink`, and this operator writes the rest of
-`status`.
+device publishes that fact as an attribute.
+
+Clients patch `Sink.status.commands.volume`. Keep commands out of the
+operator's status patch or a hardware update can erase a command.
+Apply each command once so a later turn of a physical knob stays.
+Root plan 101 explains why the operator limits its own writes and
+why preparing a claim leaves the volume alone.
 
 ## Finding things
 

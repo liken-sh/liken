@@ -353,7 +353,7 @@ func derivePlayerBusStatus(
 	}
 	for _, sink := range player.Spec.Sinks {
 		status.Components = append(status.Components, playerBusComponent{
-			Name: deviceDisplayName(sink),
+			Name: deviceDisplayName(sink.PlayerDevice),
 			Kind: sinkComponent,
 		})
 	}

@@ -2,7 +2,8 @@
 # publishes. The operator creates a Sink for each playback endpoint and
 # a Source for each capture endpoint, and gives each one the name of
 # its device in the ResourceSlice. You write spec. The operator writes
-# status, except a Sink's status.session, which media-operator writes.
+# status, except for status.commands on a Sink. Clients send one-time
+# volume changes there so the declared settings survive.
 # The operator writes a declared control or codec to the hardware
 # whenever the hardware differs from it, and writes a declared level
 # only when the spec changes and when the endpoint appears.
@@ -88,7 +89,7 @@ spec:
           properties:
             spec:
               type: object
-              description: "The settings you want for the endpoint. Every field is optional. The operator writes `volume.level` and `mute` to the endpoint only when you change them and when the endpoint appears, for example when a speaker reconnects or PipeWire creates the node again. Between those times, a level set at the device stays, and the operator reports it in `status.observed`. The operator writes a declared control or codec to the hardware whenever the hardware differs from it. It never writes a setting that `spec` leaves out."
+              description: "The settings you want for the endpoint. Every field is optional. The operator writes `volume.level` and `mute` to the endpoint only when you change them and when the endpoint appears, for example when a speaker reconnects or PipeWire creates the node again. Between those times, a level set at the device stays, and the operator reports it in `status.observed`. The operator writes a declared control or codec to the hardware whenever the hardware differs from it. The operator limits its writes to `volume.max`."
               # A writer clears the spec by applying an empty one.
               # Server-side apply prunes the empty object, and
               # validation then reads spec as null and refuses the
@@ -97,28 +98,22 @@ spec:
               properties:
                 volume:
                   type: object
-                  description: "The endpoint's volume, as a percent of unity gain, where 100 is unity. The operator writes `level` to the endpoint. `max` and `step` control the volume requests that media-operator writes to `status.session.volumeAsk`, and this operator does not read them."
+                  description: "The default level and the limit on volume writes, as percentages of unity gain. At 100 percent, the gain is 1."
                   properties:
                     level:
                       type: integer
                       minimum: 0
                       maximum: 100
-                      description: "The default level, as a percent of unity, applied to every channel alike. On an ALSA endpoint it is a software gain in PipeWire. On a Bluetooth speaker it is the speaker's own volume, sent over AVRCP when the speaker supports absolute volume, and a software gain when it does not. The operator writes it when it changes and when the endpoint appears, whether or not a claim holds the endpoint. A pod's own stream volume applies on top of this level. When the level later changes at the device or by a volume request, the operator does not write this value back, and `status.observed.volume` reports the new level. When this field is absent, a node that PipeWire creates while the operator runs starts at unity."
+                      description: "The default level, as a percent of unity, applied to every channel alike. On an ALSA endpoint it is a software gain in PipeWire. On a Bluetooth speaker it is the speaker's own volume, sent over AVRCP when the speaker supports absolute volume, and a software gain when it does not. The operator writes it when it changes and when the endpoint appears, whether or not a claim holds the endpoint. A pod's own stream volume applies on top of this level. When the level later changes at the device or by a volume request, the operator does not write this value back, and `status.observed.volume` reports the new level. The default software gain is 100 percent. A Bluetooth speaker that reports its own volume keeps that level when you omit `level`. The operator limits both the declared level and the default to `max`."
                     max:
                       type: integer
                       minimum: 1
                       maximum: 100
                       default: 100
-                      description: "The highest level, as a percent of unity, that a volume request can set. The default is 100. media-operator keeps its requests at or below this value. Someone at the device can still set a higher level."
-                    step:
-                      type: integer
-                      minimum: 1
-                      maximum: 100
-                      default: 5
-                      description: "How many percentage points one press of a remote's volume key raises or lowers the level that media-operator requests. The default is 5."
+                      description: "The highest level the operator writes, in percent. It defaults to 100. Lowering it brings a known louder level down once. Raising it leaves the current level alone. The limit applies to the initial level, changes to `level` and commands in `status.commands.volume`. Device startup, physical controls and other PipeWire clients can still set a higher level."
                 mute:
                   type: boolean
-                  description: "`true` silences the endpoint, and `false` unmutes it. The operator writes it at the same times as `volume.level`."
+                  description: "`true` silences the endpoint, and `false` unmutes it. The operator writes it when you change it and when the endpoint appears. Changing only `mute` leaves the level alone."
                 controls:
                   type: object
                   additionalProperties:
@@ -178,32 +173,29 @@ spec:
                   description: "The A2DP codec that a Bluetooth speaker uses when no claim holds it. It must be one of `status.bluetooth.codecs`. While a claim holds the speaker, the claim's `codec` parameter takes precedence. A change waits until the claim ends, because switching codecs replaces the speaker's node and interrupts playback. The operator ignores this field on an ALSA endpoint."
             status:
               type: object
-              description: "The hardware facts and the values that the operator last read. The operator writes every field here except `session`, which media-operator writes."
+              description: "The operator reports hardware facts and current settings. Clients write `commands`."
               properties:
-                session:
+                commands:
                   type: object
-                  description: "The `Player` that uses the `Sink`, and the last volume request from a remote's key. media-operator writes this block by server-side apply under its own field manager. This operator writes the rest of `status` with a merge patch that never includes this block, so neither writer removes the other's fields. The block is in `status` because no person declares it, and a status write does not change `metadata.generation`."
+                  description: "One-time requests from clients. Send a JSON merge patch to the `status` subresource so a command leaves `spec` and the operator's reports alone."
                   properties:
-                    player:
-                      type: string
-                      description: "The `Player` that uses the `Sink`, as `namespace/name`."
-                    volumeAsk:
+                    volume:
                       type: object
-                      required: [level, at]
-                      description: "The last volume request, from a press of a remote's volume key. The operator applies each new request once, with the same write as `spec.volume.level`. When several requests arrive before the operator applies one, it applies only the newest. It does not apply the request that it finds the first time it reads the `Sink`, for example in its first pass after a start, and it drops a request for an endpoint that has no node. It never writes a request's level again, so a later press of the speaker's own button stays, and `status.observed.volume` reports the level that the endpoint plays at."
+                      required: [level, mute, at]
+                      description: "The latest absolute volume command. The operator applies a new command once and reports the result in `status.observed`. It skips a command already present at startup or when a speaker arrives from another machine. It drops commands for endpoints without a PipeWire node."
                       properties:
                         level:
                           type: integer
                           minimum: 0
                           maximum: 100
-                          description: "The requested level, as a percent of unity."
+                          description: "The requested level, as a percent of unity. The operator limits it to `spec.volume.max`."
                         mute:
                           type: boolean
-                          description: "Whether the request mutes the endpoint. Absent means not muted."
+                          description: "Set to `true` to mute the endpoint or `false` to unmute it."
                         at:
                           type: string
                           format: date-time
-                          description: "When the key was pressed, with millisecond precision. Each new time is a new request."
+                          description: "A fresh RFC 3339 timestamp for each command. The operator uses a change of this value to recognize a new command."
                 node:
                   type: string
                   description: "The machine that has the endpoint now. For a Bluetooth speaker, the value changes when the speaker moves to another machine. The name of every other `Sink` starts with this machine's name, so a card that moves to another machine gets a new `Sink`. The operator on each machine lists and watches only the `Sink`s whose `status.node` is that machine."
@@ -363,8 +355,11 @@ spec:
                       description: "The value of every control in `capabilities`, in the notation that `spec.controls` takes. For a control with several channels, the value of the first channel."
                 applied:
                   type: object
-                  description: "The node that the operator last wrote the declared volume and mute to, and the values that it wrote. When the operator starts, a node whose PipeWire cookie and node id match this record kept running through the restart. The operator keeps that node's level, and writes the declaration only when it differs from the one recorded here. Any other node is one that PipeWire created since, for example after the machine boots, so the operator writes the declaration to it, or unity when the sink declares no level. Absent while the endpoint has no node."
+                  description: "The PipeWire node and the declaration the operator last checked. After a restart the operator uses this record to avoid overwriting changes made at the device. Absent while the endpoint has no node."
                   properties:
+                    max:
+                      type: integer
+                      description: "The last declared maximum, in percent. When absent, the operator compares against the default of 100."
                     pipewireCookie:
                       type: integer
                       format: int64

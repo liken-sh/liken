@@ -75,7 +75,7 @@ func TestAStartWritesNothingToASuspendedNodeUntilTheDeclarationChanges(t *testin
 
 // A level that changes at the device after the declaration was applied
 // is reported in status.observed and not written over. A button on the
-// speaker or a VolumeAsk changes the level this way, and writing the
+// speaker or a volume command changes the level this way, and writing the
 // declaration back would undo the change.
 func TestADeviceThatDriftsIsFollowedAndNotUndone(t *testing.T) {
 	api := newEndpointAPI()

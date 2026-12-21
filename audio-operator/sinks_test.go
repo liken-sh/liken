@@ -149,7 +149,8 @@ func (a *endpointAPI) patchSink(t *testing.T, w http.ResponseWriter, r *http.Req
 		t.Errorf("decoding the patch of %s: %v", name, err)
 		return
 	}
-	stated, _ := patch["metadata"].(map[string]any)["resourceVersion"].(string)
+	metadata, _ := patch["metadata"].(map[string]any)
+	stated, _ := metadata["resourceVersion"].(string)
 	if stated != "" && stated != current.Metadata.ResourceVersion {
 		w.WriteHeader(http.StatusConflict)
 		return

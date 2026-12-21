@@ -57,7 +57,7 @@ func TestControlLeaseChangesDiscardQueuedAsks(t *testing.T) {
 				mustMatch(t, r.control.Status.Player.VolumeAsk, nil)
 				mustMatch(t, r.control.Status.Player.InputAsk, nil)
 				r.pass()
-				mustMatch(t, len(r.cluster.sinkSessions), 0)
+				mustMatch(t, len(r.cluster.sinkCommands), 0)
 			})
 		})
 	}
@@ -162,6 +162,6 @@ func TestControlFallbackDropsACoalescedWriteWhenTheHolderChanges(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(time.Second)
 		synctest.Wait()
-		mustMatch(t, len(r.cluster.sinkSessions), 1)
+		mustMatch(t, len(r.cluster.sinkCommands), 1)
 	})
 }

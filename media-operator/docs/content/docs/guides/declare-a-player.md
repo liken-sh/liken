@@ -229,6 +229,14 @@ You can omit `spec.control` or set `spec.control: {mode: Local}`.
 A player with local control sends no input or power requests to
 a receiver or TV.
 
+Each press or repeat changes the level by five percentage points.
+For a smaller change, set `volumeStep: 2` alongside `class` on the
+entry in `spec.sinks`. You can choose a different step for each
+output. The player stops at the
+[`Sink`](https://liken.sh/audio/docs/reference/sinks/)'s
+`spec.volume.max`. If you change a step while holding a volume
+key, release the key and press it again.
+
 For an external provider, declare a
 [`PlayerControl`](/docs/reference/playercontrols/) in the player's
 namespace. Set `spec.control: {mode: External, name: studio}`, using

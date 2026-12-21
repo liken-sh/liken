@@ -47,14 +47,10 @@ func testPlugin(t *testing.T, claim string, graph pwGraph) *draPlugin {
 		endpoints: testInventory(),
 		graph:     staticGraph(graph),
 		changes:   func() <-chan struct{} { return nil },
-		// A claim that selects no codec must not switch one. Every
-		// prepare of a speaker writes volumes, and codecs_test.go
-		// checks the levels.
 		setCodec: func(context.Context, int, int) error {
 			t.Error("the driver wrote a codec for a claim that selects none, want no codec write")
 			return nil
 		},
-		setVolumes: func(context.Context, int, []float64) error { return nil },
 	}
 }
 

@@ -105,9 +105,8 @@ rules:
     resources: [displays]
     verbs: [get, list, watch, patch]
   # The Sinks of audio-operator, which are cluster-scoped. The operator
-  # reads each Sink's volume scale and level, and requests a level by a
-  # server-side apply of status.session under its own field manager. The
-  # apply changes no field that audio-operator writes.
+  # reads each Sink's maximum and observed level. A volume key sends
+  # a merge patch to status.commands.volume on each allocated Sink.
   - apiGroups: [audio.liken.sh]
     resources: [sinks]
     verbs: [get, list, watch]

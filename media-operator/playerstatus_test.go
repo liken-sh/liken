@@ -132,7 +132,7 @@ func theaterWithParts() *Player {
 		Spec: PlayerSpec{
 			DisplayName: "Studio Lab",
 			Display:     &PlayerDevice{Class: "display-output", DisplayName: "Portable Screen"},
-			Sinks:       []PlayerDevice{{Class: "audio-sink", DisplayName: "Built-in Speakers"}},
+			Sinks:       []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink", DisplayName: "Built-in Speakers"}}},
 			Remotes:     []PlayerRemote{{Name: "sofa", DisplayName: "Studio Dualsense"}},
 		},
 	}
@@ -182,7 +182,7 @@ func TestDerivePlayerBusStatusFallsBackToTheClassAndTheName(t *testing.T) {
 		Metadata: ObjectMeta{Name: "theater", Namespace: "house"},
 		Spec: PlayerSpec{
 			Display: &PlayerDevice{Class: "display-output"},
-			Sinks:   []PlayerDevice{{Class: "audio-sink"}},
+			Sinks:   []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}},
 			Remotes: []PlayerRemote{{Name: "sofa"}},
 		},
 	}
@@ -500,13 +500,13 @@ func TestReconcilePlayersWritesTheIdleBlock(t *testing.T) {
 func TestTheIdleBusCarriesTheLevelTopicOnlyWithSinks(t *testing.T) {
 	cases := []struct {
 		name       string
-		sinks      []PlayerDevice
+		sinks      []PlayerSink
 		wantVolume string
 	}{
 		{name: "a unit with nothing to hear"},
 		{
 			name:       "a unit with speakers",
-			sinks:      []PlayerDevice{{Class: "audio-sink"}},
+			sinks:      []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}},
 			wantVolume: playerVolumeTopic(testTopicBase, "house", "theater"),
 		},
 	}
@@ -526,7 +526,7 @@ func TestTheIdleBusCarriesTheLevelTopicOnlyWithSinks(t *testing.T) {
 
 func TestDeriveIdleStatusCarriesTheLevelAndTheRemotes(t *testing.T) {
 	player := playerWithDisplay()
-	player.Spec.Sinks = []PlayerDevice{{Class: "audio-sink"}}
+	player.Spec.Sinks = []PlayerSink{{PlayerDevice: PlayerDevice{Class: "audio-sink"}}}
 	player.Spec.Remotes = []PlayerRemote{{Name: "sofa"}, {Name: "armchair"}}
 
 	got := deriveIdleStatus(player, idleControllerOwn, testBusState, testTopicBase,

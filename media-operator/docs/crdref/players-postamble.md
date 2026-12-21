@@ -209,11 +209,18 @@ control its volume. Without a current report or with invalid limits,
 volume is unavailable.
 
 On a remote focused on this `Player`, `KEY_VOLUMEUP` and
-`KEY_VOLUMEDOWN` move the target one step per press or repeat, within
-the limits of the reported scale. `KEY_MUTE` toggles mute and
-`KEY_UNMUTE` clears it. The operator sends the target at most once
-every 100 ms. It writes `status.session.volumeAsk` on each local
-`Sink` or `status.player.volumeAsk` on the `PlayerControl`.
+`KEY_VOLUMEDOWN` move the target one step per press or repeat, up
+to each output's maximum. For a local output, the step is
+`spec.sinks[].volumeStep` on the player and the maximum is
+`spec.volume.max` on the `Sink`. A provider supplies its own scale.
+`KEY_MUTE` toggles mute and `KEY_UNMUTE` clears it. The operator
+sends the target at most once every 100 ms. It writes
+`status.commands.volume` on each local `Sink` or
+`status.player.volumeAsk` on the `PlayerControl`.
+
+When the speaker reports the level and mute from another client's
+command, the player drops its pending target. If you were holding
+a volume key, release it and press again to start from that level.
 
 The operator publishes on this topic in these cases:
 

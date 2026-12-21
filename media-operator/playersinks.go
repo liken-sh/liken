@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
@@ -24,7 +23,13 @@ import (
 const audioDriver = "audio.liken.sh"
 
 func sinkSelection(player *Player) string {
-	data, _ := json.Marshal(player.Spec.Sinks)
+	// A volume step can change while the player is idle. Keep the
+	// allocation until a change to the selected devices invalidates it.
+	var devices []PlayerDevice
+	for _, sink := range player.Spec.Sinks {
+		devices = append(devices, sink.PlayerDevice)
+	}
+	data, _ := json.Marshal(devices)
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
@@ -83,7 +88,7 @@ func sinksOf(claim *ResourceClaim, sinks int) []PlayerSinkStatus {
 	}
 	var found []PlayerSinkStatus
 	for index := range sinks {
-		request := audioRequestPrefix + strconv.Itoa(index)
+		request := audioRequestName(index)
 		for _, result := range claim.Status.Allocation.Devices.Results {
 			if result.Driver != audioDriver || result.Request != request {
 				continue

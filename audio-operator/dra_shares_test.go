@@ -59,11 +59,7 @@ func prepareNamed(t *testing.T, plugin *draPlugin, name, uid string) *drav1.Node
 	return resp.Claims[uid]
 }
 
-// The second claim on a shared speaker plays through the sink that
-// the first claim already uses. Only the first prepare sets the volume
-// to unity, because a write by the second would change the level of
-// the stream that is already playing.
-func TestASecondShareLeavesTheLevelAlone(t *testing.T) {
+func TestBothClaimsHoldASharedSpeaker(t *testing.T) {
 	specDirectory(t)
 	pipewire := &fakePipeWire{sink: currentSink()}
 	plugin := claimsPlugin(t, pipewire, map[string]string{
@@ -76,29 +72,9 @@ func TestASecondShareLeavesTheLevelAlone(t *testing.T) {
 			t.Fatalf("preparing the claim %s: %s", claim.name, entry.Error)
 		}
 	}
-	if len(pipewire.volumeWrites) != 1 {
-		t.Errorf("volume writes = %+v, want the first prepare's alone", pipewire.volumeWrites)
-	}
 	want := []EndpointClaim{{Namespace: "media", Name: "doorbell"}, {Namespace: "media", Name: "kitchen"}}
 	if got := plugin.claims.holders(testSpeakerName); !reflect.DeepEqual(got, want) {
 		t.Errorf("holders = %+v, want %+v", got, want)
-	}
-}
-
-// The kubelet can prepare a claim again. heldByAnother ignores the
-// claim's own UID, so the repeat writes unity again.
-func TestARepeatedPrepareOfTheOnlyShareWritesUnity(t *testing.T) {
-	specDirectory(t)
-	pipewire := &fakePipeWire{sink: currentSink()}
-	plugin := claimsPlugin(t, pipewire, map[string]string{"kitchen": sharedClaim("kitchen", "claim-1", "")})
-
-	for range 2 {
-		if entry := prepareNamed(t, plugin, "kitchen", "claim-1"); entry.Error != "" {
-			t.Fatalf("preparing the claim: %s", entry.Error)
-		}
-	}
-	if len(pipewire.volumeWrites) != 2 {
-		t.Errorf("volume writes = %+v, want one for each prepare", pipewire.volumeWrites)
 	}
 }
 
@@ -180,5 +156,15 @@ func TestUnprepareReleasesOneShare(t *testing.T) {
 	want := []EndpointClaim{{Namespace: "media", Name: "doorbell"}}
 	if got := plugin.claims.holders(testSpeakerName); !reflect.DeepEqual(got, want) {
 		t.Errorf("holders = %+v, want %+v", got, want)
+	}
+}
+
+func TestPrepareNeedsNoVolumeWriteToUseAQuietSpeaker(t *testing.T) {
+	specDirectory(t)
+	// Any attempt to reset the volume with pw-cli would fail the prepare.
+	t.Setenv("PATH", t.TempDir())
+	plugin := testPlugin(t, speakerClaim, pwGraph{Speakers: map[string]bluezSink{testSpeakerAddress: currentSink()}})
+	if entry := prepare(t, plugin, "claim-1"); entry.Error != "" {
+		t.Fatal(entry.Error)
 	}
 }

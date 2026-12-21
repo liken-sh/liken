@@ -2,20 +2,10 @@ package main
 
 // The controller for the Sink and Source resources.
 //
-// A pass visits every endpoint this machine publishes. When the
-// endpoint has no resource, the pass creates one with an empty spec,
-// because the operator declares nothing itself and the resource exists
-// for a person to declare on. Then the pass writes the spec to the
-// endpoint (resting.go): the declared level when the declaration
-// changed or PipeWire built a new node, and each declared control and
-// codec that differs from what the endpoint reads. A field that the
-// spec leaves out is not written. Last, the pass writes the status, and
-// only when it differs from the published status, so an endpoint that
-// does not change costs no write.
-//
-// Between passes, the loop applies the volume requests that
-// media-operator writes into a Sink's status.session.volumeAsk
-// (asks.go).
+// A pass creates missing resources with an empty spec, applies each
+// declaration (resting.go), and writes status only when it changed.
+// Between passes, the loop applies clients' one-time commands from
+// status.commands.volume (asks.go).
 //
 // After the endpoints, the pass sweeps (sweep.go). The sweep marks a
 // resource Absent when its status.node names this machine and the
@@ -71,12 +61,9 @@ type endpointControl struct {
 	// nil recorder posts nothing.
 	recorder *events.Recorder
 
-	// nodes maps an endpoint's name to the PipeWire cookie and node id
-	// that the operator last read for it, and the levels it last wrote.
-	// When a node's id differs from the record, PipeWire built the node
-	// after that read, and the pass writes the default unity level to
-	// it. The map is a cache of status.applied, and the first pass after
-	// a start reads status.applied instead (resting.go).
+	// A restart must preserve changes at a speaker, so the first
+	// pass recovers the declaration and level from status when the
+	// PipeWire node survived (resting.go).
 	nodes map[string]nodeRecord
 
 	// loggedFailures maps a name to the failure text that report last logged
@@ -319,9 +306,9 @@ func (e *endpointControl) reconcileSink(ctx context.Context, reading endpoint) e
 	}
 	e.noteAsk(sink)
 	actuated := e.actuate(ctx, endpointReference(SinkKind, sink.Metadata.Name, sink.Metadata.UID),
-		sink.Spec.declaration(), sink.Status.Applied, reading)
+		sink.Spec.declaration(), sink.Status.EndpointStatus, reading)
 	reading.facts.Written = e.nodes[reading.facts.Name].written
-	reading.facts.Applied = e.applied(reading.facts)
+	reading.facts.Applied = e.nodes[reading.facts.Name].applied
 	e.latest[reading.facts.Name] = reading.facts
 	e.recordEndpoint(reading)
 	now := e.now()
@@ -347,9 +334,9 @@ func (e *endpointControl) reconcileSource(ctx context.Context, reading endpoint)
 		return err
 	}
 	actuated := e.actuate(ctx, endpointReference(SourceKind, source.Metadata.Name, source.Metadata.UID),
-		source.Spec.declaration(), source.Status.Applied, reading)
+		source.Spec.declaration(), source.Status, reading)
 	reading.facts.Written = e.nodes[reading.facts.Name].written
-	reading.facts.Applied = e.applied(reading.facts)
+	reading.facts.Applied = e.nodes[reading.facts.Name].applied
 	e.recordEndpoint(reading)
 	now := e.now()
 	want := func(published EndpointStatus) (EndpointStatus, bool) {

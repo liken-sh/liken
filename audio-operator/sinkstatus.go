@@ -59,7 +59,7 @@ type endpointFacts struct {
 	Layout *layoutState
 
 	// Written is the level that the operator last wrote to the current
-	// node, from the spec or from a volumeAsk (asks.go). It is nil when
+	// node, from the spec or from a command (asks.go). It is nil when
 	// the operator wrote none, or when the node has reported its own
 	// level since. PipeWire does not announce a write to a suspended
 	// node, so observed reports this value for an idle endpoint.

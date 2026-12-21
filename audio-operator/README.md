@@ -24,7 +24,9 @@ it. A claim that names a monitor can get the monitor's screen from
 `bluetooth-operator` runs on the same machine, each speaker paired
 through it shows up here as another output. `media-operator` builds
 its `Player`s from these devices, and it sends volume changes from a
-remote to the `Sink`.
+remote to the `Sink`. Any client with permission to patch
+`sinks/status` can set the current volume through
+`status.commands.volume` without changing the default.
 
 ## The kinds
 

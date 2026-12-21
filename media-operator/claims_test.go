@@ -20,9 +20,9 @@ func testPlayer() *Player {
 		Spec: PlayerSpec{
 			Zone:    "living-room",
 			Display: &PlayerDevice{Class: "display-output"},
-			Sinks: []PlayerDevice{
-				{Class: "audio-output"},
-				{Class: "audio-speaker"},
+			Sinks: []PlayerSink{
+				{PlayerDevice: PlayerDevice{Class: "audio-output"}},
+				{PlayerDevice: PlayerDevice{Class: "audio-speaker"}},
 			},
 			Render: &PlayerDevice{Class: "render-node"},
 		},

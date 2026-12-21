@@ -194,7 +194,7 @@ in the same way. The operator writes a declared `volume` and `mute`
 when the declaration changes and when the endpoint appears. It writes
 a declared control to the hardware only when the hardware differs from
 it, checks each control against `status.capabilities`, and writes no
-value that you did not declare. A `Source` has no `status.session`,
+value that you did not declare. A `Source` has no `status.commands`,
 and its `spec.volume` is a number, the level alone. The
 [`Sink` reference](/docs/reference/sinks/) has the name table and the
 rules in full.
