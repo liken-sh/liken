@@ -84,6 +84,34 @@ func TestAbsentCollectionIsEmptyUntilItsCRDIsInstalled(t *testing.T) {
 	})
 }
 
+// A CRD can be installed before any object of its kind exists. No Handler
+// call follows then, so Recovered is what tells the operator that the
+// kind is there. Before that, it runs at each recheck, because the API
+// server refuses the streaming list that starts one.
+func TestRecoveredRunsWhenAnAbsentCollectionAppearsEmpty(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{}})}
+		var recovered atomic.Int64
+		c := Start(t.Context(), undefinedWatcher(t, server), Source{Resource: thingResource}, Options{
+			Absent:    apierrors.IsNotFound,
+			Recovered: func() { recovered.Add(1) },
+		})
+		time.Sleep(3 * (defaultAbsentRecheck + time.Minute))
+		synctest.Wait()
+		beforeInstall := recovered.Load()
+
+		server.defined.Store(true)
+		time.Sleep(defaultAbsentRecheck + time.Minute)
+		synctest.Wait()
+		if got := recovered.Load() - beforeInstall; got != 1 {
+			t.Errorf("Recovered ran %d times after the CRD was installed, want 1", got)
+		}
+		if c.View().Absent {
+			t.Error("the store reports Absent after the CRD was installed")
+		}
+	})
+}
+
 func TestA404IsAFailureWhenOptionsAbsentIsNil(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{}})}

@@ -130,6 +130,10 @@ type Options struct {
 	// has not yet received the changes made during the outage. So a
 	// pass that Recovered starts should read the API server, not
 	// the store.
+	//
+	// For a collection that Absent matches, Recovered also runs at
+	// each recheck, and when the collection first exists. View then
+	// says whether it is still absent.
 	Recovered func()
 
 	// Absent, when it is not nil, reports whether a list error
@@ -286,6 +290,14 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				c.noteWatch(nil)
 				c.noteAnswer()
 				accepted()
+				// The next watch that the API server
+				// accepts shows that the collection
+				// exists now, so it runs Recovered. No
+				// Handler call follows when the
+				// collection is empty, and a caller
+				// that reported the kind as missing
+				// would not learn that it is there.
+				failed.Store(true)
 				return quiet, nil
 			}
 			stream, err := collection.Watch(ctx, list)
