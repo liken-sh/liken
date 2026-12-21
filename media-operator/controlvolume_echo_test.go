@@ -57,6 +57,7 @@ func TestHeldVolumeSurvivesAConcurrentProviderReport(t *testing.T) {
 				mustMatch(t, first.Level, -30.5)
 				press(r.media, "KEY_VOLUMEDOWN", 2)
 				time.Sleep(100 * time.Millisecond)
+				synctest.Wait()
 				r.duringNextApply(t, tc.before, func() {
 					r.control.Status.Provider.Volume.Level = first.Level
 					r.control.Status.Provider.Volume.Mute = true
@@ -66,6 +67,7 @@ func TestHeldVolumeSurvivesAConcurrentProviderReport(t *testing.T) {
 				mustMatch(t, requestedLevel(t, r.control.Status.Player), -31)
 				press(r.media, "KEY_VOLUMEDOWN", 2)
 				time.Sleep(100 * time.Millisecond)
+				synctest.Wait()
 				r.pass()
 				mustMatch(t, requestedLevel(t, r.control.Status.Player), -31.5)
 				mustMatch(t, r.control.Status.Player.VolumeAsk.Mute, false)
