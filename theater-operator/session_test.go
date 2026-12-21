@@ -142,3 +142,38 @@ func TestSessionChangeReleasesAnInvalidOrDifferentPicture(t *testing.T) {
 		})
 	}
 }
+
+func TestBackKeepsTheBrowserReadyWhenPlaybackLosesItsRegion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := studio(t)
+		w.start()
+		browser := doc{"claim": "media/idle", "region": "full"}
+		ready := doc{"ready": true, "claim": "media/idle"}
+		w.check(tvKey, "status.sources.panel", ready)
+		w.status(displayKey, doc{"surfaces": []doc{browser, {"claim": "media/movie", "region": "full"}}})
+		w.check(tvKey, "status.sources.panel", doc{"ready": true, "claim": "media/movie", "alternateClaim": "media/idle"})
+		w.status(displayKey, doc{"surfaces": []doc{browser, {"claim": "media/movie"}}})
+		w.check(tvKey, "status.sources.panel", ready)
+		w.check(tvKey, "status.commands", nil)
+		w.check(receiverKey, "status.commands", nil)
+	})
+}
+
+func TestSessionChangeKeepsTheBrowserWhenPlaybackEndsDuringTakeover(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := studio(t)
+		browser := doc{"claim": "media/idle", "region": "full"}
+		w.status(displayKey, doc{"surfaces": []doc{{"claim": "media/movie", "region": "full"}, browser}})
+		w.start()
+		w.stop()
+		tv := len(w.writes[tvKey])
+		w.player(doc{"session": "next"})
+		w.status(displayKey, doc{"surfaces": []doc{browser}})
+		w.start()
+		w.check(tvKey, "status.sources.panel", doc{"ready": true, "claim": "media/idle"})
+		w.check(roomKey, "status.binding.session", "next")
+		if changes := w.writes[tvKey][tv:]; len(changes) != 1 {
+			t.Fatalf("expected a single source update during takeover, got %s", encoded(changes))
+		}
+	})
+}

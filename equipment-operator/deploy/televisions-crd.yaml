@@ -127,11 +127,15 @@ spec:
                     properties:
                       ready:
                         type: boolean
-                        description: "Set to `true` when the screen can draw. The adapter also checks for a surface of this claim with a nonempty `region`. A source that loses its picture withdraws once if active. Clearing readiness together with Standby suppresses that withdrawal."
+                        description: "Set to `true` when the screen can draw. The adapter also checks that a surface on this `Display` has a nonempty `region` and belongs to `claim` or `alternateClaim`. A source that loses its picture withdraws once if active. Clearing readiness together with Standby suppresses that withdrawal."
                       claim:
                         type: string
                         pattern: '^[^/]+/[^/]+$'
                         description: "The display claim as `namespace/name`, required when ready."
+                      alternateClaim:
+                        type: string
+                        pattern: '^[^/]+/[^/]+$'
+                        description: "A second display claim as `namespace/name` that can supply the picture while the application switches between surfaces. Keep `claim` set while ready."
                 requests:
                   type: object
                   description: "The last screen request heard on the bus for each registered `Display`. Ignore the first list and handle each new ID once."

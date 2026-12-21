@@ -61,8 +61,13 @@ func (d Device) direct(generation int64) bool {
 }
 
 type source struct {
-	Ready bool   `json:"ready"`
-	Claim string `json:"claim,omitempty"`
+	Ready          bool   `json:"ready"`
+	Claim          string `json:"claim,omitempty"`
+	AlternateClaim string `json:"alternateClaim,omitempty"`
+}
+
+func (s source) includes(claim string) bool {
+	return s.Ready && claim != "" && (claim == s.Claim || claim == s.AlternateClaim)
 }
 
 type request struct {

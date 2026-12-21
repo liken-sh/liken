@@ -63,8 +63,9 @@ An application registers its video source under the name of a `Display` in `stat
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="statussources--ready"></span>`ready` | boolean | yes | Set to `true` when the screen can draw. The adapter also checks for a surface of this claim with a nonempty `region`. A source that loses its picture withdraws once if active. Clearing readiness together with Standby suppresses that withdrawal. |
+| <span id="statussources--ready"></span>`ready` | boolean | yes | Set to `true` when the screen can draw. The adapter also checks that a surface on this `Display` has a nonempty `region` and belongs to `claim` or `alternateClaim`. A source that loses its picture withdraws once if active. Clearing readiness together with Standby suppresses that withdrawal. |
 | <span id="statussources--claim"></span>`claim` | string | no | The display claim as `namespace/name`, required when ready. Pattern: `^[^/]+/[^/]+$`. |
+| <span id="statussources--alternateclaim"></span>`alternateClaim` | string | no | A second display claim as `namespace/name` that can supply the picture while the application switches between surfaces. Keep `claim` set while ready. Pattern: `^[^/]+/[^/]+$`. |
 
 ### status.requests.*
 

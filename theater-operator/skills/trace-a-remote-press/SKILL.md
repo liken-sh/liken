@@ -49,6 +49,16 @@ seconds expire. After correcting a problem, try a fresh press. Use
 `kubectl -n liken-system logs deployment/theater-operator --since=5m`
 for the leader's decisions.
 
+## Check the return to the browser
+
+If the TV switches inputs when you press Back, watch the display's
+`status.surfaces` and the TV's `status.sources` for that display.
+While both surfaces have a region, the theater reports playback in
+`claim` and the browser in `alternateClaim`. When playback loses its
+region, the browser becomes the only `claim`. As long as the player
+stays awake and the browser keeps its region, `ready` should stay
+true throughout the change.
+
 ## Check a leader change
 
 Keep the watches open during the change. When media starts a new

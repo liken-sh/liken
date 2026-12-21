@@ -26,15 +26,21 @@ kubectl get display "$display" -o json |
 Replace both names and use your application's claim below. The
 adapter checks for a surface of that claim with a nonempty `region`
 before it announces the picture. A different application's window
-on the same monitor doesn't count. If a read fails, the adapter
-keeps the last confirmed picture for the same claim while it retries.
-It withdraws the source when the display disappears, the surface
-closes or the application clears readiness.
+on the same monitor doesn't count.
+
+If two claims take turns supplying the picture, register the second
+as `alternateClaim` before switching surfaces. For example, a browser
+can remain visible when a player closes. The adapter keeps the input
+active while either claim has a visible surface on this `Display`.
+If a read fails, it keeps the last confirmed picture while it retries
+as long as the registered claims stay the same.
 
 ## Register the source
 
 Leave an entry with `ready: false` while the screen sleeps. A TV
-that asks for the source's power then hears Standby.
+that asks for the source's power then hears Standby. The example
+clears any previous `alternateClaim`. Replace `null` with the second
+claim in quotes if you use one.
 
 ```sh
 claim=media/screen
@@ -42,7 +48,7 @@ ready=false
 patch=$(kubectl get television "$tv" -o json |
   jq --arg display "$display" --arg claim "$claim" --argjson ready "$ready" '
     {metadata: {resourceVersion: .metadata.resourceVersion},
-     status: {sources: {($display): {ready: $ready, claim: $claim}}}}') &&
+     status: {sources: {($display): {ready: $ready, claim: $claim, alternateClaim: null}}}}') &&
 kubectl patch television "$tv" --subresource=status --type=merge -p "$patch"
 ```
 
@@ -114,7 +120,7 @@ happens before the adapter claims the input, the adapter yields.
 
 For `UnknownDisplay`, check the adapter's `display` and the physical
 address in `status.displays`. For `SourceNotReady` or `TooLate`, compare
-the claim and region with the screen's actual surface. Check the TV if
+the registered claims with the visible surfaces. Check the TV if
 you get [another failure](https://liken.sh/equipment/docs/guides/control-tv-power/#check-the-result)
 or no final result. Don't automatically repeat a request.
 
@@ -122,7 +128,8 @@ or no final result. Don't automatically repeat a request.
 
 Repeat the registration with `ready=false`. If the TV still shows that
 input, the adapter sends Inactive Source once and leaves the TV on.
-A disappearing surface has the same effect. If you also want to turn
+The same happens if the display disappears or the last visible
+surface of the registered claims closes. If you also want to turn
 off the TV, include the readiness change in the same status patch as
 [Standby](https://liken.sh/equipment/docs/guides/control-tv-power/#wake-the-tv-or-put-it-in-standby).
 The adapter then skips Inactive Source.

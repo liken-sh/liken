@@ -459,8 +459,9 @@ wrong:
 4. The `Television`'s `Reachable` condition and `status.power`: whether
    the TV answers, and the power state it reports.
 5. Check `status.commands.power` and `status.results.power` on the
-   `Television`. For a wake that names a display, compare the claim
-   in `status.sources` with the surface on the `Display`.
+   `Television`. For a wake that names a display, check that a claim
+   in `status.sources` has a surface with a nonempty `region` on that
+   `Display`.
 
 If the TV woke and its remote's volume keys still change the TV's
 own volume, check the `via` in `status.displays`, the `Receiver`'s

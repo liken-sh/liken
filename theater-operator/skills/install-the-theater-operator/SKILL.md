@@ -89,10 +89,15 @@ for the checks at each step.
 5. Check the device conditions again. If a device reports
    `ControlAccepted`, keep the transition build and check the equipment
    rollout. Once every bound device reports `ControlReady=True` with
-   reason `DirectControl` at its current generation, update theater to
-   this version and verify `Ready=True` on every room.
+   reason `DirectControl` at its current generation, follow the
+   upgrade steps below.
 
-For subsequent upgrades, update both pins, apply the base again and
+Before updating theater, apply the current equipment base and wait
+for the CEC pods to finish rolling out. The new `Television` definition
+lets the API server store `alternateClaim`. The adapters need it to
+keep the browser on screen when playback ends.
+
+Update both theater pins, apply the base again and
 check the Lease and each room's `Ready` condition. The new leader
 adopts existing requests so a restart does not repeat a power or
 volume command. If only the player session changes while the same

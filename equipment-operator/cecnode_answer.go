@@ -151,9 +151,9 @@ func (n *cecNode) followRoute(message cec.Message, own cec.LogicalAddress) {
 	sendWake(n.sources)
 }
 
-// A displaySource registers with one Television and names a surface claim.
+// A displaySource records the claims registered for one display on a TV.
 type displaySource struct {
-	claim      string
+	source     TelevisionSource
 	uid        string
 	television string
 	display    string

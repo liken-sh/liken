@@ -68,7 +68,11 @@ func (h *history) changes(r room) (fields, fields) {
 			desired = r.visible()
 		}
 		if got, ok := r.tv.Status.Sources[r.display.Name]; !ok || got != desired {
-			tv["sources"] = fields{r.display.Name: fields{"ready": desired.Ready, "claim": null(desired.Claim)}}
+			tv["sources"] = fields{r.display.Name: fields{
+				"ready":          desired.Ready,
+				"claim":          null(desired.Claim),
+				"alternateClaim": null(desired.AlternateClaim),
+			}}
 		}
 	}
 	for kind, c := range h.pending {

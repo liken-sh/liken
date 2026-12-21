@@ -82,8 +82,9 @@ type TelevisionStatus struct {
 }
 
 type TelevisionSource struct {
-	Ready bool   `json:"ready"`
-	Claim string `json:"claim,omitempty"`
+	Ready          bool   `json:"ready"`
+	Claim          string `json:"claim,omitempty"`
+	AlternateClaim string `json:"alternateClaim,omitempty"`
 }
 
 type TelevisionRequest struct {

@@ -21,7 +21,7 @@ func (tv *Television) wired(display string, physical cec.PhysicalAddress) bool {
 }
 
 // A screen can disappear before its client withdraws readiness. A
-// surface connected through another claim cannot supply its picture.
+// surface from an unregistered claim cannot supply its picture.
 func (tv *Television) ready(display *Display, physical cec.PhysicalAddress) bool {
 	if display == nil || display.Status.PhysicalAddress != physical.String() || !tv.wired(display.Metadata.Name, physical) {
 		return false
@@ -31,7 +31,7 @@ func (tv *Television) ready(display *Display, physical cec.PhysicalAddress) bool
 		return false
 	}
 	for _, surface := range display.Status.Surfaces {
-		if surface.Claim == source.Claim && surface.Region != "" {
+		if surface.Region != "" && surface.Claim != "" && (surface.Claim == source.Claim || surface.Claim == source.AlternateClaim) {
 			return true
 		}
 	}
@@ -50,7 +50,7 @@ func (n *cecNode) holdSource(bus *CECBus, tv *Television) {
 	own, physical, speaks := n.speaksFor(bus, display)
 	var awake, asleep *displaySource
 	if source, ok := tv.Status.Sources[display]; speaks && ok && tv.wired(display, physical) {
-		room := &displaySource{claim: source.Claim, uid: tv.Metadata.UID, television: tv.Metadata.Name, display: display, physical: physical}
+		room := &displaySource{source: source, uid: tv.Metadata.UID, television: tv.Metadata.Name, display: display, physical: physical}
 		found, err := readDisplay(n.client, n.displays, display)
 		asleep = room
 		switch {
@@ -58,7 +58,7 @@ func (n *cecNode) holdSource(bus *CECBus, tv *Television) {
 			awake, asleep = room, nil
 		case err != nil && !errors.Is(err, apiclient.ErrNotFound) && source.Ready && source.Claim != "":
 			// An outage says nothing about an existing picture. Keep
-			// only the same claim at the same address. A new source
+			// only the same claims at the same address. A new source
 			// still has to show a live surface before it can answer.
 			n.retryLater()
 			n.mutex.Lock()

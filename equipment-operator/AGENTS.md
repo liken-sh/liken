@@ -29,9 +29,10 @@ for the generation it has observed. Clients check this separately
 from reachability. A TV must be in charge and have a current CEC
 sender for every configured display. A silent TV can still wake.
 
-A TV client registers a display in `status.sources`. Verify its
-claim has a surface with a nonempty region before announcing Active
-Source. A wake or show naming a display goes through the adapter
+A TV client registers a display in `status.sources`. Before announcing
+Active Source, verify that the source is ready and that `claim` or
+`alternateClaim` has a surface with a nonempty region on that display.
+A wake or show naming a display goes through the adapter
 that announces its address. Keep API calls off the CEC reader.
 
 A client can request main zone power, input and sound mode through

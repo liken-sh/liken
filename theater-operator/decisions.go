@@ -182,15 +182,24 @@ func (r room) needsInput() bool {
 	return r.receiver.Status.reachable() && z.Power == "On" && z.Input != "" && z.Input != r.input.Name
 }
 
-func (r room) visible() source {
-	for _, claim := range []string{r.screen.PlayClaim, r.screen.IdleClaim} {
-		for _, surface := range r.display.Status.Surfaces {
-			if claim != "" && surface.Claim == claim && surface.Region != "" {
-				return source{true, claim}
-			}
+func (r room) visibleClaim(claim string) string {
+	for _, surface := range r.display.Status.Surfaces {
+		if surface.Claim == claim && surface.Region != "" {
+			return claim
 		}
 	}
-	return source{}
+	return ""
+}
+
+func (r room) visible() source {
+	// Equipment can see playback lose its region before we do. Give it
+	// the browser's claim while both surfaces still have a region.
+	play := r.visibleClaim(r.screen.PlayClaim)
+	idle := r.visibleClaim(r.screen.IdleClaim)
+	if play == "" || play == idle {
+		return source{Ready: idle != "", Claim: idle}
+	}
+	return source{Ready: true, Claim: play, AlternateClaim: idle}
 }
 
 func (h *history) standby(r room, power string) {

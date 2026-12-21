@@ -15,7 +15,8 @@ func (r room) samePicture() bool {
 	}
 	b.Session = p.Session
 	visible := r.visible()
-	return b == r.binding() && visible.Ready && r.tv.Status.Sources[r.display.Name] == visible
+	previous := r.tv.Status.Sources[r.display.Name]
+	return b == r.binding() && (previous.includes(visible.Claim) || previous.includes(visible.AlternateClaim))
 }
 
 func (o *operator) release(s cluster, r room, keepSource bool) error {
