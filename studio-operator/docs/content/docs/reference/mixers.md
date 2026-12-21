@@ -1,0 +1,103 @@
+---
+title: Mixer
+weight: 20
+toc: true
+---
+
+<!-- Generated from deploy/mixers-crd.yaml by crdref. Do not edit. -->
+
+# `Mixer`
+
+A mixing console that is plugged into a machine over USB and connected to your network. The operator reads the names of its inputs and its USB routing, and never changes a setting. The guide [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to declare one.
+
+## spec
+
+Which audio interface belongs to the mixer, and how to reach the mixer over the network.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--source"></span>`source` | [object](#specsource) | yes | How to find the mixer's audio interface. The network connection and the USB connection don't identify each other, so you state here which interface belongs to this mixer. The class and the selector mean what they mean in a `ResourceClaim`, and together they must match exactly one device. |
+| <span id="spec--behringer"></span>`behringer` | [object](#specbehringer) | no | The driver for Behringer's X Air series. It reads the X18 and the XR18, which report the models `X18`, `XR18`, and `XR18V2`. For any other model, the condition `Ready` is `False` with the reason `ModelUnsupported`. |
+
+### spec.source
+
+How to find the mixer's audio interface. The network connection and the USB connection don't identify each other, so you state here which interface belongs to this mixer. The class and the selector mean what they mean in a `ResourceClaim`, and together they must match exactly one device.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specsource--class"></span>`class` | string | yes | The name of a `DeviceClass` for the capture devices of `audio-operator`, such as `audio-source`. The cluster's owner creates it. |
+| <span id="specsource--selector"></span>`selector` | string | yes | A CEL expression over the attributes of a device, as in a `ResourceClaim`. Select the interface by its USB `vendor` and `product`, and the selector still matches after you move the mixer to another machine. The scheduler fails an allocation when the expression fails on any device, so guard an attribute that some devices don't have, as in `device.attributes["audio.liken.sh"].?vendor.orValue("") == "1397"`. |
+
+### spec.behringer
+
+The driver for Behringer's X Air series. It reads the X18 and the XR18, which report the models `X18`, `XR18`, and `XR18V2`. For any other model, the condition `Ready` is `False` with the reason `ModelUnsupported`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specbehringer--address"></span>`address` | string | yes | The host name or IP address of the mixer, with an optional UDP port, such as `mixer.example.com`. The default port is 10024. The operator opens one connection to a mixer. If two `Mixer`s have the same address, the older one gets it, and the other has the reason `AddressInUse`. The operator compares the addresses as you write them. If one `Mixer` has a host name and another has the IP address of the same mixer, both connect. |
+
+## status
+
+What the operator read from the mixer, and the interface that it found. While the mixer is off, the status keeps what the operator read last. Only `studio-operator` writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--address"></span>`address` | string | no | The address that the values below came from. When you change the address in the spec, the operator clears them. |
+| <span id="status--model"></span>`model` | string | no | The model that the mixer reports, such as `XR18`. |
+| <span id="status--firmware"></span>`firmware` | string | no | The version of the mixer's firmware. |
+| <span id="status--inputs"></span>`inputs` | [\[\]object](#statusinputs) | no | The inputs of the mixer. An input whose name the operator couldn't read is missing, and the message of the `Ready` condition says why. |
+| <span id="status--source"></span>`source` | [object](#statussource) | no | The audio interface that `spec.source` found. |
+| <span id="status--behringer"></span>`behringer` | [object](#statusbehringer) | no | What only a Behringer mixer reports. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Reachable` is `True` while the mixer answers over the network. It is `False` with the reason `Unreachable` when the mixer doesn't answer, as when it is off, and the message has the cause. `Ready` is `True` when `spec.source` found one `Source` that is ready and the operator could read the mixer's settings. The reason is `ModelUnsupported` for a model that the driver doesn't know, `SettingsUnread` when the mixer left a query unanswered or sent a value that the operator couldn't parse, and `ModelUnknown` until the mixer first answers. Both conditions have the reason `AddressInUse` when an older `Mixer` has the same address. The other reasons come from the search for the `Source`, and the guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains them. A mixer that stops answering stays `Ready`. |
+
+### status.inputs[]
+
+The inputs of the mixer. An input whose name the operator couldn't read is missing, and the message of the `Ready` condition says why.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusinputs--number"></span>`number` | integer | yes | The number of the input on the mixer. |
+| <span id="statusinputs--name"></span>`name` | string | no | The name that someone gave the input on the mixer. It is absent when the input has none. |
+
+### status.source
+
+The audio interface that `spec.source` found.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussource--class"></span>`class` | string | no | The `DeviceClass` that the operator evaluated. |
+| <span id="statussource--selector"></span>`selector` | string | no | The CEL expression that the operator evaluated. |
+| <span id="statussource--source"></span>`source` | string | no | The name of the `Source` of `audio-operator` that matched. It is absent until exactly one device matches and its `Source` exists. |
+| <span id="statussource--node"></span>`node` | string | no | The name of the node that the mixer is plugged into. |
+
+### status.behringer
+
+What only a Behringer mixer reports.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusbehringer--usb"></span>`usb` | [\[\]object](#statusbehringerusb) | no | The channels that the mixer sends over USB, from its USB routing. A channel number in a `Studio` is a number in this list. |
+
+#### status.behringer.usb[]
+
+The channels that the mixer sends over USB, from its USB routing. A channel number in a `Studio` is a number in this list.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusbehringerusb--channel"></span>`channel` | integer | yes | The number of the USB channel. |
+| <span id="statusbehringerusb--signal"></span>`signal` | string | no | The signal on the channel: an input from `Ch01` to `Ch16`, `AuxL` or `AuxR`, an effect return from `Fx1L` to `Fx4R`, a bus from `Bus1` to `Bus6`, an effect send from `Send1` to `Send4`, or `L` or `R` of the main mix. |
+| <span id="statusbehringerusb--input"></span>`input` | integer | no | The number of the input, when the signal is an input. Its name is in `status.inputs`. |
+| <span id="statusbehringerusb--tap"></span>`tap` | string | no | The point in the signal path where the mixer takes the signal, in the mixer's own terms: `AIN`, `IN`, `PREEQ`, `POSTEQ`, or `PRE`, each of which can end in `+M`, or `POST`. `POST` is after the fader, so moving a fader changes the level of a recording. |
+
+### status.conditions[]
+
+`Reachable` is `True` while the mixer answers over the network. It is `False` with the reason `Unreachable` when the mixer doesn't answer, as when it is off, and the message has the cause. `Ready` is `True` when `spec.source` found one `Source` that is ready and the operator could read the mixer's settings. The reason is `ModelUnsupported` for a model that the driver doesn't know, `SettingsUnread` when the mixer left a query unanswered or sent a value that the operator couldn't parse, and `ModelUnknown` until the mixer first answers. Both conditions have the reason `AddressInUse` when an older `Mixer` has the same address. The other reasons come from the search for the `Source`, and the guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains them. A mixer that stops answering stays `Ready`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes | The condition's type, in CamelCase, such as Reachable. It is the key of this list. Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$`. |
+| <span id="statusconditions--status"></span>`status` | string | yes | The condition's status. True is the healthy status, and Unknown means the operator cannot tell yet. One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no | The metadata.generation that this condition reflects. |
+| <span id="statusconditions--reason"></span>`reason` | string | no | One CamelCase word for why the condition has this status, for a program to match on. Pattern: `^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$`. |
+| <span id="statusconditions--message"></span>`message` | string | no | The same reason, as a sentence for a person to read. |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | yes | When the status last changed. A change of the reason or the message alone does not move it. |

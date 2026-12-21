@@ -1,0 +1,74 @@
+# One unprivileged Deployment serves the whole cluster. The operator
+# claims no device. It reads each mixer over the network, with OSC on
+# UDP port 10024 unless a Mixer gives another port, so the pod needs a
+# route to the network that the mixers are on. A cluster that restricts
+# egress must allow that port, and DNS for a mixer that has a host name.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio-operator
+spec:
+  # One replica is enough, because the kubelet restarts a crashed
+  # operator. With more replicas, only the copy that holds the Lease
+  # named studio-operator acts, and the others wait to take it over and
+  # connect to no mixer.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: studio-operator
+  # A rollout starts the new pod before it stops the old one, so the
+  # new pod pulls its image while the old pod still acts. The old pod
+  # closes its connections to the mixers before it releases the Lease.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: studio-operator
+    spec:
+      serviceAccountName: studio-operator
+      # On SIGTERM the operator finishes the object it is working on,
+      # waits up to 5 s for its last Events to send, and then releases
+      # the Lease, which takes up to 16 s. Each API request times out
+      # after 15 s, and a status write that hits a conflict sends three.
+      # A 60 s grace period leaves 39 s for that write, where the default
+      # 30 s would leave 9 s. When the kubelet kills the pod before the
+      # release, a waiting copy takes the Lease only after it expires.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: operator
+          image: ghcr.io/liken-sh/studio-operator:latest
+          env:
+            # The operator uses the pod name as its identity in the Lease,
+            # and creates the Lease in its own namespace. It exits when
+            # either variable is unset.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            # The operator holds every ResourceSlice of the cluster in
+            # memory, and the CEL environment for the selectors.
+            limits:
+              memory: 256Mi

@@ -168,6 +168,7 @@ group "default" {
     "media-operator-cli",
     "people-operator",
     "per-node-csi-driver",
+    "studio-operator",
     "theater-operator",
   ]
 }
@@ -1411,6 +1412,24 @@ target "per-node-csi-driver" {
   tags       = ["ghcr.io/liken-sh/per-node-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "per-node-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "studio-operator" {
+  description = "studio-operator, which keeps the wiring of a recording studio and reads its mixers."
+  context    = "studio-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/studio-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/studio-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "studio-operator" ? ["type=registry,ref=ghcr.io/liken-sh/studio-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "theater-operator" {

@@ -14,9 +14,9 @@ there is no on-call rotation behind that number.
 
 liken's own code is in scope: the init, the `liken` CLI, the operators
 that run on a machine, the certificate signer of
-`mqtt-operator`, the build, and the release workflow. The release
-channel at https://releases.liken.sh is also in scope, because machines
-trust what they download from it.
+`mqtt-operator`, `studio-operator`, the build, and the release
+workflow. The release channel at https://releases.liken.sh is also in
+scope, because machines trust what they download from it.
 
 A vulnerability in a component that liken redistributes (the kernel,
 k3s, GRUB, and the rest that [`liken/licensing/NOTICES.md`](liken/licensing/NOTICES.md)

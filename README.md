@@ -45,6 +45,12 @@ machine at a time. Each component's README links to its manual on
 - [`media-screen/`](media-screen/) is the Rust crate with the message
   bus code that the idle screen and the media browser share.
 
+## Recording studio
+
+- [`studio-operator/`](studio-operator/) keeps the names of what is
+  plugged into each channel of an audio interface, and reads a mixer's
+  input names and USB routing.
+
 ## Astronomy
 
 - [`observatory-operator/`](observatory-operator/) runs a telescope's

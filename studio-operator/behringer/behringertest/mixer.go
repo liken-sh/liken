@@ -1,0 +1,379 @@
+// Package behringertest is a fake X Air mixer on an in-memory network.
+// It speaks the protocol from the bytes up and shares no code with the
+// behringer driver, so an encoding fault in the driver doesn't pass
+// unnoticed. Its connections block on channels, so a test runs in a
+// synctest bubble.
+//
+// The fake fails the test when it receives any packet that isn't a query
+// on its allowlist. So each test that connects the driver to it also
+// checks that the driver changes no setting.
+package behringertest
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net"
+	"os"
+	"regexp"
+	"slices"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// subscription is how long a mixer sends changes after an /xremote.
+const subscription = 10 * time.Second
+
+// allowed matches the address of each query that a driver may send.
+var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/config/name|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
+
+// Violation says what is wrong with a packet that a driver must not
+// send, and returns an empty string for an allowed one. An allowed packet
+// is exactly an address on the allowlist and an empty type tag string.
+func Violation(packet []byte) string {
+	address, rest, terminated := bytes.Cut(packet, []byte{0})
+	if !terminated {
+		return fmt.Sprintf("%q has no terminated address", packet)
+	}
+	if !allowed.Match(address) {
+		return fmt.Sprintf("%q is not on the allowlist", address)
+	}
+	if want := encode(string(address)); !bytes.Equal(packet, want) {
+		return fmt.Sprintf("%q is followed by %q, and a query has no arguments", address, rest)
+	}
+	return ""
+}
+
+// Mixer is one fake mixer. Its zero settings are an XR18 with no input
+// names, whose USB channel N carries input N before the EQ.
+type Mixer struct {
+	t testing.TB
+
+	mu       sync.Mutex
+	off      bool
+	settings map[string]any
+	identity []any
+	// expires has the end of each connection's subscription.
+	expires  map[*conn]time.Time
+	open     map[*conn]bool
+	dials    int
+	received []string
+	times    map[string][]time.Time
+	silent   map[string]int
+	before   map[string]func()
+}
+
+// New returns a mixer that is on. It fails t for each packet that isn't
+// allowed.
+func New(t testing.TB) *Mixer {
+	m := &Mixer{
+		t:        t,
+		settings: map[string]any{},
+		expires:  map[*conn]time.Time{},
+		open:     map[*conn]bool{},
+		times:    map[string][]time.Time{},
+		silent:   map[string]int{},
+		before:   map[string]func(){},
+	}
+	m.Identify("XR18", "1.17")
+	for input := 1; input <= 16; input++ {
+		m.settings[fmt.Sprintf("/ch/%02d/config/name", input)] = ""
+	}
+	for channel := 1; channel <= 18; channel++ {
+		m.settings[fmt.Sprintf("/routing/usb/%02d/src", channel)] = channel - 1
+		m.settings[fmt.Sprintf("/routing/usb/%02d/pos", channel)] = 4
+	}
+	return m
+}
+
+// Identify sets the model and firmware that the mixer reports.
+func (m *Mixer) Identify(model, firmware string) {
+	m.IdentifyAs("192.0.2.10", model+"-00-00-00", model, firmware)
+}
+
+// IdentifyAs sets every argument of the reply to /xinfo.
+func (m *Mixer) IdentifyAs(arguments ...any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.identity = arguments
+}
+
+// Preset changes a setting without telling the subscribers, as a setting
+// that the mixer had before it started.
+func (m *Mixer) Preset(address string, value any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings[address] = value
+}
+
+// Set changes a setting the way a person at the mixer does. Each
+// subscriber receives the change.
+func (m *Mixer) Set(address string, value any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings[address] = value
+	if m.off {
+		return
+	}
+	for subscriber, end := range m.expires {
+		if time.Now().Before(end) {
+			subscriber.deliver(encode(address, value))
+		}
+	}
+}
+
+// Send sends raw bytes to every open connection.
+func (m *Mixer) Send(packet []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for c := range m.open {
+		c.deliver(packet)
+	}
+}
+
+// Off turns the mixer off. It then receives and sends nothing, and it
+// forgets its subscribers.
+func (m *Mixer) Off() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.off = true
+	clear(m.expires)
+}
+
+// On turns the mixer on again.
+func (m *Mixer) On() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.off = false
+}
+
+// Refuse makes each open connection return ECONNREFUSED, as a host does
+// that is up with nothing listening on the port.
+func (m *Mixer) Refuse() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for c := range m.open {
+		c.fail(&net.OpError{Op: "read", Net: "udp", Err: os.NewSyscallError("recvfrom", syscall.ECONNREFUSED)})
+	}
+}
+
+// Drop loses the next count queries for address before the mixer
+// receives them.
+func (m *Mixer) Drop(address string, count int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.silent[address] = count
+}
+
+// Before runs act once, when the next packet for address arrives and
+// before the mixer replies to it.
+func (m *Mixer) Before(address string, act func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.before[address] = act
+}
+
+// Received returns the address of each packet so far, lost ones too.
+func (m *Mixer) Received() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.received)
+}
+
+// Times returns when each packet for address was sent.
+func (m *Mixer) Times(address string) []time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.times[address])
+}
+
+// Dials returns how many connections were opened, and Open how many are
+// open now.
+func (m *Mixer) Dials() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.dials
+}
+
+func (m *Mixer) Open() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.open)
+}
+
+// receive handles one packet and replies the way a mixer does.
+func (m *Mixer) receive(from *conn, packet []byte) {
+	if violation := Violation(packet); violation != "" {
+		m.t.Errorf("the driver sent a packet that it must not send: %s", violation)
+	}
+	end := max(bytes.IndexByte(packet, 0), 0)
+	address := string(packet[:end])
+
+	m.mu.Lock()
+	act := m.before[address]
+	delete(m.before, address)
+	m.mu.Unlock()
+	if act != nil {
+		act()
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.received = append(m.received, address)
+	m.times[address] = append(m.times[address], time.Now())
+	if m.silent[address] > 0 {
+		m.silent[address]--
+		return
+	}
+	if m.off {
+		return
+	}
+	switch address {
+	case "/xinfo":
+		from.deliver(encode(address, m.identity...))
+	case "/xremote":
+		m.expires[from] = time.Now().Add(subscription)
+	default:
+		if value, known := m.settings[address]; known {
+			from.deliver(encode(address, value))
+		}
+	}
+}
+
+// Network connects a dial to the fake mixer at an address.
+type Network struct {
+	mu     sync.Mutex
+	mixers map[string]*Mixer
+}
+
+// Connect puts a mixer at an address, such as mixer.example.com:10024.
+func (n *Network) Connect(address string, m *Mixer) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.mixers == nil {
+		n.mixers = map[string]*Mixer{}
+	}
+	n.mixers[address] = m
+}
+
+// Dial has the signature of net.Dialer.DialContext. The name of an
+// address with no mixer doesn't resolve.
+func (n *Network) Dial(_ context.Context, network, address string) (net.Conn, error) {
+	n.mu.Lock()
+	m := n.mixers[address]
+	n.mu.Unlock()
+	host, _, _ := net.SplitHostPort(address)
+	if m == nil {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}}
+	}
+	if network != "udp" {
+		return nil, fmt.Errorf("dialing %s over %s, want udp", address, network)
+	}
+	c := &conn{mixer: m, inbox: make(chan []byte, 256), closed: make(chan struct{}), failed: make(chan error, 1)}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dials++
+	m.open[c] = true
+	return c, nil
+}
+
+// conn is the client's end of a UDP connection. Each Write is one
+// datagram, and each Read returns one.
+type conn struct {
+	mixer  *Mixer
+	inbox  chan []byte
+	failed chan error
+	closed chan struct{}
+	once   sync.Once
+}
+
+// deliver drops the packet when the inbox is full, as a socket does.
+func (c *conn) deliver(packet []byte) {
+	select {
+	case c.inbox <- packet:
+	default:
+	}
+}
+
+func (c *conn) fail(err error) {
+	select {
+	case c.failed <- err:
+	default:
+	}
+}
+
+func (c *conn) Read(buffer []byte) (int, error) {
+	select {
+	case packet := <-c.inbox:
+		return copy(buffer, packet), nil
+	case err := <-c.failed:
+		return 0, err
+	case <-c.closed:
+		return 0, net.ErrClosed
+	}
+}
+
+func (c *conn) Write(packet []byte) (int, error) {
+	select {
+	case <-c.closed:
+		return 0, errors.Join(net.ErrClosed, io.ErrClosedPipe)
+	default:
+	}
+	c.mixer.receive(c, slices.Clone(packet))
+	return len(packet), nil
+}
+
+func (c *conn) Close() error {
+	c.once.Do(func() {
+		close(c.closed)
+		c.mixer.mu.Lock()
+		defer c.mixer.mu.Unlock()
+		delete(c.mixer.open, c)
+		delete(c.mixer.expires, c)
+	})
+	return nil
+}
+
+func (c *conn) LocalAddr() net.Addr              { return &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 40000} }
+func (c *conn) RemoteAddr() net.Addr             { return &net.UDPAddr{IP: net.IPv4(192, 0, 2, 10), Port: 10024} }
+func (c *conn) SetDeadline(time.Time) error      { return nil }
+func (c *conn) SetReadDeadline(time.Time) error  { return nil }
+func (c *conn) SetWriteDeadline(time.Time) error { return nil }
+
+// encode returns an OSC packet. It takes a string, an int, or a float64
+// for each argument.
+func encode(address string, arguments ...any) []byte {
+	tags, body := ",", []byte{}
+	for _, argument := range arguments {
+		switch argument := argument.(type) {
+		case string:
+			tags += "s"
+			body = append(body, terminated(argument)...)
+		case int:
+			tags += "i"
+			body = binary.BigEndian.AppendUint32(body, uint32(int32(argument)))
+		case float64:
+			tags += "f"
+			body = binary.BigEndian.AppendUint32(body, math.Float32bits(float32(argument)))
+		default:
+			panic(fmt.Sprintf("behringertest cannot encode the argument %v", argument))
+		}
+	}
+	return slices.Concat(terminated(address), terminated(tags), body)
+}
+
+// terminated ends text with one to four zeros, up to a multiple of four
+// bytes.
+func terminated(text string) []byte {
+	out := append([]byte(text), 0)
+	for len(out)%4 != 0 {
+		out = append(out, 0)
+	}
+	return out
+}

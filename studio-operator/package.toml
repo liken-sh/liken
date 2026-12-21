@@ -1,0 +1,48 @@
+# The Studio and Mixer resources, which name what is plugged into
+# each channel of a studio's audio interfaces, and the operator that
+# finds each interface and reads each mixer over the network.
+[package]
+name = "studio-operator"
+license = "MIT"
+
+[depends]
+components = ["kubernetes", "notices", "toolchains"]
+
+[docs]
+prefix = "studio"
+
+# gofmt, go vet, go mod tidy, the tests with the race detector, and the
+# coverage threshold in .testcoverage.yml.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go"
+timeout = 15
+coverage = ["coverage.out"]
+
+# The links, the generated reference pages and skills, and the site
+# build.
+[[jobs]]
+name = "docs"
+toolchain = "hugo"
+module = "docs"
+run = "make test-docs"
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The go job already runs these three checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy"]
+
+[outputs]
+deploy = "deploy"
+
+# go.mod replaces the kubernetes module with ../kubernetes, so the
+# image build needs that directory as a build context. The notices
+# context holds the script that copies the license files.
+[[outputs.images]]
+name = "studio-operator"
+description = "studio-operator, which keeps the wiring of a recording studio and reads its mixers."
+file = "Dockerfile"
+contexts = { kubernetes = "kubernetes", notices = "notices" }

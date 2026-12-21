@@ -1,0 +1,89 @@
+# The operator reads every Studio and Mixer and writes their status. It
+# reads the Sources and the devices of the cluster to find the interface
+# that a selector describes, and it posts Events.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: studio-operator
+---
+# This is a ClusterRole because Mixers, Sources, DeviceClasses, and
+# ResourceSlices are cluster-scoped, and a Studio can be in any
+# namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: studio-operator
+rules:
+  # list and watch fill the operator's cache. get reads one object again
+  # after a status write fails with a conflict.
+  - apiGroups: [studio.liken.sh]
+    resources: [studios, mixers]
+    verbs: [get, list, watch]
+  # The operator writes only the status, never the spec, with a PUT,
+  # which needs the update verb.
+  - apiGroups: [studio.liken.sh]
+    resources: [studios/status, mixers/status]
+    verbs: [update]
+  # audio-operator owns the Sources. The operator reads whether each one
+  # is ready and which node it is on.
+  - apiGroups: [audio.liken.sh]
+    resources: [sources]
+    verbs: [list, watch]
+  # The operator evaluates a selector against the same objects that the
+  # scheduler does. It allocates nothing and claims nothing.
+  - apiGroups: [resource.k8s.io]
+    resources: [deviceclasses, resourceslices]
+    verbs: [list, watch]
+  # An Event about a Studio is in the Studio's namespace. The API server
+  # accepts an Event about a cluster-scoped object, such as a Mixer, only
+  # in the default or kube-system namespace, so the operator posts those
+  # in default. patch raises the count of an Event that repeats.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: studio-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: studio-operator
+subjects:
+  - kind: ServiceAccount
+    name: studio-operator
+    namespace: liken-system
+---
+# Only the copy of the operator that holds this Lease acts. client-go's
+# leader election reads the Lease with get, and acquires, renews, and
+# releases it with update. The Lease is in the operator's own
+# namespace, so a Role is enough.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: studio-operator-lease
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [studio-operator]
+    verbs: [get, update]
+  # create has no resourceNames because RBAC cannot match a name on a
+  # create request.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: studio-operator-lease
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: studio-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: studio-operator
+    namespace: liken-system

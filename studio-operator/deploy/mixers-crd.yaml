@@ -1,0 +1,301 @@
+# A `Mixer` is a mixing console whose audio reaches a machine as a
+# `Source`, and whose settings the operator reads over the network.
+# The Go types are in studio/mixer.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: mixers.studio.liken.sh
+spec:
+  group: studio.liken.sh
+  names:
+    kind: Mixer
+    listKind: MixerList
+    plural: mixers
+    singular: mixer
+    categories: [studio]
+  # A mixer is a piece of equipment, and Studios in several namespaces
+  # can share it.
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      # With the status subresource, a write to the spec cannot change
+      # status, and a write to status cannot change the spec. People
+      # write the spec, and only the operator writes status.
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Model
+          type: string
+          jsonPath: .status.model
+        - name: Reachable
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Reachable")].status
+        - name: Ready
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].status
+        - name: Reason
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].reason
+        - name: Source
+          type: string
+          jsonPath: .status.source.source
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Node
+          type: string
+          jsonPath: .status.source.node
+          priority: 1
+        - name: Firmware
+          type: string
+          jsonPath: .status.firmware
+          priority: 1
+        - name: Address
+          type: string
+          jsonPath: .status.address
+          priority: 1
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].message
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            A mixing console that is plugged into a machine over USB and
+            connected to your network. The operator reads the names of its
+            inputs and its USB routing, and never changes a setting. The guide
+            [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to
+            declare one.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                Which audio interface belongs to the mixer, and how to reach
+                the mixer over the network.
+              required: [source]
+              # Each driver has a block of its own. A new driver adds its
+              # block to this list.
+              x-kubernetes-validations:
+                - rule: "[has(self.behringer)].exists_one(block, block)"
+                  message: "a Mixer has exactly one driver block, such as behringer"
+              properties:
+                source:
+                  type: object
+                  description: >-
+                    How to find the mixer's audio interface. The network
+                    connection and the USB connection don't identify each
+                    other, so you state here which interface belongs to this
+                    mixer. The class and the selector mean what they mean in
+                    a `ResourceClaim`, and together they must match exactly
+                    one device.
+                  required: [class, selector]
+                  properties:
+                    class:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The name of a `DeviceClass` for the capture devices of
+                        `audio-operator`, such as `audio-source`. The
+                        cluster's owner creates it.
+                    selector:
+                      type: string
+                      minLength: 1
+                      maxLength: 10240
+                      description: >-
+                        A CEL expression over the attributes of a device, as
+                        in a `ResourceClaim`. Select the interface by its USB
+                        `vendor` and `product`, and the selector still matches
+                        after you move the mixer to another machine. The
+                        scheduler fails an allocation when the expression
+                        fails on any device, so guard an attribute that some
+                        devices don't have, as in
+                        `device.attributes["audio.liken.sh"].?vendor.orValue("") == "1397"`.
+                behringer:
+                  type: object
+                  description: >-
+                    The driver for Behringer's X Air series. It reads the
+                    X18 and the XR18, which report the models `X18`, `XR18`,
+                    and `XR18V2`. For any other model, the condition
+                    `Ready` is `False` with the reason `ModelUnsupported`.
+                  required: [address]
+                  properties:
+                    address:
+                      type: string
+                      minLength: 1
+                      maxLength: 259
+                      description: >-
+                        The host name or IP address of the mixer, with an
+                        optional UDP port, such as `mixer.example.com`. The
+                        default port is 10024. The operator opens one
+                        connection to a mixer. If two `Mixer`s have the same
+                        address, the older one gets it, and the other has the
+                        reason `AddressInUse`. The operator compares the
+                        addresses as you write them. If one `Mixer` has a
+                        host name and another has the IP address of the same
+                        mixer, both connect.
+            status:
+              type: object
+              description: >-
+                What the operator read from the mixer, and the interface that
+                it found. While the mixer is off, the status keeps what the
+                operator read last. Only `studio-operator` writes it.
+              properties:
+                address:
+                  type: string
+                  description: >-
+                    The address that the values below came from. When you
+                    change the address in the spec, the operator clears them.
+                model:
+                  type: string
+                  description: "The model that the mixer reports, such as `XR18`."
+                firmware:
+                  type: string
+                  description: "The version of the mixer's firmware."
+                inputs:
+                  type: array
+                  description: >-
+                    The inputs of the mixer. An input whose name the operator
+                    couldn't read is missing, and the message of the `Ready`
+                    condition says why.
+                  items:
+                    type: object
+                    required: [number]
+                    properties:
+                      number:
+                        type: integer
+                        description: "The number of the input on the mixer."
+                      name:
+                        type: string
+                        description: >-
+                          The name that someone gave the input on the mixer.
+                          It is absent when the input has none.
+                source:
+                  type: object
+                  description: "The audio interface that `spec.source` found."
+                  properties:
+                    class:
+                      type: string
+                      description: "The `DeviceClass` that the operator evaluated."
+                    selector:
+                      type: string
+                      description: "The CEL expression that the operator evaluated."
+                    source:
+                      type: string
+                      description: >-
+                        The name of the `Source` of `audio-operator` that
+                        matched. It is absent until exactly one device matches
+                        and its `Source` exists.
+                    node:
+                      type: string
+                      description: "The name of the node that the mixer is plugged into."
+                behringer:
+                  type: object
+                  description: "What only a Behringer mixer reports."
+                  properties:
+                    usb:
+                      type: array
+                      description: >-
+                        The channels that the mixer sends over USB, from its
+                        USB routing. A channel number in a `Studio` is a
+                        number in this list.
+                      items:
+                        type: object
+                        required: [channel]
+                        properties:
+                          channel:
+                            type: integer
+                            description: "The number of the USB channel."
+                          signal:
+                            type: string
+                            description: >-
+                              The signal on the channel: an input from `Ch01`
+                              to `Ch16`, `AuxL` or `AuxR`, an effect return
+                              from `Fx1L` to `Fx4R`, a bus from `Bus1` to
+                              `Bus6`, an effect send from `Send1` to `Send4`,
+                              or `L` or `R` of the main mix.
+                          input:
+                            type: integer
+                            description: >-
+                              The number of the input, when the signal is an
+                              input. Its name is in `status.inputs`.
+                          tap:
+                            type: string
+                            description: >-
+                              The point in the signal path where the mixer
+                              takes the signal, in the mixer's own terms:
+                              `AIN`, `IN`, `PREEQ`, `POSTEQ`, or `PRE`, each
+                              of which can end in `+M`, or `POST`. `POST` is
+                              after the fader, so moving a fader changes the
+                              level of a recording.
+                conditions:
+                  type: array
+                  description: >-
+                    `Reachable` is `True` while the mixer answers over the
+                    network. It is `False` with the reason `Unreachable` when
+                    the mixer doesn't answer, as when it is off, and the
+                    message has the cause.
+
+
+                    `Ready` is `True` when `spec.source` found one `Source`
+                    that is ready and the operator could read the mixer's
+                    settings. The reason is `ModelUnsupported` for a model
+                    that the driver doesn't know, `SettingsUnread` when the
+                    mixer left a query unanswered or sent a value that the
+                    operator couldn't parse, and `ModelUnknown` until the
+                    mixer first answers. Both conditions have the reason
+                    `AddressInUse` when an older `Mixer` has the same
+                    address. The other reasons come from the
+                    search for the `Source`, and the guide [Describe the
+                    wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready)
+                    explains them. A mixer that stops answering stays
+                    `Ready`.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: >-
+                          The condition's type, in CamelCase, such as
+                          Reachable. It is the key of this list.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: >-
+                          The condition's status. True is the healthy status,
+                          and Unknown means the operator cannot tell yet.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: >-
+                          The metadata.generation that this condition
+                          reflects.
+                      reason:
+                        type: string
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        description: >-
+                          One CamelCase word for why the condition has this
+                          status, for a program to match on.
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: >-
+                          The same reason, as a sentence for a person to read.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the status last changed. A change of the reason
+                          or the message alone does not move it.
