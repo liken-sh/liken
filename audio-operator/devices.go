@@ -7,6 +7,7 @@ package main
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // A device that cannot play gets disconnectedTaint, with the NoExecute
@@ -78,6 +79,9 @@ func sliceDevices(outputs []alsaEndpoint, speakers map[string]speaker, graph pwG
 		if connection := output.connectionType(); connection != "" {
 			device.Attributes["connectionType"] = AttrString(connection)
 		}
+		// addMonitorAttributes runs after this, so on an HDMI or
+		// DisplayPort output product stays the monitor's product code.
+		addCardAttributes(device.Attributes, output.Identity)
 		if output.Monitor {
 			addMonitorAttributes(device.Attributes, output.ELD)
 		}
@@ -164,6 +168,26 @@ func publishNode(device *SliceDevice, name string, hasNode bool) {
 	device.Attributes[nodeNameAttribute] = AttrString(name)
 }
 
+// addCardAttributes publishes what the card reports about itself, so
+// a claim can select an interface that moves between machines. vendor,
+// product, and serial have the names and the values that liken's own
+// slice gives the same card. An onboard card has only a cardName. The
+// attribute is not called name, because on a Bluetooth speaker name is
+// the speaker's own name. Cards of one model can report the same serial.
+func addCardAttributes(attributes map[string]DeviceAttribute, card cardIdentity) {
+	values := map[string]string{"cardName": card.Name}
+	if card.Bus == usbBus {
+		values["vendor"] = card.Vendor
+		values["product"] = card.Product
+		values["serial"] = card.Serial
+	}
+	for name, value := range values {
+		if value != "" {
+			attributes[name] = AttrString(attributeString(value))
+		}
+	}
+}
+
 // addMonitorAttributes copies the fields of the monitor's ELD block
 // into attributes. PairingAttribute has its own domain,
 // monitor.liken.sh, so that a matchAttribute constraint can compare it
@@ -212,10 +236,16 @@ func addMonitorAttributes(attributes map[string]DeviceAttribute, block eld) {
 
 // attributeString cuts s to maxAttributeLength, because the API server
 // rejects a longer string attribute. A speaker's alias, which a person
-// types, can be longer.
+// types, can be longer. The cut falls between characters, because the
+// API server replaces an invalid byte, and the stored value would then
+// never equal the computed one.
 func attributeString(s string) string {
 	if len(s) <= maxAttributeLength {
 		return s
 	}
-	return s[:maxAttributeLength]
+	end := maxAttributeLength
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
 }

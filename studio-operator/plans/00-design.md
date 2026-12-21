@@ -106,7 +106,7 @@ after you move the mixer to another machine. We considered the name of
 the `Source`, which starts with the name of the machine.
 
 `audio-operator` doesn't publish a USB card's vendor, product, or
-serial as attributes today. [Its plan 18](../../audio-operator/plans/18-a-usb-card-publishes-its-identity.md)
+serial as attributes today. [Its plan 18](../../audio-operator/plans/completed/18-a-usb-card-publishes-its-identity.md)
 will add them.
 
 A selector must match exactly one device. The scheduler picks any

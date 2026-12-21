@@ -1,7 +1,7 @@
 ---
 title: Play sound to an output
 weight: 20
-description: "Play one workload's sound through one physical output with a ResourceClaim and a Deployment, or share one output among several claims. Use when a pod needs a speaker, the analog jack, a Bluetooth speaker with a chosen codec, or a microphone to record from, or when two workloads must play through one speaker at once."
+description: "Play one workload's sound through one physical output with a ResourceClaim and a Deployment, or share one output among several claims. Use when a pod needs a speaker, the analog jack, a USB audio interface, a Bluetooth speaker with a chosen codec, or a microphone to record from, or when two workloads must play through one speaker at once."
 ---
 
 # Play sound to an output
@@ -33,7 +33,7 @@ connected to it. A playback device has the `sink` attribute. You
 select a device with a CEL selector on these attributes. If DRA
 objects are new to you, read
 [How a claim reaches your pod](/docs/concepts/how-the-pieces-fit/)
-first. These four selectors cover most claims:
+first. These selectors cover most claims:
 
     # by name, as `kubectl get sinks` lists it
     device.attributes["audio.liken.sh"].sink == "kitchen-pci-0000-00-1f-3-hdmi-0"
@@ -41,6 +41,11 @@ first. These four selectors cover most claims:
     # the analog jack
     has(device.attributes["audio.liken.sh"].connectionType) &&
     device.attributes["audio.liken.sh"].connectionType == "analog"
+
+    # a USB interface, by vendor and product
+    has(device.attributes["audio.liken.sh"].vendor) &&
+    device.attributes["audio.liken.sh"].vendor == "1397" &&
+    device.attributes["audio.liken.sh"].product == "00d4"
 
     # by monitor, so the claim still matches after you move the cable
     has(device.attributes["monitor.liken.sh"].id) &&
@@ -57,10 +62,20 @@ device publishes the speaker's address, the name that BlueZ reports
 for it, its connection state, and its codecs. A claim selects a
 speaker the same way it selects an output.
 
-Guard `connectionType`, `monitor.liken.sh/id`, and `address` with
-`has()`, as above. On an HDMI or DisplayPort output, `connectionType`
-and the monitor id come from the monitor, so an output with no
-monitor publishes neither. Only a Bluetooth speaker publishes
+The USB selector still matches after you move the interface to another
+port or machine, which a selector on `sink` or `source` does not. Use
+the IDs of your own interface, as the slice shows them. Test `vendor`
+as well as `product`, because on an HDMI or DisplayPort output
+`product` is the monitor's product code. To pick the capture or the
+playback side, request the `audio-source` or the `audio-sink` class.
+Cards of one model can report the same `serial`, so do not rely on it
+to tell two of them apart. If two matching interfaces are on the
+machine, the claim gets either one.
+
+Guard `vendor`, `connectionType`, `monitor.liken.sh/id`, and `address`
+with `has()`, as above. Only a USB card publishes `vendor`. On an HDMI
+or DisplayPort output, `connectionType` and the monitor id come from
+the monitor, so an output with no monitor publishes neither. Only a Bluetooth speaker publishes
 `address`. A selector that reads an attribute that a device does not
 publish makes the whole allocation fail, so a selector that tests
 `address` without `has()` fails on every output of the sound card. `sink` needs no

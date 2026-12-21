@@ -1,6 +1,7 @@
 # 18, A USB card publishes its identity
 
-Proposed on 2026-12-21. Nothing is built.
+Proposed on 2026-12-21. Built on 2026-12-21. The cluster drill has not
+run.
 
 A claim can't select a USB interface by what it is. The device in the
 `ResourceSlice` has `connectionType: usb`, the card number of this
@@ -9,7 +10,7 @@ the machine's name, so a selector that uses it stops matching when you
 move the interface to another machine.
 
 `studio-operator` needs a selector that follows the hardware. Its
-[design](../../studio-operator/plans/00-design.md) selects a mixer's
+[design](../../../studio-operator/plans/00-design.md) selects a mixer's
 audio with one.
 
 ## The attributes

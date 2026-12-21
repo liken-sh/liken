@@ -62,6 +62,7 @@ slice that `liken` itself publishes for the node:
             sink: {string: kitchen-pci-0000-00-1f-3-hdmi-0}
             card: {int: 0}
             pcm: {int: 3}
+            cardName: {string: HDA Intel PCH}
             connectionType: {string: hdmi}
             manufacturer: {string: GSM}
             product: {string: "5b09"}
@@ -78,12 +79,17 @@ slice that `liken` itself publishes for the node:
             card: {int: 1}
             pcm: {int: 0}
             connectionType: {string: usb}
+            vendor: {string: "0573"}
+            product: {string: "1573"}
+            serial: {string: A34004801402}
+            cardName: {string: USB Audio Device}
             nodeName: {string: liken.audio.card1-pcm0c}
         - name: kitchen-pci-0000-00-1f-3-hdmi-1
           attributes:
             sink: {string: kitchen-pci-0000-00-1f-3-hdmi-1}
             card: {int: 0}
             pcm: {int: 7}
+            cardName: {string: HDA Intel PCH}
             nodeName: {string: liken.audio.card0-pcm7}
           taints:
             - key: audio.liken.sh/disconnected
@@ -159,8 +165,11 @@ same.
 | `nodeName` | string | the PipeWire node name a consumer's streams target |
 | `card` | int | the ALSA card number, which can change at a reboot |
 | `pcm` | int | the PCM device number on that card |
+| `cardName` | string | the name ALSA gives the card, such as `XR18` |
+| `vendor` | string | the USB vendor ID of the card, four lowercase hexadecimal digits: `1397` |
+| `serial` | string | the serial that a USB card reports. Cards of one model can report the same one, so do not rely on it to tell two apart |
 | `manufacturer` | string | the monitor's three-letter PNP id, from the ELD: `GSM` is LG |
-| `product` | string | the monitor's product code, four lowercase hexadecimal digits |
+| `product` | string | on a USB card, the USB product ID. On an HDMI or DisplayPort output, the monitor's product code. Both are four lowercase hexadecimal digits |
 | `monitorName` | string | the monitor's name, from the same EDID descriptor that the display operator publishes as `model` |
 | `lpcmChannels` | int | the highest uncompressed channel count the monitor accepts |
 | `lpcmMaxRateHz` | int | the highest uncompressed sample rate the monitor accepts, in hertz |
@@ -182,10 +191,16 @@ the exception. A selector reads it as the key `id` under the domain
 `monitor.liken.sh`.
 
 Every device has exactly one of `sink` and `source`. The other
-attributes depend on the kind of device. `card`, `pcm`, and the
-monitor attributes belong to an ALSA endpoint. `address`, `name`,
+attributes depend on the kind of device. `card`, `pcm`, `cardName`,
+and the monitor attributes belong to an ALSA endpoint. `address`, `name`,
 `connected`, `codec`, and `codecs` belong to a Bluetooth speaker.
 
+* `vendor`, `product`, and `serial` describe the card of a USB
+  endpoint, under the names that the driver `liken.sh` uses for the
+  same card in its slice. `vendor` is present on no other device, so a
+  selector for a USB interface tests `vendor` along with `product`.
+  Each of these and `cardName` is absent when the card does not report
+  the value, and a value longer than 64 bytes is cut to fit.
 * The monitor attributes, `manufacturer` through
   `monitor.liken.sh/id`, are present on an HDMI or DisplayPort output
   whose monitor has responded, and absent otherwise. They come from the
