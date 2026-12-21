@@ -81,7 +81,16 @@ If the room loses control and regains it, check the next
 `screenAsk.id`. With the same leader and player session, each press
 gets a higher ID. The player ignores IDs it has already seen.
 
-For a volume key, compare `status.player.volumeAsk` with the provider's
+## Follow a held volume key
+
+Compare `status.player.volumeAsk` with the receiver's
+`status.commands.volume`. Media sends the first change immediately
+and combines repeats into one target every 100 ms. The theater
+checks the room and its devices in parallel. If a receiver update
+wins a write conflict, the theater checks again once without waiting.
+A newer target replaces the unsent one.
+
+After you release the key, compare the last target with the provider's
 reported level and mute. Check the holder of the `theater-operator`
 Lease in `liken-system` against `status.provider.leaseRef`. A stale
 report cannot provide volume control. Decoded audio can use the

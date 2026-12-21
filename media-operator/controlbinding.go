@@ -20,15 +20,16 @@ type playerControls struct {
 }
 
 type controlBinding struct {
-	name, uid string
-	report    PlayerReport
-	provider  *ProviderReport
-	lease     ProviderLeaseRef
-	term      providerTerm
-	seen      int64
-	sequence  int64
-	baseline  time.Time
-	failed    bool
+	name, uid  string
+	generation int64
+	report     PlayerReport
+	provider   *ProviderReport
+	lease      ProviderLeaseRef
+	term       providerTerm
+	seen       int64
+	sequence   int64
+	baseline   time.Time
+	failed     bool
 }
 
 func (b *controlBinding) rotate(now time.Time) {
@@ -165,8 +166,8 @@ func (o *operator) bindControl(key string, p *Player, c *PlayerControl, report P
 	}
 	b := o.controls.bound[key]
 	now := o.now()
-	if b == nil || b.uid != c.Metadata.UID || b.name != c.Metadata.Name || b.report.UID != report.UID || !sameControlScreen(b.report.Screen, report.Screen) {
-		b = &controlBinding{name: c.Metadata.Name, uid: c.Metadata.UID}
+	if b == nil || b.uid != c.Metadata.UID || b.generation != c.Metadata.Generation || b.name != c.Metadata.Name || b.report.UID != report.UID || !sameControlScreen(b.report.Screen, report.Screen) {
+		b = &controlBinding{name: c.Metadata.Name, uid: c.Metadata.UID, generation: c.Metadata.Generation}
 		b.rotate(now)
 		o.controls.bound[key] = b
 	}
@@ -200,15 +201,22 @@ func (o *operator) bindControl(key string, p *Player, c *PlayerControl, report P
 		}
 	}
 	report.Session = b.report.Session
+	if b.failed && !report.canRetryVolume(c.Status.Player, now) {
+		report.VolumeAsk = nil
+	}
 	b.report = report
-	b.failed = !o.applyControl(c, &report)
+	b.failed = !o.applyControl(c, b)
 	if b.failed {
 		return nil, false
 	}
-	if b.provider != nil && !o.providerCurrent(p, b) {
-		b.failed = true
-		signalWake(o.wake)
-		return nil, false
+	if b.provider != nil {
+		latest := o.providerAfterApply(p, b)
+		if latest == nil {
+			b.failed = true
+			signalWake(o.wake)
+			return nil, false
+		}
+		b.provider = latest
 	}
 	if now := o.now(); b.live(now) {
 		o.relayProviderScreen(p, b, now)
@@ -218,14 +226,31 @@ func (o *operator) bindControl(key string, p *Player, c *PlayerControl, report P
 
 // A control write can take long enough for a change of provider,
 // session or holder. Check the latest watch state before acting.
-func (o *operator) providerCurrent(p *Player, b *controlBinding) bool {
+func (o *operator) currentControl(p *Player, b *controlBinding) *PlayerControl {
 	current, err := o.view.Player(o.client, p.Metadata.Namespace, p.Metadata.Name)
 	if err != nil || current.Metadata.deleting() || current.Metadata.UID != p.Metadata.UID || current.Metadata.Generation != p.Metadata.Generation || !reflect.DeepEqual(current.Spec.Control, p.Spec.Control) {
-		return false
+		return nil
 	}
 	c, err := informer.ReadSelected[PlayerControl](o.client, o.view.controls, namespacedKey(p.Metadata.Namespace, b.name), controlPath(p.Metadata.Namespace, b.name))
-	if err != nil || c.Metadata.deleting() || c.Metadata.UID != b.uid || c.Status.Player == nil || c.Status.Player.Session != b.report.Session || !reflect.DeepEqual(c.Status.Provider, b.provider) {
-		return false
+	if err != nil || c.Metadata.deleting() || c.Metadata.UID != b.uid || c.Metadata.Generation != b.generation || c.Spec.PlayerRef.Name != p.Metadata.Name || c.Status.Player == nil || c.Status.Player.Session != b.report.Session || !b.live(o.now()) {
+		return nil
 	}
-	return b.live(o.now())
+	return c
+}
+
+func (o *operator) providerCurrent(p *Player, b *controlBinding) bool {
+	c := o.currentControl(p, b)
+	return c != nil && reflect.DeepEqual(c.Status.Provider, b.provider)
+}
+
+func (o *operator) providerAfterApply(p *Player, b *controlBinding) *ProviderReport {
+	c := o.currentControl(p, b)
+	if c == nil {
+		return nil
+	}
+	if !reflect.DeepEqual(c.Status.Provider, b.provider) &&
+		(!reflect.DeepEqual(c.Status.Player, &b.report) || !b.volumeUpdate(c.Status.Provider) || !o.sameVolumeScreen(p, b)) {
+		return nil
+	}
+	return c.Status.Provider
 }

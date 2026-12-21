@@ -239,7 +239,16 @@ previous sessions. A person verified both picture and sound. Switching
 to Control left the TV asleep, the amp on optical and its volume
 unchanged. A theater takeover alone cannot prove the next wake.
 
+After the upgrade, the streamer took the input 6.1 seconds after
+the adapter's first claim. This time the adapter reclaimed it. The
+picture flickered and returned without a second press. The receiver
+reported Dolby Digital Plus during playback. Replacing the browser
+while paused preserved the playback pod and sent no device command.
+The final Theater build also preserved the paused playback position.
+See [plan 100](100-held-volume-through-a-provider.md) for a volume
+regression during the drill.
+
 No rollback rehearsal was run. The remaining live checks include a
 manual TV input change, receiver disconnection and a screen replacement
-while playing. The automated tests exercise ownership changes, stale
+during active playback. The automated tests exercise ownership changes, stale
 commands, and controller restarts without reaching a device.

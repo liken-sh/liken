@@ -72,6 +72,19 @@ func (c *collection) echo(item *unstructured.Unstructured) bool {
 	return rv == item.GetResourceVersion()
 }
 
+func (c *collection) watchedVersion(key string) string {
+	item, found, err := c.View().Store.GetByKey(key)
+	if err != nil || !found {
+		return ""
+	}
+	return item.(*unstructured.Unstructured).GetResourceVersion()
+}
+
+func (c *collection) changedSince(m Metadata, before string) bool {
+	after := c.watchedVersion(m.key())
+	return after != before && after != m.ResourceVersion
+}
+
 var groups = map[string]string{
 	"theaters":       "theater",
 	"playercontrols": "media",
@@ -124,6 +137,12 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 			alarm = nil
 		}
 		next, err := o.pass()
+		// A receiver report can race the next volume command. Waiting
+		// 200 ms would miss two repeats. Reconcile once from a new
+		// snapshot so a newer target or a release can cancel the retry.
+		if errors.Is(err, apiclient.ErrConflict) && o.volumePending() && ctx.Err() == nil {
+			next, err = o.pass()
+		}
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("Reconciling theaters", "error", err)
 			next = earlier(next, time.Now().Add(200*time.Millisecond))
@@ -133,6 +152,15 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 			alarm = timer.C
 		}
 	}
+}
+
+func (o *operator) volumePending() bool {
+	for _, h := range o.rooms {
+		if _, pending := h.pending["volume"]; pending {
+			return true
+		}
+	}
+	return false
 }
 
 func earlier(a, b time.Time) time.Time {

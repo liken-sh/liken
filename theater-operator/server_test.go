@@ -73,6 +73,8 @@ type world struct {
 	version   int
 	intercept func(string, doc) int
 	onRead    func(string) int
+	readDelay time.Duration
+	slowRead  string
 }
 
 func newWorld(t *testing.T) *world {
@@ -117,6 +119,11 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("watch") == "true" {
 		w.watch(out, r)
 		return
+	}
+	if r.Method == http.MethodGet && (w.slowRead == "" || w.slowRead == r.URL.Path) {
+		// Sleeping under mu would block other reads on the mutex
+		// and keep the synctest clock from advancing.
+		time.Sleep(w.readDelay)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

@@ -190,10 +190,7 @@ func TestReceiverFirstDropsAnOverdueWake(t *testing.T) {
 		time.Sleep(6 * time.Second)
 		// A slow read for a volume report holds the operator past
 		// both the wake deadline and the command's five-second life.
-		w.onNextRead(roomsPath, func() int {
-			time.Sleep(8 * time.Second)
-			return 0
-		})
+		w.readDelay = 8 * time.Second
 		w.zone(doc{"volume": "21"})
 		time.Sleep(10 * time.Second)
 		synctest.Wait()

@@ -209,7 +209,7 @@ func TestHomeExpiresDuringARead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := studio(t)
 		w.start()
-		w.onNextRead(roomsPath, func() int { time.Sleep(200 * time.Millisecond); return 0 })
+		w.readDelay = 200 * time.Millisecond
 		ask := press(1, "show")
 		time.Sleep(4900 * time.Millisecond)
 		w.player(doc{"inputAsk": ask})

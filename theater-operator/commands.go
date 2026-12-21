@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"sync"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/memo"
@@ -93,6 +94,59 @@ func (h *history) changes(r room) (fields, fields) {
 // room, or an old press. Readiness and provider reports can trigger
 // actions too, so check ownership before publishing any of them.
 func (o *operator) current(r room) error {
+	// A held key can change the target every 100 ms. Check the room
+	// and its five references together so six round trips don't put
+	// the decision behind the next press. Finish all reads before
+	// writing or letting the next snapshot forget memo entries.
+	refs := [...]struct {
+		kind string
+		meta Metadata
+	}{
+		{"players", r.player.Metadata},
+		{"playercontrols", r.control.Metadata},
+		{"displays", r.display.Metadata},
+		{"receivers", r.receiver.Metadata},
+		{"televisions", r.tv.Metadata},
+	}
+	var reads sync.WaitGroup
+	var failures [len(refs) + 1]error
+	var watched [len(refs)]string
+	owner := o.watches["theaters"].watchedVersion(r.key())
+	reads.Go(func() { failures[0] = o.currentOwner(r) })
+	for i, ref := range refs {
+		if ref.meta.UID == "" {
+			continue
+		}
+		m := ref.meta
+		c := o.watches[ref.kind]
+		watched[i] = c.watchedVersion(m.key())
+		reads.Go(func() {
+			latest, err := memo.ReadFresh[object[struct{}, struct{}]](o.client, c.versions, m.key(), c.path(m.key()))
+			if err == nil && latest.ResourceVersion != m.ResourceVersion {
+				err = apiclient.ErrConflict
+			}
+			failures[i+1] = err
+		})
+	}
+	reads.Wait()
+	if err := errors.Join(failures[:]...); err != nil {
+		return err
+	}
+	// The player can withdraw a press after its GET returns while
+	// another read is still in flight. An unchanged watch may lag a
+	// fresh read, but a new version calls for another decision.
+	for i, ref := range refs {
+		if ref.meta.UID != "" && o.watches[ref.kind].changedSince(ref.meta, watched[i]) {
+			return apiclient.ErrConflict
+		}
+	}
+	if o.gap.Load() || o.watches["theaters"].changedSince(r.Metadata, owner) {
+		return apiclient.ErrConflict
+	}
+	return nil
+}
+
+func (o *operator) currentOwner(r room) error {
 	c := o.watches["theaters"]
 	list, err := memo.ReadList[theater](o.client, c.versions, c.path(""))
 	if err != nil {
@@ -103,22 +157,6 @@ func (o *operator) current(r room) error {
 		s.rooms[t.key()] = t
 	}
 	if s.rooms[r.key()].ResourceVersion != r.ResourceVersion || r.conflict(s) != "" {
-		return apiclient.ErrConflict
-	}
-	for kind, m := range map[string]Metadata{"players": r.player.Metadata, "playercontrols": r.control.Metadata, "displays": r.display.Metadata, "receivers": r.receiver.Metadata, "televisions": r.tv.Metadata} {
-		if m.UID == "" {
-			continue
-		}
-		c := o.watches[kind]
-		latest, err := memo.ReadFresh[object[struct{}, struct{}]](o.client, c.versions, m.key(), c.path(m.key()))
-		if err != nil {
-			return err
-		}
-		if latest.ResourceVersion != m.ResourceVersion {
-			return apiclient.ErrConflict
-		}
-	}
-	if o.gap.Load() {
 		return apiclient.ErrConflict
 	}
 	return nil

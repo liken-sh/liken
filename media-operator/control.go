@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -141,14 +142,31 @@ func (v *clusterView) refreshControls(client *apiclient.Client) error {
 	return nil
 }
 
-// Only the pass writes this block. A provider can change its report
-// while the pass is composing a request, so the apply includes the
-// version we read. A conflict leaves the next pass to check the binding,
-// the Lease and the request's age again.
-func (o *operator) applyControl(control *PlayerControl, report *PlayerReport) bool {
+// The player and provider share one resource version. A report of the
+// previous step can race the next one on every repeat of a held key.
+func (o *operator) applyControl(control *PlayerControl, b *controlBinding) bool {
+	var report *PlayerReport
+	if b != nil {
+		report = &b.report
+	}
 	if reflect.DeepEqual(control.Status.Player, report) {
 		return true
 	}
+	err := o.writeControl(control, report)
+	if errors.Is(err, apiclient.ErrConflict) && b != nil {
+		if next := o.volumeRetry(control, b); next != nil {
+			err = o.writeControl(next, report)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "writing PlayerControl %s: %v\n", memo.Key(&control.Metadata), err)
+		o.requeueAfter(time.Second)
+		return false
+	}
+	return true
+}
+
+func (o *operator) writeControl(control *PlayerControl, report *PlayerReport) error {
 	meta := control.Metadata
 	body := struct {
 		APIVersion string     `json:"apiVersion"`
@@ -166,10 +184,5 @@ func (o *operator) applyControl(control *PlayerControl, report *PlayerReport) bo
 		answer := &PlayerControl{}
 		return answer, o.client.Request(http.MethodPatch, path, applyContentType, payload, answer)
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "writing PlayerControl %s: %v\n", key, err)
-		o.requeueAfter(time.Second)
-		return false
-	}
-	return true
+	return err
 }
