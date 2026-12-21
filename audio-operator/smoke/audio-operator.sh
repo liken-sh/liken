@@ -145,6 +145,12 @@ docker_options=()
 pipewire_answers \
   || { docker logs "$run-pipewire"; echo "pw-dump never connected"; exit 1; }
 
+# A container that holds a claim can run as any user.
+docker_options=(--user 1000:1000 --cap-drop ALL)
+probe /usr/bin/pw-cli info 0 \
+  || { echo "a client that isn't root could not connect to PipeWire"; exit 1; }
+docker_options=()
+
 # Follow the initial graph and its updates on one connection. Docker
 # replays any updates that arrived before the log reader attached.
 # wpctl can read the graph even when WirePlumber has never connected.

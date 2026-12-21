@@ -194,6 +194,10 @@ The mount can be read-only because connecting to a Unix socket needs
 write permission on the socket file, not on the directory that
 contains it.
 
+The container can run as any user. PipeWire's socket accepts
+connections from a user that isn't root, so you can set `runAsNonRoot`
+and drop every capability.
+
 **One container can use only one output.** `PIPEWIRE_REMOTE` and
 `PIPEWIRE_NODE` each have one value, so when two allocations reach
 one container, the second overwrites the first. A pod that plays to
