@@ -84,6 +84,9 @@ func TestRemotePodPublishesAControllerThatAppearsAfterStartup(t *testing.T) {
 		cleared := waitForPublish(t, broker.pubs)
 		mustMatch(t, cleared.topic, codes.topic)
 		mustMatch(t, len(cleared.payload), 0)
+		// The broker can receive the clear before the reader logs the
+		// disconnect. Cancelling then would suppress the log as a shutdown.
+		synctest.Wait()
 		cancel()
 		synctest.Wait()
 		mustMatch(t, strings.Contains(logged.String(), "controller disconnected"), true)
