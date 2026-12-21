@@ -25,9 +25,13 @@ type coberturaClass struct {
 	Lines    []coberturaLine `xml:"lines>line"`
 }
 
+// Hits is unsigned because llvm-cov writes a count below zero as an
+// unsigned number that doesn't fit in an int. It works out some counts
+// by subtraction, and a test that panics in a loop can make the result
+// negative.
 type coberturaLine struct {
-	Number int `xml:"number,attr"`
-	Hits   int `xml:"hits,attr"`
+	Number int    `xml:"number,attr"`
+	Hits   uint64 `xml:"hits,attr"`
 }
 
 // readCobertura reads a Cobertura report, which counts lines. The

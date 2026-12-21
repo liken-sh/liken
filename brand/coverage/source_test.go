@@ -239,3 +239,23 @@ func coberturaFrom(t *testing.T, source string) string {
 	}
 	return path
 }
+
+// llvm-cov works out the count of some lines by subtraction. When a test
+// panics in a loop, the result can be below zero, and the report then
+// has it as a large unsigned number. llvm-cov's own totals count such a
+// line as covered.
+func TestReadCoberturaReadsACountBelowZeroAsCovered(t *testing.T) {
+	report := `<coverage lines-covered="1" lines-valid="2"><packages><package><classes>
+<class filename="loop.rs"><lines>
+<line number="1" hits="18446744073709551564"/>
+<line number="2" hits="0"/>
+</lines></class></classes></package></packages></coverage>`
+	source, err := readCobertura([]byte(report), "Rust", t.TempDir())
+	if err != nil {
+		t.Fatalf("reading the report: %v", err)
+	}
+	marks := source.Files[0].Marks
+	if marks[1] != Covered || marks[2] != Uncovered {
+		t.Errorf("the marks are %v, want line 1 covered and line 2 uncovered", marks)
+	}
+}
