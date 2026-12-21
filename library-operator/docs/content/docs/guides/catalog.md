@@ -231,6 +231,12 @@ copy that has run for hours still turns not ready when it falls
 behind, and no copy, an unreachable one included, holds its pod
 unhealthy, and so a drain, for longer than 45 minutes.
 
+An agent can fail to apply a version, for example when a slow disk
+takes the write past its time limit. It tries again after 5 minutes, and
+each wait after that is twice as long, for about 21 hours. It also tries
+again when it restarts. So after you fix the cause, delete the pod if
+you don't want to wait.
+
 A copy that has been ready once stays ready while a walk writes, and
 turns not ready only when it lacks more than 5 versions on 3 readings
 in a row. A copy that is not ready shows in the kubelet's `Unhealthy`

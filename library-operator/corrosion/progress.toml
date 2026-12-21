@@ -90,6 +90,13 @@ bootstrap = ["progress:8788"]
 # cluster pays the lower idle cost.
 apply_queue_timeout = 100
 
+# How many times the agent tries again to apply a version that it
+# received in pieces and failed to apply. At Corrosion's default of 0 it
+# tries again only when it restarts, or when its schema changes, and
+# until then this copy lacks that version's plays. The first retry comes
+# after 5 minutes and each later wait doubles, as in `config.toml`.
+partial_retries = 8
+
 # The progress agents keep Corrosion's default sync ceiling of 15
 # seconds, where a screen's catalog agent waits up to 60. A screen
 # reports its position once a second, and a position that a broadcast

@@ -150,6 +150,22 @@ apply_queue_timeout = 100
 # dropped no broadcast at 1,000.
 processing_queue_len = 1000
 
+# How many times the agent tries again to apply a version that it
+# received in pieces and failed to apply, for example because a slow disk
+# took the write past its 60-second limit. At Corrosion's default of 0 it
+# tries again only when it restarts, or when its schema changes. Until
+# then the copy lacks that version's rows, which can be hundreds of
+# files, and reads as not caught up. The durable copies run for weeks, so
+# for them a restart can be a long wait. A full disk or a corrupt database
+# needs no retry here, because the agent exits on those errors and the
+# kubelet restarts it.
+#
+# The first retry comes 5 minutes after the failure, and each wait after
+# that is twice as long, so 8 retries cover about 21 hours. Each retry
+# also gets 20 more seconds than the one before, up to 180. A version
+# that can never apply costs one failed transaction for each retry.
+partial_retries = 8
+
 [admin]
 # The admin socket answers `corrosion cluster members` and the other
 # operator commands. It moves off its default under `/var/run` so that

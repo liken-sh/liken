@@ -66,8 +66,9 @@ type agentReading struct {
 // complete reports whether the copy holds what its peers sent, within the
 // limits. No unapplied version is allowed, because one version can hold
 // the rows of hundreds of files. A copy at rest has none, unless the agent
-// failed to apply one. It does not try that version again until it
-// restarts, which is what the retry of a Job does.
+// failed to apply one. The agent tries that version again after 5 minutes,
+// and then at longer waits (partial_retries in corrosion/config.toml). It
+// also tries again when it restarts, as it does in the retry of a Job.
 func (r agentReading) complete(maxGaps, maxQueue int64) bool {
 	return r.gaps <= maxGaps && r.queue <= maxQueue && r.unapplied == 0
 }
