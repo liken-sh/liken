@@ -24,6 +24,8 @@ func TestControlVolumePacesAndClampsHeldStepsAndSettlesToReports(t *testing.T) {
 		r.pass()
 		mustMatch(t, *r.control.Status.Player.VolumeAsk, *first)
 		time.Sleep(time.Millisecond)
+		// The engine's timer fires at this same instant.
+		synctest.Wait()
 		r.pass()
 		second := r.control.Status.Player.VolumeAsk
 		mustMatch(t, second.Level, -60)
@@ -51,6 +53,7 @@ func TestControlScaleChangeDropsAnUnsentTarget(t *testing.T) {
 		r.control.Status.Provider.Volume.Step = 2
 		r.pass()
 		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
 		r.pass()
 		mustMatch(t, r.control.Status.Player.VolumeAsk, nil)
 		r.media.commandVolume("house", "theater", []byte(`{"step":"down"}`))
