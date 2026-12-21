@@ -1,0 +1,221 @@
+// Package recording has the types of the Recording kind. A Recording is
+// one session: which channels of a Studio to record, where the audio
+// goes, and what the operator knows about it.
+//
+// recording-operator writes the status with these types. A program that
+// creates Recordings, such as one that starts a session when a mixer
+// turns on, can import the package, which links no Kubernetes client.
+package recording
+
+import (
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+)
+
+const (
+	APIGroup   = "recording.liken.sh"
+	APIVersion = APIGroup + "/v1alpha1"
+	Kind       = "Recording"
+
+	// ListPath lists the Recordings of every namespace.
+	ListPath = "/apis/" + APIVersion + "/recordings"
+)
+
+// Path returns the API path of one Recording.
+func Path(namespace, name string) string {
+	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recordings/" + name
+}
+
+// Metadata is the part of a Recording's metadata that the operator reads.
+type Metadata struct {
+	Name              string            `json:"name"`
+	Namespace         string            `json:"namespace,omitempty"`
+	UID               string            `json:"uid,omitempty"`
+	ResourceVersion   string            `json:"resourceVersion,omitempty"`
+	Generation        int64             `json:"generation,omitempty"`
+	Annotations       map[string]string `json:"annotations,omitempty"`
+	Finalizers        []string          `json:"finalizers,omitempty"`
+	DeletionTimestamp *time.Time        `json:"deletionTimestamp,omitempty"`
+}
+
+func (m *Metadata) GetName() string            { return m.Name }
+func (m *Metadata) GetNamespace() string       { return m.Namespace }
+func (m *Metadata) GetResourceVersion() string { return m.ResourceVersion }
+
+// objectMeta has the methods of memo.Meta in the kubernetes module. It is
+// an alias of an interface literal, so GetObjectMeta satisfies that
+// module's constraint without an import of its HTTP client.
+type objectMeta = interface {
+	GetNamespace() string
+	GetName() string
+	GetResourceVersion() string
+}
+
+// Recording is one session of a Studio.
+type Recording struct {
+	APIVersion string   `json:"apiVersion,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	Metadata   Metadata `json:"metadata"`
+	Spec       Spec     `json:"spec"`
+	Status     Status   `json:"status,omitzero"`
+}
+
+func (r *Recording) GetObjectMeta() objectMeta { return &r.Metadata }
+
+// Active reports whether the session should be recording. Deleting a
+// Recording ends its session as setting armed to false does.
+func (r *Recording) Active() bool {
+	armed := r.Spec.Armed == nil || *r.Spec.Armed
+	return armed && r.Metadata.DeletionTimestamp == nil
+}
+
+// Spec is what a person asks for. The CRD's CEL rules let only Armed and
+// Markers change after the Recording is created.
+type Spec struct {
+	Studio string `json:"studio"`
+
+	// Armed is true while the session lasts. The API server fills in the
+	// default, true, so it is nil only in an object that never passed
+	// through the API server.
+	Armed *bool `json:"armed,omitempty"`
+
+	Channels Channels `json:"channels,omitzero"`
+	Outbox   Volume   `json:"outbox"`
+	Archive  Volume   `json:"archive"`
+
+	// TimeZone is an IANA name. Empty means UTC.
+	TimeZone string `json:"timeZone,omitempty"`
+
+	Markers []Marker `json:"markers,omitempty"`
+}
+
+// Channels selects channels and groups of the Studio by name.
+type Channels struct {
+	Include []string `json:"include,omitempty"`
+	Exclude []string `json:"exclude,omitempty"`
+}
+
+// Volume names a PersistentVolumeClaim in the Recording's namespace.
+type Volume struct {
+	ClaimName string `json:"claimName"`
+}
+
+// Marker names a moment of the session.
+type Marker struct {
+	Time  time.Time `json:"time"`
+	Label string    `json:"label"`
+}
+
+// Phase summarizes the conditions for the printer column.
+type Phase string
+
+const (
+	Pending   Phase = "Pending"
+	Capturing Phase = "Recording"
+	Archiving Phase = "Archiving"
+	Finished  Phase = "Finished"
+)
+
+// Status is what the operator knows about the session.
+type Status struct {
+	Phase Phase `json:"phase,omitempty"`
+
+	// StartedAt is the time of the first sample. It is nil until there is
+	// audio.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
+	// EndedAt is when the operator found that the session had ended. It
+	// then stops the recorder, so the audio normally ends at the same time.
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+
+	// Gaps is the number of gaps that the recorder has filled with
+	// silence. It is nil until there is audio.
+	Gaps *int `json:"gaps,omitempty"`
+
+	// Length is how long each track is, as a Go duration. The operator
+	// learns it from the archive's report.
+	Length string `json:"length,omitempty"`
+
+	Snapshot *Snapshot   `json:"snapshot,omitempty"`
+	Recorder RecorderRun `json:"recorder,omitempty"`
+	Archive  Archive     `json:"archive,omitzero"`
+
+	Conditions []conditions.Condition `json:"conditions,omitempty"`
+}
+
+// RecorderRun is how far the recorder of a session got. The outbox can
+// have audio only after a recorder ran. It is empty before the first pod
+// exists, and again after a pod that is gone and never ran.
+type RecorderRun string
+
+const (
+	RecorderCreated RecorderRun = "Created"
+	RecorderStarted RecorderRun = "Started"
+)
+
+// Snapshot is the wiring of the Studio at the moment the operator chose
+// the session's interface. The whole session uses it, so an edit of the
+// Studio changes nothing in a session that has one.
+type Snapshot struct {
+	// TakenAt orders the Recordings that want one interface. It has the
+	// full precision of the clock.
+	TakenAt time.Time `json:"takenAt"`
+
+	// Source is the audio.liken.sh Source, and Class and Selector request
+	// its device.
+	Source   string `json:"source"`
+	Class    string `json:"class"`
+	Selector string `json:"selector"`
+
+	// Mixer is empty for an interface that isn't a Mixer.
+	Mixer string `json:"mixer,omitempty"`
+
+	Tracks   []Channel `json:"tracks"`
+	Channels []Channel `json:"channels"`
+	Groups   []Group   `json:"groups,omitempty"`
+}
+
+// Channel is one channel of the Source, counted from 1.
+type Channel struct {
+	Number int    `json:"number"`
+	Name   string `json:"name"`
+}
+
+// Group is a group of the Studio as its spec has it.
+type Group struct {
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
+
+// Archive is the progress of the Jobs that move the session out of the
+// outbox.
+type Archive struct {
+	// Directory is the session's path in the archive claim. The operator
+	// writes it before the first Job, so every Job uses the same one.
+	Directory string `json:"directory,omitempty"`
+
+	// Markers is the hash of the markers that the last successful Job
+	// wrote to session.yaml. While it is empty, no Job has succeeded.
+	Markers string `json:"markers,omitempty"`
+
+	// Job is the UID of the last Job whose result is in this status.
+	Job string `json:"job,omitempty"`
+
+	Failure *Failure `json:"failure,omitempty"`
+}
+
+// Failure is the last failed Job.
+type Failure struct {
+	// Command is the recorder's command that the Job ran.
+	Command string `json:"command"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+
+	// Attempts is the number of Jobs that failed in a row.
+	Attempts int `json:"attempts"`
+
+	// RetryAt is when the next Job starts. It is nil for a failure that a
+	// person has to fix first.
+	RetryAt *time.Time `json:"retryAt,omitempty"`
+}

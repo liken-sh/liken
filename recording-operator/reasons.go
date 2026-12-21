@@ -1,0 +1,92 @@
+package main
+
+// The condition types and their reasons. A condition's reason is also
+// the reason of the Event that its transition posts. People match both in
+// kubectl and in scripts, so a changed name is a changed API.
+
+const (
+	conditionCapturing  = "Capturing"
+	conditionContinuous = "Continuous"
+	conditionArchived   = "Archived"
+)
+
+// The reasons of Capturing. The recorder's own reasons, such as
+// SignalLost, pass through unchanged. recorder/README.md lists them.
+const (
+	reasonSavingAudio = "SavingAudio"
+	reasonDisarmed    = "Disarmed"
+
+	// The session waits, and nothing has been created for it.
+	reasonTimeZoneUnknown       = "TimeZoneUnknown"
+	reasonStudioKindMissing     = "StudioKindMissing"
+	reasonStudioNotFound        = "StudioNotFound"
+	reasonStudioNotReady        = "StudioNotReady"
+	reasonChannelNotFound       = "ChannelNotFound"
+	reasonNoChannels            = "NoChannels"
+	reasonSeveralSources        = "SeveralSources"
+	reasonSourceNotFound        = "SourceNotFound"
+	reasonSourceMuted           = "SourceMuted"
+	reasonSourceVolumeNotUnity  = "SourceVolumeNotUnity"
+	reasonSourceHeldByRecording = "SourceHeldByRecording"
+	reasonNameTaken             = "NameTaken"
+	reasonCreateRefused         = "CreateRefused"
+
+	// The recorder's pod exists, and no recorder answers in it yet.
+	reasonUnschedulable       = "Unschedulable"
+	reasonDeviceMismatch      = "DeviceMismatch"
+	reasonRecorderStarting    = "RecorderStarting"
+	reasonContainerWaiting    = "ContainerWaiting"
+	reasonRecorderRestarting  = "RecorderRestarting"
+	reasonRecorderEnded       = "RecorderEnded"
+	reasonRecorderStopping    = "RecorderStopping"
+	reasonRecorderUnreachable = "RecorderUnreachable"
+)
+
+// The reasons of Continuous.
+const (
+	reasonNoAudioYet      = "NoAudioYet"
+	reasonNoGaps          = "NoGaps"
+	reasonGapsRecorded    = "GapsRecorded"
+	reasonNothingRecorded = "NothingRecorded"
+)
+
+// The reasons of Archived, beside the ones that it shares with the other
+// two. The reasons in the report of an archive Job, such as CopyFailed,
+// pass through unchanged.
+const (
+	reasonSessionActive  = "SessionActive"
+	reasonFilesVerified  = "FilesVerified"
+	reasonMarkersChanged = "MarkersChanged"
+	reasonCopying        = "Copying"
+	reasonDiscarding     = "Discarding"
+	reasonSessionRefused = "SessionRefused"
+	reasonJobFailed      = "JobFailed"
+	reasonOutboxMissing  = "OutboxMissing"
+
+	// reasonMissing is also a reason of the recorder.
+	reasonMissing = "Missing"
+
+	// reasonEarlierAudioMissing is also a reason of Continuous.
+	reasonEarlierAudioMissing = "EarlierAudioMissing"
+)
+
+// The reasons of Events that no condition's transition posts.
+const (
+	eventRecorderCreated = "RecorderCreated"
+	eventOutboxLow       = "OutboxLow"
+	eventOutboxSlow      = "OutboxSlow"
+	eventUnreadable      = "Unreadable"
+)
+
+// ordinary has the reasons that are part of every session, or of one that
+// waits its turn. The Event of a condition that is False for one of them
+// is Normal and not a Warning.
+var ordinary = map[string]bool{
+	reasonDisarmed: true, reasonSourceHeldByRecording: true, reasonRecorderStarting: true,
+	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
+	"Connecting": true, "Stopped": true,
+}
+
+// unannounced has the reasons that a new Recording starts with. They say
+// that nothing has happened, so they post no Event.
+var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true}

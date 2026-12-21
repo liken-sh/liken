@@ -1,0 +1,260 @@
+package main
+
+// These tests run objects through the CRDs' own schemas, with the
+// validators and the pruning code of the API server. A schema edit that
+// rejects a valid object, accepts an invalid one, or prunes a field the
+// operator writes fails here.
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
+	"k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/install"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	crdvalidation "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation"
+	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	celschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/defaulting"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+	celconfig "k8s.io/apiserver/pkg/apis/cel"
+	"sigs.k8s.io/yaml"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+const recordingsCRD = "deploy/recordings-crd.yaml"
+
+func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	crd := &apiextensionsv1.CustomResourceDefinition{}
+	if err := yaml.UnmarshalStrict(raw, crd); err != nil {
+		t.Fatalf("decoding %s: %v", path, err)
+	}
+	return crd
+}
+
+func crdScheme() *runtime.Scheme {
+	scheme := runtime.NewScheme()
+	install.Install(scheme)
+	return scheme
+}
+
+// The API server refuses a CRD that has a mistake in its own schema,
+// such as a CEL rule whose worst case costs too much.
+func TestTheAPIServerAcceptsTheCRD(t *testing.T) {
+	crd := loadCRD(t, recordingsCRD)
+	names := crd.Spec.Names
+	if crd.Spec.Group != recording.APIGroup || names.Kind != recording.Kind || names.Plural != "recordings" || crd.Spec.Scope != apiextensionsv1.NamespaceScoped {
+		t.Errorf("the CRD is %s %s %s in %s", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group)
+	}
+	scheme := crdScheme()
+	scheme.Default(crd)
+	internal := &apiextensions.CustomResourceDefinition{}
+	if err := scheme.Convert(crd, internal, nil); err != nil {
+		t.Fatalf("converting the CRD: %v", err)
+	}
+	// The API server fills in storedVersions when it stores the CRD.
+	internal.Status.StoredVersions = []string{"v1alpha1"}
+	if errs := crdvalidation.ValidateCustomResourceDefinition(t.Context(), internal); len(errs) > 0 {
+		t.Errorf("the API server would refuse %s: %v", recordingsCRD, errs)
+	}
+}
+
+func internalSchema(t *testing.T, path string) *apiextensions.JSONSchemaProps {
+	t.Helper()
+	internal := &apiextensions.JSONSchemaProps{}
+	if err := crdScheme().Convert(loadCRD(t, path).Spec.Versions[0].Schema.OpenAPIV3Schema, internal, nil); err != nil {
+		t.Fatalf("converting the schema: %v", err)
+	}
+	return internal
+}
+
+func structuralSchema(t *testing.T, path string) *structuralschema.Structural {
+	t.Helper()
+	structural, err := structuralschema.NewStructural(internalSchema(t, path))
+	if err != nil {
+		t.Fatalf("building the structural schema of %s: %v", path, err)
+	}
+	return structural
+}
+
+// validateObject checks an object as the API server does, with the
+// defaults filled in. old is the object before an update, or nil for a
+// create.
+func validateObject(t *testing.T, next, old map[string]any) field.ErrorList {
+	t.Helper()
+	validator, _, err := validation.NewSchemaValidator(internalSchema(t, recordingsCRD))
+	if err != nil {
+		t.Fatalf("building the schema validator: %v", err)
+	}
+	structural := structuralSchema(t, recordingsCRD)
+	defaulting.Default(next, structural)
+	errs := validation.ValidateCustomResource(field.NewPath(""), next, validator)
+	// The validator takes an untyped nil for a create.
+	var before any
+	if old != nil {
+		defaulting.Default(old, structural)
+		before = old
+	}
+	ruled, _ := celschema.NewValidator(structural, true, celconfig.PerCallLimit).
+		Validate(t.Context(), field.NewPath(""), structural, next, before, celconfig.RuntimeCELCostBudget)
+	return append(errs, ruled...)
+}
+
+func withSpecYAML(t *testing.T, spec string) map[string]any {
+	t.Helper()
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(spec), &parsed); err != nil {
+		t.Fatalf("decoding the spec: %v", err)
+	}
+	return map[string]any{"apiVersion": recording.APIVersion, "kind": recording.Kind, "metadata": map[string]any{"name": "example"}, "spec": parsed}
+}
+
+// expectErrors checks that there are no errors when want is empty, and
+// otherwise one that contains want.
+func expectErrors(t *testing.T, errs field.ErrorList, want string) {
+	t.Helper()
+	if want == "" && len(errs) > 0 {
+		t.Errorf("the schema refuses the object: %v", errs)
+	}
+	if want != "" && (len(errs) == 0 || !strings.Contains(errs.ToAggregate().Error(), want)) {
+		t.Errorf("the schema returned %v, want an error that contains %q", errs, want)
+	}
+}
+
+const minimalSpec = "studio: practice-room, outbox: {claimName: outbox}, archive: {claimName: recordings}"
+
+func TestTheSchemaOfANewRecording(t *testing.T) {
+	cases := []struct{ name, spec, want string }{
+		{"minimal", minimalSpec, ""},
+		{"disarmed", minimalSpec + ", armed: false", ""},
+		{"every field", minimalSpec + `, armed: true, timeZone: America/New_York, channels: {include: [drums], exclude: [snare]}, markers: [{time: "2026-12-21T19:42:10Z", label: second chorus}]`, ""},
+		{"one claim for both", "studio: practice-room, outbox: {claimName: audio}, archive: {claimName: audio}", ""},
+		{"no studio", "outbox: {claimName: a}, archive: {claimName: b}", "studio"},
+		{"a studio that is a path", "studio: ../etc, outbox: {claimName: a}, archive: {claimName: b}", "studio"},
+		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
+		{"an empty include", minimalSpec + ", channels: {include: []}", "include"},
+		{"a marker without a label", minimalSpec + `, markers: [{time: "2026-12-21T19:42:10Z"}]`, "label"},
+		{"a marker without a time", minimalSpec + ", markers: [{time: later, label: intro}]", "time"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			expectErrors(t, validateObject(t, withSpecYAML(t, "{"+c.spec+"}"), nil), c.want)
+		})
+	}
+}
+
+// A change to an optional field includes its addition and its removal.
+func TestWhatCanChangeAfterTheCreation(t *testing.T) {
+	const full = minimalSpec + ", timeZone: UTC, channels: {include: [drums]}"
+	cases := []struct{ name, before, after, want string }{
+		{"disarm", minimalSpec, minimalSpec + ", armed: false", ""},
+		{"arm again", minimalSpec + ", armed: false", minimalSpec + ", armed: true", "can't be armed again"},
+		{"arm again with the default", minimalSpec + ", armed: false", minimalSpec, "can't be armed again"},
+		{"stay disarmed", minimalSpec + ", armed: false", minimalSpec + ", armed: false", ""},
+		{"add a marker", full, full + `, markers: [{time: "2026-12-21T19:42:10Z", label: intro}]`, ""},
+		{"add a marker after the end", full + ", armed: false", full + `, armed: false, markers: [{time: "2026-12-21T19:42:10Z", label: intro}]`, ""},
+		{"another studio", minimalSpec, strings.Replace(minimalSpec, "practice-room", "garage", 1), "studio can't change"},
+		{"another outbox", minimalSpec, strings.Replace(minimalSpec, "claimName: outbox", "claimName: other", 1), "outbox can't change"},
+		{"another archive", minimalSpec, strings.Replace(minimalSpec, "claimName: recordings", "claimName: other", 1), "archive can't change"},
+		{"other channels", full, strings.Replace(full, "drums", "vocal", 1), "channels can't change"},
+		{"channels added", minimalSpec, minimalSpec + ", channels: {include: [drums]}", "channels can't change"},
+		{"channels removed", minimalSpec + ", channels: {include: [drums]}", minimalSpec, "channels can't change"},
+		{"another time zone", full, strings.Replace(full, "UTC", "Europe/Paris", 1), "timeZone can't change"},
+		{"a time zone added", minimalSpec, minimalSpec + ", timeZone: UTC", "timeZone can't change"},
+		{"a time zone removed", minimalSpec + ", timeZone: UTC", minimalSpec, "timeZone can't change"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			expectErrors(t, validateObject(t, withSpecYAML(t, "{"+c.after+"}"), withSpecYAML(t, "{"+c.before+"}")), c.want)
+		})
+	}
+}
+
+// Together, these two objects have every field that the operator writes.
+func TestTheSchemaKeepsWhatTheOperatorWrites(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*testing.T) jobRun
+	}{
+		{"an archived session", archives},
+		{"a failed archive", func(*testing.T) jobRun { return failsToCopy() }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.record(t, func(r *recording.Recording) { r.Spec.Markers = secondChorus() })
+				w.cluster.runs = []jobRun{c.run(t)}
+				w.disarm()
+				written := clone(w.recording(t))
+				expectErrors(t, validateObject(t, written, nil), "")
+				options := structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true}
+				if pruned := pruning.PruneWithOptions(written, structuralSchema(t, recordingsCRD), true, options); len(pruned) > 0 {
+					t.Errorf("the API server prunes %v, which %s doesn't define", pruned, recordingsCRD)
+				}
+			})
+		})
+	}
+}
+
+// The operator reads and writes a marker's time with Go's time.Time. That
+// refuses some of what the API server takes for a date-time: it can't read
+// a lowercase t or z, and can't write an offset of 24 hours.
+func TestTheSchemaRefusesATimeThatGoCantUse(t *testing.T) {
+	cases := []struct {
+		time     string
+		accepted bool
+	}{
+		{"2026-12-21T19:42:10Z", true},
+		{"2026-12-21T19:42:10.123456789Z", true},
+		{"2026-12-21T19:42:10-05:00", true},
+		{"2026-12-21T19:42:10+05:45", true},
+		{"2024-02-29T00:00:00+23:59", true},
+		{"2026-12-21t19:42:10Z", false},
+		{"2026-12-21T19:42:10z", false},
+		{"2026-12-21T19:42:10,5Z", false},
+		{"2026-12-21T19:42:10+24:00", false},
+		{"2026-12-21T19:42:10+05:60", false},
+		{"2026-12-21T19:42:10+0500", false},
+		{"2026-12-21T19:42:10", false},
+		{"2026-12-21 19:42:10Z", false},
+		{"2026-12-21T24:00:00Z", false},
+		{"2026-12-21T9:42:10Z", false},
+		{"2026-12-31T23:59:60Z", false},
+		{"2026-02-29T00:00:00Z", false},
+		{"2026-04-31T00:00:00Z", false},
+		{"2026-13-01T00:00:00Z", false},
+		{"2026-12-21", false},
+	}
+	for _, c := range cases {
+		t.Run(c.time, func(t *testing.T) {
+			errs := validateObject(t, withSpecYAML(t, "{"+minimalSpec+`, markers: [{time: "`+c.time+`", label: intro}]}`), nil)
+			if accepted := len(errs) == 0; accepted != c.accepted {
+				t.Errorf("the schema accepts it: %v, want %v. The errors are %v", accepted, c.accepted, errs)
+			}
+			if !c.accepted {
+				return
+			}
+			var decoded time.Time
+			if err := json.Unmarshal([]byte(`"`+c.time+`"`), &decoded); err != nil {
+				t.Errorf("Go can't read it: %v", err)
+			}
+			if _, err := json.Marshal(decoded); err != nil {
+				t.Errorf("Go can't write it: %v", err)
+			}
+		})
+	}
+}

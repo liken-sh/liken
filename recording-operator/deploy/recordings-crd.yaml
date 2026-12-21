@@ -1,0 +1,420 @@
+# A `Recording` is one session of a studio: which channels to record,
+# where the audio goes, and how the session went. The Go types are in
+# recording/recording.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: recordings.recording.liken.sh
+spec:
+  group: recording.liken.sh
+  names:
+    kind: Recording
+    listKind: RecordingList
+    plural: recordings
+    singular: recording
+    categories: [studio]
+  # The recorder mounts two volume claims, and a pod can only mount a claim
+  # of its own namespace.
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      # With the status subresource, a write to the spec cannot change
+      # status, and a write to status cannot change the spec. People
+      # write the spec, and only the operator writes status.
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Studio
+          type: string
+          jsonPath: .spec.studio
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Capturing
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Capturing")].status
+        - name: Reason
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Capturing")].reason
+        - name: Gaps
+          type: integer
+          jsonPath: .status.gaps
+        - name: Started
+          type: date
+          jsonPath: .status.startedAt
+        - name: Archived
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Archived")].status
+        - name: Directory
+          type: string
+          jsonPath: .status.archive.directory
+          priority: 1
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Capturing")].message
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            One session of a studio. While it is armed, every channel that it
+            selects is recorded to its own file. After it ends, the operator
+            moves the files to the archive. The object stays as the record of
+            the session. The guide
+            [Record a session](/docs/guides/record-a-session/) follows one
+            from start to end.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                What to record and where to keep it. After you create the
+                object, you can change only `armed` and `markers`.
+              required: [studio, outbox, archive]
+              # Each rule compares a field at this level and not in the
+              # field's own schema. The API server skips a transition rule
+              # on an optional field when the old or the new object doesn't
+              # have the field, so such a rule would let people add or
+              # remove it.
+              x-kubernetes-validations:
+                - rule: "!has(oldSelf.armed) || oldSelf.armed || (has(self.armed) && !self.armed)"
+                  message: "a session that has ended can't be armed again: create a new Recording"
+                - rule: "self.studio == oldSelf.studio"
+                  message: "studio can't change: create a new Recording"
+                - rule: "has(self.channels) == has(oldSelf.channels) && (!has(self.channels) || self.channels == oldSelf.channels)"
+                  message: "channels can't change: create a new Recording"
+                - rule: "self.outbox == oldSelf.outbox"
+                  message: "outbox can't change: create a new Recording"
+                - rule: "self.archive == oldSelf.archive"
+                  message: "archive can't change: create a new Recording"
+                - rule: "has(self.timeZone) == has(oldSelf.timeZone) && (!has(self.timeZone) || self.timeZone == oldSelf.timeZone)"
+                  message: "timeZone can't change: create a new Recording"
+              properties:
+                studio:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                  description: >-
+                    The name of a [`Studio`](https://liken.sh/studio/docs/reference/studios/)
+                    in the same namespace. The operator copies its wiring once,
+                    into `status.snapshot`, so you can edit the `Studio` during
+                    the session.
+                armed:
+                  type: boolean
+                  default: true
+                  description: >-
+                    Whether the session lasts. Set it to `false` to end the
+                    session and archive it. It can't go back to `true`. A
+                    deletion ends the session too.
+                channels:
+                  type: object
+                  description: >-
+                    The channels to record. If you leave it out, the session
+                    records every channel that the `Studio` names. All of the
+                    channels must be on one audio interface.
+                  properties:
+                    include:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      description: >-
+                        Names of channels and groups of the `Studio`. A group
+                        selects all of its channels. If you leave it out, it
+                        selects every channel.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                    exclude:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      description: >-
+                        Names of channels and groups to leave out. It applies
+                        after `include`.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                outbox:
+                  type: object
+                  required: [claimName]
+                  description: >-
+                    Where the recorder writes during the session. Use a disk of
+                    the machine that has the audio interface, so that a network
+                    failure doesn't interrupt the recording, and a filesystem
+                    that the kubelet doesn't use. The guide
+                    [Install the operator](/docs/guides/install/#2-create-the-outbox-and-the-archive)
+                    explains why. If you delete this claim, you lose the audio
+                    that isn't archived yet.
+                  properties:
+                    claimName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The name of a `PersistentVolumeClaim` in the same
+                        namespace. Many `Recording`s can use one claim, because
+                        each has its own directory in it.
+                archive:
+                  type: object
+                  required: [claimName]
+                  description: >-
+                    Where the finished files go. It can be the same claim as
+                    `outbox`.
+                  properties:
+                    claimName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The name of a `PersistentVolumeClaim` in the same
+                        namespace. It must accept writes from user and group
+                        1000.
+                timeZone:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  description: >-
+                    The IANA name of the time zone for the date and time in the
+                    archive directory, such as `America/New_York`. If you leave
+                    it out, the operator uses UTC.
+                markers:
+                  type: array
+                  maxItems: 1024
+                  description: >-
+                    Names for moments of the session. You can add, change, and
+                    remove them at any time, and also after the session. The
+                    archive's `session.yaml` has each one with its position in
+                    the audio.
+                  items:
+                    type: object
+                    required: [time, label]
+                    properties:
+                      # format alone also accepts values that Go can't read
+                      # or write, such as a lowercase t or an offset of 24
+                      # hours, and the operator then can't handle the object.
+                      time:
+                        type: string
+                        format: date-time
+                        pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                        description: >-
+                          The moment, in RFC 3339 with an uppercase `T` and `Z`,
+                          such as `2026-12-22T00:42:10Z` or
+                          `2026-12-21T19:42:10-05:00`.
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 256
+                        description: "What happened then."
+            status:
+              type: object
+              description: "How the session is going. The operator writes it."
+              properties:
+                phase:
+                  type: string
+                  enum: [Pending, Recording, Archiving, Finished]
+                  description: >-
+                    A summary of the session. `Pending` means that no audio has
+                    been recorded yet. `Recording` means that the session has
+                    audio and hasn't ended, even while `Capturing` is `False`.
+                    `Archiving` means that the session has ended, and that the
+                    archive doesn't have everything yet. `Finished` means that
+                    it does.
+                startedAt:
+                  type: string
+                  format: date-time
+                  description: >-
+                    The time of the first sample. It stays the same when the
+                    recorder loses the first part of the session. Absent until
+                    there is audio.
+                endedAt:
+                  type: string
+                  format: date-time
+                  description: >-
+                    When the operator ended the session, after you disarmed or
+                    deleted the `Recording`. Absent while the session lasts, and
+                    for one that ended before the operator chose an audio
+                    interface.
+                gaps:
+                  type: integer
+                  description: >-
+                    How many times audio was lost. The tracks have silence of
+                    the same length there. Absent until there is audio.
+                length:
+                  type: string
+                  description: >-
+                    How long each track is, such as `2h3m11s`. Compare it with
+                    how long you played, because `Continuous` doesn't cover
+                    audio that is missing at the end. Absent until the session
+                    is archived.
+                snapshot:
+                  type: object
+                  description: >-
+                    The wiring of the `Studio` when the operator chose the
+                    session's audio interface. The whole session uses it.
+                  required: [takenAt, source, class, selector, tracks, channels]
+                  properties:
+                    takenAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        When the operator copied the wiring. If several
+                        `Recording`s want one interface, the one with the
+                        earliest time has it.
+                    source:
+                      type: string
+                      description: >-
+                        The [`Source`](https://liken.sh/audio/docs/reference/sources/)
+                        that the session records from.
+                    class:
+                      type: string
+                      description: "The `DeviceClass` that the session's `ResourceClaim` requests."
+                    selector:
+                      type: string
+                      description: "The CEL selector of the `Studio` for the interface."
+                    mixer:
+                      type: string
+                      description: "The `Mixer` of the interface. Absent for an interface that isn't a `Mixer`."
+                    tracks:
+                      type: array
+                      description: "The channels that the session records. Each one becomes `<name>.wav`."
+                      items:
+                        type: object
+                        required: [number, name]
+                        properties:
+                          number:
+                            type: integer
+                            description: "The channel of the interface, counted from 1."
+                          name:
+                            type: string
+                            description: "The name of the channel."
+                    channels:
+                      type: array
+                      description: "Every named channel of the interface, also the ones that the session leaves out."
+                      items:
+                        type: object
+                        required: [number, name]
+                        properties:
+                          number:
+                            type: integer
+                            description: "The channel of the interface, counted from 1."
+                          name:
+                            type: string
+                            description: "The name of the channel."
+                    groups:
+                      type: array
+                      description: "The groups of the `Studio`."
+                      items:
+                        type: object
+                        required: [name, members]
+                        properties:
+                          name:
+                            type: string
+                            description: "The name of the group."
+                          members:
+                            type: array
+                            description: "The channels and groups in it."
+                            items:
+                              type: string
+                recorder:
+                  type: string
+                  enum: [Created, Started]
+                  description: >-
+                    How far the recorder's pod got. `Created` means that the
+                    operator created the pod, or is about to, and hasn't seen it
+                    run. `Started` means that it ran,
+                    so the outbox can have audio. Absent when no pod exists and
+                    none ever ran.
+                archive:
+                  type: object
+                  description: "The progress of the archive."
+                  properties:
+                    directory:
+                      type: string
+                      description: >-
+                        The session's directory in the archive claim, such as
+                        `practice-room/2026-12-21-1915`. Absent for a session
+                        that recorded nothing.
+                    markers:
+                      type: string
+                      description: >-
+                        The SHA-256 hash of the markers in `session.yaml`. It is
+                        absent until every file is archived.
+                    job:
+                      type: string
+                      description: "The UID of the last `Job` whose result is in this status."
+                    failure:
+                      type: object
+                      description: "The last failed `Job`. Absent after a `Job` succeeds."
+                      required: [command, reason, message, attempts]
+                      properties:
+                        command:
+                          type: string
+                          enum: [archive, discard]
+                          description: "What the `Job` was doing."
+                        reason:
+                          type: string
+                          description: "The reason of the failure, which is also the reason of the `Archived` condition."
+                        message:
+                          type: string
+                          description: "What went wrong."
+                        attempts:
+                          type: integer
+                          description: "How many `Job`s failed in a row."
+                        retryAt:
+                          type: string
+                          format: date-time
+                          description: >-
+                            When the next `Job` starts. Absent for a failure that
+                            you have to fix first. Set the annotation
+                            `recording.liken.sh/retry-archive` after that.
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  description: >-
+                    `Capturing` is `True` while the interface's audio is being
+                    saved as it arrives. It is `False` when the session waits, when
+                    the audio stops, and when the `Source` is muted or not at
+                    100%. It is `Unknown` when the operator can't reach the
+                    recorder. `Continuous` is `True` while the recording has no
+                    gaps up to its last sample, and `False` when the
+                    recorder lost audio that it had saved. `Archived` is `True` when the archive has every file
+                    and the current markers. The guide
+                    [Troubleshoot a session](/docs/guides/troubleshoot/)
+                    explains the reasons.
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: "The name of the condition."
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: "Whether the condition holds."
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: "The `metadata.generation` that the condition is about."
+                      reason:
+                        type: string
+                        minLength: 1
+                        maxLength: 1024
+                        description: "One word for why the condition has this status."
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: "The explanation, with the names and values involved."
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: "When `status` last changed."

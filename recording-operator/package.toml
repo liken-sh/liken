@@ -1,0 +1,76 @@
+# The Recording resource, one session of a studio, and the operator that
+# runs a recorder for it and archives the files. The recorder in
+# recorder/ is a Rust program with an image of its own.
+[package]
+name = "recording-operator"
+license = "MIT"
+
+# The recorder's image installs PipeWire's client library from the Debian
+# snapshot, so it takes the vulkan directory as the context builder, for
+# snapshot.sh, and vulkan's version as the snapshot date.
+[depends]
+components = ["kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
+
+[docs]
+prefix = "recording"
+
+# gofmt, go vet, go mod tidy, the tests with the race detector, and the
+# coverage threshold in .testcoverage.yml.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go"
+timeout = 15
+coverage = ["coverage.out"]
+
+# The links, the generated reference page and skills, and the site build.
+[[jobs]]
+name = "docs"
+toolchain = "hugo"
+module = "docs"
+run = "make test-docs"
+
+# cargo fmt, clippy, and the recorder's tests with their coverage floor.
+# The tests need no PipeWire daemon. The headers here can be of another
+# release than the ones in the image's build, which don't affect a test.
+[[jobs]]
+name = "rust"
+toolchain = "rust"
+dir = "recorder"
+run = "make test"
+timeout = 30
+apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
+coverage = ["coverage-recorder.xml"]
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The go and rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt"]
+
+[outputs]
+deploy = "deploy"
+
+# go.mod replaces the modules kubernetes and studio-operator with the
+# directories beside this one, so the image build needs both as build
+# contexts. The notices context holds the script that copies the license
+# files.
+[[outputs.images]]
+name = "recording-operator"
+description = "recording-operator, which records the sessions of a studio and archives them."
+file = "Dockerfile"
+contexts = { kubernetes = "kubernetes", notices = "notices", studio-operator = "studio-operator" }
+
+# The recorder's pod and the archive Job run this image. The stage
+# recorder isn't the last one, because the smoke check has a stage after
+# it. CI runs no smoke check, because recorder/smoke/run.sh also needs the
+# image of audio-operator and of the smoke stage.
+[[outputs.images]]
+name = "recording-operator-recorder"
+description = "recorder, which saves each channel of an audio interface to its own file and moves the files to an archive."
+context = "recorder"
+file = "recorder/Dockerfile"
+target = "recorder"
+contexts = { builder = "vulkan", notices = "notices", toolchains = "toolchains" }
+versions = { SNAPSHOT = "vulkan" }

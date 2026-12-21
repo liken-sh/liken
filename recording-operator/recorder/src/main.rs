@@ -1,0 +1,345 @@
+//! The command line of the recorder.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+use std::{env, fs, io, mem, ptr, thread};
+
+use jiff::Timestamp;
+use rustix::time::{ClockId, clock_gettime};
+
+use recorder::capture::{Capture, Link, Status, Target};
+use recorder::http::{self, Readers};
+use recorder::lock::Lock;
+use recorder::outbox::Outbox;
+use recorder::record::{Recording, Stop};
+use recorder::report::Report;
+use recorder::ring::{self, Consumer};
+use recorder::session::Session;
+use recorder::state::{Board, Reason, State};
+use recorder::volume::Disk;
+use recorder::writer::{Now, Writer};
+use recorder::{archive, discard};
+
+const USAGE: &str = "\
+Records the tracks of a session from PipeWire, and archives or discards them.
+
+Usage:
+  recorder record [flags]   Record until SIGTERM. The source is the node that
+                            PIPEWIRE_NODE names.
+  recorder archive [flags]  Move a finished session to the archive.
+  recorder discard [flags]  Delete a session from the outbox.
+
+Flags:
+  --session PATH  The session file (default /etc/recorder/session.json)
+  --outbox PATH   The directory with a directory for each session
+                  (default /outbox)
+  --archive PATH  archive: the root of the archive (default /archive)
+  --port NUMBER   record: the port of GET /state (default 8080)
+  --report PATH   Where the report of archive or discard, or the reason of a failure,
+                  goes (default /dev/termination-log)
+  --help          Show this text
+
+Exit status:
+  0  The recording was stopped and saved, everything is archived, or the
+     session is deleted
+  1  A failure that another run can fix
+  2  The command line, the environment, or the session file is wrong
+  3  A failure of the archive that only a person can fix
+";
+
+/// How long to wait before opening the outbox again. Neither a lock that
+/// is released nor a volume that gets space again sends an event.
+const OUTBOX_RETRY: Duration = Duration::from_secs(1);
+
+/// How long the end waits for the readers of the state to get it.
+const LAST_STATE_LIMIT: Duration = Duration::from_secs(1);
+
+struct Flags {
+    session: PathBuf,
+    outbox: PathBuf,
+    archive: PathBuf,
+    port: u16,
+    report: PathBuf,
+}
+
+/// An error, and the exit status for it.
+struct Failure(u8, String);
+
+fn parse_flags(mut arguments: impl Iterator<Item = String>) -> Result<Flags, String> {
+    let mut flags = Flags {
+        session: "/etc/recorder/session.json".into(),
+        outbox: "/outbox".into(),
+        archive: "/archive".into(),
+        port: 8080,
+        report: "/dev/termination-log".into(),
+    };
+    while let Some(argument) = arguments.next() {
+        let (name, value) = match argument.split_once('=') {
+            Some((name, value)) => (name.to_owned(), Some(value.to_owned())),
+            None => (argument, None),
+        };
+        if !["--session", "--outbox", "--archive", "--port", "--report"].contains(&name.as_str()) {
+            return Err(format!("unknown argument {name:?}"));
+        }
+        let value = value
+            .or_else(|| arguments.next())
+            .ok_or_else(|| format!("{name} needs a value"))?;
+        match name.as_str() {
+            "--session" => flags.session = value.into(),
+            "--outbox" => flags.outbox = value.into(),
+            "--archive" => flags.archive = value.into(),
+            "--report" => flags.report = value.into(),
+            _ => {
+                flags.port = value
+                    .parse()
+                    .map_err(|error| format!("--port: got {value:?}, want 0 to 65535: {error}"))?;
+            }
+        }
+    }
+    Ok(flags)
+}
+
+fn main() -> ExitCode {
+    let mut arguments = env::args().skip(1);
+    let command = arguments.next().unwrap_or_default();
+    let rest: Vec<String> = arguments.collect();
+    if command == "--help" || rest.iter().any(|argument| argument == "--help") {
+        print!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if !["record", "archive", "discard"].contains(&command.as_str()) {
+        eprintln!("recorder: got command {command:?}, want record, archive, or discard\n\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    let flags = match parse_flags(rest.into_iter()) {
+        Ok(flags) => flags,
+        Err(message) => {
+            eprintln!("recorder: {message}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let result = read_session(&flags.session).and_then(|session| match command.as_str() {
+        "record" => record(&flags, session).map(|()| 0),
+        "archive" => {
+            let report = archive::run(&session, &flags.outbox, &flags.archive);
+            Ok(finish_job(&flags, &report))
+        }
+        _ => Ok(finish_job(&flags, &discard::run(&session, &flags.outbox))),
+    });
+    match result {
+        Ok(status) => ExitCode::from(status),
+        Err(Failure(status, message)) => {
+            eprintln!("recorder: {message}");
+            write_report(&flags.report, &message);
+            ExitCode::from(status)
+        }
+    }
+}
+
+fn read_session(path: &Path) -> Result<Session, Failure> {
+    let failure = |error: String| Failure(2, format!("reading {}: {error}", path.display()));
+    let json = fs::read(path).map_err(|error| failure(error.to_string()))?;
+    Session::parse(&json).map_err(|error| failure(error.to_string()))
+}
+
+/// Writes the text that the kubelet copies to the container's status. The
+/// kubelet creates the file. Outside of a pod nothing reads it, so a
+/// failure here is only logged.
+fn write_report(path: &Path, text: &str) {
+    if let Err(error) = fs::write(path, text) {
+        eprintln!(
+            "recorder: writing the report to {}: {error}",
+            path.display()
+        );
+    }
+}
+
+/// Writes the report of a `Job`, and returns its exit status.
+fn finish_job(flags: &Flags, report: &Report) -> u8 {
+    for failure in &report.failed {
+        eprintln!("recorder: {}", failure.message);
+    }
+    let json = report.to_termination_message();
+    write_report(&flags.report, &json);
+    let _ = writeln!(io::stdout(), "{json}");
+    report.exit_status()
+}
+
+fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
+    let node = env::var("PIPEWIRE_NODE")
+        .ok()
+        .filter(|node| !node.is_empty())
+        .ok_or_else(|| {
+            let message = "PIPEWIRE_NODE is not set: the container needs a claim for a Source";
+            Failure(2, message.into())
+        })?;
+    // Every thread inherits this, so it comes before the first of them.
+    let signals = block_signals();
+    let failed =
+        |doing: &'static str| move |error: io::Error| Failure(1, format!("{doing}: {error}"));
+
+    let (producer, consumer) =
+        ring::ring(ring::SAMPLES, session.tracks.len()).map_err(failed("creating the ring"))?;
+    let stop = Stop::default();
+    thread::spawn({
+        let (stop, waker) = (stop.clone(), consumer.waker());
+        move || {
+            wait_for_signal(&signals);
+            stop.request(now().monotonic);
+            waker.wake();
+        }
+    });
+    let is_stopped = || stop.requested().is_some();
+
+    let board = Board::new(State::not_capturing(
+        Reason::Connecting,
+        "The recorder is starting",
+    ));
+    let listener = http::listen(flags.port).map_err(failed("listening for GET /state"))?;
+    let readers = Readers::default();
+    thread::spawn({
+        let (board, readers) = (board.clone(), readers.clone());
+        move || http::serve(&listener, &board, &readers)
+    });
+
+    let directory = flags.outbox.join(&session.uid);
+    let Some((_lock, writer)) = open(&directory, &session, &consumer, &board, is_stopped) else {
+        return Ok(());
+    };
+    let status = Status::new(consumer.waker());
+    let target = Target {
+        node: node.clone(),
+        channels: session.tracks.iter().map(|t| t.channel - 1).collect(),
+        sample_rate: writer.sample_rate(),
+    };
+    let capture = Capture::start(target, producer, status.clone())
+        .map_err(failed("starting the PipeWire client"))?;
+    let mut recording = Recording::new(writer, consumer, board, node, now, stop.clone());
+    let missing = loop {
+        recording.turn(&status.get());
+        if is_stopped() {
+            break None;
+        }
+        if let Link::SourceMissing(message) = status.get() {
+            break Some(message);
+        }
+        recording.wait();
+    };
+    capture.stop();
+    recording
+        .finish(missing.as_deref().unwrap_or("The recorder was stopped"))
+        .map_err(failed("finishing the files"))?;
+    readers.wait(LAST_STATE_LIMIT);
+    match missing {
+        Some(message) => Err(Failure(1, message)),
+        None => Ok(()),
+    }
+}
+
+/// Opens the session's directory, and tries again until that succeeds or
+/// the recorder is stopped. Exiting instead would make the kubelet wait
+/// longer after each failure, up to five minutes.
+fn open(
+    directory: &Path,
+    session: &Session,
+    consumer: &Consumer,
+    board: &Board,
+    is_stopped: impl Fn() -> bool,
+) -> Option<(Lock, Writer<Disk>)> {
+    let names: Vec<String> = session.tracks.iter().map(|t| t.file_name()).collect();
+    let open_once = || -> io::Result<Option<(Lock, Writer<Disk>)>> {
+        fs::create_dir_all(directory)?;
+        let Some(lock) = Lock::try_acquire(directory)? else {
+            return Ok(None);
+        };
+        let outbox = Outbox::open(Disk, directory, &names)?;
+        Ok(Some((lock, Writer::new(outbox, names.len())?)))
+    };
+    while !is_stopped() {
+        board.begin_step();
+        let result = open_once();
+        board.end_step();
+        let (reason, message) = match result {
+            Ok(Some(opened)) => return Some(opened),
+            Ok(None) => (
+                Reason::OutboxLocked,
+                format!("Another process has {}", directory.display()),
+            ),
+            Err(error) => (
+                match error.kind() {
+                    io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Reason::OutboxFull,
+                    _ => Reason::OutboxFailed,
+                },
+                format!("Opening {} failed: {error}", directory.display()),
+            ),
+        };
+        let state = State::not_capturing(reason, message);
+        if state != board.current() {
+            eprintln!("recorder: {}", state.message.as_deref().unwrap_or_default());
+            board.publish(state);
+        }
+        consumer.wait(OUTBOX_RETRY);
+    }
+    None
+}
+
+fn now() -> Now {
+    let monotonic = clock_gettime(ClockId::Monotonic);
+    Now {
+        wall: Timestamp::now(),
+        // The monotonic clock is never negative.
+        monotonic: monotonic.tv_sec as u64 * 1_000_000_000 + monotonic.tv_nsec as u64,
+    }
+}
+
+/// Blocks SIGTERM and SIGINT, so that only `wait_for_signal` gets them.
+fn block_signals() -> libc::sigset_t {
+    // SAFETY: sigemptyset initializes the set before anything reads it,
+    // and every pointer is valid for the call.
+    unsafe {
+        let mut signals = mem::zeroed();
+        libc::sigemptyset(&mut signals);
+        libc::sigaddset(&mut signals, libc::SIGTERM);
+        libc::sigaddset(&mut signals, libc::SIGINT);
+        libc::pthread_sigmask(libc::SIG_BLOCK, &signals, ptr::null_mut());
+        signals
+    }
+}
+
+fn wait_for_signal(signals: &libc::sigset_t) {
+    let mut signal = 0;
+    // SAFETY: both pointers are valid for the call.
+    unsafe { libc::sigwait(signals, &mut signal) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(arguments: &[&str]) -> Result<Flags, String> {
+        parse_flags(arguments.iter().map(|argument| (*argument).to_owned()))
+    }
+
+    #[test]
+    fn a_flag_takes_its_value_after_a_space_or_an_equals_sign() {
+        let flags = parse(&["--port", "9000", "--outbox=/tmp/outbox"])
+            .ok()
+            .unwrap();
+        assert_eq!((flags.port, flags.outbox), (9000, "/tmp/outbox".into()));
+        assert_eq!(flags.archive, Path::new("/archive"));
+    }
+
+    #[test]
+    fn a_wrong_flag_is_named_in_the_error() {
+        for (arguments, want) in [
+            (&["--ports", "1"][..], "unknown argument \"--ports\""),
+            (&["--port"], "--port needs a value"),
+            (&["--port", "x"], "--port: got \"x\", want 0 to 65535"),
+        ] {
+            let error = parse(arguments).err().unwrap();
+            assert!(error.starts_with(want), "got {error:?}, want {want:?}");
+        }
+    }
+}

@@ -1,0 +1,15 @@
+/recording-operator
+
+# Hugo's build output. The workflow and a workstation both write the
+# site here, and the lock file guards a single hugo process against a
+# second one in the same source tree.
+/docs/dist/
+/docs/.hugo_build.lock
+/docs/public/
+
+# The coverage profiles the gates measure, and the report the site
+# publishes. CI writes them on every run and reads them once; they
+# never belong to the tree.
+/coverage.out
+/coverage-recorder.xml
+/coverage.html

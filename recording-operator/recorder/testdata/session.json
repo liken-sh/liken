@@ -1,0 +1,30 @@
+{
+  "uid": "6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21",
+  "name": "tuesday-practice",
+  "studio": "practice-room",
+  "directory": "practice-room/2026-12-21-1915",
+  "tracks": [
+    { "name": "kick", "channel": 1 },
+    { "name": "overhead-left", "channel": 3 },
+    { "name": "overhead-right", "channel": 4 },
+    { "name": "vocal", "channel": 11 }
+  ],
+  "wiring": {
+    "source": "node-1-usb-1397-00d4-usb-audio-capture",
+    "mixer": "rack",
+    "channels": [
+      { "number": 1, "name": "kick" },
+      { "number": 2, "name": "snare" },
+      { "number": 3, "name": "overhead-left" },
+      { "number": 4, "name": "overhead-right" },
+      { "number": 11, "name": "vocal" }
+    ]
+  },
+  "groups": [
+    { "name": "overheads", "members": ["overhead-left", "overhead-right"] },
+    { "name": "drums", "members": ["kick", "snare", "overheads"] }
+  ],
+  "markers": [
+    { "time": "2026-12-22T00:42:10Z", "label": "second chorus" }
+  ]
+}

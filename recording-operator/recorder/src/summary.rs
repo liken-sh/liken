@@ -1,0 +1,366 @@
+//! `session.yaml`, which a person reads next to the tracks.
+
+use std::collections::BTreeMap;
+use std::io;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::gaps::{Cause, Gap};
+use crate::session::{Group, Session, Wiring};
+
+/// The name of the summary in the archive directory.
+pub const FILE_NAME: &str = "session.yaml";
+
+/// What only the recorder knows about a session's audio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Audio {
+    pub started_at: Timestamp,
+    pub sample_rate: u32,
+    pub frames: u64,
+    pub gaps: Vec<Gap>,
+}
+
+/// The size and the hash of a track's file, as the outbox had it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sum {
+    pub bytes: u64,
+    /// In hexadecimal, as `sha256sum` prints it.
+    pub sha256: String,
+}
+
+/// The sums of a session's tracks, by the names of the files.
+pub type Sums = BTreeMap<String, Sum>;
+
+/// What an existing summary says.
+#[derive(Debug, PartialEq)]
+pub struct Earlier {
+    pub uid: String,
+    pub audio: Audio,
+    pub sums: Sums,
+}
+
+/// The part of an existing summary that a new one keeps. The first
+/// archive run deletes the gap log, so a later run, which changes only
+/// the markers, reads these values from the summary itself.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Existing {
+    uid: String,
+    started_at: Timestamp,
+    sample_rate: u32,
+    frames: u64,
+    tracks: Vec<ExistingTrack>,
+    gaps: Vec<ExistingGap>,
+}
+
+#[derive(Deserialize)]
+struct ExistingTrack {
+    file: String,
+    bytes: Option<u64>,
+    sha256: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExistingGap {
+    offset_frames: u64,
+    length_frames: u64,
+    cause: Cause,
+    exact: bool,
+}
+
+/// Reads what an existing summary says about the audio and the files, and
+/// the uid of the session that it describes.
+pub fn parse(yaml: &[u8]) -> io::Result<Earlier> {
+    let existing: Existing = serde_yaml_ng::from_slice(yaml)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+    let gaps = existing
+        .gaps
+        .into_iter()
+        .map(|gap| Gap {
+            offset: gap.offset_frames,
+            frames: gap.length_frames,
+            cause: gap.cause,
+            exact: gap.exact,
+        })
+        .collect();
+    let audio = Audio {
+        started_at: existing.started_at,
+        sample_rate: existing.sample_rate,
+        frames: existing.frames,
+        gaps,
+    };
+    let sums = existing
+        .tracks
+        .into_iter()
+        .filter_map(|track| {
+            let sum = Sum {
+                bytes: track.bytes?,
+                sha256: track.sha256?,
+            };
+            Some((track.file, sum))
+        })
+        .collect();
+    Ok(Earlier {
+        uid: existing.uid,
+        audio,
+        sums,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Summary<'a> {
+    recording: &'a str,
+    uid: &'a str,
+    studio: &'a str,
+    started_at: Timestamp,
+    length: String,
+    frames: u64,
+    sample_rate: u32,
+    bit_depth: u32,
+    tracks: Vec<TrackEntry<'a>>,
+    groups: &'a [Group],
+    markers: Vec<MarkerEntry<'a>>,
+    gaps: Vec<GapEntry>,
+    wiring: &'a Wiring,
+}
+
+#[derive(Serialize)]
+struct TrackEntry<'a> {
+    file: String,
+    name: &'a str,
+    channel: u32,
+    /// Both are absent until the track is archived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha256: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkerEntry<'a> {
+    label: &'a str,
+    time: Timestamp,
+    /// Absent when the time is outside the audio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset_frames: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GapEntry {
+    offset: String,
+    offset_frames: u64,
+    length: String,
+    length_frames: u64,
+    cause: Cause,
+    exact: bool,
+}
+
+const EXPLANATION: &str = "\
+# A multitrack recording. Every track has the same length, so a time in
+# one file is the same moment in all of them. A gap is a stretch of
+# silence on every track, where audio is missing.
+";
+
+/// Writes the summary of a session.
+pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8>> {
+    let time = |frames| hours_minutes_seconds(frames, audio.sample_rate);
+    let mut gaps = audio.gaps.clone();
+    gaps.sort_by_key(|gap| gap.offset);
+    let mut markers: Vec<MarkerEntry> = session
+        .markers
+        .iter()
+        .map(|marker| {
+            let after = marker.time.as_nanosecond() - audio.started_at.as_nanosecond();
+            let frame = u64::try_from(after * i128::from(audio.sample_rate) / 1_000_000_000)
+                .ok()
+                .filter(|frame| after >= 0 && *frame <= audio.frames);
+            MarkerEntry {
+                label: &marker.label,
+                time: marker.time,
+                offset: frame.map(time),
+                offset_frames: frame,
+            }
+        })
+        .collect();
+    markers.sort_by_key(|marker| marker.time);
+    let summary = Summary {
+        recording: &session.name,
+        uid: &session.uid,
+        studio: &session.studio,
+        started_at: audio.started_at,
+        length: time(audio.frames),
+        frames: audio.frames,
+        sample_rate: audio.sample_rate,
+        bit_depth: 24,
+        tracks: session
+            .tracks
+            .iter()
+            .map(|track| {
+                let file = track.file_name();
+                let sum = sums.get(&file);
+                TrackEntry {
+                    name: &track.name,
+                    channel: track.channel,
+                    bytes: sum.map(|sum| sum.bytes),
+                    sha256: sum.map(|sum| sum.sha256.as_str()),
+                    file,
+                }
+            })
+            .collect(),
+        groups: &session.groups,
+        markers,
+        gaps: gaps
+            .iter()
+            .map(|gap| GapEntry {
+                offset: time(gap.offset),
+                offset_frames: gap.offset,
+                length: time(gap.frames),
+                length_frames: gap.frames,
+                cause: gap.cause,
+                exact: gap.exact,
+            })
+            .collect(),
+        wiring: &session.wiring,
+    };
+    let yaml = serde_yaml_ng::to_string(&summary).map_err(io::Error::other)?;
+    Ok(format!("{EXPLANATION}{yaml}").into_bytes())
+}
+
+/// The form in which an audio editor shows a time, such as `1:02:03.456`.
+fn hours_minutes_seconds(frames: u64, sample_rate: u32) -> String {
+    let rate = u64::from(sample_rate);
+    let seconds = frames / rate;
+    let milliseconds = frames % rate * 1000 / rate;
+    format!(
+        "{}:{:02}:{:02}.{milliseconds:03}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::copy;
+    use crate::gaps::Line;
+    use crate::session::Marker;
+    use crate::session::tests::EXAMPLE;
+    use crate::wav;
+
+    /// The audio that testdata/gaps.jsonl describes.
+    fn audio() -> Audio {
+        let mut audio = Audio {
+            started_at: Timestamp::UNIX_EPOCH,
+            sample_rate: 0,
+            frames: 354_780_000,
+            gaps: Vec::new(),
+        };
+        for line in include_str!("../testdata/gaps.jsonl").lines() {
+            match serde_json::from_str(line).unwrap() {
+                Line::Start(start) => {
+                    (audio.started_at, audio.sample_rate) = (start.started_at, start.sample_rate);
+                }
+                Line::Gap(gap) => audio.gaps.push(gap),
+            }
+        }
+        audio
+    }
+
+    /// Sums for the tracks of testdata/session.json. The hashes are those of
+    /// the names, because there is no audio.
+    fn sums() -> Sums {
+        Session::parse(EXAMPLE)
+            .unwrap()
+            .tracks
+            .iter()
+            .map(|track| {
+                let sum = Sum {
+                    bytes: wav::file_bytes(audio().frames),
+                    sha256: copy::to_hex(&copy::hash_bytes(track.name.as_bytes())),
+                };
+                (track.file_name(), sum)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_example_summary_is_what_the_other_examples_produce() {
+        let session = Session::parse(EXAMPLE).unwrap();
+        let written = String::from_utf8(write(&session, &audio(), &sums()).unwrap()).unwrap();
+        assert_eq!(written, include_str!("../testdata/session.yaml"));
+    }
+
+    #[test]
+    fn a_summary_gives_back_the_audio_that_it_describes() {
+        let session = Session::parse(EXAMPLE).unwrap();
+        let written = write(&session, &audio(), &sums()).unwrap();
+        let want = Earlier {
+            uid: session.uid,
+            audio: audio(),
+            sums: sums(),
+        };
+        assert_eq!(parse(&written).unwrap(), want);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_summary_is_an_error() {
+        assert_eq!(
+            parse(b"tracks: []").unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn a_marker_outside_the_audio_has_no_offset() {
+        let mut session = Session::parse(EXAMPLE).unwrap();
+        let audio = audio();
+        let marker = |time: &str, label: &str| Marker {
+            time: time.parse().unwrap(),
+            label: label.into(),
+        };
+        session.markers = vec![
+            marker("2026-12-23T00:00:00Z", "after"),
+            marker("2026-12-22T00:15:02.119Z", "before"),
+            marker("2026-12-22T00:15:02.12Z", "at the start"),
+        ];
+        let yaml: serde_yaml_ng::Value =
+            serde_yaml_ng::from_slice(&write(&session, &audio, &sums()).unwrap()).unwrap();
+        let offsets: Vec<(Option<&str>, Option<u64>)> = yaml["markers"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["label"].as_str(),
+                    m.get("offsetFrames").and_then(|o| o.as_u64()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            offsets,
+            [
+                (Some("before"), None),
+                (Some("at the start"), Some(0)),
+                (Some("after"), None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_time_is_shown_in_hours_minutes_seconds_and_milliseconds() {
+        let times = [0, 47_999, 48_000 * 3723 + 24_000, 48_000 * 360_000]
+            .map(|frames| hours_minutes_seconds(frames, 48_000));
+        assert_eq!(
+            times,
+            ["0:00:00.000", "0:00:00.999", "1:02:03.500", "100:00:00.000"]
+        );
+    }
+}

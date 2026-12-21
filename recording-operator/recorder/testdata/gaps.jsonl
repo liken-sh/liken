@@ -1,0 +1,4 @@
+{"start":{"startedAt":"2026-12-22T00:15:02.12Z","sampleRate":48000}}
+{"gap":{"offset":28800000,"frames":1024,"cause":"clockJumped","exact":true}}
+{"gap":{"offset":57601024,"frames":480,"cause":"overrun","exact":false}}
+{"gap":{"offset":144000000,"frames":8640000,"cause":"recorderStopped","exact":false}}

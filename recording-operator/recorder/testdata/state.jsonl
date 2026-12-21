@@ -1,0 +1,8 @@
+{"capturing":false,"reason":"Connecting","message":"Waiting for PipeWire to link liken.audio.card0-pcm0c to the recorder","frames":0,"gaps":0,"gapFrames":0,"outboxFreeBytes":412316860416}
+{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":48128,"sampleRate":48000,"gaps":0,"gapFrames":0,"outboxFreeBytes":412316262400}
+{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":28850176,"sampleRate":48000,"gaps":1,"gapFrames":1024,"outboxFreeBytes":411970650112}
+{"capturing":false,"reason":"SignalLost","message":"No audio has arrived from liken.audio.card0-pcm0c for 1 second","startedAt":"2026-12-22T00:15:02.12Z","frames":57602048,"sampleRate":48000,"gaps":2,"gapFrames":1504,"outboxFreeBytes":411625635840}
+{"capturing":false,"reason":"OutboxFull","message":"The outbox has 1048576 bytes free, and recording resumes when it has 5760000: No space left on device (os error 28)","startedAt":"2026-12-22T00:15:02.12Z","frames":57602048,"sampleRate":48000,"gaps":2,"gapFrames":1504,"outboxFreeBytes":1048576}
+{"capturing":false,"reason":"OutboxStalled","message":"The outbox hasn't finished a write for 3 seconds, and the recorder keeps the audio in memory","startedAt":"2026-12-22T00:15:02.12Z","frames":57602048,"sampleRate":48000,"gaps":2,"gapFrames":1504,"outboxFreeBytes":411625635840}
+{"capturing":false,"reason":"Stopped","message":"The recorder was stopped","startedAt":"2026-12-22T00:15:02.12Z","frames":354780000,"sampleRate":48000,"gaps":3,"gapFrames":8641504,"outboxFreeBytes":408000000000}
+{"capturing":true,"message":"The outbox is falling behind, and the recorder has memory for 8 more seconds of audio","startedAt":"2026-12-22T00:15:02.12Z","frames":28850176,"sampleRate":48000,"gaps":1,"gapFrames":1024,"outboxFreeBytes":411970650112}

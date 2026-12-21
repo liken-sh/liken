@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/tools/cache"
+
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/kubernetes/memo"
+	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+var (
+	recordingsResource = schema.GroupVersionResource{Group: recording.APIGroup, Version: "v1alpha1", Resource: "recordings"}
+	studiosResource    = schema.GroupVersionResource{Group: studio.APIGroup, Version: "v1alpha1", Resource: "studios"}
+	sourcesResource    = schema.GroupVersionResource{Group: "audio.liken.sh", Version: "v1alpha1", Resource: "sources"}
+	podsResource       = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
+	jobsResource       = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
+	claimsResource     = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"}
+)
+
+// retryAfterError is the wait before the pass that follows a failed one,
+// such as one whose write the API server refused while it restarted. No
+// event follows such a failure.
+const retryAfterError = 30 * time.Second
+
+// watched has the watch of each kind that a pass reads.
+type watched struct {
+	recordings, studios, sources, pods, jobs, claims *informer.Collection
+}
+
+func (w watched) all() []*informer.Collection {
+	return []*informer.Collection{w.recordings, w.studios, w.sources, w.pods, w.jobs, w.claims}
+}
+
+// synced reports whether every store is complete. A pass before that would
+// miss a recorder's pod that is already running.
+func (w watched) synced() bool {
+	return !slices.ContainsFunc(w.all(), func(c *informer.Collection) bool { return !c.Synced() })
+}
+
+// run watches the cluster and the recorders, and runs a pass for each
+// change until ctx ends. When it returns, no pass is running and every
+// watch and connection is closed, so the caller can release the Lease. The
+// recorders' pods keep recording.
+func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
+	wake := make(chan struct{}, 1)
+	signal := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	// A watch that recovers starts a pass, because passes stop while the
+	// API server forbids a watch.
+	follow := func(source informer.Source, handler cache.ResourceEventHandler, absent func(error) bool) *informer.Collection {
+		return informer.Start(ctx, watcher, source, informer.Options{Handler: handler, Synced: signal, Recovered: signal, Absent: absent})
+	}
+	all := func(resource schema.GroupVersionResource) informer.Source { return informer.Source{Resource: resource} }
+	own := func(resource schema.GroupVersionResource) informer.Source {
+		return informer.Source{Resource: resource, LabelSelector: labelManagedBy + "=" + componentName}
+	}
+	// The Studio and Source kinds are absent until someone installs their
+	// operators. Their informers then list again every few minutes, because
+	// the API server sends no event to these watches when a CRD appears.
+	o.watched = watched{
+		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
+		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
+		sources:    follow(all(sourcesResource), markHandler(signal, sourceMark), apierrors.IsNotFound),
+		pods:       follow(own(podsResource), anyChange(signal), nil),
+		jobs:       follow(own(jobsResource), anyChange(signal), nil),
+		claims:     follow(own(claimsResource), anyChange(signal), nil),
+	}
+	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
+	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}
+	o.claims = children[resourceClaim, *resourceClaim]{client: o.client, kind: "ResourceClaim", watch: o.watched.claims, versions: memo.New(), collection: claimsPath}
+	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
+	defer func() {
+		o.readers.keepOnly(nil)
+		for _, collection := range o.watched.all() {
+			<-collection.Done()
+		}
+	}()
+
+	var due <-chan time.Time
+	for {
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-due:
+		}
+		// select picks at random when a wake and the end of ctx are both
+		// ready, so check again before a pass starts.
+		if ctx.Err() != nil {
+			return
+		}
+		if !o.watched.synced() {
+			continue
+		}
+		if err := o.pass(ctx); err != nil {
+			o.log("%v", err)
+			o.wakeAt(time.Now().Add(retryAfterError))
+		}
+		due = nil
+		if !o.next.IsZero() {
+			due = time.After(time.Until(o.next))
+		}
+	}
+}
+
+// The marks are the parts of a kind whose change can change what a pass
+// does. The operator's own status writes don't change the mark of a
+// Recording, so they start no pass. A mark has the UID, because an object
+// that was deleted and created again while the watch was down arrives as
+// an update.
+func recordingMark(r recording.Recording) string {
+	return fmt.Sprint(r.Metadata.UID, r.Metadata.Generation, deleting(&r), r.Metadata.Finalizers, r.Metadata.Annotations)
+}
+
+func sourceMark(s audioSource) string {
+	ready := s.ready()
+	altered := waiting{}
+	if found := s.altered(); found != nil {
+		altered = *found
+	}
+	return fmt.Sprintf("%s %s %+v", s.Metadata.UID, ready.Status, altered)
+}
+
+// markHandler starts a pass when an object is added or deleted, and when
+// an update changes its mark. An object that doesn't convert is reported
+// and starts a pass, because a needless pass costs less than a missed
+// change.
+func markHandler[T any](signal func(), mark func(T) string) cache.ResourceEventHandler {
+	return cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(any) { signal() },
+		DeleteFunc: func(any) { signal() },
+		UpdateFunc: func(previous, current any) {
+			before, earlier := informer.Convert[T](previous)
+			after, err := informer.Convert[T](current)
+			if err != nil {
+				informer.Report("a new copy", err)
+			}
+			if err != nil || earlier != nil || mark(before) != mark(after) {
+				signal()
+			}
+		},
+	}
+}
+
+// anyChange starts a pass for each new version of an object. Few of the
+// changes of these kinds are of no interest: the operator created the
+// objects itself, or, for a Studio, only its operator writes the status.
+func anyChange(signal func()) cache.ResourceEventHandler {
+	return cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(any) { signal() },
+		UpdateFunc: func(any, any) { signal() },
+		DeleteFunc: func(any) { signal() },
+	}
+}

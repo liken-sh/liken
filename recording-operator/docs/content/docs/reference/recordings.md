@@ -1,0 +1,153 @@
+---
+title: Recording
+weight: 10
+toc: true
+---
+
+<!-- Generated from deploy/recordings-crd.yaml by crdref. Do not edit. -->
+
+# `Recording`
+
+One session of a studio. While it is armed, every channel that it selects is recorded to its own file. After it ends, the operator moves the files to the archive. The object stays as the record of the session. The guide [Record a session](/docs/guides/record-a-session/) follows one from start to end.
+
+## spec
+
+What to record and where to keep it. After you create the object, you can change only `armed` and `markers`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--studio"></span>`studio` | string | yes | The name of a [`Studio`](https://liken.sh/studio/docs/reference/studios/) in the same namespace. The operator copies its wiring once, into `status.snapshot`, so you can edit the `Studio` during the session. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+| <span id="spec--armed"></span>`armed` | boolean | no | Whether the session lasts. Set it to `false` to end the session and archive it. It can't go back to `true`. A deletion ends the session too. Default: `true`. |
+| <span id="spec--channels"></span>`channels` | [object](#specchannels) | no | The channels to record. If you leave it out, the session records every channel that the `Studio` names. All of the channels must be on one audio interface. |
+| <span id="spec--outbox"></span>`outbox` | [object](#specoutbox) | yes | Where the recorder writes during the session. Use a disk of the machine that has the audio interface, so that a network failure doesn't interrupt the recording, and a filesystem that the kubelet doesn't use. The guide [Install the operator](/docs/guides/install/#2-create-the-outbox-and-the-archive) explains why. If you delete this claim, you lose the audio that isn't archived yet. |
+| <span id="spec--archive"></span>`archive` | [object](#specarchive) | yes | Where the finished files go. It can be the same claim as `outbox`. |
+| <span id="spec--timezone"></span>`timeZone` | string | no | The IANA name of the time zone for the date and time in the archive directory, such as `America/New_York`. If you leave it out, the operator uses UTC. |
+| <span id="spec--markers"></span>`markers` | [\[\]object](#specmarkers) | no | Names for moments of the session. You can add, change, and remove them at any time, and also after the session. The archive's `session.yaml` has each one with its position in the audio. |
+
+### spec.channels
+
+The channels to record. If you leave it out, the session records every channel that the `Studio` names. All of the channels must be on one audio interface.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specchannels--include"></span>`include` | []string | no | Names of channels and groups of the `Studio`. A group selects all of its channels. If you leave it out, it selects every channel. |
+| <span id="specchannels--exclude"></span>`exclude` | []string | no | Names of channels and groups to leave out. It applies after `include`. |
+
+### spec.outbox
+
+Where the recorder writes during the session. Use a disk of the machine that has the audio interface, so that a network failure doesn't interrupt the recording, and a filesystem that the kubelet doesn't use. The guide [Install the operator](/docs/guides/install/#2-create-the-outbox-and-the-archive) explains why. If you delete this claim, you lose the audio that isn't archived yet.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specoutbox--claimname"></span>`claimName` | string | yes | The name of a `PersistentVolumeClaim` in the same namespace. Many `Recording`s can use one claim, because each has its own directory in it. |
+
+### spec.archive
+
+Where the finished files go. It can be the same claim as `outbox`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specarchive--claimname"></span>`claimName` | string | yes | The name of a `PersistentVolumeClaim` in the same namespace. It must accept writes from user and group 1000. |
+
+### spec.markers[]
+
+Names for moments of the session. You can add, change, and remove them at any time, and also after the session. The archive's `session.yaml` has each one with its position in the audio.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specmarkers--time"></span>`time` | string | yes | The moment, in RFC 3339 with an uppercase `T` and `Z`, such as `2026-12-22T00:42:10Z` or `2026-12-21T19:42:10-05:00`. Pattern: `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])T([01][0-9]\|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z\|[+-]([01][0-9]\|2[0-3]):[0-5][0-9])$`. |
+| <span id="specmarkers--label"></span>`label` | string | yes | What happened then. |
+
+## status
+
+How the session is going. The operator writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--phase"></span>`phase` | string | no | A summary of the session. `Pending` means that no audio has been recorded yet. `Recording` means that the session has audio and hasn't ended, even while `Capturing` is `False`. `Archiving` means that the session has ended, and that the archive doesn't have everything yet. `Finished` means that it does. One of: `Pending`, `Recording`, `Archiving`, `Finished`. |
+| <span id="status--startedat"></span>`startedAt` | string | no | The time of the first sample. It stays the same when the recorder loses the first part of the session. Absent until there is audio. |
+| <span id="status--endedat"></span>`endedAt` | string | no | When the operator ended the session, after you disarmed or deleted the `Recording`. Absent while the session lasts, and for one that ended before the operator chose an audio interface. |
+| <span id="status--gaps"></span>`gaps` | integer | no | How many times audio was lost. The tracks have silence of the same length there. Absent until there is audio. |
+| <span id="status--length"></span>`length` | string | no | How long each track is, such as `2h3m11s`. Compare it with how long you played, because `Continuous` doesn't cover audio that is missing at the end. Absent until the session is archived. |
+| <span id="status--snapshot"></span>`snapshot` | [object](#statussnapshot) | no | The wiring of the `Studio` when the operator chose the session's audio interface. The whole session uses it. |
+| <span id="status--recorder"></span>`recorder` | string | no | How far the recorder's pod got. `Created` means that the operator created the pod, or is about to, and hasn't seen it run. `Started` means that it ran, so the outbox can have audio. Absent when no pod exists and none ever ran. One of: `Created`, `Started`. |
+| <span id="status--archive"></span>`archive` | [object](#statusarchive) | no | The progress of the archive. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
+
+### status.snapshot
+
+The wiring of the `Studio` when the operator chose the session's audio interface. The whole session uses it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshot--takenat"></span>`takenAt` | string | yes | When the operator copied the wiring. If several `Recording`s want one interface, the one with the earliest time has it. |
+| <span id="statussnapshot--source"></span>`source` | string | yes | The [`Source`](https://liken.sh/audio/docs/reference/sources/) that the session records from. |
+| <span id="statussnapshot--class"></span>`class` | string | yes | The `DeviceClass` that the session's `ResourceClaim` requests. |
+| <span id="statussnapshot--selector"></span>`selector` | string | yes | The CEL selector of the `Studio` for the interface. |
+| <span id="statussnapshot--mixer"></span>`mixer` | string | no | The `Mixer` of the interface. Absent for an interface that isn't a `Mixer`. |
+| <span id="statussnapshot--tracks"></span>`tracks` | [\[\]object](#statussnapshottracks) | yes | The channels that the session records. Each one becomes `<name>.wav`. |
+| <span id="statussnapshot--channels"></span>`channels` | [\[\]object](#statussnapshotchannels) | yes | Every named channel of the interface, also the ones that the session leaves out. |
+| <span id="statussnapshot--groups"></span>`groups` | [\[\]object](#statussnapshotgroups) | no | The groups of the `Studio`. |
+
+#### status.snapshot.tracks[]
+
+The channels that the session records. Each one becomes `<name>.wav`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshottracks--number"></span>`number` | integer | yes | The channel of the interface, counted from 1. |
+| <span id="statussnapshottracks--name"></span>`name` | string | yes | The name of the channel. |
+
+#### status.snapshot.channels[]
+
+Every named channel of the interface, also the ones that the session leaves out.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotchannels--number"></span>`number` | integer | yes | The channel of the interface, counted from 1. |
+| <span id="statussnapshotchannels--name"></span>`name` | string | yes | The name of the channel. |
+
+#### status.snapshot.groups[]
+
+The groups of the `Studio`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotgroups--name"></span>`name` | string | yes | The name of the group. |
+| <span id="statussnapshotgroups--members"></span>`members` | []string | yes | The channels and groups in it. |
+
+### status.archive
+
+The progress of the archive.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusarchive--directory"></span>`directory` | string | no | The session's directory in the archive claim, such as `practice-room/2026-12-21-1915`. Absent for a session that recorded nothing. |
+| <span id="statusarchive--markers"></span>`markers` | string | no | The SHA-256 hash of the markers in `session.yaml`. It is absent until every file is archived. |
+| <span id="statusarchive--job"></span>`job` | string | no | The UID of the last `Job` whose result is in this status. |
+| <span id="statusarchive--failure"></span>`failure` | [object](#statusarchivefailure) | no | The last failed `Job`. Absent after a `Job` succeeds. |
+
+#### status.archive.failure
+
+The last failed `Job`. Absent after a `Job` succeeds.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusarchivefailure--command"></span>`command` | string | yes | What the `Job` was doing. One of: `archive`, `discard`. |
+| <span id="statusarchivefailure--reason"></span>`reason` | string | yes | The reason of the failure, which is also the reason of the `Archived` condition. |
+| <span id="statusarchivefailure--message"></span>`message` | string | yes | What went wrong. |
+| <span id="statusarchivefailure--attempts"></span>`attempts` | integer | yes | How many `Job`s failed in a row. |
+| <span id="statusarchivefailure--retryat"></span>`retryAt` | string | no | When the next `Job` starts. Absent for a failure that you have to fix first. Set the annotation `recording.liken.sh/retry-archive` after that. |
+
+### status.conditions[]
+
+`Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes | The name of the condition. Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$`. |
+| <span id="statusconditions--status"></span>`status` | string | yes | Whether the condition holds. One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` that the condition is about. |
+| <span id="statusconditions--reason"></span>`reason` | string | no | One word for why the condition has this status. |
+| <span id="statusconditions--message"></span>`message` | string | no | The explanation, with the names and values involved. |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | yes | When `status` last changed. |

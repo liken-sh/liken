@@ -1,0 +1,49 @@
+# recording-operator
+
+`recording-operator` records a session of your studio, such as a
+practice, to one file for each instrument. You create a `Recording`,
+play, and set `spec.armed` to `false` at the end. Nobody has to watch a
+computer in between.
+
+The recorder saves the audio to a disk of the machine that has the audio
+interface, and syncs it all the time. If the pod dies, the machine
+restarts, or the mixer loses power, the recording goes on in the same
+files. The missing time becomes silence on every track, and the status
+counts it. After the session, a `Job` copies the files to your archive,
+compares each copy with the original, and only then deletes the
+original. An archive that is offline gets the files when it returns.
+
+It depends on [`audio-operator`](../audio-operator/), which publishes the
+audio interface as a device that a pod can
+[claim](https://liken.sh/docs/concepts/claiming-hardware/), and on
+[`studio-operator`](../studio-operator/), whose `Studio` has the names of
+the channels. It mixes nothing and plays nothing back.
+
+## The kind
+
+A `Recording` is one session, namespaced. It names a `Studio`, the
+channels to record, and two volume claims. The condition `Capturing` says
+whether audio is being saved now, `Continuous` whether any was lost, and
+`Archived` whether the archive has every file.
+
+## A session
+
+```yaml
+apiVersion: recording.liken.sh/v1alpha1
+kind: Recording
+metadata:
+  name: tuesday-practice
+  namespace: music
+spec:
+  studio: practice-room
+  channels:
+    include: [drums, vocal]
+  outbox: { claimName: recording-outbox }
+  archive: { claimName: recordings }
+  timeZone: America/New_York
+```
+
+The manual is at [liken.sh/recording](https://liken.sh/recording/), and
+[`plans/00-design.md`](plans/00-design.md) is the design.
+
+MIT. See [LICENSE](LICENSE).

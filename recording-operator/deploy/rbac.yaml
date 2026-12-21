@@ -1,0 +1,111 @@
+# The operator reads every Recording and what it depends on, and creates
+# the pods, Jobs, claims, and ConfigMaps of each session beside it.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: recording-operator
+---
+# This is a ClusterRole because a Recording can be in any namespace, and
+# because Sources are cluster-scoped.
+#
+# Someone who can create a Recording gets a pod that mounts two volume
+# claims of its namespace, and that holds an audio interface. The pod runs
+# a fixed program and has no API credentials.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recording-operator
+rules:
+  # list and watch fill the operator's cache. get reads one object again
+  # after a write fails with a conflict. patch adds and removes the
+  # operator's finalizer and the annotation that asks for a retry. The
+  # operator never changes the spec.
+  - apiGroups: [recording.liken.sh]
+    resources: [recordings]
+    verbs: [get, list, watch, patch]
+  # The operator writes the status with a PUT, which needs the update verb.
+  - apiGroups: [recording.liken.sh]
+    resources: [recordings/status]
+    verbs: [update]
+  # The wiring of a session comes from its Studio.
+  - apiGroups: [studio.liken.sh]
+    resources: [studios]
+    verbs: [list, watch]
+  # The operator reads whether a Source is ready, muted, and at 100%.
+  - apiGroups: [audio.liken.sh]
+    resources: [sources]
+    verbs: [list, watch]
+  # The recorder's pod. The watch selects the operator's own pods with a
+  # label. RBAC can't limit a verb to a label, so these rules cover every
+  # pod. The operator deletes only an object that has an owner reference to
+  # the Recording. With get, it also reads its own pod, for the image.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, create, delete]
+  # The Jobs that archive a session.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, delete]
+  # The claim for a session's audio interface.
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims]
+    verbs: [get, list, watch, create, delete]
+  # The session files. The operator reads no ConfigMap.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, delete]
+  # Whether the outbox claim still exists, when a Job can't be scheduled.
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get]
+  # An Event is in the namespace of its Recording. patch raises the count
+  # of an Event that repeats.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recording-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recording-operator
+subjects:
+  - kind: ServiceAccount
+    name: recording-operator
+    namespace: liken-system
+---
+# Only the copy of the operator that holds this Lease acts. client-go's
+# leader election reads the Lease with get, and acquires, renews, and
+# releases it with update. The Lease is in the operator's own
+# namespace, so a Role is enough.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: recording-operator-lease
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [recording-operator]
+    verbs: [get, update]
+  # create has no resourceNames because RBAC cannot match a name on a
+  # create request.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: recording-operator-lease
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: recording-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: recording-operator
+    namespace: liken-system

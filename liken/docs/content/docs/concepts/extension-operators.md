@@ -37,6 +37,8 @@ directory of the [`liken` repository](https://github.com/liken-sh/liken).
 * [Recording studio](https://liken.sh/studio/): `studio-operator`
   keeps the names of what is plugged into each channel of your audio
   interfaces, and reads the input names from a mixer.
+  [`recording-operator`](https://liken.sh/recording/) records a session
+  to one file for each instrument, and moves the files to an archive.
 
 ## Install only what you need
 

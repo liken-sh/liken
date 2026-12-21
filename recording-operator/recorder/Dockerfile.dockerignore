@@ -1,0 +1,9 @@
+# The build reads only these files, so a change to a test, the README,
+# or the smoke script doesn't build the image again.
+*
+!Cargo.toml
+!Cargo.lock
+!recorder-closure.sh
+!src/
+!smoke/signal.rs
+!smoke/slow_disk.c

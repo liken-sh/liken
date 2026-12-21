@@ -1,0 +1,317 @@
+---
+name: troubleshoot
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, or when a deleted Recording doesn't go away."
+---
+
+This skill is the guide at https://liken.sh/recording/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Troubleshoot a session
+
+A `Recording` has three conditions, and each has a reason and a message
+with the names and values involved. Read those first:
+
+```sh
+kubectl -n music describe recording tuesday-practice
+```
+
+- **`Capturing`** is about this moment. Is audio being saved?
+- **`Continuous`** is about the whole session. Was any audio lost?
+- **`Archived`** is about the files. Does the archive have all of them?
+
+A session that goes well has `Capturing=True` with the reason
+`SavingAudio`. For any other reason, look in the sections below. The recorder's own log is in its
+pod, and the archive's is in the pod of its `Job`:
+
+```sh
+kubectl -n music logs tuesday-practice-recorder
+kubectl -n music logs job/tuesday-practice-archive
+```
+
+## The session waits to start
+
+`Capturing` is `False`, and the operator has created nothing yet. The
+session starts by itself when you fix the cause.
+
+| Reason | What to do |
+| --- | --- |
+| `StudioKindMissing` | Install [`studio-operator`](https://liken.sh/studio/docs/guides/install/). |
+| `StudioNotFound` | Create the `Studio`. If the name in `spec.studio` is wrong, delete the `Recording` and create another. |
+| `StudioNotReady` | The message repeats what the `Studio` says. [Describe the wiring](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains it. |
+| `ChannelNotFound`, `NoChannels` | `spec.channels` has a name that the `Studio` doesn't have, or it leaves out everything. Create another `Recording`, or add the name to the `Studio`. |
+| `SeveralSources` | The channels are on more than one audio interface. Create one `Recording` for each interface. |
+| `SourceNotFound` | The interface is gone since the `Studio` was checked. Plug it in. |
+| `SourceMuted`, `SourceVolumeNotUnity` | See [The `Source` is muted or scaled](#the-source-is-muted-or-scaled). |
+| `SourceHeldByRecording` | An older `Recording`, which can be in another namespace, has the interface. The message names it. See [Another session has the interface](#another-session-has-the-interface). |
+| `TimeZoneUnknown` | `spec.timeZone` isn't an IANA name, such as `Europe/Paris`. Create another `Recording`. |
+| `CreateRefused` | The API server refused the pod, the claim, or the `ConfigMap` of the session, and the message has its answer. A `ResourceQuota` or an admission policy of the namespace is the usual cause. The operator tries again after 30 seconds, and after several refusals every 5 minutes. |
+| `NameTaken` | An object that isn't this session's has a name that the session needs. The message names it. Delete or rename it, or give the `Recording` another name. |
+
+If the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`,
+`UnknownMember`, or `GroupCycle`, the names in the `Studio` don't resolve. Correct the
+`Studio`.
+
+### Another session has the interface
+
+One interface records one session at a time. The first `Recording` keeps
+it until its session ends, even while the interface is unplugged. To give
+it to the next one, end the first:
+
+```sh
+kubectl -n music patch recording <name> --type=merge -p '{"spec":{"armed":false}}'
+```
+
+The next session starts when the recorder of the first has stopped.
+
+### The `Source` is muted or scaled
+
+`audio-operator` can mute a `Source` or change its volume, and both
+change what is recorded. Nothing in the audio shows it afterward, so the
+operator waits until the `Source` is unmuted and at 100%. Set both on the
+`Source` that the message names:
+
+```sh
+kubectl patch source <name> --type=merge -p '{"spec":{"mute":false,"volume":100}}'
+```
+
+If this happens during a session, `Capturing` becomes `False`, although
+the recorder continues to save what it gets.
+
+## The recorder doesn't run
+
+`Capturing` is `False`, and a pod exists.
+
+| Reason | What to do |
+| --- | --- |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. Most often, another pod uses the interface, the interface is unplugged, or a volume claim doesn't exist. |
+| `RecorderStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting`. |
+| `ContainerWaiting` | The kubelet can't start the container. The message has its reason, such as an image that it can't pull. For a volume or a device that isn't ready, the kubelet gives the reason only in an `Event` of the pod, so run `kubectl -n music describe pod tuesday-practice-recorder`. |
+| `RecorderRestarting` | The recorder ended, and the message has its last line. The kubelet starts it again. |
+| `RecorderEnded` | The kubelet ended the pod, for example because the machine ran out of memory or shut down. The operator creates another one. |
+| `RecorderStopping` | The pod is being deleted. The next one starts when it is gone. |
+| `DeviceMismatch` | The scheduler gave the pod another device than the session's interface, so the operator deleted the pod. It tries again after a minute. Please report this. |
+
+An operator can't see who has an interface if it isn't a `Recording`. To
+find a pod that has it, list the claims that are in use:
+
+```sh
+kubectl get resourceclaims -A
+```
+
+### The interface came back under another name
+
+A `Source` is named after its machine and its USB port. If you plug the
+interface into another machine, it becomes another `Source`, and the
+session can't follow it. The message then says that the `Source` isn't
+ready. Plug the interface back in where it was, or disarm the `Recording`
+and create another one. The first part is archived as its own session.
+
+## The audio stopped
+
+The recorder runs, and `Capturing` is `False` with a reason of its own.
+Each one ends by itself when its cause ends, and the lost time is a gap.
+
+| Reason | What to do |
+| --- | --- |
+| `Connecting` | The recorder waits for PipeWire to connect every channel. If it stays, check that the pod of `audio-operator` on that machine is running, and that its version lets a client that isn't root connect. |
+| `ChannelMissing` | The `Studio` names a channel number that the interface doesn't have. Correct the `Studio`, disarm, and create another `Recording`. |
+| `SignalLost` | No audio has arrived for a second. Is the mixer on, and is its cable plugged in? If the machine's `audio-operator` pod started while the mixer was off, restart that pod. |
+| `OutboxFull` | The outbox has no space left. The recorder keeps what it has saved and goes on when there is space. Delete old files there, or archive the sessions that wait. |
+| `OutboxStalled` | The disk hasn't finished a write for a few seconds, or it's so slow that the recorder's memory is full and audio is being lost. In the first case the recorder keeps the audio in memory for now, and it loses audio if the disk doesn't continue soon. Check the disk, and whether the outbox is on a network share. |
+| `OutboxFailed` | The disk refused a read or a write, and the message has its error. Check the permissions for user 1000 and the health of the disk. |
+| `OutboxLocked` | Another process has the files of the session. An old pod on a machine that doesn't answer can be the cause. |
+| `Stopped` | The recorder is ending. Another one starts unless the session has ended. |
+
+### The disk of the outbox is too slow
+
+While `Capturing` is `True`, its message can say that the disk is falling
+behind. No audio is lost yet, because the recorder keeps it in memory,
+which holds about 10 seconds of 32 tracks at 48 kHz. The `Event` with the
+reason `OutboxSlow` has the time that was left when the warning started.
+The message goes away when the disk has kept up for 30 seconds.
+
+If this happens more than once, look for what else uses the disk, such as
+a backup, and move the outbox to a faster one.
+
+### The outbox is nearly full
+
+While `Capturing` is `True`, its message can say that the outbox has room
+for less than an hour of audio. The `Event` with the reason `OutboxLow`
+has the free space at the moment that this started. Archive other
+sessions by disarming them, or delete files that don't belong to a
+session. If you do neither, the recording stops with `OutboxFull` when
+the space is used up.
+
+If the recorder's pod is evicted while the outbox fills, and the archive's
+`Job` can't be scheduled because of the taint
+`node.kubernetes.io/disk-pressure`, then the outbox shares a filesystem
+with the kubelet. Free space on that machine, and
+[give the outbox its own filesystem](https://liken.sh/recording/docs/guides/install/#give-the-outbox-its-own-filesystem).
+
+## The operator can't reach the recorder
+
+`Capturing` is `Unknown` with the reason `RecorderUnreachable`. The
+recorder may still be recording, so don't end the session because of
+this. If it happens in every session, a `NetworkPolicy` probably blocks
+the connection. [Let the operator reach the
+recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
+has the rule. If it happens in one session, look at the machine that runs
+the pod.
+
+## The session has gaps
+
+`Continuous` is `True` with the reason `NoGaps` until the first gap, and
+`Unknown` with `NoAudioYet` before there is any audio. With the reason
+`GapsRecorded`, the message has the number of gaps and their total
+length. A gap is time that is missing. The tracks have silence of the
+same length there, so everything after it is still in the right place.
+
+After the session, `session.yaml` lists each gap with its position, its
+length, its cause, and whether the length is exact or an estimate. Many
+gaps of a few milliseconds mean that the machine or the interface didn't
+keep up. Give the machine less other work during a session, or use
+another USB port.
+
+`Continuous` never becomes `True` again after a gap.
+
+Audio that is missing at the end of a session is not a gap, because no
+later audio needs its place. So `Continuous` can be `True` for a session
+that lost its last half hour. After the session, the message has the time
+of the last sample, and how long before the end of the session that was
+if it was a minute or more. Compare `status.length` with how long you
+played.
+
+### The earlier audio is missing
+
+`Continuous` is `False` with the reason `EarlierAudioMissing` when the
+recorder no longer finds audio that it had saved. The message says how
+much. The usual cause is a machine that started again without the
+outbox's disk, for example after a power loss. The directory where the
+disk was mounted still exists, so the recorder writes there, on another
+disk.
+
+The recorder goes on with what you play now, so you don't have to stop.
+The earlier part is probably still on the outbox's disk. Don't delete the
+outbox claim, and don't format the disk. After the session, continue with
+[The archive has only a part of the session](#the-archive-has-only-a-part-of-the-session).
+
+To prevent this, point the outbox's volume at
+[a directory that exists only on its disk](https://liken.sh/recording/docs/guides/install/#give-the-outbox-its-own-filesystem).
+
+## The files aren't archived
+
+`Archived` is `False`. While a session lasts, its reason is
+`SessionActive`, and after it, `RecorderStopping` and then `Copying`.
+Those need nothing from you.
+
+If `RecorderStopping` stays, the recorder's pod is on a machine that
+doesn't answer. The archive waits until the pod is gone, because it could
+still be writing. Start the machine again. If it is gone for good, the
+audio in an outbox on its disk is gone too.
+
+These failures repeat by themselves, first after a minute and later
+every hour. The message has the time of the next try.
+
+| Reason | What to do |
+| --- | --- |
+| `CopyFailed` | The archive refused a file or doesn't answer. Check its free space, and that it accepts writes from user 1000. |
+| `VerifyFailed` | The archive returned other bytes than the `Job` wrote. Check the file server and its disks. The original stays in the outbox. |
+| `OutboxFailed`, `OutboxLocked` | The `Job` can't use the files in the outbox, as in [The audio stopped](#the-audio-stopped). |
+| `JobFailed` | The `Job` ended without a readable report. The message has what Kubernetes says about it, such as that it ran out of memory. |
+| `Unschedulable` | The scheduler can't place the `Job`'s pod, and the message is the scheduler's. Check that the archive claim exists, and that the machine of the outbox runs. |
+| `ContainerWaiting` | The kubelet can't start the `Job`'s container. The message has the reason, or the `Event`s of the pod do. An archive share that can't be mounted is a common cause. |
+| `CreateRefused` | The API server refused the `Job` or its `ConfigMap`, and the message has its answer, such as a `ResourceQuota` that is used up. The operator tries again after 30 seconds, and after several refusals every 5 minutes. To try at once, set the annotation below. |
+
+These need you first:
+
+| Reason | What to do |
+| --- | --- |
+| `NameConflict` | The archive already has other files under this name, for example from a session whose `Recording` you deleted. Move or rename them. This also happens if you change the length or the header of a track in the archive, such as by trimming it, and change the markers afterward. Move the edited track away and put the original back. If you have no copy of the original, the markers in `session.yaml` have to stay as they are, and you can delete the `Recording` with the [discard annotation](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session). |
+| `EarlierAudioMissing` | The archive has all that the `Job` found, and not the first part of the session. See [The archive has only a part of the session](#the-archive-has-only-a-part-of-the-session). |
+| `OutboxMissing` | The outbox claim doesn't exist. See [The outbox claim is gone](#the-outbox-claim-is-gone). |
+| `Missing` | One or more files of the session are in neither place, or the outbox has no directory of the session at all, or the `Job` can't confirm that they are in the archive. Did somebody replace the outbox claim or delete files? Compare the archive's directory with `status.snapshot.tracks`. |
+| `UnknownFile` | The session's directory in the outbox has a file that the recorder didn't write. Move it away. |
+| `SessionRefused` | The recorder's image doesn't understand the operator's session file. Use the same version of both images. |
+
+Then ask for another `Job`:
+
+```sh
+kubectl -n music annotate recording tuesday-practice recording.liken.sh/retry-archive=
+```
+
+The operator removes the annotation when it starts the `Job`. You can use
+it with the other failures too, if you don't want to wait.
+
+`FilesVerified` means that the archive has everything. `MarkersChanged`
+means that it has all the audio, and that a `Job` is still writing your
+new markers. `NothingRecorded` means that the session ended before any
+audio arrived, so there is nothing to archive. `Capturing` is `False`
+with the reason `Disarmed` for every session that has ended.
+
+### The archive has only a part of the session
+
+With the reason `EarlierAudioMissing`, the directory in the archive has
+the later part of the session, and its files are complete and verified.
+To add the first part:
+
+1. Move the later part to another directory of the archive, because the
+   first part goes to the same place.
+2. Mount the outbox's disk on its machine again. Check that it has a
+   directory named after the `Recording`'s uid:
+
+   ```sh
+   kubectl -n music get recording tuesday-practice -o jsonpath='{.metadata.uid}{"\n"}'
+   ```
+
+3. Set the annotation `recording.liken.sh/retry-archive`, as above.
+
+You then have two directories, each with its own `session.yaml` and the
+time of its first sample.
+
+If the first part is lost, or you don't need it, accept what the archive
+has. Set the annotation `recording.liken.sh/discard-audio` and
+[delete the `Recording`](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
+That deletes what is left of the session in the outbox, which includes
+the first part if its disk is mounted. It doesn't touch the archive.
+
+## A deleted `Recording` doesn't go away
+
+The operator holds it until its audio is archived. Fix what `Archived`
+says, or
+[discard the audio](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
+While the operator deletes the audio, the reason is `Discarding`.
+
+### The outbox claim is gone
+
+No `Job` can run without the outbox claim, and its audio is gone unless
+you can restore the volume. The operator holds the `Recording` with the
+reason `OutboxMissing`, so that you can decide. If you create the claim
+again from the same volume, the archive continues.
+
+If the audio is lost, set the annotation and delete the `Recording`. The
+operator then lets it go at once:
+
+```sh
+kubectl -n music annotate recording tuesday-practice recording.liken.sh/discard-audio=true
+kubectl -n music delete recording tuesday-practice
+```
+
+If the claim exists but its volume can't be mounted, for example because
+its machine is off, the discard waits. The audio could still be there.
+
+**If you delete a whole namespace, the audio in its outbox is lost.** The
+operator can't archive it, because Kubernetes creates no `Job` in a
+namespace that is being deleted. So it lets the `Recording`s go.
+
+## The operator ignores a `Recording`
+
+If the operator can't read a `Recording`, it does nothing for it, and the
+conditions stay as they were. It posts an `Event` with the reason
+`Unreadable`, whose message has the field:
+
+```sh
+kubectl -n music events --for recording/tuesday-practice
+```
+
+The resource definition refuses the values that cause this, so check that
+the definition and the operator have the same version. Then correct the
+field. The other sessions aren't affected.

@@ -1,0 +1,332 @@
+---
+name: install
+description: "Install recording-operator and the Recording resource definition from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator to reach the recorders through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording objects, when kubectl reports no resource type recordings, or when Capturing is Unknown with RecorderUnreachable on every session."
+---
+
+This skill is the guide at https://liken.sh/recording/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Install the operator
+
+You install the operator once for the cluster, and then create two
+volume claims in the namespace of your studio. You need:
+
+- `kubectl` with cluster-admin rights.
+- [`audio-operator`](https://liken.sh/audio/docs/guides/install/), which
+  publishes your audio interface as a `Source`. It must let a client
+  that isn't root connect to PipeWire, because the recorder runs as user
+  1000. If your version doesn't, the reason of `Capturing` stays
+  `Connecting`, and you need to upgrade `audio-operator`.
+- [`studio-operator`](https://liken.sh/studio/docs/guides/install/), and
+  a [`Studio`](https://liken.sh/studio/docs/guides/describe-the-wiring/)
+  that is ready.
+
+## 1. Apply the base
+
+Add the base to your own kustomization, and pin the manifests and the
+image to one release. The
+[GitHub releases](https://github.com/liken-sh/liken/releases) list each
+tag and the version of every component in it, and a component's version
+is the tag that last released it:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - https://github.com/liken-sh/liken//recording-operator/deploy?ref=<version>
+images:
+  - name: ghcr.io/liken-sh/recording-operator
+    newTag: <version>
+```
+
+The recorder runs at the same version as the operator, so this entry pins
+both images. Don't leave it out. The base names the tag `:latest`, and a
+machine that already has a `:latest` of the recorder's image keeps using
+that one. After an upgrade, an old recorder could then get a session file
+that it doesn't understand.
+
+Apply it with `kubectl apply -k` and the directory of your
+kustomization. The base puts these in the cluster:
+
+- the `Recording` resource definition, which is namespaced;
+- the `recording-operator` `Deployment`, with one replica, and its
+  `ServiceAccount` in `liken-system`;
+- a `ClusterRole` that lets the operator read every `Recording`,
+  `Studio`, and `Source`, write the status, the annotations, and the
+  finalizer of a `Recording`, post `Event`s, create, read, and delete
+  `Pod`s, `Job`s, and `ResourceClaim`s, create and delete `ConfigMap`s,
+  and check whether a `PersistentVolumeClaim` exists, in every namespace;
+- a `Role` in `liken-system` that lets the operator create, read, and
+  renew the `Lease` named `recording-operator`.
+
+Check that it runs:
+
+```sh
+kubectl -n liken-system rollout status deployment/recording-operator
+kubectl get recordings -A
+```
+
+The second command prints `No resources found` until you create one.
+
+## 2. Create the outbox and the archive
+
+A session writes to one claim and ends up in the other:
+
+- **The outbox** has the audio while you play. Put it on a disk of the
+  machine that has the audio interface, so that recording doesn't
+  depend on your network. It needs a filesystem that the kubelet doesn't
+  use.
+- **The archive** has the finished files. It can be a share of a file
+  server.
+
+Many `Recording`s can use the same two claims.
+
+### Give the outbox its own filesystem
+
+**Don't put the outbox on the filesystem where the kubelet keeps its
+pods or the container runtime keeps its images.** The kubelet watches the
+free space of both. When too little is left, by default 10% of the
+kubelet's and 15% of the images', it
+[evicts pods](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)
+and accepts no new ones. So a long session on that filesystem ends with
+the recorder evicted. The archive's `Job` can't start on the machine
+either, although it would free the space.
+
+On a disk of its own, a full outbox stops only the recording. The
+recorder keeps what it has, and the archive's `Job` still runs.
+
+The class `local-path` of k3s keeps its volumes on the machine's system
+disk unless you change its path, and that is usually the kubelet's
+filesystem. Use a separate disk or partition instead. This example is for
+one that is mounted at `/mnt/recording-outbox` on the machine `studio-1`.
+
+While the disk is mounted, create a directory on it for the outbox, and
+point the volume at that directory:
+
+```sh
+sudo mkdir /mnt/recording-outbox/sessions
+```
+
+**Don't point the volume at the place where the disk is mounted.** That
+directory exists on the system disk too. If the machine starts again
+without the outbox's disk, for example after a power loss during a
+session, the recorder would write to the system disk and start the
+session over. The directory `sessions` exists only on the outbox's disk.
+Without the disk, the kubelet can't mount the volume, so the recorder
+waits and `Capturing` says so. It goes on with the same files when the
+disk is back.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: recording-outbox
+spec:
+  storageClassName: recording-outbox
+  capacity: { storage: 100Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  local: { path: /mnt/recording-outbox/sessions }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [studio-1] }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recording-outbox
+  namespace: music
+spec:
+  storageClassName: recording-outbox
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Gi
+```
+
+To check it, run a pod that mounts the claim beside an `emptyDir`, which
+is always on the kubelet's filesystem. The `nodeSelector` matters if you
+use another storage class, because some classes create the volume on the
+machine of the first pod that mounts it:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: outbox-check
+  namespace: music
+spec:
+  restartPolicy: Never
+  nodeSelector: { kubernetes.io/hostname: studio-1 }
+  containers:
+    - name: df
+      image: busybox
+      command: [df, -h, /outbox, /kubelet, /]
+      volumeMounts:
+        - { name: outbox, mountPath: /outbox }
+        - { name: kubelet, mountPath: /kubelet }
+  volumes:
+    - name: outbox
+      persistentVolumeClaim: { claimName: recording-outbox }
+    - name: kubelet
+      emptyDir: {}
+```
+
+```sh
+kubectl -n music logs outbox-check
+kubectl -n music delete pod outbox-check
+```
+
+The lines are the outbox, the kubelet's filesystem, and the images'. If
+the outbox has the same size and the same free space as one of the
+others, it shares that filesystem.
+
+### Create the archive
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recordings
+  namespace: music
+spec:
+  storageClassName: <the class of your file server>
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 1Ti
+```
+
+Each track takes about 520 MB an hour at 48 kHz, so 18 tracks take
+about 9.3 GB an hour. The outbox needs room for every session that isn't
+archived yet. When it has room for less than an hour of the running
+session, the message of `Capturing` says so, and the operator posts an
+`Event` with the reason `OutboxLow`.
+
+**The archive must accept writes from user 1000 and group 1000.** The
+recorder and the archive's `Job` run as that user. Kubernetes doesn't
+change the owner of the files on an NFS share, so set the owner or the
+permissions on the file server.
+
+**If you delete the outbox claim, you lose the audio that isn't archived
+yet.** Before you delete it, or its namespace, check that `Archived` is
+`True` for every `Recording`:
+
+```sh
+kubectl get recordings -A
+```
+
+One claim can be both the outbox and the archive, if you have only one
+disk. The archive then doesn't protect you from the loss of that disk.
+
+## 3. Let the operator reach the recorders
+
+The operator reads each recorder's state from its pod, on TCP port 8080.
+If a `NetworkPolicy` in the namespace of your studio denies incoming
+traffic, allow that connection:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recording-operator-reads-recorders
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: recorder
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: recording-operator
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
+A policy that denies outgoing traffic from `liken-system` needs a rule
+for the same port. Without the connection, a session still records, but
+`Capturing` is `Unknown` and the operator can't tell you about gaps
+until the session is archived.
+
+The recorder's state has no password. Anyone who can reach the port can
+read it: whether the session records, its length and its gaps, and the
+free space of the outbox. Nobody can hear the audio or change the
+session through it.
+
+Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a-session/).
+
+## Choose the images yourself
+
+The operator runs the recorder's image from its own registry, at its own
+tag. So if you change the operator's tag, the recorder's changes too. For
+example, `ghcr.io/liken-sh/recording-operator:<tag>` runs
+`ghcr.io/liken-sh/recording-operator-recorder:<tag>`.
+
+If you set the operator's image by digest, it has no tag to copy. Set
+the variable `RECORDER_IMAGE` too, or the operator exits with an error
+that names the variable:
+
+```yaml
+images:
+  - name: ghcr.io/liken-sh/recording-operator
+    digest: sha256:<digest>
+patches:
+  - target:
+      kind: Deployment
+      name: recording-operator
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: RECORDER_IMAGE
+          value: ghcr.io/liken-sh/recording-operator-recorder@sha256:<digest>
+```
+
+Every push to `main` that changes the operator publishes a development
+build of both images. It has no git tag, so pin the manifests to the full
+sha of the commit, and the image to the build's version. The summary of
+the CI run for that commit shows the version:
+
+```yaml
+resources:
+  - https://github.com/liken-sh/liken//recording-operator/deploy?ref=<full 40-character sha>
+images:
+  - name: ghcr.io/liken-sh/recording-operator
+    newTag: 2026.09.03-007-dev-003-abcdef01
+```
+
+## Upgrade
+
+An upgrade of the operator doesn't interrupt a session. A recorder's pod
+keeps its image until the session ends, and the archive's `Job` runs the
+new one.
+
+You can run more than one replica. Only the copy that holds the `Lease`
+acts, and the others wait to take it over.
+
+## Remove the operator
+
+Delete every `Recording` while the operator still runs. It archives the
+ones that aren't archived yet, and the command returns when all of them
+are gone:
+
+```sh
+kubectl delete recordings --all --all-namespaces
+```
+
+Then delete the base, which removes the operator and the definition. If
+you delete the base first, nothing is left to archive a session or to
+remove a `Recording`'s finalizer, and the definition stays in the
+cluster until you do that yourself.
+
+The archived files and both volume claims stay. The operator creates its
+`Lease` itself, so delete it with
+`kubectl -n liken-system delete lease recording-operator`.

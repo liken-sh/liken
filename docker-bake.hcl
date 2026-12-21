@@ -169,6 +169,8 @@ group "default" {
     "people-operator",
     "per-node-csi-driver",
     "studio-operator",
+    "recording-operator",
+    "recording-operator-recorder",
     "theater-operator",
   ]
 }
@@ -1430,6 +1432,47 @@ target "studio-operator" {
   tags       = ["ghcr.io/liken-sh/studio-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/studio-operator:buildcache"]
   cache-to   = CACHE_WRITE == "studio-operator" ? ["type=registry,ref=ghcr.io/liken-sh/studio-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "recording-operator" {
+  description = "recording-operator, which records the sessions of a studio and archives them."
+  context    = "recording-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+    "studio-operator" = "studio-operator"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/recording-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "recording-operator" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "recording-operator-recorder" {
+  description = "recorder, which saves each channel of an audio interface to its own file and moves the files to an archive."
+  context    = "recording-operator/recorder"
+  dockerfile = "Dockerfile"
+  target     = "recorder"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "builder" = "vulkan"
+    "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+    SNAPSHOT = "20261217"
+  }
+  tags       = ["ghcr.io/liken-sh/recording-operator-recorder:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache"]
+  cache-to   = CACHE_WRITE == "recording-operator-recorder" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "theater-operator" {

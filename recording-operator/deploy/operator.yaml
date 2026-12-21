@@ -1,0 +1,74 @@
+# One unprivileged Deployment serves the whole cluster. The recorders run
+# in pods of their own, in the namespace of each Recording, so a restart of
+# the operator doesn't interrupt a session.
+#
+# The operator reads the state of each recorder from its pod, on TCP port
+# 8080. A cluster that denies traffic by default has to allow that. The
+# manual's install guide has the NetworkPolicy.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recording-operator
+spec:
+  # One replica is enough, because the kubelet restarts a crashed
+  # operator. With more replicas, only the copy that holds the Lease
+  # named recording-operator acts, and the others wait to take it over.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: recording-operator
+  # A rollout starts the new pod before it stops the old one, so the
+  # new pod pulls its image while the old pod still acts.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: recording-operator
+    spec:
+      serviceAccountName: recording-operator
+      # On SIGTERM the operator finishes the object it is working on,
+      # waits up to 5 s for its last Events to send, and then releases
+      # the Lease, which takes up to 16 s. Each API request times out
+      # after 15 s, and a status write that hits a conflict sends three.
+      # A 60 s grace period leaves 39 s for that write, where the default
+      # 30 s would leave 9 s. When the kubelet kills the pod before the
+      # release, a waiting copy takes the Lease only after it expires.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: operator
+          image: ghcr.io/liken-sh/recording-operator:latest
+          env:
+            # The operator uses the pod name as its identity in the Lease,
+            # and creates the Lease in its own namespace. It also reads its
+            # own pod, to run the recorder's image at the same tag. It exits
+            # when either variable is unset. If you set the image by digest,
+            # set RECORDER_IMAGE too.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

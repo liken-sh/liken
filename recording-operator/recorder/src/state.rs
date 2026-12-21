@@ -1,0 +1,286 @@
+//! What the operator can see while a session runs: one line of JSON for
+//! each state, streamed over HTTP.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+/// Why no audio is being written.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum Reason {
+    /// The recorder isn't connected to PipeWire, or its stream isn't
+    /// linked to the source yet.
+    Connecting,
+    /// Another process has the session's directory.
+    OutboxLocked,
+    /// The outbox has no space left.
+    OutboxFull,
+    /// The outbox failed for another reason.
+    OutboxFailed,
+    /// The outbox doesn't finish a write, or is so slow that audio is being
+    /// lost.
+    OutboxStalled,
+    /// The source has fewer channels than the session needs.
+    ChannelMissing,
+    /// The source delivers no audio.
+    SignalLost,
+    /// The recorder is ending, and its files are finished.
+    Stopped,
+}
+
+/// One line of `GET /state`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct State {
+    /// Whether audio is being written now.
+    pub capturing: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
+    /// Why no audio is being written. While it is, a warning that this may
+    /// end soon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<Timestamp>,
+    /// The length of every track, including the silence of the gaps.
+    pub frames: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<u32>,
+    pub gaps: u64,
+    pub gap_frames: u64,
+    /// Absent when the outbox can't be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outbox_free_bytes: Option<u64>,
+}
+
+impl State {
+    /// The state before any audio.
+    pub fn not_capturing(reason: Reason, message: impl Into<String>) -> Self {
+        Self {
+            capturing: false,
+            reason: Some(reason),
+            message: Some(message.into()),
+            started_at: None,
+            frames: 0,
+            sample_rate: None,
+            gaps: 0,
+            gap_frames: 0,
+            outbox_free_bytes: None,
+        }
+    }
+
+    /// Whether a reader learns something from this state besides the
+    /// progress of the audio and of the free space.
+    pub fn differs_from(&self, other: &Self) -> bool {
+        let without_progress = |state: &Self| Self {
+            frames: 0,
+            outbox_free_bytes: None,
+            ..state.clone()
+        };
+        without_progress(self) != without_progress(other)
+    }
+}
+
+/// How long the outbox may take for one step before the state says so.
+/// The ring keeps the audio for longer than this, so nothing is lost yet.
+const STALL_LIMIT: Duration = Duration::from_secs(3);
+
+struct Current {
+    number: u64,
+    state: State,
+    /// When the writer's thread began the step that it's in. `None` while
+    /// it waits for something to do.
+    step_began: Option<Instant>,
+}
+
+impl Current {
+    fn stalled(&self, limit: Duration) -> bool {
+        self.step_began
+            .is_some_and(|began| began.elapsed() >= limit)
+    }
+}
+
+/// What a reader has seen: the number of a state, and whether it was shown
+/// as stalled.
+pub type Seen = (u64, bool);
+
+/// The current state, and a way to wait for the next one.
+///
+/// The writer's thread can't report that it's stuck in a write. So it
+/// notes when each step begins, and a reader finds out from that.
+#[derive(Clone)]
+pub struct Board {
+    shared: Arc<(Mutex<Current>, Condvar)>,
+    stall_limit: Duration,
+}
+
+impl Board {
+    pub fn new(state: State) -> Self {
+        Self {
+            shared: Arc::new((
+                Mutex::new(Current {
+                    number: 1,
+                    state,
+                    step_began: None,
+                }),
+                Condvar::new(),
+            )),
+            stall_limit: STALL_LIMIT,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Current> {
+        self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn publish(&self, state: State) {
+        let mut current = self.lock();
+        current.number += 1;
+        current.state = state;
+        self.shared.1.notify_all();
+    }
+
+    /// Notes that the writer's thread begins a step that can block.
+    pub fn begin_step(&self) {
+        self.set_step(Some(Instant::now()));
+    }
+
+    /// Notes that the writer's thread has nothing to do.
+    pub fn end_step(&self) {
+        self.set_step(None);
+    }
+
+    fn set_step(&self, began: Option<Instant>) {
+        let mut current = self.lock();
+        let was_waiting = current.step_began.is_none();
+        let was_stalled = current.stalled(self.stall_limit);
+        current.step_began = began;
+        // A reader that waits must learn of a new deadline, and of the end
+        // of a stall. The steps in between are of no interest to it.
+        if was_waiting || was_stalled {
+            self.shared.1.notify_all();
+        }
+    }
+
+    /// The last state that was published.
+    pub fn current(&self) -> State {
+        self.lock().state.clone()
+    }
+
+    /// Returns the newest state, once it isn't the one that was `seen`. A
+    /// slow reader skips the states in between. Returns `None` when
+    /// nothing changed for `limit`.
+    pub fn next(&self, seen: Seen, limit: Duration) -> Option<(Seen, State)> {
+        let until = Instant::now() + limit;
+        let mut current = self.lock();
+        loop {
+            let stalled = current.stalled(self.stall_limit);
+            if (current.number, stalled) != seen {
+                let state = if stalled {
+                    self.stalled_state(&current.state)
+                } else {
+                    current.state.clone()
+                };
+                return Some(((current.number, stalled), state));
+            }
+            let left = until.checked_duration_since(Instant::now())?;
+            // A step that doesn't end sends no event.
+            let stall = current
+                .step_began
+                .filter(|_| !stalled)
+                .map_or(left, |began| {
+                    self.stall_limit.saturating_sub(began.elapsed())
+                });
+            current = self
+                .shared
+                .1
+                .wait_timeout(current, left.min(stall))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    fn stalled_state(&self, last: &State) -> State {
+        State {
+            capturing: false,
+            reason: Some(Reason::OutboxStalled),
+            message: Some(format!(
+                "The outbox hasn't finished a write for {} seconds, and the recorder keeps the audio in memory",
+                self.stall_limit.as_secs()
+            )),
+            ..last.clone()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_example_lines_are_what_the_recorder_writes() {
+        for line in include_str!("../testdata/state.jsonl").lines() {
+            let state: State = serde_json::from_str(line).unwrap();
+            assert_eq!(serde_json::to_string(&state).unwrap(), line);
+        }
+    }
+
+    #[test]
+    fn only_a_change_besides_progress_is_news() {
+        let state = State::not_capturing(Reason::Connecting, "Waiting");
+        let progress = State {
+            frames: 9,
+            outbox_free_bytes: Some(4),
+            ..state.clone()
+        };
+        let gap = State {
+            gaps: 1,
+            ..state.clone()
+        };
+        assert!(!progress.differs_from(&state));
+        assert!(gap.differs_from(&state));
+    }
+
+    #[test]
+    fn a_reader_gets_the_newest_state_once() {
+        let board = Board::new(State::not_capturing(Reason::Connecting, "one"));
+        let (first, _) = board.next((0, false), Duration::ZERO).unwrap();
+        assert_eq!(board.next(first, Duration::ZERO), None);
+        board.publish(State::not_capturing(Reason::Connecting, "two"));
+        board.publish(State::not_capturing(Reason::Connecting, "three"));
+        let (second, state) = board.next(first, Duration::ZERO).unwrap();
+        assert_eq!(state, board.current());
+        assert_eq!(state.message.as_deref(), Some("three"));
+        assert_eq!(board.next(second, Duration::ZERO), None);
+    }
+
+    #[test]
+    fn a_step_that_does_not_end_shows_as_a_stall_until_the_next_step() {
+        let board = Board {
+            stall_limit: Duration::from_millis(1),
+            ..Board::new(State {
+                capturing: true,
+                reason: None,
+                message: None,
+                ..State::not_capturing(Reason::Connecting, "")
+            })
+        };
+        let limit = Duration::from_secs(60);
+        let (seen, state) = board.next((0, false), limit).unwrap();
+        assert!(state.capturing);
+
+        board.begin_step();
+        let (seen, state) = board.next(seen, limit).unwrap();
+        assert_eq!(
+            (state.capturing, state.reason),
+            (false, Some(Reason::OutboxStalled))
+        );
+        assert_eq!(board.next(seen, Duration::ZERO), None);
+
+        board.end_step();
+        let (_, state) = board.next(seen, limit).unwrap();
+        assert!(state.capturing);
+    }
+}

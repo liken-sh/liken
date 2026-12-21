@@ -1,6 +1,8 @@
 # 98, Recording a practice session
 
-Proposed on 2026-12-19. Nothing is built.
+Proposed on 2026-12-19. [The first build](#the-first-build) was built on
+2026-12-21, as `studio-operator` and `recording-operator`. Nothing else
+in this plan is built.
 
 On 2026-12-19 we added the proposed studio screens, their MQTT
 bus, and a use for `input-operator` on a rack with two touchscreens.

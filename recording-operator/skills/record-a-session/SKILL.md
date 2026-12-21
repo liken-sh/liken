@@ -1,0 +1,196 @@
+---
+name: record-a-session
+description: "Write a Recording for a Studio, check that it captures, mark moments, disarm it, find the WAV files and session.yaml in the archive, change markers afterward, and delete a session with or without its audio. Use when recording a practice, rehearsal, or concert to one track per instrument, when choosing channels or groups to record, or when a session has to end."
+---
+
+This skill is the guide at https://liken.sh/recording/docs/guides/record-a-session/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Record a session
+
+When you finish this guide, your archive has one WAV file for each
+instrument of a session, and a `session.yaml` that describes it.
+
+You need the operator [installed](https://liken.sh/recording/docs/guides/install/), with an outbox
+and an archive, and a `Studio` in the same namespace whose `Ready`
+condition is `True`:
+
+```sh
+kubectl -n music get studio practice-room
+```
+
+## 1. Arm
+
+Create a `Recording`. It starts at once:
+
+```yaml
+apiVersion: recording.liken.sh/v1alpha1
+kind: Recording
+metadata:
+  name: tuesday-practice
+  namespace: music
+spec:
+  studio: practice-room
+  channels:
+    include: [drums, vocal]
+    exclude: [snare]
+  outbox: { claimName: recording-outbox }
+  archive: { claimName: recordings }
+  timeZone: America/New_York
+```
+
+`channels` takes the names of channels and groups of the `Studio`. Leave
+it out to record every channel that has a name. All channels of a
+session must be on one audio interface.
+
+`timeZone` sets the date and time in the name of the archive's
+directory. Without it, the operator uses UTC.
+
+You can't change these fields later, so to correct one, end the session
+and create another `Recording`. The operator copies the wiring of the
+`Studio` when the session starts, so you can edit the `Studio` during a
+session. The change applies to the next one.
+
+## 2. Check that it captures
+
+Wait until audio is being saved, before you play:
+
+```sh
+kubectl -n music wait recording/tuesday-practice --for=condition=Capturing --timeout=2m
+kubectl -n music get recording tuesday-practice
+```
+
+```
+NAME               STUDIO          PHASE       CAPTURING   REASON        GAPS   STARTED   ARCHIVED
+tuesday-practice   practice-room   Recording   True        SavingAudio   0      12s       False
+```
+
+If `CAPTURING` isn't `True`, the `REASON` says why.
+[Troubleshoot a session](https://liken.sh/recording/docs/guides/troubleshoot/) explains each one.
+Leave a `kubectl get recording tuesday-practice --watch` open if you want
+to see a problem while you play. A line appears when something changes.
+
+`Capturing` says that audio is being saved, and not that you can hear
+anything in it. A muted input of the mixer records silence. Before a
+session that matters, record a minute and listen to it.
+
+The files continue through these events, with silence for the time that
+is missing:
+
+- The recorder's pod is deleted, or its machine restarts.
+- The mixer loses power, or its cable is pulled and put back.
+- PipeWire restarts.
+
+## 3. Mark a moment
+
+A marker names a moment that you want to find again. Give it a time in
+UTC:
+
+```sh
+kubectl -n music patch recording tuesday-practice --type=json -p '[
+  {"op": "add", "path": "/spec/markers", "value": []},
+  {"op": "add", "path": "/spec/markers/-", "value": {"time": "2026-12-22T00:42:10Z", "label": "second chorus"}}
+]'
+```
+
+The first operation replaces the whole list, so leave it out when you
+add the next marker.
+
+## 4. Disarm
+
+```sh
+kubectl -n music patch recording tuesday-practice --type=merge -p '{"spec":{"armed":false}}'
+kubectl -n music wait recording/tuesday-practice --for=condition=Archived --timeout=30m
+```
+
+The recorder finishes its files, and then a `Job` copies them to the
+archive. It reads each copy back and compares it with the original
+before it deletes the original from the outbox. A session that has ended
+can't be armed again.
+
+If the archive doesn't answer, the audio stays in the outbox, and the
+operator tries again, at first after a minute and later every hour. You
+don't have to do anything when the archive is back.
+
+## 5. Find the files
+
+The `Recording` says where they are:
+
+```sh
+kubectl -n music get recording tuesday-practice -o jsonpath='{.status.archive.directory}{"\n"}'
+```
+
+The directory has the name of the `Studio` and the time of the first
+sample:
+
+```
+practice-room/2026-12-21-1915/
+  kick.wav
+  overhead-left.wav
+  overhead-right.wav
+  vocal.wav
+  session.yaml
+```
+
+Every track is a mono WAV file with 24 bits, and all of them have the
+same length, so they line up when you import them into an audio editor.
+`session.yaml` has the wiring and the groups, each marker with its
+position in the audio, and each gap with its position and length. It also
+has the length in bytes and the SHA-256 hash of each track. To check
+later that a file is still the one that was recorded, compare its hash:
+
+```sh
+sha256sum kick.wav
+```
+
+**Check the length.** Compare it with how long you played:
+
+```sh
+kubectl -n music get recording tuesday-practice -o jsonpath='{.status.length}{"\n"}{.status.conditions[?(@.type=="Continuous")].message}{"\n"}'
+```
+
+`Continuous` is about the time between the first sample and the last one.
+If the mixer lost power before the end and never came back, the recording
+just stops there, and that isn't a gap. The message has the time of the
+last sample, and it says how much earlier that was if you disarmed a
+minute or more after it.
+
+**Copy the tracks before you edit them.** If the length or the header of
+a track in the archive changes, for example because you trimmed it in
+place, the operator can't change the session's markers any more. The
+`Job` that writes them checks both, and it fails with `NameConflict`. It
+doesn't read the audio again, so it accepts an edit that keeps the length
+and the header. Only the hash shows such an edit.
+
+If another `Recording` of the namespace already has the directory, the
+operator adds the name of this one to the end.
+
+## Change the markers afterward
+
+You can edit `spec.markers` at any time. After the session, the operator
+starts another `Job` that writes `session.yaml` again and leaves the
+audio alone. `Archived` is `False` with the reason `MarkersChanged` until
+it is done. That works only while the tracks in the archive are the ones
+that it wrote.
+
+## Delete a session
+
+The `Recording` stays after the session as its record. You can delete it
+when you don't need it, and the files in the archive stay.
+
+If you delete a `Recording` that isn't archived yet, the operator ends
+the session, archives it, and only then lets the object go. So
+`kubectl delete` can take a while. To see what it waits for, read the
+`Archived` condition.
+
+To delete a session with its audio, set an annotation before you delete
+the object:
+
+```sh
+kubectl -n music annotate recording tuesday-practice recording.liken.sh/discard-audio=true
+kubectl -n music delete recording tuesday-practice
+```
+
+**That deletes the audio in the outbox, and you can't get it back.** It
+doesn't touch the archive. If a part of the session was archived before
+that, those files stay there. The annotation has no effect until you
+delete the `Recording`.

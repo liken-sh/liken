@@ -1,0 +1,80 @@
+# A multitrack recording. Every track has the same length, so a time in
+# one file is the same moment in all of them. A gap is a stretch of
+# silence on every track, where audio is missing.
+recording: tuesday-practice
+uid: 6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21
+studio: practice-room
+startedAt: 2026-12-22T00:15:02.12Z
+length: 2:03:11.250
+frames: 354780000
+sampleRate: 48000
+bitDepth: 24
+tracks:
+- file: kick.wav
+  name: kick
+  channel: 1
+  bytes: 1064340080
+  sha256: 0db10f2c2f332cd27cf1407fa16c686337b2b23f46125d6e17740dbfc6df427e
+- file: overhead-left.wav
+  name: overhead-left
+  channel: 3
+  bytes: 1064340080
+  sha256: 5aa68ee5c06f0b545c17fe590b1ca49e3b95935d4c0606f08c8e845ab3a8fcfd
+- file: overhead-right.wav
+  name: overhead-right
+  channel: 4
+  bytes: 1064340080
+  sha256: 2d299fa6f257463ce1d4996003f78149fde63f55d661e81bb347e0be0df89c45
+- file: vocal.wav
+  name: vocal
+  channel: 11
+  bytes: 1064340080
+  sha256: 96a6b83f147c7d8b9c4ff8d74e77686bb8fd44f50b129fbab8c629e73abee0b4
+groups:
+- name: overheads
+  members:
+  - overhead-left
+  - overhead-right
+- name: drums
+  members:
+  - kick
+  - snare
+  - overheads
+markers:
+- label: second chorus
+  time: 2026-12-22T00:42:10Z
+  offset: 0:27:07.880
+  offsetFrames: 78138240
+gaps:
+- offset: 0:10:00.000
+  offsetFrames: 28800000
+  length: 0:00:00.021
+  lengthFrames: 1024
+  cause: clockJumped
+  exact: true
+- offset: 0:20:00.021
+  offsetFrames: 57601024
+  length: 0:00:00.010
+  lengthFrames: 480
+  cause: overrun
+  exact: false
+- offset: 0:50:00.000
+  offsetFrames: 144000000
+  length: 0:03:00.000
+  lengthFrames: 8640000
+  cause: recorderStopped
+  exact: false
+wiring:
+  source: node-1-usb-1397-00d4-usb-audio-capture
+  mixer: rack
+  channels:
+  - number: 1
+    name: kick
+  - number: 2
+    name: snare
+  - number: 3
+    name: overhead-left
+  - number: 4
+    name: overhead-right
+  - number: 11
+    name: vocal

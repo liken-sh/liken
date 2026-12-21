@@ -283,6 +283,7 @@ jobs:
             --skip people-operator/
             --skip per-node-csi-driver/
             --skip studio-operator/
+            --skip recording-operator/
             --skip theater-operator/
 
   # The graph job proves that the generated workflows are current, that
@@ -1558,6 +1559,42 @@ jobs:
       security-events: write
       id-token: write
 
+  recording-operator:
+    needs: [plan, vulkan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['recording-operator'].check }}
+    uses: ./.github/workflows/component-recording-operator.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['recording-operator'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['recording-operator'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  recording-operator-publish:
+    needs: [plan, recording-operator, kubernetes, notices, studio-operator, toolchains, vulkan, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['recording-operator'].publish != 'none' }}
+    uses: ./.github/workflows/component-recording-operator.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   theater-operator:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['theater-operator'].check }}
@@ -1614,7 +1651,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, theater-operator]
+    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -1797,6 +1834,18 @@ jobs:
           path: studio-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].check && contains(fromJSON(needs.plan.outputs.components)['recording-operator'].jobs, 'go') }}
+        with:
+          name: coverage-recording-operator-go
+          path: recording-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['recording-operator'].check && contains(fromJSON(needs.plan.outputs.components)['recording-operator'].jobs, 'rust') }}
+        with:
+          name: coverage-recording-operator-rust
+          path: recording-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].check && contains(fromJSON(needs.plan.outputs.components)['theater-operator'].jobs, 'go') }}
         with:
           name: coverage-theater-operator-go
@@ -1925,6 +1974,9 @@ jobs:
           echo "checking the studio-operator manual"
           fetch https://liken.sh/studio/ > page.html
           grep -q "<title>" page.html
+          echo "checking the recording-operator manual"
+          fetch https://liken.sh/recording/ > page.html
+          grep -q "<title>" page.html
           echo "checking the theater-operator manual"
           fetch https://liken.sh/theater/ > page.html
           grep -q "<title>" page.html
@@ -1933,7 +1985,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, theater-operator, theater-operator-publish]
+    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

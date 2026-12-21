@@ -50,6 +50,9 @@ machine at a time. Each component's README links to its manual on
 - [`studio-operator/`](studio-operator/) keeps the names of what is
   plugged into each channel of an audio interface, and reads a mixer's
   input names and USB routing.
+- [`recording-operator/`](recording-operator/) records a session of a
+  studio to one file for each instrument, and moves the files to an
+  archive.
 
 ## Astronomy
 
