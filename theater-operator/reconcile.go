@@ -55,11 +55,23 @@ func (o *operator) reconcile(s cluster, r room, h *history) error {
 	}
 	if bound && (!r.controls() || validated.reason != "" || status.Binding != r.binding()) {
 		*h = history{}
-		if err := o.release(s, r); err != nil {
+		keepSource := hasFinalizer && r.controls() && validated.reason == "" && r.samePicture()
+		if keepSource {
+			if err := o.current(r); err != nil {
+				return err
+			}
+		}
+		if err := o.release(s, r, keepSource); err != nil {
 			return err
 		}
-		status.Binding = binding{}
 		status.Commands = nil
+		if keepSource {
+			// Keep the source owned through the session change. A deletion
+			// between passes still needs the binding to withdraw it.
+			status.Binding = r.binding()
+			return o.advance(r, status, check{"Binding", "Adopting the new player session with the same visible source"})
+		}
+		status.Binding = binding{}
 		return o.advance(r, status, check{"Releasing", "Control writes have stopped and the previous binding is clear"})
 	}
 	if !r.controls() && hasFinalizer {

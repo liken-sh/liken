@@ -5,7 +5,20 @@ import (
 	"strings"
 )
 
-func (o *operator) release(s cluster, r room) error {
+// Withdrawing a ready source can send CEC Inactive Source and switch
+// the TV away from a picture that survived a change of leader.
+func (r room) samePicture() bool {
+	b := r.Status.Binding
+	p := r.control.Status.Player
+	if r.tv.Name == "" || r.Status.ObservedGeneration != r.Generation || b.Session == "" || b.Session == p.Session || p.dark() {
+		return false
+	}
+	b.Session = p.Session
+	visible := r.visible()
+	return b == r.binding() && visible.Ready && r.tv.Status.Sources[r.display.Name] == visible
+}
+
+func (o *operator) release(s cluster, r room, keepSource bool) error {
 	b := r.Status.Binding
 	c := s.controls[r.Namespace+"/"+b.Control.Name]
 	tv := s.televisions[b.Television.Name]
@@ -22,7 +35,7 @@ func (o *operator) release(s cluster, r room) error {
 	}
 	if tv.UID != "" && tv.UID == b.Television.UID {
 		status := r.cancel(tv.Status.Device, "power", "show")
-		if _, ok := tv.Status.Sources[b.Display.Name]; ok {
+		if _, ok := tv.Status.Sources[b.Display.Name]; ok && !keepSource {
 			status["sources"] = fields{b.Display.Name: nil}
 		}
 		err = errors.Join(err, o.device("televisions", tv.Metadata, status))

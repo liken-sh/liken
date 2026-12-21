@@ -23,6 +23,11 @@ from someone using another input or undo a turn of the volume knob.
 Keep screen request IDs increasing across a release. Media remembers
 the last ID while the player session and the leader stay the same.
 
+When only the player session changes, keep the binding and the
+same ready source while the picture stays visible. A momentary
+withdrawal can make the CEC adapter send Inactive Source and
+switch the TV away from the player.
+
 ## Finding things
 
 Start in `binding.go` for wiring and ownership, `observe.go` for

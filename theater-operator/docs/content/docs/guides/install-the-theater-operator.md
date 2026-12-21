@@ -94,7 +94,10 @@ for the checks at each step.
 For subsequent upgrades, update both pins, apply the base again and
 check the Lease and each room's `Ready` condition. The new leader
 adopts existing requests so a restart does not repeat a power or
-volume command.
+volume command. If only the player session changes while the same
+picture stays visible, the theater keeps the TV source ready.
+[Watch the source during takeover](/docs/guides/trace-a-remote-press/#check-a-leader-change)
+if the TV switches inputs.
 
 Before removing the operator, [release every room](/docs/guides/move-a-room-to-theater-control/#release-the-room).
 Delete the rooms while the operator can still finish cleanup. Remove

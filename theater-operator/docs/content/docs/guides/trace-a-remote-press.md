@@ -48,6 +48,20 @@ seconds expire. After correcting a problem, try a fresh press. Use
 `kubectl -n liken-system logs deployment/theater-operator --since=5m`
 for the leader's decisions.
 
+## Check a leader change
+
+Keep the watches open during the change. When media starts a new
+session, check that `status.binding.session` on the theater and
+`status.provider.session` on the control match `status.player.session`.
+The theater clears the previous provider report and old commands.
+
+If only the session changes and the player stays awake or playing,
+the same visible claim should stay ready in the TV's `status.sources`
+throughout the change. Even a brief withdrawal can prompt the CEC
+adapter to send Inactive Source and the TV to switch inputs. If the
+picture disappears, check the display's `status.surfaces` and the
+room's `Ready` condition at the time of the switch.
+
 ## Why did the TV wake later?
 
 With [`ReceiverFirst`](/docs/guides/declare-a-theater/#wake-the-receiver-before-the-tv),

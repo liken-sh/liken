@@ -43,13 +43,16 @@ func (h *history) done(kind string) {
 	}
 }
 
+func (p playerReport) dark() bool {
+	return p.Power == "Off" || !p.Active && !p.Awake
+}
+
 func (h *history) changes(r room) (fields, fields) {
 	if h.wake != nil {
 		h.advanceWake(r)
 	}
 	receiver, tv := fields{}, fields{}
-	a := r.control.Status.Player
-	dark := h.off || !a.Active && !a.Awake
+	dark := r.control.Status.Player.dark()
 	if dark {
 		if r.receiver.Status.Commands["route"].Power != "Standby" {
 			receiver = r.cancel(r.receiver.Status.Device, "route")

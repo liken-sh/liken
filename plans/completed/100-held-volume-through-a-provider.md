@@ -1,8 +1,8 @@
 # 100, Keep the volume moving while a key is held
 
 Proposed and built on 2026-12-20. The tests cover a feedback
-conflict during a hold and a provider handoff. A hardware check of
-the new cadence is pending.
+conflict during a hold and a provider handoff. A person confirmed smooth
+repeats on a second receiver. A retest on the first is pending.
 
 After the switch to [Theater](99-theater-operator.md), the
 volume sometimes jumped several steps during a hold. One home trace
@@ -46,3 +46,13 @@ That happened both before the API server accepted the write and
 before its response arrived. With the fix, each test reached the
 next half step. A delayed conflict could also leave an expired request
 for the next pass. Media dropped it in the five-second expiry test.
+
+## Hardware check
+
+The [volume build](https://github.com/liken-sh/liken/commit/275a2fe0e59d07e578f78476d17b90e0e092ee98)
+ran on both clusters. On a second receiver, four presses including
+holds produced 22 requests from Theater and 22 volume writes. The
+last requested, reported and hardware levels agreed. The listener
+reported smooth changes. Timing still varied and conflicts still
+occurred. The two receivers use different protocols and step sizes,
+so these runs cannot establish a latency improvement on the first.

@@ -4,8 +4,8 @@ Proposed and built on 2026-12-20. A home cluster ran both wake
 strategies under Theater control. The leader restarted during playback
 without interrupting picture or sound. A second restart left both
 screens asleep and preserved the receiver inputs and volume. Both
-testbed players acknowledged local control. The second route still
-needs a person to check picture and sound under Theater control.
+testbed players acknowledged local control. The second route needed
+an extra input request to restore the picture after a deep wake.
 See the drill notes below for the remaining checks.
 
 People should be able to use their receivers and TVs through
@@ -239,16 +239,39 @@ previous sessions. A person verified both picture and sound. Switching
 to Control left the TV asleep, the amp on optical and its volume
 unchanged. A theater takeover alone cannot prove the next wake.
 
-After the upgrade, the streamer took the input 6.1 seconds after
-the adapter's first claim. This time the adapter reclaimed it. The
+During a deep wake in Control the second TV reported itself as
+Active Source about 23 seconds after the request. Equipment treated
+that as an input choice and stopped the wake. The TV showed no
+signal. The player still had a browser surface and a ready HDMI
+source. A single `show` command restored the picture. Playback then
+started with the amplifier on optical. This recovery required an
+extra command. The [adapter](../../equipment-operator/cecnode_source.go)
+cannot tell this announcement from a person selecting the tuner.
+
+On the first route after the upgrade, the streamer took the input
+6.1 seconds after the adapter's first claim. This time the adapter reclaimed it. The
 picture flickered and returned without a second press. The receiver
 reported Dolby Digital Plus during playback. Replacing the browser
 while paused preserved the playback pod and sent no device command.
-The final Theater build also preserved the paused playback position.
+The next Theater build also preserved the paused playback position.
 See [plan 100](100-held-volume-through-a-provider.md) for a volume
 regression during the drill.
 
+A later leader change on the second route revealed why the wire
+matters. The playback pod stayed up and the position advanced. Yet
+the adapter sent Inactive Source about 280 ms after the new leader
+took the lease. The TV claimed the input 2.4 seconds later. Home
+restored the picture. No power or input command had caused the
+switch. Releasing the old player session briefly removed the TV's
+ready source before the next session restored it.
+
+Check the whole stream of TV status changes during a handoff. When
+only the session changes and the same picture is still visible,
+the ready source should remain in place. Still retire pending
+commands. A dark screen, a different binding or an actual release
+must still give up the source.
+
 No rollback rehearsal was run. The remaining live checks include a
 manual TV input change, receiver disconnection and a screen replacement
-during active playback. The automated tests exercise ownership changes, stale
-commands, and controller restarts without reaching a device.
+during active playback. The automated tests exercise ownership changes,
+stale commands and controller restarts without reaching a device.
