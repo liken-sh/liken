@@ -37,8 +37,8 @@ type enricher struct {
 	board *phaseBoard
 	needs []string
 	// The write the local copy must hold before the first gap read, and
-	// the agent whose verdict a container that starts with the Job waits
-	// for after it. A container with no address takes no verdict.
+	// the agent whose verdict the container waits for after it. A
+	// container with no address takes no verdict.
 	sync         syncTarget
 	verdictAgent agentReader
 	// When this container stops starting titles, and the zero time where
@@ -119,6 +119,7 @@ func newEnricher(log io.Writer) (*enricher, error) {
 	}
 	container := os.Getenv(libraryContainerVariable)
 
+	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
 	work := &enricher{
 		library:           libraryKey(namespace, name),
 		kind:              os.Getenv(libraryKindVariable),
@@ -126,7 +127,8 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		scanPaths:         scanPathsOf(os.Getenv(scanPathsVariable), os.Getenv(scanPathVariable)),
 		job:               job,
 		container:         container,
-		catalog:           NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout}),
+		catalog:           catalog,
+		verdictAgent:      jobAgentReader(catalog),
 		writer:            newVolumeWriter(writerName(job, container)),
 		log:               log,
 		needs:             phaseNeeds(os.Getenv(libraryPhaseNeedsVariable)),
@@ -141,11 +143,6 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		// set no bound on the body, because the largest file downloads in
 		// minutes on a slow link.
 		datasetTransport: &http.Transport{ResponseHeaderTimeout: time.Minute},
-	}
-	// A phase that waits for no other phase starts with the Job, so its
-	// first read can come before the Job's agent caught up.
-	if len(work.needs) == 0 {
-		work.verdictAgent = jobAgentReader(work.catalog)
 	}
 	if work.board = boardOf(os.Getenv(libraryPhasesVariable)); work.board != nil {
 		work.writer.locks = work.board.dir

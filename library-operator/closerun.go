@@ -1,17 +1,19 @@
 package main
 
 // closerun.go is the close container of a library Job. It starts with the
-// phases and does no work on titles. It writes the run's start first, so the
-// operator reads a run in flight from the moment the Job starts. It then waits
-// for the mark of every phase the Job includes, removes the stale partial
-// files the scan found, the outputs of gone videos and the stale temporaries
-// beside the media (orphans.go), and the ledgers of the .liken directory at
-// the library root (rootliken.go), derives
-// the Library's set rows and mark estimates (markestimaterows.go), publishes the work list of each heavy fact the
-// Library runs (worklist.go), writes the one finished runs row, and waits for
-// a catalog pod to confirm it. Every container of the Job writes through the
-// one agent, so that confirmation covers every row the Job wrote. Last, it
-// posts the walk to the Library's webhooks (webhookpost.go).
+// phases and does no work on titles. It writes the run's start first, so
+// the operator reads a run in flight from the moment the Job starts. It
+// then waits for its copy of the catalog to catch up and for the mark of
+// every phase the Job includes, removes the stale partial files the scan
+// found, the outputs of gone videos and the stale temporaries beside the
+// media (orphans.go), and the ledgers of the .liken directory at the
+// library root (rootliken.go), derives the Library's set rows and mark
+// estimates (markestimaterows.go), publishes the work list of each heavy
+// fact the Library runs (worklist.go), writes the one finished runs row,
+// and waits for a catalog pod to confirm it. Every container of the Job
+// writes through the one agent, so that confirmation covers every row the
+// Job wrote. Last, it posts the walk to the Library's webhooks
+// (webhookpost.go).
 
 import (
 	"context"
@@ -113,6 +115,11 @@ func (r *closeRun) runJob(ctx context.Context) error {
 	}
 	r.sweepOldTallies(ctx, run.Started)
 
+	// The sets, the estimates, and the work lists below come from this copy,
+	// so a Job whose copy did not catch up derives and hands off nothing.
+	if err := r.awaitCatalogSync(ctx); err != nil {
+		return err
+	}
 	failures, err := r.awaitPhases(ctx)
 	if err != nil {
 		return err

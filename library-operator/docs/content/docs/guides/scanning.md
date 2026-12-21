@@ -371,9 +371,9 @@ failed. Read its pods by its worker label:
 
 Every `Job` of a `Library` that runs a catalog agent has a deadline of
 two hours in `activeDeadlineSeconds`, and the time its pod stays
-`Pending` counts. The longest healthy `Job` is shorter: the trailer
-files start no title after 15 minutes, and one trailer file takes at
-most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
+`Pending` counts. The longest healthy `Job` is shorter: its copy of the
+catalog catches up within 30 minutes, the trailer files start no title
+after 15 minutes, and one trailer file takes at most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
 reason `DeadlineExceeded`, so a `Job` whose pod never starts holds back
 the next `Job` of the `Library` for at most two hours.
 

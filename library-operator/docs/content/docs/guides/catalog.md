@@ -205,8 +205,11 @@ container beside its agent. It reads its agent every 5 seconds and
 serves a verdict on `GET /ready`, port 8790, which is the container's
 `readinessProbe`. A copy is caught up the first time it has completed
 a handshake with a peer, it received fewer than 100 changes by sync in
-the last full minute, it lacks at most 5 versions, and its apply queue
-holds at most 100 changesets. The missing versions are counted for the
+the last full minute, it lacks at most 5 versions, its apply queue
+holds at most 100 changesets, and it has applied every version it
+received in full. An agent can receive a large version minutes before
+it applies it, and the version's rows are not in the copy until then.
+The missing versions are counted for the
 writers that are `Alive` members of the cluster. A writer that left,
 such as the agent of a `Job` that ended, took its unsent versions with
 it, and those never arrive. The states:
@@ -216,7 +219,7 @@ it, and those never arrive. The states:
 | `NoHandshake` | no | The agent has not completed a sync with a peer yet. |
 | `NoMembers` | no | The agent's members table has no `Alive` row yet. The agent starts with an empty table and writes it about once a minute, and until then its count of missing versions reads no writer. |
 | `Receiving` | no | The agent receives changes from its peers faster than a steady copy does. |
-| `Behind` | no | The agent is quiet and lacks more than 5 versions, or its apply queue is long. |
+| `Behind` | no | The agent is quiet and lacks more than 5 versions, its apply queue is long, or it has received versions that it has not applied. |
 | `CaughtUp` | yes | The copy has caught up. |
 | `GapsNoPeerHolds` | yes | The copy has been quiet for 10 minutes and still lacks more than 5 versions, so no peer holds them. |
 | `NotQuiet` | yes | The copy has been not ready for 45 minutes, so the verdict stops holding it. |
@@ -231,8 +234,8 @@ unhealthy, and so a drain, for longer than 45 minutes.
 A copy that has been ready once stays ready while a walk writes, and
 turns not ready only when it lacks more than 5 versions on 3 readings
 in a row. A copy that is not ready shows in the kubelet's `Unhealthy`
-`Event` on the pod, whose message names the state and the count of
-missing versions. The `catchup` container also logs each change of
+`Event` on the pod, whose message names the state, the count of
+missing versions, and the count of versions received and not applied. The `catchup` container also logs each change of
 state, and exports the state as a metric
 ([metrics](/docs/reference/metrics/)), so you can find a copy in
 `GapsNoPeerHolds` or `NotQuiet`, which read ready and post no `Event`.
@@ -263,16 +266,23 @@ flaps does not restart the hold. A `Job` created at that time posts a
 `StartedBehindCopies` `Warning` `Event` on the `Library`.
 
 Each `Job` that reads the catalog also checks its own agent before it
-reads, within the `Job`'s `SYNC_TIMEOUT`, and fails at that timeout so
-that the `Job` retries. A `Job` created while `CopiesCaughtUp` was
-`True` carries `LIBRARY_COPIES_CAUGHT_UP=true`. It waits only until its
-agent has an `Alive` member, lacks at most 5 versions, and has completed
-two handshakes after its first with fewer than 100 changes by sync
-between them. Any other `Job` runs the whole verdict, with the wait for
-gaps no peer holds cut to half the time left. Neither wait passes a
-copy that is still receiving from its peers: the `Job` fails at the
-timeout instead, and so does a `Job` whose agent does not answer. The reporter on copy 0 waits
-for its own pod's verdict before its first report of each `Library`.
+reads or writes a title. The scan, every phase, and the `close`
+container each make this check, for a walk of the whole library and for
+the folders of a webhook. So a `Job` that lands on a node it has not run
+on, where its copy starts empty, does no work until the copy has filled.
+When the copy does not catch up within `SYNC_TIMEOUT`, 30 minutes, the
+pod fails and the `Job` retries.
+
+A `Job` created while `CopiesCaughtUp` was `True` carries
+`LIBRARY_COPIES_CAUGHT_UP=true`. It waits only until its agent has an
+`Alive` member, lacks at most 5 versions, has applied every version it
+received in full, and has completed two handshakes after its first with
+fewer than 100 changes by sync between them. Any other `Job` runs the
+whole verdict, with the wait for gaps no peer holds cut to half the time
+left. Neither wait passes a copy that is still receiving from its peers:
+the `Job` fails at the timeout instead, and so does a `Job` whose agent
+does not answer. The reporter on copy 0 waits for its own pod's verdict
+before its first report of each `Library`.
 
 ### The disruption budgets
 
@@ -489,13 +499,14 @@ every phase has ended, so it covers every row the walk and the phases
 wrote through the one agent.
 
 Every catalog pod runs a `confirmer` beside its agent. The `confirmer`
-follows each finished run. It reads `crsql_db_versions` and
-`__corro_bookkeeping_gaps` from its own copy. Those tables show whether
-the copy has every version from that agent through the version named by
-the run. Once it does, the `confirmer` writes a row to `confirmations`
-under its own pod name. The `Job` exits on the first confirmation for
-its run and version. The confirmation means that this catalog copy received
-every version from that agent through the version recorded by the `Job`.
+follows each finished run. It reads `crsql_db_versions`,
+`__corro_bookkeeping_gaps`, and `__corro_seq_bookkeeping` from its own
+copy. Those tables show whether the copy has received and applied every
+version from that agent through the version named by the run. Once it
+does, the `confirmer` writes a row to `confirmations` under its own pod
+name. The `Job` exits on the first confirmation for its run and version.
+The confirmation means that this catalog copy received every version
+from that agent through the version recorded by the `Job`.
 
 A receiving agent can apply versions out of order. It records missing
 earlier versions as gaps, so the newest version does not prove that
@@ -520,7 +531,7 @@ Before a phase reads its first gap, it waits until the local copy holds
 the newest run a catalog pod confirmed for the `Library`, the one the
 reporter last published. A gap read against a copy that has not synced
 would miss titles, or ask a provider again about a title whose attempt
-has not arrived. `SYNC_TIMEOUT` bounds the wait at ten minutes.
+has not arrived. `SYNC_TIMEOUT` bounds the wait at 30 minutes.
 
 ## How a screen syncs
 

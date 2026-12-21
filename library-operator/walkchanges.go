@@ -244,18 +244,14 @@ func pathsOfItems(states videoStates) map[string][]string {
 }
 
 // The scan's half: the library's videos before the walk, on the phases
-// volume. The scan writes the note only when its copy holds the Library's
-// last confirmed run. A copy that has not synced reads as a library with
-// fewer videos, and every video it lacks would read as added. A Library with
+// volume. The scan calls it once its copy has caught up. A copy that has not
+// reads as a library with fewer videos, and every video it lacks would read
+// as added. A Library with
 // no confirmed run is on its first walk, which catalogs what the volume
 // already held, so the scan writes no note and the close container posts
 // nothing.
 func (s *scanner) noteVideosBefore(ctx context.Context) {
 	if s.board == nil || !s.webhooks || s.sync.actor == "" {
-		return
-	}
-	if err := s.awaitSyncedCopy(ctx); err != nil {
-		s.logf("could not note the videos before the walk, so this Job posts no webhook: %v", err)
 		return
 	}
 	states, err := s.catalog.videoStates(ctx, s.library)

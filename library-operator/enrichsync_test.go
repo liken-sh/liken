@@ -155,12 +155,36 @@ func TestTheSyncTargetComesOffTheEnvironment(t *testing.T) {
 	})
 }
 
+// An agent that stays unreachable fails the wait at its timeout, and the
+// failure says why the last read failed.
 func TestAContainerThatCannotReachItsAgentFailsTheWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work := syncingEnricher(t, NewCatalog(unreachableAddress, refusedClient()))
+		work.syncTimeout = time.Minute
+		started := time.Now()
 
-		if err := work.awaitCatalogSync(t.Context()); err == nil {
-			t.Error("the wait ended with no read of its own, want the unreachable agent's error")
+		err := work.awaitCatalogSync(t.Context())
+
+		if err == nil || !strings.Contains(err.Error(), "refused") {
+			t.Errorf("the wait = %v, want the refused read", err)
+		}
+		if waited := time.Since(started); waited != time.Minute {
+			t.Errorf("the wait ended after %s, want the whole timeout", waited)
+		}
+	})
+}
+
+// An agent that restarts refuses reads for a moment, and the wait goes on.
+func TestARefusedReadDoesNotEndTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, agent := newSQLiteCatalog(t)
+		work := syncingEnricher(t, catalog)
+		work.sync = syncTarget{actor: otherAgent, version: 40}
+		agent.holdVersion(t, otherAgent, 40)
+		agent.queriesLeft = 1
+
+		if err := work.awaitCatalogSync(t.Context()); err != nil {
+			t.Errorf("the wait ended on one refused read: %v", err)
 		}
 	})
 }
@@ -290,9 +314,9 @@ func TestAFirstContainerWaitsForTheVerdictAfterTheSyncTarget(t *testing.T) {
 	}{
 		{name: "a copy that is caught up", held: 40, agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)}, least: time.Minute},
 		{name: "a copy that keeps receiving", held: 40, agent: &fakeAgent{riseBy: catchupQuietChanges},
-			failed: "did not catch up with its peers within 10m0s: it is Receiving, 0 versions missing", least: 10 * time.Minute},
+			failed: "did not catch up with its peers within 30m0s: it is Receiving, 0 versions missing", least: defaultSyncTimeout},
 		{name: "a copy short of the target", held: 39, agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)},
-			failed: "did not reach version 40", least: 10 * time.Minute},
+			failed: "did not reach version 40", least: defaultSyncTimeout},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -320,20 +344,41 @@ func TestAFirstContainerWaitsForTheVerdictAfterTheSyncTarget(t *testing.T) {
 	}
 }
 
-// A container that starts after another phase reads an agent that holds
-// what its peers had, so it waits for the target alone.
-func TestALaterContainerWaitsForTheTargetAlone(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		catalog, agent := newSQLiteCatalog(t)
-		agent.holdVersion(t, otherAgent, 40)
-		started := time.Now()
+// An agent can receive every version its peers hold and apply them minutes
+// later. Until it has, its copy reads as a part of the library.
+func TestAContainerWaitsUntilItsAgentAppliedWhatItReceived(t *testing.T) {
+	cases := []struct {
+		name     string
+		caughtUp bool
+	}{
+		{name: "a Job of caught-up copies", caughtUp: true},
+		{name: "a Job told nothing"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				catalog, agent := newSQLiteCatalog(t)
+				agent.recordMember(t, aliveWriter, "Alive")
+				agent.buffer(t, otherAgent, 40, lastBuffered)
+				metrics := apiservertest.Start(t, &fakeAgent{handshakesRise: true})
+				reader := agentReader{client: metrics.Client(), metrics: apiservertest.Host + "/metrics", catalog: catalog,
+					caughtUpAtStart: testCase.caughtUp}
+				done := make(chan error, 1)
+				go func() { done <- awaitSyncedCopy(t.Context(), catalog, syncTarget{}, reader, defaultSyncTimeout) }()
 
-		err := awaitSyncedCopy(t.Context(), catalog, syncTarget{actor: otherAgent, version: 40}, agentReader{}, defaultSyncTimeout)
+				select {
+				case err := <-done:
+					t.Fatalf("the wait ended with a version not applied: %v", err)
+				case <-time.After(5 * time.Minute):
+				}
+				agent.applyBuffered(t)
 
-		if err != nil || time.Since(started) != 0 {
-			t.Errorf("the wait took %s and ended with %v, want no wait", time.Since(started), err)
-		}
-	})
+				if err := <-done; err != nil {
+					t.Fatalf("the wait failed after the agent applied the version: %v", err)
+				}
+			})
+		})
+	}
 }
 
 func TestAStoppedContainerEndsItsVerdictWait(t *testing.T) {
@@ -350,15 +395,15 @@ func TestAStoppedContainerEndsItsVerdictWait(t *testing.T) {
 	})
 }
 
-// A phase that waits for no other phase starts with the Job, and it alone
-// waits for the verdict on the Job's agent.
-func TestOnlyAPhaseThatStartsWithTheJobWaitsForTheVerdict(t *testing.T) {
+// Every phase starts with the Job and works before the phases it needs have
+// ended, so a phase that waits for the scan reads its first gap as early as
+// one that waits for none.
+func TestEveryPhaseWaitsForTheVerdict(t *testing.T) {
 	cases := []struct {
 		name  string
 		needs string
-		want  string
 	}{
-		{name: "a phase that waits for none", want: agentMetricsURL(catalogMetricsPort)},
+		{name: "a phase that waits for none"},
 		{name: "a phase that waits for the scan", needs: scanPhase},
 	}
 	for _, testCase := range cases {
@@ -371,29 +416,11 @@ func TestOnlyAPhaseThatStartsWithTheJobWaitsForTheVerdict(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if work.verdictAgent.metrics != testCase.want {
-				t.Errorf("the verdict's metrics address = %q, want %q", work.verdictAgent.metrics, testCase.want)
+			if want := agentMetricsURL(catalogMetricsPort); work.verdictAgent.metrics != want {
+				t.Errorf("the verdict's metrics address = %q, want %q", work.verdictAgent.metrics, want)
 			}
 		})
 	}
-}
-
-// The scan reads the catalog before the walk twice, and a copy that never
-// reaches its target costs it one timeout.
-func TestTheScanWaitsForItsCopyOnce(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		catalog, _ := newSQLiteCatalog(t)
-		metrics := apiservertest.Start(t, &fakeAgent{metrics: agentMetrics(1, 0, 0)})
-		scan := &scanner{catalog: catalog, syncTimeout: time.Minute, sync: syncTarget{actor: otherAgent, version: 40},
-			verdictAgent: agentReader{client: metrics.Client(), metrics: apiservertest.Host + "/metrics", catalog: catalog}}
-		started := time.Now()
-
-		first, second := scan.awaitSyncedCopy(t.Context()), scan.awaitSyncedCopy(t.Context())
-
-		if first == nil || second != first || time.Since(started) != time.Minute {
-			t.Errorf("the waits ended with %v and %v after %s, want one failure after a minute", first, second, time.Since(started))
-		}
-	})
 }
 
 // The writer whose gaps a copy counts, as an Alive member.
@@ -432,18 +459,18 @@ func TestAJobOfCaughtUpCopiesChecksTheGapsAlone(t *testing.T) {
 		{name: "caught up and settled", caughtUp: true, member: true,
 			agent: &fakeAgent{handshakesRise: true}, waited: 2 * catchupReadInterval},
 		{name: "caught up with no Alive member", caughtUp: true,
-			agent: &fakeAgent{handshakesRise: true}, failed: "within 10m0s", waited: defaultSyncTimeout},
+			agent: &fakeAgent{handshakesRise: true}, failed: "within 30m0s", waited: defaultSyncTimeout},
 		{name: "caught up with gaps over the limit", caughtUp: true, member: true, gaps: catchupMaxGaps + 1,
-			agent: &fakeAgent{handshakesRise: true}, failed: "within 10m0s: 6 versions missing", waited: defaultSyncTimeout},
+			agent: &fakeAgent{handshakesRise: true}, failed: "within 30m0s: 6 versions missing", waited: defaultSyncTimeout},
 		{name: "caught up with one handshake", caughtUp: true, member: true,
-			agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)}, failed: "within 10m0s", waited: defaultSyncTimeout},
+			agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)}, failed: "within 30m0s", waited: defaultSyncTimeout},
 		{name: "caught up and receiving between handshakes", caughtUp: true, member: true,
-			agent: &fakeAgent{handshakesRise: true, riseBy: catchupQuietChanges}, failed: "within 10m0s", waited: defaultSyncTimeout},
+			agent: &fakeAgent{handshakesRise: true, riseBy: catchupQuietChanges}, failed: "within 30m0s", waited: defaultSyncTimeout},
 		{name: "caught up and unreachable", caughtUp: true, member: true, unreachable: true,
-			failed: "within 10m0s", waited: defaultSyncTimeout},
+			failed: "within 30m0s", waited: defaultSyncTimeout},
 		{name: "told nothing", member: true, agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)}, waited: time.Minute},
 		{name: "told nothing and unreachable", member: true, unreachable: true,
-			failed: "within 10m0s", waited: defaultSyncTimeout},
+			failed: "within 30m0s", waited: defaultSyncTimeout},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -485,7 +512,7 @@ func TestAJobsVerdictFitsTheNoPeerWaitAndNotTheCeiling(t *testing.T) {
 	}{
 		{name: "gaps no peer holds", agent: &fakeAgent{metrics: agentMetrics(1, 0, 0)}, gaps: catchupMaxGaps + 1},
 		{name: "a copy that never settles", agent: &fakeAgent{riseBy: catchupQuietChanges},
-			failed: "within 10m0s: it is Receiving"},
+			failed: "within 30m0s: it is Receiving"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

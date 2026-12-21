@@ -188,11 +188,8 @@ type scanner struct {
 	webhooks    bool
 	sync        syncTarget
 	syncTimeout time.Duration
-	// The agent whose verdict the scan waits for after the sync target,
-	// and the outcome of the one wait the scan makes.
+	// The agent whose verdict the scan waits for after the sync target.
 	verdictAgent agentReader
-	copyWaited   bool
-	copyWait     error
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -230,15 +227,26 @@ func (s *scanner) runPhase(ctx context.Context) error {
 	if err := s.board.start(scanPhase); err != nil {
 		return err
 	}
+	// A walk of a copy that lacks rows does harm, so a copy that does not
+	// catch up fails the container and Kubernetes retries the Job. The scan
+	// would note the videos the copy lacks as added. The count of titles
+	// before the walk, which keeps a volume that reads short from emptying
+	// the library, would be too low. The failed mark lets the other
+	// containers end, because the pod fails only when each has.
+	if err := awaitSyncedCopy(ctx, s.catalog, s.sync, s.verdictAgent, s.syncTimeout); err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		return errors.Join(err, s.board.finish(scanPhase, err))
+	}
 	s.noteVideosBefore(ctx)
-	synced := s.awaitSweepSync(ctx)
 	walked := s.runJob(ctx)
 	if ctx.Err() != nil {
 		return walked
 	}
 	s.noteWalkScope()
 	s.noteStalePartials()
-	if walked == nil && s.walkedWhole && synced {
+	if walked == nil && s.namesOrphans() {
 		s.noteOrphans()
 	}
 	return s.board.finish(scanPhase, walked)

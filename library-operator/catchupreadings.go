@@ -1,8 +1,9 @@
 package main
 
 // The readings of one Corrosion agent that the catchup verdict takes:
-// three series from the agent's Prometheus metrics, and the count of the
-// versions its bookkeeping records as missing. The pod build must not
+// three series from the agent's Prometheus metrics, and the counts of the
+// versions its bookkeeping records as missing and as received but not
+// applied. The pod build must not
 // link client-go, and the agent serves the plain text format, so the
 // reader parses the few lines it needs itself.
 
@@ -40,6 +41,20 @@ const gapCountSQL = `SELECT coalesce(sum(g."end" - g.start + 1), 0)
 FROM __corro_bookkeeping_gaps g JOIN __corro_members m ON m.actor_id = g.actor_id
 WHERE json_extract(m.foca_state, '$.state') = 'Alive'`
 
+// The versions the agent has received in full and not applied. An agent
+// buffers a version that arrives in more than one piece, and applies it
+// in the background once it holds every piece. Its rows are not in the
+// catalog's tables until then, and neither the gaps nor the apply queue
+// counts it. The agent deletes a version's bookkeeping in the transaction
+// that applies it.
+//
+// The count takes every writer, because an agent needs no peer to apply
+// what it holds, and most of the versions a new copy receives were
+// written by the agents of Jobs that ended. A version received in part is
+// left out, because its writer can be gone, and then no peer ever sends
+// the rest.
+const unappliedCountSQL = `SELECT count(*) FROM __corro_seq_bookkeeping WHERE start_seq = 0 AND end_seq = last_seq`
+
 // The members of the cluster that are Alive. The agent reads its members
 // table fresh at each start (restore_members is false in
 // corrosion/config.toml) and writes it about once a minute after, so
@@ -73,12 +88,16 @@ func (a agentReader) read(ctx context.Context, at time.Time) agentReading {
 	if err != nil {
 		return agentReading{at: at, err: fmt.Errorf("reading the gap count: %w", err)}
 	}
+	unapplied, err := a.catalog.queryInt(ctx, unappliedCountSQL, nil)
+	if err != nil {
+		return agentReading{at: at, err: fmt.Errorf("reading the unapplied versions: %w", err)}
+	}
 	members, err := a.catalog.queryInt(ctx, aliveMembersSQL, nil)
 	if err != nil {
 		return agentReading{at: at, err: fmt.Errorf("reading the members: %w", err)}
 	}
 	reading.handshakes, reading.syncChanges, reading.queue, reading.gaps = handshakes, changes, int64(queue), int64(gaps)
-	reading.members = int64(members)
+	reading.unapplied, reading.members = int64(unapplied), int64(members)
 	return reading
 }
 

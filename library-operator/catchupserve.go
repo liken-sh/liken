@@ -43,8 +43,9 @@ type catchupRole struct {
 
 	mu    sync.Mutex
 	state copyState
-	gaps  int64
-	at    time.Time
+	// detail is what catchupDetail says of the last reading.
+	detail string
+	at     time.Time
 
 	registry *prometheus.Registry
 	gauge    *prometheus.GaugeVec
@@ -69,26 +70,31 @@ func newCatchupRole(reader agentReader, limits catchupThresholds, log io.Writer)
 // record takes one reading into the verdict, and logs the state when it
 // changes.
 func (c *catchupRole) record(reading agentReading) {
-	state := c.verdict.observe(reading)
+	state, detail := c.verdict.observe(reading), catchupDetail(reading)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if state != c.state {
-		fmt.Fprintf(c.log, "library.liken.sh: the copy is %s, %s\n", state, catchupDetail(reading))
+		fmt.Fprintf(c.log, "library.liken.sh: the copy is %s, %s\n", state, detail)
 		for _, each := range copyStates {
 			c.gauge.WithLabelValues(string(each)).Set(0)
 		}
 		c.gauge.WithLabelValues(string(state)).Set(1)
 	}
-	c.state, c.gaps, c.at = state, reading.gaps, reading.at
+	c.state, c.detail, c.at = state, detail, reading.at
 }
 
 // catchupDetail is what the probe's line and the log line say beside the
-// state: the gap count, or why the agent did not answer.
+// state: the versions the copy lacks and the ones it has not applied, or
+// why the agent did not answer.
 func catchupDetail(reading agentReading) string {
 	if reading.err != nil {
 		return reading.err.Error()
 	}
-	return strconv.FormatInt(reading.gaps, 10) + " versions missing"
+	detail := strconv.FormatInt(reading.gaps, 10) + " versions missing"
+	if reading.unapplied > 0 {
+		detail += ", " + strconv.FormatInt(reading.unapplied, 10) + " received and not applied"
+	}
+	return detail
 }
 
 // run reads the agent until ctx ends. Each read is bounded by the
@@ -116,7 +122,7 @@ func (c *catchupRole) answer(now time.Time) (int, string) {
 	if c.at.IsZero() || now.Sub(c.at) > catchupVerdictMaxAge {
 		return http.StatusServiceUnavailable, "the agent has not been read in the last " + catchupVerdictMaxAge.String()
 	}
-	line := fmt.Sprintf("%s: %d versions missing", c.state, c.gaps)
+	line := string(c.state) + ": " + c.detail
 	if c.state.ready() {
 		return http.StatusOK, line
 	}

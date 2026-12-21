@@ -52,9 +52,10 @@ const (
 // and one probe of a file takes at most four minutes: a minute each for the
 // header read, for two subtitle windows, and for the samples. So a
 // healthy Job ends in about 15 + 20 minutes after its phases start, plus the
-// sync before them and the hand-off after them. Two hours leaves room for all
-// of it, and for a slow volume. A Job that Kubernetes retries after a failed pod has less time for its
-// last pod, because the deadline counts every pod of the Job.
+// sync before them, which defaultSyncTimeout bounds at 30 minutes, and the
+// hand-off after them. Two hours leaves room for all of it, and for a slow
+// volume. A Job that Kubernetes retries after a failed pod has less time for
+// its last pod, because the deadline counts every pod of the Job.
 const libraryJobDeadline = 2 * time.Hour
 
 // The Jobs of one Library and one worker, out of the whole cluster's Jobs

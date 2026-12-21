@@ -344,9 +344,9 @@ func TestTheWalkWritesNoRowForTheTilesOfAGoneVideo(t *testing.T) {
 }
 
 // The scan notes the outputs only after a full walk on a synced copy, and the
-// close container removes them. A webhook rescan of the same folder, a walk
-// on a copy that never reached its write, a first walk with no write to
-// reach, and a walk that could not read the whole volume remove nothing.
+// close container removes them. A webhook rescan of the same folder, a first
+// walk with no write to reach, and a walk that could not read the whole
+// volume remove nothing.
 func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -358,7 +358,6 @@ func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 	}{
 		{name: "a full walk", actor: sqliteAgentActor, version: 5, removed: true},
 		{name: "a webhook rescan", scanPath: upgradedFilm, actor: sqliteAgentActor, version: 5},
-		{name: "a copy that never syncs", actor: sqliteAgentActor, version: 9},
 		{name: "a first walk", version: 5},
 		{name: "an incomplete walk", actor: sqliteAgentActor, version: 5, unreadable: true},
 	}
@@ -517,21 +516,4 @@ func TestTheWalkOfASeriesNamesTheOutputsOfASeasonThatEmptied(t *testing.T) {
 	if !slices.Equal(swept.outputs, want) {
 		t.Errorf("outputs = %v, want %v", swept.outputs, want)
 	}
-}
-
-// A webhook rescan names no output, so its scan does not wait for a copy that
-// is behind before it walks.
-func TestARescanDoesNotWaitForTheSweep(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		catalog, _ := newSQLiteCatalog(t)
-		scan, _ := notingScanner(t, catalog, syncTarget{actor: sqliteAgentActor, version: 9})
-		scan.scanPaths = []string{upgradedFilm}
-		started := time.Now()
-
-		synced := scan.awaitSweepSync(t.Context())
-
-		if synced || time.Since(started) != 0 {
-			t.Errorf("synced = %v after %s, want false at once", synced, time.Since(started))
-		}
-	})
 }

@@ -33,13 +33,15 @@ func TestTheActorReadsAsTheHexOfItsSiteId(t *testing.T) {
 }
 
 // A copy holds a writer up to a version when it holds a version at
-// least that high and records no gap that reaches back over it.
+// least that high, records no gap that reaches back over it, and has
+// applied every version up to it.
 func TestWhatCountsAsHoldingAWritersVersions(t *testing.T) {
 	other := "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 	cases := []struct {
 		name    string
 		held    int64
 		gap     []int64
+		buffers int64
 		version int64
 		want    bool
 	}{
@@ -50,6 +52,8 @@ func TestWhatCountsAsHoldingAWritersVersions(t *testing.T) {
 		{name: "a gap behind the version", held: 20, gap: []int64{4, 6}, version: 12},
 		{name: "a gap at the version", held: 20, gap: []int64{12, 12}, version: 12},
 		{name: "a gap past the version", held: 20, gap: []int64{14, 16}, version: 12, want: true},
+		{name: "a version behind it that is not applied", held: 20, buffers: 5, version: 12},
+		{name: "a version past it that is not applied", held: 20, buffers: 14, version: 12, want: true},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -59,6 +63,10 @@ func TestWhatCountsAsHoldingAWritersVersions(t *testing.T) {
 			}
 			if testCase.gap != nil {
 				agent.recordGap(t, other, testCase.gap[0], testCase.gap[1])
+			}
+
+			if testCase.buffers > 0 {
+				agent.buffer(t, other, testCase.buffers, lastBuffered)
 			}
 
 			held, err := versionsHeld(t.Context(), catalog, other, testCase.version)

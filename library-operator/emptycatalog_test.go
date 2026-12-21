@@ -22,6 +22,8 @@ const crsqlBookkeeping = `
 CREATE TABLE crsql_db_versions (site_id BLOB NOT NULL PRIMARY KEY, db_version INTEGER NOT NULL);
 CREATE TABLE __corro_bookkeeping_gaps (actor_id BLOB NOT NULL, start INTEGER NOT NULL, "end" INTEGER NOT NULL);
 CREATE TABLE __corro_members (actor_id BLOB PRIMARY KEY NOT NULL, address TEXT NOT NULL, foca_state JSON);
+CREATE TABLE __corro_seq_bookkeeping (site_id BLOB NOT NULL, db_version INTEGER NOT NULL, start_seq INTEGER NOT NULL,
+	end_seq INTEGER NOT NULL, last_seq INTEGER NOT NULL, ts TEXT NOT NULL, PRIMARY KEY (site_id, db_version, start_seq));
 `
 
 // The SQLite driver exposes these methods on the connection behind sql.Conn.Raw.

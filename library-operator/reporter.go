@@ -49,9 +49,11 @@ const reportDebounce = time.Second
 // that the broker's report of a library names, before it reports what the
 // copy holds. The copy of a catalog pod that just started syncs with its
 // peers in seconds. The bound is for a catalog that was built again, which
-// never holds a write of the catalog before it, and it is the time a Job
-// gives its own copy.
-const reportSyncBound = defaultSyncTimeout
+// never holds a write of the catalog before it. It is shorter than the time
+// a Job gives its own copy, because a report that is late leaves the
+// Library's status out of date, and a report that is short is corrected by
+// the next one.
+const reportSyncBound = 10 * time.Minute
 
 // How long the reporter holds the bus open after it publishes the
 // closing offline, so the writer goroutine sends it before the process

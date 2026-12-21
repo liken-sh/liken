@@ -37,6 +37,30 @@ func shortSettle(t *testing.T) {
 	phaseSettle = time.Millisecond
 }
 
+// The close container derives rows and publishes work lists from its copy, so
+// it waits for the copy as the phases do. A copy that does not catch up fails
+// the container before it hands anything off, and Kubernetes retries the Job.
+func TestTheCloseContainerHandsNothingOffFromACopyThatDoesNotCatchUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		run, _ := closingJob(t, catalog)
+		run.sync, run.syncTimeout = syncTarget{actor: otherAgent, version: 9}, time.Minute
+
+		err := run.runJob(t.Context())
+
+		if err == nil || !strings.Contains(err.Error(), "did not reach version 9") {
+			t.Errorf("runJob = %v, want the copy's failure", err)
+		}
+		runs, err := catalog.Runs(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if written, _ := runOf(runs[run.library], workerEnrich); !written.Finished.IsZero() {
+			t.Errorf("run = %+v, want no finish", written)
+		}
+	})
+}
+
 // The container writes the start while the phases run, waits for their
 // marks, and writes the finished run with the failure one phase wrote.
 func TestTheCloseContainerWaitsForEveryPhaseAndNamesTheFailures(t *testing.T) {

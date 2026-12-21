@@ -246,8 +246,8 @@ func phaseVolumeOf(library *Library) string {
 }
 
 // The scan container of a walk: the scanner, with the phases volume where it
-// writes its mark, and the write its copy must hold before it notes the
-// videos for the webhooks or names the outputs of gone videos (plan 101).
+// writes its mark, and the write its copy must hold before it reads the
+// catalog or walks.
 func walkContainer(library *Library, plan libraryJob, image string) Container {
 	scan := scannerSidecar(library, plan.paths, image)
 	scan.Env = append(scan.Env,

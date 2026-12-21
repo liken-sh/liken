@@ -180,7 +180,7 @@ func (c *confirmer) follow(ctx context.Context) {
 // leaves the query's result. The set is emptied when a run stream ends,
 // and the next stream's snapshot fills it again. A confirmed run never
 // enters the set again. A run whose versions never arrive stays pending
-// for as long as its row names it, at up to three small reads of the
+// for as long as its row names it, at up to four small reads of the
 // local copy every two seconds.
 func (c *confirmer) recheckWhilePending(ctx context.Context) {
 	ticker := time.NewTicker(confirmerRecheck)

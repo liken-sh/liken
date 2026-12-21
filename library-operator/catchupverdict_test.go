@@ -22,8 +22,10 @@ func testThresholds() catchupThresholds {
 type readingRun struct {
 	start    time.Time
 	readings []agentReading
-	// members is the count of Alive members each reading reads.
-	members int64
+	// members is the count of Alive members each reading reads, and
+	// unapplied the count of versions received and not applied.
+	members   int64
+	unapplied int64
 }
 
 func newReadingRun() *readingRun {
@@ -33,6 +35,13 @@ func newReadingRun() *readingRun {
 // withMembers sets the count of Alive members the readings after it read.
 func (r *readingRun) withMembers(members int64) *readingRun {
 	r.members = members
+	return r
+}
+
+// withUnapplied sets the count of versions received and not applied that
+// the readings after it read.
+func (r *readingRun) withUnapplied(versions int64) *readingRun {
+	r.unapplied = versions
 	return r
 }
 
@@ -67,6 +76,7 @@ func (r *readingRun) hold(duration time.Duration, handshakes float64, perMinute 
 			gaps:        gaps,
 			queue:       queue,
 			members:     r.members,
+			unapplied:   r.unapplied,
 		}
 		r.readings = append(r.readings, reading)
 	}
@@ -143,6 +153,36 @@ func TestTheVerdictFollowsTheReadingsOfOneAgent(t *testing.T) {
 			name: "a queue over the limit",
 			run:  newReadingRun().hold(2*time.Minute, 1, 0, 0, catchupMaxQueue+1),
 			want: stateBehind,
+		},
+		{
+			name: "a version received and not applied",
+			run:  newReadingRun().withUnapplied(1).hold(2*time.Minute, 1, 0, 0, 0),
+			want: stateBehind,
+		},
+		{
+			name:  "the last received version applied",
+			run:   newReadingRun().withUnapplied(1).hold(2*time.Minute, 1, 0, 0, 0).withUnapplied(0).hold(catchupReadInterval, 1, 0, 0, 0),
+			want:  stateCaughtUp,
+			ready: true,
+		},
+		{
+			name: "gaps past the wait while received versions are not applied",
+			run:  newReadingRun().withUnapplied(1).hold(catchupNoPeerWait+2*time.Minute, 1, 0, catchupMaxGaps+1, 0),
+			want: stateBehind,
+		},
+		{
+			name: "gaps no peer holds end in caught up only when what arrived is applied",
+			run: newReadingRun().hold(catchupNoPeerWait+2*time.Minute, 1, 0, 6, 0).
+				withUnapplied(1).hold(catchupReadInterval, 1, 0, 0, 0),
+			want:  stateGapsNoPeerHolds,
+			ready: true,
+		},
+		{
+			name: "a copy ready once stays ready while it applies what a walk sent",
+			run: newReadingRun().hold(2*time.Minute, 1, 0, 0, 0).
+				withUnapplied(3).hold(time.Minute, 1, 10*catchupQuietChanges, 0, 0),
+			want:  stateCaughtUp,
+			ready: true,
 		},
 		{
 			name: "quiet with gaps for less than the wait",

@@ -54,10 +54,22 @@ type agentReading struct {
 	syncChanges float64
 	queue       int64
 	gaps        int64
+	// unapplied counts the versions the agent received in full and has
+	// not applied, whose rows its copy does not hold yet.
+	unapplied int64
 	// members counts the Alive members of the cluster. With none, the
 	// gap count reads no writer at all and says nothing.
 	members int64
 	err     error
+}
+
+// complete reports whether the copy holds what its peers sent, within the
+// limits. No unapplied version is allowed, because one version can hold
+// the rows of hundreds of files. A copy at rest has none, unless the agent
+// failed to apply one. It does not try that version again until it
+// restarts, which is what the retry of a Job does.
+func (r agentReading) complete(maxGaps, maxQueue int64) bool {
+	return r.gaps <= maxGaps && r.queue <= maxQueue && r.unapplied == 0
 }
 
 // catchupThresholds are the limits the operator writes into the catchup
@@ -204,12 +216,14 @@ func (v *catchupVerdict) judge(reading agentReading) copyState {
 		v.quietBehind = time.Time{}
 		return stateReceiving
 	}
-	if reading.gaps <= v.limits.maxGaps && reading.queue <= v.limits.maxQueue {
+	if reading.complete(v.limits.maxGaps, v.limits.maxQueue) {
 		v.readyOnce = true
 		v.quietBehind = time.Time{}
 		return stateCaughtUp
 	}
-	if reading.gaps <= v.limits.maxGaps {
+	// The wait for gaps no peer holds counts only while nothing else keeps
+	// the copy behind, because that wait ends in a ready state.
+	if reading.gaps <= v.limits.maxGaps || reading.unapplied > 0 {
 		v.quietBehind = time.Time{}
 		return stateBehind
 	}
@@ -228,7 +242,7 @@ func (v *catchupVerdict) judge(reading agentReading) copyState {
 // noPeerOrCaughtUp keeps a copy in GapsNoPeerHolds until it is caught up
 // by the ordinary rule.
 func (v *catchupVerdict) noPeerOrCaughtUp(reading agentReading, quiet bool) copyState {
-	if quiet && reading.gaps <= v.limits.maxGaps && reading.queue <= v.limits.maxQueue {
+	if quiet && reading.complete(v.limits.maxGaps, v.limits.maxQueue) {
 		v.noPeer = -1
 		v.readyOnce = true
 		return stateCaughtUp

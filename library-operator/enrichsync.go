@@ -23,19 +23,24 @@ import (
 	"time"
 )
 
-// The bound on the wait, as an environment variable. Ten minutes is the
-// default because a first sync of a whole library onto a fresh claim takes
-// minutes on the testbed.
+// The bound on the wait, as an environment variable. The default leaves
+// room for the first sync of a whole namespace onto an empty claim, which
+// a Job makes when it lands on a node it has not run on. That sync can
+// take more than ten minutes for a large library. A Job that times out
+// keeps what it received only on that node, and its retry can land on
+// another empty one. The failed waits of every pod a Job may start fit in
+// libraryJobDeadline, but a last pod that follows them has less than an
+// hour for its own work.
 const (
 	syncTimeoutVariable = "SYNC_TIMEOUT"
-	defaultSyncTimeout  = 10 * time.Minute
+	defaultSyncTimeout  = 30 * time.Minute
 )
 
 // How often the wait reads the local copy again. The wait is a clock with
 // a deadline: it runs once, when a phase container starts, and ends at the
 // sync or at the timeout. No event covers the sync. The proof is in the
 // cr-sqlite bookkeeping, and a subscription or an update stream follows
-// only the catalog's own tables. Each read is two small queries against
+// only the catalog's own tables. Each read is a few small queries against
 // the agent in the same pod.
 const catalogSyncInterval = time.Second
 
@@ -103,6 +108,11 @@ func catalogSynced(ctx context.Context, catalog *Catalog, target syncTarget) (bo
 
 // The wait polls the local copy until it holds the target. The timeout
 // is a failure exit, so the Job retries instead of working from a short list.
+//
+// A read the agent refuses does not end the wait. An agent refuses reads
+// while it restarts, and a container that failed on one would spend one of
+// the Job's few retries. When only the scan failed, the close container
+// would still hand off a run with no walk in it.
 func awaitCatalogSync(ctx context.Context, catalog *Catalog, target syncTarget, timeout time.Duration) error {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
@@ -110,15 +120,16 @@ func awaitCatalogSync(ctx context.Context, catalog *Catalog, target syncTarget, 
 	defer ticker.Stop()
 	for {
 		synced, err := catalogSynced(ctx, catalog, target)
-		if err != nil {
-			return err
-		}
-		if synced {
+		if synced && err == nil {
 			return nil
 		}
 		select {
 		case <-ticker.C:
 		case <-deadline.C:
+			if err != nil {
+				return fmt.Errorf("could not read whether the catalog reached version %d of %s on this claim within %s: %w",
+					target.version, target.actor, timeout, err)
+			}
 			return fmt.Errorf("the catalog did not reach version %d of %s on this claim within %s",
 				target.version, target.actor, timeout)
 		case <-ctx.Done():
@@ -127,7 +138,8 @@ func awaitCatalogSync(ctx context.Context, catalog *Catalog, target syncTarget, 
 	}
 }
 
-// Every phase container makes this wait before its first gap read.
+// Every phase container makes this wait before its first gap read, and the
+// close container before it reads or derives anything.
 func (e *enricher) awaitCatalogSync(ctx context.Context) error {
 	return awaitSyncedCopy(ctx, e.catalog, e.sync, e.verdictAgent, e.syncTimeout)
 }
@@ -140,16 +152,18 @@ func jobAgentReader(catalog *Catalog) agentReader {
 }
 
 // awaitSyncedCopy is the wait a Job's container makes before it reads the
-// catalog: the sync target, and then, for a container that starts with
-// the Job, the verdict on its own agent, both within the one timeout.
+// catalog: the sync target, and then the verdict on its own agent, both
+// within the one timeout.
 //
 // The sync target proves that the copy holds one writer's versions, and a
 // copy can hold them and lack every other writer's. The Job's agent syncs
 // from the durable copies, so the verdict proves that it has nearly
-// stopped receiving from them. A container that starts after another
-// container of the Job has ended reads an agent that by then holds what
-// its peers had, so it waits for the target alone. An agent with no
-// metrics address takes no verdict.
+// stopped receiving from them and has applied what it received. Every
+// container of a Job starts at the same time, and a phase works on the
+// titles the catalog holds while the scan still runs, so each container
+// makes the whole wait. A phase that skipped it would read a part of the
+// library, ask providers again for facts the volume holds, and write to
+// the volume. An agent with no metrics address takes no verdict.
 func awaitSyncedCopy(ctx context.Context, catalog *Catalog, target syncTarget, agent agentReader, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	if err := awaitCatalogSync(ctx, catalog, target, timeout); err != nil {
@@ -206,7 +220,8 @@ func awaitCaughtUp(ctx context.Context, agent agentReader, left, timeout time.Du
 }
 
 // awaitGaps reads the agent until it lacks at most the verdict's limit of
-// versions with a short apply queue, and fails once the time left ends.
+// versions with a short apply queue and has applied every version it
+// received, and fails once the time left ends.
 // The gap count counts only with an Alive member beside it. The agent
 // must also complete two handshakes after its first, with fewer changes
 // by sync than the quiet threshold between the two, because a new agent
@@ -223,7 +238,7 @@ func awaitGaps(ctx context.Context, agent agentReader, left, timeout time.Durati
 		taken := agent.read(reading, time.Now())
 		cancel()
 		settled := taken.err == nil && settle.observe(taken)
-		if settled && taken.members > 0 && taken.gaps <= catchupMaxGaps && taken.queue <= catchupMaxQueue {
+		if settled && taken.members > 0 && taken.complete(catchupMaxGaps, catchupMaxQueue) {
 			return nil
 		}
 		select {
@@ -267,15 +282,4 @@ func (s *handshakeSettle) observe(reading agentReading) bool {
 		s.next, s.changes = reading.handshakes, reading.syncChanges
 	}
 	return false
-}
-
-// The scan reads the catalog before the walk for two reasons, and each
-// waits for the copy. The wait runs once, so a copy that never catches up
-// costs the scan one timeout and not two.
-func (s *scanner) awaitSyncedCopy(ctx context.Context) error {
-	if !s.copyWaited {
-		s.copyWait = awaitSyncedCopy(ctx, s.catalog, s.sync, s.verdictAgent, s.syncTimeout)
-		s.copyWaited = true
-	}
-	return s.copyWait
 }

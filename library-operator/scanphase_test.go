@@ -9,6 +9,10 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // A scan in a library Job writes its finished row and its mark, and makes no
@@ -47,6 +51,55 @@ func TestAFailedWalkWritesAFailedMark(t *testing.T) {
 	runs := runsPosted(recorder)
 	if failure := runs[len(runs)-1].params[7]; failure == "" {
 		t.Error("the finished run carries no failure")
+	}
+}
+
+// A copy that does not catch up fails the scan's container, so Kubernetes
+// retries the Job. The scan writes nothing, whatever it was asked to walk:
+// rows written over a part of the catalog can lose to the rows that arrive
+// later, and every video the copy lacks reads as added.
+func TestAScanWritesNothingToACopyThatDoesNotCatchUp(t *testing.T) {
+	cases := []struct {
+		name   string
+		path   string
+		target syncTarget
+		// buffers says that the agent has a version it did not apply.
+		buffers bool
+	}{
+		{name: "a full walk short of its target", target: syncTarget{actor: otherAgent, version: 9}},
+		{name: "a rescan short of its target", path: webhookFolderPath, target: syncTarget{actor: otherAgent, version: 9}},
+		{name: "a walk with no target on a copy that is filling", buffers: true},
+	}
+	for _, one := range cases {
+		t.Run(one.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, one.path)
+				catalog, agent := newSQLiteCatalog(t)
+				agent.recordMember(t, aliveWriter, "Alive")
+				if one.buffers {
+					agent.buffer(t, otherAgent, 40, lastBuffered)
+				}
+				metrics := apiservertest.Start(t, &fakeAgent{handshakesRise: true})
+				scan.verdictAgent = agentReader{client: metrics.Client(), metrics: apiservertest.Host + "/metrics",
+					catalog: catalog, caughtUpAtStart: true}
+				scan.board = newPhaseBoard(t.TempDir())
+				scan.sync, scan.syncTimeout = one.target, time.Minute
+
+				if err := scan.runPhase(t.Context()); err == nil {
+					t.Error("runPhase = nil error, want a failure that fails the Job")
+				}
+
+				if end := scan.board.ended(scanPhase); !end.ended || end.failure == "" {
+					t.Errorf("mark = %+v, want a failed mark", end)
+				}
+				if runs := runsPosted(recorder); len(runs) != 0 {
+					t.Errorf("the scan posted %d runs, want none", len(runs))
+				}
+				if postedWith(recorder, "movie:path:some-film-1999") {
+					t.Error("the scan wrote a title")
+				}
+			})
+		})
 	}
 }
 

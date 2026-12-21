@@ -101,32 +101,20 @@ func TestTheScanNotesTheVideosBeforeItWalks(t *testing.T) {
 	})
 }
 
-// A Library with no confirmed run is on its first walk, and a copy that never
-// syncs reads fewer videos than the catalog holds. Neither notes anything, so
-// the close container posts nothing.
-func TestTheScanNotesNothingOnAFirstWalkOrAnUnsyncedCopy(t *testing.T) {
-	cases := []struct {
-		name   string
-		target syncTarget
-	}{
-		{"a first walk", syncTarget{}},
-		{"a copy that never syncs", syncTarget{actor: sqliteAgentActor, version: 9}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				catalog, _ := newSQLiteCatalog(t)
-				scan, _ := notingScanner(t, catalog, c.target)
+// A Library with no confirmed run is on its first walk, so the scan notes
+// nothing and the close container posts nothing.
+func TestTheScanNotesNothingOnAFirstWalk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, _ := newSQLiteCatalog(t)
+		scan, _ := notingScanner(t, catalog, syncTarget{})
 
-				scan.noteVideosBefore(t.Context())
+		scan.noteVideosBefore(t.Context())
 
-				closing := &closeRun{enricher: &enricher{library: "house/movies", catalog: catalog, board: scan.board}}
-				if _, err := closing.walkChanges(t.Context()); err != errNoVideosBefore {
-					t.Errorf("err = %v, want %v", err, errNoVideosBefore)
-				}
-			})
-		})
-	}
+		closing := &closeRun{enricher: &enricher{library: "house/movies", catalog: catalog, board: scan.board}}
+		if _, err := closing.walkChanges(t.Context()); err != errNoVideosBefore {
+			t.Errorf("err = %v, want %v", err, errNoVideosBefore)
+		}
+	})
 }
 
 // A note the close container cannot read, or a catalog that refuses the read

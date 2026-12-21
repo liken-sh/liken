@@ -91,6 +91,32 @@ func (a *sqliteAgent) recordGap(t *testing.T, actor string, start, end int64) {
 	}
 }
 
+// Records one of a writer's versions as buffered and not applied: the
+// agent holds its changes from the first up to the sequence given, of the
+// ten the version has.
+func (a *sqliteAgent) buffer(t *testing.T, actor string, version, through int64) {
+	t.Helper()
+	id, err := hex.DecodeString(actorHex(actor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(`INSERT INTO __corro_seq_bookkeeping (site_id, db_version, start_seq, end_seq, last_seq, ts) `+
+		`VALUES (?, ?, 0, ?, 9, '0')`, id, version, through); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The last sequence of a version that buffer records.
+const lastBuffered = 9
+
+// The agent applies every version it had buffered.
+func (a *sqliteAgent) applyBuffered(t *testing.T) {
+	t.Helper()
+	if _, err := a.db.Exec(`DELETE FROM __corro_seq_bookkeeping`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Records another writer's newest version, so a test drives a copy
 // that holds versions of an agent that never wrote through it.
 func (a *sqliteAgent) holdVersion(t *testing.T, actor string, version int64) {

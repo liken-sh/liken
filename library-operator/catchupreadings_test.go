@@ -13,12 +13,13 @@ import (
 )
 
 // fakeAgent answers the two reads the catchup verdict makes of a
-// Corrosion agent: its Prometheus metrics, and the gap count through its
-// query API. A test changes what it answers while the reader runs.
+// Corrosion agent: its Prometheus metrics, and the counts of its
+// bookkeeping through its query API. A test changes what it answers while the reader runs.
 type fakeAgent struct {
 	mu          sync.Mutex
 	metrics     string
 	gaps        int64
+	unapplied   int64
 	queryStatus int
 	// riseBy, where it is set, serves an agent with a handshake whose
 	// sync counter rises by that much on each read, as a refill does.
@@ -52,12 +53,15 @@ func (f *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("database is locked"))
 			return
 		}
-		answer := f.gaps
-		if body, _ := io.ReadAll(r.Body); !strings.Contains(string(body), "__corro_bookkeeping_gaps") {
-			answer = 1
-			if f.noMembers {
-				answer = 0
-			}
+		body, _ := io.ReadAll(r.Body)
+		answer := int64(1)
+		switch {
+		case strings.Contains(string(body), "__corro_bookkeeping_gaps"):
+			answer = f.gaps
+		case strings.Contains(string(body), "__corro_seq_bookkeeping"):
+			answer = f.unapplied
+		case f.noMembers:
+			answer = 0
 		}
 		_, _ = fmt.Fprintf(w, "{\"columns\":[\"n\"]}\n{\"row\":[1,[%d]]}\n{\"eoq\":{\"time\":0.0}}\n", answer)
 	default:
@@ -102,14 +106,15 @@ func startFakeAgent(t *testing.T) (*fakeAgent, agentReader) {
 	}
 }
 
-func TestAReadingTakesTheThreeSeriesAndTheGapCount(t *testing.T) {
+func TestAReadingTakesTheThreeSeriesAndTheCounts(t *testing.T) {
 	agent, reader := startFakeAgent(t)
 	agent.answer(agentMetrics(3, 1200, 7), 42)
+	agent.unapplied = 1128
 	at := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 
 	reading := reader.read(t.Context(), at)
 
-	want := agentReading{at: at, handshakes: 3, syncChanges: 1200, queue: 7, gaps: 42, members: 1}
+	want := agentReading{at: at, handshakes: 3, syncChanges: 1200, queue: 7, gaps: 42, unapplied: 1128, members: 1}
 	if reading != want {
 		t.Errorf("reading = %+v, want %+v", reading, want)
 	}
@@ -216,5 +221,29 @@ func TestTheGapCountReadsOnlyTheWritersThatAreAlive(t *testing.T) {
 	}
 	if gaps != 3 {
 		t.Errorf("gaps = %d, want 3: the Alive writer's alone", gaps)
+	}
+}
+
+// A version the agent received in full is applied from its own disk, so
+// it counts whether or not its writer still runs. Most of the versions a
+// new copy receives were written by the agents of Jobs that ended. A
+// version received in part waits for a peer, and can wait for ever when
+// its writer is gone, so it does not count.
+func TestTheUnappliedCountReadsTheVersionsReceivedInFull(t *testing.T) {
+	const endedJob = "0e0e0e0e-0000-4000-8000-000000000003"
+	catalog, agent := newSQLiteCatalog(t)
+	agent.recordMember(t, aliveWriter, "Alive")
+	agent.buffer(t, aliveWriter, 7, lastBuffered)
+	agent.buffer(t, endedJob, 40, lastBuffered)
+	agent.buffer(t, endedJob, 41, lastBuffered)
+	agent.buffer(t, endedJob, 42, lastBuffered-1)
+
+	unapplied, err := catalog.queryInt(t.Context(), unappliedCountSQL, nil)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unapplied != 3 {
+		t.Errorf("unapplied = %d, want the 3 versions received in full", unapplied)
 	}
 }

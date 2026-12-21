@@ -11,7 +11,6 @@ package main
 // through the doors in volumewrite.go, which check again.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -353,8 +352,8 @@ func titleEntry(root, title, entry string) (string, error) {
 }
 
 // The scan's half: what the walk found, written for the close container. The
-// scan writes it only for a walk that counts, so a webhook rescan, a failed
-// walk, and a copy that never synced remove nothing.
+// scan writes it only for a walk that counts, so a webhook rescan and a
+// failed walk remove nothing.
 func (s *scanner) noteOrphans() {
 	if s.board == nil || (len(s.orphans) == 0 && len(s.staleTemporaries) == 0) {
 		return
@@ -369,18 +368,11 @@ func (s *scanner) noteOrphans() {
 	}
 }
 
-// Whether the walk this scan runs may name outputs to remove: the scan has a
-// write its copy must hold, and the copy reached it. A first walk has none. A
-// webhook rescan names nothing, so it waits for nothing.
-func (s *scanner) awaitSweepSync(ctx context.Context) bool {
-	if s.board == nil || s.sync.actor == "" || len(s.scanPaths) > 0 {
-		return false
-	}
-	if err := s.awaitSyncedCopy(ctx); err != nil {
-		s.logf("removes no output of a gone video: %v", err)
-		return false
-	}
-	return true
+// Whether the walk this scan ran may name outputs to remove: a walk of the
+// whole library, on a copy that held an earlier run. A first walk has none,
+// and a webhook rescan names nothing.
+func (s *scanner) namesOrphans() bool {
+	return s.walkedWhole && s.sync.actor != "" && len(s.scanPaths) == 0
 }
 
 // The close container's half: each output and temporary the scan named,

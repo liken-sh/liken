@@ -86,20 +86,24 @@ func (c *Catalog) confirmedBy(ctx context.Context, library, worker, job, confirm
 	return count > 0, err
 }
 
-// The two cr-sqlite reads the proof is made of. crsql_db_versions
+// The three cr-sqlite reads the proof is made of. crsql_db_versions
 // holds the newest version this copy has applied of each writer, and
 // __corro_bookkeeping_gaps holds the ranges it knows it is missing. A
 // receiving agent applies a writer's versions out of order and records the
 // ones behind as gaps, so the newest version alone says nothing about the
-// versions under it.
+// versions under it. A version whose changes arrived and are not applied,
+// in part or in full, is in neither: __corro_seq_bookkeeping holds it
+// until the transaction that applies it.
 const (
 	heldVersionQuery = `SELECT db_version FROM crsql_db_versions WHERE hex(site_id) = ?`
 	versionGapQuery  = `SELECT count(*) FROM __corro_bookkeeping_gaps WHERE hex(actor_id) = ? AND start <= ?`
+	unappliedQuery   = `SELECT count(*) FROM __corro_seq_bookkeeping WHERE hex(site_id) = ? AND db_version <= ?`
 )
 
 // VersionsHeld answers whether this copy holds everything one
-// writer wrote up to one version: a version at least that high, and no gap
-// that reaches back over it. A write that named no actor is one no copy can
+// writer wrote up to one version: a version at least that high, no gap
+// that reaches back over it, and no version up to it that waits to be
+// applied. A write that named no actor is one no copy can
 // prove, and reads as not held.
 func versionsHeld(ctx context.Context, catalog *Catalog, actor string, version int64) (bool, error) {
 	id := actorHex(actor)
@@ -111,7 +115,11 @@ func versionsHeld(ctx context.Context, catalog *Catalog, actor string, version i
 		return false, err
 	}
 	gaps, err := catalog.queryInt(ctx, versionGapQuery, []any{id, version})
-	return gaps == 0 && err == nil, err
+	if err != nil || gaps > 0 {
+		return false, err
+	}
+	unapplied, err := catalog.queryInt(ctx, unappliedQuery, []any{id, version})
+	return unapplied == 0 && err == nil, err
 }
 
 // ActorHex renders an agent id the way hex(site_id) reads it. The
