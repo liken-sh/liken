@@ -5,10 +5,46 @@ Proposed on 2026-12-19. Nothing is built.
 On 2026-12-19 we added the proposed studio screens, their MQTT
 bus, and a use for `input-operator` on a rack with two touchscreens.
 
+On 2026-12-21 we tested the mixer's USB audio on a `liken` machine
+and settled the scope of [the first build](#the-first-build). Where
+that section differs from the rest of this plan, that section wins.
+
 By the time you put down your instrument and press record, you've
 missed the phrase you wanted to hear again. You should be able to
 arm a recorder before practice, play through several takes, and
 find each instrument on its own track afterward.
+
+## The first build
+
+We'll start with an unattended multitrack recorder. You arm it, play,
+and disarm it, and later you open the tracks in a DAW. The live mix
+will never pass through `liken`, so you can unplug the recording
+machine during practice without anyone hearing it.
+
+- **`studio-operator`** will describe the wiring: named channels,
+  nested groups of channels, and the mixer. It will read from the
+  mixer and never change it. See its [design](../studio-operator/plans/00-design.md).
+- **`recording-operator`** will run one session for each `Recording`
+  and archive the audio. See its [design](../recording-operator/plans/00-design.md).
+
+A `Recording` will save audio continuously from arming to disarming,
+and markers will identify the moments you want to revisit. We chose
+this over separate takes because a recorder that waits for a trigger
+can miss the phrase you wanted. Continuous audio also makes pre-roll,
+signal triggers, and the wake word unnecessary for this build.
+
+The archive will hold one mono WAV file for each channel, including
+both sides of a stereo pair. Every file of a session will start at
+the same moment, so the tracks line up when you import them.
+
+These parts will come later, each with its own plan: the MQTT bus,
+`studio-screen`, `input-operator` and the rack touchscreens, and a
+kind that creates a `Recording` when you turn on the mixer.
+
+On 2026-12-21 a Behringer XR18 connected by USB appeared as one
+`Source` with 18 capture channels at 24 bits and 48 kHz. A microphone
+on channel 11 registered on that channel. We measured levels only and
+saved no audio.
 
 ## The studio and the recording
 
