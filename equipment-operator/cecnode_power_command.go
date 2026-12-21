@@ -38,9 +38,10 @@ func (d *directPowerState) reset() {
 	*d = directPowerState{}
 }
 
-// The CECBus and Television watches can miss a change of owner. The
-// pass needs a new baseline even when no object changed.
-func (n *cecNode) powerWatchReopened() {
+// A replacement list can hide a change of owner. A watch that resumes
+// from its last version still delivers every change, so the adapter
+// can finish a wake already in progress.
+func (n *cecNode) powerWatchRelisting() {
 	n.powerWatch.Add(1)
 	sendWake(n.wake)
 }
@@ -58,10 +59,14 @@ func (n *cecNode) prepareDirectPower(bus *CECBus, tv *Television, commands bool)
 		owner.display, owner.physical = adapter.Display, physical
 	}
 	if owner != d.owner {
+		if owner.watch != d.owner.watch && d.waking() {
+			fmt.Fprintf(n.log, "Television %s: stopping wake %q because the CECBus or Television watch needed a new list and may have missed a change of owner\n", d.request.Metadata.Name, d.id)
+		}
 		d.reset()
 		// The informer can still show the previous writer's copy when
-		// the adapter takes over or a watch reopens. Record the live
-		// list in the memo so the next pass cannot go back to that copy.
+		// the adapter takes over or a watch needs a new list. Record
+		// the live list in the memo so the next pass cannot go back
+		// to that copy.
 		list, err := readTelevisions(n.client, nil)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "listing Televisions before accepting power commands on CECBus %s: %v\n", bus.Metadata.Name, err)

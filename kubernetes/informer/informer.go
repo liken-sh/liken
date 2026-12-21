@@ -117,6 +117,13 @@ type Options struct {
 	// collection.
 	Reopened func()
 
+	// Relisting runs when the API server accepts a new list after
+	// an earlier watch, before the reflector stores its objects.
+	// A list can hide a change that was undone while the watch was
+	// down. A watch that resumes from the last resourceVersion
+	// delivers every intervening change and skips this callback.
+	Relisting func()
+
 	// Recovered runs when a watch is accepted after the previous
 	// attempt to watch failed, such as at the end of an API server
 	// outage. At that moment Synced can be true while the reflector
@@ -239,6 +246,11 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		list.FieldSelector = source.FieldSelector
 	}
 	var opened atomic.Int64
+	relisting := func() {
+		if options.Relisting != nil && opened.Load() > 0 {
+			options.Relisting()
+		}
+	}
 	// failed is true after a failed watch, so the next accepted
 	// watch calls Options.Recovered.
 	var failed atomic.Bool
@@ -252,6 +264,9 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		ListWithContextFunc: func(ctx context.Context, list metav1.ListOptions) (runtime.Object, error) {
 			scope(&list)
 			listed, err := collection.List(ctx, list)
+			if err == nil && list.Continue == "" {
+				relisting()
+			}
 			c.absent.Store(absent.is(err))
 			items, err := absent.list(listed, err)
 			if err != nil && options.ListFailed != nil {
@@ -287,6 +302,9 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				// place that clears absent after a
 				// streaming list.
 				c.absent.Store(false)
+				if list.SendInitialEvents != nil && *list.SendInitialEvents {
+					relisting()
+				}
 				accepted()
 			}
 			// The first accepted watch is part of the first

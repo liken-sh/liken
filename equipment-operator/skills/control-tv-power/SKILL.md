@@ -113,12 +113,15 @@ earlier reading.
 | `Failed` | `NoReply` | The TV didn't answer the read. A TV in deep standby can stop answering. |
 | `Failed` | `Refused` or `Unconfirmed` | The adapter couldn't send a command or the TV didn't confirm the change. Check the TV itself. |
 
-A newer request or a change of adapter can interrupt a
-request. The adapter skips requests it finds when it starts, takes
-charge or recovers its watch. A watch reconnect or a failed check
-of the current request can leave the result at `Started`. If your
-watch times out, check the TV. Don't repeat the command automatically.
-It may already have worked.
+If a watch resumes from its last version, the adapter continues the
+current wake. If Kubernetes must replace the list of TVs or CEC
+buses, the adapter can miss a change of owner. It stops the wake
+and skips the requests it finds, just as it does on startup or
+when it takes charge.
+
+A new request, a change of adapter or a failed check can also
+interrupt a command. If the result stays at `Started`, check the TV.
+Don't repeat the command automatically. It may already have worked.
 
 ## Wake the TV or put it in standby
 

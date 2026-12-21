@@ -103,7 +103,7 @@ One request to the `Television` with `InCharge=True`. Each request replaces the 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="statuscommandspower--id"></span>`id` | string | yes | A unique identifier for this request. The adapter skips the request it finds on startup, when it takes charge or when it recovers its watch. |
+| <span id="statuscommandspower--id"></span>`id` | string | yes | A unique identifier for this request. The adapter skips the request it finds on startup, when it takes charge or when it needs a new list after a watch gap. |
 | <span id="statuscommandspower--at"></span>`at` | string | yes | When the client issued the request, in RFC 3339 format. The request must start less than five seconds after this time. A future timestamp is invalid. |
 | <span id="statuscommandspower--power"></span>`power` | string | yes | Use `Read` to ask the TV for its power state once. If a query is already in flight, the adapter shares its reply. For `On` and `Standby`, the adapter uses the same power sequence as for `spec.power`. When you omit `display`, Image View On can switch the TV's input even though the adapter sends neither Active Source nor System Audio Mode Request. One of: `Read`, `On`, `Standby`. |
 | <span id="statuscommandspower--display"></span>`display` | string | no | For `On`, the name of the `Display` to select. Its adapter can turn on the TV before the screen can draw. It waits up to two minutes from the request for a ready picture before claiming the input. |
@@ -124,7 +124,7 @@ The latest result of selecting a display.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusresultsshow--id"></span>`id` | string | yes | The ID from `status.commands.show`. |
-| <span id="statusresultsshow--result"></span>`result` | string | yes | The adapter writes `Started` before sending and `Sent` after both messages. A wake already in progress gives `Unchanged`. One of: `Started`, `Sent`, `Unchanged`, `Rejected`, `Failed`. |
+| <span id="statusresultsshow--result"></span>`result` | string | yes | The adapter writes `Started` before sending and `Sent` when the kernel reports success for both messages. The TV can still show another input. A wake already in progress gives `Unchanged`. One of: `Started`, `Sent`, `Unchanged`, `Rejected`, `Failed`. |
 | <span id="statusresultsshow--reason"></span>`reason` | string | no | Why the adapter reported this result. |
 
 #### status.results.power

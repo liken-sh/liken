@@ -14,9 +14,10 @@ import (
 // caller with no watch, such as a test that runs one pass, reads the
 // API server.
 type watchStore struct {
-	reopened atomic.Uint64
-	mu       sync.Mutex
-	held     informer.View
+	relisting func()
+	reopened  atomic.Uint64
+	mu        sync.Mutex
+	held      informer.View
 }
 
 // hold records the view of a running informer, and release clears it

@@ -59,16 +59,150 @@ func TestAPersonsChoiceEndsTheGuard(t *testing.T) {
 // first Active Source, a Set Stream Path is not a person's choice.
 func TestASetStreamPathWhileTheTVBootsKeepsTheGuard(t *testing.T) {
 	t.Parallel()
+	for _, c := range []struct {
+		name                  string
+		pathAfter, replyAfter time.Duration
+	}{
+		{"the player answers immediately", 0, 0},
+		{"the player answers after the grace period", 7900 * time.Millisecond, 2120 * time.Millisecond},
+		{"the grace period ends while the guard waits to reclaim", 7900 * time.Millisecond, time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				wire := busWithTV(televisionTV(cec.PowerOn))
+				api := startDisplayWake(t, wire)
+				synctest.Wait()
+				mustMatch(t, len(claimsOf(wire)), 1)
+
+				time.Sleep(c.pathAfter)
+				wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00))
+				time.Sleep(c.replyAfter)
+				wire.Send(cec.ActiveSource(8, 0x1500))
+
+				mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
+				mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00", "4->f 82 13 00"})
+			})
+		})
+	}
+}
+
+func TestAPlayerCannotUndoAChoiceWhileTheGuardWaitsToReclaim(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		choice cec.Message
+	}{
+		{"another input", cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x16, 0x00)},
+		{"standby", cec.Standby(cec.AddressTV, 4)},
+		{"the TV's own apps", cec.ActiveSource(cec.AddressTV, 0)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				wire := busWithTV(televisionTV(cec.PowerOn))
+				api := startDisplayWake(t, wire)
+				synctest.Wait()
+				mustMatch(t, len(claimsOf(wire)), 1)
+
+				time.Sleep(7900 * time.Millisecond)
+				wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00))
+				time.Sleep(time.Second)
+				wire.Send(cec.ActiveSource(8, 0x1500))
+				time.Sleep(1300 * time.Millisecond)
+				wire.Send(c.choice)
+				time.Sleep(100 * time.Millisecond)
+				wire.Send(cec.ActiveSource(8, 0x1500))
+
+				mustMatch(t, wakeResult(t, api).Reason, reasonChosen)
+				mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00"})
+			})
+		})
+	}
+}
+
+func TestAStartupPathCannotUndoAChoiceWhileTheGuardWaitsToReclaim(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		choice cec.Message
+	}{
+		{"standby", cec.Standby(cec.AddressTV, 4)},
+		{"receiver input", cec.NewMessage(5, cec.AddressBroadcast, cec.OpRoutingChange, 0x13, 0x00, 0x16, 0x00)},
+		{"the TV's own apps", cec.ActiveSource(cec.AddressTV, 0)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				wire := busWithTV(televisionTV(cec.PowerOn))
+				api := startDisplayWake(t, wire)
+				synctest.Wait()
+				mustMatch(t, len(claimsOf(wire)), 1)
+
+				time.Sleep(4 * time.Second)
+				wire.Send(cec.ActiveSource(8, 0x1500))
+				time.Sleep(200 * time.Millisecond)
+				wire.Send(c.choice)
+				time.Sleep(100 * time.Millisecond)
+				wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00))
+
+				mustMatch(t, wakeResult(t, api).Reason, reasonChosen)
+				mustMatch(t, sentOf(wire, cec.OpImageViewOn), 1)
+				mustMatch(t, len(claimsOf(wire)), 1)
+			})
+		})
+	}
+}
+
+func TestChoosingTheDisplayAgainKeepsTheGuard(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		after  time.Duration
+		choice cec.Message
+	}{
+		{"during boot", 4 * time.Second, cec.NewMessage(5, cec.AddressBroadcast, cec.OpRoutingChange, 0x13, 0x00, 0x16, 0x00)},
+		{"after boot", cecBootGrace, cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x16, 0x00)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				wire := busWithTV(televisionTV(cec.PowerOn))
+				api := startDisplayWake(t, wire)
+				synctest.Wait()
+				mustMatch(t, len(claimsOf(wire)), 1)
+
+				time.Sleep(c.after)
+				wire.Send(cec.ActiveSource(8, 0x1500))
+				time.Sleep(100 * time.Millisecond)
+				wire.Send(c.choice)
+				time.Sleep(100 * time.Millisecond)
+				pickTheDisplay(wire)
+
+				mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
+				mustMatch(t, len(claimsOf(wire)), 2)
+			})
+		})
+	}
+}
+
+func TestTheGuardIgnoresChoicesBeforeTheWake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerOn))
-		api := startDisplayWake(t, wire)
-		api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
+		api := controlling(t, wire, sourceTV(false))
+		api.scanned(t, "node-1")
+		wire.Send(cec.ActiveSource(cec.AddressTV, 0))
+		synctest.Wait()
+		api.surface("media/screen", "full")
+		api.putTelevision(directWakeTV(true))
+		synctest.Wait()
+		mustMatch(t, len(claimsOf(wire)), 1)
 
-		wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00))
 		wire.Send(cec.ActiveSource(8, 0x1500))
 
 		mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
-		mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00", "4->f 82 13 00"})
+		mustMatch(t, len(claimsOf(wire)), 2)
 	})
 }
 

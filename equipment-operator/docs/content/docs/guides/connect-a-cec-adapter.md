@@ -321,13 +321,14 @@ input can claim Active Source while the room wakes, and the receiver
 then switches to the player. The guard's Active Source switches the
 receiver back to the machine.
 
-The guard does not override a person. When someone picks another input
-on the receiver or in the TV's source menu, the guard ends at once.
-The exception is the first 10 seconds after the wake's first claim. A
-TV that has just come on can switch to another input by itself, or
-because a streaming player that woke with it asked, and it sends the
-same message that its source menu sends. During those 10 seconds the
-guard continues and takes the input back.
+A TV can send Set Stream Path on its own during startup. Its input
+menu sends the same message. The adapter treats a request it hears
+in the first 10 seconds after its first claim as part of startup.
+If the TV asks for a streamer at 8 seconds and the streamer answers
+at 11 seconds, the adapter still takes the input back after the
+2-second wait. A new request for another input at 10 seconds or
+later ends the guard, even during that wait. A routing change from
+the receiver or a switch to the TV's own apps can end it sooner.
 
 Check the power command and its result together.
 
@@ -335,8 +336,10 @@ Check the power command and its result together.
       jq '{command: .status.commands.power, result: .status.results.power}'
 
 Match the IDs. For a wake that names a display, `Sent` with reason
-`Confirmed` means the TV reported On and the display held the input
-at the end of the guard. If another source held it (`SourceTaken`),
+`Confirmed` means the TV reported On and the last Active Source on
+the bus matched the display at the end of the guard. Check the
+picture too. The TV can still show its own apps even when the
+addresses match. If another source held the input (`SourceTaken`),
 check that device's CEC settings. `Chosen` means the TV or a switch
 selected another input. `Superseded` can mean a later wake on
 another adapter. For `TooLate`, check the

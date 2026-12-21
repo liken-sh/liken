@@ -235,6 +235,12 @@ type cecNode struct {
 	// Change or a Set Stream Path, switched the TV's input, and whether
 	// a person chose it (cecnode_answer.go).
 	route routeState
+	// A player's delayed Active Source can change the route while the
+	// guard waits to reclaim. It cannot undo a person's choice.
+	lastChoice routeState
+	// Only a completed first claim starts the TV's boot grace period.
+	firstClaim time.Time
+	guarded    cec.PhysicalAddress
 	// Only a ready source with a live surface can answer as active.
 	awake  *displaySource
 	asleep *displaySource
@@ -382,7 +388,8 @@ func (n *cecNode) loop(ctx context.Context, started *sync.WaitGroup) error {
 	if err != nil {
 		return fmt.Errorf("listing CECBuses: %w", err)
 	}
-	started.Go(func() { watchCECBuses(ctx, n.client, n.wake, n.powerWatchReopened, n.buses) })
+	n.buses.relisting = n.powerWatchRelisting
+	started.Go(func() { watchCECBuses(ctx, n.client, n.wake, nil, n.buses) })
 	// The list before each watch makes a refused list, such as one with
 	// a missing RBAC permission, end the node workload at start, where a
 	// person sees it, because the watch retries a refused list. A missing
@@ -399,7 +406,8 @@ func (n *cecNode) loop(ctx context.Context, started *sync.WaitGroup) error {
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", televisionsPath, err)
 	}
-	started.Go(func() { watchTelevisions(ctx, n.client, n.wake, n.powerWatchReopened, n.televisions) })
+	n.televisions.relisting = n.powerWatchRelisting
+	started.Go(func() { watchTelevisions(ctx, n.client, n.wake, nil, n.televisions) })
 	started.Go(func() { nodeDisplays(n.machine)(ctx, n.client, n.wake, nil, n.displays) })
 	err = retryWhileThrottled(ctx, func() error {
 		_, err := readCECPods(n.client, nil, n.namespace, n.now())

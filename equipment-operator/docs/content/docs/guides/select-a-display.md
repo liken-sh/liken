@@ -101,6 +101,14 @@ kubectl get television "$tv" --watch --request-timeout=3m -o json |
 Each request must start within five seconds. After `Started`, look for
 `Sent`. A wake waits for a picture before broadcasting Active Source.
 
+For `show`, `Sent` with reason `Confirmed` means the kernel reported
+successful transmission of Image View On and Active Source. Check the
+picture on the TV. A successful transmission cannot tell you which
+input the TV shows. If the adapter reports `Failed` with reason
+`Refused`, check the CEC pod's log for the message that failed.
+For example, `NACK` on Image View On means the TV didn't acknowledge
+that message.
+
 A TV or receiver may ask for the active source before the TV reports
 On. During a wake that names a display, the adapter can answer with
 Active Source once the picture is ready, even if the display gave up

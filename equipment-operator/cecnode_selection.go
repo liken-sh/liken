@@ -81,17 +81,17 @@ func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner power
 		if firstClaim.IsZero() {
 			return !n.choseAnother(choice, owner.physical)
 		}
-		route, holder := n.guardView()
-		return guardMove(route, holder, owner.physical, time.Since(firstClaim)) != moveChosen
+		route, holder := n.guardView(choice, owner.physical)
+		return guardMove(route, holder, owner.physical, firstClaim) != moveChosen
 	}
-	claim := n.claimSource(ctx, job, own, owner.physical, owner.display)
+	claim := n.claimSource(ctx, job, own, owner.physical, owner.display, choice)
 	if claim.log != "" {
 		fmt.Fprintf(n.log, "Television %s: %s\n", tv.Metadata.Name, claim.log)
 	}
-	if (claim.stopped || claim.verdict.reason == reasonRefused) && n.choseAnother(choice, owner.physical) {
-		return "Failed", reasonChosen
-	}
 	if claim.stopped {
+		if n.choseAnother(choice, owner.physical) {
+			return "Failed", reasonChosen
+		}
 		return "Failed", reasonSuperseded
 	}
 	if claim.verdict.status != ConditionTrue {
@@ -162,7 +162,10 @@ func (n *cecNode) passDirectShow(bus *CECBus, tv *Television) {
 		result.Result, result.Reason = "Rejected", "Expired"
 	default:
 		result.Result, result.Reason = "Sent", reasonConfirmed
-		if _, err := n.checkedClaim(own, physical, current); err != nil {
+		if failed, err := n.checkedClaim(own, physical, current); err == context.Canceled {
+			result.Result, result.Reason = "Failed", reasonSuperseded
+		} else if err != nil {
+			fmt.Fprintf(n.log, "Television %s: the adapter on %s did not send %s: %v\n", tv.Metadata.Name, n.machine, failed, err)
 			result.Result, result.Reason = "Failed", reasonRefused
 			if cec.IsGone(err) {
 				n.fail(err)

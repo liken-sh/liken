@@ -190,7 +190,7 @@ spec:
                         id:
                           type: string
                           minLength: 1
-                          description: "A unique identifier for this request. The adapter skips the request it finds on startup, when it takes charge or when it recovers its watch."
+                          description: "A unique identifier for this request. The adapter skips the request it finds on startup, when it takes charge or when it needs a new list after a watch gap."
                         at:
                           type: string
                           format: date-time
@@ -221,7 +221,7 @@ spec:
                         result:
                           type: string
                           enum: [Started, Sent, Unchanged, Rejected, Failed]
-                          description: "The adapter writes `Started` before sending and `Sent` after both messages. A wake already in progress gives `Unchanged`."
+                          description: "The adapter writes `Started` before sending and `Sent` when the kernel reports success for both messages. The TV can still show another input. A wake already in progress gives `Unchanged`."
                         reason:
                           type: string
                           description: "Why the adapter reported this result."

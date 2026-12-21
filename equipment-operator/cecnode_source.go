@@ -23,22 +23,17 @@ import (
 //
 // An Active Source for 0.0.0.0 comes only from the TV, when a person
 // switches it to its own tuner or apps (HDMI-CEC 1.3a, CEC 13.2.2), so
-// that route counts as a person's choice. When a person chose a route
-// and the source at that address then sends Active Source, noteSource
-// keeps the route as the person's choice, so the guard does not take
-// that input back.
+// that route counts as a person's choice.
 func (n *cecNode) noteSource(address cec.PhysicalAddress) {
 	n.mutex.Lock()
 	changed := n.source != address
 	n.source = address
+	n.route = routeState{address: address, known: true, chosen: address == 0, by: cec.OpActiveSource, words: "Active Source for " + address.String()}
 	if address == 0 {
 		n.choice++
+		n.route.at = time.Now()
+		n.lastChoice = n.route
 	}
-	route := routeState{address: address, known: true, chosen: address == 0, by: cec.OpActiveSource, words: "Active Source for " + address.String()}
-	if n.route.chosen && n.route.address == address {
-		route = n.route
-	}
-	n.route = route
 	n.mutex.Unlock()
 	if changed {
 		n.markDirty()
@@ -63,7 +58,7 @@ func (n *cecNode) currentSource() cec.PhysicalAddress {
 // device's request calls announceSource. On a failure it returns the
 // name of the message that failed, with the error.
 func (n *cecNode) checkedClaim(own cec.LogicalAddress, physical cec.PhysicalAddress, current func() bool) (string, error) {
-	if _, err := n.device.Transmit(cec.ImageViewOn(own, cec.AddressTV), 0, 0); err != nil {
+	if err := n.sendClaimFrame(cec.ImageViewOn(own, cec.AddressTV)); err != nil {
 		return "Image View On", err
 	}
 	if !current() {
@@ -78,11 +73,28 @@ func (n *cecNode) checkedClaim(own cec.LogicalAddress, physical cec.PhysicalAddr
 // see its own claim. On a failure it returns the name of the message
 // that failed, with the error.
 func (n *cecNode) announceSource(own cec.LogicalAddress, physical cec.PhysicalAddress) (string, error) {
-	if _, err := n.device.Transmit(cec.ActiveSource(own, physical), 0, 0); err != nil {
+	if err := n.sendClaimFrame(cec.ActiveSource(own, physical)); err != nil {
 		return "Active Source for " + physical.String(), err
 	}
 	n.noteSource(physical)
 	return "", nil
+}
+
+// A successful ioctl can report a failed transmission. Acked means
+// the kernel set TX_OK, which for a broadcast tells us the frame went
+// out, not whether the TV switched inputs.
+func (n *cecNode) sendClaimFrame(frame cec.Message) error {
+	result, err := n.device.Transmit(frame, 0, 0)
+	if err != nil {
+		return err
+	}
+	if !result.Acked {
+		if result.Status == "" {
+			return fmt.Errorf("the kernel reported no CEC transmit status")
+		}
+		return fmt.Errorf("kernel TX status %s", result.Status)
+	}
+	return nil
 }
 
 // claimSource claims the input for the adapter's own physical address,
@@ -104,7 +116,7 @@ func (n *cecNode) announceSource(own cec.LogicalAddress, physical cec.PhysicalAd
 // When the TV itself just selected the Display (consumeStreamPath), each claim
 // is Active Source alone, because the TV is on and already shows that
 // input.
-func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.LogicalAddress, physical cec.PhysicalAddress, display string) powerResult {
+func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.LogicalAddress, physical cec.PhysicalAddress, display string, choice uint64) powerResult {
 	drainWakes(n.sources)
 	claim := claimWords{pair: !n.consumeStreamPath(physical)}
 	sends := 0
@@ -122,6 +134,8 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 			failed, err = n.announceSource(own, physical)
 		}
 		switch {
+		case err == context.Canceled:
+			return &powerResult{stopped: true}
 		case err != nil && cec.IsGone(err):
 			n.fail(err)
 			return &powerResult{stopped: true, log: fmt.Sprintf("the adapter on %s was removed while it sent %s: %v", n.machine, failed, err)}
@@ -135,7 +149,15 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 	if ended := send(); ended != nil {
 		return *ended
 	}
+	n.mutex.Lock()
 	began = time.Now()
+	n.firstClaim, n.guarded = began, physical
+	n.mutex.Unlock()
+	defer func() {
+		n.mutex.Lock()
+		n.firstClaim = time.Time{}
+		n.mutex.Unlock()
+	}()
 	stopped := func() powerResult {
 		return powerResult{stopped: true, log: fmt.Sprintf("the adapter on %s sent %s for %s %s, and the wake stopped after %s", n.machine, claim, physical, times(sends), elapsed(time.Since(began)))}
 	}
@@ -151,12 +173,12 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 			continue
 		case <-n.sources:
 		}
-		route, holder := n.guardView()
-		switch guardMove(route, holder, physical, time.Since(began)) {
+		route, holder := n.guardView(choice, physical)
+		switch guardMove(route, holder, physical, began) {
 		case moveNone:
 			continue
 		case moveChosen:
-			return chosenVerdict(n.machine, claim, physical, display, sends, route, time.Since(began))
+			return chosenVerdict(n.machine, claim, physical, display, sends, route, route.at.Sub(began))
 		}
 		if machine, other := job.others[holder]; other {
 			message := fmt.Sprintf("the adapter on %s sent %s for %s, Display %s, %s, and the adapter on %s sent Active Source for %s after %s, so the guard ended",
@@ -175,12 +197,12 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 			return stopped()
 		case <-time.After(cecWakeSettle):
 		}
-		route, holder = n.guardView()
-		switch guardMove(route, holder, physical, time.Since(began)) {
+		route, holder = n.guardView(choice, physical)
+		switch guardMove(route, holder, physical, began) {
 		case moveNone:
 			continue
 		case moveChosen:
-			return chosenVerdict(n.machine, claim, physical, display, sends, route, time.Since(began))
+			return chosenVerdict(n.machine, claim, physical, display, sends, route, route.at.Sub(began))
 		}
 		if ended := send(); ended != nil {
 			return *ended
@@ -204,14 +226,17 @@ const (
 	moveClaimed
 )
 
-// guardMove classifies the current route for a wake's guard. since is
-// the time since the wake's first claim. Within cecBootGrace, a Set
-// Stream Path from the TV comes from the TV switching as it powers on,
-// and noteSource keeps that route when a streaming player then sends
-// Active Source. So in that time the guard ignores the route, and takes
-// the input back when another source sent the last Active Source.
-func guardMove(route routeState, holder, physical cec.PhysicalAddress, since time.Duration) guardMovement {
-	if route.chosen && route.by == cec.OpSetStreamPath && since < cecBootGrace {
+// Judge a Set Stream Path by when the adapter heard it. A player can
+// answer after the grace period, or the period can end while the guard
+// waits to reclaim the input. Neither makes the TV's startup switch a
+// person's choice.
+func (route routeState) startupPath(firstClaim time.Time) bool {
+	since := route.at.Sub(firstClaim)
+	return route.chosen && route.by == cec.OpSetStreamPath && since >= 0 && since < cecBootGrace
+}
+
+func guardMove(route routeState, holder, physical cec.PhysicalAddress, firstClaim time.Time) guardMovement {
+	if route.startupPath(firstClaim) {
 		if holder == physical || holder == cec.InvalidPhysicalAddress {
 			return moveNone
 		}
@@ -239,18 +264,21 @@ func (c claimWords) String() string {
 	return "Active Source"
 }
 
-// guardView reads the route and the last Active Source under one lock,
-// so the two agree.
-func (n *cecNode) guardView() (routeState, cec.PhysicalAddress) {
+// A later selection of this display restores the guard. Ignore choices
+// from before the wake, even on the same clock tick.
+func (n *cecNode) guardView(choice uint64, physical cec.PhysicalAddress) (routeState, cec.PhysicalAddress) {
 	n.mutex.Lock()
 	defer n.mutex.Unlock()
+	if n.choice != choice && !n.lastChoice.leadsTo(physical) {
+		return n.lastChoice, n.source
+	}
 	return n.route, n.source
 }
 
-// chosenVerdict builds the result for a guard that ended because a
-// person chose another route.
+// A TV can send the same message on its own or in response to a
+// remote. Report what the adapter heard and why the guard stopped.
 func chosenVerdict(machine string, claim claimWords, physical cec.PhysicalAddress, display string, sends int, route routeState, after time.Duration) powerResult {
-	message := fmt.Sprintf("the adapter on %s sent %s for %s, Display %s, %s, and %s after %s moved the picture away from the Display, which a person does through the TV or a switch, so the guard ended and the adapter claims nothing more",
+	message := fmt.Sprintf("the adapter on %s sent %s for %s, Display %s, %s, and heard %s after %s. The guard treated that message as a choice and stopped claiming the input",
 		machine, claim, physical, display, times(sends), route.words, elapsed(after))
 	return powerResult{verdict: verdict{ConditionFalse, reasonChosen, message}, log: message}
 }

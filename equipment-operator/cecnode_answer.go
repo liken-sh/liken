@@ -33,6 +33,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
 )
@@ -66,6 +67,7 @@ type routeState struct {
 	chosen  bool
 	by      cec.Opcode
 	words   string
+	at      time.Time
 	// Replacing the route, including with our own Active Source,
 	// ends permission to answer for a wake before its first claim.
 	wake *wakeReply
@@ -143,10 +145,14 @@ func (n *cecNode) followRoute(message cec.Message, own cec.LogicalAddress) {
 	words, _ := cec.Describe(message)
 	chosen := opcode == cec.OpRoutingChange || opcode == cec.OpStandby || (opcode == cec.OpSetStreamPath && message.From == cec.AddressTV)
 	n.mutex.Lock()
-	if chosen {
+	n.route = routeState{address: address, known: true, chosen: chosen, by: opcode, words: words, at: time.Now()}
+	// A TV booting into a player's input must not undo Standby or a
+	// receiver switch while the guard waits to reclaim. Selecting our
+	// display again is still a choice to return to it.
+	if chosen && (!n.route.startupPath(n.firstClaim) || n.route.leadsTo(n.guarded)) {
 		n.choice++
+		n.lastChoice = n.route
 	}
-	n.route = routeState{address: address, known: true, chosen: chosen, by: opcode, words: words}
 	n.mutex.Unlock()
 	sendWake(n.sources)
 }

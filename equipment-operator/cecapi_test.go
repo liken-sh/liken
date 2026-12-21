@@ -137,7 +137,8 @@ func startCECAPI(t *testing.T) *cecAPI {
 }
 
 // fakeWatcher is one open watch. sent holds the objects that the watch
-// has sent, which is the client's view of the collection.
+// has sent, which is the client's view of the collection. An empty
+// event ends the stream as the API server does at timeoutSeconds.
 type fakeWatcher struct {
 	path string
 	// node is the machine in the status.node field selector, or empty
@@ -511,6 +512,9 @@ func (a *cecAPI) serveWatch(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case event := <-watcher.events:
+			if event == "" {
+				return
+			}
 			_, _ = io.WriteString(w, event+"\n")
 			w.(http.Flusher).Flush()
 		}

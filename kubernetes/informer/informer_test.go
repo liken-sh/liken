@@ -139,6 +139,42 @@ func TestAReopenedWatchCallsReopened(t *testing.T) {
 	})
 }
 
+func TestOnlyAReplacementListSignalsAGap(t *testing.T) {
+	const expired = `{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Expired","code":410}}`
+	for _, tc := range []struct {
+		name        string
+		noStreaming bool
+	}{
+		{"streaming list", false},
+		{"plain list", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				changed := newThing("a", "150", 2)
+				server := newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}, {changed}},
+					[]string{event("MODIFIED", changed)}, []string{awaitGate, expired, holdOpen})
+				server.noStreaming = tc.noStreaming
+				var reopened, gaps atomic.Int64
+				Start(t.Context(), testWatcher(t, server), Source{Resource: thingResource}, Options{
+					Reopened:  func() { reopened.Add(1) },
+					Relisting: func() { gaps.Add(1) },
+				})
+				synctest.Wait()
+				if reopened.Load() != 1 || gaps.Load() != 0 {
+					t.Errorf("after a resume, got %d reopens and %d gaps, want 1 and 0", reopened.Load(), gaps.Load())
+				}
+
+				close(server.gate)
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				if reopened.Load() != 2 || gaps.Load() != 1 {
+					t.Errorf("after a 410, got %d reopens and %d gaps, want 2 and 1", reopened.Load(), gaps.Load())
+				}
+			})
+		})
+	}
+}
+
 func TestAWatchAcceptedAfterAnOutageCallsRecoveredOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}}, []string{})

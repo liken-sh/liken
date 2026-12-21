@@ -80,13 +80,17 @@ func watchCollection(ctx context.Context, client *Client, source informer.Source
 		fmt.Fprintf(os.Stderr, "watching %s: %v\n", source, err)
 		return
 	}
-	collection := informer.Start(ctx, watcher, source, informer.Options{
+	options := informer.Options{
 		Handler:       handler,
 		Synced:        synced,
 		Reopened:      restarted,
 		Absent:        absent,
 		AbsentRecheck: optionalRecheck,
-	})
+	}
+	if store != nil {
+		options.Relisting = store.relisting
+	}
+	collection := informer.Start(ctx, watcher, source, options)
 	store.hold(collection.View(), source.FieldSelector != "" || source.LabelSelector != "")
 	defer store.release()
 	<-collection.Done()
