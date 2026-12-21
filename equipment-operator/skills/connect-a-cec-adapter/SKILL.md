@@ -354,7 +354,8 @@ The other reasons:
 * `SourceTaken`: another source had the input at the end of the
   guard. When this repeats, the other device claims the input after
   the guard ends, so check its CEC settings.
-* `Chosen`: a person picked another input during the guard.
+* `Chosen` means the adapter saw a change of input during the guard.
+  Some TVs choose an input automatically on startup.
 * `Refused`: the adapter could not send.
 * `Stopped`: the session went to sleep, the bus changed, or the node
   workload stopped, and the wake ended.

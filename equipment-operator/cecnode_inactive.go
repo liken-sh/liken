@@ -39,7 +39,7 @@ func (n *cecNode) withdraw(own cec.LogicalAddress, physical cec.PhysicalAddress,
 		return nil
 	}
 	n.mutex.Lock()
-	n.route = routeState{address: cec.InvalidPhysicalAddress, known: true, words: "Inactive Source for " + physical.String()}
+	n.route = routeState{address: cec.InvalidPhysicalAddress, known: true, by: cec.OpInactiveSource, words: "Inactive Source for " + physical.String()}
 	n.mutex.Unlock()
 	fmt.Fprintf(n.log, "%s; the adapter on %s sent Inactive Source for %s to the TV, because the route still led to the Display\n", why, n.machine, physical)
 	return nil

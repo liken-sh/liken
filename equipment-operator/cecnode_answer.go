@@ -36,6 +36,7 @@ package main
 // On only when it claims the input for a person (claimInput).
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -71,6 +72,40 @@ type routeState struct {
 	chosen  bool
 	by      cec.Opcode
 	words   string
+	// Replacing the route, including with our own Active Source,
+	// ends permission to answer for a wake before its first claim.
+	wake *wakeReply
+}
+
+// A receiver or TV can ask for the source before the TV reports On.
+// The power worker checks the command and adapter with the API server.
+// The reader can then answer for a ready picture without another read.
+type wakeReply struct {
+	ctx   context.Context
+	owner powerOwner
+}
+
+func (w *wakeReply) matches(room *displaySession, watch uint64) bool {
+	return w != nil && w.ctx.Err() == nil && w.owner.watch == watch &&
+		w.owner.television == room.uid && w.owner.display == room.display && w.owner.physical == room.physical
+}
+
+func (n *cecNode) allowWakeReply(ctx context.Context, owner powerOwner, choice uint64) {
+	n.mutex.Lock()
+	defer n.mutex.Unlock()
+	// A fresh adapter has heard no route. After Standby or Inactive
+	// Source, answer only if we held the input before it went dark.
+	unknown := !n.route.known && n.source == cec.InvalidPhysicalAddress
+	ended := n.route.by == cec.OpStandby || n.route.by == cec.OpInactiveSource
+	if n.choice == choice && (unknown || ended && n.source == owner.physical) {
+		n.route.wake = &wakeReply{ctx: ctx, owner: owner}
+	}
+}
+
+func (n *cecNode) endWakeReply() {
+	n.mutex.Lock()
+	n.route.wake = nil
+	n.mutex.Unlock()
 }
 
 // leadsTo reports whether the route is physical or the address of a
@@ -200,15 +235,19 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		}
 		return
 	}
-	if room == nil || room.uid != "" && (!route.known || source != room.physical) {
+	if room == nil {
+		return
+	}
+	waking := route.wake.matches(room, n.powerWatch.Load())
+	if !waking && room.uid != "" && (!route.known || source != room.physical) {
 		return
 	}
 	prefix := fmt.Sprintf("Television %s: %s", room.television, received)
 	claiming := job != nil && (!job.claimed.Load() || route.by == cec.OpRoutingInformation)
-	if !claiming && route.known && !route.leadsTo(room.physical) {
+	if !waking && !claiming && route.known && !route.leadsTo(room.physical) {
 		reason := fmt.Sprintf("the bus last routed the picture to %s, and that source answers", route.address)
 		if route.address == cec.InvalidPhysicalAddress {
-			reason = "a Standby ended the adapter's claim of the input"
+			reason = "the adapter no longer claims the input"
 		}
 		fmt.Fprintf(n.log, "%s; the adapter on %s sent nothing, because %s\n", prefix, n.machine, reason)
 		return

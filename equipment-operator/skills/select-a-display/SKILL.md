@@ -95,11 +95,22 @@ kubectl get television "$tv" --watch --request-timeout=3m -o json |
 
 Each request must start within five seconds. After `Started`, look for
 `Sent`. A wake waits for a picture before broadcasting Active Source.
+
+A TV or receiver may ask for the active source before the TV reports
+On. During a wake that names a display, the adapter can answer with
+Active Source once the picture is ready, even if the display gave up
+the input when it went idle. The wake continues after the reply.
+
 If the TV just selected the source itself, Active Source alone suffices
 to claim it. The adapter [guards the input](https://liken.sh/equipment/docs/guides/connect-a-cec-adapter/#wake-the-tv-with-the-room)
 for 30 seconds. Only a successful wake through a receiver requests
 System Audio Mode. A `show` during a wake reports `Unchanged` with
 `Waking`.
+
+If the result says `Chosen`, check which input the TV shows. A TV
+can select another input on startup using the same Set Stream Path
+message it sends when you choose an input from its menu. If that
+happens before the adapter claims the input, the adapter yields.
 
 For `UnknownDisplay`, check the adapter's `display` and the physical
 address in `status.displays`. For `SourceNotReady` or `TooLate`, compare

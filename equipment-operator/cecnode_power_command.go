@@ -238,9 +238,15 @@ func (n *cecNode) applyDirectPower(ctx context.Context, tv *Television, own cec.
 		if cmd.Power == "Standby" {
 			target = cec.PowerStandby
 		}
+		if cmd.Display != nil {
+			n.allowWakeReply(ctx, owner, choice)
+		}
 		budget := &commandBudget{current: current}
 		key := commandKey{tv.Metadata.UID, cmd.ID}
 		applied := n.confirmPower(ctx, budget, key, own, target)
+		if applied.stopped || applied.verdict.status != ConditionTrue {
+			n.endWakeReply()
+		}
 		if applied.stopped {
 			if cmd.Display != nil && n.choseAnother(choice, owner.physical) {
 				result.Result, result.Reason = "Failed", reasonChosen
@@ -254,6 +260,7 @@ func (n *cecNode) applyDirectPower(ctx context.Context, tv *Television, own cec.
 			result.Result = "Failed"
 		case cmd.Display != nil:
 			result.Result, result.Reason = n.selectDisplay(ctx, tv, owner, own, key, choice, others, &result)
+			n.endWakeReply()
 		case budget.sends == 0:
 			result.Result = "Unchanged"
 		default:
