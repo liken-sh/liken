@@ -10,9 +10,9 @@ two fit together.
 
 > A `Receiver` represents an A/V receiver on your network. In its
 > manifest, you specify which inputs are connected to which `liken`
-> machines. When playback starts, `equipment-operator` turns on the
-> receiver and selects the input connected to the machine playing
-> the media.
+> machines. When playback starts, `theater-operator` asks
+> `equipment-operator` to turn on the receiver and select the
+> input connected to the machine playing the media.
 
 In the installation guide, follow that explanation with a manifest
 that shows how to describe the wiring in `spec.inputs`.

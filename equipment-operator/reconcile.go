@@ -18,7 +18,6 @@ import (
 	"os/signal"
 	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -32,10 +31,9 @@ import (
 
 // backstopInterval is how often the loop runs a pass when nothing wakes
 // it. The watch and discovery wake the loop for every change. The tick
-// retries what no event follows: a list or a Television status.session
-// write that the API server refused, a setting whose send failed, and a
-// setting that the receiver still reports at another value, while the
-// send budget allows more sends. A tick reads the Receivers from the
+// retries what no event follows. A list can fail, as can a send of a
+// setting. A receiver can keep reporting a different value while the
+// send budget allows retries. A tick reads the Receivers from the
 // watch's store (objectcache.go), so on a settled cluster it sends
 // nothing to the API server or to a receiver.
 const backstopInterval = 30 * time.Second
@@ -45,12 +43,8 @@ const backstopInterval = 30 * time.Second
 const statusDebounce = 250 * time.Millisecond
 
 // receiverUnit drives one Receiver: the connection to the device, the
-// status writes, the declared settings and zones, and the session that a
-// Player writes into the Receiver.
+// status writes, declared settings, secondary zones and commands.
 type receiverUnit struct {
-	work     *sync.WaitGroup
-	mode     string
-	accepted atomic.Int64
 	// Each goroutine of the unit runs under ctx, and the wait group in
 	// ctx counts it (work.go).
 	ctx         context.Context
@@ -76,12 +70,7 @@ type receiverUnit struct {
 	cancel         context.CancelFunc
 	dirty          chan struct{}
 	generation     atomic.Int64
-	// The declared inputs are kept on the unit, not on the session, so
-	// an edit to them reaches a running session without a restart.
-	inputs atomic.Pointer[[]ReceiverInput]
-	// The power the operator last settled. Reconcile and the session's
-	// power toggle both read it, so neither sends a power that the other
-	// has already sent.
+	// Power records the last settled declaration, independent of commands.
 	power atomic.Pointer[equipment.Power]
 	// The settings and zone controls the operator last applied. A field
 	// that the receiver does not report is compared with these, so it is
@@ -99,25 +88,18 @@ type receiverUnit struct {
 
 	// The pass owns both cursors. The volume sender and the driver
 	// also use the queue and the disconnect count.
-	seen        seenAsks
-	volumeAsks  *volumeAsker
+	volumes     *volumeQueue
 	volumeID    string
 	route       routeControl
 	disconnects atomic.Uint64
 
-	mutex   sync.Mutex
-	session *session
-	// sessions writes status.session of the Television that shows the
-	// session's Display. It is nil in a test that builds a unit with no
-	// Television.
-	sessions *televisionSessions
-	applied  ReceiverStatus
-	written  bool
+	applied ReceiverStatus
+	written bool
 }
 
 // observe receives every event that the driver reads from the receiver.
-// A volume or mute report also wakes the volume ask sender, which waits
-// for the receiver's report of one ask before it sends the next.
+// A volume or mute report also wakes the volume command sender, which waits
+// for the receiver's report of one command before it sends the next.
 func (u *receiverUnit) observe(event equipment.Event) {
 	if event.Field == equipment.EventReachable && event.State.Reachable != equipment.ConditionTrue {
 		u.disconnects.Add(1)
@@ -125,14 +107,8 @@ func (u *receiverUnit) observe(event equipment.Event) {
 	sendWake(u.dirty)
 	u.observeRoute(event)
 	u.log.observe()
-	if u.volumeAsks != nil && (event.Field == equipment.EventVolume || event.Field == equipment.EventMute) {
-		sendWake(u.volumeAsks.reported)
-	}
-	u.mutex.Lock()
-	held := u.session
-	u.mutex.Unlock()
-	if held != nil {
-		held.observe(event)
+	if u.volumes != nil && (event.Field == equipment.EventVolume || event.Field == equipment.EventMute) {
+		sendWake(u.volumes.reported)
 	}
 }
 
@@ -173,19 +149,14 @@ func (u *receiverUnit) write() {
 		u.readings.recordWiim(u.name, u.wiimClient.Readings())
 	}
 
+	generation := u.generation.Load()
 	settings := u.denonSettings()
-	status := buildReceiverStatus(state, settings, u.wiimStatus(), u.driver.Address(), u.driver.VolumeResolution(), u.generation.Load(), u.applied.Conditions, now)
+	status := buildReceiverStatus(state, settings, u.wiimStatus(), u.driver.Address(), u.driver.VolumeResolution(), generation, u.applied.Conditions, now)
 	status.Capabilities = u.driver.Capabilities()
-	if generation := u.accepted.Load(); generation != 0 {
-		status.ControlMode = u.mode
-		status.Conditions = append(status.Conditions, controlAccepted(u.mode, generation, u.applied.Conditions, now))
-	}
+	status.Conditions = append(status.Conditions, stampCondition(conditionControlReady, directControl, generation, u.applied.Conditions, now))
 	status.SettledSettings = u.settled.snapshot()
 	status.SettledPower = u.powerApplied()
-	if condition, held := inputSelected(u.sessionInput(), state, u.generation.Load(), u.applied.Conditions, now); held {
-		status.Conditions = append(status.Conditions, condition)
-	}
-	if condition, held := settingsConfirmed(u.budget.unconfirmed(), u.generation.Load(), u.applied.Conditions, now); held {
+	if condition, held := settingsConfirmed(u.budget.unconfirmed(), generation, u.applied.Conditions, now); held {
 		status.Conditions = append(status.Conditions, condition)
 	}
 	if u.written && sameStatus(status, u.applied) {
@@ -199,113 +170,9 @@ func (u *receiverUnit) write() {
 	u.applied, u.written = status, true
 }
 
-// setSession makes the running session match spec, which is nil when
-// the Receiver has no session. When spec differs only in the active and
-// awake flags, the running session takes the new flags and keeps
-// running, because a session sends its power and input commands once,
-// when it starts. Any other difference stops the session and starts a
-// new one.
-//
-// adopted is empty for a session that appears while the operator runs.
-// Otherwise it is the reason, for the log line, that the session was
-// already running: the operator found it in its first pass, or the unit
-// for the Receiver's old address handed it over. An adopted session
-// sends the receiver nothing for its flags.
-func (u *receiverUnit) setSession(ctx context.Context, spec *ReceiverSession, adopted string) {
-	u.mutex.Lock()
-	held := u.session
-	u.mutex.Unlock()
-	// The InputSelected condition depends on the running session.
-	defer sendWake(u.dirty)
-
-	if held != nil && spec != nil && held.spec == spec.withoutFlags() {
-		if flips := flagFlips(held, spec); flips != "" {
-			u.log.printf("the session for Player %s: %s", spec.Player, flips)
-		}
-		held.setFlags(spec.Active, spec.Awake)
-		return
-	}
-	if held != nil {
-		u.mutex.Lock()
-		u.session = nil
-		u.mutex.Unlock()
-		held.stop()
-		u.log.printf("the session for Player %s ended", held.spec.Player)
-		u.sessions.lift(held.spec.Player)
-	}
-	if spec == nil {
-		return
-	}
-	adopting := adopted != ""
-	if adopting {
-		adopted = "; " + adopted + ", so it sends nothing for these flags"
-	}
-	u.log.printf("a session for Player %s started: input %s, active %t, awake %t%s",
-		spec.Player, spec.Input, spec.Active, spec.Awake, adopted)
-	started := newSession(ctx, u.name, *spec, u.driver, u.readings, u.log, u.inputSoundMode, u.applyPower, u.roomFor(spec, adopting))
-	u.mutex.Lock()
-	u.session = started
-	u.mutex.Unlock()
-	started.start(spec.Active, spec.Awake, adopting)
-}
-
-// flagFlips describes each flag of the running session that spec
-// changes, and returns an empty string when it changes none.
-func flagFlips(held *session, spec *ReceiverSession) string {
-	var flips []string
-	if was := held.active.Load(); was != spec.Active {
-		flips = append(flips, fmt.Sprintf("active went from %t to %t", was, spec.Active))
-	}
-	if was := held.awake.Load(); was != spec.Awake {
-		flips = append(flips, fmt.Sprintf("awake went from %t to %t", was, spec.Awake))
-	}
-	return strings.Join(flips, ", ")
-}
-
-func (u *receiverUnit) setInputs(inputs []ReceiverInput) {
-	held := slices.Clone(inputs)
-	u.inputs.Store(&held)
-}
-
-// roomFor returns the link a session uses to tell its Television what
-// it did, or nil for a unit that writes no Television session.
-func (u *receiverUnit) roomFor(spec *ReceiverSession, adopting bool) roomEvents {
-	if u.sessions == nil {
-		return nil
-	}
-	room := u.sessions.room(u.log, spec.Player, spec.Input, u.inputMonitor)
-	room.adopting = adopting
-	return room
-}
-
-// inputMonitor returns the Display whose picture a declared input
-// carries, or an empty string when the input is not declared.
-func (u *receiverUnit) inputMonitor(input string) string {
-	held := u.inputs.Load()
-	if held == nil {
-		return ""
-	}
-	for _, one := range *held {
-		if one.Name == input {
-			return one.Monitor
-		}
-	}
-	return ""
-}
-
-// inputSoundMode returns the sound mode declared for an input, or an
-// empty string when the input is not declared or has none.
-func (u *receiverUnit) inputSoundMode(input string) string {
-	held := u.inputs.Load()
-	if held == nil {
-		return ""
-	}
-	for _, one := range *held {
-		if one.Name == input {
-			return one.SoundMode
-		}
-	}
-	return ""
+func mainZone(state equipment.State) equipment.ZoneState {
+	zone, _ := state.Zone(equipment.MainZone)
+	return zone
 }
 
 // setPower sends spec.power to the receiver only when it differs from
@@ -363,9 +230,7 @@ func (u *receiverUnit) resumePower(stored ReceiverStoredStatus, power equipment.
 
 // adoptPower records spec.power as settled without sending it. The
 // spec.power found at startup can be older than the receiver's power,
-// because a Play or a person can turn the receiver on or off after the
-// session's toggle last wrote spec.power. Sending it would undo that
-// change.
+// because someone can change the power with the remote.
 func (u *receiverUnit) adoptPower(power equipment.Power) {
 	u.power.Store(&power)
 	sendWake(u.dirty)
@@ -514,8 +379,7 @@ func (u *receiverUnit) wiimSettingsApplied() (wiim.Settings, bool) {
 
 // setZones sends each zone of spec.zones the controls that
 // ZoneSpec.Pending keeps, by the same rules as setSettings. spec.power
-// and the session control the main zone, so setZones logs and skips a
-// main entry.
+// and status.commands control the main zone.
 func (u *receiverUnit) setZones(want map[string]ZoneSpec) bool {
 	if !u.driver.FirstReadDone() || u.driver.State().Reachable != equipment.ConditionTrue {
 		return false
@@ -527,7 +391,7 @@ func (u *receiverUnit) setZones(want map[string]ZoneSpec) bool {
 	resolution := u.driver.VolumeResolution()
 	for name, spec := range want {
 		if name == equipment.MainZone {
-			fmt.Fprintf(os.Stderr, "zone %q on receiver %s: the main zone is spec.power and the session, not spec.zones\n", name, u.name)
+			fmt.Fprintf(os.Stderr, "zone %q on receiver %s: use spec.power and status.commands for the main zone\n", name, u.name)
 			continue
 		}
 		observed, reported := state.Zone(name)
@@ -623,9 +487,7 @@ func (u *receiverUnit) powerApplied() equipment.Power {
 
 // applyPower writes power to spec.power and records it as settled, so
 // the next pass has no change to send, and wakes the status writer for
-// status.settledPower. The session calls it after a power toggle, and
-// setPower after a declared change. When the write fails, nothing is
-// recorded.
+// status.settledPower. When the write fails, nothing is recorded.
 func (u *receiverUnit) applyPower(power equipment.Power) {
 	if _, err := ApplyReceiverPower(u.client, u.name, power); err != nil {
 		fmt.Fprintf(os.Stderr, "writing the power of receiver %s: %v\n", u.name, err)
@@ -635,40 +497,7 @@ func (u *receiverUnit) applyPower(power equipment.Power) {
 	sendWake(u.dirty)
 }
 
-// runningSessionSpec returns the spec of the running session with its
-// current flags, or nil when no session is running.
-func (u *receiverUnit) runningSessionSpec() *ReceiverSession {
-	u.mutex.Lock()
-	defer u.mutex.Unlock()
-	if u.session == nil {
-		return nil
-	}
-	spec := u.session.spec
-	spec.Active, spec.Awake = u.session.active.Load(), u.session.awake.Load()
-	return &spec
-}
-
-// player returns the name of the Player whose session is running, or an
-// empty string when no session is running.
-func (u *receiverUnit) player() string {
-	u.mutex.Lock()
-	defer u.mutex.Unlock()
-	if u.session == nil {
-		return ""
-	}
-	return u.session.spec.Player
-}
-
-// stop ends the session, closes the connection, and removes the
-// receiver's metrics.
 func (u *receiverUnit) stop() {
-	u.mutex.Lock()
-	held := u.session
-	u.session = nil
-	u.mutex.Unlock()
-	if held != nil {
-		held.stop()
-	}
 	u.cancel()
 	u.readings.forgetReceiver(u.name)
 }
@@ -697,15 +526,10 @@ type controller struct {
 	// discovery read (objectcache.go).
 	receivers *watchStore
 	units     map[string]*receiverUnit
-	// sessions writes status.session of each Television for the units'
-	// sessions.
-	sessions *televisionSessions
-	// live is true after the first pass ends. A session that the first
-	// pass finds was already running before the operator started, so
-	// its unit adopts the session and sends nothing for its flags.
+	// On the first pass, adopt the power of existing receivers.
 	live bool
 	// stopped is true when run ended after every goroutine of the
-	// units, the sessions, and discovery had stopped (work.go).
+	// units and discovery had stopped (work.go).
 	stopped bool
 	// log receives the log lines about each receiver.
 	log io.Writer
@@ -720,7 +544,6 @@ func newController(client *Client, readings *metrics) *controller {
 		now:       time.Now,
 		readings:  readings,
 		units:     map[string]*receiverUnit{},
-		sessions:  newTelevisionSessions(client),
 		log:       os.Stderr,
 		receivers: &watchStore{},
 	}
@@ -777,24 +600,11 @@ func (c *controller) doPass(ctx context.Context) error {
 		c.reconcile(ctx, receiver)
 	}
 
-	// The first pass adopts what it finds. After it, a session that
-	// appears is a new session. retry writes each Television session
-	// that an earlier pass could not write.
-	defer func() { c.live = true }()
-	defer c.sessions.markLive()
-	defer c.sessions.retry()
+	c.live = true
 	for name, unit := range c.units {
 		if !live[name] {
-			// A deleted Receiver ends its session, so the session is
-			// removed from its Television too. stopAll at shutdown
-			// removes none, because the next operator adopts the
-			// session.
-			player := unit.player()
 			unit.stop()
 			delete(c.units, name)
-			if player != "" {
-				c.sessions.lift(player)
-			}
 		}
 	}
 	return nil
@@ -807,78 +617,24 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	name := receiver.Metadata.Name
 	unit, held := c.units[name]
 	var replaced *receiverUnit
-	var carried *ReceiverSession
 	newObject := held && unit.reference.UID != receiver.Metadata.UID
-	mode := controlMode(receiver.Spec.ControlMode, receiver.Status.ControlMode)
-	if held && unit.mode != "" && mode == "" {
-		mode = legacyMode
-	}
-	changing := held && (unit.mode != mode || unit.ctx.Err() != nil)
-	if changing {
-		player := unit.player()
-		c.sessions.forget(player)
-		unit.stop()
-		if !awaitWork(unit.work, workStopWait) {
-			fmt.Fprintf(os.Stderr, "Receiver %s is still draining before %s mode\n", name, mode)
-			return
-		}
-		c.sessions.forget(player)
-		// A command can arrive while the old connection is draining. Read
-		// the baseline after it closes, even if the watch hasn't caught up.
-		latest, err := GetReceiver(c.client, name)
-		if err != nil || latest.Metadata.UID != receiver.Metadata.UID || latest.Metadata.Generation != receiver.Metadata.Generation {
-			return
-		}
-		receiver = latest
-		held = false
-	}
 	if held && (newObject || unit.address != c.resolvedAddress(&receiver.Spec)) {
-		// The new unit adopts the old unit's session with its current
-		// flags. lift removes the session from its Television only
-		// after a delay, so when the adopted session opens on the same
-		// Display first, the TV is not woken again.
-		player := unit.player()
-		carried = unit.runningSessionSpec()
 		unit.stop()
 		delete(c.units, name)
 		held, replaced = false, unit
-		if player != "" {
-			c.sessions.lift(player)
-		}
 	}
 	if !held {
-		receiver.Spec.ControlMode = mode
 		unit = c.start(ctx, receiver)
 		c.units[name] = unit
 		switch {
-		case changing || mode == holdMode || mode != "" && receiver.Status.ControlMode != mode:
-			unit.adoptPower(receiver.Spec.Power)
 		case replaced != nil && !newObject:
 			unit.carryPower(replaced)
-			unit.carryAsks(replaced)
-			if carried != nil {
-				unit.setSession(unit.ctx, carried, "the unit that held it before the wiring changed handed it over")
-			}
 		case !c.live:
 			unit.resumePower(receiver.Status, receiver.Spec.Power)
 		}
 	}
-	unit.generation.Store(receiver.Metadata.Generation)
-	unit.setInputs(receiver.Spec.Inputs)
-	if mode != "" {
-		defer func() {
-			unit.accepted.Store(receiver.Metadata.Generation)
-			sendWake(unit.dirty)
-		}()
-	}
-	if mode == holdMode {
-		if unit.powerApplied() != receiver.Spec.Power {
-			unit.adoptPower(receiver.Spec.Power)
-		}
-		unit.takeAsks(receiver.session(), true)
-		unit.takeRouteCommand(receiver, true, false)
-		unit.takeVolumeCommand(receiver, true)
-		return
+	if unit.generation.Swap(receiver.Metadata.Generation) != receiver.Metadata.Generation {
+		sendWake(unit.dirty)
 	}
 	powerPending := unit.prepareRoute(receiver)
 	unit.setPower(receiver.Spec.Power)
@@ -891,21 +647,8 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	if unit.setZones(receiver.Spec.Zones) {
 		unit.recordSettled(zonesBlock, receiver.Spec.Zones)
 	}
-	adopted := ""
-	if !c.live {
-		adopted = "the operator found it when it started"
-	}
-	if changing || newObject || !held && mode != "" {
-		adopted = "the operator took control of the receiver"
-	}
-	session := receiver.session()
-	unit.setSession(unit.ctx, session, adopted)
-	previousVolume := unit.seen.volume
-	unit.takeAsks(session, adopted != "" || c.baseline)
 	unit.takeRouteCommand(receiver, !held || c.baseline, powerPending)
-	// A single snapshot cannot tell which writer acted first. Let a
-	// session press win and consume the direct ID without enqueuing it.
-	unit.takeVolumeCommand(receiver, !held || c.baseline || unit.seen.volume != previousVolume)
+	unit.takeVolumeCommand(receiver, !held || c.baseline)
 }
 
 // protocolAddress returns the address in the Receiver's protocol block,
@@ -921,20 +664,16 @@ func protocolAddress(spec *ReceiverSpec) string {
 }
 
 // start creates the unit for a Receiver and starts its driver, status
-// writer, and volume ask sender.
+// writer, and volume command sender.
 func (c *controller) start(parent context.Context, receiver *Receiver) *receiverUnit {
-	work := &sync.WaitGroup{}
-	ctx, cancel := context.WithCancel(context.WithValue(parent, unitWorkKey{}, work))
+	ctx, cancel := context.WithCancel(parent)
 	unit := &receiverUnit{
-		work:      work,
-		mode:      controlMode(receiver.Spec.ControlMode, receiver.Status.ControlMode),
 		ctx:       ctx,
 		name:      receiver.Metadata.Name,
 		address:   c.resolvedAddress(&receiver.Spec),
 		client:    c.client.withWaits(ctx),
 		recorder:  c.recorder,
 		reference: reference("Receiver", receiver.Metadata),
-		sessions:  c.sessions,
 		dial:      c.dial,
 		listen:    c.listen,
 		now:       c.now,
@@ -944,18 +683,17 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 		dirty:     make(chan struct{}, 1),
 		budget:    newSendBudget(),
 		settled:   newSettledRecord(receiver.Status, receiver.Spec),
-		// The driver's goroutine reads volumeAsks for each line that
-		// the receiver sends, so volumeAsks must exist before the
+		// The driver's goroutine reads volumes for each line that
+		// the receiver sends, so volumes must exist before the
 		// driver starts.
-		volumeAsks: newVolumeAsker(),
-		route:      routeControl{power: receiver.Spec.Power},
+		volumes: newVolumeQueue(),
+		route:   routeControl{power: receiver.Spec.Power},
 	}
 	// The stored conditions are the unit's first previous conditions,
 	// so an operator that restarts keeps each lastTransitionTime and
 	// posts an Event only for a condition that changed while it was
 	// away.
 	unit.applied.Conditions = receiver.Status.Conditions
-	unit.setInputs(receiver.Spec.Inputs)
 	unit.foreign = c.discovery.skip
 	unit.resolveAddress = c.resolvedAddress
 	unit.startDriver(receiver, unit.address, c.readings.reportCommand)
@@ -964,7 +702,7 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 	unit.generation.Store(receiver.Metadata.Generation)
 	goWork(ctx, func() { unit.driver.Run(ctx) })
 	goWork(ctx, func() { unit.report(ctx) })
-	goWork(ctx, func() { unit.applyVolumeAsks(ctx) })
+	goWork(ctx, func() { unit.applyVolumeCommands(ctx) })
 	// The first status write reports that the unit exists and has not
 	// reached the receiver yet. It happens before any line arrives.
 	sendWake(unit.dirty)
@@ -1000,7 +738,7 @@ func (u *receiverUnit) startDriver(receiver *Receiver, address string, report fu
 // run runs one pass before any event arrives, then another on each wake
 // and each tick of backstopInterval, until ctx ends.
 func (c *controller) run(ctx context.Context) {
-	// Discovery and every goroutine that a unit or a session starts are
+	// Discovery and every goroutine that a unit starts are
 	// counted. After run stops every unit it waits for them, because
 	// each can write and the Deployment releases its Lease after run
 	// returns (work.go).
@@ -1041,7 +779,6 @@ func (c *controller) startDiscovery(ctx context.Context) {
 
 // stopAll stops every unit at operator shutdown.
 func (c *controller) stopAll() {
-	c.sessions.stop()
 	for name, unit := range c.units {
 		unit.stop()
 		delete(c.units, name)
@@ -1138,10 +875,9 @@ func serve(ctx context.Context, client *Client, config settings, readings *metri
 	buses := newCECBusController(client, config.namespace)
 	buses.recorder = recorder
 	buses.sharedReceivers = true
-	// The two loops share the Receiver and Television stores, so the
+	// The two loops share the Receiver store, so the
 	// process holds each object once.
 	buses.receivers = operator.receivers
-	operator.sessions.televisions = buses.televisions
 	started.Go(func() { watchReceivers(ctx, client, operator.wake, buses.wake, readings, operator.receivers) })
 	started.Go(func() { buses.run(ctx, readings) })
 	operator.run(ctx)
@@ -1150,7 +886,7 @@ func serve(ctx context.Context, client *Client, config settings, readings *metri
 	defer cancel()
 	recorded := recorder.Shutdown(shutdown)
 	if !operator.stopped {
-		return fmt.Errorf("a receiver unit or a session did not stop in time: %w", errStillWriting)
+		return fmt.Errorf("a receiver unit did not stop in time: %w", errStillWriting)
 	}
 	if recorded != nil {
 		return fmt.Errorf("%w: %w", errStillWriting, recorded)

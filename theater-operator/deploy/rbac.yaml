@@ -17,7 +17,7 @@ rules:
     resources: [theaters/status]
     verbs: [patch]
   - apiGroups: [media.liken.sh]
-    resources: [players, playercontrols, plays]
+    resources: [players, playercontrols]
     verbs: [get, list, watch]
   - apiGroups: [media.liken.sh]
     resources: [playercontrols/status]

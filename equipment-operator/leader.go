@@ -3,7 +3,7 @@
 package main
 
 // Only one copy of the operator may act at a time. Two copies would both
-// open a session on the same receiver and send it commands, or both
+// open a connection on the same receiver and send it commands, or both
 // create the same Television. The Deployment has one replica and the
 // Recreate strategy, but a node partition or a higher replica count can
 // still start a second copy. So the copies elect a leader through a

@@ -67,7 +67,7 @@ func TestVolumeCommandAllowsTheTopOfTheWiiMScale(t *testing.T) {
 		"id": "test", "at": "2026-12-20T12:00:00Z", "level": 100.0,
 	}}}
 	if errs := validateReceiver(t, object); len(errs) != 0 {
-		t.Errorf("level 100 on a WiiM without a session failed validation: %v", errs)
+		t.Errorf("level 100 on a WiiM failed validation: %v", errs)
 	}
 }
 

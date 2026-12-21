@@ -53,16 +53,6 @@ const (
 	reasonRetired    = "Retired"
 )
 
-// The reasons of the Events on a Player. A transition of the Screen
-// condition posts an Event with the condition's own reason, such as
-// Present or PanelAway. Those reasons are in screen.go.
-const (
-	// Writing the session to the Player's Receiver failed, or a write
-	// succeeded after earlier failures.
-	reasonReceiverWriteFailed    = "ReceiverWriteFailed"
-	reasonReceiverWriteRecovered = "ReceiverWriteRecovered"
-)
-
 // The reasons of the Events on a Remote.
 const (
 	// The Remote's Keymap does not compile, so the last key table that

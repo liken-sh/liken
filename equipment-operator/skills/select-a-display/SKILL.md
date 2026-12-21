@@ -1,6 +1,6 @@
 ---
 name: select-a-display
-description: "Register a screen with a Television, check a CEC wake or sleep request, and select a ready Display with kubectl. Use when an application draws on a screen independently of a Player or the TV shows a different input."
+description: "Register a screen with a Television, check a CEC wake or sleep request, and select a ready Display with kubectl. Use when an application draws on a screen or the TV shows a different input."
 ---
 
 This skill is the guide at https://liken.sh/equipment/docs/guides/select-a-display/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -9,11 +9,11 @@ This skill is the guide at https://liken.sh/equipment/docs/guides/select-a-displ
 
 An application that draws on a `Display` can register it as an HDMI
 source. The TV can then ask the application to wake the screen or put
-it to sleep. You can try this with `kubectl`, without a `Player`.
+it to sleep. You can try this with `kubectl`.
 
 [Check the TV and your permissions](https://liken.sh/equipment/docs/guides/control-tv-power/#check-the-tv).
-Keep other clients idle. Use a `Television` with no session and
-a `Display` named by one of the bus's adapters.
+Keep other clients idle. Use a `Display` named by one of the bus's
+adapters.
 
 ```sh
 tv=living-room

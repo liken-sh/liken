@@ -84,7 +84,7 @@ func TestTheLoopWaitsForAWriteInFlightBeforeItReturns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		api := startFakeAPI(t)
 		fake := startFakeDenon(t)
-		receiver := sessionReceiver(fake.address())
+		receiver := directReceiver(fake)
 		api.setReceivers(receiver)
 		operator := newController(api.client, testMetrics(t))
 		operator.dial = testNetwork.dial
@@ -99,9 +99,12 @@ func TestTheLoopWaitsForAWriteInFlightBeforeItReturns(t *testing.T) {
 			operator.run(ctx)
 		}()
 		api.waitForStatus(t, connected)
+		waitForFirstRead(t, operator)
 		api.gatePowers()
 		defer api.releasePowers()
-		api.setReceivers(askingPower(receiver, "toggle", askAt(1)))
+		receiver.Spec.Power = "On"
+		receiver.Metadata.Generation++
+		api.setReceivers(receiver)
 		sendWake(operator.wake)
 		select {
 		case <-api.powers:

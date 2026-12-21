@@ -1,5 +1,4 @@
-# The example Receiver: one Denon over the network, two inputs from
-# two machines, and a session that holds it.
+# A Denon with two machines connected to different inputs.
 apiVersion: equipment.liken.sh/v1alpha1
 kind: Receiver
 metadata:
@@ -9,7 +8,6 @@ spec:
     address: receiver.example
   volume:
     max: 75
-    step: 1
   inputs:
     - name: MPLAY
       machine: node-1
@@ -19,6 +17,3 @@ spec:
       machine: node-2
       monitor: hdmi-a-1
       soundMode: MULTI CH IN
-  session:
-    player: house/theater
-    input: MPLAY

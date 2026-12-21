@@ -16,9 +16,9 @@ The equipment to use for playback, when to wake it and where to send volume chan
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="spec--mode"></span>`mode` | string | no | In Observe the operator reports what it would do. In Control it can send commands once the player and devices agree to the handoff. Changing modes does not replay past presses. One of: `Observe`, `Control`. Default: `Observe`. |
+| <span id="spec--mode"></span>`mode` | string | no | Both modes use the activity in `PlayerControl`. In `Observe` the operator reports what it would do. In `Control` it can send commands once the devices acknowledge direct control. Changing modes does not replay past presses. One of: `Observe`, `Control`. Default: `Observe`. |
 | <span id="spec--playerref"></span>`playerRef` | [object](#specplayerref) | yes | The Player in this namespace that owns the screen. |
-| <span id="spec--controlref"></span>`controlRef` | [object](#speccontrolref) | yes | The PlayerControl in this namespace that names the same Player. |
+| <span id="spec--controlref"></span>`controlRef` | [object](#speccontrolref) | yes | The `PlayerControl` in this namespace that names the same `Player`. Set `spec.control.mode` on the player to `External` and `spec.control.name` to this control's name. |
 | <span id="spec--receiverref"></span>`receiverRef` | [object](#specreceiverref) | yes | The cluster-wide Receiver that carries the picture or sound. |
 | <span id="spec--televisionref"></span>`televisionRef` | [object](#spectelevisionref) | no | The cluster-wide Television in charge of the CEC bus. |
 | <span id="spec--displayref"></span>`displayRef` | [object](#specdisplayref) | no | The cluster-wide Display through which the TV sees this screen. |
@@ -36,7 +36,7 @@ The Player in this namespace that owns the screen.
 
 ### spec.controlRef
 
-The PlayerControl in this namespace that names the same Player.
+The `PlayerControl` in this namespace that names the same `Player`. Set `spec.control.mode` on the player to `External` and `spec.control.name` to this control's name.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ What the leader observed, requested and heard back.
 | --- | --- | --- | --- |
 | <span id="status--observedgeneration"></span>`observedGeneration` | integer | no | The generation of the Theater the leader last processed. |
 | <span id="status--binding"></span>`binding` | [object](#statusbinding) | no | The identities the operator holds until it clears provider and source reports. |
-| <span id="status--comparison"></span>`comparison` | [object](#statuscomparison) | no | How the last decision compares with legacy control. |
+| <span id="status--comparison"></span>`comparison` | [object](#statuscomparison) | no | The last trigger and proposed action in `Observe` mode. Compare the proposal with the device reports in `status.observed`. |
 | <span id="status--observed"></span>`observed` | [object](#statusobserved) | no | Latest reports from the equipment. |
 | <span id="status--commands"></span>`commands` | [object](#statuscommands) | no | Last request of each kind. Only a result with the same ID belongs to that request. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | Ready reports whether the room can run in its chosen mode. Observing confirms that the leader has released control. Check observedGeneration before continuing a handoff. |
@@ -159,15 +159,12 @@ The bound Display.
 
 ### status.comparison
 
-How the last decision compares with legacy control.
+The last trigger and proposed action in `Observe` mode. Compare the proposal with the device reports in `status.observed`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statuscomparison--trigger"></span>`trigger` | string | no | What prompted the decision. |
-| <span id="statuscomparison--legacy"></span>`legacy` | string | no | The action inferred from a legacy session. |
 | <span id="statuscomparison--proposed"></span>`proposed` | string | no | What this room would ask the equipment to do. |
-| <span id="statuscomparison--verdict"></span>`verdict` | string | no | Unknown means evidence is missing. A match cannot confirm a visible picture. One of: `Match`, `Mismatch`, `Unknown`. |
-| <span id="statuscomparison--lastmismatch"></span>`lastMismatch` | string | no | The most recent disagreement, kept through later matches. |
 
 ### status.observed
 

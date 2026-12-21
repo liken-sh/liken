@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"path"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -364,13 +363,8 @@ func waitForFirstRead(t *testing.T, operator *controller) {
 	}
 }
 
-// connected returns true when status has exactly one condition other
-// than InputSelected, which a running session adds, and it is True.
 func connected(status ReceiverStatus) bool {
-	others := slices.DeleteFunc(slices.Clone(status.Conditions), func(condition Condition) bool {
-		return condition.Type == inputSelectedConditionType
-	})
-	return len(others) == 1 && others[0].Status == ConditionTrue
+	return conditionOf(status.Conditions, reachableConditionType).Status == ConditionTrue
 }
 
 func TestTheOperatorReportsWhatTheReceiverSaid(t *testing.T) {
@@ -537,66 +531,12 @@ func TestPassReturnsTheErrorWhenTheListFails(t *testing.T) {
 	})
 }
 
-// sessionedReceiver returns a Receiver whose spec.session selects input
-// and is active, as it is while a Play runs.
-func sessionedReceiver(name, address, input string) Receiver {
-	held := testReceiver(name, address)
-	held.Spec.Session = &ReceiverSession{
-		Player: "house/theater",
-		Input:  input,
-		Active: true,
-	}
-	return held
+func passWith(t *testing.T, api *fakeAPI, operator *controller, receiver Receiver) {
+	t.Helper()
+	api.setReceivers(receiver)
+	mustSucceed(t, operator.pass(t.Context()))
 }
 
-// A new session selects its input, a session on another input selects
-// that one, and removing the session sends nothing further.
-func TestASessionThatChangesSelectsTheNewInput(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api := startFakeAPI(t)
-		equipment := startFakeDenon(t)
-		api.setReceivers(testReceiver("theater", equipment.address()))
-		operator := startController(t, api)
-		mustSucceed(t, operator.pass(t.Context()))
-		api.waitForStatus(t, connected)
-
-		api.setReceivers(sessionedReceiver("theater", equipment.address(), "GAME"))
-		mustSucceed(t, operator.pass(t.Context()))
-		equipment.waitForCommands(t, "SIGAME")
-
-		api.setReceivers(sessionedReceiver("theater", equipment.address(), "TV"))
-		mustSucceed(t, operator.pass(t.Context()))
-		equipment.waitForCommands(t, "SITV")
-
-		api.setReceivers(testReceiver("theater", equipment.address()))
-		mustSucceed(t, operator.pass(t.Context()))
-	})
-}
-
-// A session that a later pass reads unchanged is left alone, because
-// the session sends its power and input commands once.
-func TestASessionThatHasNotChangedIsLeftAlone(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api := startFakeAPI(t)
-		equipment := startFakeDenon(t)
-		api.setReceivers(testReceiver("theater", equipment.address()))
-		operator := startController(t, api)
-		mustSucceed(t, operator.pass(t.Context()))
-
-		api.setReceivers(sessionedReceiver("theater", equipment.address(), "GAME"))
-		mustSucceed(t, operator.pass(t.Context()))
-		equipment.waitForCommands(t, "SIGAME")
-		mustSucceed(t, operator.pass(t.Context()))
-
-		equipment.turnKnob(120)
-		equipment.refuseCommand(t, "SIGAME", 4*statusDebounce)
-	})
-}
-
-// The loop runs a pass before any event arrives, runs another on a
-// wake, and stops every unit when its context ends.
 func TestTheLoopRunsUntilItsContextEndsAndStopsEveryUnit(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -681,110 +621,6 @@ func TestServeRunsTheLoopUntilItsContextEnds(t *testing.T) {
 		case <-time.After(testTimeout):
 			t.Fatal("serve was still running after the context ended, want it stopped")
 		}
-	})
-}
-
-// A Play that starts on a waking screen sets both flags in one write.
-// The session then selects the input once, without waiting.
-func TestOneWriteThatTurnsBothFlagsOnSelectsTheInputOnce(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api := startFakeAPI(t)
-		equipment := startFakeDenon(t)
-		operator := newController(api.client, testMetrics(t))
-		operator.dial = testNetwork.dial
-		operator.listen = testNetwork.bind
-		operator.now = func() time.Time { return statusNow }
-
-		rule := ReceiverVolume{Max: 69.5, Step: 1}
-		api.setReceivers(idleReceiver(equipment.address(), rule))
-		mustSucceed(t, operator.pass(t.Context()))
-		waitForFirstRead(t, operator)
-
-		woken := playingReceiver(equipment.address(), rule)
-		woken.Spec.Session.Awake = true
-		api.setReceivers(woken)
-		flipped := time.Now()
-		mustSucceed(t, operator.pass(t.Context()))
-
-		equipment.waitForCommands(t, "SIGAME")
-		mustMatch(t, time.Since(flipped) < sessionPowerWait/2, true)
-		equipment.refuseCommand(t, "SIGAME", 2*sessionPowerWait)
-	})
-}
-
-// playingReceiver returns a Receiver on a Denon with an active session,
-// as while a Play runs, and a declared volume scale.
-func playingReceiver(address string, rule ReceiverVolume) Receiver {
-	held := idleReceiver(address, rule)
-	held.Spec.Session.Active = true
-	return held
-}
-
-// idleReceiver returns the same Receiver with the Player at its idle
-// screen. Its session is not active, so it sends the receiver nothing.
-func idleReceiver(address string, rule ReceiverVolume) Receiver {
-	held := testReceiver("theater", address)
-	held.Spec.Volume = &rule
-	held.Spec.Session = &ReceiverSession{
-		Player: "house/theater",
-		Input:  "GAME",
-	}
-	return held
-}
-
-// runningSession returns the unit's session. The pointer stays the same
-// across a change that does not restart the session.
-func runningSession(t *testing.T, operator *controller, name string) *session {
-	t.Helper()
-	unit, running := operator.units[name]
-	if !running {
-		t.Fatalf("no unit runs for Receiver %s, want one", name)
-	}
-	unit.mutex.Lock()
-	defer unit.mutex.Unlock()
-	return unit.session
-}
-
-// The media operator writes a session whenever the Player has a screen,
-// and sets active when a Play starts. That change must reach the
-// running session and not start another.
-func TestAnActiveFlipReachesTheRunningSession(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api := startFakeAPI(t)
-		equipment := startFakeDenon(t)
-		operator := newController(api.client, testMetrics(t))
-		operator.dial = testNetwork.dial
-		operator.listen = testNetwork.bind
-		operator.now = func() time.Time { return statusNow }
-		rule := ReceiverVolume{Max: 69.5, Step: 1}
-
-		api.setReceivers(idleReceiver(equipment.address(), rule))
-		mustSucceed(t, operator.pass(t.Context()))
-		waitForFirstRead(t, operator)
-		equipment.refuseCommand(t, "SIGAME", quietPeriod)
-		before := runningSession(t, operator, "theater")
-
-		api.setReceivers(playingReceiver(equipment.address(), rule))
-		mustSucceed(t, operator.pass(t.Context()))
-
-		equipment.waitForCommands(t, "SIGAME")
-		mustMatch(t, runningSession(t, operator, "theater"), before)
-	})
-}
-
-func TestInputSoundModeReadsTheDeclaredInputs(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		unit := &receiverUnit{}
-		unit.setInputs([]ReceiverInput{{Name: "MPLAY", SoundMode: "STEREO"}})
-
-		mustMatch(t, unit.inputSoundMode("MPLAY"), "STEREO")
-		mustMatch(t, unit.inputSoundMode("GAME"), "")
-
-		empty := &receiverUnit{}
-		mustMatch(t, empty.inputSoundMode("MPLAY"), "")
 	})
 }
 
@@ -927,7 +763,7 @@ func TestDeclaredZoneControlsApplyOnce(t *testing.T) {
 }
 
 // setZones skips a main entry in spec.zones, because spec.power and the
-// session control the main zone.
+// commands control the main zone.
 func TestAZonesMapThatNamesMainIsSkipped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

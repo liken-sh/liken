@@ -1,7 +1,6 @@
 // equipment-operator controls the A/V receivers and TVs of a liken
 // cluster. It connects to each receiver over the network, reports the
-// receiver's state in the Receiver status, and applies the settings and
-// the session that media-operator writes for a Player. The cec
+// receiver's state and applies settings and commands. The cec
 // subcommand runs the workload that controls a TV through a CEC
 // adapter.
 package main

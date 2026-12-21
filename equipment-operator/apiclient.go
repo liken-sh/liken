@@ -178,9 +178,7 @@ type receiverStatusApply struct {
 
 // ApplyReceiverStatus applies status to the Receiver's status
 // subresource. A field that status leaves empty is removed, so a reading
-// that stops arriving does not leave a stale value. media-operator
-// writes status.session under its own field manager, and ReceiverStatus
-// has no session field, so this apply leaves the session alone.
+// that stops arriving does not leave a stale value.
 // force=true is safe because no other writer sets a field of
 // ReceiverStatus.
 func ApplyReceiverStatus(c *Client, meta ObjectMeta, status ReceiverStatus) (*Receiver, error) {
@@ -245,8 +243,7 @@ type discoveredReceiverApply struct {
 
 // ApplyDiscoveredReceiver creates the Receiver for a discovered WiiM
 // amp, or sets its spec.wiim.uuid when the Receiver exists. The apply
-// sets only the label and spec.wiim, so it leaves alone the inputs,
-// session, and settings that a person adds later.
+// sets only the label and spec.wiim, so it leaves declared inputs and settings alone.
 func ApplyDiscoveredReceiver(c *Client, name, uuid string) (*Receiver, error) {
 	body, err := json.Marshal(&discoveredReceiverApply{
 		APIVersion: equipmentAPIVersion,

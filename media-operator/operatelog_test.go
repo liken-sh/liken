@@ -259,19 +259,6 @@ func TestAFreshPlayLogsTheFocusItTakes(t *testing.T) {
 			remoteFocusTopic(defaultTopicBase, "house", "sofa"))
 }
 
-// A key press on a controller whose Player is wired to a Receiver makes
-// the operator write an inputAsk on the Receiver. A repeat logs nothing.
-func TestAPressLogsTheInputAskItSent(t *testing.T) {
-	media, _ := askOperator(t)
-	var log logBuffer
-	media.log = &log
-
-	press(media, "KEY_UP", 1)
-	press(media, "KEY_UP", 2)
-
-	mustLogOnce(t, &log, "remote house/sofa: KEY_UP pressed with focus on player theater, wrote inputAsk ensure on receiver den-receiver")
-}
-
 // Publishing the same key table again after a broker reconnect logs
 // nothing.
 func TestAKeyTableLogsOnceUntilItChanges(t *testing.T) {
@@ -400,41 +387,6 @@ func TestAnIdleScreenHandedToADelegateLogsTheHandOver(t *testing.T) {
 
 	mustMatchAll(t, log.lines(), []string{
 		"player house/theater: deleted pod theater-idle, because the idle screen went to controller library.liken.sh/media-browser",
-	})
-}
-
-// A pass that applies a receiver session that is already applied logs
-// nothing.
-func TestAReceiverSessionLogsItsApplyAndItsLift(t *testing.T) {
-	cluster := receiverCluster()
-	media, log := loggingOperator(t, cluster)
-
-	runPlayers(media, []Player{*housePlayer()}, runningPlays())
-	runPlayers(media, []Player{*housePlayer()}, runningPlays())
-	runPlayers(media, nil, nil)
-
-	mustMatchAll(t, linesAbout(log, "player house/theater"), []string{
-		"player house/theater: applied the session on receiver den-receiver: input GAME, active true, awake true",
-		"player house/theater: removed the session from Receiver den-receiver, because the Player matches no Receiver input now",
-	})
-}
-
-func TestAUnitThatMovesReceiverLogsTheLiftAndTheApply(t *testing.T) {
-	cluster := receiverCluster()
-	cluster.receivers["den-denon"] = &Receiver{
-		Metadata: ObjectMeta{Name: "den-denon"},
-		Spec:     ReceiverSpec{Inputs: []ReceiverInput{{Name: "MPLAY", Machine: "node-6", Monitor: testMonitor}}},
-	}
-	media, log := loggingOperator(t, cluster)
-	runPlayers(media, []Player{*housePlayer()}, runningPlays())
-	cluster.receivers["den-receiver"].Spec.Inputs[1].Machine = "node-6"
-	cluster.receivers["den-denon"].Spec.Inputs[0].Machine = testNode
-
-	runPlayers(media, []Player{*housePlayer()}, runningPlays())
-
-	mustMatchAll(t, linesAbout(log, "player house/theater")[1:], []string{
-		"player house/theater: removed the session from Receiver den-receiver, because the Player moved to Receiver den-denon",
-		"player house/theater: applied the session on receiver den-denon: input MPLAY, active true, awake true",
 	})
 }
 

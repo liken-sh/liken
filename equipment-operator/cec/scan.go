@@ -29,7 +29,7 @@ type ScanReport struct {
 // Power Status to the TV. When two requests for the TV's power are in
 // flight at once, the kernel delivers the one Report Power Status to
 // only one of them. So a caller that also reads the TV's power
-// elsewhere, such as for a powerAsk, sends every read
+// elsewhere, such as for a power command, sends every read
 // through one PowerReader that joins a read already in flight. An error
 // from the reader stops the scan or introduction.
 type PowerReader func() error

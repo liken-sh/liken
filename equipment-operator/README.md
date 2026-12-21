@@ -3,7 +3,7 @@
 `equipment-operator` lets you read and control a room's A/V receiver
 and TV through the Kubernetes API. A `Receiver` shows the receiver's
 power, input, volume, and settings, and you set its power and its
-settings in the same manifest. Without a `Player`, you can
+settings in the same manifest. You can
 [choose an input and sound mode](https://liken.sh/equipment/docs/guides/choose-a-receiver-input/)
 or [set the volume and mute](https://liken.sh/equipment/docs/guides/set-the-receiver-volume/).
 A `Television` shows the TV's power and the input it last switched
@@ -28,21 +28,11 @@ The operator controls a TV over HDMI-CEC, through a USB-CEC adapter
 plugged into a `liken` machine. `liken` publishes the adapter as a
 device, and a pod of the operator's `DaemonSet` claims it.
 
-When a `Player` of `media-operator` plays through this equipment, the
-operator turns the equipment on and switches the TV and the receiver
-to the machine's input. `media-operator` writes the `Player`'s
-session and each key press into the `Receiver`'s status, so the
-operator sets the receiver's volume when someone presses the volume
-keys on the `Player`'s remote. When someone selects the machine's
-input on the TV, the operator records that request, and
-`media-operator` passes it on to the `Player`'s screen. A `CECBus` in
-`Control` mode needs the `Display` that `display-operator` publishes
-for the machine's video output, because the adapter announces that
-`Display`'s physical address on the bus.
-
-The default `Legacy` mode supports sessions and independent use.
-To transfer a room to another controller, [change control modes](https://liken.sh/equipment/docs/guides/install/#change-control-modes)
-through `Hold` and wait for the operator to acknowledge each step.
+For a room that wakes and switches inputs with playback,
+[`theater-operator`](https://liken.sh/theater/) coordinates these
+controls. A `CECBus` in `Control` mode needs the `Display` that
+`display-operator` publishes for the machine's video output.
+The adapter announces that `Display`'s physical address on the bus.
 
 ## The kinds
 

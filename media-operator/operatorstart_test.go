@@ -132,7 +132,7 @@ func TestElectionNeedsAnIdentityAndClusterCredentials(t *testing.T) {
 func TestLeaderDropsTheNextVolumeStepBeforeItReleasesTheLease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		term := startTerm(t)
-		engine, recorder := engineFor(denon(45.5))
+		engine, recorder := engineFor(providerLevel(45.5))
 		term.levels = engine
 		engine.press(enginePlayer, stepDown, "press", false)
 		synctest.Wait()
@@ -144,6 +144,6 @@ func TestLeaderDropsTheNextVolumeStepBeforeItReleasesTheLease(t *testing.T) {
 		mustMatch(t, term.lease.Holder(), "")
 		time.Sleep(volumePacing)
 		synctest.Wait()
-		mustMatchAll(t, recorder.written(), []string{"den-receiver 45"})
+		mustMatchAll(t, recorder.written(), []string{"room 45"})
 	})
 }

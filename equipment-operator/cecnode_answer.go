@@ -1,7 +1,6 @@
 package main
 
-// While a Player's session on a Television is awake, the adapter that
-// speaks for the session's Display answers Request Active Source and a
+// The adapter for a ready Display answers Request Active Source and a
 // Set Stream Path for that Display with Active Source (HDMI-CEC 1.3a,
 // CEC 13.2.2).
 //
@@ -9,12 +8,11 @@ package main
 // broadcast Request Active Source. When no device answers, the TV
 // switches to its home screen or to a source of its own choice. The TV
 // can ignore the wake's own Active Source while it boots, so this
-// answer is what puts the Player on the screen. A TV broadcasts Set
-// Stream Path when a person picks an input in its menu. When that input
-// is the Display of a sleeping session, the adapter asks the Player's
-// screen to wake (cecnode_screen.go) and answers when the session wakes.
+// answer can restore the picture. The TV broadcasts Set Stream Path
+// when someone chooses an input. If that source has no picture yet,
+// the adapter asks it to wake (cecnode_screen.go).
 //
-// The session can stay awake while a person watches another source. So
+// A source can stay ready while someone watches another input. So
 // the adapter does not answer a Request Active Source after the route
 // moved away from the Display, because the source that the route leads
 // to is the active source, and an answer would take the input from it.
@@ -22,18 +20,14 @@ package main
 // routing_control_req_active_source test sends Active Source and then
 // fails a device that answers its Request Active Source
 // (https://git.linuxtv.org/v4l-utils.git/tree/utils/cec-compliance/cec-test.cpp).
-// During a wake the adapter answers anyway until the wake has sent its
-// own Active Source, and after a Routing Information, because the wake
-// is about to claim the input and the route can be from before the room
-// woke. A Set Stream Path for the Display is answered whatever the
-// route was, because the TV chose the Display.
+// A wake can answer before the first Active Source (allowWakeReply).
 //
 // The answer is Active Source alone. CEC 13.1.2 says a device sends
 // Image View On only when its output needs the screen. A receiver that
 // wakes for sound sends Request Active Source while the TV can be off,
 // and Image View On would turn on a TV that a person turned off. A TV
 // that sends Set Stream Path is already on. The adapter sends Image View
-// On only when it claims the input for a person (claimInput).
+// On only when it claims the input for a person (checkedClaim).
 
 import (
 	"context"
@@ -85,7 +79,7 @@ type wakeReply struct {
 	owner powerOwner
 }
 
-func (w *wakeReply) matches(room *displaySession, watch uint64) bool {
+func (w *wakeReply) matches(room *displaySource, watch uint64) bool {
 	return w != nil && w.ctx.Err() == nil && w.owner.watch == watch &&
 		w.owner.television == room.uid && w.owner.display == room.display && w.owner.physical == room.physical
 }
@@ -157,54 +151,13 @@ func (n *cecNode) followRoute(message cec.Message, own cec.LogicalAddress) {
 	sendWake(n.sources)
 }
 
-// displaySession is a Television session that this adapter speaks for: the
-// Television, the session's Player and Display, and the physical
-// address that the adapter announces for the Display.
-type displaySession struct {
+// A displaySource registers with one Television and names a surface claim.
+type displaySource struct {
 	claim      string
 	uid        string
 	television string
-	player     string
 	display    string
 	physical   cec.PhysicalAddress
-}
-
-// holdRoom records the bus's Television session when this adapter
-// speaks for the session's Display: in n.awake while the session is
-// awake, and in n.asleep while it sleeps. It clears both otherwise. The
-// reconcile pass runs it before the wake, so a request that arrives
-// during a wake finds the room. When the session goes to sleep with no
-// new standbyAt, the adapter sends Inactive Source (darkened, in
-// cecnode_inactive.go).
-func (n *cecNode) holdRoom(bus *CECBus, television *Television) {
-	var held, asleep *displaySession
-	var own cec.LogicalAddress
-	if session := sessionOf(television); session != nil {
-		var physical cec.PhysicalAddress
-		var speaks bool
-		if own, physical, speaks = n.speaksFor(bus, session.Display); speaks {
-			room := &displaySession{television: television.Metadata.Name, player: session.Player, display: session.Display, physical: physical}
-			if session.Awake {
-				held = room
-			} else {
-				asleep = room
-			}
-		}
-	}
-	if sessionOf(television) == nil && television != nil {
-		n.holdSource(bus, television)
-		return
-	}
-	n.mutex.Lock()
-	was := n.awake
-	n.awake, n.asleep = held, asleep
-	n.mutex.Unlock()
-	if darkened(was, asleep, television) {
-		why := fmt.Sprintf("Television %s: Player %s's screen went dark", television.Metadata.Name, asleep.player)
-		if err := n.withdraw(own, asleep.physical, why); err != nil {
-			n.fail(err)
-		}
-	}
 }
 
 // answerRouting answers a broadcast Request Active Source or Set Stream
@@ -217,7 +170,7 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		return
 	}
 	n.mutex.Lock()
-	room, asleep, job, route, source := n.awake, n.asleep, n.woken.job, n.route, n.source
+	room, asleep, route, source := n.awake, n.asleep, n.route, n.source
 	n.mutex.Unlock()
 	words, _ := cec.Describe(message)
 	received := fmt.Sprintf("%s broadcast %s", heardSender(from), words)
@@ -231,7 +184,7 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		case room != nil && requested == room.physical:
 			n.answer(fmt.Sprintf("Television %s: %s", room.television, received), own, room)
 		case room == nil && asleep != nil && requested == asleep.physical:
-			n.recordStreamPath(received, asleep)
+			n.recordStreamPath(asleep)
 		}
 		return
 	}
@@ -239,12 +192,11 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 		return
 	}
 	waking := route.wake.matches(room, n.powerWatch.Load())
-	if !waking && room.uid != "" && (!route.known || source != room.physical) {
+	if !waking && (!route.known || source != room.physical) {
 		return
 	}
 	prefix := fmt.Sprintf("Television %s: %s", room.television, received)
-	claiming := job != nil && (!job.claimed.Load() || route.by == cec.OpRoutingInformation)
-	if !waking && !claiming && route.known && !route.leadsTo(room.physical) {
+	if !waking && !route.leadsTo(room.physical) {
 		reason := fmt.Sprintf("the bus last routed the picture to %s, and that source answers", route.address)
 		if route.address == cec.InvalidPhysicalAddress {
 			reason = "the adapter no longer claims the input"
@@ -257,7 +209,7 @@ func (n *cecNode) answerRouting(message cec.Message, from cec.Peer, own cec.Logi
 
 // answer broadcasts Active Source for the room's Display and logs the
 // result after prefix.
-func (n *cecNode) answer(prefix string, own cec.LogicalAddress, room *displaySession) {
+func (n *cecNode) answer(prefix string, own cec.LogicalAddress, room *displaySource) {
 	if failed, err := n.announceSource(own, room.physical); err != nil {
 		if cec.IsGone(err) {
 			n.fail(err)
@@ -266,10 +218,5 @@ func (n *cecNode) answer(prefix string, own cec.LogicalAddress, room *displaySes
 		fmt.Fprintf(os.Stderr, "%s; the adapter on %s did not send %s: %v\n", prefix, n.machine, failed, err)
 		return
 	}
-	if room.uid != "" {
-		fmt.Fprintf(n.log, "%s: the adapter on %s answered with Active Source for Display %s at %s\n", prefix, n.machine, room.display, room.physical)
-		return
-	}
-	fmt.Fprintf(n.log, "%s; the adapter on %s answered with Active Source for %s, Display %s, because Player %s's session is awake\n",
-		prefix, n.machine, room.physical, room.display, room.player)
+	fmt.Fprintf(n.log, "%s: the adapter on %s answered with Active Source for Display %s at %s\n", prefix, n.machine, room.display, room.physical)
 }

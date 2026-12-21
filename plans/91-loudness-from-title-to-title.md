@@ -5,7 +5,7 @@ library-operator measures the loudness of each audio stream, and
 media-operator uses the measurement to play each title at about the
 same level, so a person does not turn the volume up for one film and
 down for the next. The work touches library-operator, media-operator,
-and equipment-operator. It is a root plan for the same reason as
+theater-operator and equipment-operator. It is a root plan for the same reason as
 [plan 90](completed/90-subtitle-tracks-by-role.md): a fact that
 library-operator's probe records travels on the `Play` to
 media-operator, which acts on it. When a design session settles the
@@ -40,10 +40,10 @@ wake a sleeping child.
   each subtitle track's event count from the probe to the command
   sidecar. A loudness for each audio track could travel the same way.
 - media-operator does not change mpv's own level during a `Play`. A
-  volume press becomes an ask on the `Receiver` or on the `Sink`
-  objects ([plan 77](completed/77-the-media-bus-stops-at-media-operator.md)),
-  and [media-operator plan 43](../media-operator/plans/43-the-level-follows-the-sound.md)
-  proposes which of the two takes it.
+  volume press changes the local `Sink` or goes to the provider on
+  `PlayerControl`. In a room with a Theater, theater-operator decides
+  which speakers to control. See [plan 99](completed/99-theater-operator.md)
+  and [media-operator plan 43](../media-operator/plans/43-the-level-follows-the-sound.md).
 - [Plan 76](completed/76-bitstream-passthrough.md) states that PipeWire cannot
   scale a bitstream, so mpv's level and the sink's level do nothing
   during passthrough. Only the receiver's own volume changes the
@@ -99,12 +99,13 @@ MIT. No outside service or data is involved.
 - The target, and whether it follows R 128 or a dialogue-gated
   measure.
 - How media-operator applies an offset to decoded PCM: mpv's own
-  level, an mpv audio filter, or the sink, given that plan 77 sends a
-  person's volume press to the sink or the receiver.
-- How it applies an offset to a bitstream, where only the receiver's
-  volume acts: a `Receiver` volume ask at the start of a title, how
-  that ask is undone, and how it meets plan 77's note that a Denon's
-  scale is in dB while PipeWire's gain is linear.
+  level, an mpv audio filter, or the sink. A volume press can still
+  go to the external provider while mpv decodes the audio.
+- How the provider applies an offset to a bitstream. Only the
+  receiver's volume acts. Can Theater adjust the level at the start
+  of a title and undo the adjustment without losing a person's
+  changes? As [plan 77](completed/77-the-media-bus-stops-at-media-operator.md)
+  explains, a Denon's scale is in dB while PipeWire's gain is linear.
 - Whether a narrower night range comes from mpv's `loudnorm` or
   `dynaudnorm`, from the receiver's own controls, or from both, and
   who turns it on.

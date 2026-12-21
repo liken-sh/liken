@@ -1,20 +1,16 @@
 ---
 title: Connect a USB-CEC adapter
 weight: 20
-description: "Connect a USB-CEC adapter to a liken machine and to a room's HDMI tree, take its CECBus from Listen to Control, adopt the Television, and let the room's Player wake the TV and turn it off. Use when a TV must wake with a Player, when a TV remote must drive a Player or set the receiver's volume, or when a CECBus or a Television reports a fault."
+description: "Connect a USB-CEC adapter to a liken machine and an HDMI bus, switch from Listen to Control and adopt the Television. Use when you want to wake a TV, use its remote to set the receiver volume or diagnose a CECBus or Television fault."
 ---
 
 # Connect a USB-CEC adapter
 
 At the end of this guide, a USB-CEC adapter sends and receives
-HDMI-CEC messages for a `liken` machine. A `Play`, or the power button
-of the room's remote, wakes the TV and switches it to the machine, and
-the power button also turns the TV off. The TV's own remote controls
-the `Player` and sets the receiver's volume.
-
-For [direct TV power control](/docs/guides/control-tv-power/), stop
-when you see the [discovered TV](#adopt-the-television). You can
-skip the `Receiver` and `Player` setup.
+HDMI-CEC messages for a `liken` machine. You can then
+[control TV power](/docs/guides/control-tv-power/) or
+[select the machine's display](/docs/guides/select-a-display/).
+A receiver is optional.
 
 The room in this guide has a TV, an AV receiver on one of the TV's
 inputs, and the machine `node-1` on one of the receiver's inputs.
@@ -32,10 +28,9 @@ You need:
 * The [`display-operator`](https://liken.sh/display/), which
   publishes the machine's HDMI output as a `Display` with its CEC
   physical address.
-* For the wake and the power button: a `Receiver` that a `Player` of
-  the [`media-operator`](https://liken.sh/media/) plays through, with
-  an input for the machine and that `Display`. The install guide
-  declares that `Receiver`.
+* To use the TV remote for receiver volume, a `Receiver` with an
+  input for the machine and its `Display`. The install guide shows
+  how to declare one.
 * A spare HDMI input on the receiver, and an HDMI cable that has the
   CEC wire connected.
 * `kubectl` with cluster-admin access, because the guide edits a
@@ -251,8 +246,8 @@ When a `CECBus` in `Control` finds a TV, the operator creates a
 
     kubectl get televisions
 
-    NAME          BUS           POWER     DISPLAY   PLAYER   REACHABLE   AGE
-    living-room   living-room   Standby                      True        1m
+    NAME          BUS           POWER     DISPLAY   REACHABLE   AGE
+    living-room   living-room   Standby             True        1m
 
 `status.displays` lists the `Display` of each adapter of the bus, and
 its `via` field is the `Receiver` that the picture passes through. The
@@ -292,40 +287,34 @@ rules.
 `Reachable` is `True` while the TV answers requests for its power
 status. A TV in deep standby or an eco mode can stop answering. Then
 `Reachable` is `False` with the reason `NoPowerStatus`, `status.power`
-is empty, and the operator cannot wake that TV.
+is empty, and a wake may fail.
 
-To control the TV from a separate application, [select a display](/docs/guides/select-a-display/).
-If the operator reports `WaitingForAdapters` during a
-[mode change](/docs/guides/install/#change-control-modes), check the
-pod on the machine named by `ControlReady`.
+Wait for `ControlReady=True` with reason `DirectControl` for this
+generation. If the reason is `NoSender`, check the adapter for the
+display named in the message. Its pod must have a logical address
+and a current entry in `status.adapters` on the bus.
 
 ## Wake the TV with the room
 
-`media-operator` writes a `Player`'s session into `status.session` of
-the `Receiver` that the `Player` plays through. The session wakes the
-room when a `Play` starts, when the `Player`'s screen wakes, when the
-remote's power button turns the room on, and when the session first
-appears with a `Play` or its screen already on. For each wake, the
-operator finds the `Television` whose `status.displays` lists the
-session's `Display`, and writes a new `status.session.wokeAt` on it.
+[Select a display](/docs/guides/select-a-display/) to wake the TV
+and switch to the machine. To do this automatically when playback
+starts, use [`theater-operator`](https://liken.sh/theater/).
 
-For each new `wokeAt`, the adapter that speaks for that `Display` runs
-one wake:
+A wake that names a `Display` goes through the adapter that
+announces the address of that display.
 
-1. It reads the TV's power, and sends Image View On until the TV
+1. It reads the TV's power and sends Image View On until the TV
    reports On. One wake sends at most three of these commands.
-2. When the TV reports On, or when the three commands end without it,
-   the adapter sends Image View On and Active Source for the
-   `Display`'s physical address. The TV and the receiver switch to the
-   machine's input.
+2. Once the TV reports On and the source has a picture, the adapter
+   sends Image View On and Active Source. When the TV just selected
+   the display in its own menu, Active Source alone suffices.
 3. For 30 seconds, it guards the input. When another source claims the
    input with Active Source, the adapter waits 2 seconds and claims it
    again, at most twice for one wake.
-4. At the end of the guard, it reads the TV's power again and writes
-   the `WakeApplied` condition.
-5. When the `Display` has a `via`, it asks that receiver for System
-   Audio Mode and writes the `SystemAudioApplied` condition. The next
-   section describes this step.
+4. If the adapter still holds the input, it reads the TV's power
+   again.
+5. If the TV reports On and the `Display` has a `via`, the adapter
+   asks that receiver for System Audio Mode.
 
 The guard is there because a streaming player on another receiver
 input can claim Active Source while the room wakes, and the receiver
@@ -340,58 +329,25 @@ because a streaming player that woke with it asked, and it sends the
 same message that its source menu sends. During those 10 seconds the
 guard continues and takes the input back.
 
-`kubectl get televisions -o wide` shows the wake:
+Check the power command and its result together.
 
-    NAME          BUS           POWER   DISPLAY              PLAYER              REACHABLE   AGE   SOURCE    SESSION              WAKE        STANDBY   APPLIED
-    living-room   living-room   On      don-0070-denon-avr   house/living-room   True        1h    1.3.0.0   don-0070-denon-avr   Confirmed
+    kubectl get television living-room -o json |
+      jq '{command: .status.commands.power, result: .status.results.power}'
 
-`WakeApplied` is `True` with the reason `Confirmed` when the TV
-reported On and the last Active Source on the bus is the `Display`'s.
-The other reasons:
+Match the IDs. For a wake that names a display, `Sent` with reason
+`Confirmed` means the TV reported On and the display held the input
+at the end of the guard. If another source held it (`SourceTaken`),
+check that device's CEC settings. `Chosen` means the TV or a switch
+selected another input. `Superseded` can mean a later wake on
+another adapter. For `TooLate`, check the
+[screen's readiness](/docs/guides/select-a-display/#register-the-source).
+For other failures, [check the TV's power](/docs/guides/control-tv-power/#check-the-result).
 
-* `Unconfirmed`: the TV did not report On.
-* `SourceTaken`: another source had the input at the end of the
-  guard. When this repeats, the other device claims the input after
-  the guard ends, so check its CEC settings.
-* `Chosen` means the adapter saw a change of input during the guard.
-  Some TVs choose an input automatically on startup.
-* `Refused`: the adapter could not send.
-* `Stopped`: the session went to sleep, the bus changed, or the node
-  workload stopped, and the wake ended.
-* `Superseded`: a new generation of `spec.power`, or an Active Source
-  from another adapter of the bus, ended the wake.
-* `TooLate`: the wake had not started 2 minutes after the node
-  workload first saw it, so it sent nothing.
-
-For a press of the room remote's home key, `media-operator` writes the
-action `show` into `status.session.inputAsk`. The adapter then sends Image View On and
-Active Source for the `Display`, without reading the TV's power first,
-and the operator selects the session's input on the receiver if the
-receiver is on. A home press on a `Player` that is off turns the
-`Player` on and writes no `show`, so a `show` comes only from a
-`Player` that is on, and its Image View On can wake a TV in standby.
-
-While the `Receiver`'s `InputSelected` condition is not `True`,
-`media-operator` writes the action `ensure` for a press of any other
-key. It writes nothing for a power key or for a press that turns a
-`Player` on. For an `ensure`, the operator
-selects the session's input on a receiver that is on, and sends the TV
-nothing.
-
-While the session's `awake` flag is true, the adapter also replies to these
-messages from other devices, for the session's `Display` only:
-
-* A TV that comes out of standby broadcasts Request Active Source. The
-  adapter replies with Active Source, so the TV shows the `Player`
-  instead of its own home screen. When a person switched to
-  another source after the adapter's last claim, the adapter does not
-  reply, and leaves the request to that source.
-* A TV whose source menu a person uses broadcasts Set Stream Path with
-  an input's physical address. The adapter replies with Active Source
-  when that address is the `Display`'s.
-
-A restart of the operator wakes nothing. Both workloads read the
-sessions that exist when they start, and send nothing for them.
+An adapter answers Request Active Source only for a ready picture,
+and yields when someone chooses another input. If the TV selects a
+sleeping source, the adapter records a request in `status.requests`.
+A Standby can ask the source to sleep. The application that registered
+the source decides how to respond.
 
 ## Let the TV remote set the receiver's volume
 
@@ -403,14 +359,14 @@ receiver. A receiver that `equipment-operator` turns on over the network comes u
 with the mode off, so a wake through a receiver ends with a request
 for the mode.
 
-The adapter sends System Audio Mode Request only when the session's
+The adapter sends System Audio Mode Request only when the requested
 `Display` has a `via` in the `Television`'s `status.displays`. You
 configure nothing for it. The request goes out once for each wake,
 after the guard, and only when the last Active Source on the bus is
 the `Display`'s. It carries the `Display`'s physical address, so the
 receiver also switches to the input for that address, and it can wake
-the receiver. The adapter does not send the request on a timer, for a
-home press, or after a person picked another input, and it never
+the receiver. The adapter skips the request for a `show` command
+or after someone picks another input, and it never
 requests the TV's own sound. When you pick the TV's speakers in its
 menu after the wake, the TV ends the mode, and the operator does not
 turn it on again.
@@ -434,20 +390,9 @@ After the request, the adapter waits 5 seconds for the receiver to
 broadcast Set System Audio Mode On. The receiver sends its first On
 to the TV only, so the adapter can miss it. When no broadcast arrives,
 the adapter asks the receiver once with Give System Audio Mode Status.
-The `SystemAudioApplied` condition on the `Television` reports the
-result:
-
-* `Confirmed`, `True`: the receiver broadcast On after the request, or
-  answered On.
-* `Unconfirmed`, `False`: the receiver answered Off, or did not
-  answer. A TV that does not support System Audio Mode refuses the
-  receiver's On, and the receiver stays Off. A receiver with HDMI
-  control off does not answer.
-* `Refused`, `False`: the receiver refused the request with a Feature
-  Abort, or the adapter could not send it.
-
-The condition is absent after a wake whose `Display` has no `via`,
-and after a wake that sent no request.
+The adapter logs the reply. A TV that refuses System Audio Mode can
+leave the receiver reporting Off. If the receiver answers with a
+Feature Abort or stays silent, check its HDMI control setting.
 
 The `Receiver` that is the `via` reports the receiver as the bus
 shows it, in `status.cec`:
@@ -476,55 +421,16 @@ an `Event` on the `Receiver`, `SystemAudioModeOn` or
 ordinary use: the receiver turns it off before standby, and a person
 turns it off by picking the TV's speakers.
 
-The receiver has one volume, whether the TV remote sets it over CEC or
-the `liken` remote sets it over the network. The `Receiver`'s
-`status.zones` reports that volume, so it also shows changes that
-`liken` did not make.
+The receiver has one volume, whether you use the TV remote over CEC
+or a command over the network. `status.zones` on the `Receiver`
+reports both kinds of change.
 
-## Turn the room off with the power button
+## Turn the TV off
 
-The room remote's power button turns the whole room on or off, the
-TV included. `media-operator` reads the press and sets the `Player`'s
-`spec.power`, which you can also set with `kubectl`
-([Turning a Player off and on](https://liken.sh/media/docs/reference/players/#turning-a-player-off-and-on)).
-When the `Player` turns off, `media-operator` writes the action `off`
-into `status.session.powerAsk`. When the `Player` turns on, its screen
-wakes, the session's `awake` flag becomes true, and the room wakes as
-described above.
-
-A `powerAsk` has the action `toggle`, `on`, or `off`. `media-operator`
-writes `off`, and other programs that write the session can write
-`toggle` and `on`. A `toggle` always changes the room's state, an `on`
-changes it only when the room is off, and an `off` only when the room
-is on. A `powerAsk` that changes nothing sends nothing, and the
-operator logs one line that says so. Nothing polls the TV's power, so
-for each `powerAsk` the operator asks the node workload to read it,
-waits up to 3 seconds for the answer, and uses `status.power` when no
-answer arrives. A TV that reports
-On or ToOn means the room is on, and a TV that reports Standby or
-ToStandby means the room is off. With no `Television`, or a TV that
-reports no power, the receiver's power decides.
-
-A `powerAsk` that turns the room off writes `status.session.standbyAt`
-on the `Television`. The adapter sends the TV Standby, reads the power
-back, and writes the `StandbyApplied` condition. The operator also puts
-the receiver in standby when the receiver has a standby command. A
-WiiM has none, so it stays on, and the log says so.
-
-Only a `Player` that turns off turns the TV off. A `Play` that ends, a
-screen that goes idle, and a restart of the operator leave the TV as it
-is. The TV can show another input, such as a streaming player, while
-the room's `Player` is idle.
-
-The TV can also wake and sleep the `Player`'s screen. When a person
-picks the `Player`'s input in the TV's source menu while the screen
-sleeps, the screen wakes. When a Standby appears on the bus while the
-session's `awake` flag is true, the screen sleeps, unless something
-plays. A TV
-sends Standby when a person turns it off with its own remote, and some
-TVs send nothing then. The adapter writes each such request in the
-`Television`'s `status.screenAsk`, and `media-operator` passes it to
-the `Player`.
+[Send Standby](/docs/guides/control-tv-power/#wake-the-tv-or-put-it-in-standby)
+to turn off the TV. The adapter addresses the TV alone. To put the
+receiver in standby too, [send it a route](/docs/guides/choose-a-receiver-input/#change-power-or-sound-mode)
+if it supports standby.
 
 ## Read the TV remote's keys
 
@@ -532,54 +438,11 @@ The kernel turns the TV remote's buttons into key events on the
 adapter's input device, but only while the adapter has a logical
 address, so the bus must be in `Control`. The arrow keys, OK,
 and back arrive as `KEY_UP`, `KEY_DOWN`, `KEY_LEFT`, `KEY_RIGHT`,
-`KEY_OK`, and `KEY_EXIT`, and `media-operator` binds all six.
+`KEY_OK` and `KEY_EXIT`.
 
-`equipment-operator` does not read the keys. A media `Remote` claims
-the adapter's `-input` device, the same way it claims a Bluetooth
-remote. A `Remote` refers to a `DeviceClass` that you write. This class
-selects every TV remote input device that `liken` publishes:
-
-```yaml
-apiVersion: resource.k8s.io/v1
-kind: DeviceClass
-metadata:
-  name: cec-remote
-spec:
-  selectors:
-    - cel:
-        expression: |
-          device.driver == "liken.sh" &&
-          has(device.attributes["liken.sh"].subsystem) &&
-          device.attributes["liken.sh"].subsystem == "input"
-```
-
-Declare the `Remote` in the `Player`'s namespace:
-
-```yaml
-apiVersion: media.liken.sh/v1alpha1
-kind: Remote
-metadata:
-  name: living-room-tv
-  namespace: house
-spec:
-  device:
-    class: cec-remote
-```
-
-On a cluster with more than one adapter, add a `selector` on the
-device's `address` attribute, so that the `Remote` claims the input
-device of one adapter. Then list the `Remote` in the `Player`'s
-`spec.remotes`. The `media-operator` guide
-[Map a new controller](https://liken.sh/media/docs/guides/mapping-a-controller/)
-shows how to find the codes that the other buttons send and map them.
-
-When the adapter is unplugged, the `equipment-operator-cec` pod exits,
-and the kubelet starts it again when the adapter returns to the same
-USB port. The `Remote`'s pod keeps running but reads nothing, because
-a running container does not get the new event node. Delete the pod,
-and `media-operator` creates it again with the new node:
-
-    kubectl delete pod -n house living-room-tv-remote
+The adapter's `-input` device supplies these keys to applications.
+For media controls, follow
+[Map a controller](https://liken.sh/media/docs/guides/mapping-a-controller/).
 
 ## When the TV does not wake
 
@@ -594,26 +457,21 @@ wrong:
    logical address and announces the physical address.
 4. The `Television`'s `Reachable` condition and `status.power`: whether
    the TV answers, and the power state it reports.
-5. The `Television`'s `status.session`, `status.wokeAt`, and
-   `WakeApplied`: whether the session reached the TV, whether the
-   adapter ran the wake, and what the bus reported at the end of it.
-   When the TV woke and its remote's volume keys still change the TV's
-   own volume, read `SystemAudioApplied` and the `Receiver`'s
-   `status.cec`.
+5. Check `status.commands.power` and `status.results.power` on the
+   `Television`. For a wake that names a display, compare the claim
+   in `status.sources` with the surface on the `Display`.
 
-A `Television` needs a `status.session` to wake with the room. Check
-that the `Receiver`'s input names the same `Display` as the `CECBus`'s
-adapter, and that the `Television`'s `status.displays` lists it. A TV
-connected straight to the machine with no `Receiver` has no session.
-You can [wake it directly](/docs/guides/control-tv-power/).
+If the TV woke and its remote's volume keys still change the TV's
+own volume, check the `via` in `status.displays`, the `Receiver`'s
+`status.cec` and the adapter's log.
 
 Each change of a condition of a `CECBus` or a `Television` posts one
 Kubernetes `Event` with the condition's reason and message, so
 `kubectl describe` shows what changed in the last hour. The `Event` is
 a Warning when a person may need to act on the reason: `NotReported`,
 `Refused`, `NoAddress`, `NoLogicalAddress`, `Apart`, `NoAnswer`,
-`Stale`, `NoBus`, `NotFound`, `NoPowerStatus`, `Unconfirmed`,
-`SourceTaken`, and `TooLate`. Every other reason is Normal. When
+`Stale`, `NoBus`, `NotFound`, `NoPowerStatus`, `Unconfirmed` and
+`NoSender`. Every other reason is Normal. When
 discovery creates or deletes a `Television`, the operator posts
 `TelevisionCreated` or `TelevisionDeleted` on its `CECBus`. A change of
 the System Audio Mode posts `SystemAudioModeOn` or
@@ -627,10 +485,9 @@ and `kubectl events` finds them only with `-n default` or `-A`:
 The API server deletes an `Event` one hour after its last change.
 After that, read the conditions and the logs.
 
-The node workload writes one log line for each wake, standby, and
-power read. It also writes one line for each message that affects the
-room, such as Active Source, Routing Change, Image View On, or
-Standby:
+The node workload logs power commands, the input the adapter claimed
+and the reply to System Audio Mode Request. It also logs messages
+that affect the room, such as Active Source and Routing Change.
 
     kubectl get pods -n liken-system -l app=equipment-operator-cec -o wide
     kubectl logs -n liken-system <pod on node-1>

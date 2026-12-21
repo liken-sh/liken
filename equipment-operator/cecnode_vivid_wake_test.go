@@ -72,6 +72,15 @@ func playPlayer(t *testing.T, skip cec.PhysicalAddress) cec.PhysicalAddress {
 	return cec.InvalidPhysicalAddress
 }
 
+func wakeVividDisplay(t *testing.T, api *cecAPI, address cec.PhysicalAddress) {
+	t.Helper()
+	tv := directWakeTV(true)
+	tv.Status.Displays[0].PhysicalAddress = address.String()
+	api.surface("media/screen", "full")
+	api.putTelevision(tv)
+	mustMatch(t, wakeResult(t, api).Result, "Sent")
+}
+
 func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 	if os.Getenv(vividTVVariable) != "" {
 		t.Skipf("%s names another player for the TV, and this test plays the TV itself", vividTVVariable)
@@ -88,19 +97,7 @@ func TestVividTheWakeShowsTheDisplay(t *testing.T) {
 	api.putTelevision(lounge(""))
 	startNode(t, api, "node-1", output)
 	api.waitForEntryWithin(t, "den", "node-1", vividScanTime, func(entry CECAdapterStatus) bool { return entry.State == AdapterScanned })
-	session := wokeNow()
-
-	api.putTelevision(waking(session))
-
-	television := api.waitForTelevisionWithin(t, "lounge", vividPowerTime, func(television Television) bool {
-		return television.Status.WokeAt == session.WokeAt && conditionOf(television.Status.Conditions, conditionWakeApplied).Reason != reasonWaking
-	})
-	applied := conditionOf(television.Status.Conditions, conditionWakeApplied)
-	t.Logf("WakeApplied: %s %s: %s", applied.Status, applied.Reason, applied.Message)
-	mustMatch(t, applied.Status, ConditionTrue)
-	if !strings.Contains(applied.Message, "claimed the input once") {
-		t.Errorf("the WakeApplied message is %q, want it to say the player claimed the input once", applied.Message)
-	}
+	wakeVividDisplay(t, api, address)
 	var seen []string
 	for _, message := range heard.messages() {
 		if opcode, _ := message.Opcode(); opcode == cec.OpImageViewOn || opcode == cec.OpActiveSource {

@@ -52,8 +52,7 @@ func (p *Power) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// MainZone is the zone that a session controls when it does not name
-// another zone. A driver with one zone names it main.
+// MainZone is the zone that receives route and volume commands.
 const MainZone = "main"
 
 // ZoneState is what the device last reported for one zone. Volume and
@@ -187,9 +186,7 @@ type Driver interface {
 	// Check both names before switching on a receiver for a route.
 	ValidateRoute(input, soundMode string) string
 
-	// HasStandby returns whether the device has a standby command. When
-	// a powerAsk turns the room off and this is false, the operator
-	// sends the device no command, leaves it on, and logs that.
+	// HasStandby returns whether the device has a standby command.
 	HasStandby() bool
 
 	// SetPower turns one zone on, or puts it in standby. It returns an

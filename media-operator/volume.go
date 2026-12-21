@@ -2,7 +2,7 @@ package main
 
 // The operator publishes each Player's level on the Player's volume topic
 // as {"level": 0.63, "muted": false}, where level is a fraction of the
-// device's maximum (volumeengine.go). When a Receiver draws its own
+// device's range (volumeengine.go). When an external device draws its own
 // overlay on the TV, the payload also has "indicator": "receiver". The
 // playback pod's command sidecar reads the topic and sends each level to
 // the display, which draws the indicator. The sidecar never sets mpv's
@@ -41,10 +41,10 @@ func volumeChangedCommand(level relayLevel, draw bool) []any {
 
 // drawsAfter reports whether the display draws the bar for this level.
 // before is the previous level, and hadBefore is false when there was
-// none. When the Receiver draws its own overlay, the display draws no
+// none. When the device draws its own overlay, the display draws no
 // bar, so the TV does not show two. A message that differs from the
 // previous one only in its indicator field is the operator republishing
-// the retained level after spec.volume.indicator or the device changed.
+// the retained level after the indicator or the device changed.
 // No person changed the level, so the display draws no bar. A press at
 // the end of the scale repeats the previous payload exactly and does
 // draw.

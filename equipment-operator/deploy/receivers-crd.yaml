@@ -20,14 +20,9 @@ spec:
       # With the status subresource, a write to the spec cannot change
       # status, and a write to status cannot change the spec. People
       # write the spec. Clients can send a command in `status.commands`
-      # without changing the generation or replacing `status.session`.
+      # without changing the generation.
       subresources:
         status: {}
-      # The default columns show the main zone's power, input, and
-      # volume, and the Player that uses the receiver, from
-      # `status.session`. `kubectl get -o wide` adds the columns with
-      # priority 1: the driver, the address, whether a Play is present,
-      # and the sound mode.
       additionalPrinterColumns:
         - name: Model
           type: string
@@ -41,9 +36,6 @@ spec:
         - name: Volume
           type: string
           jsonPath: .status.zones.main.volume
-        - name: Player
-          type: string
-          jsonPath: .status.session.player
         - name: Reachable
           type: string
           jsonPath: .status.conditions[?(@.type=="Reachable")].status
@@ -58,10 +50,6 @@ spec:
           type: string
           jsonPath: .status.address
           priority: 1
-        - name: Playing
-          type: boolean
-          jsonPath: .status.session.active
-          priority: 1
         - name: Sound
           type: string
           jsonPath: .status.zones.main.soundMode
@@ -69,17 +57,15 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: "An A/V receiver that a `liken` machine plays through. The spec says which protocol `equipment-operator` controls it with, which of its inputs `liken` machines are connected to, and which settings to apply. The status has the last readings, commands, results and any `Player` session."
+          description: "An A/V receiver you can control over the network. Declare how to reach it and its settings. Clients can [select a route](/docs/guides/choose-a-receiver-input/) or [set the volume and mute](/docs/guides/set-the-receiver-volume/) through `status.commands`."
           required: [spec]
           properties:
             spec:
               type: object
-              description: "How to reach the receiver, how its inputs are wired, and which settings to apply. You write these fields, except `session`, which is for a media operator that does not write `status.session`. The operator also writes `spec.power` after it carries out a power request."
+              description: "How to reach the receiver, which inputs are wired to which machines and which settings to apply."
               # A `Receiver` has exactly one protocol block. A new
               # protocol adds an entry to this list.
               x-kubernetes-validations:
-                - rule: "(has(self.controlMode) && self.controlMode == 'Hold') || (has(oldSelf.controlMode) && oldSelf.controlMode == 'Hold') || ((has(self.controlMode) && self.controlMode == 'Direct') == (has(oldSelf.controlMode) && oldSelf.controlMode == 'Direct'))"
-                  message: "change controlMode through Hold between Legacy and Direct"
                 - rule: "[has(self.denon), has(self.wiim)].exists_one(block, block)"
                   message: "a Receiver names exactly one protocol block"
                 # A Denon sends a volume limit with each volume report,
@@ -88,15 +74,7 @@ spec:
                 # `spec.volume.max` instead.
                 - rule: "!has(self.denon) || (has(self.volume) && has(self.volume.max))"
                   message: "a Denon receiver states spec.volume.max"
-                # A session selects an input by its name. A session whose
-                # input is not in `spec.inputs` would select nothing.
-                - rule: "!has(self.session) || (has(self.inputs) && self.inputs.exists(input, input.name == self.session.input))"
-                  message: "a session names an input the wiring declares"
               properties:
-                controlMode:
-                  type: string
-                  enum: [Legacy, Hold, Direct]
-                  description: "Omit this field or use `Legacy` to keep player sessions. Use `Direct` for independent controls and ignore sessions. To switch either way, set `Hold` first and wait for `ControlReady=True` for the current generation. In `Hold`, the operator reports observations and sends no controls. Each change of mode adopts existing commands and power settings without sending them."
                 denon:
                   type: object
                   required: [address]
@@ -306,34 +284,21 @@ spec:
                               description: "Whether the touch controls are enabled."
                 volume:
                   type: object
-                  description: "The loudest level that a key press may set, how far one press moves the volume, and which component draws the volume indicator. Levels are in the receiver's own scale. `media-operator` reads `max` and `step` when it turns a press of a volume key into `status.session.volumeAsk`. A Denon requires `max`."
-                  # A ceiling of zero would mute the receiver, and a step
-                  # of zero would never change the volume, so each must be
-                  # above zero when set.
+                  description: "The volume ceiling for commands to the main zone. A Denon requires `max`."
                   x-kubernetes-validations:
                     - rule: "!has(self.max) || self.max > 0"
                       message: "the volume ceiling is above zero"
-                    - rule: "!has(self.step) || self.step > 0"
-                      message: "the volume step is above zero"
                   properties:
                     max:
                       type: number
                       maximum: 98
-                      description: "The loudest level that a volume key can set on this receiver, in its own scale. A Denon counts 0 to 98, so `max` is at most 98. `media-operator` writes no `volumeAsk` above `max`, and draws the level on the Player's screen as the reported volume divided by `max`. The operator rejects a direct volume command above `max`. The receiver's own remote can still go above it."
-                    step:
-                      type: number
-                      description: "How far one press moves the volume, in the receiver's own scale. Half steps are allowed. When absent, one press moves one whole unit."
-                    indicator:
-                      type: string
-                      enum: [Player, Receiver]
-                      default: Player
-                      description: "Which device shows the volume level while this receiver controls a Player's volume. `Player`, the default, means the Player's screens draw their volume bar. `Receiver` means the receiver shows its own overlay on the TV, so the Player's screens draw none. `media-operator` reads this field and sends the level to the screens in both cases. `equipment-operator` does not read it. The field applies to every protocol."
+                      description: "The loudest level a client can request, in receiver units. Set a value above zero and at most 98. The receiver's own remote can still go above it."
                 inputs:
                   type: array
                   maxItems: 32
                   x-kubernetes-list-type: atomic
                   description: "The receiver inputs that `liken` machines are connected to. The operator cannot discover this wiring, so you declare it. A receiver presents the same EDID on every input, so each machine connected to it publishes the same `Display` name, and each entry also names its machine."
-                  # A session selects an input by its name, so two entries
+                  # A client selects an input by name, so two entries
                   # with one name would make the selection ambiguous.
                   # `maxItems` limits the cost of the pairwise check.
                   x-kubernetes-validations:
@@ -357,82 +322,18 @@ spec:
                         type: string
                         minLength: 1
                         maxLength: 253
-                        description: "The name of the `Display` that `display-operator` publishes for this machine's output on this cable, such as `don-0070-denon-avr`. With `machine`, it tells the operator which `Display` this input shows, so the operator can find the TV that a session on this input wakes, and the CEC bus that the receiver is on."
+                        description: "The `Display` that `display-operator` publishes for this machine's output. The operator uses `machine` and `monitor` to find the receiver on the display's path to the TV."
                       soundMode:
                         type: string
                         maxLength: 63
-                        description: "An optional sound mode. When a session selects this input, the operator selects this sound mode with it."
-                session:
-                  type: object
-                  required: [player, input]
-                  description: "The Player that currently uses the receiver, for a media operator that does not write `status.session`. The operator uses this block only while `status.session` is absent, and applies its fields as `status.session` describes. A media operator applies this block with its own field manager while the Player has a screen on this receiver, and removes it afterward."
-                  properties:
-                    player:
-                      type: string
-                      minLength: 3
-                      maxLength: 507
-                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
-                      description: "The Player, as `namespace/name`."
-                    input:
-                      type: string
-                      minLength: 1
-                      maxLength: 63
-                      description: "The input that the Player plays through, by its name in `spec.inputs`."
-                    active:
-                      type: boolean
-                      description: "Same as `status.session.active`."
-                    awake:
-                      type: boolean
-                      description: "Same as `status.session.awake`."
-                    volumeAsk:
-                      type: object
-                      required: [level, at]
-                      description: "Same as `status.session.volumeAsk`."
-                      properties:
-                        level:
-                          type: number
-                          minimum: 0
-                          description: "The volume in the receiver's own scale, the scale of `spec.volume.max`. A Denon counts 0 to 98 in half steps, and the driver sends a higher level as the top of the scale."
-                        mute:
-                          type: boolean
-                          description: "Whether the receiver is muted. The default is not muted."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
-                    powerAsk:
-                      type: object
-                      required: [action, at]
-                      description: "Same as `status.session.powerAsk`."
-                      properties:
-                        action:
-                          type: string
-                          enum: [toggle, "on", "off"]
-                          description: "`toggle`, `on`, or `off`. Quote `on` and `off` in YAML, as in `action: \"on\"`, because kubectl's YAML parser reads an unquoted `on` or `off` as a boolean."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
-                    inputAsk:
-                      type: object
-                      required: [action, at]
-                      description: "Same as `status.session.inputAsk`."
-                      properties:
-                        action:
-                          type: string
-                          enum: [ensure, show]
-                          description: "`ensure` for any press, and `show` for a press of the home key."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
+                        description: "The preferred sound mode. A client can include it with the input in a route."
                 power:
                   type: string
                   enum: ["On", Standby, "Off"]
-                  description: "The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: \"On\"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value if the receiver reports another power or an earlier route sent the opposite power and the receiver has yet to confirm it. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing. The operator also writes this field after it carries out a `status.session.powerAsk`."
+                  description: "The power state that the operator sets on the receiver: `On`, `Standby`, or `Off`. A Denon has no `Off` separate from standby, so both values mean standby. A WiiM has no standby and always reports `On`. Quote the value in YAML, as in `power: \"On\"`, because kubectl's YAML parser reads an unquoted `On` or `Off` as a boolean, and the API server refuses it. The operator sends each new value once and does not enforce it, so a person who turns the receiver on or off by hand is not overruled, and a GitOps manifest that omits the field leaves the receiver as the operator last set it. When the value changes, including on a `Receiver` created while the operator runs, the operator waits until it has read the receiver's state, and sends the value if the receiver reports another power or an earlier route sent the opposite power and the receiver has yet to confirm it. An edit of another field sends nothing. When the operator starts, it sends nothing for this field unless the value differs from `status.settledPower`, because a different value is an edit made while the operator was stopped. With no `status.settledPower`, it records the value it finds and sends nothing."
                 zones:
                   type: object
-                  description: "The receiver's second and third zones, under the keys `zone2` and `zone3`. The main zone is not here, because `spec.power` and `spec.session` control it. The operator applies a zone's controls under the same rules as `spec.denon.settings`: it sends a control only when the zone reports another value, at most 3 times for one declared value, and sends a control that the zone does not report once each time `spec.zones` changes."
+                  description: "The receiver's second and third zones, under the keys `zone2` and `zone3`. The main zone is not here, because `spec.power` and `status.commands` control it. The operator applies a zone's controls under the same rules as `spec.denon.settings`: it sends a control only when the zone reports another value, at most 3 times for one declared value, and sends a control that the zone does not report once each time `spec.zones` changes."
                   properties:
                     zone2:
                       type: object
@@ -484,12 +385,8 @@ spec:
                           description: "Minutes until this zone sleeps. Zero means no sleep timer."
             status:
               type: object
-              description: "The operator reports the receiver's state and the outcome of direct commands. Clients write `commands` and `media-operator` writes `session`."
+              description: "The operator reports device state and command results. Clients write `commands`."
               properties:
-                controlMode:
-                  type: string
-                  enum: [Legacy, Hold, Direct]
-                  description: "The last mode the operator acknowledged. Check that `ControlReady=True` and its `observedGeneration` equals `metadata.generation`. A device that has always used the default mode can omit this field."
                 address:
                   type: string
                   description: "The address where the operator reaches the receiver. For a WiiM it is the declared address, or the address that discovery found when the spec has none. For a Denon it is the declared address, resolved. It is empty until the operator has created the driver."
@@ -571,12 +468,12 @@ spec:
                           description: "The smallest change in receiver units, such as 0.5 for a Denon."
                 commands:
                   type: object
-                  description: "A client can request a route or [change the volume](/docs/guides/set-the-receiver-volume/) without a player. Each new request replaces the previous one of its kind."
+                  description: "A client can request a route or [change the volume](/docs/guides/set-the-receiver-volume/). Each new request replaces the previous one of its kind."
                   properties:
                     route:
                       type: object
                       required: [id, at]
-                      description: "[Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone without a player. A session in `status` or `spec` blocks this command. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request."
+                      description: "[Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request."
                       x-kubernetes-validations:
                         - rule: "has(self.power) || has(self.input) || has(self.soundMode)"
                           message: "a route requires power, input or soundMode"
@@ -654,7 +551,7 @@ spec:
                     volume:
                       type: object
                       required: [id, result]
-                      description: "The last result for `status.commands.volume`. A newer request can replace an unsent one. An invalid direct command leaves a pending session request in place. In either case the skipped request can have no result."
+                      description: "The last result for `status.commands.volume`. A newer request can replace an unsent one. A replaced request can have no result."
                       properties:
                         id:
                           type: string
@@ -667,70 +564,6 @@ spec:
                         reason:
                           type: string
                           description: "The reason for this result. [Set the receiver volume](/docs/guides/set-the-receiver-volume/#check-what-happened) lists the reasons."
-                session:
-                  type: object
-                  required: [player, input]
-                  description: "The Player that currently uses the receiver. `media-operator` applies this block with its own field manager while the Player has a screen on this receiver, and removes it afterward. The block is in status, so a change of `active` or `awake` does not change `metadata.generation`. The operator reads this block first, uses `spec.session` only while this block is absent, and never writes this block itself. The operator accepts volume requests from both `volumeAsk` and `status.commands.volume`. It applies each `powerAsk` and `inputAsk` request once. Each time `active` or `awake` changes to `true`, the operator waits until it has read the receiver's state, and then sends the power, the input, and the input's sound mode, each only when the receiver reports another value. A Denon reports a sound mode in other words than the command that selects it, so the operator compares the declared and the reported mode by command family, for the families that the driver knows. A session that appears while the operator runs gets these commands for the flags it starts with. A session that the operator finds in its first pass after a start sends nothing for its flags, because the previous operator already acted on them. The operator does not repeat these commands, so a person can still change the power, the input, or the sound mode with the receiver's remote."
-                  properties:
-                    player:
-                      type: string
-                      minLength: 3
-                      maxLength: 507
-                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
-                      description: "The Player, as `namespace/name`."
-                    input:
-                      type: string
-                      minLength: 1
-                      maxLength: 63
-                      description: "The input that the Player plays through, by its name in `spec.inputs`."
-                    active:
-                      type: boolean
-                      description: "Whether a Play is present on the Player. The default is `false`. When it changes to `true`, the operator turns the receiver on and selects the input, once, each only when the receiver reports another value. A change to `false` sends no power or input command, and `volumeAsk` still applies. `awake` triggers the same commands on its own."
-                    awake:
-                      type: boolean
-                      description: "Whether the Player's screen is on. `media-operator` sets it to `false` while the Player's `spec.power` is `Off`. The default is `false`. A change to `true` triggers the same one-time power and input commands as `active`, whatever the value of `active`. A change to `false` sends no command to the receiver."
-                    volumeAsk:
-                      type: object
-                      required: [level, at]
-                      description: "A request for an absolute volume and mute state, which `media-operator` writes when someone presses a volume key. The operator applies each request once, when `at` changes. It sends `level` as the volume and `mute` as the mute state, each only when the receiver reports another value. When requests arrive faster than the receiver reports the volume it was last sent, the operator sends only the newest, as soon as the receiver reports the last volume or 1 second after it sent that volume, whichever comes first. A request that the operator finds in its first pass after a start sends nothing, because someone may have turned the receiver's knob since the request was made. The operator does not enforce the request, so the receiver's remote can still change the volume. For a session request the operator does not check `level` against `spec.volume.max`. `media-operator` keeps its requests at or below that ceiling."
-                      properties:
-                        level:
-                          type: number
-                          minimum: 0
-                          description: "The volume in the receiver's own scale, the scale of `spec.volume.max`. A Denon counts 0 to 98 in half steps, and the driver sends a higher level as the top of the scale."
-                        mute:
-                          type: boolean
-                          description: "Whether the receiver is muted. The default is not muted."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
-                    powerAsk:
-                      type: object
-                      required: [action, at]
-                      description: "A request to turn the Player's receiver and TV on or off. `media-operator` writes `off` when its Player's `spec.power` changes to `Off`. The operator applies each request once, when `at` changes, and a request that it finds in its first pass after a start sends nothing. `toggle` turns the equipment off when it is on, and on when it is off. `on` and `off` act only when the equipment is not in that state already, because HDMI-CEC 1.3a, section CEC 13.13.3, defines each to leave the device in its state when it is pressed again. To decide whether the equipment is on, the operator uses the TV's power when the session's input is a `Display` that a `Television` lists: `On` or `ToOn` is on, and any other power is off. Nothing reads the TV's power on a timer. So when an adapter in `Control` mode finds the `Television`'s TV, and its `Reachable` condition is `True`, or `False` with the reason `NoPower`, the operator first requests a read through the `Television`'s `status.session.powerReadAt`. It waits up to 3 seconds for `status.powerRead`, and uses the last `status.power` when no answer arrives. When there is no such `Television`, or the TV does not answer and has reported no power, the operator uses the receiver's power. To turn off, the operator requests standby through the `Television`'s `status.session.standbyAt` and puts the receiver in standby. A receiver with no standby command, such as a WiiM, stays on, and the operator logs that. To turn on, the operator wakes the `Television`, selects the session's input, and turns the receiver on. When the operator cannot reach the receiver, it sends the receiver nothing and logs that. The TV still turns on or off if it has reported its power, and the request is dropped if it has not. After the receiver changes, the operator sets `spec.power` to match."
-                      properties:
-                        action:
-                          type: string
-                          enum: [toggle, "on", "off"]
-                          description: "`toggle`, `on`, or `off`. Quote `on` and `off` in YAML, as in `action: \"on\"`, because kubectl's YAML parser reads an unquoted `on` or `off` as a boolean."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
-                    inputAsk:
-                      type: object
-                      required: [action, at]
-                      description: "A request to select the session's input, which `media-operator` writes when someone presses a controller key. The operator applies each request once, when `at` changes, and a request that it finds in its first pass after a start sends nothing. `ensure` sends the session's input and that input's sound mode, only when the receiver is on and reports another input. `show` does the same, and also asks the `Television` that shows the session's input to show the session's `Display`, through the `Television`'s `status.session.showAt`. The TV receives Image View On and Active Source only when it reports `On` and the Player's screen is on. Neither action turns the receiver on. `media-operator` reads the `InputSelected` condition to decide whether a press needs an `ensure`."
-                      properties:
-                        action:
-                          type: string
-                          enum: [ensure, show]
-                          description: "`ensure` for any press, and `show` for a press of the home key."
-                        at:
-                          type: string
-                          format: date-time
-                          description: "When the request was made, as an RFC 3339 time with milliseconds. A new value is a new request."
                 cec:
                   type: object
                   required: [bus, logicalAddress]
@@ -783,7 +616,7 @@ spec:
                   description: "A field that an earlier version of the operator wrote: the `metadata.generation` whose declared settings it had sent. When the operator starts and finds this field with no `settledSettings`, it records each declared block as sent and sends nothing for it. The operator does not write this field, and its first status apply removes it."
                 conditions:
                   type: array
-                  description: "`ControlReady` reports whether the operator has finished changing control modes. Wait for the current generation before issuing commands.\n\n`Reachable` is `True` only when the receiver has recently answered a request. An open socket alone does not count. `SettingsConfirmed` is `False` with reason `NotConfirmed` while a declared setting or zone control has been sent 3 times at its declared value and the receiver still reports another value. Its message lists each such field by its path in the spec. The condition is absent otherwise. `InputSelected` is present while a session exists. It is `True` with reason `SessionInput` while the receiver reports the session's input, `False` with reason `OtherInput` while it reports another input, and `Unknown` with reason `Unreachable` or `NoInputReported` while the operator cannot reach the receiver or the receiver has reported no input."
+                  description: "`ControlReady=True` with reason `DirectControl` means the Deployment has processed this generation and accepts commands through `status.commands`. Check `observedGeneration` against `metadata.generation`. Check `Reachable` separately.\n\n`Reachable` is `True` only when the receiver has recently answered a request. An open socket alone does not count. `SettingsConfirmed` is `False` with reason `NotConfirmed` while a declared setting or zone control has been sent 3 times at its declared value and the receiver still reports another value. Its message lists each such field by its path in the spec. The condition is absent otherwise."
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

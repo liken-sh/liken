@@ -5,10 +5,11 @@ describes its purpose and its resource, `Theater`.
 
 ## How it runs
 
-One leader watches rooms, players, controls, plays, receivers, TVs
-and displays through the Kubernetes API. A room in `Observe` leaves
-the player and devices alone. In `Control` the leader patches device
-commands and reports the route on `PlayerControl`. It keeps a binding
+One leader watches rooms, players, controls, receivers, TVs and
+displays through the Kubernetes API. In either mode, read activity
+and requests from `PlayerControl.status.player`. A room in `Observe`
+leaves the player and devices alone. In `Control` the leader patches
+device commands and reports the route on `PlayerControl`. It keeps a binding
 by UID until it has withdrawn its provider and source reports.
 
 ## Design
@@ -21,10 +22,10 @@ from someone using another input or undo a turn of the volume knob.
 ## Finding things
 
 Start in `binding.go` for wiring and ownership, `observe.go` for
-legacy comparisons, `decisions.go` for room actions and `release.go`
+proposed actions, `decisions.go` for room actions and `release.go`
 for cleanup. Run `make test` here. The tests exercise a leader through
 the in-memory Kubernetes API.
 
 [Theater plan 00](plans/00-design.md) defines the room's decisions.
-[Root plan 99](../plans/99-theater-operator.md) links to both sides
+[Root plan 99](../plans/completed/99-theater-operator.md) links to both sides
 of the API and describes which controller can act during the move.

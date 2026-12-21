@@ -1,14 +1,15 @@
 # 52, A Player with an external volume control
 
-Proposed and built through B on 2026-12-20. The live handoff,
-rollback and playback drills have not run. [Plan 53](../53-remove-legacy-control.md)
+Proposed and built through B on 2026-12-20. Two rooms switched to external
+control. Playback continued through a Theater leader restart. We
+skipped the rollback drill. [Plan 53](53-remove-legacy-control.md)
 covers C.
 
 A volume key can turn up the wrong speakers. Today a match between
 a screen and a `Receiver` decides where the sound goes, even when
 the person is listening on Bluetooth headphones. The player also
 knows the volume scales of specific receiver drivers. Under
-[root plan 99](../../../plans/99-theater-operator.md), a provider will
+[root plan 99](../../../plans/completed/99-theater-operator.md), a provider will
 decide which controls serve a room. Anyone will be able to supply
 one without changing the player or connecting to its message bus.
 

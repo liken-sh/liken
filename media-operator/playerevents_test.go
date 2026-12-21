@@ -104,22 +104,3 @@ func TestARefusedKeymapPostsOnceOnTheRemote(t *testing.T) {
 		mustMatchAll(t, reasonsOn(cluster, "Remote", "sofa"), []string{"Warning KeymapRefused"})
 	})
 }
-
-func TestAReceiverWritePostsItsFirstFailureAndItsRecovery(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
-		cluster.sessionsFail = true
-		media := testOperator(t, cluster, make(chan struct{}, 1))
-
-		runPlayers(media, []Player{*housePlayer()}, runningPlays())
-		runPlayers(media, []Player{*housePlayer()}, runningPlays())
-		cluster.sessionsFail = false
-		runPlayers(media, []Player{*housePlayer()}, runningPlays())
-
-		mustMatchAll(t, reasonsOn(cluster, "Player", "theater"), []string{
-			"Warning ReceiverWriteFailed",
-			"Normal Present",
-			"Normal ReceiverWriteRecovered",
-		})
-	})
-}

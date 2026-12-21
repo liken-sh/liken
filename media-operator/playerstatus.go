@@ -206,8 +206,7 @@ func deriveIdleStatus(
 		VolumeTopic:   idleVolumeTopic(player, topicBase),
 		CommandsTopic: playerCommandsTopic(topicBase, namespace, name),
 		PanelTopic:    playerPanelTopic(topicBase, namespace, name),
-		// spec.power applies to the screen of every Player, with or without
-		// a Receiver, so every Player has a power topic.
+		// The screen still follows spec.power with local control.
 		PowerTopic: playerPowerTopic(topicBase, namespace, name),
 		Remotes:    idleBusRemotes(remotes),
 	}
@@ -436,7 +435,7 @@ func writePlayerStatusFrom(c *apiclient.Client, versions *memo.Versions, player 
 	wrote, err := informer.SettleStatus(c, versions, playerPath(player.Metadata.Namespace, player.Metadata.Name), player,
 		func(held *Player) bool {
 			// A retry must never acknowledge a replacement player or a
-			// generation whose equipment session we have not reconciled.
+			// generation whose control we have not reconciled.
 			if held.Metadata.UID != uid || held.Metadata.Generation != generation {
 				return false
 			}

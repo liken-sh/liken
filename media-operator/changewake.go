@@ -6,8 +6,8 @@ package main
 // mark of the old copy with the mark of the new one.
 //
 // A mark leaves out the fields that this operator writes, so that its own
-// write does not wake the pass again: a Display's spec.override, and the
-// session of a Receiver or a Sink.
+// write does not wake the pass again: a Display's spec.override, a Sink's
+// session or the player report on a PlayerControl.
 //
 // A mark that is not empty includes the UID and the deletion timestamp,
 // because the start of a delete changes what the pass does, and because
@@ -208,22 +208,6 @@ var displayRule = changeRule[Display]{
 	},
 }
 
-// receiverRule wakes the pass when a person changes a Receiver's inputs or
-// volume scale, or when equipment-operator changes any field of its status
-// other than the session. This operator writes the session in both the
-// spec and the status, so the mark leaves it out. The mark includes each
-// zone's volume, because the pass gives each level that the receiver
-// reports to the volume engine.
-var receiverRule = changeRule[Receiver]{
-	what: "the Receivers",
-	mark: func(receiver Receiver) string {
-		status := receiver.Status
-		status.Session = nil
-		return identity(receiver.Metadata) + "|" + markOf(receiver.Spec.Inputs) + "|" +
-			markOf(receiver.Spec.Volume) + "|" + markOf(status)
-	},
-}
-
 // sinkRule wakes the pass when a person changes a Sink's volume scale, or
 // when audio-operator reports a new level or mute, which the pass gives to
 // the volume engine. The mark leaves out the session, which this operator
@@ -232,16 +216,6 @@ var sinkRule = changeRule[Sink]{
 	what: "the Sinks",
 	mark: func(sink Sink) string {
 		return identity(sink.Metadata) + "|" + markOf(sink.Spec.Volume) + "|" + markOf(sink.Status.Observed)
-	},
-}
-
-// televisionRule wakes the pass when equipment-operator's CEC node pod
-// writes a new status.screenAsk, which the pass publishes to the Player
-// (screenask.go).
-var televisionRule = changeRule[Television]{
-	what: "the Televisions",
-	mark: func(television Television) string {
-		return identity(television.Metadata) + "|" + markOf(television.Status.ScreenAsk)
 	},
 }
 

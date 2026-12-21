@@ -1,9 +1,8 @@
 ## Equipment control
 
-Omit `spec.control` to keep the receiver sessions described below.
-With `Local`, volume presses go straight to the sinks and the operator
-sends no input or equipment power requests. With `External`, a
-[`PlayerControl`](/docs/reference/playercontrols/) carries the requests
+The default is `Local`. Volume presses go straight to the sinks and
+the operator sends no input or power requests to a provider.
+With `External`, a [`PlayerControl`](/docs/reference/playercontrols/) carries the requests
 and reports between media and the provider. See
 [Choose the volume control](/docs/guides/declare-a-player/#choose-the-volume-control)
 before changing an existing room.
@@ -11,8 +10,9 @@ before changing an existing room.
 ## Turning a Player off and on
 
 `spec.power` is `On` or `Off`, and a `Player` with no value is `On`.
-When it changes, `media-operator` switches the `Player`'s equipment off
-or on to match. The operator writes the field when a person presses a
+When it changes, `media-operator` turns the screen off or on.
+An external provider decides what to do with the rest of the room.
+The operator writes the field when a person presses a
 power key on a remote and when a `Play` starts on a `Player` that is
 off. You can write it with `kubectl`:
 
@@ -25,36 +25,33 @@ owns `spec.power` and nothing else. So a GitOps copy of the `Player`
 that leaves the field out does not reset it, and a copy that sets the
 field overwrites it.
 
-When `spec.power` changes to `Off`, the operator:
+When `spec.power` changes to `Off`, the operator takes these steps.
 
-* writes the action `off` into the `Receiver`'s
-  `status.session.powerAsk`, and `equipment-operator` puts the receiver
-  and the TV behind it in standby.
-* applies the override `{power: Off}` to the screen's `Display`,
+* It reports `power: Off` and `awake: false` to an external provider,
+  with the action `off` in `status.player.powerAsk` on the
+  `PlayerControl` when the session continues.
+* It applies the override `{power: Off}` to the screen's `Display`,
   whatever the idle screen's `offMode` is.
-* publishes `sleep` on the [`power`](#power) topic, and the idle
+* It publishes `sleep` on the [`power`](#power) topic, and the idle
   screen fades to black.
-* publishes `stop` on the `commands` topic of each unfinished `Play`
+* It publishes `stop` on the `commands` topic of each unfinished `Play`
   on the `Player`. Each `Play` ends as it does when someone presses the
   remote's stop key.
 
-While `spec.power` is `Off`, the `Receiver` session's `awake` flag
-stays false and the override stays on the `Display`, whatever the idle
-screen asks for on the [`panel`](#panel) topic.
+While `spec.power` is `Off`, the override stays on the `Display`
+whatever the idle screen asks for on the [`panel`](#panel) topic.
+With external control, `status.player.awake` stays false.
 
 When `spec.power` changes to `On`, the operator removes the override
 and publishes `wake` on the `power` topic. The idle screen wakes and
-publishes `{"desire": "on"}` on the `panel` topic. The session's `awake` flag becomes true, and
-`equipment-operator` turns on the TV and the receiver and selects the
-`Player`'s input. A `Player` with no `Receiver`, such as a single
-monitor, does the same without the receiver.
+publishes `{"desire": "on"}` on the `panel` topic. The operator
+reports `power: On` and `awake: true` to the provider.
 
 When the `Player` goes on, the `off` desire from when it went off is
 still retained on the `panel` topic until the screen publishes a new
 one. So the operator records the time it turned the `Player` on in
 `status.poweredOnAt`, and ignores an `off` desire that arrived at that
-time or earlier. The panel stays lit, and the `awake` flag does not
-change until the screen publishes its next desire.
+time or earlier. The old desire cannot turn the panel off again.
 
 Power keys on a remote change `spec.power` of the `Player` that the
 remote's [focus mark](/docs/reference/remotes/#focus-and-focuscycle)
@@ -69,10 +66,9 @@ names. The operator acts on a press and ignores a repeat:
 
 When a `Play` starts on a `Player` that is off, the operator writes
 `spec.power: On` with the same apply that a key press uses, before it
-updates the `Receiver` session and creates the playback pod. The next
-pass turns the equipment on as described above. If the API server
-rejects the apply, the `Play` still starts, but the equipment stays off
-until `spec.power` becomes `On`.
+creates the playback pod. The next pass turns the screen on. If
+the API server rejects the apply, the `Play` still starts, but the
+screen stays off until `spec.power` becomes `On`.
 
 The kernel's `rc-cec` keymap gives the names `KEY_SLEEP` and
 `KEY_WAKEUP` to the Power Off Function and the Power On Function of a
@@ -85,22 +81,20 @@ pressing it once. To make a controller's power button turn the
 The idle timers turn less off than `spec.power: Off` does. After
 `fadeAfterSeconds` without a press, the idle screen fades to black.
 After `offAfterSeconds`, the operator applies the `offMode` override to
-the panel and the session's `awake` flag becomes false.
-`equipment-operator` then releases the TV's input and leaves the TV on.
+the panel and reports `awake: false` to an external provider.
 `spec.power` stays `On`, and the next key press lights the screen
 again.
 
-`status.power` is the value that the operator last applied. The
-operator changes the equipment whenever `spec.power` differs from it,
-so a change made while the operator was down takes effect when the
-operator starts. When `status.power` is empty, the operator copies
-`spec.power` into it and changes no equipment.
+`status.power` records the last power setting the operator applied.
+When the operator restarts, it acts on a change to `spec.power`
+that it missed. When `status.power` is empty, the operator records
+`spec.power` and sends no power commands.
 
-The `PowerApplied` condition reports the result of the last change, and
-its message lists the equipment that the operator wrote to. When a
-write fails, the condition is `False` with the reason
-`ReceiverAskFailed` or `DisplayWriteFailed`, and the operator repeats
-the writes on each pass until all of them succeed.
+The `PowerApplied` condition reports the display write and the
+commands the operator published. If the display write fails, the
+condition is `False` with reason `DisplayWriteFailed`. The operator
+retries on each pass. This condition cannot tell you whether the
+provider turned the receiver or TV off.
 
 ## Events
 
@@ -115,10 +109,8 @@ and the logs.
 | `NoDisplay`, `NotReported` | Warning | The `Screen` condition became `Unknown`, because the `Display` for the screen does not exist (`NoDisplay`) or has no `Connected` condition (`NotReported`). |
 | `PodRecreated` | Warning | The kubelet ended the idle pod that `media-operator` runs, for example for an eviction, so the operator deleted the pod and created it again. The message gives the phase, the reason, and the message that the kubelet wrote on the pod. When the kubelet ends each new pod soon after it starts, the operator waits before each next pod, 10 seconds at first and twice as long each time, to a limit of 5 minutes, and posts no further `Event` until a pod has run for longer than 5 minutes before the kubelet ended it. An edit to the `Player` that changes the idle pod replaces an ended pod at once, with no wait. When `spec.idle.controller` hands the idle screen to another operator, that operator replaces its own pod and posts its own `Event`s, such as the [media browser](https://liken.sh/library/docs/guides/browser/) of `library-operator`. |
 | `Superseded`, `Retired` | Normal | The operator deleted a `Play` of this `Player`. The message names the `Play`. The [Plays](/docs/reference/plays/) page explains each reason. |
-| `ReceiverWriteFailed` | Warning | Writing the session to the `Player`'s `Receiver` failed. The operator tries again on each pass and posts no further `Event` until a write succeeds. |
-| `ReceiverWriteRecovered` | Normal | A session write succeeded after one or more failures. |
-| `Applied` | Normal | `spec.power` changed and every write that the change needed succeeded. The message lists the equipment that the operator wrote to. |
-| `ReceiverAskFailed`, `DisplayWriteFailed` | Warning | A write for a change of `spec.power` failed. The operator tries again on each pass. |
+| `Applied` | Normal | The operator applied a change of `spec.power`. The message lists the display write and the commands it published. |
+| `DisplayWriteFailed` | Warning | A display write for a change of `spec.power` failed. The operator tries again on each pass. |
 | `Captured` | Normal | `media-api` returned captured data from the `Player`. The message names the caller, what was captured, and the media type. When the same caller makes the same capture again within ten minutes, the count of the existing `Event` increases and no new `Event` appears. |
 
 ## On the bus
@@ -200,29 +192,28 @@ volume indicator:
 provider the fraction is `(level - min) / (max - min)`. An unavailable
 external volume control keeps the last level and adds
 `"available": false`. Clients can gray out the control until that
-field disappears. `indicator: External` in the provider report uses
-the same `"receiver"` indicator on the bus as a receiver overlay.
+field disappears.
 
-`indicator` is `"receiver"` when the device that sets the level is a
-`Receiver` whose `spec.volume.indicator` is `Receiver`. That receiver
-draws its own volume overlay on the TV, so the screens record the level
-and the mute state and draw no bar. When `indicator` is absent, which
-includes every time the sinks set the level, the screens draw the
-bar.
+When the provider reports `indicator: External`, the operator sends
+`"indicator": "receiver"` on the bus. The screens record the level
+and mute state and draw no bar. When the sinks set the level or the
+provider reports `indicator: Player`, the field is absent.
 
-The operator is the only writer. By default it sets the level on the device that
-controls the volume, which is the
-[`Receiver`](https://liken.sh/equipment/docs/reference/receivers/) that
-the `Player`'s screen is connected to, while the `Receiver`'s
-`Reachable` condition is `True`. Otherwise it is every
-[`Sink`](https://liken.sh/audio/docs/reference/sinks/) in the `Player`'s
-`status.sinks`. A press of `KEY_VOLUMEUP` or `KEY_VOLUMEDOWN` on a
-remote whose focus mark names this `Player` moves the target level by
-the device's `spec.volume.step`. A key that is held moves it once for
-each repeat. `KEY_MUTE` toggles the mute, and `KEY_UNMUTE` clears it.
-The target never goes above the device's `spec.volume.max`. The operator
-writes the target into the device's `status.session.volumeAsk` at most
-once every 100 ms, and the device's operator applies it.
+The operator is the only writer. By default it sets the level on each
+[`Sink`](https://liken.sh/audio/docs/reference/sinks/) in the
+`Player`'s `status.sinks`. With external control, the provider can
+report its own volume and scale. A live provider can omit volume or
+report `reachable: false` to return decoded audio to the sinks. If the
+playback pod started with passthrough enabled, the sinks cannot
+control its volume. Without a current report or with invalid limits,
+volume is unavailable.
+
+On a remote focused on this `Player`, `KEY_VOLUMEUP` and
+`KEY_VOLUMEDOWN` move the target one step per press or repeat, within
+the limits of the reported scale. `KEY_MUTE` toggles mute and
+`KEY_UNMUTE` clears it. The operator sends the target at most once
+every 100 ms. It writes `status.session.volumeAsk` on each local
+`Sink` or `status.player.volumeAsk` on the `PlayerControl`.
 
 The operator publishes on this topic in these cases:
 
@@ -287,8 +278,9 @@ starting `Play`, or the off timer changes what the panel should do.
 When the screen reconnects to the broker, it publishes its current
 desire again, so a broker that restarted has it again.
 
-When no desire has been published, the operator writes no override, and
-the `Receiver` session keeps its current `awake` flag. The panel's
+While the player is on, a restarted operator keeps the previous
+`status.player.awake` value on the `PlayerControl` until it receives
+a desire. A new player defaults to awake. The panel's
 actual state comes from the `Display`, which the operator copies into
 `status.panel`. When the `Player`'s `spec.idle.controller` becomes
 `media.liken.sh/none`, the operator clears the topic with an empty
@@ -324,8 +316,8 @@ operator stops the `Play` when the `Player` goes off
 | Message | Writer | What it means |
 |---|---|---|
 | `{"action": "play-next", "clock": "...", "request": {...}}` | the playback pod | A person accepted the up-next offer. `request` is the `Play`'s `spec.next.request`. |
-| `{"action": "home", "remote": "<namespace>/<name>"}` | the playback pod | A person pressed home on that `Remote` during a film. The `Play` ends after this message, and the client handles it as a press of the home key. The operator already wrote the input request to the `Player`'s `Receiver` when it read the press, so it does nothing more. |
-| `{"action": "home"}` | the playback pod, or any program | A program asked to go home. The client handles it as a press of the home key. When the `Player` has a `Receiver`, the operator writes an input request into the `Receiver`'s session: the receiver switches to the `Player`'s input, and the TV does too when it is on. |
+| `{"action": "home", "remote": "<namespace>/<name>"}` | the playback pod | A person pressed home on that `Remote` during a film. The `Play` ends after this message, and the client handles it as a press of the home key. The operator handles the press directly, so it sends no second request to the provider. |
+| `{"action": "home"}` | the playback pod, or any program | A program asked to go home. The client handles it as a press of the home key. The operator asks an external provider to show the player, even if the provider reports that the input is selected. |
 
 ### `power`
 
@@ -338,20 +330,15 @@ changes `spec.power`
 ([Turning a Player off and on](#turning-a-player-off-and-on)).
 
 The operator publishes `sleep` when `spec.power` changes to `Off` and
-`wake` when it changes to `On`. It also relays the TV's own requests
-when the TV sends them over HDMI-CEC. The CEC workload of
-`equipment-operator` writes each request into the `Television`'s
-`status.screenAsk`, and the operator publishes each new one once. It
-publishes nothing for a request that was already in `status.screenAsk`
-when the operator started, or for a `Player` whose screen is not
-connected through a `Receiver`.
+`wake` when it changes to `On`. With external control, the operator
+also relays new requests from `status.provider.screenAsk` for the
+bound screen. It skips requests from the initial snapshot, requests
+at least five seconds old and requests to sleep during playback.
 
 | Message | When | What the client does |
 |---|---|---|
-| `{"action": "wake"}` | `spec.power` changed to `On`, or a person chose this `Player`'s input in the TV's source menu while the screen was asleep. | Wakes the screen and publishes the `on` desire, as it does when a key is pressed on a sleeping screen. |
-| `{"action": "sleep"}` | `spec.power` changed to `Off`, or the TV went to standby while the screen was awake. | Fades the screen to black and publishes the `off` desire at once, while the `Player` plays nothing. While a `Play` is running, it does nothing and the film continues. |
+| `{"action": "wake"}` | `spec.power` changed to `On`, or the provider asked to wake the screen. | Wakes the screen and publishes the `on` desire, as it does when a key is pressed on a sleeping screen. |
+| `{"action": "sleep"}` | `spec.power` changed to `Off`, or the provider asked to put the idle screen to sleep. | Fades the screen to black and publishes the `off` desire at once, while the `Player` plays nothing. While a `Play` is running, it does nothing and the film continues. |
 
-If a client ignores a `sleep` during a film, no equipment stays on. The
-operator stops the `Play` for the same change, and the panel and the
-equipment follow `spec.power` whatever the client publishes. A client
-ignores every other action.
+When `spec.power` changes to `Off`, the operator also stops playback
+and turns the panel off, even if the client ignores `sleep`.

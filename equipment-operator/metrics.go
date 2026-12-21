@@ -76,8 +76,8 @@ const (
 // not acknowledge a command, so ok means the command was written to the
 // socket, not that the receiver acted on it. failed means the command
 // was dropped before it was sent or the write returned an error.
-// timeout means a session sent power on and the receiver did not report
-// power on within sessionPowerWait. The session sends the input anyway.
+// timeout means a route sent power on and the receiver did not report
+// power on within ten seconds. The operator sends the input anyway.
 const (
 	commandOK      = "ok"
 	commandFailed  = "failed"
@@ -266,7 +266,7 @@ func (m *metrics) setInput(receiver, input string) {
 }
 
 // reportCommand counts one command by outcome. It does nothing on a
-// nil *metrics, so a controller or session built without metrics can
+// nil *metrics, so a controller built without metrics can
 // still call it.
 func (m *metrics) reportCommand(status string) {
 	if m == nil {

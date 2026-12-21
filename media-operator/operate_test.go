@@ -69,23 +69,10 @@ type fakeCluster struct {
 	// dashes.
 	peripherals map[string]*Peripheral
 
-	// The equipment that equipment-operator publishes, one Receiver for
-	// each piece of equipment. sessions is every status.session apply
-	// that this operator sent, and specReleases is every spec apply
-	// that removes spec.session, in order, including the refused ones.
-	receivers       map[string]*Receiver
-	sessions        []receiverApplied
-	specReleases    []receiverApplied
-	sessionsFail    bool
-	receiversAbsent bool
-
 	// The Sinks that audio-operator publishes, and every session apply
-	// that this operator sent to a Sink, in order. The Televisions that
-	// equipment-operator publishes, whose screenAsk requests the pass
-	// relays.
+	// that this operator sent to a Sink, in order.
 	sinks        map[string]*Sink
 	sinkSessions []sinkApplied
-	televisions  map[string]*Television
 
 	// podPatchFails makes the API server refuse a pod label patch. A
 	// pass leaves the pod unlabeled and patches it again on the next
@@ -154,15 +141,6 @@ type sinkApplied struct {
 	manager string
 }
 
-// receiverApplied is one session apply that the operator made: the
-// Receiver it named, the block it wrote, and the field manager it wrote
-// under.
-type receiverApplied struct {
-	name    string
-	session *ReceiverSession
-	manager string
-}
-
 func newFakeCluster() *fakeCluster {
 	return &fakeCluster{
 		events:       &eventstest.Events{},
@@ -181,9 +159,7 @@ func newFakeCluster() *fakeCluster {
 		accounts:     map[string]*clientObject{},
 		bindings:     map[string]*clientObject{},
 
-		receivers:   map[string]*Receiver{},
-		sinks:       map[string]*Sink{},
-		televisions: map[string]*Television{},
+		sinks: map[string]*Sink{},
 
 		peripherals: map[string]*Peripheral{},
 		fails:       map[string]bool{},
@@ -280,10 +256,6 @@ func (f *fakeCluster) handler(t *testing.T) http.Handler {
 			f.applyPlayer(w, r, name)
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/sinks/") && name == "status":
 			f.applySinkSession(w, r, path.Base(path.Dir(r.URL.Path)))
-		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/receivers/") && name == "status":
-			f.applySession(w, r, path.Base(path.Dir(r.URL.Path)))
-		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/receivers/"):
-			f.releaseSpecSession(w, r, name)
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/displays/"):
 			f.apply(w, r, name)
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/resourceclaims/"):
@@ -467,34 +439,6 @@ func (f *fakeCluster) apply(w http.ResponseWriter, r *http.Request, name string)
 	_ = json.NewEncoder(w).Encode(held)
 }
 
-// applySession applies one server-side apply of the status to a
-// Receiver. The session in the body replaces the session in the status,
-// and an apply with no session removes it.
-func (f *fakeCluster) applySession(w http.ResponseWriter, r *http.Request, name string) {
-	held, exists := f.receivers[name]
-	if !exists {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var applied receiverStatusApply
-	_ = json.NewDecoder(r.Body).Decode(&applied)
-	if applied.Metadata.UID != held.Metadata.UID {
-		w.WriteHeader(http.StatusConflict)
-		return
-	}
-	f.sessions = append(f.sessions, receiverApplied{
-		name:    name,
-		session: applied.Status.Session,
-		manager: r.URL.Query().Get("fieldManager"),
-	})
-	if f.sessionsFail {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	held.Status.Session = applied.Status.Session
-	_ = json.NewEncoder(w).Encode(held)
-}
-
 // applySinkSession applies one server-side apply of the status to a
 // Sink. The session in the body replaces the session in the status.
 func (f *fakeCluster) applySinkSession(w http.ResponseWriter, r *http.Request, name string) {
@@ -511,34 +455,6 @@ func (f *fakeCluster) applySinkSession(w http.ResponseWriter, r *http.Request, n
 		manager: r.URL.Query().Get("fieldManager"),
 	})
 	held.Status.Session = applied.Status.Session
-	_ = json.NewEncoder(w).Encode(held)
-}
-
-// releaseSpecSession applies one server-side apply of the spec to a
-// Receiver. The apply has no session, so the API server removes the
-// spec.session that this manager owned.
-func (f *fakeCluster) releaseSpecSession(w http.ResponseWriter, r *http.Request, name string) {
-	held, exists := f.receivers[name]
-	if !exists {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var applied receiverSpecApply
-	_ = json.NewDecoder(r.Body).Decode(&applied)
-	if applied.Metadata.UID != held.Metadata.UID {
-		w.WriteHeader(http.StatusConflict)
-		return
-	}
-	f.specReleases = append(f.specReleases, receiverApplied{
-		name:    name,
-		session: applied.Spec.Session,
-		manager: r.URL.Query().Get("fieldManager"),
-	})
-	if f.sessionsFail {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	held.Spec.Session = applied.Spec.Session
 	_ = json.NewEncoder(w).Encode(held)
 }
 
@@ -582,26 +498,23 @@ func testOperator(t *testing.T, cluster *fakeCluster, wake chan struct{}) *opera
 		// The bus is never run, so a publish finds a nil write queue
 		// and is dropped. That is what a pass needs when the test has
 		// no broker.
-		bus:              newBus(pipeTarget, "media-operator-test", nil, nil, nil),
-		reports:          newReports(wake),
-		focus:            newFocusCache(wake),
-		playerReceivers:  newPlayerReceivers(),
-		peripherals:      newPeripheralCache(),
-		codes:            newCodesCache(wake),
-		panels:           newPanelCache(wake),
-		panelOverrides:   map[string]panelOverride{},
-		panelFaults:      map[string]string{},
-		receiverSessions: map[string]receiverSession{},
-		lastScreens:      map[string]lastScreen{},
-		specReleased:     map[string]bool{},
-		endingLabeled:    map[string]string{},
-		positionWrites:   map[string]time.Time{},
-		displayRestarts:  map[string]displayRestartMemo{},
-		keysPublished:    map[string]string{},
-		recreateBackoff:  map[string]backoffState{},
-		replacements:     map[string]recreate{},
-		wake:             wake,
-		now:              time.Now,
+		bus:             newBus(pipeTarget, "media-operator-test", nil, nil, nil),
+		reports:         newReports(wake),
+		focus:           newFocusCache(wake),
+		peripherals:     newPeripheralCache(),
+		codes:           newCodesCache(wake),
+		panels:          newPanelCache(wake),
+		panelOverrides:  map[string]panelOverride{},
+		panelFaults:     map[string]string{},
+		lastScreens:     map[string]lastScreen{},
+		endingLabeled:   map[string]string{},
+		positionWrites:  map[string]time.Time{},
+		displayRestarts: map[string]displayRestartMemo{},
+		keysPublished:   map[string]string{},
+		recreateBackoff: map[string]backoffState{},
+		replacements:    map[string]recreate{},
+		wake:            wake,
+		now:             time.Now,
 		recorder: events.New(t.Context(), client, operatorComponent,
 			events.Options{Instance: "media-operator-test", Log: io.Discard}),
 	}
@@ -659,7 +572,7 @@ func TestAPassWritesThePlayerStatusFromItsRunningPlay(t *testing.T) {
 
 	got := cluster.players["theater"].Status
 	got.Conditions = withoutBusReady(got.Conditions)
-	want := PlayerStatus{Control: &ControlStatus{Mode: "Legacy"}, Activity: playerPlaying, Play: "movie", Power: playerPowerOn}
+	want := PlayerStatus{Control: &ControlStatus{Mode: "Local"}, Activity: playerPlaying, Play: "movie", Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
 	}
@@ -677,7 +590,7 @@ func TestAPassMarksAPlayerWithNoPlayIdle(t *testing.T) {
 
 	got := cluster.players["theater"].Status
 	got.Conditions = withoutBusReady(got.Conditions)
-	want := PlayerStatus{Control: &ControlStatus{Mode: "Legacy"}, Activity: playerIdle, Power: playerPowerOn}
+	want := PlayerStatus{Control: &ControlStatus{Mode: "Local"}, Activity: playerIdle, Power: playerPowerOn}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("player status = %+v, want %+v", got, want)
 	}
@@ -2068,16 +1981,15 @@ func playersOperator(t *testing.T, cluster *fakeCluster) (*operator, *fakeBroker
 	bus, brokers, connected := startBus(t, 1, nil, nil)
 	waitForConnect(t, connected)
 	return &operator{
-		client:          testAPIClient(t, cluster.handler(t)),
-		view:            cluster.view(),
-		topicBase:       defaultTopicBase,
-		bus:             bus,
-		reports:         newReports(nil),
-		focus:           newFocusCache(nil),
-		playerReceivers: newPlayerReceivers(),
-		peripherals:     newPeripheralCache(),
-		codes:           newCodesCache(nil),
-		panels:          newPanelCache(nil),
+		client:      testAPIClient(t, cluster.handler(t)),
+		view:        cluster.view(),
+		topicBase:   defaultTopicBase,
+		bus:         bus,
+		reports:     newReports(nil),
+		focus:       newFocusCache(nil),
+		peripherals: newPeripheralCache(),
+		codes:       newCodesCache(nil),
+		panels:      newPanelCache(nil),
 		// These tests read what the status publish leaves on the bus.
 		// catchUpEnds stays zero, so the operator treats the broker as
 		// not caught up and publishes no level. The relay tests build
@@ -2424,4 +2336,35 @@ func TestADeletingPlayDoesNotSupersedeTheNextOne(t *testing.T) {
 	if _, held := cluster.pods["arriving-playback"]; !held {
 		t.Error("the Play arriving has no pod, want one created")
 	}
+}
+
+func runPlayers(media *operator, players []Player, plays []Play) {
+	media.screenCache = nil
+	media.reconcilePlayers(players, plays, "", nil)
+}
+
+// runningPlays returns one running Play for the house Player.
+func runningPlays() []Play {
+	play := housePlay("https://nas/film.mkv")
+	play.Status.Phase = phaseRunning
+	return []Play{*play}
+}
+
+// sendPanelDesire delivers one panel desire to the operator as a bus
+// message, in the format the idle client publishes.
+func sendPanelDesire(media *operator, desire string) {
+	media.handleBusMessage(playerPanelTopic(defaultTopicBase, "house", "theater"),
+		[]byte(`{"desire":"`+desire+`"}`))
+}
+
+// countPathRequests counts the requests a pass made against one method
+// and path.
+func countPathRequests(requests []string, want string) int {
+	count := 0
+	for _, request := range requests {
+		if request == want {
+			count++
+		}
+	}
+	return count
 }

@@ -29,7 +29,7 @@ func TestAHomePressPublishesTheHomeCommandAndThenEndsTheRun(t *testing.T) {
 				mustMatch(t, ask.topic, c.playerCommandsTopic)
 				mustMatch(t, ask.retained, false)
 				// The command names the Remote, so the operator does not
-				// ask the receiver to show the Player a second time. It
+				// ask the provider to show the Player a second time. It
 				// already did that for the press on the events topic.
 				mustMatch(t, string(ask.payload), `{"action":"home","remote":"`+remoteOfTopic(events)+`"}`)
 				ending := waitForPublish(t, broker.pubs)

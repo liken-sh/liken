@@ -101,8 +101,7 @@ spec:
                   type: object
                   description: >-
                     Select who sets the volume and handles input requests.
-                    Omit this field to keep the legacy receiver session.
-                    Wait for `status.control` before releasing a held device.
+                    The default is `Local`.
                   required: [mode]
                   x-kubernetes-validations:
                     - rule: "(self.mode == 'External') == has(self.name)"
@@ -114,7 +113,6 @@ spec:
                       description: >-
                         `Local` uses the player's sinks. `External` lets a
                         provider report the volume and receive requests.
-                        Both modes stop legacy equipment control.
                     name:
                       type: string
                       minLength: 1
@@ -407,8 +405,8 @@ spec:
                   enum: ["On", "Off"]
                   description: >-
                     Whether the Player is on. `Off` turns its panel
-                    off, stops playback and asks the provider or
-                    legacy receiver to put the room in standby. A Play that
+                    off, stops playback and asks an external provider
+                    to put the room in standby. A Play that
                     starts sets `On`. When you omit it, the Player is on.
                 passthrough:
                   type: string
@@ -418,10 +416,9 @@ spec:
                     film to the receiver without decoding them. The
                     receiver then decodes them, and its height speakers
                     play Dolby Atmos and DTS:X. `On` has an effect only
-                    for a Player with one entry in `sinks` whose volume a
-                    reachable receiver or external provider sets, and
-                    only for the formats that
-                    the Sink lists in `status.passthrough`. While a track
+                    with one entry in `sinks` and a live provider reporting
+                    reachable volume control. Only the formats the `Sink`
+                    lists in `status.passthrough` pass through. While a track
                     plays this way, only the volume control of the
                     receiver changes the volume. When you omit it, the
                     Player decodes the tracks (`Off`).
@@ -435,15 +432,14 @@ spec:
                 control:
                   type: object
                   description: >-
-                    The selection in effect after the operator finishes
-                    any handoff. Check the generation before proceeding.
+                    The control the operator applied. Compare
+                    `observedGeneration` with the player's `metadata.generation`.
                   properties:
                     mode:
                       type: string
-                      enum: [Legacy, External, Local]
+                      enum: [External, Local]
                       description: >-
-                        The selected mode. `Legacy` means that the operator
-                        matches the screen to a receiver again.
+                        The selected mode. Defaults to `Local`.
                     name:
                       type: string
                       description: The selected `PlayerControl` for `External`.
@@ -488,29 +484,6 @@ spec:
                     The state that the screen's Display last reported:
                     `On`, `BacklightOff`, or `Off`. Empty until a Display
                     reports a state for this Player's screen.
-                receiver:
-                  type: object
-                  description: >-
-                    The Receiver that this Player's video goes through. The
-                    operator finds it from the machine that draws the
-                    screen and the monitor id of the screen. Absent for a
-                    Player that plays directly to its panel or has an
-                    explicit `spec.control`.
-                  properties:
-                    name:
-                      type: string
-                      description: The name of the Receiver.
-                    input:
-                      type: string
-                      description: >-
-                        The input of the Receiver that this Player is
-                        connected to.
-                    reachable:
-                      type: string
-                      description: >-
-                        The status of the Receiver's `Reachable`
-                        condition. Empty until the Receiver has that
-                        condition.
                 screen:
                   type: object
                   description: >-
@@ -588,8 +561,8 @@ spec:
                     condition. `PowerApplied` is absent until `spec.power`
                     first changes. It is `True` with reason `Applied` when
                     the operator applied the last change to the hardware,
-                    and `False` with reason `ReceiverAskFailed` or
-                    `DisplayWriteFailed` when a write failed. The operator
+                    and `False` with reason `DisplayWriteFailed` when a
+                    display write failed. The operator
                     then retries the change on its next pass.
                     `BusReady` says whether the operator can create the
                     pods of this Player that connect to the bus: the idle
@@ -621,7 +594,7 @@ spec:
                           The reason for the status. For `Screen`, it is
                           `Present`, `PanelAway`, `NoDisplay`, `NotReported`,
                           or a reason of the Display. For `PowerApplied`, it
-                          is `Applied`, `ReceiverAskFailed`, or
+                          is `Applied` or
                           `DisplayWriteFailed`. For `BusReady`, it is
                           `BrokerAvailable`, `BrokerUnavailable`,
                           `NameInUse`, or `ServiceAccountNotCreated`.
@@ -786,13 +759,11 @@ spec:
                             client wakes or sleeps the screen when it receives
                             one. The operator publishes `wake` when
                             `spec.power` changes to `On` and `sleep` when it
-                            changes to `Off`. For a Player with a Receiver,
-                            it also passes on the TV's requests: `wake` when
-                            a person selects this Player's input in the TV's
-                            source menu while the screen sleeps, and `sleep`
-                            when the TV goes to standby. Every Player with a
-                            screen has this topic, with or without a
-                            Receiver.
+                            changes to `Off`. For a player with external
+                            control, it also relays new requests from the
+                            provider for the bound screen. A request from
+                            the provider to sleep during playback has no
+                            effect.
                         remotes:
                           type: array
                           x-kubernetes-list-type: atomic

@@ -14,11 +14,10 @@ import (
 func focusOperator(t *testing.T) *operator {
 	t.Helper()
 	media := &operator{
-		topicBase:       defaultTopicBase,
-		bus:             newBus(pipeTarget, "focus-test", nil, nil, nil),
-		focus:           newFocusCache(make(chan struct{}, 1)),
-		playerReceivers: newPlayerReceivers(),
-		log:             io.Discard,
+		topicBase: defaultTopicBase,
+		bus:       newBus(pipeTarget, "focus-test", nil, nil, nil),
+		focus:     newFocusCache(make(chan struct{}, 1)),
+		log:       io.Discard,
 	}
 	media.levels = media.newVolumeEngine()
 	return media
@@ -31,11 +30,10 @@ func focusBrokerOperator(t *testing.T) (*operator, *fakeBroker) {
 	bus, brokers, connected := startBus(t, 1, nil, nil)
 	waitForConnect(t, connected)
 	media := &operator{
-		topicBase:       defaultTopicBase,
-		bus:             bus,
-		focus:           newFocusCache(make(chan struct{}, 1)),
-		playerReceivers: newPlayerReceivers(),
-		log:             io.Discard,
+		topicBase: defaultTopicBase,
+		bus:       bus,
+		focus:     newFocusCache(make(chan struct{}, 1)),
+		log:       io.Discard,
 	}
 	media.levels = media.newVolumeEngine()
 	return media, brokers[0]

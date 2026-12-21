@@ -12,22 +12,47 @@ import (
 	"time"
 )
 
-func TestLocalControlReleasesTheLegacyReceiverAfterRestart(t *testing.T) {
+func onlySinkRequest(t *testing.T, cluster *fakeCluster) *SinkVolumeAsk {
+	t.Helper()
+	if len(cluster.sinkSessions) != 1 {
+		t.Fatalf("got %d sink requests, want 1", len(cluster.sinkSessions))
+	}
+	return cluster.sinkSessions[0].session.VolumeAsk
+}
+
+func TestLocalVolumeWithOrWithoutAnExplicitControl(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		choice *ControlChoice
+	}{
+		{"omitted", nil},
+		{"explicit", &ControlChoice{Mode: "Local"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cluster := volumeCluster()
+				player := cluster.players["theater"]
+				player.Metadata.Generation = 3
+				player.Spec.Control = tc.choice
+				player.Status.Control = &ControlStatus{Mode: "Legacy", ObservedGeneration: 2}
+				media := testOperator(t, cluster, make(chan struct{}, 1))
+				media.pass()
+				mustMatch(t, *cluster.players["theater"].Status.Control, ControlStatus{Mode: "Local", ObservedGeneration: 3})
+				media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
+				synctest.Wait()
+				mustMatch(t, onlySinkRequest(t, cluster).Level, 45)
+			})
+		})
+	}
+}
+
+func TestUnboundControlDoesNotPreserveAnObsoleteMode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := volumeCluster()
-		player := cluster.players["theater"]
-		player.Metadata.Generation = 3
-		mustSucceed(t, json.Unmarshal([]byte(`{"control":{"mode":"Local"}}`), &player.Spec))
-		receiver := cluster.receivers["den-receiver"]
-		receiver.Status.Session = &ReceiverSession{Player: "house/theater", Input: "hdmi"}
-		media := testOperator(t, cluster, make(chan struct{}, 1))
-		media.pass()
-		status := cluster.players["theater"].Status
-		mustMatch(t, status.Receiver, nil)
-		mustMatch(t, receiver.Status.Session, nil)
-		media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
-		synctest.Wait()
-		mustMatch(t, len(cluster.sinkSessions), 1)
+		r := newControlRoom(t)
+		r.control.Spec.PlayerRef.Name = "other"
+		r.player().Status.Control = &ControlStatus{Mode: "Legacy", ObservedGeneration: 2}
+		r.pass()
+		mustMatch(t, r.player().Status.Control, nil)
 	})
 }
 
@@ -81,16 +106,21 @@ func roomLease(holder string) *providerLease {
 	return lease
 }
 
+func addRoomControl(cluster *fakeCluster) *PlayerControl {
+	cluster.players["theater"].Spec.Control = &ControlChoice{Mode: controlExternal, Name: "room"}
+	control := &PlayerControl{Metadata: ObjectMeta{Name: "room", Namespace: "house", UID: "control", ResourceVersion: "1"}}
+	control.Spec.PlayerRef.Name = "theater"
+	cluster.controls["room"] = control
+	return control
+}
+
 func newControlRoom(t *testing.T) *controlledRoom {
 	t.Helper()
 	r := &controlledRoom{cluster: volumeCluster(), server: newCollectionServer()}
 	p := r.player()
 	p.Metadata.Generation = 3
 	p.Metadata.UID = "player"
-	p.Spec.Control = &ControlChoice{Mode: controlExternal, Name: "room"}
-	r.control = &PlayerControl{Metadata: ObjectMeta{Name: "room", Namespace: "house", UID: "control", ResourceVersion: "1"}}
-	r.control.Spec.PlayerRef.Name = "theater"
-	r.cluster.controls["room"] = r.control
+	r.control = addRoomControl(r.cluster)
 	media, broker := caughtUpOperator(t, r.cluster)
 	r.media = media
 	r.messages = map[string][]brokerPublish{}
@@ -140,7 +170,6 @@ func TestControlPublishesSessionAndReceivesTheProvidersScale(t *testing.T) {
 		next := r.control.Status.Player
 		mustMatch(t, next.VolumeAsk.Level, -29.5)
 		mustMatch(t, next.InputAsk.Action, inputEnsure)
-		mustMatch(t, len(r.cluster.sessions), 0)
 		mustMatch(t, len(r.cluster.sinkSessions), 0)
 	})
 }

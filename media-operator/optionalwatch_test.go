@@ -11,40 +11,40 @@ import (
 	"time"
 )
 
-// absentReceivers starts a fake API server that returns 404 for the
-// Receiver collection, as a cluster without the CRD does.
-func absentReceivers(t *testing.T) (*collectionServer, *clusterView) {
+// absentSinks starts a fake API server that returns 404 for the
+// Sink collection, as a cluster without the CRD does.
+func absentSinks(t *testing.T) (*collectionServer, *clusterView) {
 	t.Helper()
 	server := servedCluster(t, newFakeCluster())
-	server.collections[collectionPath(receiverResource)].status = http.StatusNotFound
+	server.collections[collectionPath(sinkResource)].status = http.StatusNotFound
 	return server, watchedView(t, server, make(chan struct{}, 1))
 }
 
-// receiverCount returns -1 when the read fails.
-func receiverCount(view *clusterView) int {
-	receivers, err := view.Receivers()
+// sinkCount returns -1 when the read fails.
+func sinkCount(view *clusterView) int {
+	sinks, err := listOf[Sink](view.sinks)
 	if err != nil {
 		return -1
 	}
-	return len(receivers)
+	return len(sinks)
 }
 
-// The operator starts on a cluster without equipment-operator or
+// The operator starts on a cluster without audio-operator or
 // display-operator, and finds the resource at the first recheck after
 // it is installed.
 func TestAnAbsentOptionalCollectionReadsAsEmptyUntilItArrives(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, view := absentReceivers(t)
-		mustMatch(t, receiverCount(view), 0)
+		server, view := absentSinks(t)
+		mustMatch(t, sinkCount(view), 0)
 
-		server.serve(t, receiverResource, "Receiver", houseReceiver())
+		server.serve(t, sinkResource, "Sink", frontSink())
 		time.Sleep(optionalRecheck - time.Second)
 		synctest.Wait()
-		mustMatch(t, receiverCount(view), 0)
+		mustMatch(t, sinkCount(view), 0)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 
-		mustMatch(t, receiverCount(view), 1)
+		mustMatch(t, sinkCount(view), 1)
 	})
 }
 
@@ -53,26 +53,26 @@ func TestAnAbsentOptionalCollectionReadsAsEmptyUntilItArrives(t *testing.T) {
 // from the version of the list that found the collection.
 func TestAnOptionalCollectionThatArrivedReportsADeletion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server, view := absentReceivers(t)
-		receivers := server.serve(t, receiverResource, "Receiver", houseReceiver())
+		server, view := absentSinks(t)
+		sinks := server.serve(t, sinkResource, "Sink", frontSink())
 		time.Sleep(optionalRecheck + time.Minute)
 		synctest.Wait()
-		mustMatch(t, receiverCount(view), 1)
+		mustMatch(t, sinkCount(view), 1)
 
 		// The reflector lists again when a watch closes within one second
 		// with no event. A longer stream shows that it resumes from its
 		// version.
 		time.Sleep(2 * time.Second)
 		server.mu.Lock()
-		receivers.items = nil
-		receivers.missed = append(receivers.missed, watchLine("DELETED", stamped(t, receivers, houseReceiver())))
+		sinks.items = nil
+		sinks.missed = append(sinks.missed, watchLine("DELETED", stamped(t, sinks, frontSink())))
 		server.mu.Unlock()
-		receivers.live <- closeStream
+		sinks.live <- closeStream
 		time.Sleep(time.Minute)
 		synctest.Wait()
 
-		mustMatch(t, receiverCount(view), 0)
-		mustMatch(t, watchedFromVersion(server.requested(receiverResource)), true)
+		mustMatch(t, sinkCount(view), 0)
+		mustMatch(t, watchedFromVersion(server.requested(sinkResource)), true)
 	})
 }
 

@@ -225,20 +225,18 @@ on a `Player` only when that `Player` needs a different value.
 
 ## Choose the volume control
 
-By default, the operator matches the screen to a receiver and uses
-the receiver's volume while it is reachable. For a player with its
-own speakers and no equipment to operate, you can set
-`spec.control: {mode: Local}`. Volume presses then go to the allocated
-sinks even if a receiver matches the screen.
+By default, volume presses go to the player's allocated sinks.
+You can omit `spec.control` or set `spec.control: {mode: Local}`.
+A player with local control sends no input or power requests to
+a receiver or TV.
 
-To let another operator manage equipment, declare a
+For an external provider, declare a
 [`PlayerControl`](https://liken.sh/media/docs/reference/playercontrols/) in the player's
-namespace and set `spec.control: {mode: External, name: studio}`.
-Use the name of your control in place of `studio`. Both modes release
-the legacy equipment session. **Before changing an existing room**,
-finish playback and hold the equipment. Follow
-[Move a room to theater control](https://liken.sh/theater/docs/guides/move-a-room-to-theater-control/)
-for the order of changes and the rollback procedure.
+namespace. Set `spec.control: {mode: External, name: studio}`, using
+the name of your control in place of `studio`. To let
+`theater-operator` control the room, follow
+[Declare a theater](https://liken.sh/theater/docs/guides/declare-a-theater/)
+before changing the player.
 
     kubectl -n media get player studio -o yaml
     kubectl -n media get playercontrol studio -o yaml
@@ -266,11 +264,9 @@ does not accept.
 
 You need:
 
-* A `Receiver` that belongs to the `Player`, with a `Reachable`
-  condition of `True`. The equipment operator's
-  [install guide](https://liken.sh/equipment/docs/guides/install/#put-it-under-a-player)
-  wires it in. With external control, the provider must report a
-  reachable volume with a valid scale. Local control always decodes.
+* [External control](#choose-the-volume-control) with a live provider
+  reporting reachable volume control and a valid scale. A player
+  with local control always decodes.
 * Exactly one entry in `spec.sinks`, because `mpv` sends one stream
   to one sink.
 * A `Sink` that lists the formats that the receiver accepts.
@@ -287,8 +283,7 @@ Set the field on the `Player`:
 Passthrough is off by default, because it changes how volume works.
 PipeWire cannot scale an encoded track, so while one plays, the sink's
 level and mute have no effect. The remote's volume keys change the
-receiver's own volume, as they do for every `Player` whose volume a
-reachable `Receiver` sets. If external volume disappears during a
+level through the provider. If external volume disappears during a
 play started with passthrough, volume stays unavailable until it
 returns. Restart the play with passthrough off to use the sinks.
 

@@ -3,12 +3,12 @@
 Proposed and built on 2026-12-20. Hardware checks are pending.
 
 Home should bring the picture back from a TV app even when the receiver
-already has the right input. Today `media-operator` recognizes the press
-and `equipment-operator` decides what to send to both devices. Neither
-can change the rule alone. Under [root plan 99](../../plans/99-theater-operator.md),
-`theater-operator` will make that decision. Someone who wants different
-behavior will be able to replace it without replacing playback or the
-device drivers.
+already has the right input. Under
+[root plan 99](../../plans/completed/99-theater-operator.md),
+`media-operator` recognizes the press, `theater-operator` decides what to
+request and `equipment-operator` operates the devices. Someone who wants
+different behavior can replace the room controller without replacing
+playback or the device drivers.
 
 ## Declare the room
 
@@ -45,30 +45,30 @@ TV and display references for a receiver alone. Otherwise the
 
 ## Who can act
 
-One separately installed `Deployment` will elect a leader by `Lease`.
-It will use `kubernetes/informer` to watch all rooms, their references
-and `Play` objects in `Observe`. It will need permission to
-manage `Theater` finalizers, post `Event`s and patch status on
-`Theater`, `PlayerControl`, `Receiver` and `Television`. RBAC grants the
-whole status. The leader will write only its own fields and will need
-no access to the media broker, the host network or a CEC adapter.
+One separately installed `Deployment` elects a leader by `Lease`.
+It uses `kubernetes/informer` to watch all rooms and their references.
+It needs permission to manage `Theater` finalizers, post `Event`s and
+patch status on `Theater`, `PlayerControl`, `Receiver` and `Television`.
+RBAC grants the whole status. The leader writes only its own fields
+and needs no access to the media broker, host network or CEC adapter.
 
-In `Observe`, the default, the leader will write only its own status,
-events and election records. It will compare the declared route and
-proposed actions with the legacy sessions, using the `Player`, its
-unfinished plays and each new session request. `status.comparison`
-will record the last trigger, both decisions and the last mismatch.
-A missing observation will count as unknown. For example, neither
-the reported input nor a session proves the TV showed the picture.
-Once legacy sessions go away, observers will use `PlayerControl` for
-the proposed decisions and leave the legacy comparison absent.
+During the handoff in root plan 99, the leader watched unfinished
+`Play` objects and compared proposed actions with equipment sessions.
+As of 2026-12-20 both modes use `PlayerControl.status.player`. The
+leader checks the `Player`'s acknowledgment of `External` with the
+named control, the player UID, generation and session.
 
-In `Control`, the leader will reject every overlapping claim on a
+In `Observe`, the default, the leader writes only its own status,
+events and election records. It records the last trigger and proposed
+action in `status.comparison`. The reported input alone cannot prove
+the TV showed the picture.
+
+In `Control`, the leader rejects every overlapping claim on a
 `Player`, `PlayerControl`, receiver, TV or display across all rooms in
-that mode. It will check the `Player`'s acknowledgement of `External`
-with the named control, the player UID, generation and session. During
-migration each bound device must acknowledge `Direct` and report
-`ControlReady=True` for its current generation.
+that mode. Each bound device must report `ControlReady=True` at its
+current generation with reason `DirectControl`. During the upgrade,
+the leader also accepts that condition at the current generation
+when both `spec.controlMode` and `status.controlMode` are `Direct`.
 
 `Ready` will report whether the selected mode can run. A missing
 reference, wiring mismatch, conflict or incomplete handoff will set
@@ -143,7 +143,7 @@ when the receiver draws its own. The leader will forward the latest
 absolute level and mute together. Media will keep key repeats, pacing,
 settling and publication on MQTT.
 
-The default `spec.volume.target` will be `Receiver`, preserving today's
+The default `spec.volume.target` will be `Receiver`, preserving the
 screen match. For separate speakers, choose `Sinks` and the provider
 will omit volume. Automatic selection will remain open in
 [media-operator plan 43](../../media-operator/plans/43-the-level-follows-the-sound.md).

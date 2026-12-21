@@ -219,7 +219,7 @@ spec:
                           description: The current leader's identity in the lease.
                     inputSelected:
                       type: boolean
-                      description: Whether the receiver already has the player's input selected.
+                      description: Whether the provider already has the player's input selected.
                     screenAsk:
                       type: object
                       required: [id, at, action]

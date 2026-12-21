@@ -83,8 +83,7 @@ func (a *volumeResultAPI) advance() {
 
 func volumeResultFixture(t *testing.T) (*volumeResultAPI, *receiverUnit, volumeRequest) {
 	t.Helper()
-	receiver := sessionReceiver("receiver.example")
-	receiver.Status.Session.VolumeAsk = &ReceiverVolumeAsk{At: askAt(0), Level: 42}
+	receiver := testReceiver("theater", "receiver.example")
 	receiver.Metadata.UID = "original"
 	receiver.Metadata.ResourceVersion = "37"
 	command := ReceiverVolumeCommand{ID: "turn-down", At: time.Now().UTC().Format(time.RFC3339Nano), Level: new(41.5)}
@@ -102,7 +101,6 @@ func volumeResultFixture(t *testing.T) (*volumeResultAPI, *receiverUnit, volumeR
 	return api, unit, volumeRequest{
 		ReceiverVolumeCommand: command,
 		generation:            receiver.Metadata.Generation,
-		sessionAt:             sessionVolumeAt(&receiver),
 	}
 }
 
@@ -113,14 +111,14 @@ func TestVolumeResultSurvivesConcurrentStatusChanges(t *testing.T) {
 		api.receiver.Status.Results = &ReceiverResults{
 			Volume: &ReceiverCommandResult{ID: "old", Result: "Rejected", Reason: "Expired"},
 		}
-		api.before = func(r *Receiver) { r.Status.Session.Awake = true }
+		api.before = func(r *Receiver) { r.Status.Address = "192.0.2.1" }
 		mustMatch(t, unit.startVolumeCommand(t.Context(), request), true)
 		api.before = func(r *Receiver) {
-			r.Status.Session.VolumeAsk = &ReceiverVolumeAsk{At: askAt(1), Level: 40}
+			r.Status.Commands.Route = &ReceiverRouteCommand{ID: "latest"}
 		}
 		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Sent", "LevelChanged")
-		mustMatch(t, api.receiver.Status.Session.Awake, true)
-		mustMatch(t, api.receiver.Status.Session.VolumeAsk.At, askAt(1))
+		mustMatch(t, api.receiver.Status.Address, "192.0.2.1")
+		mustMatch(t, api.receiver.Status.Commands.Route.ID, "latest")
 		mustDeepEqual(t, api.writes, []ReceiverCommandResult{
 			{ID: request.ID, Result: "Started"},
 			{ID: request.ID, Result: "Sent", Reason: "LevelChanged"},
@@ -202,18 +200,6 @@ func TestVolumeResultStopsRetrying(t *testing.T) {
 		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
 		mustMatch(t, len(api.writes), 0)
 		mustMatch(t, time.Since(began) > 0 && time.Since(began) < 5*time.Second, true)
-	})
-}
-
-func TestVolumeResultNewSessionPressSupersedesDirectCommand(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api, unit, request := volumeResultFixture(t)
-		api.before = func(r *Receiver) {
-			r.Status.Session.VolumeAsk = &ReceiverVolumeAsk{At: askAt(1), Level: 40}
-		}
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
-		mustMatch(t, len(api.writes), 0)
 	})
 }
 

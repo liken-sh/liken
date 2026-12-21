@@ -287,11 +287,11 @@ func TestATelevisionThatIsNotInChargeIsNotApplied(t *testing.T) {
 	})
 }
 
-// The `Deployment` writes `status.session`. A status write is not a
+// A client writes status.sources. A status write is not a
 // spec edit, so it does not change the generation or send a power
 // command, and a TV that a person turned off with its own remote stays
 // off.
-func TestASessionWriteSendsNoPowerCommand(t *testing.T) {
+func TestAReadinessWriteSendsNoPowerCommand(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerStandby))
@@ -299,14 +299,14 @@ func TestASessionWriteSendsNoPowerCommand(t *testing.T) {
 		appliedAt(t, api, "lounge", 1)
 		wire.Add(televisionTV(cec.PowerStandby))
 
-		asleep := wokeNow()
-		asleep.Awake = false
-		mustSucceed(t, ApplyTelevisionSession(api.client, "lounge", asleep))
+		tv := sourceTV(false)
+		tv.Spec.Power = TelevisionOn
+		api.putTelevision(tv)
 		time.Sleep(4 * cecPowerWindow)
 
 		television, _ := api.television("lounge")
 		mustMatch(t, television.Metadata.Generation, int64(1))
-		mustDeepEqual(t, television.Status.Session, asleep)
+		mustDeepEqual(t, television.Status.Sources, tv.Status.Sources)
 		mustMatch(t, sentOf(wire, cec.OpImageViewOn), 1)
 	})
 }

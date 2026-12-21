@@ -14,9 +14,8 @@ package main
 //
 // PipeWire cannot scale a bitstream, so the Sink's volume and mute do
 // nothing while one plays. A Player therefore passes through only when
-// a reachable Receiver handles its volume presses (levelReceiver), so
-// the receiver's own volume works. A Player with more than one sink
-// decodes, because mpv sends one stream to one sink.
+// a live provider reports reachable volume control. With multiple sinks mpv
+// decodes, because it sends one stream to one sink.
 
 import (
 	"errors"
@@ -87,12 +86,8 @@ func (o *operator) passthroughFor(player *Player) passthroughDecision {
 	if count := len(player.Spec.Sinks); count != 1 {
 		return decodes(fmt.Sprintf("spec.sinks has %d entries, and passthrough needs exactly one", count))
 	}
-	if player.Spec.Control != nil {
-		if !o.externalVolumeReady(player) {
-			return decodes("passthrough needs a live provider with reachable external volume")
-		}
-	} else if _, sets := o.levelReceiver(player); !sets {
-		return decodes("no Receiver matches the Player's screen with a Reachable condition of True, and passthrough needs one to set the volume")
+	if !o.externalVolumeReady(player) {
+		return decodes("passthrough needs a live provider with reachable external volume")
 	}
 	if len(rememberedSinks(player)) == 0 || player.Status.Sinks[0].Name == "" {
 		return decodes("status.sinks lists no Sink, and stays empty until the Player's first playback claim is allocated")
@@ -150,12 +145,13 @@ func (o *operator) passingThrough(p *Player, plays []Play) bool {
 }
 
 func (o *operator) externalVolumeReady(p *Player) bool {
-	if p.Spec.Control.Mode != controlExternal {
+	choice := p.controlChoice()
+	if choice.Mode != controlExternal {
 		return false
 	}
 	key := playerKey(p.Metadata.Namespace, p.Metadata.Name)
 	b := o.controls.bound[key]
-	if !b.live(o.now()) || b.name != p.Spec.Control.Name || b.report.UID != p.Metadata.UID || !b.device().reported {
+	if !b.live(o.now()) || b.name != choice.Name || b.report.UID != p.Metadata.UID || !b.device().reported {
 		return false
 	}
 	// Pod creation precedes the player pass. Check the control and Lease

@@ -23,8 +23,6 @@ func TestAnHourOfPlaybackWritesOnlyOnTicks(t *testing.T) {
 		time.Sleep(screenGapBound)
 		synctest.Wait()
 		server := servedCluster(t, cluster)
-		server.serve(t, sinkResource, "Sink")
-		server.serve(t, televisionResource, "Television")
 		media.view = watchedView(t, server, wake)
 		media.reports.readPodsFrom(media.view)
 		synctest.Wait()

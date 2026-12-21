@@ -201,7 +201,7 @@ func TestARestartSendsNoUnreportedFieldTheStatusRecords(t *testing.T) {
 			receiver.Metadata.Generation = 9
 		}},
 		{"an upgrade at the recorded generation", func(receiver *Receiver) { receiver.Status.SettingsGeneration = 4 }},
-		{"an upgrade after a session flag moved the generation", func(receiver *Receiver) { receiver.Status.SettingsGeneration = 3 }},
+		{"an upgrade after another spec edit moved the generation", func(receiver *Receiver) { receiver.Status.SettingsGeneration = 3 }},
 	}
 	t.Parallel()
 	for _, one := range cases {
@@ -281,8 +281,10 @@ func TestAFieldTheReceiverNeverConfirmsStopsAfterThreeSends(t *testing.T) {
 		mustSucceed(t, operator.pass(t.Context()))
 		fake.refuseAnySet(t, quietPeriod)
 
-		status := api.waitForStatus(t, func(status ReceiverStatus) bool { return len(status.Conditions) == 2 })
-		mustMatch(t, status.Conditions[1], Condition{
+		status := api.waitForStatus(t, func(status ReceiverStatus) bool {
+			return conditionOf(status.Conditions, settingsConfirmedConditionType).Status == ConditionFalse
+		})
+		mustMatch(t, conditionOf(status.Conditions, settingsConfirmedConditionType), Condition{
 			Type:               settingsConfirmedConditionType,
 			Status:             ConditionFalse,
 			ObservedGeneration: receiver.Metadata.Generation,
@@ -299,7 +301,9 @@ func TestAFieldTheReceiverNeverConfirmsStopsAfterThreeSends(t *testing.T) {
 		fake.volunteer("SSHOSCONARC ON")
 		waitForObservedSettings(t, operator, "theater", func(s denon.Settings) bool { return *s.HDMI.ARC })
 		mustSucceed(t, operator.pass(t.Context()))
-		api.waitForStatus(t, func(status ReceiverStatus) bool { return len(status.Conditions) == 1 })
+		api.waitForStatus(t, func(status ReceiverStatus) bool {
+			return conditionOf(status.Conditions, settingsConfirmedConditionType).Type == ""
+		})
 		fake.volunteer("SSHOSCONARC OFF")
 		waitForObservedSettings(t, operator, "theater", func(s denon.Settings) bool { return !*s.HDMI.ARC })
 		mustSucceed(t, operator.pass(t.Context()))
@@ -328,8 +332,10 @@ func TestAZoneControlTheReceiverNeverConfirmsStopsAfterThreeSends(t *testing.T) 
 		mustSucceed(t, operator.pass(t.Context()))
 		fake.refuseAnySet(t, quietPeriod)
 
-		status := api.waitForStatus(t, func(status ReceiverStatus) bool { return len(status.Conditions) == 2 })
-		mustMatch(t, status.Conditions[1].Message, "The receiver did not report the declared value after 3 sends: spec.zones.zone2.volume")
+		status := api.waitForStatus(t, func(status ReceiverStatus) bool {
+			return conditionOf(status.Conditions, settingsConfirmedConditionType).Status == ConditionFalse
+		})
+		mustMatch(t, conditionOf(status.Conditions, settingsConfirmedConditionType).Message, "The receiver did not report the declared value after 3 sends: spec.zones.zone2.volume")
 	})
 }
 

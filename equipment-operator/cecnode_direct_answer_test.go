@@ -12,11 +12,12 @@ import (
 func readyDirectSource(t *testing.T, tv Television) (*cecAPI, *cectest.Bus) {
 	t.Helper()
 	wire := fakeCECBus()
-	tv.Spec.ControlMode = directMode
 	api := controlling(t, wire, tv)
 	api.scanned(t, "node-1")
 	runEventedLoop(t, api)
-	tvMode(t, api, directMode, ConditionTrue)
+	api.waitForTelevision(t, "lounge", func(tv Television) bool {
+		return conditionOf(tv.Status.Conditions, conditionControlReady).Reason == reasonDirectControl
+	})
 	api.surface("media/screen", "full")
 	synctest.Wait()
 	return api, wire
@@ -41,7 +42,6 @@ func startSlowWake(t *testing.T, api *cecAPI, wire *cectest.Bus) {
 	booting.Transition = 1000
 	wire.Add(booting)
 	tv := directWakeTV(true)
-	tv.Spec.ControlMode = directMode
 	api.putTelevision(tv)
 	synctest.Wait()
 	mustMatch(t, sentOf(wire, cec.OpImageViewOn), 1)
@@ -102,7 +102,6 @@ func TestDirectWakeStopsAnsweringWhenItLosesThePictureOrCommand(t *testing.T) {
 		{"lost surface", func(_ *testing.T, api *cecAPI) { api.surface("media/screen", "") }},
 		{"cancelled", func(_ *testing.T, api *cecAPI) {
 			tv := sourceTV(true)
-			tv.Spec.ControlMode = directMode
 			tv.Status.Commands = &TelevisionCommands{}
 			api.putTelevision(tv)
 		}},

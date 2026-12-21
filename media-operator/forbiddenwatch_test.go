@@ -57,7 +57,7 @@ func TestAReportWhileThePodWatchIsForbiddenSendsNoRequest(t *testing.T) {
 // an optional resource reads it.
 func TestAnUnservedCollectionReadsAsEmptyWhileTheStoreIsNotReady(t *testing.T) {
 	server := newCollectionServer()
-	source := watchedSource{client: viewClient(t, server), resource: receiverResource}
+	source := watchedSource{client: viewClient(t, server), resource: sinkResource}
 
 	listed, err := source.List()
 	mustSucceed(t, err)

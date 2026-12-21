@@ -256,7 +256,7 @@ func displayMark(display Display) displayPlace {
 }
 
 // watchReceiverSpecs wakes the loop when a Receiver is created,
-// deleted, changes its spec, or stages a session in Hold. Ordinary
+// deleted or changes its spec. Ordinary
 // volume reports never wake the loop.
 func watchReceiverSpecs(ctx context.Context, client *Client, wake chan<- struct{}, restarted func(), held *watchStore) {
 	receivers := markHandler[Receiver, specMark]{what: "the Receivers", wake: wake, mark: receiverSpecMark}
@@ -268,17 +268,12 @@ func watchReceiverSpecs(ctx context.Context, client *Client, wake chan<- struct{
 // change. The UID tells a recreated object from the old one, as in
 // displayPlace, because the new object can have the same generation.
 type specMark struct {
-	staged     string
 	uid        string
 	generation int64
 }
 
 func receiverSpecMark(receiver Receiver) specMark {
-	mark := specMark{uid: receiver.Metadata.UID, generation: receiver.Metadata.Generation}
-	if receiver.Spec.ControlMode == holdMode {
-		mark.staged = digest(receiver.session())
-	}
-	return mark
+	return specMark{uid: receiver.Metadata.UID, generation: receiver.Metadata.Generation}
 }
 
 type DisplayList struct {

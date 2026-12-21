@@ -72,17 +72,16 @@ func TestDirectVolumeRefusalLeavesAmpMuted(t *testing.T) {
 	})
 }
 
-func TestSessionVolumeSupersedesDirectWhileStarting(t *testing.T) {
+func TestNewVolumeSupersedesPreviousWhileStarting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		receiver := directReceiver(fake)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
 		api, controller, _ := reachedController(t, receiver)
 		api.volumeGate = make(chan struct{})
 		direct := directVolume(t, receiver, "press", `"level":42`, time.Now())
 		passWith(t, api, controller, direct)
 		synctest.Wait()
-		passWith(t, api, controller, askingVolume(direct, 41, askAt(1)))
+		passWith(t, api, controller, directVolume(t, direct, "next", `"level":41`, time.Now()))
 		close(api.volumeGate)
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string{"MV41"})

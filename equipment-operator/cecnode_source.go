@@ -54,23 +54,19 @@ func (n *cecNode) currentSource() cec.PhysicalAddress {
 	return n.source
 }
 
-// claimInput sends Image View On to the TV and then broadcasts Active
+// checkedClaim sends Image View On to the TV and then broadcasts Active
 // Source for physical. HDMI-CEC 1.3a, CEC 13.1.2, says a source that
 // needs the screen sends Image View On with each Active Source, because
 // it cannot know whether the TV is in standby. A TV that shows its own
 // apps switches input on that pair but not on Active Source alone. So a
-// wake and a home press claim the input here, and a reply to another
+// wake and a show command claim the input here, and a reply to another
 // device's request calls announceSource. On a failure it returns the
 // name of the message that failed, with the error.
-func (n *cecNode) claimInput(own cec.LogicalAddress, physical cec.PhysicalAddress) (string, error) {
-	return n.checkedClaim(own, physical, nil)
-}
-
 func (n *cecNode) checkedClaim(own cec.LogicalAddress, physical cec.PhysicalAddress, current func() bool) (string, error) {
 	if _, err := n.device.Transmit(cec.ImageViewOn(own, cec.AddressTV), 0, 0); err != nil {
 		return "Image View On", err
 	}
-	if current != nil && !current() {
+	if !current() {
 		return "Active Source", context.Canceled
 	}
 	return n.announceSource(own, physical)
@@ -92,8 +88,7 @@ func (n *cecNode) announceSource(own cec.LogicalAddress, physical cec.PhysicalAd
 // claimSource claims the input for the adapter's own physical address,
 // then guards the claim for cecWakeGuard. When another source sends
 // Active Source, the adapter waits cecWakeSettle and claims again, up
-// to cecWakeReclaims more times. n.woken.claims counts the sends of
-// each wake, so a wake that runs again does not start the count over.
+// to cecWakeReclaims more times.
 //
 // The guard takes the input back from a source that claims it without
 // a person, such as a streaming player that wakes with the room. It
@@ -114,21 +109,8 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 	claim := claimWords{pair: !n.consumeStreamPath(physical)}
 	sends := 0
 	var began time.Time
-	current := func() bool { return job.current == nil || job.current(began) }
+	current := func() bool { return job.current(began) }
 	send := func() *powerResult {
-		n.mutex.Lock()
-		budget := &n.woken.claims
-		if budget.sent != job.key {
-			budget.sent, budget.sends = job.key, 0
-		}
-		spent := budget.sends > cecWakeReclaims
-		if !spent {
-			budget.sends++
-		}
-		n.mutex.Unlock()
-		if spent {
-			return nil
-		}
 		if !current() {
 			return &powerResult{stopped: true}
 		}
@@ -148,7 +130,6 @@ func (n *cecNode) claimSource(ctx context.Context, job *wakeJob, own cec.Logical
 			return &powerResult{verdict: verdict{ConditionFalse, reasonRefused, message}, log: message}
 		}
 		sends++
-		job.claimed.Store(true)
 		return nil
 	}
 	if ended := send(); ended != nil {

@@ -3,16 +3,9 @@ package main
 // A Player's screen comes from the allocation of its idle claim. The
 // claim has no allocation while the pod that holds it is replaced,
 // between the delete of the old pod and the scheduling of the new one.
-// If the Receiver match followed the claim through that gap, the pass
-// would remove the session from the Receiver and write it again after
-// the gap, and the equipment would turn off and on each time a screen
-// pod is replaced. A press during the gap would also not switch the
-// Receiver's input, and a Television's screen request would not be
-// relayed. So for up to screenGapBound the pass matches the Receivers
-// against the last screen that the Player resolved.
-//
-// The pass matches that screen against the Receivers as it reads them
-// now, so rewiring a Receiver during a gap still moves the session.
+// Changing the screen identity interrupts a PlayerControl session.
+// Keep the last screen through a short gap so that replacing the pod
+// does not cancel pending requests or disable the remote.
 
 import "time"
 
@@ -25,7 +18,7 @@ import "time"
 // with a backoff of up to 10 s, and when another operator that replaces
 // the screen pod stops between its delete and its create, so that a new
 // leader makes the create after its 30-second Lease. The cost is that a
-// screen that is really gone keeps its Receiver session for up to 90 s.
+// screen that is really gone stays in the report for up to 90 s.
 const screenGapBound = 90 * time.Second
 
 // lastScreen is the last screen that one Player resolved since this
@@ -37,14 +30,13 @@ type lastScreen struct {
 	lostAt time.Time
 }
 
-// matchedScreen returns the screen to match a Player's Receivers
-// against: the screen the claim resolves to now, or the last one while
+// matchedScreen returns the allocated screen or the last one while
 // the gap is shorter than screenGapBound. The last screen is kept only
-// in memory, so an operator that starts during a gap matches nothing
+// in memory, so an operator that starts during a gap reports no screen
 // until the claim is allocated again.
 //
 // The first pass of a gap requeues a pass at the end of the bound, so
-// the session is removed then and not at the next unrelated event.
+// the provider sees the loss before the next unrelated event.
 func (o *operator) matchedScreen(player *Player) (screen, bool) {
 	key := playerKey(player.Metadata.Namespace, player.Metadata.Name)
 	if found, resolved := o.screenLookup().screenFor(player); resolved {

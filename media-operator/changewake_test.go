@@ -156,52 +156,6 @@ func TestADisplayWakesThePassWhenItsStatusChanges(t *testing.T) {
 	}
 }
 
-func TestAReceiverWakesThePassWhenTheEquipmentOrItsWiringChanges(t *testing.T) {
-	baseline := houseReceiver()
-	sessioned := houseReceiver()
-	sessioned.Status.Session = &ReceiverSession{Player: "house/theater", Input: "GAME", Active: true}
-	specSessioned := houseReceiver()
-	specSessioned.Spec.Session = &ReceiverSession{Player: "house/theater", Input: "GAME"}
-	switched := houseReceiver()
-	switched.Status.Input = "CBL/SAT"
-	rewired := houseReceiver()
-	rewired.Spec.Inputs = rewired.Spec.Inputs[:1]
-	unreachable := houseReceiver()
-	unreachable.Status.Conditions[0].Status = "False"
-	newLevel := houseReceiver()
-	newLevel.Status.Zones = map[string]ReceiverZone{mainZone: {Volume: "46.5"}}
-	rescaled := houseReceiver()
-	rescaled.Spec.Volume = &ReceiverVolume{Max: 60}
-	withVolumeAsk := houseReceiver()
-	withVolumeAsk.Status.Session = &ReceiverSession{Player: "house/theater", Input: "GAME",
-		VolumeAsk: &VolumeAsk{Level: 45, At: "2026-10-04T12:15:25.164Z"}}
-
-	cases := []struct {
-		name   string
-		before *Receiver
-		after  *Receiver
-		want   bool
-	}{
-		{name: "this operator applies the status session", before: baseline, after: sessioned, want: false},
-		{name: "this operator releases the spec session", before: specSessioned, after: baseline, want: false},
-		{name: "the receiver changes input", before: baseline, after: switched, want: true},
-		{name: "a person rewires the inputs", before: baseline, after: rewired, want: true},
-		{name: "the receiver stops answering", before: baseline, after: unreachable, want: true},
-		{name: "the receiver reports a level", before: baseline, after: newLevel, want: true},
-		{name: "a person changes the volume scale", before: baseline, after: rescaled, want: true},
-		{name: "this operator writes a volume ask", before: baseline, after: withVolumeAsk, want: false},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			wake := make(chan struct{}, 1)
-
-			handChange(t, receiverRule.handler(wake), each.before, each.after)
-
-			mustMatch(t, len(wake) == 1, each.want)
-		})
-	}
-}
-
 func TestASinkWakesThePassWhenItsScaleOrItsReportChanges(t *testing.T) {
 	baseline := frontSink()
 	reported := frontSink()
@@ -229,29 +183,6 @@ func TestASinkWakesThePassWhenItsScaleOrItsReportChanges(t *testing.T) {
 			wake := make(chan struct{}, 1)
 
 			handChange(t, sinkRule.handler(wake), each.before, each.after)
-
-			mustMatch(t, len(wake) == 1, each.want)
-		})
-	}
-}
-
-func TestATelevisionWakesThePassForANewScreenAsk(t *testing.T) {
-	cases := []struct {
-		name   string
-		before *Television
-		after  *Television
-		want   bool
-	}{
-		{name: "a new ask", before: screenAskOn("2026-10-04T12:00:00.000Z", "Wake"),
-			after: screenAskOn("2026-10-04T12:05:00.000Z", "Wake"), want: true},
-		{name: "the same ask", before: screenAskOn("2026-10-04T12:00:00.000Z", "Wake"),
-			after: screenAskOn("2026-10-04T12:00:00.000Z", "Wake"), want: false},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			wake := make(chan struct{}, 1)
-
-			handChange(t, televisionRule.handler(wake), each.before, each.after)
 
 			mustMatch(t, len(wake) == 1, each.want)
 		})

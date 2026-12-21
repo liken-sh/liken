@@ -1,7 +1,7 @@
 package main
 
 // Conversions between a value in the units a person reads, such as the
-// level of status.session.volumeAsk, and the integer steps a driver sends
+// level of status.commands.volume, and the integer steps a driver sends
 // and reports.
 
 import (

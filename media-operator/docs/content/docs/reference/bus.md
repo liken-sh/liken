@@ -202,17 +202,14 @@ Each operator publishes its topics under its own base.
 | `liken/media` | the media operator | runs, `Player`s, and controllers, listed in the table below | this page |
 | `liken/library` | the library operator | library reports, catalog availability, and play requests | [The library bus](https://liken.sh/library/docs/reference/bus/) |
 
-No device operator connects to the bus. The media operator writes a
-`Player`'s requested volume, power state, and input into the
-[`Receiver`](https://liken.sh/equipment/docs/reference/receivers/) or
-the [`Sink`](https://liken.sh/audio/docs/reference/sinks/) that serves
-the `Player`, and reads back what the device reports there. With
-external control, the same topics feed a
-[`PlayerControl`](/docs/reference/playercontrols/). The provider
-reads requests there and reports the level. The operator publishes
-`available: false` on the volume topic when control is unavailable.
-Local control sends volume requests only to sinks and skips input
-requests.
+No device operator connects to the bus. By default, the media operator
+writes volume requests to each allocated
+[`Sink`](https://liken.sh/audio/docs/reference/sinks/) and reads
+back its level. With external control, a
+[`PlayerControl`](/docs/reference/playercontrols/) carries volume,
+power and input requests to a provider. The provider reports the
+level there. The media operator publishes `available: false` on the
+volume topic when external control is unavailable.
 
 ## The media tree
 
@@ -243,9 +240,9 @@ topic. It publishes `play-next` when a person accepts the up-next offer
 on the scrubber, and the client that created the `Play` creates the next
 `Play`. It publishes `home` when a person presses home during a film,
 just before the `Play` ends, and the program that draws the idle
-screen treats it as a press of the home key. Any other program can publish `home` there too. The
-operator then asks the receiver or external provider to show the `Player`, the same as
-it does for a remote's home key.
+screen treats it as a press of the home key. Any other program can
+publish `home` there too. The operator then asks an external provider
+to show the `Player`, as it does for a remote's home key.
 
 In this table, "the playback pod" means its command sidecar, which is
 the only container of the pod that connects to the bus. "The idle pod"
@@ -265,18 +262,18 @@ The operator subscribes to these topic filters.
 | `plays/+/+/availability` | accepts a retained report only while the run's current pod is online |
 | `remotes/+/+/focus` | after a restart, reads back the focus marks it published, and publishes only a mark that a restarted broker lost |
 | `remotes/+/+/focus/cycle` | moves the mark to the next bound `Player` |
-| `remotes/+/+/events` | sets the `Player`'s `spec.power` for a power key, and for any key on a `Player` that is off. Changes the volume for a volume key. For any other key, asks the focused player's receiver or external provider to select the `Player`'s input when it is not selected, and to show the `Player` for a home key |
+| `remotes/+/+/events` | Sets the focused player's `spec.power` for a power key or a press that wakes the player. Other presses ask an external provider to select the input if needed. Home always asks to show the player. Volume keys also change the volume. |
 | `remotes/+/+/availability` | accepts the declared codes only while the `Remote`'s pod is online |
 | `remotes/+/+/codes` | subtracts the declared codes from the key table and reports the result in `status.unbound` |
 | `players/+/+/panel` | overrides the screen's `Display` to match the requested panel state |
 | `players/+/+/volume` | reads back the levels it published, so after a restart it does not publish a level that the broker already has |
 | `players/+/+/volume/commands` | changes the volume, the same as a volume key |
-| `players/+/+/commands` | asks the receiver or external provider to show the `Player` when a `home` request names no `Remote` |
+| `players/+/+/commands` | asks the external provider to show the `Player` when a `home` request names no `Remote` |
 
 Most key presses never pass through the operator. A key event goes from
 the `Remote`'s pod directly to the playback pod or the idle client, and
 only the program that has the `Remote`'s focus acts on it. So a
 controller keeps working while the operator is down. The volume keys,
 the power keys, and the input requests are the exceptions, because the
-operator acts on them through the `Player`, the `Receiver`, or the
+operator acts on them through the `Player`, the `PlayerControl`, or the
 `Sink`. They do nothing while no operator replica is the leader.

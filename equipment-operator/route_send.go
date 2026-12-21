@@ -44,7 +44,7 @@ func (u *receiverUnit) routeStillCurrent(ctx context.Context, q *routeRequest, c
 	read, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	r, err := GetReceiver(u.client.withContext(read), u.name)
-	if err != nil || read.Err() != nil || !current(r) || r.session() != nil {
+	if err != nil || read.Err() != nil || !current(r) {
 		return false
 	}
 	result := r.Status.Results.entry("route")
@@ -109,9 +109,11 @@ func (u *receiverUnit) sendRouteStep(ctx context.Context, q *routeRequest, step 
 }
 
 // Some receivers accept the input even when the power reply never
-// arrives. Give them the same time to wake as a session does.
+// arrives. Bound the wait before trying the input.
+const routePowerWait = 10 * time.Second
+
 func (u *receiverUnit) awaitRoutePower(ctx context.Context, q *routeRequest) {
-	deadline := time.After(sessionPowerWait)
+	deadline := time.After(routePowerWait)
 	for q.disconnects == u.disconnects.Load() && u.route.powerSent.pending.Load() != nil {
 		select {
 		case <-ctx.Done():

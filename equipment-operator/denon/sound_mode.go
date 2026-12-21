@@ -5,8 +5,7 @@ package denon
 // the incoming signal, such as MSDOLBY AUDIO-DD or MSDTS HD MSTR. If
 // the operator compared the declared word with the reported word, it
 // would find a difference while the receiver already runs the declared
-// family, and send the command again each time the session checks the
-// mode. A report can also contain runs of spaces, and a person can
+// family. A report can also contain runs of spaces, and a person can
 // declare the mode in lowercase.
 //
 // soundModeFamilies maps each command family to the modes that the
@@ -26,8 +25,7 @@ package denon
 // A reported mode matches only the families that the table lists it
 // under. The table lists DOLBY SURROUND under DOLBY DIGITAL only, so a
 // model that selects Dolby Surround for MSMOVIE never matches a
-// declared MOVIE, and the session sends MSMOVIE again each time it
-// checks the mode.
+// declared MOVIE.
 
 import "strings"
 

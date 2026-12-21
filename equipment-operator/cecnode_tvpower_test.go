@@ -42,7 +42,7 @@ func TestATVAskedOnceIsAskedAgainAfterItsPowerIsUnknownAgain(t *testing.T) {
 		wire.Send(cec.ReportPhysicalAddress(0, 0x0000, 0))
 		api.waitForEntry(t, "den", "node-1", func(entry CECAdapterStatus) bool { return entry.Devices[0].Power == "Standby" })
 		wire.Add(televisionTV(cec.PowerUnknown))
-		askPowerRead(t, api, "2026-09-27T18:04:05.123Z")
+		api.putTelevision(requestingPower("now", "Read"))
 		api.waitForEntry(t, "den", "node-1", func(entry CECAdapterStatus) bool { return entry.Devices[0].Power == "" })
 		wire.Add(televisionTV(cec.PowerOn))
 		before := powerQuestions(wire)
@@ -80,7 +80,7 @@ func TestANewTVIsAskedItsPowerOnce(t *testing.T) {
 	})
 }
 
-// A powerAsk during a read of the TV's power waits for that read
+// A Read command during a read of the TV's power waits for that read
 // and uses its result, so the bus has one Give Device Power Status.
 func TestAPressReadSharesAQuestionInFlight(t *testing.T) {
 	t.Parallel()
@@ -94,10 +94,9 @@ func TestAPressReadSharesAQuestionInFlight(t *testing.T) {
 		before := powerQuestions(wire)
 
 		wire.Send(cec.ReportPhysicalAddress(0, 0x0000, 0))
-		askPowerRead(t, api, "2026-09-27T18:04:05.123Z")
+		api.putTelevision(requestingPower("now", "Read"))
 
-		television := api.waitForTelevision(t, "lounge", func(television Television) bool { return television.Status.PowerRead != nil })
-		mustMatch(t, television.Status.PowerRead.Power, "On")
+		mustMatch(t, powerReply(t, api, "now").Power, "On")
 		mustMatch(t, powerQuestions(wire)-before, 1)
 	})
 }
@@ -126,10 +125,9 @@ func pressWhileTheTVAnswers(t *testing.T, wire *cectest.Bus, api *cecAPI) {
 	t.Helper()
 	time.Sleep(1300 * time.Millisecond)
 
-	askPowerRead(t, api, "2026-09-27T18:04:05.123Z")
+	api.putTelevision(requestingPower("now", "Read"))
 
-	television := api.waitForTelevisionWithin(t, "lounge", 3*time.Second, func(television Television) bool { return television.Status.PowerRead != nil })
-	mustMatch(t, television.Status.PowerRead.Power, "On")
+	mustMatch(t, powerReply(t, api, "now").Power, "On")
 	settle()
 	mustMatch(t, powerQuestions(wire), 1)
 }

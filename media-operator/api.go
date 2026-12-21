@@ -103,11 +103,6 @@ type PlayerStatus struct {
 	// empty until the `Display` reports one.
 	Panel string `json:"panel,omitempty"`
 
-	// Receiver is the `Receiver` and its input that the `Player` plays
-	// through. It is absent when the `Player` plays straight into its
-	// panel.
-	Receiver *PlayerReceiverStatus `json:"receiver,omitempty"`
-
 	// Idle is nil when the `Player` has no idle claim.
 	Idle *PlayerIdleStatus `json:"idle,omitempty"`
 
@@ -150,16 +145,6 @@ type PlayerScreenStatus struct {
 
 // A `Player` condition sets no `observedGeneration`.
 type PlayerCondition = conditions.Condition
-
-// PlayerReceiverStatus is the `Receiver` input that the `Player`'s
-// machine and monitor are connected to. `reachable` is the status of
-// that `Receiver`'s `Reachable` condition, and it is empty until
-// equipment-operator reports one.
-type PlayerReceiverStatus struct {
-	Name      string `json:"name,omitempty"`
-	Input     string `json:"input,omitempty"`
-	Reachable string `json:"reachable,omitempty"`
-}
 
 // PlayerIdleStatus is what the controller of the idle screen needs to
 // start its client pod. `claim` is the idle claim, which that pod names
@@ -281,7 +266,7 @@ type PlayerSpec struct {
 
 	// Passthrough is `On` or `Off`, and an absent field means `Off`.
 	// `On` sends a film's Dolby or DTS track to the A/V receiver
-	// encoded, when the sink and the receiver allow it
+	// encoded, when the sink and external volume control allow it
 	// (`passthrough.go`).
 	Passthrough string `json:"passthrough,omitempty"`
 }

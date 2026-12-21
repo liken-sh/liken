@@ -69,13 +69,11 @@ func postTransitions(recorder *events.Recorder, about events.ObjectReference, pr
 
 // badStatus returns the status that events.Recorder.Transition posts as
 // a Warning: the condition's own status when its reason is in
-// warningReasons, and empty otherwise. InputSelected is never a
-// Warning, because it changes when a person picks another input, and
-// its Unreachable reason repeats the Warning that Reachable posts.
+// warningReasons, and empty otherwise.
 // InCharge is never a Warning, because AnotherInCharge only means that
 // another Television of the same bus applies spec.power.
 func badStatus(condition Condition) conditions.Status {
-	if condition.Type == inputSelectedConditionType || condition.Type == conditionInCharge {
+	if condition.Type == conditionInCharge {
 		return ""
 	}
 	if warningReasons[condition.Reason] {

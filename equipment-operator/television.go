@@ -31,62 +31,14 @@ type TelevisionList struct {
 }
 
 type TelevisionSpec struct {
-	ControlMode string         `json:"controlMode,omitempty"`
-	CEC         *TelevisionCEC `json:"cec,omitempty"`
+	CEC *TelevisionCEC `json:"cec,omitempty"`
 	// Power is applied once for each generation and not applied again
 	// afterward, so a person who turns the TV off with its own remote is
 	// not overruled.
 	Power TelevisionPower `json:"power,omitempty"`
 }
 
-// TelevisionSession is the Receiver session that uses this TV: its
-// Player, the Display on the session's input, and whether the session
-// is awake. The Deployment copies it from the Receiver. It is status
-// because no person sets it.
-//
-// The node workload runs one wake for each new WokeAt and one standby
-// for each new StandbyAt. A wake is keyed on a time and not on Awake,
-// because a powerAsk that turns the room on while the session is
-// already awake must wake the TV again. Only a powerAsk that turns the
-// room off writes StandbyAt. A session that goes to sleep leaves the TV on, because the
-// TV can be showing another input.
-type TelevisionSession struct {
-	Player    string `json:"player"`
-	Display   string `json:"display"`
-	Awake     bool   `json:"awake,omitempty"`
-	WokeAt    string `json:"wokeAt,omitempty"`
-	StandbyAt string `json:"standbyAt,omitempty"`
-	// PowerReadAt requests one read of the TV's power. A powerAsk needs
-	// the TV's current power to decide whether the room is on. The node
-	// workload writes the result to status.powerRead.
-	PowerReadAt string `json:"powerReadAt,omitempty"`
-	// ShowAt requests, for a home press, that the node workload switch a
-	// TV that is on to the session's Display. Each new time is one
-	// request.
-	ShowAt string `json:"showAt,omitempty"`
-}
-
-// TelevisionPowerRead is the result of one session.powerReadAt. At is
-// the request's time, and Power is empty when the TV did not reply.
-type TelevisionPowerRead struct {
-	At    string `json:"at"`
-	Power string `json:"power,omitempty"`
-}
-
-// TelevisionScreenAsk is a request, heard on the bus, to wake or sleep
-// the session Player's screen. Screen is Wake when the TV sends Set
-// Stream Path to the session's Display while the session sleeps, and
-// Sleep when a Standby arrives while the session is awake.
-// media-operator relays each new request to the Player once, and writes
-// Cause, the bus message in words, in its log line.
-type TelevisionScreenAsk struct {
-	At     string `json:"at"`
-	Player string `json:"player"`
-	Screen string `json:"screen"`
-	Cause  string `json:"cause,omitempty"`
-}
-
-// Values of TelevisionScreenAsk.Screen.
+// Actions a source can receive in status.requests.
 const (
 	screenWake  = "Wake"
 	screenSleep = "Sleep"
@@ -104,31 +56,16 @@ func (t *Television) bus() string {
 	return t.Spec.CEC.Bus
 }
 
-// Each field and each condition of TelevisionStatus has one writer.
-//
-// The Deployment derives cec, power, activeSource, activeDisplay,
-// displays, and the Reachable and InCharge conditions from the CECBus,
-// the Displays, and the Receivers. It writes session under its own
-// field manager.
-//
-// The node workload of the adapter that sends the bus's commands
-// writes powerGeneration and the PowerApplied condition when it applies
-// spec.power, and powerRead for each session.powerReadAt. A client
-// writes commands.power and the same node writes results.power.
-//
-// The node workload of the adapter whose spec.adapters entry names the
-// session's Display writes wokeAt and the WakeApplied condition when it
-// wakes the TV, standbyAt and the StandbyApplied condition when it puts
-// the TV in standby, and screenAsk.
+// Clients register sources and write commands. The adapter that sends
+// a command writes its result. The Deployment derives the wiring and
+// device reports from the bus, displays and receivers.
 type TelevisionStatus struct {
-	Sources     map[string]TelevisionSource  `json:"sources,omitempty"`
-	Requests    map[string]TelevisionRequest `json:"requests,omitempty"`
-	Adapters    map[string]ControlAck        `json:"controlAdapters,omitempty"`
-	ControlMode string                       `json:"controlMode,omitempty"`
-	Commands    *TelevisionCommands          `json:"commands,omitempty"`
-	Results     *TelevisionResults           `json:"results,omitempty"`
-	CEC         *TelevisionCECStatus         `json:"cec,omitempty"`
-	Power       string                       `json:"power,omitempty"`
+	Sources  map[string]TelevisionSource  `json:"sources,omitempty"`
+	Requests map[string]TelevisionRequest `json:"requests,omitempty"`
+	Commands *TelevisionCommands          `json:"commands,omitempty"`
+	Results  *TelevisionResults           `json:"results,omitempty"`
+	CEC      *TelevisionCECStatus         `json:"cec,omitempty"`
+	Power    string                       `json:"power,omitempty"`
 	// ActiveSource is the physical address from the last Active Source
 	// message on the bus.
 	ActiveSource string `json:"activeSource,omitempty"`
@@ -139,20 +76,9 @@ type TelevisionStatus struct {
 	// node workload applied. Every spec edit makes a new generation, so
 	// the node workload applies each edit once, and a restart does not
 	// apply one again.
-	PowerGeneration int64 `json:"powerGeneration,omitempty"`
-	// Session is the Receiver session that uses this TV.
-	Session *TelevisionSession `json:"session,omitempty"`
-	// WokeAt is the session.wokeAt whose wake the node workload ran, so a
-	// restart does not run a wake again.
-	WokeAt string `json:"wokeAt,omitempty"`
-	// StandbyAt is the session.standbyAt whose standby the node workload
-	// ran, so a restart does not run a standby again.
-	StandbyAt string `json:"standbyAt,omitempty"`
-	// PowerRead is the result of the last session.powerReadAt.
-	PowerRead  *TelevisionPowerRead `json:"powerRead,omitempty"`
-	ScreenAsk  *TelevisionScreenAsk `json:"screenAsk,omitempty"`
-	Displays   []TelevisionDisplay  `json:"displays,omitempty"`
-	Conditions []Condition          `json:"conditions,omitempty"`
+	PowerGeneration int64               `json:"powerGeneration,omitempty"`
+	Displays        []TelevisionDisplay `json:"displays,omitempty"`
+	Conditions      []Condition         `json:"conditions,omitempty"`
 }
 
 type TelevisionSource struct {

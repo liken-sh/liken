@@ -45,7 +45,7 @@ func routeCommand(r *Receiver) *ReceiverRouteCommand {
 	return r.Status.Commands.Route
 }
 
-// Before a session or a power edit can take over, cancel a pending
+// Before a power edit can take over, cancel a pending
 // wake and let any driver call already in progress finish. Waiting for
 // a power report or the API server here would block every other receiver.
 func (u *receiverUnit) prepareRoute(r *Receiver) bool {
@@ -58,8 +58,8 @@ func (u *receiverUnit) prepareRoute(r *Receiver) bool {
 	}
 	cmd := routeCommand(r)
 	// A route rejected on arrival will send nothing. Let its result
-	// reach the client even if another pass sees the same session.
-	takeover := q.rejection == "" && (pending || r.session() != nil)
+	// reach the client even if another pass sees the same power edit.
+	takeover := q.rejection == "" && pending
 	if takeover || cmd == nil || *cmd != q.ReceiverRouteCommand || q.generation != r.Metadata.Generation {
 		q.cancel()
 		u.route.sending.Lock()
@@ -85,7 +85,7 @@ func (u *receiverUnit) takeRouteCommand(r *Receiver, baseline, powerPending bool
 		cancel:               cancel,
 		reported:             make(chan struct{}, 1),
 	}
-	q.rejection = u.rejectRoute(q, r.session() != nil, powerPending)
+	q.rejection = u.rejectRoute(q, powerPending)
 	u.route.active.Store(q)
 	goWork(ctx, func() {
 		defer cancel()
@@ -94,7 +94,7 @@ func (u *receiverUnit) takeRouteCommand(r *Receiver, baseline, powerPending bool
 	})
 }
 
-func (u *receiverUnit) rejectRoute(q *routeRequest, session, powerPending bool) string {
+func (u *receiverUnit) rejectRoute(q *routeRequest, powerPending bool) string {
 	at, err := time.Parse(time.RFC3339Nano, q.At)
 	if err != nil {
 		return "InvalidCommand"
@@ -105,8 +105,6 @@ func (u *receiverUnit) rejectRoute(q *routeRequest, session, powerPending bool) 
 	}
 	selecting := q.Input != "" || q.SoundMode != ""
 	switch {
-	case session:
-		return "SessionPresent"
 	case powerPending:
 		return "PowerPending"
 	case q.Power == "" && !selecting, q.Power == "Standby" && selecting:

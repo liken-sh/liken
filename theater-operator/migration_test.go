@@ -10,6 +10,52 @@ func (w *world) editRoom(generation int, spec doc) {
 	w.change(roomKey, doc{"metadata": doc{"generation": generation}, "spec": spec})
 }
 
+func TestScreenRequestIDsIncreaseAcrossRebinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, key       string
+		release, rebind doc
+	}{
+		{"equipment generation", receiverKey,
+			doc{"metadata": doc{"generation": 2}},
+			doc{"status": doc{"conditions": directAt("Connected", 2)}}},
+		{"observe", roomKey,
+			doc{"metadata": doc{"generation": 2}, "spec": doc{"mode": "Observe"}},
+			doc{"metadata": doc{"generation": 3}, "spec": doc{"mode": "Control"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := studio(t)
+				w.start()
+				w.status(tvKey, doc{"requests": doc{"panel": doc{"id": "one", "action": "Sleep", "at": now()}}})
+				w.check(controlKey, "status.provider.screenAsk.id", 1)
+				w.change(tc.key, tc.release)
+				w.check(controlKey, "status.provider", nil)
+				w.change(tc.key, tc.rebind)
+				w.check(controlKey, "status.provider.session", "session")
+				w.check(controlKey, "status.provider.screenAsk", nil)
+				w.status(tvKey, doc{"requests": doc{"panel": doc{"id": "two", "action": "Wake", "at": now()}}})
+				w.check(controlKey, "status.provider.screenAsk.action", "Wake")
+				w.check(controlKey, "status.provider.screenAsk.id", 2)
+			})
+		})
+	}
+}
+
+func TestScreenRequestIDsAdvanceFromTheAdoptedProviderReport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := studio(t)
+		w.start()
+		w.status(tvKey, doc{"requests": doc{"panel": doc{"id": "one", "action": "Sleep", "at": now()}}})
+		ask := w.get(controlKey, "status.provider.screenAsk")
+		w.stop()
+		w.start()
+		w.check(controlKey, "status.provider.screenAsk", ask)
+		w.status(tvKey, doc{"requests": doc{"panel": doc{"id": "two", "action": "Wake", "at": now()}}})
+		w.check(controlKey, "status.provider.screenAsk.id", 2)
+		w.check(controlKey, "status.provider.screenAsk.action", "Wake")
+	})
+}
+
 func TestReleaseBeforeObservingAndQuietReturnToControl(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := studio(t)
@@ -168,4 +214,104 @@ func TestGenerationWaitCancelsAPendingRead(t *testing.T) {
 		w.check(receiverKey, "status.commands", nil)
 		w.check(tvKey, "status.commands.power.power", "Read")
 	})
+}
+
+func handoff(extra string) doc {
+	conditions := direct(extra)
+	conditions[0]["reason"] = "ControlAccepted"
+	return doc{"spec": doc{"controlMode": "Direct"}, "status": doc{"controlMode": "Direct", "conditions": conditions}}
+}
+
+func TestDirectControlSurvivesTheEquipmentUpgradeWithoutReplayingPresses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := studio(t)
+		w.change(receiverKey, handoff("Connected"))
+		w.change(tvKey, handoff("InCharge"))
+		w.start()
+		w.condition("Ready", "True")
+		w.player(doc{"inputAsk": press(1, "show")})
+		w.check(tvKey, "status.commands.show.display", "panel")
+		route := w.get(receiverKey, "status.commands.route.id")
+		show := w.get(tvKey, "status.commands.show.id")
+		w.status(receiverKey, doc{"controlMode": nil, "conditions": direct("Connected")})
+		w.condition("Ready", "True")
+		w.status(tvKey, doc{"controlMode": nil, "conditions": direct("InCharge")})
+		w.condition("Ready", "True")
+		w.check(receiverKey, "status.commands.route.id", route)
+		w.check(tvKey, "status.commands.show.id", show)
+		w.change(receiverKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}})
+		w.change(tvKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}})
+		w.condition("Ready", "False")
+		w.status(receiverKey, doc{"conditions": directAt("Connected", 2)})
+		w.status(tvKey, doc{"conditions": directAt("InCharge", 2)})
+		w.condition("Ready", "True")
+		w.check(receiverKey, "status.commands.route", nil)
+		w.check(tvKey, "status.commands.show", nil)
+		w.check(controlKey, "status.provider.session", "session")
+		w.player(doc{"active": true})
+		w.check(receiverKey, "status.commands.route.power", "On")
+	})
+}
+
+func TestReceiverNeedsPositiveEvidenceOfDirectControl(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change doc
+	}{
+		{"no acknowledgment", doc{"status": doc{"controlMode": nil}}},
+		{"no selection", doc{"spec": doc{"controlMode": nil}}},
+		{"no mode on either side", doc{"spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil}}},
+		{"no condition", doc{"status": doc{"conditions": nil}}},
+		{"held", doc{"status": doc{"controlMode": "Hold", "conditions": direct("Connected")}}},
+		{"legacy", doc{"spec": doc{"controlMode": "Legacy"}, "status": doc{"conditions": direct("Connected")}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := studio(t)
+				w.change(receiverKey, handoff("Connected"))
+				w.change(receiverKey, tc.change)
+				w.start()
+				w.condition("Ready", "False")
+				w.player(doc{"active": true})
+				w.check(controlKey, "status.provider", nil)
+				w.check(receiverKey, "status.commands", nil)
+				w.check(tvKey, "status.sources", nil)
+			})
+		})
+	}
+}
+
+func TestDirectControlRestartAdoptsAnActiveOrDarkRoom(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		activity doc
+		ready    bool
+	}{
+		{"playing", doc{"active": true}, true},
+		{"dark", doc{"awake": false, "power": "Off"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := studio(t)
+				w.change(receiverKey, handoff("Connected"))
+				w.change(tvKey, handoff("InCharge"))
+				w.player(merge(tc.activity, doc{"powerAsk": press(1, "off")}))
+				w.start()
+				w.condition("Ready", "True")
+				w.change(receiverKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil, "conditions": directAt("Connected", 2)}})
+				w.change(tvKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil, "conditions": directAt("InCharge", 2)}})
+				w.condition("Ready", "True")
+				w.check(receiverKey, "status.commands", nil)
+				w.check(tvKey, "status.commands", nil)
+				w.stop()
+				w.player(doc{"inputAsk": press(2, "show"), "volumeAsk": doc{"id": 3, "at": now(), "level": 45}})
+				w.start()
+				w.condition("Ready", "True")
+				w.check(controlKey, "status.provider.leaseRef.holderIdentity", w.lease.Holder())
+				w.check(tvKey, "status.sources.panel.ready", tc.ready)
+				w.check(receiverKey, "status.commands", nil)
+				w.check(tvKey, "status.commands", nil)
+			})
+		})
+	}
 }

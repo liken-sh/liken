@@ -181,14 +181,7 @@ func (f *fakeCluster) view() *clusterView {
 			}
 			return slices
 		}, slicesPath, clusterPath(slicesPath)},
-		receivers: fakeSource[Receiver]{f, func() []*Receiver {
-			if f.receiversAbsent {
-				return nil
-			}
-			return valuesOf(f.receivers)()
-		}, receiversPath, clusterPath(receiversPath)},
-		sinks:       fakeSource[Sink]{f, valuesOf(f.sinks), sinksPath, clusterPath(sinksPath)},
-		televisions: fakeSource[Television]{f, valuesOf(f.televisions), televisionsPath, clusterPath(televisionsPath)},
+		sinks: fakeSource[Sink]{f, valuesOf(f.sinks), sinksPath, clusterPath(sinksPath)},
 		brokers: fakeSource[mqtt.Broker]{f, valuesOf(f.brokers), brokersCollectionPath,
 			func(namespace, name string) string { return brokersCollectionPath + "/" + namespace + "/" + name }},
 		clientAccounts: fakeSource[clientObject]{f, valuesOf(f.accounts), "/api/v1/serviceaccounts",
@@ -199,5 +192,3 @@ func (f *fakeCluster) view() *clusterView {
 }
 
 const brokersCollectionPath = "/apis/mqtt.liken.sh/v1alpha1/brokers"
-
-const televisionsPath = "/apis/equipment.liken.sh/v1alpha1/televisions"

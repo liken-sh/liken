@@ -1,6 +1,6 @@
 package main
 
-// The wake ends with a System Audio Mode Request when the session's
+// The wake ends with a System Audio Mode Request when the requested
 // Display connects through a receiver (HDMI-CEC 1.3a, CEC 13.15.2).
 // While System Audio Mode is on, the TV mutes its own speakers and
 // sends its remote's volume keys to the receiver. A receiver that wakes
@@ -10,7 +10,7 @@ package main
 //
 // The request also switches the receiver to the input for the Display's
 // physical address, and can wake the receiver. So the adapter sends it
-// once for each wokeAt, never on a timer or for a home press, and does
+// once for each wake, never on a timer or for a show command, and does
 // not send it again when the mode turns off. Sending it again would
 // take the sound away from the TV speakers when a person chose them.
 // The adapter never sends the request with 0.0.0.0, which asks for the
@@ -69,21 +69,12 @@ func (n *cecNode) noteSystemAudio(message cec.Message, own cec.LogicalAddress) {
 	}
 }
 
-// audioResult is the outcome of the request. verdict is for the
-// SystemAudioApplied condition, and stopped is true when the wake
-// stopped or the adapter left before the outcome was known.
-type audioResult struct {
-	verdict verdict
-	log     string
-	stopped bool
-}
-
 // requestSystemAudio sends System Audio Mode Request for the Display's
 // physical address to the receiver. A broadcast of Set System Audio
 // Mode On confirms the mode, and a Feature Abort of the request means
 // the receiver refused it. When neither arrives within
 // cecSystemAudioWait, readSystemAudio reads the mode once.
-func (n *cecNode) requestSystemAudio(ctx context.Context, own cec.LogicalAddress, physical cec.PhysicalAddress, display string, via *EquipmentRef) audioResult {
+func (n *cecNode) requestSystemAudio(ctx context.Context, own cec.LogicalAddress, physical cec.PhysicalAddress, display string, via *EquipmentRef) string {
 	answers := make(chan cec.Message, 4)
 	n.mutex.Lock()
 	n.audioAnswers = answers
@@ -98,11 +89,11 @@ func (n *cecNode) requestSystemAudio(ctx context.Context, own cec.LogicalAddress
 	switch {
 	case err != nil && cec.IsGone(err):
 		n.fail(err)
-		return audioResult{stopped: true, log: fmt.Sprintf("the adapter on %s was removed while it sent System Audio Mode Request: %v", n.machine, err)}
+		return fmt.Sprintf("the adapter on %s was removed while it sent System Audio Mode Request: %v", n.machine, err)
 	case err != nil:
-		return refusedAudio(fmt.Sprintf("the adapter on %s did not send System Audio Mode Request for %s, Display %s, to Receiver %s: %v", n.machine, physical, display, via.Name, err))
+		return fmt.Sprintf("the adapter on %s did not send System Audio Mode Request for %s, Display %s, to Receiver %s: %v", n.machine, physical, display, via.Name, err)
 	case !result.Acked:
-		return refusedAudio(fmt.Sprintf("the adapter on %s did not send System Audio Mode Request for %s, Display %s, to Receiver %s: the wire answered %s", n.machine, physical, display, via.Name, result.Status))
+		return fmt.Sprintf("the adapter on %s did not send System Audio Mode Request for %s, Display %s, to Receiver %s: the wire answered %s", n.machine, physical, display, via.Name, result.Status)
 	}
 	began := time.Now()
 	wait := time.NewTimer(cecSystemAudioWait)
@@ -110,23 +101,18 @@ func (n *cecNode) requestSystemAudio(ctx context.Context, own cec.LogicalAddress
 	for {
 		select {
 		case <-ctx.Done():
-			return audioResult{stopped: true, log: sent + fmt.Sprintf(", and the wake stopped after %s, before the receiver answered", elapsed(time.Since(began)))}
+			return sent + fmt.Sprintf(", and the wake stopped after %s, before the receiver answered", elapsed(time.Since(began)))
 		case <-wait.C:
 			return n.readSystemAudio(own, sent)
 		case answer := <-answers:
 			if opcode, _ := answer.Opcode(); opcode == cec.OpFeatureAbort {
-				return refusedAudio(sent + fmt.Sprintf(", and the receiver answered with a Feature Abort after %s", elapsed(time.Since(began))))
+				return sent + fmt.Sprintf(", and the receiver answered with a Feature Abort after %s", elapsed(time.Since(began)))
 			}
 			if operands := answer.Operands(); len(operands) > 0 && operands[0] == 1 {
-				message := sent + fmt.Sprintf(", and the receiver broadcast Set System Audio Mode On after %s", elapsed(time.Since(began)))
-				return audioResult{verdict: verdict{ConditionTrue, reasonConfirmed, message}, log: message}
+				return sent + fmt.Sprintf(", and the receiver broadcast Set System Audio Mode On after %s", elapsed(time.Since(began)))
 			}
 		}
 	}
-}
-
-func refusedAudio(message string) audioResult {
-	return audioResult{verdict: verdict{ConditionFalse, reasonRefused, message}, log: message}
 }
 
 // readSystemAudio reads the mode with Give System Audio Mode Status.
@@ -134,12 +120,12 @@ func refusedAudio(message string) audioResult {
 // the directory, and markDirty makes the node workload write the
 // adapter's entry again, from which the Deployment writes the
 // Receiver's status.cec.
-func (n *cecNode) readSystemAudio(own cec.LogicalAddress, sent string) audioResult {
+func (n *cecNode) readSystemAudio(own cec.LogicalAddress, sent string) string {
 	sent += fmt.Sprintf(", and heard no broadcast Set System Audio Mode On in the %s after", elapsed(cecSystemAudioWait))
 	mode, result, err := cec.ReadSystemAudioMode(n.device, n.directory, own)
 	if err != nil && cec.IsGone(err) {
 		n.fail(err)
-		return audioResult{stopped: true, log: fmt.Sprintf("%s; the adapter on %s was removed while it sent Give System Audio Mode Status: %v", sent, n.machine, err)}
+		return fmt.Sprintf("%s; the adapter on %s was removed while it sent Give System Audio Mode Status: %v", sent, n.machine, err)
 	}
 	n.markDirty()
 	var words string
@@ -147,8 +133,7 @@ func (n *cecNode) readSystemAudio(own cec.LogicalAddress, sent string) audioResu
 	case err != nil:
 		words = fmt.Sprintf("the adapter on %s did not send Give System Audio Mode Status: %v", n.machine, err)
 	case mode == cec.SystemAudioOn:
-		message := sent + "; the receiver answered Give System Audio Mode Status with On"
-		return audioResult{verdict: verdict{ConditionTrue, reasonConfirmed, message}, log: message}
+		return sent + "; the receiver answered Give System Audio Mode Status with On"
 	case mode == cec.SystemAudioOff:
 		words = "the receiver answered Give System Audio Mode Status with Off; a TV that does not take System Audio Mode refuses the receiver's On, and the receiver stays Off"
 	case result.Aborted:
@@ -156,6 +141,5 @@ func (n *cecNode) readSystemAudio(own cec.LogicalAddress, sent string) audioResu
 	default:
 		words = "the receiver did not answer Give System Audio Mode Status, which a receiver with its HDMI control off does not answer"
 	}
-	message := sent + "; " + words
-	return audioResult{verdict: verdict{ConditionFalse, reasonUnconfirmed, message}, log: message}
+	return sent + "; " + words
 }

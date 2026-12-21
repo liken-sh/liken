@@ -113,3 +113,9 @@ func TestTheBundlePolicyMatchesEachDeleteAndIsBound(t *testing.T) {
 	mustSucceed(t, err)
 	mustMatch(t, strings.Contains(string(raw), "policyName: media-api-trust-bundles"), true)
 }
+
+func TestMediaNeedsNoEquipmentPermissions(t *testing.T) {
+	raw, err := os.ReadFile("deploy/rbac.yaml")
+	mustSucceed(t, err)
+	mustMatch(t, strings.Contains(string(raw), "equipment.liken.sh"), false)
+}

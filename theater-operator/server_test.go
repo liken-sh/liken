@@ -271,7 +271,6 @@ const (
 	roomKey     = "/apis/theater.liken.sh/v1alpha1/namespaces/media/theaters/studio"
 	controlKey  = "/apis/media.liken.sh/v1alpha1/namespaces/media/playercontrols/remote"
 	playerKey   = "/apis/media.liken.sh/v1alpha1/namespaces/media/players/player"
-	playKey     = "/apis/media.liken.sh/v1alpha1/namespaces/media/plays/film"
 	receiverKey = "/apis/equipment.liken.sh/v1alpha1/receivers/amp"
 	tvKey       = "/apis/equipment.liken.sh/v1alpha1/televisions/tv"
 	displayKey  = "/apis/display.liken.sh/v1alpha1/displays/panel"
@@ -287,7 +286,11 @@ func resource(key, kind string, spec, status doc) doc {
 }
 
 func direct(extra string) []doc {
-	return []doc{{"type": "ControlReady", "status": "True", "observedGeneration": 1}, {"type": "Reachable", "status": "True"}, {"type": extra, "status": "True", "observedGeneration": 1}}
+	return directAt(extra, 1)
+}
+
+func directAt(extra string, generation int) []doc {
+	return []doc{{"type": "ControlReady", "status": "True", "reason": "DirectControl", "observedGeneration": generation}, {"type": "Reachable", "status": "True"}, {"type": extra, "status": "True", "observedGeneration": generation}}
 }
 
 func studio(t *testing.T) *world {
@@ -317,13 +320,13 @@ func (w *world) addStudio(suffix string) {
 		"power": "On", "screen": screen, "active": false, "awake": true,
 	}})
 	input := doc{"name": "MPLAY", "machine": screen["node"], "monitor": screen["monitor"], "soundMode": "STEREO"}
-	add(receiverKey, "Receiver", doc{"inputs": []doc{input}, "controlMode": "Direct"}, doc{
-		"controlMode": "Direct", "conditions": direct("Connected"),
+	add(receiverKey, "Receiver", doc{"inputs": []doc{input}}, doc{
+		"conditions":   direct("Connected"),
 		"capabilities": doc{"standby": true, "volume": doc{"min": 0, "max": 98, "step": 0.5}},
 		"zones":        doc{"main": doc{"input": "GAME", "power": "On", "volume": "30.5"}},
 	})
-	add(tvKey, "Television", doc{"controlMode": "Direct"}, doc{
-		"controlMode": "Direct", "conditions": direct("InCharge"), "power": "On", "displays": []doc{ref("panel")},
+	add(tvKey, "Television", doc{}, doc{
+		"conditions": direct("InCharge"), "power": "On", "displays": []doc{ref("panel")},
 	})
 	add(displayKey, "Display", nil, doc{"node": screen["node"], "surfaces": []doc{{"claim": screen["idleClaim"], "region": "full"}}})
 }

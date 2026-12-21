@@ -36,7 +36,7 @@ rules:
     resources: [cecbuses/status]
     verbs: [get, patch]
   # The Deployment writes the status that it derives from each
-  # Television's CECBus, and status.session. It creates a Television,
+  # Television's CECBus. It creates a Television,
   # named after the bus, when a CECBus in Control mode finds a TV that
   # no Television names. It deletes that Television when another
   # Television names the same bus.
@@ -164,7 +164,7 @@ rules:
   - apiGroups: [display.liken.sh]
     resources: [displays]
     verbs: [get, list, watch]
-  # The pod handles spec.power, sessions and direct TV power requests.
+  # The pod handles spec.power and TV power commands.
   # It reads the current command before sending and patches only its
   # results so a concurrent request survives.
   - apiGroups: [equipment.liken.sh]

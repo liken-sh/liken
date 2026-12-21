@@ -41,8 +41,8 @@ The outcomes of `equipment_commands_total` mean the following:
   that the receiver acted on it.
 * `failed`: the operator dropped the command before it sent it, or the
   write returned an error.
-* `timeout`: a session stopped waiting for the power-on command that it
-  sends before it selects the input.
+* `timeout`: the receiver did not report `On` before the route stopped
+  waiting for it to power on.
 
 The `equipment_wiim_*` gauges hold values from the amp's `getStatusEx`
 that change on their own between reads. They are not in the

@@ -30,6 +30,16 @@ You need:
 * `kubectl` with cluster-admin access, because the install creates
   the CRDs, the `DeviceClass` objects, and the `ClusterRoles`.
 
+A player can use its own sinks without installing either
+`equipment-operator` or `theater-operator`. An omitted `spec.control`
+selects local volume and sends no commands to the receiver.
+
+If your players still use receiver sessions, follow the
+[theater upgrade guide](https://liken.sh/theater/docs/guides/install-the-theater-operator/#upgrade-or-remove)
+before applying these manifests. Move each room to external control
+with the previous versions first. Keep the previous permissions and
+resource definitions until the old pods have stopped.
+
 ## The device classes are yours
 
 A `Player` selects its devices by `DeviceClass`, the same classes that

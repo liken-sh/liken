@@ -56,17 +56,11 @@ type clusterView struct {
 	peripherals objectSource
 	// pods has only this operator's pods: the playback pods, the idle
 	// pods, and the Remotes' reader pods.
-	pods      objectSource
-	claims    objectSource
-	displays  objectSource
-	slices    objectSource
-	receivers objectSource
-	// Sink is a kind of audio-operator and Television a kind of
-	// equipment-operator. The volume code reads the Sinks that a Player
-	// plays through, and relayScreenAsks reads the screen requests in each
-	// Television's status.
-	sinks       objectSource
-	televisions objectSource
+	pods     objectSource
+	claims   objectSource
+	displays objectSource
+	slices   objectSource
+	sinks    objectSource
 	// brokers has the one Broker that MEDIA_BROKER names (busbroker.go).
 	// clientAccounts and clientBindings have the ServiceAccounts and the
 	// RoleBindings named media-client, in every namespace
@@ -140,12 +134,6 @@ func (v *clusterView) Peripherals() ([]Peripheral, error) {
 
 func (v *clusterView) ResourceSlices() ([]ResourceSlice, error) {
 	return listOf[ResourceSlice](v.slices)
-}
-
-func (v *clusterView) Receivers() ([]Receiver, error) { return listOf[Receiver](v.receivers) }
-
-func (v *clusterView) Televisions() ([]Television, error) {
-	return listOf[Television](v.televisions)
 }
 
 // Sink reads one cluster-scoped Sink by name.

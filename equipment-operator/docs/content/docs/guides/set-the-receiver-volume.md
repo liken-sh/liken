@@ -1,20 +1,18 @@
 ---
 title: Set the receiver volume
 weight: 15
-description: "Set the main zone's volume or mute state directly on a Receiver with kubectl. Use when you want to control the volume without a Player, check a command's result, or find out why the level stayed the same."
+description: "Set the main zone's volume or mute state directly on a Receiver with kubectl. Use when you want to control the volume, check a command's result, or find out why the level stayed the same."
 ---
 
 # Set the receiver volume
 
-You can lower the volume or mute a receiver without a `Player`. A
-command affects only the main zone. It leaves the power, input and
-other zones alone. If you turn the knob afterward, your choice stands.
+You can lower the volume or mute a receiver. A command affects only the
+main zone. It leaves the power, input and other zones alone.
+If you turn the knob afterward, your choice stands.
 
 ## Check access and the current level
 
 [Install the operator and declare a receiver](/docs/guides/install/).
-Wait for any [change of control mode](/docs/guides/install/#change-control-modes)
-to finish. A receiver in `Hold` ignores volume commands.
 
 You can omit `spec.inputs` when you control the receiver directly.
 The example uses `kubectl`, `jq` and `uuidgen`. Replace `amplifier`
@@ -30,8 +28,7 @@ kubectl get receiver "$receiver"
 Both checks should print `yes`. The `Receiver` is cluster-scoped.
 An administrator can restrict a `ClusterRole` to this receiver with
 `resourceNames`. Permission to patch `receivers/status` allows changes
-to the entire status, including the session. Grant it only to trusted
-clients.
+to the entire status. Grant it only to trusted clients.
 
 Check that `REACHABLE` is `True`, `POWER` is `On` and `VOLUME` shows a
 level of at least one. The volume is in the receiver's own units.
@@ -50,6 +47,9 @@ the cluster's clock.
 ```sh
 id=$(uuidgen) &&
 patch=$(kubectl get receiver "$receiver" -o json | jq -e --arg id "$id" '
+  .metadata.generation as $g |
+  select(any(.status.conditions[]?; .type == "ControlReady" and .status == "True"
+    and .reason == "DirectControl" and .observedGeneration == $g)) |
   (.status.zones.main.volume | tonumber) as $level |
   select($level >= 1 and .status.zones.main.power == "On") |
   {metadata: {resourceVersion: .metadata.resourceVersion},
@@ -122,10 +122,7 @@ playback request fails. In either case a command can return
 | `Failed` | `Interrupted` | The operator could no longer verify the request or connection before the second change. |
 
 A request can have no matching result. The operator skips commands
-it finds on startup. Direct volume commands and `Player` volume
-requests share one queue. The newest pending request replaces the
-previous one. A direct volume command that fails validation on arrival
-leaves a queued session request in place. When both requests arrive
-in the same update, the session wins. After a timeout, check the
+it finds on startup. A newer volume command can replace a pending
+request before the operator sends it. After a timeout, check the
 receiver before trying again. A second request could undo a change
 made at the knob.

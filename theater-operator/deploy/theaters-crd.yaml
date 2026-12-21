@@ -53,9 +53,10 @@ spec:
                   enum: [Observe, Control]
                   default: Observe
                   description: >-
-                    In Observe the operator reports what it would do. In Control
-                    it can send commands once the player and devices agree to
-                    the handoff. Changing modes does not replay past presses.
+                    Both modes use the activity in `PlayerControl`. In `Observe`
+                    the operator reports what it would do. In `Control` it can
+                    send commands once the devices acknowledge direct control.
+                    Changing modes does not replay past presses.
                 playerRef:
                   type: object
                   description: "The Player in this namespace that owns the screen."
@@ -67,7 +68,10 @@ spec:
                       description: "The resource name."
                 controlRef:
                   type: object
-                  description: "The PlayerControl in this namespace that names the same Player."
+                  description: >-
+                    The `PlayerControl` in this namespace that names the same
+                    `Player`. Set `spec.control.mode` on the player to `External`
+                    and `spec.control.name` to this control's name.
                   required: [name]
                   properties:
                     name:
@@ -222,24 +226,14 @@ spec:
                           description: "UID that distinguishes the original object from a replacement."
                 comparison:
                   type: object
-                  description: "How the last decision compares with legacy control."
+                  description: "The last trigger and proposed action in `Observe` mode. Compare the proposal with the device reports in `status.observed`."
                   properties:
                     trigger:
                       type: string
                       description: "What prompted the decision."
-                    legacy:
-                      type: string
-                      description: "The action inferred from a legacy session."
                     proposed:
                       type: string
                       description: "What this room would ask the equipment to do."
-                    verdict:
-                      type: string
-                      enum: [Match, Mismatch, Unknown]
-                      description: "Unknown means evidence is missing. A match cannot confirm a visible picture."
-                    lastMismatch:
-                      type: string
-                      description: "The most recent disagreement, kept through later matches."
                 observed:
                   type: object
                   description: "Latest reports from the equipment."

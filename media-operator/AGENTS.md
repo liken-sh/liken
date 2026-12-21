@@ -76,8 +76,10 @@ With external control, media owns the player half of `PlayerControl`.
 The provider owns the other half and watches equipment. A Lease change
 or a new binding invalidates outstanding presses. Check the current
 session before a delayed write, since a volume key can still be held
-when the user changes rooms. The default is a legacy receiver session
-until [the handoff](../plans/99-theater-operator.md) is complete.
+when the user changes rooms. Omitted `spec.control` means `Local`. The
+player uses its own sinks and needs no equipment API. Keep room
+policy in the provider as described in
+[root plan 99](../plans/completed/99-theater-operator.md).
 
 ## Finding things
 

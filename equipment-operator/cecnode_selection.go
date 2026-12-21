@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
@@ -44,7 +45,7 @@ func (n *cecNode) choseAnother(choice uint64, physical cec.PhysicalAddress) bool
 // A wake starts while a screen pod is still starting. Wait for its
 // picture without sending Active Source for a blank input. The TV can
 // choose another route during the wait, before the usual guard starts.
-func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner powerOwner, own cec.LogicalAddress, key commandKey, choice uint64, others map[cec.PhysicalAddress]string, result *TelevisionPowerResult) (string, string) {
+func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner powerOwner, own cec.LogicalAddress, choice uint64, others map[cec.PhysicalAddress]string, result *TelevisionPowerResult) (string, string) {
 	current := func() bool { return n.currentDisplay(ctx, tv, "power", owner, own, true) }
 	at, _ := time.Parse(time.RFC3339Nano, tv.powerCommand().At)
 	expired := time.NewTimer(cecWakeFresh - n.now().Sub(at))
@@ -69,7 +70,7 @@ func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner power
 		case <-n.sources:
 		}
 	}
-	job := &wakeJob{key: key, others: others}
+	job := &wakeJob{others: others}
 	// A TV can choose a different input during the API reads, even
 	// between Image View On and Active Source. Only a completed claim
 	// starts the grace period for a TV that is still booting.
@@ -84,6 +85,9 @@ func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner power
 		return guardMove(route, holder, owner.physical, time.Since(firstClaim)) != moveChosen
 	}
 	claim := n.claimSource(ctx, job, own, owner.physical, owner.display)
+	if claim.log != "" {
+		fmt.Fprintf(n.log, "Television %s: %s\n", tv.Metadata.Name, claim.log)
+	}
 	if (claim.stopped || claim.verdict.reason == reasonRefused) && n.choseAnother(choice, owner.physical) {
 		return "Failed", reasonChosen
 	}
@@ -104,7 +108,8 @@ func (n *cecNode) selectDisplay(ctx context.Context, tv *Television, owner power
 		return "Failed", reasonUnconfirmed
 	}
 	if via := viaOf(tv, owner.display); via != nil && current() && !n.choseAnother(choice, owner.physical) {
-		n.requestSystemAudio(ctx, own, owner.physical, owner.display, via)
+		audio := n.requestSystemAudio(ctx, own, owner.physical, owner.display, via)
+		fmt.Fprintf(n.log, "Television %s: %s\n", tv.Metadata.Name, audio)
 	}
 	return "Sent", reasonConfirmed
 }

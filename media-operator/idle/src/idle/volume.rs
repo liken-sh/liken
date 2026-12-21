@@ -3,8 +3,8 @@
 //! The row fades in on a volume change and out after a delay, and no other
 //! element moves when it appears. This client only reads the level and the
 //! muted flag from the bus. `media-operator` turns each volume key into a
-//! request to the unit's `Receiver` or `Sink`, and publishes the level that
-//! the device reports, as a fraction from 0.0 to 1.0 of the device's maximum.
+//! request to the `Sink` or external provider, and publishes the level it
+//! reports as a fraction from 0.0 to 1.0 of the volume range.
 
 use iced_widget::canvas::{LineJoin, Path, Stroke, Style};
 use iced_winit::core::{Color, Point, Rectangle};

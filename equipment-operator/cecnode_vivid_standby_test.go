@@ -28,21 +28,9 @@ func TestVividAPowerPressPutsTheTVInStandby(t *testing.T) {
 	api.putTelevision(lounge(""))
 	startNode(t, api, "node-1", output)
 	api.waitForEntryWithin(t, "den", "node-1", vividScanTime, func(entry CECAdapterStatus) bool { return entry.State == AdapterScanned })
-	woke := wokeNow()
-	api.putTelevision(waking(woke))
-	api.waitForTelevisionWithin(t, "lounge", vividPowerTime, func(television Television) bool {
-		return television.Status.WokeAt == woke.WokeAt && conditionOf(television.Status.Conditions, conditionWakeApplied).Reason != reasonWaking
-	})
-	off := pressedOff(woke)
-
-	api.putTelevision(waking(off))
-
-	television := api.waitForTelevisionWithin(t, "lounge", vividPowerTime, func(television Television) bool {
-		return television.Status.StandbyAt == off.StandbyAt && conditionOf(television.Status.Conditions, conditionStandbyApplied).Reason != reasonEnteringStandby
-	})
-	applied := conditionOf(television.Status.Conditions, conditionStandbyApplied)
-	t.Logf("StandbyApplied: %s %s: %s", applied.Status, applied.Reason, applied.Message)
-	mustMatch(t, applied.Status, ConditionTrue)
+	wakeVividDisplay(t, api, address)
+	api.putTelevision(requestingPower("off", "Standby"))
+	mustMatch(t, powerReply(t, api, "off").Power, "Standby")
 	entry, _ := api.entry("den", "node-1")
 	own := cec.LogicalAddress(*entry.LogicalAddress)
 	standbys := 0

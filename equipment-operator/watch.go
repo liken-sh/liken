@@ -73,16 +73,12 @@ func (c *Client) watcher() (dynamic.Interface, error) {
 // function that counts it in equipment_watch_restarts_total.
 //
 // store, when not nil, receives the informer's store while the informer
-// runs, so a pass reads the collection from it (objectcache.go), and
-// a caller that waits on store.changed is notified of each change.
+// runs, so a pass reads the collection from it (objectcache.go).
 func watchCollection(ctx context.Context, client *Client, source informer.Source, absent func(error) bool, handler cache.ResourceEventHandler, synced, restarted func(), store *watchStore) {
 	watcher, err := client.watcher()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "watching %s: %v\n", source, err)
 		return
-	}
-	if store != nil {
-		handler = bothHandlers(handler, store.announcer())
 	}
 	collection := informer.Start(ctx, watcher, source, informer.Options{
 		Handler:       handler,
@@ -166,7 +162,7 @@ func (h markHandler[T, M]) updated(before, after any) {
 // each Receiver. It wakes the Receiver loop on every change, because
 // that loop reads spec and status. When specWake is not nil, it wakes
 // the CECBus loop through specWake only for a change that
-// watchReceiverSpecs would report, including a staged session in Hold.
+// watchReceiverSpecs would report.
 // Both loops read the same store.
 func watchReceivers(ctx context.Context, client *Client, wake, specWake chan<- struct{}, readings *metrics, store *watchStore) {
 	handler := wakeOnEvery(wake)

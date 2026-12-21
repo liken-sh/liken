@@ -1,18 +1,18 @@
 ---
 title: Select a display on a TV
 weight: 22
-description: "Register a screen with a Television, check a CEC wake or sleep request, and select a ready Display with kubectl. Use when an application draws on a screen independently of a Player or the TV shows a different input."
+description: "Register a screen with a Television, check a CEC wake or sleep request, and select a ready Display with kubectl. Use when an application draws on a screen or the TV shows a different input."
 ---
 
 # Select a display on a TV
 
 An application that draws on a `Display` can register it as an HDMI
 source. The TV can then ask the application to wake the screen or put
-it to sleep. You can try this with `kubectl`, without a `Player`.
+it to sleep. You can try this with `kubectl`.
 
 [Check the TV and your permissions](/docs/guides/control-tv-power/#check-the-tv).
-Keep other clients idle. Use a `Television` with no session and
-a `Display` named by one of the bus's adapters.
+Keep other clients idle. Use a `Display` named by one of the bus's
+adapters.
 
 ```sh
 tv=living-room

@@ -30,10 +30,7 @@ func (s cluster) resolve(t theater) room {
 		tv:       s.televisions[spec.Television.Name],
 		display:  s.displays[spec.Display.Name],
 	}
-	r.screen = r.player.Status.Screen
-	if r.controls() || r.player.Spec.Control.Mode == "External" {
-		r.screen = r.control.Status.Player.Screen
-	}
+	r.screen = r.control.Status.Player.Screen
 	for _, in := range r.receiver.Spec.Inputs {
 		if in.Name == spec.Input {
 			r.input = in
@@ -101,14 +98,12 @@ func (r *room) validate(s cluster) check {
 	if r.control.Spec.Player.Name != r.player.Name {
 		return issue("WiringMismatch", "PlayerControl %s names Player %q, want %q", r.control.Name, r.control.Spec.Player.Name, r.player.Name)
 	}
-	if r.controls() || r.player.Spec.Control.Mode == "External" {
-		spec, ack, p := r.player.Spec.Control, r.player.Status.Control, r.control.Status.Player
-		if spec.Mode != "External" || spec.Name != r.control.Name || ack.Mode != spec.Mode || ack.Name != spec.Name || p.UID != r.player.UID || p.Session == "" {
-			return issue("WaitingForPlayer", "Player %s must acknowledge External with PlayerControl %s and report its session", r.player.Name, r.control.Name)
-		}
-		if ack.ObservedGeneration != r.player.Generation || p.Generation != r.player.Generation {
-			return issue("WaitingForPlayer", "Waiting for Player %s and PlayerControl %s to report generation %d", r.player.Name, r.control.Name, r.player.Generation)
-		}
+	spec, ack, p := r.player.Spec.Control, r.player.Status.Control, r.control.Status.Player
+	if spec.Mode != "External" || spec.Name != r.control.Name || ack.Mode != spec.Mode || ack.Name != spec.Name || p.UID != r.player.UID || p.Session == "" {
+		return issue("WaitingForPlayer", "Player %s must acknowledge External with PlayerControl %s and report its session", r.player.Name, r.control.Name)
+	}
+	if ack.ObservedGeneration != r.player.Generation || p.Generation != r.player.Generation {
+		return issue("WaitingForPlayer", "Waiting for Player %s and PlayerControl %s to report generation %d", r.player.Name, r.control.Name, r.player.Generation)
 	}
 	if r.screen.Node == "" || r.screen.Monitor == "" {
 		return issue("WaitingForPlayer", "Player %s has no allocated screen", r.player.Name)
@@ -123,10 +118,10 @@ func (r *room) validate(s cluster) check {
 	}
 	if r.controls() {
 		if !r.receiver.Status.direct(r.receiver.Spec.ControlMode, r.receiver.Generation) {
-			return issue("WaitingForDevice", "Waiting for Receiver %s to acknowledge Direct at generation %d", r.receiver.Name, r.receiver.Generation)
+			return issue("WaitingForDevice", "Waiting for Receiver %s to report ControlReady=True for direct commands at generation %d", r.receiver.Name, r.receiver.Generation)
 		}
 		if r.tv.Name != "" && !r.tv.Status.direct(r.tv.Spec.ControlMode, r.tv.Generation) {
-			return issue("WaitingForDevice", "Waiting for Television %s to acknowledge Direct at generation %d", r.tv.Name, r.tv.Generation)
+			return issue("WaitingForDevice", "Waiting for Television %s to report ControlReady=True for direct commands at generation %d", r.tv.Name, r.tv.Generation)
 		}
 	}
 	return r.scale()

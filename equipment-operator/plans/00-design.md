@@ -2,47 +2,35 @@
 
 ## The problem
 
-A liken machine plays a film through a cable. Equipment that the
-machine does not own connects to the far end of that cable: an A/V
-receiver, a television, a projector, or an amplifier. The machine sees
-some of it through the cable. An HDMI receiver sends an EDID, so the display
-operator and the audio operator both publish it under one monitor id.
-The cable carries no control. The receiver's volume, its power, and
-which input it shows come from its own remote or from a control
-socket on the network. Intel HDMI ports have no CEC, so a liken box
-has no in-band way to reach any of it. Plan 09 adds that path through a
-USB CEC adapter on one of the cluster's machines.
-
-The first case is a Denon AVR in a living room. The room's remote
-should turn the receiver's volume, not a software gain in mpv, and a
-`Play` should wake the receiver and select the right input.
+A machine can send sound and a picture through HDMI, but the
+receiver's power, input and volume each need a command of their own.
+When the receiver starts playing sound, the TV may still be in
+standby. When another source wakes with it, the TV may even show
+the wrong picture.
 
 ## The boundary
 
-`equipment` is anything a `Player` needs to reach the room and that
-liken does not host. A receiver, a television, a projector, an
-amplifier, an HDMI switch. Each is a kind under `equipment.liken.sh`,
-and each kind has one-of protocol blocks, the shape `MetadataProvider`
-uses in `library-operator`. The first kind is `Receiver`, with the
-`denon` and `wiim` protocols. Plan 09 adds `CECBus`, one HDMI tree's
-CEC wire, and `Television`, the TV at the root of that tree.
+`equipment-operator` owns the connections to the hardware. It
+speaks to a receiver over the network and to a TV through an
+HDMI-CEC adapter. The receiver, bus and TV have cluster-scoped
+kinds under `equipment.liken.sh`.
 
-The operator is not a second Home Assistant. Lights, blinds, a
-thermostat, and a motorized screen stay with Home Assistant, which
-reacts to the media bus. A network stream target, such as a Chromecast
-or a Sonos, is not equipment either. Equipment is connected to the
-cable and never receives the stream over the network.
+A client sends a command in the device's `status.commands` and
+checks `status.results` for the matching ID. That client can be a
+person using `kubectl`, an application or `theater-operator`.
+[Root plan 99](../../plans/completed/99-theater-operator.md)
+explains how the theater operator coordinates a room.
 
-The name says nothing about the wire on purpose. A receiver with an
-RS-232 port, or a television behind an IR blaster, is the same
-equipment over a different link. This design builds none of that, and
-it chooses no shape that forbids it.
+Each client checks `ControlReady=True` with reason `DirectControl`
+for the generation it read. A connection can still fail after the
+operator accepts a command. An automatic retry could undo someone's
+choice at the device, so the operator skips commands it finds when
+it starts or recovers a watch.
 
 ## The `Receiver`
 
-`Receiver` is a cluster-scoped CRD. It records how to reach the
-equipment, how it is wired to liken machines, and the session a
-`Player` currently uses.
+The `Receiver` spec records how to reach the equipment and which
+inputs the machines use.
 
 ```yaml
 apiVersion: equipment.liken.sh/v1alpha1
@@ -54,7 +42,6 @@ spec:
     address: den-avr.home.example
   volume:
     max: 72
-    step: 0.5
   inputs:
     - name: GAME
       machine: node-3
@@ -67,18 +54,10 @@ status:
       input: GAME
       volume: "55.5"
       soundMode: MULTI CH IN
-  session:
-    player: media/den
-    input: GAME
-    active: true
-    awake: true
-    volumeAsk: {level: 55.5, at: "2026-10-04T12:15:25.164Z"}
   conditions:
     - type: Reachable
       status: "True"
       reason: Connected
-    - type: InputSelected
-      status: "True"
 ```
 
 ### The wiring
@@ -90,84 +69,49 @@ because a receiver forwards one EDID on every input, so two machines
 into one receiver both see `don-0070-denon-avr`. Every entry names the
 machine.
 
-The monitor id is the check that the wire is really there. The
-display operator's `Display` and the audio operator's `Sink` both
-carry it, and the media operator already resolves a `Player`'s screen
-to a node and a monitor id. Those two values find the input.
-
-### The session
-
-`status.session` is the media operator's block. It applies it with
-server-side apply under its own field manager, and it lifts it when the
-unit goes away. The cluster owner never writes it. The session is in
-status and not in spec because a GitOps repository owns the spec, and
-a held volume key would otherwise change `metadata.generation` several
-times a second. The operator still reads `spec.session` when the
-status holds none, for a media operator that wrote it there.
-
-Each time `active` or `awake` turns on, the operator powers the
-receiver on and selects the input. The session also carries the
-unit's asks: `volumeAsk`, `powerAsk`, and `inputAsk`. Each ask carries
-the time it was made, and a new time is a new ask. The media operator keeps the
-session whenever the Player has the screen, including the idle screen.
-It sets `active` while a Play is present and `awake` while the room's
-screen is on, which the remote's power key controls. A volume press at
-the idle screen changes the receiver's volume. The power key wakes the receiver
-and brings the browser up. An idle screen that comes up after a reboot
-does not wake the receiver. Power and input are one-shot commands. The
-operator sends them when a flag turns on and never holds them. If a
-person selects another input on the receiver's remote, the status
-records it and the operator does not change it back. A person using the
-equipment can therefore override the cluster. The operator does not act
-on a flag or an ask that it finds in its first pass after a start.
+The monitor ID is the check that the wire is really there.
+`display-operator` publishes the `Display`, and the machine and
+monitor ID together identify the input. A route command names the
+input directly. It can also turn on the receiver and choose a sound
+mode, so one command can make all three changes in order.
 
 ### The status
 
 The status is what the receiver last said, in the receiver's own
 units, under `status.zones`. A Denon reports its volume as a number
 from 0 to 98 in half steps. `volumeMax` is the last `MVMAX` line it
-sent, recorded and never acted on. `InputSelected` is true while the
-receiver reports the session's input. `Reachable`
-is true only after a recent round trip, never on an open socket
-alone: a half-open socket after a router reboot reads as live and
-swallows writes.
+sent. The value changes with the volume, so it cannot serve as a
+limit. `Reachable` requires a recent round trip. A router reboot can
+leave a socket half open, accepting writes but delivering nothing.
 
 ## The level
 
-Each value has one writer, and the layers meet only through
-Kubernetes objects
-([plan 77](../../plans/completed/77-the-media-bus-stops-at-media-operator.md)).
-The media operator turns presses into levels. The equipment operator
-is the only writer of what the receiver reports. It connects to no
-message bus.
+`status.capabilities.volume` reports the range and smallest step in
+the receiver's units. `spec.volume.max` sets the ceiling on commanded
+levels. A client decides how far a key press moves the volume and
+sends an absolute level or a mute setting through
+`status.commands.volume`. A new command can replace a pending
+volume change without losing an input change. When a command asks
+for both a level and unmute, the operator checks the level before
+it sends unmute, so the receiver cannot play at the old level.
 
-A press is a direction, not a level. The media operator reads each
-volume key from the bus and moves a pending target one
-`spec.volume.step` in the receiver's own units. With no target
-pending, it moves from the receiver's reported level. It writes the
-target into `status.session.volumeAsk` as an absolute level, at most
-once for each pacing interval. The equipment operator sends each new
-ask to the receiver, and when asks arrive faster than the receiver
-takes them, it sends only the newest.
+## The TV and the CEC bus
 
-`spec.volume.max` is as loud as this room ever goes, and an ask never
-moves the target above it. The ceiling is a fact the owner states. A
-Denon reports an `MVMAX` line beside every volume, and that number
-moves with the volume, so nothing reads it as a limit. Mute is the
-receiver's own mute.
+Each adapter on a `CECBus` in `Control` mode announces the physical
+address of a `Display`. The adapter scans once when it joins.
+Repeated scans can make a TV switch inputs, so after that it follows
+messages on the wire. A `Television` reports `ControlReady=True`
+when it is in charge of its bus and each configured display has a
+live sender. A silent TV can still have a working sender.
 
-The media operator relays the receiver's report to the Player's
-`volume` topic, divided by `spec.volume.max`, so the screens draw the
-level. A report that arrives while no target is pending is a turn of
-the receiver's knob. The media operator publishes it, and the next
-press steps from it. `spec.volume.indicator` names who draws the
-indicator: the Player's screens, which is the default, or the
-receiver's own overlay on the TV.
-
-mpv always plays at unity. When the receiver's `Reachable` condition
-is not `True`, the media operator sends the next press to the unit's
-`Sink` objects instead, through the same kind of ask. A dead receiver
-degrades to the sinks, not to a deaf room.
+A client registers its source under `status.sources`. The adapter
+checks for a surface of that claim before announcing Active Source.
+A wake can wait for the picture. Once the adapter claims the input,
+it guards against other devices that start up with the TV, yields to
+a person's choice and requests System Audio Mode if the picture
+passes through a receiver. When someone selects a sleeping source in
+the TV's menu, the adapter writes a wake request in `status.requests`
+for that display.
 
 ## The Service front
 
@@ -179,7 +123,7 @@ directly and leaves Home Assistant alone. The front below is the
 second plan, for receivers that enforce the one-client rule, and for
 a house that wants one name for the receiver.
 
-The operator owns the socket and makes a Service named for the
+In this proposal, the operator owns the socket and makes a Service named for the
 `Receiver`. The Service represents the receiver on the network.
 
 Ports 8080, 60006, and 1255 pass straight through to the receiver's
@@ -194,34 +138,10 @@ every client asks for, so the status reflects the whole house.
 Only the Denon protocol needs the front. A protocol with no
 one-client rule, such as a WiiM's HTTP API, makes no Service.
 
-## The media operator's part
-
-The media operator resolves a `Player`'s display to a node and a
-monitor id, and looks for a `Receiver` input that matches both. It
-applies the session for as long as the match holds. It sets `active`
-while a `Play` stands on the unit, and `awake` while the unit's screen
-is on. When the unit goes away, the session is lifted.
-
-The media operator also writes the asks. A volume key becomes a
-`volumeAsk`. A power key on the Player's `power` topic becomes a
-`powerAsk`, which the equipment operator resolves against the room's
-TV and receiver. A key that needs the unit's input becomes an
-`inputAsk`, written only while `InputSelected` is not `True`. A TV
-that reports a person picking the unit's input writes
-`Television.status.screenAsk`, and the media operator relays it to
-the Player's `power` topic.
-
-A `Player` with no matching `Receiver` sets its level through its
-`Sink` objects. A Bluetooth speaker carries no monitor id, so it never
-matches a `Receiver`.
-
 ## The plans
 
-The first two plans of this design were the `Receiver` with the
-`denon` protocol, the session, and the level path, and the Service
-front. The first is built. The Service front is not built, and plans
-02 and 04 keep the number 03 for it. No document exists under that
-number. Each later plan has its own number in this directory:
+Plans 02 and 04 reserve number 03 for the Service front. It has no
+document yet.
 
 - [01](completed/01-prometheus-metrics.md), the Prometheus metrics.
 - [02](completed/02-denon-driver.md), the Denon driver and the full
@@ -260,18 +180,14 @@ number. Each later plan has its own number in this directory:
   fix. The rest is plan 21.
 - [21](21-the-wiims-field-table.md), the WiiM's field table. Not
   built.
-
-[Plan 77](../../plans/completed/77-the-media-bus-stops-at-media-operator.md),
-at the top of the repository, moved the level, power, and input asks
-from the bus to the `Receiver`'s status.
+- [22](completed/22-independent-equipment-controls.md), commands and
+  results for individual devices.
+- [23](completed/23-main-zone-volume.md), main zone volume and mute.
+- [24](completed/24-main-zone-route.md), main zone routing.
+- [25](completed/25-television-power.md), TV power.
 
 ## What this design leaves for later
 
-- A room with picture on the receiver and sound on a Bluetooth
-  speaker. A volume press moves the receiver, and the speaker that
-  plays the sound does not change. media-operator
-  [plan 43](../../media-operator/plans/43-the-level-follows-the-sound.md)
-  sets the level on the device that carries the sound.
 - HEOS as a second protocol block on a Denon, on port 1255, for music.
 - A `Projector` kind. PJLink would be the first protocol that is a
   standard and not a brand.

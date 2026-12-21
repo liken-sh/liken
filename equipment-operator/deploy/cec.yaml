@@ -65,7 +65,7 @@ spec:
                     operator: NotIn
                     values: ["none"]
       # A TV is connected to a machine that drives a screen, and such a
-      # machine has a NoSchedule taint such as `media.liken.sh/player`.
+      # machine has a NoSchedule taint.
       # The pod tolerates every taint, so only its claim decides where
       # it runs.
       tolerations:
@@ -82,10 +82,6 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
-            - name: POD_UID
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.uid
             - name: POD_NAMESPACE
               valueFrom:
                 fieldRef:

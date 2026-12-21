@@ -30,7 +30,6 @@ func startNode(t *testing.T, api *cecAPI, machine string, device *cec.Device) <-
 	t.Helper()
 	node, err := newCECNode(api.client, testNamespace, machine, device)
 	mustSucceed(t, err)
-	node.podUID = "uid-" + podName(machine)
 	node.recorder = testRecorder(t, api.client)
 	return runCECNode(t, node)
 }

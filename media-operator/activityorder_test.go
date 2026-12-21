@@ -99,7 +99,7 @@ func TestAPassDoesNotActOnACopyOlderThanItsOwnWrite(t *testing.T) {
 // delivers the run's end report while the pass works on that Player.
 // The pass derives the Player's activity first and publishes it last,
 // and the bus reader publishes Idle as soon as an end report arrives.
-// Between those steps the pass sends a PATCH to the Receiver's status,
+// Between those steps the pass sends a PATCH to the PlayerControl's status,
 // so the test holds that request and delivers the end report while the
 // pass waits.
 func passWithAnEndingDuringIt(t *testing.T) (*fakeCluster, *operator, *logBuffer) {
@@ -109,8 +109,8 @@ func passWithAnEndingDuringIt(t *testing.T) (*fakeCluster, *operator, *logBuffer
 	cluster.claims[idleClaimName("theater")] = screen.claims[idleClaimName("theater")]
 	cluster.slices = screen.slices
 	cluster.displays = screen.displays
-	cluster.receivers["den-receiver"] = houseReceiver()
-	session := http.MethodPatch + " " + receiversPath + "/den-receiver/status"
+	addRoomControl(cluster)
+	session := http.MethodPatch + " " + controlPath("house", "room") + "/status"
 	release := cluster.hold(session)
 	defer release()
 	cluster.arrived = make(chan string, 1)

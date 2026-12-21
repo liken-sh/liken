@@ -70,8 +70,7 @@ func (n *cecNode) pass(ctx context.Context) error {
 // passTelevisions reads the bus's Television once and runs each
 // handler on it. When the list fails, it only retries the result writes
 // that the API server has not accepted. It stops direct commands
-// until ownership is known again. The session and spec.power jobs
-// continue because the Television may still ask for them.
+// until ownership is known again.
 func (n *cecNode) passTelevisions(bus *CECBus) {
 	list, err := readTelevisions(n.client, n.televisions)
 	if err != nil {
@@ -79,33 +78,15 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 		fmt.Fprintf(os.Stderr, "listing Televisions: %v\n", err)
 		n.retryLater()
 		n.writePower()
-		n.writeWake()
-		n.writeStandby()
 		return
 	}
 	television := televisionFor(list.Items, bus.Metadata.Name)
 	own, commands := n.commands(bus)
-	if !n.enterControl(bus, television, commands) {
-		return
-	}
-	// Drain direct work before a session or spec.power can send to the
-	// TV. Start a new command only after those handlers have stopped any
-	// work of their own that no longer applies.
+	// Drain pending commands before applying a new spec.power.
 	start := n.prepareDirectPower(bus, television, commands)
-	n.writeScreenAsk(television)
-	// The power command waits for the power read, so the read runs
-	// first.
-	n.passPowerRead(bus, television)
-	n.holdRoom(bus, television)
+	n.holdSource(bus, television)
 	n.writeRequest(television)
 	n.lastStandby = television.commandID("power")
-	// passWake and passStandby run before passTelevision, so a new
-	// generation of spec.power cancels a wake or standby in progress
-	// before the power command sends anything. No wake or standby command
-	// may follow the first command of the power command.
-	n.passWake(bus, television)
-	n.passStandby(bus, television)
-	n.passShow(bus, television)
 	n.passTelevision(television, own, commands)
 	if start {
 		if cmd := television.powerCommand(); cmd.Display != nil {

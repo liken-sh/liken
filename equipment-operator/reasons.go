@@ -6,8 +6,8 @@ package main
 
 const (
 	conditionControlReady = "ControlReady"
-	reasonControlReady    = "ControlAccepted"
-	reasonAwaitingControl = "WaitingForAdapters"
+	reasonDirectControl   = "DirectControl"
+	reasonNoSender        = "NoSender"
 )
 
 // The Receiver conditions and their reasons.
@@ -19,11 +19,6 @@ const (
 
 	settingsConfirmedConditionType = "SettingsConfirmed"
 	reasonNotConfirmed             = "NotConfirmed"
-
-	inputSelectedConditionType = "InputSelected"
-	reasonSessionInput         = "SessionInput"
-	reasonOtherInput           = "OtherInput"
-	reasonNoInputReported      = "NoInputReported"
 )
 
 // The Events for a change of System Audio Mode in a Receiver's
@@ -57,31 +52,26 @@ const (
 )
 
 // The Television conditions and their reasons. The operator's Deployment
-// writes Reachable and InCharge, and the node workloads write the others.
+// writes Reachable, InCharge and ControlReady. The node reports PowerApplied.
 const (
-	conditionReachable          = "Reachable"
-	conditionInCharge           = "InCharge"
-	conditionPowerApplied       = "PowerApplied"
-	conditionWakeApplied        = "WakeApplied"
-	conditionSystemAudioApplied = "SystemAudioApplied"
-	conditionStandbyApplied     = "StandbyApplied"
+	conditionReachable    = "Reachable"
+	conditionInCharge     = "InCharge"
+	conditionPowerApplied = "PowerApplied"
 
 	reasonInCharge        = "InCharge"
 	reasonAnotherInCharge = "AnotherInCharge"
 
-	reasonAnswers         = "Answers"
-	reasonNoBus           = "NoBus"
-	reasonNotScanned      = "NotScanned"
-	reasonNotFound        = "NotFound"
-	reasonNoPower         = "NoPowerStatus"
-	reasonConfirmed       = "Confirmed"
-	reasonUnconfirmed     = "Unconfirmed"
-	reasonTaken           = "SourceTaken"
-	reasonChosen          = "Chosen"
-	reasonTooLate         = "TooLate"
-	reasonSuperseded      = "Superseded"
-	reasonWaking          = "Waking"
-	reasonEnteringStandby = "EnteringStandby"
+	reasonAnswers     = "Answers"
+	reasonNoBus       = "NoBus"
+	reasonNotScanned  = "NotScanned"
+	reasonNotFound    = "NotFound"
+	reasonNoPower     = "NoPowerStatus"
+	reasonConfirmed   = "Confirmed"
+	reasonUnconfirmed = "Unconfirmed"
+	reasonTaken       = "SourceTaken"
+	reasonChosen      = "Chosen"
+	reasonTooLate     = "TooLate"
+	reasonSuperseded  = "Superseded"
 )
 
 // The Events for creating and deleting a discovered Television. They are
@@ -111,6 +101,5 @@ var warningReasons = map[string]bool{
 	reasonNotFound:     true,
 	reasonNoPower:      true,
 	reasonUnconfirmed:  true,
-	reasonTaken:        true,
-	reasonTooLate:      true,
+	reasonNoSender:     true,
 }

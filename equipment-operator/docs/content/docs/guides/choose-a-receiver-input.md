@@ -1,13 +1,13 @@
 ---
 title: Choose a receiver input
 weight: 14
-description: "Choose an input, turn a receiver on or put it in standby, and set the main sound mode with kubectl. Use when you want to control a receiver without a Player or check why a route command did not switch inputs."
+description: "Choose an input, turn a receiver on or put it in standby, and set the main sound mode with kubectl. Use when you want to control a receiver or check why a route command did not switch inputs."
 ---
 
 # Choose a receiver input
 
-You can switch a receiver to a source such as a game console without
-a `Player`. One request, called a route, can turn on the receiver,
+You can switch a receiver to a source such as a game console.
+One request, called a route, can turn on the receiver,
 select the input and set the sound mode, in that order. It affects
 only the main zone. If you switch inputs by hand afterward, the
 operator leaves your choice alone.
@@ -25,7 +25,9 @@ kubectl auth can-i get receivers.equipment.liken.sh/"$receiver"
 kubectl auth can-i watch receivers.equipment.liken.sh/"$receiver"
 kubectl auth can-i patch receivers.equipment.liken.sh/"$receiver" --subresource=status
 kubectl get receivers.equipment.liken.sh "$receiver" -o json | jq '{
-  session: (.status.session // .spec.session),
+  controlReady: (.metadata.generation as $g |
+    any(.status.conditions[]?; .type == "ControlReady" and .status == "True"
+      and .reason == "DirectControl" and .observedGeneration == $g)),
   capabilities: .status.capabilities,
   main: .status.zones.main
 }'
@@ -33,15 +35,8 @@ kubectl get receivers.equipment.liken.sh "$receiver" -o json | jq '{
 
 Each permission check should print `yes`. Grant access to patch
 `receivers/status` only to trusted clients. It covers the entire
-status, including the session.
-
-A receiver in `Hold` ignores commands. Wait for any
-[change of control mode](/docs/guides/install/#change-control-modes) to finish.
-
-Continue only if `session` is `null`. A `Player` can hold a session
-even when its screen sleeps. While it does, use the player's controls.
-The operator rejects direct routes to keep two clients from switching
-the same receiver to different inputs.
+status. Wait until `controlReady` is `true` and keep other clients
+idle while you try the command.
 
 Use the spelling from the receiver's protocol. `capabilities.inputs`
 and `capabilities.soundModes` list the choices the driver knows.
@@ -67,7 +62,9 @@ start the route, so keep the client's clock in sync with the cluster.
 input=GAME
 id=$(uuidgen) &&
 patch=$(kubectl get receivers.equipment.liken.sh "$receiver" -o json | jq -e --arg id "$id" --arg input "$input" '
-  select(.status.session == null and .spec.session == null) |
+  .metadata.generation as $g |
+  select(any(.status.conditions[]?; .type == "ControlReady" and .status == "True"
+    and .reason == "DirectControl" and .observedGeneration == $g)) |
   select(any(.status.conditions[]; .type == "Reachable" and .status == "True")) |
   select(.status.zones.main.power == "On") |
   {metadata: {resourceVersion: .metadata.resourceVersion},
@@ -115,7 +112,7 @@ standby command in that case.
 | `Rejected` | The operator sent nothing for this route. Check `reason` below. |
 | `Failed` | The driver refused a command or the route was interrupted. An earlier step may have taken effect. Check power, input and sound mode. |
 
-A session (`SessionPresent`) or a pending power edit (`PowerPending`)
+A pending power edit (`PowerPending`)
 takes precedence. `Unreachable` can mean the driver lacks current
 readings even if the receiver answers. `Expired` means the timestamp
 was in the future or at least five seconds old. For `InvalidInput` or

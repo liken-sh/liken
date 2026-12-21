@@ -6,15 +6,8 @@ package main
 //
 //   - The Deployment's apply replaces cec, power, activeSource,
 //     activeDisplay, displays, and its own conditions.
-//   - The Deployment's session apply replaces session.
 //   - A node workload's power apply replaces powerGeneration and its own
 //     conditions.
-//   - A node workload's wake apply replaces wokeAt and its own
-//     conditions.
-//   - A node workload's standby apply replaces standbyAt and its own
-//     conditions.
-//   - A node workload's power read apply replaces powerRead.
-//   - A node workload's screen apply replaces screenAsk.
 
 import (
 	"encoding/json"
@@ -117,7 +110,7 @@ func (a *cecAPI) store(television Television) {
 	television.Metadata.Generation = 1
 	delete(a.owners, television.Metadata.Name)
 	television.Status = TelevisionStatus{
-		Sources: television.Status.Sources, Session: television.Status.Session, Displays: television.Status.Displays,
+		Sources: television.Status.Sources, Displays: television.Status.Displays,
 		Commands: television.Status.Commands, Results: television.Status.Results,
 	}
 	a.televisions[television.Metadata.Name] = &television
@@ -142,26 +135,6 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	manager := r.URL.Query().Get("fieldManager")
 	node := strings.HasPrefix(manager, "equipment-operator-cec-")
-	isWake := strings.HasPrefix(manager, "equipment-operator-wake-")
-	isStandby := strings.HasPrefix(manager, "equipment-operator-standby-")
-	isPowerRead := strings.HasPrefix(manager, "equipment-operator-powerread-")
-	isScreen := strings.HasPrefix(manager, "equipment-operator-screen-")
-	if manager == sessionFieldManager && a.sessionRelease != nil {
-		a.mutex.Lock()
-		a.sessionInFlight++
-		a.sessionMostAtOnce = max(a.sessionMostAtOnce, a.sessionInFlight)
-		if a.sessionStarted != nil {
-			close(a.sessionStarted)
-			a.sessionStarted = nil
-		}
-		a.mutex.Unlock()
-		<-a.sessionRelease
-		defer func() {
-			a.mutex.Lock()
-			a.sessionInFlight--
-			a.mutex.Unlock()
-		}()
-	}
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	television, held := a.televisions[name]
@@ -182,16 +155,6 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 	case body.Metadata.ResourceVersion != "" && body.Metadata.ResourceVersion != a.stored(televisionsPath, name)["metadata"].(map[string]any)["resourceVersion"]:
 		w.WriteHeader(http.StatusConflict)
 		return
-	case isWake && a.refusingWakeWrites:
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	case manager == sessionFieldManager && a.noSessionWrites:
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	case manager == sessionFieldManager:
-		// A status write does not change the generation.
-		a.sessionWrites++
-		television.Status.Session = body.Status.Session
 	case node && a.refusingPowerWrites:
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -199,20 +162,8 @@ func (a *cecAPI) serveTelevision(w http.ResponseWriter, r *http.Request, rest st
 		a.powerWrites++
 		television.Status.PowerGeneration = body.Status.PowerGeneration
 		a.applyConditions(television, manager, body.Status.Conditions)
-	case isWake:
-		a.wakeWrites++
-		television.Status.WokeAt = body.Status.WokeAt
-		a.applyConditions(television, manager, body.Status.Conditions)
-	case isPowerRead:
-		television.Status.PowerRead = body.Status.PowerRead
-	case isScreen:
-		television.Status.ScreenAsk = body.Status.ScreenAsk
-	case isStandby:
-		television.Status.StandbyAt = body.Status.StandbyAt
-		a.applyConditions(television, manager, body.Status.Conditions)
 	default:
 		a.derivedWrites++
-		television.Status.ControlMode = body.Status.ControlMode
 		television.Status.CEC = body.Status.CEC
 		television.Status.Power = body.Status.Power
 		television.Status.ActiveSource = body.Status.ActiveSource
@@ -245,7 +196,6 @@ func (a *cecAPI) patchPowerResult(w http.ResponseWriter, r *http.Request, name s
 		Status   struct {
 			Results  struct{ Power, Show map[string]string }
 			Requests map[string]TelevisionRequest
-			Adapters map[string]ControlAck `json:"controlAdapters"`
 		}
 	}
 	// A merge patch keeps omitted fields. An explicit null clears them.
@@ -269,13 +219,6 @@ func (a *cecAPI) patchPowerResult(w http.ResponseWriter, r *http.Request, name s
 		}
 		for display, r := range entries {
 			tv.Status.Requests[display] = r
-		}
-	} else if entries := patch.Status.Adapters; entries != nil {
-		if tv.Status.Adapters == nil {
-			tv.Status.Adapters = map[string]ControlAck{}
-		}
-		for machine, ack := range entries {
-			tv.Status.Adapters[machine] = ack
 		}
 	} else {
 		if tv.Status.Results == nil {
@@ -353,7 +296,7 @@ func copyTelevision(television *Television) Television {
 // putTelevision stores a Television as a person would apply it. An
 // existing object keeps its uid, its status, and the labels that
 // television does not set, and a changed spec increments the
-// generation. Tests can also supply session, screenAsk, displays,
+// generation. Tests can also supply sources, commands, displays,
 // commands and results without running the workload that writes them.
 func (a *cecAPI) putTelevision(television Television) {
 	a.mutex.Lock()
@@ -377,12 +320,6 @@ func (a *cecAPI) putTelevision(television Television) {
 	if television.Status.Results != nil {
 		held.Status.Results = television.Status.Results
 	}
-	if television.Status.Session != nil {
-		held.Status.Session = television.Status.Session
-	}
-	if television.Status.ScreenAsk != nil {
-		held.Status.ScreenAsk = television.Status.ScreenAsk
-	}
 	if television.Status.Displays != nil {
 		held.Status.Displays = television.Status.Displays
 	}
@@ -402,9 +339,7 @@ func (a *cecAPI) removeTelevision(name string) {
 	a.changed()
 }
 
-// refusePowerWrites makes the node workloads' power writes fail with a
-// 500. Their wake, standby, power read, and screen applies still
-// succeed.
+// refusePowerWrites makes the API server reject spec.power results.
 func (a *cecAPI) refusePowerWrites(refusing bool) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -446,8 +381,7 @@ func (a *cecAPI) editReceiver(receiver Receiver) {
 	a.changedIn(receiversPath)
 }
 
-// writes returns the number of the Deployment's status applies, not
-// counting session applies, and of the node workloads' power applies.
+// writes counts derived status writes and power applies.
 func (a *cecAPI) writes() (derived, power int) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
@@ -480,12 +414,4 @@ func (a *cecAPI) waitForTelevisionWithin(t *testing.T, name string, within time.
 			t.Fatalf("Television %s did not reach the wanted status in time. Last read: %+v, found: %v", name, television, held)
 		}
 	}
-}
-
-// refuseWakeWrites makes the node workloads' wake applies fail with a
-// 500.
-func (a *cecAPI) refuseWakeWrites(refusing bool) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	a.refusingWakeWrites = refusing
 }

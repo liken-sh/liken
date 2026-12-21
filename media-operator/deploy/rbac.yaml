@@ -104,30 +104,6 @@ rules:
   - apiGroups: [display.liken.sh]
     resources: [displays]
     verbs: [get, list, watch, patch]
-  # The Receivers of equipment-operator, which are cluster-scoped. The
-  # operator finds the input that a unit's cable is connected to, and
-  # copies the match into the Player status. While the unit matches an
-  # input, the operator server-side applies status.session under its
-  # own field manager. The session is in status because equipment-operator
-  # sends a Receiver's settings to the device again on each new
-  # metadata.generation, and a status write does not change the
-  # generation. The patch on the Receiver itself removes a spec.session
-  # that an earlier version of this operator wrote. Each apply changes
-  # only the fields of this field manager, so the declared inputs stay.
-  - apiGroups: [equipment.liken.sh]
-    resources: [receivers]
-    verbs: [get, list, watch, patch]
-  - apiGroups: [equipment.liken.sh]
-    resources: [receivers/status]
-    verbs: [get, patch]
-  # The Televisions of equipment-operator, which are cluster-scoped. The
-  # CEC node pod of equipment-operator writes a request to wake or sleep
-  # a Player's screen in status.screenAsk, and has no connection to the
-  # bus. The operator publishes each new request on the Player's power
-  # topic.
-  - apiGroups: [equipment.liken.sh]
-    resources: [televisions]
-    verbs: [get, list, watch]
   # The Sinks of audio-operator, which are cluster-scoped. The operator
   # reads each Sink's volume scale and level, and requests a level by a
   # server-side apply of status.session under its own field manager. The

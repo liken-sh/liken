@@ -72,7 +72,6 @@ func TestTelevisionResultCannotClaimASupersededRequest(t *testing.T) {
 		{"changed time", func(tv *Television) {
 			tv.Status.Commands.Power.At = time.Now().Add(time.Second).Format(time.RFC3339Nano)
 		}},
-		{"sleeping session", func(tv *Television) { tv.Status.Session = &TelevisionSession{Player: "player"} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -140,9 +139,6 @@ func TestTelevisionResultKeepsTheRejectionWhenTheBlockerClears(t *testing.T) {
 		{"PowerPending",
 			func(tv *Television) { tv.Spec.Power = TelevisionStandby },
 			func(tv *Television) { tv.Status.PowerGeneration = tv.Metadata.Generation }},
-		{"SessionPresent",
-			func(tv *Television) { tv.Status.Session = &TelevisionSession{Player: "player"} },
-			func(tv *Television) { tv.Status.Session = nil }},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

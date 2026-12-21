@@ -134,17 +134,17 @@ func TestDirectTVPowerReportsAnAdapterError(t *testing.T) {
 	}
 }
 
-func TestAWakeReportsWhichFrameTheAdapterRefused(t *testing.T) {
+func TestAWakeReportsARefusedClaim(t *testing.T) {
 	for _, c := range []struct {
-		name              string
-		opcode            cec.Opcode
-		condition, reason string
-		source            string
+		name   string
+		opcode cec.Opcode
+		reason string
+		source string
 	}{
-		{"Image View On", cec.OpImageViewOn, conditionWakeApplied, reasonRefused, ""},
-		{"Active Source", cec.OpActiveSource, conditionWakeApplied, reasonRefused, ""},
-		{"System Audio Mode Request", cec.OpSystemAudioModeRequest, conditionSystemAudioApplied, reasonRefused, "1.3.0.0"},
-		{"Give System Audio Mode Status", cec.OpGiveSystemAudioModeState, conditionSystemAudioApplied, reasonUnconfirmed, "1.3.0.0"},
+		{"Image View On", cec.OpImageViewOn, reasonRefused, ""},
+		{"Active Source", cec.OpActiveSource, reasonRefused, ""},
+		{"System Audio Mode Request", cec.OpSystemAudioModeRequest, reasonConfirmed, "1.3.0.0"},
+		{"Give System Audio Mode Status", cec.OpGiveSystemAudioModeState, reasonConfirmed, "1.3.0.0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -154,15 +154,8 @@ func TestAWakeReportsWhichFrameTheAdapterRefused(t *testing.T) {
 				api, _ := a.start(t, lounge(""))
 				api.scanned(t, "node-1")
 				a.fail(cec.RequestTransmit, c.opcode, unix.EIO)
-				session := wokeNow()
-
-				api.putTelevision(wakingThrough(session, throughReceiver))
-
-				tv := wokeWith(t, api, session)
-				applied := conditionOf(tv.Status.Conditions, c.condition)
-				mustMatch(t, applied.Status, ConditionFalse)
-				mustMatch(t, applied.Reason, c.reason)
-				mustMatch(t, strings.Contains(applied.Message, "did not send "+c.name), true)
+				wakeThroughReceiver(api)
+				mustMatch(t, wakeResult(t, api).Reason, c.reason)
 				synctest.Wait()
 				entry, _ := api.entry("den", "node-1")
 				mustMatch(t, entry.ActiveSource, c.source)

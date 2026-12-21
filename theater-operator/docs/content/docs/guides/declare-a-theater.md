@@ -1,7 +1,7 @@
 ---
 title: Declare a theater
 weight: 20
-description: "Bind a Player and PlayerControl to a receiver input and optional television in Observe mode. Use when wiring a room, waking the receiver before the TV, choosing volume limits or comparing theater decisions with legacy sessions before handoff."
+description: "Bind a Player and PlayerControl to a receiver input and optional television in Observe mode. Use when wiring a room, waking the receiver before the TV, choosing volume limits or checking proposed actions before giving the operator control."
 ---
 
 # Declare a theater
@@ -30,10 +30,9 @@ both `televisionRef` and `displayRef`.
 
 ## Start in Observe
 
-Save the two objects in your fleet configuration. Keep the player's
-existing controls in place. A `PlayerControl` names one player for its
-lifetime. Use a new control if you replace the binding with another
-player.
+Save the two objects in your fleet configuration. A `PlayerControl`
+names one player for its lifetime. Use a new control if you replace
+the binding with another player.
 
 ```yaml
 apiVersion: media.liken.sh/v1alpha1
@@ -60,31 +59,55 @@ spec:
   volume: {target: Receiver, max: 70, step: 1, indicator: Player}
 ```
 
-Copy the ceiling and step in your receiver's own units. The example
-level is specific to this example. Check the advertised range and
-increment in `status.capabilities.volume`. Supply a ceiling if the
+Choose a ceiling and step in your receiver's own units. Check the
+advertised range and increment in `status.capabilities.volume`
+before using the example values. Supply a ceiling if the
 maximum is unknown. Choose `indicator: External` if the receiver
 draws a volume bar. For separate speakers choose `target: Sinks`.
 An encoded stream needs a reachable external volume control to start
 passthrough.
 
-Apply the objects, then inspect the [Theater status](/docs/reference/theaters/).
+Apply the objects. Between plays, set the following fields on the
+`Player` in your fleet configuration. Use the name of the
+`PlayerControl`. If another provider controls this player, release
+it first.
+
+```yaml
+spec:
+  control:
+    mode: External
+    name: studio
+```
+
+The player now reports activity on the control. While the theater is
+observing, it publishes no provider report. Without a live provider,
+media disables volume control and decodes the audio. Check the level
+on the equipment before playing anything. Wait until the room has
+control to test passthrough and the volume keys.
+
+Inspect the [Theater status](/docs/reference/theaters/).
 
 ```sh
 kubectl -n media wait --for=condition=Ready theater/studio --timeout=2m
+kubectl -n media get player studio -o yaml
+kubectl -n media get playercontrol studio -o yaml
 kubectl -n media get theater studio -o yaml
 ```
 
-Check `Observing=True` for the current generation. The operator
-writes its observations on the room and leaves the devices and
-player alone. Try waking the screen, starting playback, selecting
-another input by hand, pressing Home from a TV app and turning the
-room off. Read `status.comparison` after each action. Repeat an
-`Unknown` observation and investigate any `lastMismatch`. Even a
-`Match` cannot confirm what appeared on the TV.
+Check that `Player.status.control` acknowledges the selection at the
+current generation. The UID and generation in `PlayerControl.status.player`
+must match that player. Check for a session and a screen on that report.
+If the room is still waiting, read the message on its `Ready` condition.
 
-Once those checks agree with what you saw, [move one room to
-theater control](/docs/guides/move-a-room-to-theater-control/).
+Check `Observing=True` and `Ready=True` for the room's current generation.
+Try waking the screen and starting playback. After each action, read
+`status.comparison.trigger` and `status.comparison.proposed` on the
+room. For example, `Playback` should propose waking the receiver and
+selecting `MPLAY`. The equipment should stay as it was. Compare the
+proposal with the actual power and input in `status.observed`.
+
+When the proposals match the wiring, [move one room to theater
+control](/docs/guides/move-a-room-to-theater-control/).
 
 ## Wake the receiver before the TV
 

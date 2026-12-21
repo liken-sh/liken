@@ -31,7 +31,7 @@ type ReceiverCommandResult struct {
 }
 
 // Retry only the status write. A long outage must leave the queue free
-// to handle a newer press, including one from a Player session.
+// to handle a newer command.
 func (u *receiverUnit) recordCommandResult(ctx context.Context, entry string, result ReceiverCommandResult, current func(*Receiver) bool) bool {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()

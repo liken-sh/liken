@@ -1,10 +1,7 @@
 package main
 
-// A Receiver with spec.volume.indicator set to Receiver draws its own
-// volume overlay on the TV. While that Receiver sets the level, the
-// relay adds "indicator": "receiver" to the level message, and the
-// screens track the level without drawing a bar. A level from the Sinks
-// never has the indicator field.
+// The wire value "receiver" suppresses the screens' volume bars while
+// a provider draws its own. A level from the sinks omits the field.
 
 import (
 	"io"
@@ -13,21 +10,21 @@ import (
 	"testing/synctest"
 )
 
-func denonWithOverlay(level float64) volumeDevice {
-	device := denon(level)
+func providerWithOverlay(level float64) volumeDevice {
+	device := providerLevel(level)
 	device.indicator = relayIndicatorReceiver
 	return device
 }
 
-func TestTheIndicatorFieldIsSetOnlyForAReceiverThatDrawsItsOwnOverlay(t *testing.T) {
+func TestTheIndicatorFieldIsSetOnlyForAnExternalOverlay(t *testing.T) {
 	cases := []struct {
 		name   string
 		device volumeDevice
 		want   string
 	}{
-		{name: "a receiver with its own overlay", device: denonWithOverlay(36),
+		{name: "a receiver with its own overlay", device: providerWithOverlay(36),
 			want: `{"level":0.5,"muted":false,"indicator":"receiver"}`},
-		{name: "a receiver the Player draws for", device: denon(36),
+		{name: "a receiver the Player draws for", device: providerLevel(36),
 			want: `{"level":0.5,"muted":false}`},
 	}
 	for _, each := range cases {
@@ -42,10 +39,10 @@ func TestTheIndicatorFieldIsSetOnlyForAReceiverThatDrawsItsOwnOverlay(t *testing
 	}
 }
 
-// When the Sinks take over the level from the Receiver, the message has
+// When the sinks take over the level from the provider, the message has
 // no indicator field, so the screens draw the bar again.
 func TestALevelFromTheSinksHasNoIndicatorField(t *testing.T) {
-	engine, recorder := engineFor(denonWithOverlay(36))
+	engine, recorder := engineFor(providerWithOverlay(36))
 	sink := volumeDevice{kind: deviceSink, name: "front", max: 100, step: 5, level: 40, reported: true}
 
 	engine.observe(enginePlayer, []volumeDevice{sink}, true)
@@ -56,11 +53,11 @@ func TestALevelFromTheSinksHasNoIndicatorField(t *testing.T) {
 // A change of the indicator alone republishes the level, so the
 // retained message has the current indicator field.
 func TestAChangeOfTheIndicatorAloneIsPublished(t *testing.T) {
-	engine, recorder := engineFor(denon(36))
+	engine, recorder := engineFor(providerLevel(36))
 
-	engine.observe(enginePlayer, []volumeDevice{denonWithOverlay(36)}, true)
-	engine.observe(enginePlayer, []volumeDevice{denonWithOverlay(36)}, true)
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerWithOverlay(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerWithOverlay(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, true)
 
 	mustMatchAll(t, recorder.relayed(), []string{
 		`{"level":0.5,"muted":false,"indicator":"receiver"}`,
@@ -68,32 +65,23 @@ func TestAChangeOfTheIndicatorAloneIsPublished(t *testing.T) {
 	})
 }
 
-// When the Receiver is unreachable, the Sinks set the level, so the
-// pass reads no spec.volume.indicator.
-func TestAPassSetsTheIndicatorFieldForAReceiverWithItsOwnOverlay(t *testing.T) {
-	cases := []struct {
+func TestAPassSetsTheIndicatorOnlyForReachableExternalVolume(t *testing.T) {
+	for _, tc := range []struct {
 		name      string
-		reachable string
+		reachable bool
 		want      string
 	}{
-		{name: "reachable", reachable: "True", want: `{"level":0.5,"muted":false,"indicator":"receiver"}`},
-		{name: "unreachable", reachable: "False", want: `{"level":0.4,"muted":false}`},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
+		{"reachable", true, `{"level":0.5,"muted":false,"indicator":"receiver"}`},
+		{"unreachable", false, `{"level":0.4,"muted":false}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				cluster := volumeCluster()
-				receiver := cluster.receivers["den-receiver"]
-				receiver.Spec.Volume.Indicator = receiverIndicatorReceiver
-				receiver.Status.Zones[mainZone] = ReceiverZone{Volume: "36"}
-				receiver.Status.Conditions = []ReceiverCondition{
-					{Type: receiverReachableCondition, Status: each.reachable},
-				}
-				media, broker := caughtUpOperator(t, cluster)
-
-				media.pass()
-
-				mustMatch(t, string(mustPublishVolume(t, broker).payload), each.want)
+				r := newControlRoom(t)
+				r.connect()
+				r.control.Status.Provider.Volume.Reachable = tc.reachable
+				r.pass()
+				messages := r.messages[theaterVolumeTopic()]
+				mustMatch(t, string(messages[len(messages)-1].payload), tc.want)
 			})
 		})
 	}

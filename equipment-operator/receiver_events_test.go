@@ -26,6 +26,7 @@ func TestAReceiverThatDropsOffPostsUnreachableAndConnected(t *testing.T) {
 
 		mustDeepEqual(t, withoutConnecting(postedAbout(api.events, "Receiver", "theater")), []posted{
 			{events.TypeNormal, reasonConnected, 2},
+			{events.TypeNormal, reasonDirectControl, 1},
 			{events.TypeWarning, reasonUnreachable, 1},
 		})
 	})

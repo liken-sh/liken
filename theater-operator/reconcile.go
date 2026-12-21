@@ -71,12 +71,16 @@ func (o *operator) reconcile(s cluster, r room, h *history) error {
 	z := r.receiver.Status.Zones.Main
 	status.Observed = observations{z.Power, z.Input, r.tv.Status.Power, r.tv.Status.ActiveDisplay}
 	if validated.reason != "" {
+		status.Comparison = comparison{}
 		*h = history{}
 		return o.report(r, status, validated)
 	}
 	if !r.controls() {
-		status.Comparison = h.observe(s, r)
-		return o.report(r, status, check{"Observing", "Comparing room decisions without controlling equipment"})
+		// A status conflict can leave the previous proposal in the API
+		// after we have already recorded the new activity.
+		h.proposal = h.observe(r)
+		status.Comparison = h.proposal
+		return o.report(r, status, check{"Observing", "Reporting proposed actions without controlling equipment"})
 	}
 	if !hasFinalizer {
 		return o.finalize(r, true)

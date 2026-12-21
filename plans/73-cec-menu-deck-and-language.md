@@ -16,9 +16,10 @@ set the state they name. The same commit gave the playback sidecar the
 `play`, `hold`, and `stop` actions that Deck Control needs.
 [Plan 77](completed/77-the-media-bus-stops-at-media-operator.md) took
 equipment-operator off the media bus. The node workload holds no
-broker connection, so any route from it to a `Play` or a `Player` goes
-through `Television` or `Receiver` status, which media-operator
-watches.
+broker connection. [Plan 99](completed/99-theater-operator.md) put
+theater-operator between equipment and media. Theater reads the
+TV's requests and reports screen commands on the player's
+`PlayerControl`. Only media-operator talks to the playback sidecar.
 
 The maintainer's standard for CEC is a fully conforming device that is
 a good citizen of the bus and claims the input only when a person asks.
@@ -90,8 +91,8 @@ set the state they name, so a second press changes nothing
 under it nothing (`media-operator/stop.go`). Home also ends a run and
 sends an ask to the screen under it (`media-operator/home.go`). A power
 key writes the `Player`'s `spec.power` (`media-operator/powerkeys.go`),
-and on Off the operator stops each standing `Play` and puts the screen
-and the receiver in standby (`media-operator/playerpower.go`).
+and on Off media-operator stops each standing `Play`. Theater reads
+the player's power request and asks the TV and receiver for standby.
 
 `MediaPreferences` holds `audioLanguages`, `subtitleLanguages`,
 `subtitles`, and `timeZone`, with the idle screen policy
@@ -166,22 +167,13 @@ Nothing sends `<Menu Status>`.
      first key.
 2. Which component reads the state and which one sends the message? The
    sender has to be the node workload, because only it owns the bus.
-   The options:
-   - The node workload reads the `Player` status through the
-     `Receiver` session that already names the `Player`
-     (`TelevisionSession.Player`, `equipment-operator/television.go`).
-     It stays event-driven, with no timer, if it watches the
-     `Player`. It adds a second watch to a component that watches
-     `Television` and `Receiver` today.
-   - The media operator writes the menu state into the `Receiver`'s
-     `status.session`, and the equipment operator's `Deployment` copies
-     it into the `Television`'s session, the path the `Player`'s name
-     already takes. This puts the fact next to its owner. It adds a
-     field that both components must agree on. The node workload cannot
-     subscribe to a topic, because plan 77 took it off the media bus.
-   - The node workload derives the state from what it already has:
-     `session.Awake` and the active-source address. It adds no
-     input, and it cannot tell a menu from a film.
+   - Media could report whether a menu is open on `PlayerControl`.
+     Theater would set a menu flag beside the display's active-source
+     claim in `Television.status.sources`. The adapter already watches
+     that TV. The flag must expire with the claim.
+   - The adapter could answer from the active-source address alone.
+     That would need no new field, but the adapter could not tell a
+     menu from a film.
 3. What sends "Deactivated"? A `Play` that starts is the obvious
    event. Losing the input (an `<Active Source>` from another device)
    also ends the state, and CEC 13.12.2 then forbids a
@@ -274,24 +266,19 @@ opcodes `<Play>` and `<Deck Control>` are not declared in
    play or pause for the deterministic remote functions of
    `<User Control Pressed>`. Deck Control maps onto the same actions,
    so it needs no new sidecar action.
-2. How does the message reach the `Play`? The equipment operator does
-   not talk to a `Play`, and since plan 77 it holds no broker
-   connection. So the route passes through `Television` or `Receiver`
-   status, and media-operator relays it. The `Television`'s
-   `status.screenAsk` already carries a screen ask this way: the node
-   workload writes it, and media-operator publishes it on the
-   `Player`'s power topic (`media-operator/screenask.go`). Options:
+2. How does the message reach the `Play`? The adapter knows the
+   display and the bus. Only Theater knows which player they serve.
    - Reuse the path of `<User Control Pressed>`: the kernel turns the
      key into an input event, and `media-operator` reads the device.
      `<Play>` and `<Deck Control>` are not keys, so the kernel does
      not turn them into events, and the follower would have to
      synthesize one. That gives the sidecar no new interface, but it
      invents a key that no remote sends.
-   - Write a deck ask in `Television` status beside `screenAsk`, and
-     let media-operator publish it on the `Play`'s commands topic as
-     `play`, `hold`, `stop`, or `chapter`. This reuses the shape of
-     the screen ask relay, and adds one field and one relay. A status
-     write and a watch add latency over a direct publish.
+   - Add a deck request to `Television.status.requests`. Theater could
+     forward it on the bound `PlayerControl`. Media could then send
+     `play`, `hold`, `stop`, or `chapter` to the current playback
+     sidecar. The extra watches add latency. A new player session
+     must never inherit a previous session's commands.
 3. What does the deck report as `<Deck Status>`? The `Play` activity
    maps to Play (0x11, `Playing`), Still (0x14, `Paused`), and No
    Media (0x19, no `Play`). Nothing in the CEC set maps to `Starting`
@@ -306,7 +293,7 @@ opcodes `<Play>` and `<Deck Control>` are not declared in
    this plan leaves the question open.
 5. Does a `<Play>` wake a sleeping room? CEC 13.7.2 says a deck in
    standby "should power on" for "Play Forward". The Player's room
-   wakes only on a person's press (`Television` `session.wokeAt`). A
+   normally wakes on a person's press. A
    TV that sends `<Play>` "Play Forward" to a sleeping Player has
    already turned itself on. Waking the room means claiming the input.
    The standard to claim only when a person asks conflicts with the
@@ -399,7 +386,7 @@ No screen has a translation, as the section above states.
 4. Does the Player send `<Get Menu Language>` at start, and when does
    "powered on" apply? A Player pod restart is not a power-on of the
    device. Options: send it when the adapter first claims a logical
-   address on a bus, send it when a session wakes the room, or send
+   address on a bus, send it when Theater wakes the room, or send
    it on both. Each send costs one directed message, and each answer
    arrives as a `<Set Menu Language>`. Sending at every wake asks a
    question the last answer already settled. Sending once per claim
@@ -453,14 +440,13 @@ differ.
   built.
 - **Deck Control last.** It needs no new sidecar action, because
   `play`, `hold`, and `stop` exist. It needs a route from the node
-  workload to a `Play` through `Television` or `Receiver` status, and a
+  workload to a `Play` through Theater and `PlayerControl`, and a
   decision on waking. It has the most parts, and the least evidence
   of need, since the first drill's TV sent keys for navigation and no
   transport keys were tested.
 - **All at once.** One reader and one route serve all three, and the
-  work touches `equipment-operator`, `media-operator`, and the screens
-  in one change. The change is large, and one review has to
-  cover three components.
+  work touches `equipment-operator`, `theater-operator`,
+  `media-operator` and the screens in one change.
 - **Drill before design.** A capture of the messages a room's TV sends
   (`Listen` on the room for an hour, with the TV's menus and remote
   used) shows which of `<Menu Request>`, `<Play>`, `<Deck Control>`,
@@ -498,7 +484,7 @@ rows there. The drill is owed for all three.
 - Sidecar tests: the tests of `play`, `hold`, and `stop`
   (`media-operator/input_test.go`, `media-operator/stop_test.go`)
   already cover the actions a deck message reaches. A new test covers
-  the relay from `Television` status to the `Play`'s commands topic.
+  the relay from the TV through Theater and Media to the sidecar.
 - A drill on a `Player` with a `Receiver` and a TV:
   - The TV's menu language changes, and `kubectl` shows the new value.
   - With the browser on the screen, `<Menu Request>` "Query" from the

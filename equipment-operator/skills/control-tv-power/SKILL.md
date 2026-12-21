@@ -1,6 +1,6 @@
 ---
 name: control-tv-power
-description: "Read a TV's power state, wake it or put it in standby over HDMI-CEC with kubectl. Use when you want to control a TV without a Player, check a stale power report or find out why a TV did not answer."
+description: "Read a TV's power state, wake it or put it in standby over HDMI-CEC with kubectl. Use when you want to control a TV, check a stale power report or find out why a TV did not answer."
 ---
 
 This skill is the guide at https://liken.sh/equipment/docs/guides/control-tv-power/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -8,7 +8,7 @@ This skill is the guide at https://liken.sh/equipment/docs/guides/control-tv-pow
 # Control TV power
 
 You can ask a TV whether it's on, wake it or put it in standby without
-a `Player` or a `Receiver`. Each request leaves the
+a `Receiver`. Each request leaves the
 [`Television`](https://liken.sh/equipment/docs/reference/televisions/)'s `spec.power` alone.
 If you turn the TV off with its remote after a successful wake, the
 operator leaves it off.
@@ -34,7 +34,9 @@ kubectl auth can-i patch televisions.equipment.liken.sh/"$tv" --subresource=stat
 kubectl get television "$tv" -o json | jq '{
   bus: .spec.cec.bus,
   inCharge: any(.status.conditions[]?; .type == "InCharge" and .status == "True"),
-  session: .status.session,
+  controlReady: (.metadata.generation as $g |
+    any(.status.conditions[]?; .type == "ControlReady" and .status == "True"
+      and .reason == "DirectControl" and .observedGeneration == $g)),
   powerPending: (.spec.power != null and .status.powerGeneration != .metadata.generation),
   lastPower: .status.power,
   request: .status.commands.power,
@@ -44,15 +46,11 @@ kubectl get television "$tv" -o json | jq '{
 
 Each permission check should print `yes`. A `Television` is
 cluster-scoped. Grant permission to patch `televisions/status` only
-to trusted clients. It covers the entire status, including the session.
+to trusted clients. It covers the entire status.
 
-If a controller is [changing modes](https://liken.sh/equipment/docs/guides/install/#change-control-modes),
-wait until the handoff has finished. A TV in `Hold` ignores commands.
-
-Continue when `inCharge` is `true`, `session` is `null` and `powerPending`
-is `false`. Only one `Television` controls each bus. A session reserves
-the TV even while the screen sleeps. An edit to `spec.power` takes
-precedence until the operator applies it.
+Continue when `inCharge` and `controlReady` are `true` and `powerPending`
+is `false`. Only one `Television` controls each bus. An edit to
+`spec.power` takes precedence until the operator applies it.
 
 ## Ask for a fresh reading
 
@@ -68,7 +66,9 @@ power=Read
 id=$(uuidgen) &&
 patch=$(kubectl get television "$tv" -o json | jq -e --arg id "$id" --arg power "$power" '
   select(any(.status.conditions[]?; .type == "InCharge" and .status == "True")) |
-  select(.status.session == null) |
+  .metadata.generation as $g |
+  select(any(.status.conditions[]?; .type == "ControlReady" and .status == "True"
+    and .reason == "DirectControl" and .observedGeneration == $g)) |
   select(.spec.power == null or .status.powerGeneration == .metadata.generation) |
   {metadata: {resourceVersion: .metadata.resourceVersion},
    status: {commands: {power: {id: $id, at: (now | todateiso8601), power: $power, display: null}}}}
@@ -107,13 +107,13 @@ earlier reading.
 | `Started` | | The adapter recorded the request before sending. |
 | `Sent` | `Confirmed` | The TV answered a read or confirmed the requested state after a command. |
 | `Unchanged` | `Confirmed` | The TV already reported the requested state. |
-| `Rejected` | `SessionPresent` or `PowerPending` | A session or an edit to `spec.power` took precedence. |
+| `Rejected` | `PowerPending` | An edit to `spec.power` took precedence. |
 | `Rejected` | `Expired` | The timestamp was in the future or at least five seconds old. |
 | `Rejected` | `InvalidCommand` | Check the request against the [reference](https://liken.sh/equipment/docs/reference/televisions/). |
 | `Failed` | `NoReply` | The TV didn't answer the read. A TV in deep standby can stop answering. |
 | `Failed` | `Refused` or `Unconfirmed` | The adapter couldn't send a command or the TV didn't confirm the change. Check the TV itself. |
 
-A newer request, a session or a change of adapter can interrupt a
+A newer request or a change of adapter can interrupt a
 request. The adapter skips requests it finds when it starts, takes
 charge or recovers its watch. A watch reconnect or a failed check
 of the current request can leave the result at `Started`. If your

@@ -81,7 +81,6 @@ func TestDirectTVPowerRejections(t *testing.T) {
 		{"future", "Expired", func(tv *Television) { tv.powerCommand().At = time.Now().Add(time.Second).Format(time.RFC3339Nano) }},
 		{"invalid time", "InvalidCommand", func(tv *Television) { tv.powerCommand().At = "never" }},
 		{"invalid request", "InvalidCommand", func(tv *Television) { tv.powerCommand().Power = "Toggle" }},
-		{"sleeping session", "SessionPresent", func(tv *Television) { tv.Status.Session = &TelevisionSession{Player: "media/den"} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

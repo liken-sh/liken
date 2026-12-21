@@ -49,8 +49,8 @@ func TestAControllingAdapterAnswersTheTV(t *testing.T) {
 		wire.Send(cec.GiveDevicePowerStatus(0, 4))
 		wire.Send(cec.NewMessage(0, 4, cec.OpMenuRequest, 0x02))
 
-		// No Player has a session that keeps the TV on, so the adapter
-		// has no picture to show and reports Standby.
+		// Without a source the adapter
+		// reports Standby.
 		want := []string{
 			cec.ReportPowerStatus(4, 0, cec.PowerStandby).String(),
 			cec.FeatureAbort(4, 0, cec.OpMenuRequest, cec.AbortUnrecognizedOpcode).String(),

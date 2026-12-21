@@ -524,7 +524,7 @@ func servedCluster(t *testing.T, cluster *fakeCluster) *collectionServer {
 		{claimResource, "ResourceClaim", listed(view.claims)},
 		{sliceResource, "ResourceSlice", listed(view.slices)},
 		{displayResource, "Display", listed(view.displays)},
-		{receiverResource, "Receiver", listed(view.receivers)},
+		{sinkResource, "Sink", listed(view.sinks)},
 	}
 	for _, each := range collections {
 		server.serve(t, each.resource, each.kind, each.items...)
@@ -564,13 +564,13 @@ func viewClient(t *testing.T, server *collectionServer) *apiclient.Client {
 }
 
 // settledHouse returns a cluster that the operator has already
-// reconciled, and that operator. The cluster has a Player with a screen
-// wired through a Receiver, a Remote with its controller bonded, and a
+// reconciled, and that operator. The cluster has a Player with a
+// screen, a Remote with its controller bonded, and a
 // Play running on the Player. Each has the claims and pods that the
 // passes created, with the claims allocated.
 func settledHouse(t *testing.T, wake chan struct{}) (*fakeCluster, *operator) {
 	t.Helper()
-	cluster := receiverCluster()
+	cluster := screenCluster()
 	running := runningCluster(housePlayerWithRemote())
 	bonded := bondedRemote(t)
 	for name, play := range running.plays {
@@ -661,4 +661,15 @@ func TestAnObjectThatDoesNotConvertIsAnErrorThatNamesIt(t *testing.T) {
 
 	mustFail(t, err)
 	mustMatch(t, strings.Contains(err.Error(), "Play house/movie does not convert"), true)
+}
+
+func TestMediaStartsWithoutCallingTheEquipmentAPI(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := servedCluster(t, volumeCluster())
+		watchedView(t, server, make(chan struct{}, 1))
+		synctest.Wait()
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		mustMatch(t, strings.Contains(strings.Join(server.requests, "\n"), "/apis/equipment.liken.sh/"), false)
+	})
 }

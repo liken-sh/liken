@@ -17,7 +17,6 @@ import (
 const (
 	controlExternal = "External"
 	controlLocal    = "Local"
-	controlLegacy   = "Legacy"
 )
 
 type ControlChoice struct {

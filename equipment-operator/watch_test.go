@@ -349,16 +349,16 @@ func TestAReceiverFromTheWatchIsTheReceiverAListGives(t *testing.T) {
 		"spec": {
 			"denon": {"address": "receiver.example", "settings": {"tone": {"control": true, "bass": -2}, "channelVolumes": {"FL": 1, "C": 0.5}}},
 			"wiim": {"uuid": "uuid:0000-1111"},
-			"volume": {"max": 75, "step": 1},
+			"volume": {"max": 75},
 			"inputs": [{"name": "GAME", "machine": "node-1", "monitor": "hdmi-a-1", "soundMode": "MULTI CH IN"}],
-			"session": {"player": "house/theater", "input": "GAME", "active": true}
+"power":"On"
 		},
 		"status": {
 			"address": "192.0.2.10", "driver": "denon",
 			"zones": {"main": {"power": "ON", "input": "GAME", "volume": "-30.5", "sleep": 30}},
 			"denon": {"system": {"power": "ON", "speakerPreset": 1}, "tone": {"treble": 3}, "channelVolumes": {"SW": 2}},
 			"wiim": {"audio": {"balance": 0, "maxVolume": 100}, "playback": {"mode": 10}},
-			"session": {"player": "house/theater", "input": "GAME", "active": true},
+"commands":{"route":{"id":"play","input":"GAME"}},
 			"powerGeneration": 3,
 			"conditions": [{"type": "Connected", "status": "True", "reason": "Answered", "lastTransitionTime": "2026-09-27T12:00:00Z"}]
 		}

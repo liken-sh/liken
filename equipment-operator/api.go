@@ -39,41 +39,20 @@ type Receiver struct {
 	Status     ReceiverStoredStatus `json:"status,omitempty"`
 }
 
-// session returns status.session, or spec.session when the status has
-// none. media-operator writes the session into the status, because a
-// status write does not change metadata.generation, and a flag change
-// written to the spec would count as a spec edit. The fallback keeps an
-// older media-operator that writes spec.session working, so the two
-// operators can be upgraded in either order. A session that moves from
-// the spec to the status compares equal, so the operator does not
-// replace it.
-func (r *Receiver) session() *ReceiverSession {
-	if r.Spec.ControlMode == directMode {
-		return nil
-	}
-	if r.Status.Session != nil {
-		return r.Status.Session
-	}
-	return r.Spec.Session
-}
-
 type ReceiverList struct {
 	Metadata ListMeta   `json:"metadata"`
 	Items    []Receiver `json:"items"`
 }
 
 // ReceiverSpec has exactly one protocol block, Denon or Wiim, and the
-// API server refuses a Receiver with neither or both. Session is where
-// an older media-operator writes the session (see Receiver.session).
+// API server refuses a Receiver with neither or both.
 type ReceiverSpec struct {
-	ControlMode string           `json:"controlMode,omitempty"`
-	Denon       *DenonProtocol   `json:"denon,omitempty"`
-	Wiim        *WiimProtocol    `json:"wiim,omitempty"`
-	Volume      *ReceiverVolume  `json:"volume,omitempty"`
-	Inputs      []ReceiverInput  `json:"inputs,omitempty"`
-	Session     *ReceiverSession `json:"session,omitempty"`
+	Denon  *DenonProtocol  `json:"denon,omitempty"`
+	Wiim   *WiimProtocol   `json:"wiim,omitempty"`
+	Volume *ReceiverVolume `json:"volume,omitempty"`
+	Inputs []ReceiverInput `json:"inputs,omitempty"`
 	// Zones has the declared controls of zone2 and zone3, the only keys
-	// the schema accepts. spec.power and spec.session control the main
+	// the schema accepts. spec.power and status.commands control the main
 	// zone, so a main key would give it a second writer.
 	Zones map[string]ZoneSpec `json:"zones,omitempty"`
 	// Power is the power state the operator sets on the receiver. The
@@ -186,13 +165,9 @@ func (z ZoneSpec) Pending(observed equipment.ZoneState, reported bool, previous 
 	return pending
 }
 
-// ReceiverVolume sets the ceiling for direct volume commands. The
-// media operator also uses Max and Step to turn a volume key into
-// status.session.volumeAsk. Both are in receiver units.
+// ReceiverVolume sets the ceiling for main zone commands in receiver units.
 type ReceiverVolume struct {
-	Max       float64 `json:"max,omitempty"`
-	Step      float64 `json:"step,omitempty"`
-	Indicator string  `json:"indicator,omitempty"`
+	Max float64 `json:"max,omitempty"`
 }
 
 // DenonProtocol selects the Denon and Marantz control protocol.
@@ -218,10 +193,8 @@ type WiimProtocol struct {
 	Settings wiim.Settings `json:"settings,omitempty"`
 }
 
-// ReceiverInput is one input of the receiver, with the machine and
-// monitor that feed it. SoundMode, when set, is the sound mode the
-// operator selects with this input, so a Play changes the picture and
-// the mode together.
+// ReceiverInput identifies the machine and monitor feeding an input.
+// A client can include its preferred SoundMode in a route.
 type ReceiverInput struct {
 	Name      string `json:"name"`
 	Machine   string `json:"machine"`
@@ -229,61 +202,8 @@ type ReceiverInput struct {
 	SoundMode string `json:"soundMode,omitempty"`
 }
 
-// ReceiverSession is the Player that plays through the receiver and the
-// input it uses. media-operator keeps a session while the Player has a
-// screen, including the idle screen. Active is true while a Play
-// exists, and Awake is true while the room's screen is awake. When both
-// are false, the operator sends the receiver no power or input command
-// for them. VolumeAsk, PowerAsk, and InputAsk are requests that
-// media-operator writes for key presses, and the operator applies each
-// one once, when its At changes (session_asks.go).
-type ReceiverSession struct {
-	Player    string             `json:"player"`
-	Input     string             `json:"input"`
-	Active    bool               `json:"active,omitempty"`
-	Awake     bool               `json:"awake,omitempty"`
-	VolumeAsk *ReceiverVolumeAsk `json:"volumeAsk,omitempty"`
-	PowerAsk  *ReceiverPowerAsk  `json:"powerAsk,omitempty"`
-	InputAsk  *ReceiverInputAsk  `json:"inputAsk,omitempty"`
-}
-
-// ReceiverVolumeAsk requests an absolute volume and mute. Level is in
-// the receiver's own scale, like spec.volume.max.
-type ReceiverVolumeAsk struct {
-	Level float64 `json:"level"`
-	Mute  bool    `json:"mute,omitempty"`
-	At    string  `json:"at"`
-}
-
-// ReceiverPowerAsk has the Action toggle, on, or off, which
-// session_power.go applies to the room.
-type ReceiverPowerAsk struct {
-	Action string `json:"action"`
-	At     string `json:"at"`
-}
-
-// ReceiverInputAsk requests the session's input. media-operator writes
-// the Action ensure for any key press, and show for a home press. show
-// also asks the TV to show the session's Display (session_ensure.go).
-type ReceiverInputAsk struct {
-	Action string `json:"action"`
-	At     string `json:"at"`
-}
-
-// withoutFlags returns the session without Active, Awake, and the
-// requests. setSession compares sessions with it: a change of only
-// those fields updates the running session, and any other change
-// replaces it.
-func (s ReceiverSession) withoutFlags() ReceiverSession {
-	s.Active = false
-	s.Awake = false
-	s.VolumeAsk, s.PowerAsk, s.InputAsk = nil, nil, nil
-	return s
-}
-
 // ReceiverStatus is the part of the status that this operator applies.
 type ReceiverStatus struct {
-	ControlMode  string                 `json:"controlMode,omitempty"`
 	Capabilities equipment.Capabilities `json:"capabilities,omitzero"`
 	// Address is the address the operator reached the receiver on. It
 	// is the resolved address for a receiver declared by name, and the
@@ -302,7 +222,7 @@ type ReceiverStatus struct {
 	// by the block's path in the spec. After a restart the operator
 	// sends a block's unreported fields again only when the block's
 	// digest differs from the stored one. The digest covers only the
-	// block, so a session flag or a label change does not alter it.
+	// block, so a label change does not alter it.
 	SettledSettings map[string]string `json:"settledSettings,omitempty"`
 	// SettledPower is the last spec.power that the operator applied: it
 	// sent the value, found the receiver already at it, or adopted it at
@@ -312,11 +232,8 @@ type ReceiverStatus struct {
 	Conditions   []Condition     `json:"conditions,omitempty"`
 }
 
-// ReceiverStoredStatus is the status as the API server stores it. Each
-// writer uses its own field manager: the operator applies a
-// ReceiverStatus, which has no Session field, so the apply neither sets
-// nor removes the session. media-operator writes Session, and the
-// Deployment's CECBus loop writes CEC.
+// ReceiverStoredStatus is the status as the API server stores it.
+// Clients write commands and the Deployment's CECBus loop writes CEC.
 //
 // An earlier version of the operator wrote SettingsGeneration and
 // PowerGeneration. The operator writes neither, so its first status
@@ -328,7 +245,6 @@ type ReceiverStoredStatus struct {
 	ReceiverStatus
 	Commands *ReceiverCommands `json:"commands,omitempty"`
 	Results  *ReceiverResults  `json:"results,omitempty"`
-	Session  *ReceiverSession  `json:"session,omitempty"`
 	// CEC describes the receiver as the audio system of a CECBus
 	// (receiver_cec.go).
 	CEC                *ReceiverCECStatus `json:"cec,omitempty"`

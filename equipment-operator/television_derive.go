@@ -17,7 +17,6 @@ import (
 // televisionDerived is the status the Deployment writes for one
 // Television.
 type televisionDerived struct {
-	control       string
 	ready         Condition
 	uid           string
 	cec           *TelevisionCECStatus
@@ -27,6 +26,10 @@ type televisionDerived struct {
 	displays      []TelevisionDisplay
 	reachable     Condition
 	inCharge      Condition
+}
+
+func (d televisionDerived) conditions() []Condition {
+	return []Condition{d.reachable, d.inCharge, d.ready}
 }
 
 // deriveTelevision returns the derived status of one Television.
@@ -53,12 +56,12 @@ func deriveTelevision(television *Television, inCharge string, bus *CECBus, disp
 		derived.activeSource = activeSourceOf(bus, live)
 		derived.activeDisplay = activeDisplayOf(bus, displays, derived.activeSource)
 	}
-	verdict := televisionReachable(name, bus, tv)
-	derived.reachable = stampCondition(conditionReachable, verdict, television.Metadata.Generation, television.Status.Conditions, now)
+	reachable := televisionReachable(name, bus, tv)
+	derived.reachable = stampCondition(conditionReachable, reachable, television.Metadata.Generation, television.Status.Conditions, now)
 	charge := televisionInCharge(television.Metadata.Name, inCharge, name)
 	derived.inCharge = stampCondition(conditionInCharge, charge, television.Metadata.Generation, television.Status.Conditions, now)
 	derived.uid = television.Metadata.UID
-	derived.controlStatus(television, bus, live, now)
+	derived.ready = stampCondition(conditionControlReady, televisionControl(bus, live, charge, reachable), television.Metadata.Generation, television.Status.Conditions, now)
 	return derived
 }
 
@@ -183,7 +186,7 @@ func conditionOf(conditions []Condition, kind string) Condition {
 // announces its Display's address on the bus, so that Display's picture
 // reaches this TV. Another output of the same machine can go to another
 // TV, and the same address can exist on another bus, so a Display that
-// no adapter names is left out. Otherwise a session could match it and
+// no adapter names is left out. Otherwise a client could match it and
 // wake the wrong TV. In Listen mode no adapter announces an address, so
 // the list is empty.
 func televisionDisplays(bus *CECBus, displays []Display, receivers []Receiver) []TelevisionDisplay {

@@ -5,18 +5,10 @@ package main
 // on a Player that is Off write it. This file makes the hardware follow
 // it.
 //
-// Some effects are computed from spec.power on every pass: while the
-// Player is Off, its Display has the override {power: Off} (screen.go)
-// and its Receiver session has awake false (receiver.go). The other
-// effects are commands that a pass sends once for each change:
-//
-//   - To Off: a powerAsk of off on the Receiver, so that
-//     equipment-operator puts the receiver and the TV in standby, sleep
-//     on the Player's power topic for the screen client, and stop on the
-//     commands topic of each unfinished Play.
-//   - To On: wake on the power topic. The screen client then publishes
-//     an on panel desire, the session's awake flag follows it, and
-//     equipment-operator wakes the TV and the receiver.
+// While the Player is Off, its Display has the override {power: Off}
+// and PlayerControl reports awake false. On a change to Off, the
+// operator tells the screen to sleep and every unfinished Play to
+// stop. On a change to On, it tells the screen to wake.
 //
 // status.power records the value that the last change applied, so a
 // restarted operator does not send the commands again. When status.power
@@ -40,11 +32,22 @@ import (
 const (
 	powerAppliedCondition         = "PowerApplied"
 	powerReasonApplied            = "Applied"
-	powerReasonReceiverAskFailed  = "ReceiverAskFailed"
 	powerReasonDisplayWriteFailed = "DisplayWriteFailed"
 )
 
-const receiverPowerOff = "off"
+const (
+	screenWake  = "wake"
+	screenSleep = "sleep"
+)
+
+var screenActions = map[string]string{
+	"Wake":  screenWake,
+	"Sleep": screenSleep,
+}
+
+type powerMessage struct {
+	Action string `json:"action"`
+}
 
 // powerStep is spec.power and whether this pass sends the commands for
 // a change to it.
@@ -65,8 +68,7 @@ func powerStepFor(player *Player) powerStep {
 	return powerStep{want: want, moving: applied != "" && (applied != want || failed)}
 }
 
-func (p powerStep) turningOff() bool { return p.moving && p.want == playerPowerOff }
-func (p powerStep) turningOn() bool  { return p.moving && p.want == playerPowerOn }
+func (p powerStep) turningOn() bool { return p.moving && p.want == playerPowerOn }
 
 // powerOutcome collects the writes of one change of spec.power, for the
 // message of PowerApplied, and the first write that failed.
@@ -106,8 +108,8 @@ func (o *powerOutcome) condition(want string) PlayerCondition {
 	}
 }
 
-// settlePower runs after the pass has written the Display and the
-// Receiver session into outcome. It publishes the bus commands and sets
+// settlePower runs after the pass records the Display write in
+// outcome. It publishes the bus commands and sets
 // the power, poweredOnAt, and PowerApplied in desired. When a write
 // failed, desired.Power keeps the old value, so the next pass sends
 // every command again. That is safe because each command names the
@@ -177,7 +179,6 @@ func (o *operator) publishCommand(topic string, message any) {
 	o.bus.Publish(topic, payload, false)
 }
 
-// unfinishedPlayNames selects the same Plays as playerHasUnfinishedPlay.
 func unfinishedPlayNames(player *Player, plays []Play) []string {
 	var names []string
 	for index := range plays {
@@ -211,10 +212,9 @@ func (o *operator) postPowerChange(player *Player, written PlayerStatus, step po
 
 // turnOnForPlay sets spec.power to On, with the same apply as a power
 // key, before a Play starts on a Player that is Off. The next pass then
-// runs the change to On as it does for a key press. The caller's copy of
-// the Player is set to On too, so the session that the caller applies
-// next is awake. When the apply fails, the Play still starts, and the
-// equipment stays asleep until spec.power is On.
+// runs the change to On as it does for a key press. When the apply
+// fails, the Play still starts and the screen stays asleep until
+// spec.power is On.
 func (o *operator) turnOnForPlay(play *Play, player *Player) {
 	if specPower(player) != playerPowerOff {
 		return

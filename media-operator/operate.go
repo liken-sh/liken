@@ -139,23 +139,10 @@ type operator struct {
 	// the pass that settles it.
 	focus *focusCache
 
-	// playerReceivers maps each Player to the Receiver that it is connected to.
-	// The pass fills it, and the bus reader reads it when a press must
-	// select the Player's input on that Receiver.
-	playerReceivers *playerReceivers
-
-	// sessions writes each change to a Receiver's status.session, for
-	// the pass and the bus reader (receiverasks.go).
-	sessions sessionWriter
-
 	// levels is the volume engine (volumeengine.go). The pass gives it
 	// each Player's volume devices and their reports, and the bus reader
 	// gives it the presses.
 	levels *volumeEngine
-
-	// seenScreenRequests records the screenAsk requests of the Televisions that
-	// the pass relayed (screenask.go). Only the pass goroutine uses it.
-	seenScreenRequests screenRequestLog
 
 	// peripherals holds the bluetooth-operator's Peripherals and the
 	// Peripheral that each Remote's claim allocated. The pass fills it,
@@ -189,33 +176,13 @@ type operator struct {
 	// uses it.
 	panelFaults map[string]string
 
-	// The screen and Receiver lookups of one pass. The pass resets them
-	// at its start. Only the pass goroutine uses them.
-	screenCache   *screens
-	receiverCache *receivers
-
-	// receiverFaults holds each Player whose last session write to its
-	// Receiver failed. The pass retries the write on every pass, and
-	// this set makes the first failure and the later success post one
-	// Event each. Only the pass goroutine uses it.
-	receiverFaults map[string]bool
-
-	// receiverSessions holds the session that this operator last applied
-	// for each Player, so a pass writes a Receiver only on a change, and
-	// the session of a deleted Player can still be removed. Only the
-	// pass goroutine uses it.
-	receiverSessions map[string]receiverSession
+	// The pass resets the screen cache before it reads any allocation.
+	screenCache *screens
 
 	// lastScreens records the last screen that each Player resolved, and
 	// when it stopped resolving (screengap.go). Only the pass goroutine
 	// uses it.
 	lastScreens map[string]lastScreen
-
-	// specReleased holds each Receiver whose spec has no session from
-	// this operator: one that the pass read with no spec.session, or one
-	// whose spec.session the pass removed since this process started.
-	// Only the pass goroutine uses it.
-	specReleased map[string]bool
 
 	// catchUpEnds is when the retained values of the current broker
 	// session have had time to arrive (catchUpGrace). It is zero before
@@ -372,15 +339,12 @@ func newOperator(client *apiclient.Client, images companionImages, broker broker
 		resources:        loadResourceSettings(containerResourcesPath, func(line string) { fmt.Println(line) }),
 		reports:          playReports,
 		focus:            focusCache,
-		playerReceivers:  newPlayerReceivers(),
 		peripherals:      newPeripheralCache(),
 		codes:            codesCache,
 		panels:           panels,
 		panelOverrides:   map[string]panelOverride{},
 		panelFaults:      map[string]string{},
-		receiverSessions: map[string]receiverSession{},
 		lastScreens:      map[string]lastScreen{},
-		specReleased:     map[string]bool{},
 		endingLabeled:    map[string]string{},
 		positionWrites:   map[string]time.Time{},
 		displayRestarts:  map[string]displayRestartMemo{},
@@ -451,7 +415,7 @@ func (media *operator) run(stop context.Context, leader *leadership, openWatcher
 	// collection cannot be listed within clusterSyncWait, the process
 	// ends. So a cluster where bluetooth-operator serves no Peripherals
 	// stops the operator, and the operator does not run without the
-	// controllers' links. The Displays and the Receivers are optional
+	// controllers' links. Displays and Sinks are optional
 	// (clusterwatch.go).
 	//
 	// When the wait fails or a signal ends it, the operator releases the
@@ -501,7 +465,7 @@ func (media *operator) run(stop context.Context, leader *leadership, openWatcher
 // Player.
 func (o *operator) pass() {
 	// Reset the lookups, so a cable that moved between passes is seen.
-	o.screenCache, o.receiverCache = nil, nil
+	o.screenCache = nil
 	o.gates = nil
 	o.followBroker()
 	if o.metrics != nil {
@@ -683,7 +647,6 @@ func (o *operator) pass() {
 		o.reconcileFocus(players)
 		start := time.Now()
 		o.reconcilePlayers(players, plays, zone, defaultIdle)
-		o.relayScreenAsks()
 		if o.metrics != nil {
 			o.metrics.observeReconcile(kindPlayer, time.Since(start), nil)
 		}
@@ -733,11 +696,6 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 		o.focus.requestCycle(controllerKey(namespace, name))
 		return
 	}
-	// A press that turns the Player on does nothing else. Every other
-	// press asks the Player's Receiver to select the Player's input, and
-	// ensureInput drops a repeat or a release, so a held button sends one
-	// request. A volume key changes the level on the press and on each
-	// repeat.
 	if namespace, name, ok := parseRemoteEventsTopic(o.topicBase, topic); ok {
 		o.remotePress(namespace, name, payload)
 		return
@@ -767,8 +725,6 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 		o.codes.setCodes(key, codes)
 		return
 	}
-	// A home request on a Player's commands topic asks the Player's
-	// Receiver to show the Player, as a Remote's home press does.
 	if namespace, name, ok := parsePlayerCommandsTopic(o.topicBase, topic); ok {
 		o.showForHomeAsk(namespace, name, payload)
 		return
@@ -1041,10 +997,6 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 	// off has its override removed.
 	drawn := make(map[string]bool, len(players))
 	lookup := o.screenLookup()
-	// matched holds the Players whose screen matches a Receiver input.
-	// The session on that Receiver lasts while the match does, whether
-	// the Player is idle or playing.
-	matched := make(map[string]bool, len(players))
 	// The media_players gauge counts Players by zone and state, not one
 	// series per Player.
 	playerCounts := map[[2]string]int{}
@@ -1087,12 +1039,6 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 			drawn[key] = true
 			desired.Panel = o.reconcilePanel(player, key, lookup, idle.OffMode, power, &outcome)
 		}
-		// The session's active flag follows whether a run exists.
-		unfinished := playerHasUnfinishedPlay(player, plays)
-		desired.Receiver = o.reconcileReceiver(player, unfinished, power, &outcome)
-		// An explicit choice drains its old session in reconcileControl.
-		// Keep retainSessions from sending another release on failure.
-		matched[key] = desired.Receiver != nil || player.Spec.Control != nil
 		o.settlePower(player, plays, power, &outcome, &desired)
 		// The idle block tells a delegate operator what it needs to
 		// draw this Player's screen.
@@ -1152,11 +1098,7 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		}
 	}
 	o.removeGonePanelOverrides(drawn)
-	// A Player that is gone, or whose screen no longer matches an
-	// input, gives up its Receiver session.
-	o.retainSessions(matched)
 	o.retainHeldScreens(live)
-	o.playerReceivers.retain(live)
 	o.levels.retain(live)
 	// Clear the status topic of each deleted Player, so a subscriber
 	// draws nothing for it.
@@ -1565,11 +1507,7 @@ func (o *operator) ensurePlayback(play *Play, player *Player, claim *ResourceCla
 		if err := ensureClaim(o.client, claim); err != nil {
 			return nil, false, err
 		}
-		// Turn the Player on and apply its Receiver session before the
-		// pod exists, so the equipment is on the right input when mpv
-		// draws its first frame.
 		o.turnOnForPlay(play, player)
-		o.applyReceiverSession(player)
 		pod, err := o.createPodAtSavedPosition(play, player, claim, resolved, prefs, remotes)
 		switch {
 		case err != nil:

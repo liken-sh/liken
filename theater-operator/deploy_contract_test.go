@@ -147,8 +147,11 @@ func TestAPIServerPreservesTheBindingAndDefaultsToObservation(t *testing.T) {
 		"show":   map[string]any{"id": "press", "display": "panel", "result": "Sent"},
 		"volume": map[string]any{"id": "step", "at": "2026-12-01T22:01:00Z", "result": "Failed", "reason": "Disconnected"},
 	}
-	status := map[string]any{"binding": binding, "commands": commands}
+	proposal := map[string]any{"trigger": "Playback", "proposed": "wake and select MPLAY"}
+	status := map[string]any{"binding": binding, "commands": commands, "comparison": proposal}
 	obj := map[string]any{"spec": map[string]any{}, "status": runtime.DeepCopyJSON(status)}
+	old := obj["status"].(doc)["comparison"].(doc)
+	old["verdict"], old["legacy"], old["lastMismatch"] = "Mismatch", "old action", "old disagreement"
 	pruning.Prune(obj, s, true)
 	defaulting.Default(obj, s)
 	if !reflect.DeepEqual(obj["status"], status) {

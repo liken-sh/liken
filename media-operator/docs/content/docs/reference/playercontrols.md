@@ -165,7 +165,7 @@ The provider's report for this binding.
 | --- | --- | --- | --- |
 | <span id="statusprovider--session"></span>`session` | string | yes | The value of `status.player.session` the provider observed. |
 | <span id="statusprovider--leaseref"></span>`leaseRef` | [object](#statusproviderleaseref) | yes | The leader election `Lease`. Grant the media operator permission to list and watch it by name. |
-| <span id="statusprovider--inputselected"></span>`inputSelected` | boolean | yes | Whether the receiver already has the player's input selected. |
+| <span id="statusprovider--inputselected"></span>`inputSelected` | boolean | yes | Whether the provider already has the player's input selected. |
 | <span id="statusprovider--screenask"></span>`screenAsk` | [object](#statusproviderscreenask) | no | A request to wake or sleep the screen. |
 | <span id="statusprovider--volume"></span>`volume` | [object](#statusprovidervolume) | no | The current external volume. Omit this block to use the player's sinks for decoded audio. |
 

@@ -2,16 +2,15 @@ package main
 
 // The volume engine turns volume key presses, and messages on a Player's
 // volume/commands topic, into a VolumeAsk for each device that sets the
-// Player's level. It writes the VolumeAsk into the device's object, and
-// the device's operator applies it (sessionwriter in receiverasks.go,
-// and sink.go). Each pass reads the levels that the devices report and
+// Player's level. The operator sends the request to a Sink or to the
+// provider through PlayerControl. Each pass reads the reported levels and
 // gives them to the engine (volumedevices.go). The engine is the only
 // writer of the Player's volume topic. It publishes the target each time
 // a press moves it, and each change that a person makes at the device.
 //
-// A held remote key sends a press about every 42 ms. A Denon reports a
-// new volume tens of milliseconds after it applies it, because the
-// request goes through one apply and one watch event in each direction.
+// A held remote key sends a press about every 42 ms. The new level may
+// arrive several presses later because a request and the device's
+// response both travel through the API server.
 // If each press stepped from the reported level, several presses in a
 // row would compute the same target, and the device would move one step
 // for all of them. So a press steps from the pending target, and from
@@ -35,6 +34,33 @@ import (
 	"time"
 )
 
+// VolumeAsk uses the selected device's scale.
+type VolumeAsk struct {
+	Level float64 `json:"level"`
+	Mute  bool    `json:"mute"`
+	At    string  `json:"at"`
+}
+
+// askTimeLayout is RFC 3339 with milliseconds, so two requests within
+// one second have different at values.
+const askTimeLayout = "2006-01-02T15:04:05.000Z07:00"
+
+// nextAskTime returns the at value for a new request. When the time
+// equals previous, as for two requests in one millisecond, it returns
+// previous plus one millisecond, so audio-operator does not ignore
+// the second request as a repeat.
+func nextAskTime(previous string, now time.Time) string {
+	at := now.UTC().Format(askTimeLayout)
+	if at != previous {
+		return at
+	}
+	before, err := time.Parse(askTimeLayout, previous)
+	if err != nil {
+		return at
+	}
+	return before.Add(time.Millisecond).UTC().Format(askTimeLayout)
+}
+
 // volumePacing is the shortest time between two requests for one
 // device. Sonos tells a controller to send at most one volume command
 // every 100 ms (docs.sonos.com/docs/volume), and a held key repeats
@@ -45,7 +71,7 @@ const volumePacing = 100 * time.Millisecond
 
 // volumeSettleWait is how long a target stays pending while the device
 // has not reported it. Some devices never report the target: a receiver
-// whose own limit is below it, or one whose equipment operator restarted
+// whose own limit is below it, or one whose provider restarted
 // and skipped the request in its first pass. After this wait the engine
 // publishes the level that the device reports, and the next press steps
 // from that level.
@@ -53,7 +79,6 @@ const volumeSettleWait = time.Second
 
 const (
 	deviceProvider = "provider"
-	deviceReceiver = "receiver"
 	deviceSink     = "sink"
 )
 
@@ -74,7 +99,7 @@ type volumeDevice struct {
 	reported bool
 	// indicator is the indicator field of the topic payload for this
 	// device. It is empty when the Player's screens draw the volume bar,
-	// and relayIndicatorReceiver for a Receiver that draws its own
+	// and relayIndicatorReceiver for a device that draws its own
 	// overlay.
 	indicator string
 }
@@ -115,7 +140,7 @@ const (
 )
 
 // relayLevel is the payload of the Player's volume topic: the level as
-// a fraction of the device's max, the mute, and which component draws
+// a fraction of the device's range, the mute, and which component draws
 // the indicator. Without an indicator, the screens draw the bar.
 type relayLevel struct {
 	Available *bool   `json:"available,omitempty"`
@@ -217,7 +242,7 @@ func (e *volumeEngine) press(unit string, change volumeChange, trigger string, q
 	state := e.units[unit]
 	if state == nil || len(state.devices) == 0 {
 		if !quiet {
-			logLine(e.log, "%s, set no level, because the unit has no reachable receiver and no sinks", trigger)
+			logLine(e.log, "%s, set no level, because the unit has no volume devices", trigger)
 		}
 		return
 	}
@@ -243,7 +268,7 @@ func (e *volumeEngine) move(unit string, device volumeDevice, change volumeChang
 		return "ignored a press after the provider Lease expired"
 	}
 	if device.max <= device.min {
-		return fmt.Sprintf("changed nothing on %s %s, because spec.volume.max is not set and its driver has no fixed scale", device.kind, device.name)
+		return fmt.Sprintf("changed nothing on %s %s, because volume maximum %g must exceed minimum %g", device.kind, device.name, device.max, device.min)
 	}
 	target := e.targets[device.key()]
 	level, mute := device.level, device.mute

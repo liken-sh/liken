@@ -573,7 +573,7 @@ func (c *Client) recordMute(muted bool) {
 // announce sends the listener an event for what changed between two
 // states, in the fields of the equipment contract. A poll, a device
 // event, a setter's read back, recordVolume, and recordMute all call it,
-// so the session sees a volume press the same way as a change made on
+// so the listener sees a command the same way as a change made on
 // the device.
 func (c *Client) announce(previous, next Status, wasReachable equipment.ConditionStatus) {
 	state := next.equipmentState(equipment.ConditionTrue)
@@ -1136,8 +1136,7 @@ func intOr(value string, fallback int) int {
 }
 
 // SetPower does nothing for on and returns an error for off, because
-// the API has no power command and the amp has no standby. Starting and
-// stopping playback belongs to the media session's transport.
+// the API has no power command and the amp has no standby.
 func (c *Client) SetPower(zone string, on bool) error {
 	if zone != equipment.MainZone {
 		return unknownZone(zone)

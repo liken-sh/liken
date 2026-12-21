@@ -103,7 +103,7 @@ func TestARefusedReadOfACopyOlderThanItsOwnWriteIsAnError(t *testing.T) {
 		api := startCECAPI(t)
 		api.putTelevision(Television{Metadata: ObjectMeta{Name: "lounge"}, Spec: TelevisionSpec{CEC: &TelevisionCEC{Bus: "den"}}})
 		held := snapshot(t, api, televisionsPath)
-		mustSucceed(t, ApplyTelevisionSession(api.client, "lounge", &TelevisionSession{Player: "den"}))
+		mustSucceed(t, ApplyTelevisionDerived(api.client, "lounge", televisionDerived{power: "On"}))
 		api.refuseTelevisions(true)
 
 		_, refused := readTelevisions(api.client, held)
@@ -112,7 +112,7 @@ func TestARefusedReadOfACopyOlderThanItsOwnWriteIsAnError(t *testing.T) {
 
 		mustMatch(t, refused != nil, true)
 		mustSucceed(t, answered)
-		mustMatch(t, list.Items[0].Status.Session.Player, "den")
+		mustMatch(t, list.Items[0].Status.Power, "On")
 	})
 }
 
@@ -121,7 +121,7 @@ func TestARefusedReadOfACopyOlderThanItsOwnWriteIsAnError(t *testing.T) {
 // ready with an older copy, because the watch's first list can come from
 // the API server's watch cache, which can lag behind etcd. The next
 // pass must not read that older copy. Otherwise a node workload that
-// read a session's wake from the API server and started it would then
+// read a wake from the API server and started it would then
 // read the copy from before the wake, and cancel the wake it just
 // started.
 func TestAStoreThatBecomesReadyWithAnOlderCopyIsNotReadAfterAList(t *testing.T) {
@@ -130,18 +130,18 @@ func TestAStoreThatBecomesReadyWithAnOlderCopyIsNotReadAfterAList(t *testing.T) 
 		api := startCECAPI(t)
 		api.putTelevision(lounge(""))
 		older := snapshot(t, api, televisionsPath).view()
-		session := wokeNow()
-		api.putTelevision(waking(session))
+		tv := requestingPower("one", "On")
+		api.putTelevision(tv)
 		held := &watchStore{}
 		held.hold(informer.View{Store: older.Store, Synced: func() bool { return false }}, false)
 
 		listed, err := readTelevisions(api.client, held)
 		mustSucceed(t, err)
-		mustDeepEqual(t, listed.Items[0].Status.Session, session)
+		mustDeepEqual(t, listed.Items[0].Status.Commands, tv.Status.Commands)
 		held.hold(older, false)
 		read, err := readTelevisions(api.client, held)
 
 		mustSucceed(t, err)
-		mustDeepEqual(t, read.Items[0].Status.Session, session)
+		mustDeepEqual(t, read.Items[0].Status.Commands, tv.Status.Commands)
 	})
 }

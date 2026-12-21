@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"testing/synctest"
 )
 
 func TestEachPressSetsThePower(t *testing.T) {
@@ -33,11 +34,12 @@ func TestEachPressSetsThePower(t *testing.T) {
 	}
 }
 
-// powerOperator is askOperator with the theater Player's spec.power
-// set to power in the fake cluster.
 func powerOperator(t *testing.T, power string) (*operator, *fakeCluster) {
 	t.Helper()
-	media, cluster := askOperator(t)
+	cluster := screenCluster()
+	media := testOperator(t, cluster, make(chan struct{}, 1))
+	runPlayers(media, []Player{*housePlayer()}, nil)
+	media.focus.setMark(controllerKey("house", "sofa"), "theater")
 	cluster.players["theater"].Spec.Power = power
 	return media, cluster
 }
@@ -84,24 +86,24 @@ func TestAPressThatMovesNoPowerWritesNothing(t *testing.T) {
 	}
 }
 
-// Turning the Player on selects its input, so the press itself writes
-// no input request, and a volume key does not change the level.
 func TestThePressThatTurnsThePlayerOnAsksNothingElse(t *testing.T) {
 	for _, key := range []string{"KEY_UP", "KEY_HOMEPAGE", "KEY_VOLUMEUP"} {
 		t.Run(key, func(t *testing.T) {
-			media, cluster := powerOperator(t, playerPowerOff)
-
-			press(media, key, 1)
-
-			mustMatch(t, cluster.players["theater"].Spec.Power, playerPowerOn)
-			mustMatch(t, lastInputAsk(cluster), "none")
-			mustMatch(t, len(cluster.sessions), 0)
+			synctest.Test(t, func(t *testing.T) {
+				r := newControlRoom(t)
+				r.connect()
+				r.player().Spec.Power = playerPowerOff
+				r.pass()
+				press(r.media, key, 1)
+				r.pass()
+				mustMatch(t, r.player().Spec.Power, playerPowerOn)
+				mustMatch(t, r.control.Status.Player.InputAsk, nil)
+				mustMatch(t, r.control.Status.Player.VolumeAsk, nil)
+			})
 		})
 	}
 }
 
-// When the focused Player is gone, the press writes no power and still
-// requests the input.
 func TestAPressOnAPlayerTheViewCannotReadWritesNoPower(t *testing.T) {
 	media, cluster := powerOperator(t, playerPowerOff)
 	delete(cluster.players, "theater")
@@ -109,7 +111,6 @@ func TestAPressOnAPlayerTheViewCannotReadWritesNoPower(t *testing.T) {
 	press(media, "KEY_UP", 1)
 
 	mustMatch(t, len(cluster.playerApplies), 0)
-	mustMatch(t, lastInputAsk(cluster), inputEnsure)
 }
 
 func TestARefusedPowerApplyMovesNothing(t *testing.T) {
@@ -119,5 +120,18 @@ func TestARefusedPowerApplyMovesNothing(t *testing.T) {
 	press(media, "KEY_UP", 1)
 
 	mustMatch(t, cluster.players["theater"].Spec.Power, playerPowerOff)
-	mustMatch(t, lastInputAsk(cluster), inputEnsure)
+}
+
+func TestAnUnfocusedKeyNeverLeavesThePlayer(t *testing.T) {
+	media, c := powerOperator(t, playerPowerOff)
+	media.focus.setMark(controllerKey("house", "sofa"), "")
+	press(media, "KEY_UP", 1)
+	mustMatch(t, len(c.playerApplies), 0)
+}
+
+func TestAFailedPowerReadLeavesThePlayerOff(t *testing.T) {
+	media, c := powerOperator(t, playerPowerOff)
+	c.fails[playerPath("house", "theater")] = true
+	press(media, "KEY_HOMEPAGE", 1)
+	mustMatch(t, len(c.playerApplies), 0)
 }

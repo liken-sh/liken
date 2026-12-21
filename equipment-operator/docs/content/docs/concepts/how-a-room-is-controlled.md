@@ -5,50 +5,40 @@ weight: 10
 
 # How a room is controlled
 
-A room is a `Player` and the equipment it plays through: an A/V
-receiver, a TV, or both. `media-operator` writes a session into the
-status of the `Receiver` that the `Player` plays through. It does this
-when the `Player` starts playing, wakes its screen, or turns off, and
-when someone presses a volume key. `equipment-operator` reads the
-session and sends the receiver its commands. It also finds the
-`Television` that shows the session's `Display` and copies the session
-into that `Television`'s status, so the TV wakes and goes to standby
-with the room.
+A client sends a command to the receiver or TV by writing to
+`status.commands` on a `Receiver` or `Television`. You can do this
+yourself with `kubectl`. For a room that wakes with playback,
+[`theater-operator`](https://liken.sh/theater/) sends the commands
+on your behalf.
 
-`equipment-operator` reads no message bus. The two operators use
-these fields to coordinate the room.
+Each command has an ID and a time. The operator records the outcome
+under the same ID in `status.results`. A newer command can replace
+an older one, and the operator skips commands it finds on startup.
+This lets you select a different input or turn off the TV with its
+remote. An operator restart leaves that choice alone.
 
-* The session in the `Receiver`'s status. `media-operator` writes it.
-* The `Receiver`'s `spec.volume.indicator`, which says whether the
-  `Player`'s screens draw the volume bar or the receiver shows its own.
-  `media-operator` reads it.
-* The `Television`'s `status.screenAsk`. `equipment-operator` writes it
-  when the TV should wake the `Player`'s screen or put it to sleep, for
-  example when someone picks the machine's input in the TV's source
-  menu. `media-operator` passes it on to the `Player`'s screen.
-
-For a session, the operator sends the receiver a power or input command
-only when the reported value differs from the session's. So a `Play`
-sends nothing to a receiver that is already on the right input. After
-a restart, the operator sends nothing for the sessions it finds.
+Check `ControlReady` on each device. When its status is `True`, its
+reason is `DirectControl` and its `observedGeneration` matches
+`metadata.generation`, the operator has processed the current spec.
+For a `Television` it also means that a current adapter can send
+commands for each configured display. Check `Reachable` separately
+to see whether the device answers.
 
 ## Receivers
 
 A `Receiver` is an A/V receiver on your network. Its spec says how to
 reach it, which input each `liken` machine is connected to, and the
-volume limits for the room's remote. The operator controls the receiver
+volume ceiling for commands. The operator controls the receiver
 over its own network protocol: the Denon and Marantz control protocol,
 or WiiM's HTTPS API. The operator finds WiiM devices on the network and
 creates a `Receiver` for each one. You declare a Denon or Marantz
 receiver yourself.
 
-Without a session, a client can [choose the power, input and sound
+A client can [choose the power, input and sound
 mode](/docs/guides/choose-a-receiver-input/) in a single route.
-A session reserves these controls even when the screen sleeps.
-A client can [set the main volume or mute the receiver
-directly](/docs/guides/set-the-receiver-volume/) with or without a
-session. Volume requests travel separately so a key press cannot
-replace a pending input change.
+[Volume and mute commands](/docs/guides/set-the-receiver-volume/)
+travel separately so a key press cannot replace a pending input
+change.
 
 A WiiM amp sends its volume, mute, and play state to the operator as
 UPnP events, so a change made at the amp shows in the `Receiver` as
@@ -78,21 +68,21 @@ A `CECBus` starts in `Listen`, where the adapter hears the bus and
 sends nothing. When you set a `CECBus` to `Control`, the adapter joins
 the bus as a playback device, announces the machine's physical address,
 and finds the devices on the bus. The operator creates a `Television`
-for each TV it finds. With a `Player`, the adapter helps control
-the room.
+for each TV it finds. You can [read and change TV power](/docs/guides/control-tv-power/).
+To wake the TV and [select a display](/docs/guides/select-a-display/),
+include the display in the wake command. The adapter waits until a
+registered application has a picture on that display before it
+announces Active Source.
 
-* It wakes the TV and switches it to the machine when the room wakes.
-* It puts the TV in standby when the room turns off.
-* It passes the key presses of the TV's remote to the `Player`.
+When the machine's picture passes through a receiver on the bus, a
+successful wake for that display also asks the receiver to turn on
+System Audio Mode. The TV then mutes its own speakers and sends the
+volume keys of its remote to the receiver.
 
-When the machine's picture passes through a receiver on the bus, the
-wake also asks the receiver to turn on System Audio Mode. The TV then
-mutes its own speakers and sends the volume keys of its remote to the
-receiver, so the TV remote sets the volume that the room hears.
-
-Without a session, a client can [read and change TV power
-directly](/docs/guides/control-tv-power/). A direct wake can switch
-the TV's input. It sends no System Audio Mode Request.
+When you select a sleeping source in the TV menu, the adapter writes
+a wake request to `status.requests` for that display. A Standby
+message can ask a source with a picture to sleep. The application
+decides how to respond.
 
 The adapter scans the bus once when it joins. It follows messages
 on the bus and queries devices as they announce themselves. It also

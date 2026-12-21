@@ -69,7 +69,7 @@ func TestTheAdapterDisappearsDuringDirectPower(t *testing.T) {
 	}
 }
 
-func TestTheAdapterDisappearsDuringASession(t *testing.T) {
+func TestTheAdapterDisappearsWithAReadySource(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		opcode  cec.Opcode
@@ -85,20 +85,18 @@ func TestTheAdapterDisappearsDuringASession(t *testing.T) {
 			wire.Add(streamer(0, 0))
 			wire.Send(cec.ReportPhysicalAddress(8, 0x1500, 4))
 		}},
-		{"home press", cec.OpImageViewOn, func(api *cecAPI, _ *cectest.Bus) {
-			api.putTelevision(waking(shownNow(wokeNow())))
+		{"show command", cec.OpImageViewOn, func(api *cecAPI, _ *cectest.Bus) {
+			tv := sourceTV(true)
+			tv.Status.Commands = &TelevisionCommands{Show: showRequest(sourceName)}
+			api.putTelevision(tv)
 		}},
 		{"screen sleep", cec.OpInactiveSource, func(api *cecAPI, wire *cectest.Bus) {
 			pickTheDisplay(wire)
 			synctest.Wait()
-			session := wokeNow()
-			session.Awake = false
-			api.putTelevision(waking(session))
+			api.putTelevision(sourceTV(false))
 		}},
-		{"power press", cec.OpGiveDevicePowerStatus, func(api *cecAPI, _ *cectest.Bus) {
-			session := wokeNow()
-			session.PowerReadAt = timestamp(time.Now())
-			api.putTelevision(waking(session))
+		{"power read", cec.OpGiveDevicePowerStatus, func(api *cecAPI, _ *cectest.Bus) {
+			api.putTelevision(requestingPower("read", "Read"))
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,7 +104,11 @@ func TestTheAdapterDisappearsDuringASession(t *testing.T) {
 				wire := busWithTV(televisionTV(cec.PowerOn))
 				adapter, _ := usbAdapter(wire)
 				a := &failingAdapter{Adapter: adapter}
-				api, done := a.start(t, waking(wokeNow()))
+				api, done := a.start(t, sourceTV(true))
+				api.surface("media/screen", "full")
+				synctest.Wait()
+				pickTheDisplay(wire)
+				synctest.Wait()
 				api.scanned(t, "node-1")
 				a.fail(cec.RequestTransmit, c.opcode, unix.ENODEV)
 
@@ -135,11 +137,8 @@ func TestTheAdapterDisappearsDuringAWake(t *testing.T) {
 				api, done := a.start(t, lounge(""))
 				api.scanned(t, "node-1")
 				a.fail(cec.RequestTransmit, c.opcode, unix.ENODEV)
-				session := wokeNow()
-
-				api.putTelevision(wakingThrough(session, throughReceiver))
-				wokeWith(t, api, session)
-
+				wakeThroughReceiver(api)
+				time.Sleep(cecWakeGuard + cecSystemAudioWait + time.Second)
 				mustStopWithAdapter(t, api, done)
 			})
 		})

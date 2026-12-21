@@ -57,8 +57,6 @@ func TestEachConditionTransitionPostsOneEvent(t *testing.T) {
 			conditionWith(reachableConditionType, ConditionFalse, reasonUnreachable), []posted{{events.TypeWarning, reasonUnreachable, 1}}},
 		{"a new message alone", []Condition{conditionWith(reachableConditionType, ConditionTrue, reasonConnected)},
 			Condition{Type: reachableConditionType, Status: ConditionTrue, Reason: reasonConnected, Message: "another"}, nil},
-		{"an input the receiver cannot report", []Condition{conditionWith(inputSelectedConditionType, ConditionTrue, reasonSessionInput)},
-			conditionWith(inputSelectedConditionType, ConditionUnknown, reasonUnreachable), []posted{{events.TypeNormal, reasonUnreachable, 1}}},
 		{"a bus in Listen", nil, conditionWith(conditionScanned, ConditionFalse, reasonListening),
 			[]posted{{events.TypeNormal, reasonListening, 1}}},
 		{"a bus whose polls nobody answers", []Condition{conditionWith(conditionScanned, ConditionUnknown, reasonScanning)},
@@ -67,8 +65,7 @@ func TestEachConditionTransitionPostsOneEvent(t *testing.T) {
 			conditionWith(conditionJoined, ConditionUnknown, reasonStale), []posted{{events.TypeWarning, reasonStale, 1}}},
 		{"a power the TV did not confirm", nil, conditionWith(conditionPowerApplied, ConditionFalse, reasonUnconfirmed),
 			[]posted{{events.TypeWarning, reasonUnconfirmed, 1}}},
-		{"a wake a new power ended", []Condition{conditionWith(conditionWakeApplied, ConditionUnknown, reasonWaking)},
-			conditionWith(conditionWakeApplied, ConditionFalse, reasonSuperseded), []posted{{events.TypeNormal, reasonSuperseded, 1}}},
+		{"direct commands", nil, conditionWith(conditionControlReady, ConditionTrue, reasonDirectControl), []posted{{events.TypeNormal, reasonDirectControl, 1}}},
 		{"another Television in charge", nil, conditionWith(conditionInCharge, ConditionFalse, reasonAnotherInCharge),
 			[]posted{{events.TypeNormal, reasonAnotherInCharge, 1}}},
 	}

@@ -14,10 +14,8 @@ import (
 	"github.com/liken-sh/liken/kubernetes/memo"
 )
 
-// The node rejects a command that arrived during a session or while a
-// spec.power edit was pending, even if the session ends or the edit
-// settles before it can write the rejection. A new session or edit
-// supersedes the command.
+// Reject a command that arrived during a spec.power edit even if
+// the edit settles before the node can record the rejection.
 func (tv *Television) matchesRequest(live *Television, entry string) bool {
 	if live == nil || tv.commandID(entry) == "" {
 		return false
@@ -29,12 +27,11 @@ func (tv *Television) matchesRequest(live *Television, entry string) bool {
 	return same &&
 		tv.Metadata.UID != "" && tv.Metadata.UID == live.Metadata.UID &&
 		tv.Metadata.Generation == live.Metadata.Generation &&
-		(sessionOf(live) == nil || reflect.DeepEqual(sessionOf(tv), sessionOf(live))) &&
 		(!live.powerPending() || tv.powerPending())
 }
 
 func (n *cecNode) currentCommand(ctx context.Context, tv *Television, entry string) *Television {
-	if sessionOf(tv) != nil || tv.powerPending() {
+	if tv.powerPending() {
 		return nil
 	}
 	// A newly declared Television can take precedence without changing

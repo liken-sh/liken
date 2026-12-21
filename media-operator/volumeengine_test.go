@@ -56,12 +56,12 @@ func (r *volumeWriteRecorder) relayed() []string {
 	return append([]string(nil), r.published...)
 }
 
-// enginePlayer is the Player these tests press. denon builds its receiver
+// enginePlayer is the Player these tests press. providerLevel builds a provider
 // with max 72 and a step of 0.5, reporting the given level.
 const enginePlayer = "house/theater"
 
-func denon(level float64) volumeDevice {
-	return volumeDevice{kind: deviceReceiver, name: "den-receiver", max: 72, step: 0.5, level: level, reported: true}
+func providerLevel(level float64) volumeDevice {
+	return volumeDevice{kind: deviceProvider, name: "room", max: 72, step: 0.5, level: level, reported: true}
 }
 
 // engineFor builds an engine whose Player has the given devices and has
@@ -83,7 +83,7 @@ var stepDown = volumeChange{step: -1}
 // of the interval, with the latest target.
 func TestAHeldKeyStepsFromThePendingTargetAndPacesTheWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		engine, recorder := engineFor(denon(45.5))
+		engine, recorder := engineFor(providerLevel(45.5))
 
 		engine.press(enginePlayer, stepDown, "press", false)
 		synctest.Wait()
@@ -92,12 +92,12 @@ func TestAHeldKeyStepsFromThePendingTargetAndPacesTheWrites(t *testing.T) {
 		time.Sleep(40 * time.Millisecond)
 		engine.press(enginePlayer, stepDown, "repeat", true)
 		synctest.Wait()
-		mustMatchAll(t, recorder.written(), []string{"den-receiver 45"})
+		mustMatchAll(t, recorder.written(), []string{"room 45"})
 
 		time.Sleep(volumePacing)
 		synctest.Wait()
 
-		mustMatchAll(t, recorder.written(), []string{"den-receiver 45", "den-receiver 44"})
+		mustMatchAll(t, recorder.written(), []string{"room 45", "room 44"})
 		mustMatchAll(t, recorder.relayed(), []string{
 			`{"level":0.625,"muted":false}`,
 			`{"level":0.6181,"muted":false}`,
@@ -112,13 +112,13 @@ func TestAHeldKeyStepsFromThePendingTargetAndPacesTheWrites(t *testing.T) {
 // of the target ends the wait.
 func TestReportsOfEarlierRequestsAreNotPublished(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		engine, recorder := engineFor(denon(45.5))
+		engine, recorder := engineFor(providerLevel(45.5))
 		engine.press(enginePlayer, stepDown, "press", false)
 		engine.press(enginePlayer, stepDown, "repeat", true)
 		recorder.clearPublished()
 
-		engine.observe(enginePlayer, []volumeDevice{denon(45)}, true)
-		engine.observe(enginePlayer, []volumeDevice{denon(44.5)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(45)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(44.5)}, true)
 		time.Sleep(2 * volumeSettleWait)
 		synctest.Wait()
 
@@ -133,9 +133,9 @@ func TestReportsOfEarlierRequestsAreNotPublished(t *testing.T) {
 // press steps from that level.
 func TestAnUnreportedTargetIsReplacedByTheDeviceLevelAfterOneSecond(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		engine, recorder := engineFor(denon(45.5))
+		engine, recorder := engineFor(providerLevel(45.5))
 		engine.press(enginePlayer, volumeChange{step: 1}, "press", false)
-		engine.observe(enginePlayer, []volumeDevice{denon(45.5)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(45.5)}, true)
 		recorder.clearPublished()
 
 		time.Sleep(volumeSettleWait)
@@ -145,7 +145,7 @@ func TestAnUnreportedTargetIsReplacedByTheDeviceLevelAfterOneSecond(t *testing.T
 		time.Sleep(volumePacing)
 		engine.press(enginePlayer, stepDown, "press", false)
 		synctest.Wait()
-		mustMatch(t, recorder.written()[len(recorder.written())-1], "den-receiver 45")
+		mustMatch(t, recorder.written()[len(recorder.written())-1], "room 45")
 	})
 }
 
@@ -154,15 +154,15 @@ func TestAnUnreportedTargetIsReplacedByTheDeviceLevelAfterOneSecond(t *testing.T
 // publishes it at once, and the next press steps from it.
 func TestAKnobTurnIsPublishedImmediately(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		engine, recorder := engineFor(denon(45.5))
+		engine, recorder := engineFor(providerLevel(45.5))
 
-		engine.observe(enginePlayer, []volumeDevice{denon(46.5)}, true)
-		engine.observe(enginePlayer, []volumeDevice{denon(46.5)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(46.5)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(46.5)}, true)
 		mustMatchAll(t, recorder.relayed(), []string{`{"level":0.6458,"muted":false}`})
 
 		engine.press(enginePlayer, volumeChange{step: 1}, "press", false)
 		synctest.Wait()
-		mustMatchAll(t, recorder.written(), []string{"den-receiver 47"})
+		mustMatchAll(t, recorder.written(), []string{"room 47"})
 	})
 }
 
@@ -178,14 +178,14 @@ func TestAPressAtTheEndOfTheScaleStaysThere(t *testing.T) {
 		written []string
 	}{
 		{name: "up at max", level: 72, change: volumeChange{step: 1}},
-		{name: "up to max", level: 71.8, change: volumeChange{step: 1}, written: []string{"den-receiver 72"}},
+		{name: "up to max", level: 71.8, change: volumeChange{step: 1}, written: []string{"room 72"}},
 		{name: "down at zero", level: 0, change: stepDown},
-		{name: "down to zero", level: 0.2, change: stepDown, written: []string{"den-receiver 0"}},
+		{name: "down to zero", level: 0.2, change: stepDown, written: []string{"room 0"}},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				engine, recorder := engineFor(denon(each.level))
+				engine, recorder := engineFor(providerLevel(each.level))
 
 				engine.press(enginePlayer, each.change, "press", false)
 				synctest.Wait()
@@ -205,15 +205,15 @@ func TestTheMuteChanges(t *testing.T) {
 		muted  bool
 		want   string
 	}{
-		{name: "toggle on", change: volumeChange{mute: muteToggle}, want: "den-receiver 45.5, muted"},
-		{name: "toggle off", change: volumeChange{mute: muteToggle}, muted: true, want: "den-receiver 45.5"},
-		{name: "unmute", change: volumeChange{mute: muteOff}, muted: true, want: "den-receiver 45.5"},
-		{name: "mute", change: volumeChange{mute: muteOn}, want: "den-receiver 45.5, muted"},
+		{name: "toggle on", change: volumeChange{mute: muteToggle}, want: "room 45.5, muted"},
+		{name: "toggle off", change: volumeChange{mute: muteToggle}, muted: true, want: "room 45.5"},
+		{name: "unmute", change: volumeChange{mute: muteOff}, muted: true, want: "room 45.5"},
+		{name: "mute", change: volumeChange{mute: muteOn}, want: "room 45.5, muted"},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				device := denon(45.5)
+				device := providerLevel(45.5)
 				device.mute = each.muted
 				engine, recorder := engineFor(device)
 
@@ -252,7 +252,7 @@ func TestAPressNeedsAReportAndAMax(t *testing.T) {
 		device volumeDevice
 	}{
 		{name: "no report", device: volumeDevice{kind: deviceSink, name: "front", max: 100, step: 5}},
-		{name: "no max", device: volumeDevice{kind: deviceReceiver, name: "den-receiver", step: 1, level: 40, reported: true}},
+		{name: "no max", device: volumeDevice{kind: deviceProvider, name: "room", step: 1, level: 40, reported: true}},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
@@ -277,20 +277,20 @@ func TestTheLevelIsPublishedOncePerBrokerSession(t *testing.T) {
 	recorder := &volumeWriteRecorder{}
 	engine := newVolumeEngine(recorder.write, recorder.publish, io.Discard)
 
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, false)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, false)
 	mustMatch(t, len(recorder.relayed()), 0)
 
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, true)
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, true)
 	mustMatchAll(t, recorder.relayed(), []string{`{"level":0.5,"muted":false}`})
 
 	engine.newSession()
 	engine.recordBrokerPayload(enginePlayer, []byte(`{"level":0.5,"muted":false}`))
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, true)
 	mustMatch(t, len(recorder.relayed()), 1)
 
 	engine.newSession()
-	engine.observe(enginePlayer, []volumeDevice{denon(36)}, true)
+	engine.observe(enginePlayer, []volumeDevice{providerLevel(36)}, true)
 	mustMatch(t, len(recorder.relayed()), 2)
 }
 
@@ -298,7 +298,7 @@ func TestTheLevelIsPublishedOncePerBrokerSession(t *testing.T) {
 // and the sinks set the level, the engine publishes the level of the new
 // first device.
 func TestANewFirstDeviceIsPublished(t *testing.T) {
-	engine, recorder := engineFor(denon(36))
+	engine, recorder := engineFor(providerLevel(36))
 	sink := volumeDevice{kind: deviceSink, name: "front", max: 100, step: 5, level: 40, reported: true}
 
 	engine.observe(enginePlayer, []volumeDevice{sink}, true)
@@ -346,7 +346,7 @@ func TestASlowWriteIsFollowedByOneWriteOfTheLatestTarget(t *testing.T) {
 			return recorder.write(unit, device, ask)
 		}
 		engine := newVolumeEngine(slow, recorder.publish, io.Discard)
-		engine.observe(enginePlayer, []volumeDevice{denon(45.5)}, true)
+		engine.observe(enginePlayer, []volumeDevice{providerLevel(45.5)}, true)
 
 		engine.press(enginePlayer, stepDown, "press", false)
 		synctest.Wait()
@@ -362,6 +362,23 @@ func TestASlowWriteIsFollowedByOneWriteOfTheLatestTarget(t *testing.T) {
 		answered <- struct{}{}
 		synctest.Wait()
 
-		mustMatchAll(t, recorder.written(), []string{"den-receiver 45", "den-receiver 44"})
+		mustMatchAll(t, recorder.written(), []string{"room 45", "room 44"})
 	})
+}
+
+func TestTwoAsksInOneMillisecondCarryTwoTimes(t *testing.T) {
+	now := time.Date(2026, 10, 4, 12, 15, 25, 164_000_000, time.UTC)
+	first := nextAskTime("", now)
+
+	mustMatch(t, first, "2026-10-04T12:15:25.164Z")
+	mustMatch(t, nextAskTime(first, now), "2026-10-04T12:15:25.165Z")
+	mustMatch(t, nextAskTime(first, now.Add(time.Second)), "2026-10-04T12:15:26.164Z")
+}
+
+func TestInvalidScaleLogsBothBounds(t *testing.T) {
+	engine, _ := engineFor(volumeDevice{kind: deviceProvider, name: "room", min: 4, max: 3})
+	var log logBuffer
+	engine.log = &log
+	engine.press(enginePlayer, stepDown, "press", false)
+	mustMatchAll(t, log.lines(), []string{"press, changed nothing on provider room, because volume maximum 3 must exceed minimum 4"})
 }

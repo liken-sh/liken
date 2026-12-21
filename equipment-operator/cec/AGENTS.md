@@ -69,8 +69,8 @@ only when there is no follower. The node workload is a follower, so
 `Answer` sends a Feature Abort for each directed request that it does
 not support. The kernel never replies to Give Device Power Status, so
 `Answer` replies to it with the power that its caller passes in. The
-node workload passes On only while a `Player`'s session is awake on
-its `Display`. To the TV, a playback device with no picture is in
+node workload passes On only while a registered source has a
+picture on its `Display`. To the TV, a playback device with no picture is in
 standby (HDMI-CEC 1.3a, CEC 13.14). `cec-compliance --test-core
 --test-power-status --test-system-information
 --test-device-osd-transfer` passes against `Answer` on vivid.

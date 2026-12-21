@@ -40,7 +40,6 @@ const (
 	claimPrefix     = "/apis/" + claimAPIVersion + "/namespaces/"
 	slicesPath      = "/apis/" + claimAPIVersion + "/resourceslices"
 	displaysPath    = "/apis/" + displayAPIVersion + "/displays"
-	receiversPath   = "/apis/" + receiverAPIVersion + "/receivers"
 	peripheralsPath = "/apis/" + peripheralAPIVersion + "/peripherals"
 	podPrefix       = "/api/v1/namespaces/"
 )
@@ -223,45 +222,6 @@ func ApplyDisplayOverride(c *apiclient.Client, name string, override *DisplayOve
 		return err
 	}
 	path := displaysPath + "/" + name + "?fieldManager=" + applyFieldManager
-	return c.Request(http.MethodPatch, path, applyContentType, body, nil)
-}
-
-// ApplyReceiverSession server-side applies a Receiver's status.session
-// as this operator's field manager. A nil session applies an empty
-// status, so the API server removes the session that this manager set.
-//
-// The session is in status because a status write does not change
-// metadata.generation. equipment-operator sends a Receiver's settings
-// to the receiver again for each new generation, so a session in spec
-// would resend the settings on every change to the session.
-func ApplyReceiverSession(c *apiclient.Client, name, uid string, session *ReceiverSession) error {
-	body, err := json.Marshal(&receiverStatusApply{
-		APIVersion: receiverAPIVersion,
-		Kind:       "Receiver",
-		Metadata:   ObjectMeta{Name: name, UID: uid},
-		Status:     receiverSessionStatus{Session: session},
-	})
-	if err != nil {
-		return err
-	}
-	path := receiversPath + "/" + name + "/status?fieldManager=" + applyFieldManager
-	return c.Request(http.MethodPatch, path, applyContentType, body, nil)
-}
-
-// ReleaseReceiverSpecSession applies an empty spec as this operator's
-// field manager, so the API server removes any spec.session that this
-// manager set. Fields that another manager set, such as the inputs and
-// topics, stay.
-func ReleaseReceiverSpecSession(c *apiclient.Client, name, uid string) error {
-	body, err := json.Marshal(&receiverSpecApply{
-		APIVersion: receiverAPIVersion,
-		Kind:       "Receiver",
-		Metadata:   ObjectMeta{Name: name, UID: uid},
-	})
-	if err != nil {
-		return err
-	}
-	path := receiversPath + "/" + name + "?fieldManager=" + applyFieldManager
 	return c.Request(http.MethodPatch, path, applyContentType, body, nil)
 }
 

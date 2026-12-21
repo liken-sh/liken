@@ -112,10 +112,6 @@ func TestGetReceiverReadsOneObjectByName(t *testing.T) {
 			Metadata: ObjectMeta{Name: "theater", ResourceVersion: "12"},
 			Spec: ReceiverSpec{
 				Denon: &DenonProtocol{Address: "receiver.example"},
-				Session: &ReceiverSession{
-					Player: "house/theater",
-					Input:  "MPLAY",
-				},
 			},
 			Status: ReceiverStoredStatus{ReceiverStatus: ReceiverStatus{Zones: map[string]ZoneStatus{"main": {Power: "On", Input: "MPLAY", Volume: "-30.5"}}}},
 		},
@@ -125,7 +121,7 @@ func TestGetReceiverReadsOneObjectByName(t *testing.T) {
 	mustSucceed(t, err)
 
 	mustMatch(t, receiver.Metadata.ResourceVersion, "12")
-	mustMatch(t, receiver.Spec.Session.Player, "house/theater")
+	mustMatch(t, receiver.Spec.Denon.Address, "receiver.example")
 	mustMatch(t, receiver.Status.Zones["main"].Volume, "-30.5")
 	mustMatch(t, api.requests[0].Path, "/apis/equipment.liken.sh/v1alpha1/receivers/theater")
 }

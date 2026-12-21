@@ -109,27 +109,18 @@ func TestDirectRouteExpires(t *testing.T) {
 }
 
 func TestDirectRouteRespectsOtherWriters(t *testing.T) {
-	for _, c := range []struct {
-		reason string
-		change func(*Receiver)
-	}{
-		{"SessionPresent", func(r *Receiver) { r.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"} }},
-		{"PowerPending", func(r *Receiver) { r.Spec.Power = equipment.PowerStandby; r.Metadata.Generation++ }},
-	} {
-		t.Run(c.reason, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				fake := startFakeDenon(t)
-				receiver := directReceiver(fake)
-				api, operator, _ := reachedController(t, receiver)
-				change := directRoute(t, receiver, "route", `"power":"On","input":"GAME"`, time.Now())
-				c.change(&change)
-				passWith(t, api, operator, change)
-				synctest.Wait()
-				mustMatch(t, api.lastRouteResult(t).Reason, c.reason)
-				mustDeepEqual(t, setCommands(fake), []string(nil))
-			})
-		})
-	}
+	synctest.Test(t, func(t *testing.T) {
+		fake := startFakeDenon(t)
+		receiver := directReceiver(fake)
+		api, operator, _ := reachedController(t, receiver)
+		change := directRoute(t, receiver, "route", `"power":"On","input":"GAME"`, time.Now())
+		change.Spec.Power = equipment.PowerStandby
+		change.Metadata.Generation++
+		passWith(t, api, operator, change)
+		synctest.Wait()
+		mustMatch(t, api.lastRouteResult(t).Reason, "PowerPending")
+		mustDeepEqual(t, setCommands(fake), []string(nil))
+	})
 }
 
 func TestDirectRouteLeavesManualInputAfterRestart(t *testing.T) {

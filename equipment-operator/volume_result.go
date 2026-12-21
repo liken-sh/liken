@@ -20,19 +20,9 @@ func (u *receiverUnit) finishVolumeCommand(ctx context.Context, command Receiver
 	})
 }
 
-func sessionVolumeAt(r *Receiver) string {
-	if session := r.session(); session != nil && session.VolumeAsk != nil {
-		return session.VolumeAsk.At
-	}
-	return ""
-}
-
-// A new session press can win a write conflict before the watch delivers
-// it to the queue. Check the snapshot that supplied the command and its
-// volume limits on every retry. Once sent, the result still belongs to
-// that command even if a session press follows it.
+// Recheck the generation in case the volume ceiling changed.
 func (u *receiverUnit) currentVolumeRequest(r *Receiver, request volumeRequest) bool {
-	return request.generation == r.Metadata.Generation && request.sessionAt == sessionVolumeAt(r) &&
+	return request.generation == r.Metadata.Generation &&
 		u.currentVolumeCommand(r, request.ReceiverVolumeCommand)
 }
 

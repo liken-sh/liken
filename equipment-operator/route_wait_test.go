@@ -23,7 +23,7 @@ func silentPowerOn(t *testing.T) (*fakeDenon, *fakeAPI, *controller, Receiver) {
 func TestDirectRoutePowerDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake, api, _, _ := silentPowerOn(t)
-		time.Sleep(sessionPowerWait - time.Millisecond)
+		time.Sleep(routePowerWait - time.Millisecond)
 		mustDeepEqual(t, setCommands(fake), []string(nil))
 		time.Sleep(time.Millisecond)
 		synctest.Wait()
@@ -39,7 +39,7 @@ func TestDirectRouteSupersededBeforePowerReport(t *testing.T) {
 		passWith(t, api, operator, replacement)
 		synctest.Wait()
 		fake.volunteer("PWON")
-		time.Sleep(sessionPowerWait)
+		time.Sleep(routePowerWait)
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string{"PWON", "SITV"})
 		mustDeepEqual(t, api.lastRouteResult(t), ReceiverCommandResult{ID: "next", Result: "Sent", Reason: "CommandSent"})
@@ -51,7 +51,6 @@ func TestDirectRoutePowerWaitLosesOwnership(t *testing.T) {
 		name   string
 		change func(*Receiver)
 	}{
-		{"new session", func(r *Receiver) { r.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"} }},
 		{"replaced", func(r *Receiver) { r.Metadata.UID = "different" }},
 		{"command cleared", func(r *Receiver) { r.Status.Commands = nil }},
 	} {
@@ -60,7 +59,7 @@ func TestDirectRoutePowerWaitLosesOwnership(t *testing.T) {
 				fake, api, operator, receiver := silentPowerOn(t)
 				c.change(&receiver)
 				passWith(t, api, operator, receiver)
-				time.Sleep(sessionPowerWait)
+				time.Sleep(routePowerWait)
 				synctest.Wait()
 				mustDeepEqual(t, setCommands(fake), []string(nil))
 			})
@@ -71,14 +70,14 @@ func TestDirectRoutePowerWaitLosesOwnership(t *testing.T) {
 func TestDirectRouteChecksAgainBeforeInput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake, api, _, receiver := silentPowerOn(t)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
+		receiver.Status.Commands = nil
 		receiver.Status.Results = &ReceiverResults{Route: &ReceiverCommandResult{ID: "start", Result: "Started"}}
-		// The session can arrive at the API server before its watch event.
+		// A client can cancel a route before the watch delivers the change.
 		api.setReceivers(receiver)
 		fake.volunteer("PWON")
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string(nil))
-		mustMatch(t, api.lastRouteResult(t).Reason, "Interrupted")
+		mustMatch(t, api.lastRouteResult(t).Result, "Started")
 	})
 }
 
@@ -86,7 +85,7 @@ func TestDirectRoutePowerWaitEndsOnDisconnect(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake, api, _, _ := silentPowerOn(t)
 		fake.dropConnections()
-		time.Sleep(sessionPowerWait)
+		time.Sleep(routePowerWait)
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string(nil))
 		mustMatch(t, api.lastRouteResult(t).Reason, "Interrupted")
@@ -131,16 +130,15 @@ func TestDirectRouteRejectionSurvivesAnotherPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		receiver := directReceiver(fake)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
 		api, operator, _ := reachedController(t, receiver)
 		api.volumeGate = make(chan struct{})
-		passWith(t, api, operator, directRoute(t, receiver, "held", `"power":"On"`, time.Now()))
+		passWith(t, api, operator, directRoute(t, receiver, "held", `"power":"On"`, time.Now().Add(-time.Minute)))
 		synctest.Wait()
 		mustMatch(t, api.lastRouteResult(t).Result, "Started")
 		mustSucceed(t, operator.pass(t.Context()))
 		close(api.volumeGate)
 		synctest.Wait()
-		mustMatch(t, api.lastRouteResult(t).Reason, "SessionPresent")
+		mustMatch(t, api.lastRouteResult(t).Reason, "Expired")
 		mustDeepEqual(t, setCommands(fake), []string(nil))
 	})
 }

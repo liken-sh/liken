@@ -128,29 +128,10 @@ func TestCRDSchema(t *testing.T) {
 		}
 	})
 
-	t.Run("the volume block states a ceiling and a step", func(t *testing.T) {
+	t.Run("the volume block declares only the ceiling", func(t *testing.T) {
 		volume := spec.Properties["volume"]
-		for _, name := range []string{"max", "step"} {
-			if _, held := volume.Properties[name]; !held {
-				t.Errorf("spec.properties.volume has no property %s", name)
-			}
-		}
-	})
-
-	t.Run("the volume indicator defaults to the Player", func(t *testing.T) {
-		indicator := spec.Properties["volume"].Properties["indicator"]
-		if indicator.Default == nil || string(indicator.Default.Raw) != `"Player"` {
-			t.Errorf("spec.properties.volume.properties.indicator.default = %v, want \"Player\"", indicator.Default)
-		}
-	})
-
-	t.Run("a session requires its player and its input", func(t *testing.T) {
-		session := spec.Properties["session"]
-		for _, name := range []string{"player", "input"} {
-			if !slices.Contains(session.Required, name) {
-				t.Errorf("spec.properties.session.required = %v, want it to contain %s", session.Required, name)
-			}
-		}
+		mustMatch(t, len(volume.Properties), 1)
+		mustMatch(t, volume.Properties["max"].Type, "number")
 	})
 
 	t.Run("the status holds what the operator reads back", func(t *testing.T) {
@@ -277,23 +258,6 @@ func denonSpec() map[string]any {
 	}
 }
 
-// receiverWithRequests builds a Receiver whose spec.session has the
-// given volumeAsk and the given powerAsk and inputAsk actions.
-func receiverWithRequests(volumeAsk map[string]any, power, input string) map[string]any {
-	return receiver(map[string]any{
-		"denon":  map[string]any{"address": "receiver.example"},
-		"volume": map[string]any{"max": 75.0},
-		"inputs": []any{map[string]any{"name": "MPLAY", "machine": "node-1", "monitor": "hdmi-a-1"}},
-		"session": map[string]any{
-			"player":    "house/theater",
-			"input":     "MPLAY",
-			"volumeAsk": volumeAsk,
-			"powerAsk":  map[string]any{"action": power, "at": "2026-10-04T12:20:01.002Z"},
-			"inputAsk":  map[string]any{"action": input, "at": "2026-10-04T12:20:07.410Z"},
-		},
-	})
-}
-
 func TestCRDValidatesExamples(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -306,7 +270,7 @@ func TestCRDValidatesExamples(t *testing.T) {
 			receiver: receiver(denonSpec()),
 		},
 		{
-			name: "a receiver with inputs and a session",
+			name: "a receiver with inputs",
 			receiver: receiver(map[string]any{
 				"denon":  map[string]any{"address": "receiver.example"},
 				"volume": map[string]any{"max": 75.0},
@@ -314,17 +278,6 @@ func TestCRDValidatesExamples(t *testing.T) {
 					map[string]any{"name": "MPLAY", "machine": "node-1", "monitor": "hdmi-a-1"},
 					map[string]any{"name": "GAME", "machine": "node-2", "monitor": "hdmi-a-1"},
 				},
-				"session": map[string]any{
-					"player": "house/theater",
-					"input":  "MPLAY",
-				},
-			}),
-		},
-		{
-			name: "a receiver with a volume ceiling and step",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "step": 0.5},
 			}),
 		},
 		{
@@ -335,26 +288,7 @@ func TestCRDValidatesExamples(t *testing.T) {
 				"inputs": []any{
 					map[string]any{"name": "MPLAY", "machine": "node-1", "monitor": "hdmi-a-1", "soundMode": "MULTI CH IN"},
 				},
-				"session": map[string]any{
-					"player": "house/theater",
-					"input":  "MPLAY",
-				},
 			}),
-		},
-		{
-			name: "a session that names an input the wiring does not declare",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0},
-				"inputs": []any{
-					map[string]any{"name": "MPLAY", "machine": "node-1", "monitor": "hdmi-a-1"},
-				},
-				"session": map[string]any{
-					"player": "house/theater",
-					"input":  "GAME",
-				},
-			}),
-			wantErr: true,
 		},
 		{
 			name: "a volume ceiling above the receiver's own scale",
@@ -380,54 +314,12 @@ func TestCRDValidatesExamples(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "a volume step of zero",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "step": 0.0},
-			}),
-			wantErr: true,
-		},
-		{
-			name: "a volume step below zero",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "step": -1.0},
-			}),
-			wantErr: true,
-		},
-		{
-			name: "a receiver that draws its own volume indicator",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "indicator": "Receiver"},
-			}),
-		},
-		{
-			name: "a receiver whose Player draws the volume indicator",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "indicator": "Player"},
-			}),
-		},
-		{
-			name: "a volume indicator the enum does not name",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0, "indicator": "receiver"},
-			}),
-			wantErr: true,
-		},
-		{
 			name:     "a denon with no volume ceiling",
 			receiver: receiver(map[string]any{"denon": map[string]any{"address": "receiver.example"}}),
 			wantErr:  true,
 		},
 		{
-			name: "a denon whose volume block states only a step",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"step": 1.0},
-			}),
+			name: "a denon with an empty volume block", receiver: receiver(map[string]any{"denon": map[string]any{"address": "receiver.example"}, "volume": map[string]any{}}),
 			wantErr: true,
 		},
 		{
@@ -460,47 +352,6 @@ func TestCRDValidatesExamples(t *testing.T) {
 				"inputs": []any{map[string]any{"name": "MPLAY", "machine": "node-1"}},
 			}),
 			wantErr: true,
-		},
-		{
-			name: "a session whose player is not namespace/name",
-			receiver: receiver(map[string]any{
-				"denon":  map[string]any{"address": "receiver.example"},
-				"volume": map[string]any{"max": 75.0},
-				"session": map[string]any{
-					"player": "theater",
-					"input":  "MPLAY",
-				},
-			}),
-			wantErr: true,
-		},
-		{
-			name:     "a session with all three asks",
-			receiver: receiverWithRequests(map[string]any{"level": 44.5, "mute": true, "at": "2026-10-04T12:15:25.164Z"}, "toggle", "show"),
-		},
-		{
-			name:     "a power ask with an action it does not name",
-			receiver: receiverWithRequests(map[string]any{"level": 44.5, "at": "2026-10-04T12:15:25.164Z"}, "wake", "ensure"),
-			wantErr:  true,
-		},
-		{
-			name:     "an input ask with an action it does not name",
-			receiver: receiverWithRequests(map[string]any{"level": 44.5, "at": "2026-10-04T12:15:25.164Z"}, "on", "select"),
-			wantErr:  true,
-		},
-		{
-			name:     "a volume ask below zero",
-			receiver: receiverWithRequests(map[string]any{"level": -1.0, "at": "2026-10-04T12:15:25.164Z"}, "off", "ensure"),
-			wantErr:  true,
-		},
-		{
-			name:     "a volume ask with no at",
-			receiver: receiverWithRequests(map[string]any{"level": 44.5}, "off", "ensure"),
-			wantErr:  true,
-		},
-		{
-			name:     "a volume ask whose at is not a time",
-			receiver: receiverWithRequests(map[string]any{"level": 44.5, "at": "now"}, "off", "ensure"),
-			wantErr:  true,
 		},
 		{
 			name: "a receiver that declares zone2",

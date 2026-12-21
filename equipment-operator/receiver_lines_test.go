@@ -151,28 +151,6 @@ func TestARefusedSpecPowerLogsTheDriversError(t *testing.T) {
 	})
 }
 
-func TestASessionsStartFlagsAndEndWriteOneLineEach(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		fake := startFakeDenon(t)
-		idle := idleReceiver(fake.address(), ReceiverVolume{Max: 69.5})
-		api, operator, log := reachedController(t, idle)
-
-		api.setReceivers(playingReceiver(fake.address(), ReceiverVolume{Max: 69.5}))
-		mustSucceed(t, operator.pass(t.Context()))
-		mustSucceed(t, operator.pass(t.Context()))
-		api.setReceivers(testReceiver("theater", fake.address()))
-		mustSucceed(t, operator.pass(t.Context()))
-
-		mustDeepEqual(t, linesWith(log, "session for Player"), []string{
-			"Receiver theater: a session for Player house/theater started: input GAME, active false, awake false; the operator found it when it started, so it sends nothing for these flags",
-			"Receiver theater: the session for Player house/theater: active went from false to true",
-			"Receiver theater: the session for Player house/theater ended",
-		})
-	})
-}
-
-// A WiiM has no standby, so it always reports power On.
 func TestASpecPowerOnForAWiimLogsThatNothingWasSent(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

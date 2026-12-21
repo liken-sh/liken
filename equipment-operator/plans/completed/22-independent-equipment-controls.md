@@ -7,12 +7,12 @@ adds TV power commands. A session blocks direct routes and TV power
 commands until the handoff described below. The operator also supports
 display selection, source readiness and a handoff through `Hold`.
 The physical device drills and the removal of the session path in
-release C remain in [root plan 99](../../../plans/99-theater-operator.md).
+release C remain in [root plan 99](../../../plans/completed/99-theater-operator.md).
 
 A receiver session names a `Player` and an input even when
 someone wants to operate a receiver on its own. A CEC
 adapter reports Standby without a session even when another application
-draws on the screen. Under [root plan 99](../../../plans/99-theater-operator.md),
+draws on the screen. Under [root plan 99](../../../plans/completed/99-theater-operator.md),
 a client will control either device alone. `theater-operator` will decide
 which devices to use together and when to act.
 

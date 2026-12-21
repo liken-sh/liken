@@ -6,52 +6,7 @@ import (
 	"time"
 )
 
-func switchReceiver(t *testing.T, api *fakeAPI, operator *controller, r Receiver, mode string) Receiver {
-	t.Helper()
-	r.Metadata.Generation++
-	r.Spec.ControlMode = mode
-	passWith(t, api, operator, r)
-	r.Status.ReceiverStatus = api.waitForStatus(t, func(s ReceiverStatus) bool {
-		ready := conditionOf(s.Conditions, "ControlReady")
-		return ready.Status == ConditionTrue && ready.ObservedGeneration == r.Metadata.Generation && conditionOf(s.Conditions, "Reachable").Status == ConditionTrue
-	})
-	waitForFirstRead(t, operator)
-	return r
-}
-
-func TestReceiverControlChangesSilently(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		fake := startFakeDenon(t)
-		fake.power = "PWSTANDBY"
-		r := directReceiver(fake)
-		api, operator, _ := reachedController(t, r)
-		r.Spec.Power = "On"
-		r = switchReceiver(t, api, operator, r, "Hold")
-		mustMatch(t, r.Status.ControlMode, "Hold")
-		r = directRoute(t, r, "held", `"power":"On"`, time.Now())
-		r.Status.Session = &ReceiverSession{Player: "media/den", Input: "GAME", Awake: true}
-		r = askingVolume(r, 40, askAt(1))
-		passWith(t, api, operator, r)
-		r = switchReceiver(t, api, operator, r, "Direct")
-		mustMatch(t, r.Status.ControlMode, "Direct")
-		passWith(t, api, operator, askingVolume(r, 45, askAt(2)))
-		synctest.Wait()
-		mustDeepEqual(t, setCommands(fake), []string(nil))
-		r = directRoute(t, r, "new", `"power":"On"`, time.Now())
-		passWith(t, api, operator, r)
-		fake.waitForCommands(t, "PWON")
-		r = switchReceiver(t, api, operator, r, "Hold")
-		r = switchReceiver(t, api, operator, r, "")
-		mustMatch(t, r.Status.ControlMode, "Legacy")
-		passWith(t, api, operator, r)
-		synctest.Wait()
-		mustDeepEqual(t, setCommands(fake), []string(nil))
-		passWith(t, api, operator, askingVolume(r, 41, askAt(3)))
-		fake.waitForCommands(t, "MV41")
-	})
-}
-
-func TestReceiverDoesNotSendVolumeAfterHoldEvenBeforeWatch(t *testing.T) {
+func TestReceiverDoesNotSendVolumeAfterLimitChangeBeforeWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		r := directReceiver(fake)
@@ -60,7 +15,7 @@ func TestReceiverDoesNotSendVolumeAfterHoldEvenBeforeWatch(t *testing.T) {
 		r = directVolume(t, r, "held", `"level":45`, time.Now())
 		passWith(t, api, operator, r)
 		synctest.Wait()
-		r.Spec.ControlMode = "Hold"
+		r.Spec.Volume.Max = 42
 		r.Metadata.Generation++
 		api.setReceivers(r)
 		close(api.volumeGate)
@@ -90,7 +45,6 @@ func TestAReplacedReceiverCannotAcknowledgeControlForItsSuccessor(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		r := directReceiver(startFakeDenon(t))
 		api, operator, _ := reachedController(t, r)
-		r = switchReceiver(t, api, operator, r, holdMode)
 		synctest.Wait()
 		writes := api.writeCount()
 		r.Metadata.UID = "receiver-b"

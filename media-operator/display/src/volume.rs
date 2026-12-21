@@ -1,9 +1,9 @@
 //! The volume indicator: a speaker glyph, a short bar, and the level as a
 //! number.
 //!
-//! `media-operator` publishes the level that the unit's `Receiver` or `Sink`
+//! `media-operator` publishes the level that the `Sink` or external provider
 //! reports on the `Player`'s volume topic, as a fraction from 0.0 to 1.0 of
-//! the device's `spec.volume.max`. The command sidecar reads the topic and
+//! the volume range. The command sidecar reads the topic and
 //! sends each live change to the display as a `volume-changed` message. mpv
 //! plays at its default volume of 100%, so its `volume` and `mute` properties
 //! do not show the room's level, and the display does not read them.
@@ -102,7 +102,7 @@ fn polygon(at: Point, points: &[(f32, f32)]) -> Path {
 /// Parses the words of a `volume-changed` message into the level, the muted
 /// flag, and whether to draw the row. The words are the level as a decimal
 /// from 0.0 to 1.0, `yes` or `no` for muted, and `yes` or `no` for draw. The
-/// sidecar sends `no` for draw while a `Receiver` shows its own overlay on the
+/// sidecar sends `no` for draw while a receiver shows its own overlay on the
 /// TV. A message with no draw word draws. Any other malformed message
 /// returns `None`.
 pub fn changed(words: &[String]) -> Option<(f64, bool, bool)> {
@@ -168,7 +168,7 @@ impl Volume {
     }
 
     /// Records the level without showing the row, for a level that the
-    /// `Receiver` draws on the TV. A row that is already visible shows the
+    /// receiver draws on the TV. A row that is already visible shows the
     /// new level.
     pub fn record(&mut self, level: f64, muted: bool) {
         self.level = level;

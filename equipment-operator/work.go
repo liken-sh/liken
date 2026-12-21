@@ -1,9 +1,8 @@
 package main
 
-// The operator must not release its Lease while a write is in flight:
-// a status write, a command to a receiver, or a message on the media
-// bus. Such a write could reach the API server after another copy took
-// the Lease. So every goroutine of a receiver unit or a session that
+// The operator must not release its Lease while a write is in flight.
+// A status write or a command could arrive after another copy took
+// the Lease. So every goroutine of a receiver unit that
 // can write is added to a WaitGroup in the context. On shutdown the
 // Receiver loop stops the units and waits for the group. When the group
 // does not empty in time, serve returns errStillWriting, and the Lease
@@ -17,7 +16,6 @@ import (
 )
 
 type workKey struct{}
-type unitWorkKey struct{}
 
 // withWork returns a context with group. goWork adds every goroutine
 // it starts under that context, or a context derived from it, to group.
@@ -28,12 +26,6 @@ func withWork(ctx context.Context, group *sync.WaitGroup) context.Context {
 // goWork runs work on a goroutine in the group of ctx. When ctx has no
 // group, as in a test that runs one pass, goWork still runs work.
 func goWork(ctx context.Context, work func()) {
-	// Draining one receiver must leave every other receiver running.
-	if unit, ok := ctx.Value(unitWorkKey{}).(*sync.WaitGroup); ok {
-		unit.Add(1)
-		run := work
-		work = func() { defer unit.Done(); run() }
-	}
 	if group, ok := ctx.Value(workKey{}).(*sync.WaitGroup); ok {
 		group.Go(work)
 		return

@@ -89,11 +89,8 @@ type binding struct {
 }
 
 type comparison struct {
-	Trigger      string `json:"trigger"`
-	Legacy       string `json:"legacy,omitempty"`
-	Proposed     string `json:"proposed"`
-	Verdict      string `json:"verdict,omitempty"`
-	LastMismatch string `json:"lastMismatch,omitempty"`
+	Trigger  string `json:"trigger"`
+	Proposed string `json:"proposed"`
 }
 
 type observations struct {

@@ -148,7 +148,7 @@ func elapsed(d time.Duration) string {
 // declared returns a declared block as compact JSON with its empty
 // objects removed, so a line shows only the values a person set. JSON
 // sorts the keys of a map, so the same block always produces the same
-// text. Each block is a spec type or a bus message that was decoded
+// text. Each block is a spec type that was decoded
 // from JSON, so it always encodes again, and the errors are ignored.
 func declared(block any) string {
 	raw, _ := json.Marshal(block)
@@ -190,45 +190,12 @@ func mainZoneCheck(driver equipment.Driver, want string, words ...func(equipment
 	}
 }
 
-// soundModeCheck returns a check that passes when the main zone reports
-// a sound mode that the driver treats as the same as mode. The driver
-// can name one mode with different words.
-func soundModeCheck(driver equipment.Driver, mode string) func() (string, bool) {
-	return func() (string, bool) {
-		zone := mainZone(driver.State())
-		return soundModeWords(zone, 0), driver.SameSoundMode(mode, zone.SoundMode)
-	}
-}
-
 // The functions below format one field of a zone for a line.
 func powerWords(zone equipment.ZoneState, _ int) string {
 	if zone.Power == "" {
 		return "no power"
 	}
 	return "power " + string(zone.Power)
-}
-
-func inputWords(zone equipment.ZoneState, _ int) string {
-	if zone.Input == "" {
-		return "no input"
-	}
-	return "input " + zone.Input
-}
-
-func soundModeWords(zone equipment.ZoneState, _ int) string {
-	if zone.SoundMode == "" {
-		return "no sound mode"
-	}
-	return "sound mode " + zone.SoundMode
-}
-
-// wordList joins the formatted fields of a line: two with "and", and
-// three or more with commas and a final "and".
-func wordList(words []string) string {
-	if len(words) < 3 {
-		return strings.Join(words, " and ")
-	}
-	return strings.Join(words[:len(words)-1], ", ") + ", and " + words[len(words)-1]
 }
 
 func volumeWords(zone equipment.ZoneState, resolution int) string {

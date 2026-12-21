@@ -20,11 +20,14 @@ timeout 2m kubectl get television panel -w -o yaml
 
 ## Where did the press stop?
 
-1. Check `Theater.status.conditions`. In `Observe`, read
-   `status.comparison`. In `Control`, a false `Ready` condition
+1. Check `Theater.status.conditions`. A false `Ready` condition
    explains which reference, wiring, volume setting or acknowledgment
    needs attention. Check `kubectl get theaters -A` for competing
-   rooms, including rooms in other namespaces.
+   rooms, including rooms in other namespaces. In `Observe`, the room
+   records proposed actions in `status.comparison` and leaves the
+   devices alone. Media needs a live provider to send input and
+   volume requests. [Give the room control](https://liken.sh/theater/docs/guides/move-a-room-to-theater-control/)
+   before testing these keys.
 2. Look for a new `status.player.inputAsk` in the control. Home asks
    to `show` the picture even if the input is already selected. An
    ordinary `ensure` only selects a different input on a powered
@@ -74,6 +77,10 @@ TV's `status.requests`. Look for the corresponding
 determines readiness. TV standby asks the screen to sleep and leaves
 the player's power setting alone. A TV that sends no CEC message
 can change inputs without the operator hearing about it.
+
+If the room loses control and regains it, check the next
+`screenAsk.id`. With the same leader and player session, each press
+gets a higher ID. The player ignores IDs it has already seen.
 
 For a volume key, compare `status.player.volumeAsk` with the provider's
 reported level and mute. Check the holder of the `theater-operator`

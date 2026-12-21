@@ -26,6 +26,43 @@ func derive(bus *CECBus, displays []Display, receivers []Receiver) televisionDer
 	return deriveTelevision(tvOn("den"), "den", bus, displays, receivers, allReady, derivedAt)
 }
 
+func TestDirectControlNeedsAnAdapterForEachDisplay(t *testing.T) {
+	t.Parallel()
+	one := []string{"node-1"}
+	two := []string{"node-1", "node-2"}
+	sender := scannedEntry("node-1", 4, tvDevice)
+	silent := scannedEntry("node-1", 4)
+	stale := podsAt(derivedAt, map[string]podState{"node-1": lost})
+	partial := busWith(CECControl, two, sender, stopped("node-2"))
+	partial.Spec.Adapters[1].Display = "another-display"
+	for _, c := range []struct {
+		name   string
+		bus    *CECBus
+		live   podLiveness
+		charge string
+		status ConditionStatus
+		reason string
+	}{
+		{"no bus", nil, allReady, "den", ConditionFalse, "NoBus"},
+		{"listening", busWith(CECListen, one), allReady, "den", ConditionFalse, "Listening"},
+		{"another in charge", busWith(CECControl, one, sender), allReady, "lounge", ConditionFalse, "AnotherInCharge"},
+		{"no entry", busWith(CECControl, one), allReady, "den", ConditionFalse, "NoSender"},
+		{"stale", busWith(CECControl, one, sender), stale, "den", ConditionFalse, "NoSender"},
+		{"stopped", busWith(CECControl, one, stopped("node-1")), allReady, "den", ConditionFalse, "NoSender"},
+		{"missing sender for second display", partial, allReady, "den", ConditionFalse, "NoSender"},
+		{"second adapter can send", busWith(CECControl, two, stopped("node-1"), scannedEntry("node-2", 8)), allReady, "den", ConditionTrue, "DirectControl"},
+		{"standby", busWith(CECControl, one, sender), allReady, "den", ConditionTrue, "DirectControl"},
+		{"TV silent", busWith(CECControl, one, silent), allReady, "den", ConditionTrue, "DirectControl"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := deriveTelevision(tvOn("den"), c.charge, c.bus, nil, nil, c.live, derivedAt).ready
+			mustMatch(t, got.Status, c.status)
+			mustMatch(t, got.Reason, c.reason)
+			mustMatch(t, got.ObservedGeneration, int64(2))
+		})
+	}
+}
+
 func TestReachableSaysWhetherTheTVAnswers(t *testing.T) {
 	t.Parallel()
 	silent := tvDevice

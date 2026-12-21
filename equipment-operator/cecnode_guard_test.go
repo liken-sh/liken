@@ -38,8 +38,7 @@ func TestAPersonsChoiceEndsTheGuard(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				wire := busWithTV(televisionTV(cec.PowerOn))
-				session := wokeNow()
-				api := awakeRoom(t, wire, session)
+				api := startDisplayWake(t, wire)
 				api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
 				time.Sleep(c.after)
 
@@ -47,10 +46,7 @@ func TestAPersonsChoiceEndsTheGuard(t *testing.T) {
 					wire.Send(message)
 				}
 
-				television := wokeWith(t, api, session)
-				applied := conditionOf(television.Status.Conditions, conditionWakeApplied)
-				mustMatch(t, applied.Status, ConditionFalse)
-				mustMatch(t, applied.Reason, reasonChosen)
+				mustMatch(t, wakeResult(t, api).Reason, reasonChosen)
 				mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00"})
 			})
 		})
@@ -65,15 +61,13 @@ func TestASetStreamPathWhileTheTVBootsKeepsTheGuard(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerOn))
-		session := wokeNow()
-		api := awakeRoom(t, wire, session)
+		api := startDisplayWake(t, wire)
 		api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
 
 		wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00))
 		wire.Send(cec.ActiveSource(8, 0x1500))
 
-		television := wokeWith(t, api, session)
-		mustMatch(t, conditionOf(television.Status.Conditions, conditionWakeApplied).Reason, reasonConfirmed)
+		mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
 		mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00", "4->f 82 13 00"})
 	})
 }
@@ -84,14 +78,12 @@ func TestARouteToTheDisplayKeepsTheGuard(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerOn))
-		session := wokeNow()
-		api := awakeRoom(t, wire, session)
+		api := startDisplayWake(t, wire)
 		api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
 
 		wire.Send(cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x13, 0x00))
 
-		television := wokeWith(t, api, session)
-		mustMatch(t, conditionOf(television.Status.Conditions, conditionWakeApplied).Reason, reasonConfirmed)
+		mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
 		mustMatch(t, len(claimsOf(wire)), 2)
 	})
 }
@@ -104,32 +96,13 @@ func TestRoutingInformationKeepsTheGuard(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerOn))
-		session := wokeNow()
-		api := awakeRoom(t, wire, session)
+		api := startDisplayWake(t, wire)
 		api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
 
 		wire.Send(cec.NewMessage(5, cec.AddressBroadcast, cec.OpRoutingInformation, 0x15, 0x00))
 		wire.Send(cec.ActiveSource(8, 0x1500))
 
-		television := wokeWith(t, api, session)
-		mustMatch(t, conditionOf(television.Status.Conditions, conditionWakeApplied).Reason, reasonConfirmed)
+		mustMatch(t, wakeResult(t, api).Reason, reasonConfirmed)
 		mustMatch(t, len(claimsOf(wire)), 2)
-	})
-}
-
-// A Routing Information from a waking receiver does not stop the
-// adapter from replying to the TV's Request Active Source.
-func TestRoutingInformationDuringAWakeKeepsTheAnswer(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		wire := busWithTV(televisionTV(cec.PowerOn))
-		session := wokeNow()
-		api := awakeRoom(t, wire, session)
-		api.waitUntil(t, "the wake's Active Source", func() bool { return len(claimsOf(wire)) == 1 })
-
-		wire.Send(cec.NewMessage(5, cec.AddressBroadcast, cec.OpRoutingInformation, 0x15, 0x00))
-		askForTheSource(wire)
-
-		api.waitUntil(t, "the answer", func() bool { return len(claimsOf(wire)) == 2 })
 	})
 }

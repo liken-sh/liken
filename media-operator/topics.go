@@ -80,7 +80,7 @@ func remoteEventsTopic(base, namespace, name string) string {
 
 // remoteEventsFilter matches the events topic of every Remote. The
 // operator reads presses there to change a Player's spec.power and to
-// ask the Player's Receiver to select the Player's input.
+// ask the external provider to select the Player's input.
 func remoteEventsFilter(base string) string {
 	return base + "/remotes/+/+/" + remoteEventsKind
 }
@@ -211,7 +211,7 @@ func playCommandsTopic(base, namespace, name string) string {
 // the up-next offer here, and the program that created the Play reads
 // it and creates the next Play. A request to go home is published here
 // too. The idle screen client handles it as a press of the home key,
-// and the operator asks the Player's Receiver to show the Player. The
+// and the operator asks the external provider to show the Player. The
 // topic is under players/ and not plays/ because it outlives each Play.
 func playerCommandsTopic(base, namespace, name string) string {
 	return base + "/players/" + namespace + "/" + name + "/" + playerCommandsKind
@@ -238,7 +238,7 @@ func playerPanelTopic(base, namespace, name string) string {
 // playerPowerTopic is where the operator publishes wake and sleep
 // requests for a Player's screen, not retained, for the idle screen
 // client. It publishes one when spec.power changes (playerpower.go) and
-// when the television asks for the Player over HDMI-CEC (screenask.go).
+// when an external provider requests one (controlbinding.go).
 func playerPowerTopic(base, namespace, name string) string {
 	return base + "/players/" + namespace + "/" + name + "/" + playerPowerKind
 }

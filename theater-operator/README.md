@@ -11,8 +11,8 @@ The operator watches [media](../media-operator/) and
 the Kubernetes API. Playback, remote handling, network connections
 to receivers and HDMI-CEC stay with their respective operators.
 
-Rooms start in `Observe`. Compare the decisions with existing
-sessions before handing over one room at a time. For example, this
+Rooms start in `Observe`. Select a `PlayerControl` on the player and
+check what the room would do before setting `Control`. This example
 room sends sound through an amplifier without controlling a TV.
 
 ```yaml
@@ -29,7 +29,7 @@ spec:
 ```
 
 The [manual](https://liken.sh/theater/) covers installation, wiring,
-the handoff and rollback. The [plans](plans/) explain when the
-operator should leave the room alone.
+and how to give the operator control or take it back. The [plans](plans/)
+explain when the operator should leave the room alone.
 
 MIT. See [LICENSE](LICENSE).

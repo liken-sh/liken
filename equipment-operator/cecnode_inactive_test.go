@@ -3,7 +3,6 @@ package main
 import (
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
 	"github.com/liken-sh/liken/equipment-operator/cec/cectest"
@@ -20,112 +19,19 @@ func inactiveOf(wire *cectest.Bus) []string {
 	return sent
 }
 
-func TestADarkScreenSendsInactiveSource(t *testing.T) {
-	cases := []struct {
-		name     string
-		before   []cec.Message
-		standby  bool
-		inactive []string
-	}{
-		{"the screen sleeps on the Display's route", nil, false, []string{"4->0 9d 13 00"}},
-		{"a person moved the route to another source",
-			[]cec.Message{cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00)}, false, nil},
-		{"the room goes to standby", nil, true, nil},
-	}
-	t.Parallel()
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				wire := busWithTV(televisionTV(cec.PowerOn))
-				session := wokeNow()
-				api := awakeRoom(t, wire, session)
-				wokeWith(t, api, session)
-				for _, message := range c.before {
-					wire.Send(message)
-				}
-				// The adapter must receive the route change before the
-				// screen sleeps, or it sends Inactive Source for the
-				// route it still has.
-				synctest.Wait()
-
-				asleep := *session
-				asleep.Awake = false
-				if c.standby {
-					asleep.StandbyAt = time.Now().UTC().Format(wakeTimeLayout)
-				}
-				api.putTelevision(waking(&asleep))
-				api.nudge()
-				time.Sleep(quietPeriod)
-
-				mustDeepEqual(t, inactiveOf(wire), c.inactive)
-			})
-		})
-	}
-}
-
-// After Inactive Source the adapter has no route to the Display, so it
-// does not answer a Request Active Source while the screen is dark.
-func TestInactiveSourceEndsTheRoute(t *testing.T) {
-	t.Parallel()
+func TestStoppingTheAdapterLeavesThePictureAlone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wire := busWithTV(televisionTV(cec.PowerOn))
-		session := wokeNow()
-		api := awakeRoom(t, wire, session)
-		wokeWith(t, api, session)
-		asleep := *session
-		asleep.Awake = false
-		api.putTelevision(waking(&asleep))
-		api.waitUntil(t, "Inactive Source", func() bool { return len(inactiveOf(wire)) == 1 })
-
-		api.putTelevision(waking(session))
-		api.nudge()
-		time.Sleep(quietPeriod)
-		askForTheSource(wire)
-		time.Sleep(quietPeriod)
-
-		mustDeepEqual(t, claimsOf(wire), []string{"4->f 82 13 00"})
+		api := startCECAPI(t)
+		api.putTelevision(sourceTV(true))
+		_, stop, done := joinedNode(t, api, wire)
+		api.surface("media/screen", "full")
+		synctest.Wait()
+		pickTheDisplay(wire)
+		synctest.Wait()
+		mustMatch(t, len(claimsOf(wire)), 1)
+		stop()
+		waitForExit(t, done)
+		mustDeepEqual(t, inactiveOf(wire), []string(nil))
 	})
-}
-
-func TestAStoppedNodeSendsInactiveSource(t *testing.T) {
-	cases := []struct {
-		name     string
-		awake    bool
-		before   []cec.Message
-		inactive []string
-	}{
-		{"no session and a route to the Display",
-			false, []cec.Message{cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x13, 0x00)}, []string{"4->0 9d 13 00"}},
-		{"an awake session", true, nil, nil},
-		{"no session and a route to another source",
-			false, []cec.Message{cec.NewMessage(cec.AddressTV, cec.AddressBroadcast, cec.OpSetStreamPath, 0x15, 0x00)}, nil},
-	}
-	t.Parallel()
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				wire := busWithTV(televisionTV(cec.PowerOn))
-				api := startCECAPI(t)
-				api.putTelevision(lounge(""))
-				_, stop, done := joinedNode(t, api, wire)
-				if c.awake {
-					session := wokeNow()
-					wakeLive(t, api, session)
-					wokeWith(t, api, session)
-				}
-				for _, message := range c.before {
-					wire.Send(message)
-				}
-				synctest.Wait()
-				time.Sleep(quietPeriod)
-
-				stop()
-				<-done
-
-				mustDeepEqual(t, inactiveOf(wire), c.inactive)
-			})
-		})
-	}
 }

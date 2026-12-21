@@ -26,7 +26,7 @@ func directVolume(t *testing.T, receiver Receiver, id, fields string, at time.Ti
 	return receiver
 }
 
-func TestDirectVolumeWithoutSession(t *testing.T) {
+func TestDirectVolume(t *testing.T) {
 	for _, c := range []struct {
 		name, fields string
 		muted        bool
@@ -147,32 +147,16 @@ func TestVolumeCommandsShareOneQueue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		receiver := directReceiver(fake)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
 		api, controller, _ := reachedController(t, receiver)
 		fake.holdEchoes()
-		first := askingVolume(receiver, 44, askAt(1))
+		first := directVolume(t, receiver, "first", `"level":44`, time.Now())
 		passWith(t, api, controller, first)
 		fake.waitForCommands(t, "MV44")
-		second := askingVolume(first, 42, askAt(2))
+		second := directVolume(t, first, "second", `"level":42`, time.Now())
 		passWith(t, api, controller, second)
 		third := directVolume(t, second, "direct", `"level":41`, time.Now())
 		passWith(t, api, controller, third)
 		mustDeepEqual(t, volumeCommands(fake.waitForCommands(t, "MV41")), []string{"MV41"})
-	})
-}
-
-func TestVolumeSessionWinsSimultaneousPresses(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		fake := startFakeDenon(t)
-		receiver := directReceiver(fake)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
-		api, controller, _ := reachedController(t, receiver)
-		both := askingVolume(directVolume(t, receiver, "direct", `"mute":true`, time.Now()), 44, askAt(1))
-		passWith(t, api, controller, both)
-		synctest.Wait()
-		passWith(t, api, controller, both)
-		synctest.Wait()
-		mustDeepEqual(t, setCommands(fake), []string{"MV44"})
 	})
 }
 
@@ -257,22 +241,6 @@ func TestDirectVolumeOnWiim(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestExpiredVolumePreservesPendingSessionPress(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		fake := startFakeDenon(t)
-		receiver := directReceiver(fake)
-		receiver.Status.Session = &ReceiverSession{Player: "room/main", Input: "GAME"}
-		api, controller, _ := reachedController(t, receiver)
-		fake.holdEchoes()
-		passWith(t, api, controller, askingVolume(receiver, 44, askAt(1)))
-		fake.waitForCommands(t, "MV44")
-		next := askingVolume(receiver, 42, askAt(2))
-		passWith(t, api, controller, next)
-		passWith(t, api, controller, directVolume(t, next, "expired", `"mute":true`, time.Now().Add(-time.Minute)))
-		mustDeepEqual(t, volumeCommands(fake.waitForCommands(t, "MV42")), []string{"MV42"})
-	})
 }
 
 func TestDirectVolumeWhileDisconnected(t *testing.T) {

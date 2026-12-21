@@ -134,7 +134,7 @@ func (o *operator) prepareControls(players []Player) controlPass {
 	choices := map[string]string{}
 	for i := range players {
 		p := &players[i]
-		if c := p.Spec.Control; c != nil && c.Mode == controlExternal && !p.Metadata.deleting() {
+		if c := p.controlChoice(); c.Mode == controlExternal && !p.Metadata.deleting() {
 			choices[playerKey(p.Metadata.Namespace, p.Metadata.Name)] = c.Name
 		}
 	}
@@ -196,7 +196,7 @@ func (o *operator) bindControl(key string, p *Player, c *PlayerControl, report P
 		}
 		if previous.Power == playerPowerOn && report.Power == playerPowerOff {
 			b.sequence++
-			report.PowerAsk = &ControlAction{ID: b.sequence, Action: receiverPowerOff, At: now.UTC().Format(time.RFC3339Nano)}
+			report.PowerAsk = &ControlAction{ID: b.sequence, Action: "off", At: now.UTC().Format(time.RFC3339Nano)}
 		}
 	}
 	report.Session = b.report.Session

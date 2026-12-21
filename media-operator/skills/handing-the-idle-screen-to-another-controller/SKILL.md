@@ -231,14 +231,16 @@ Set these variables on your container. Each value comes from
 * `MEDIA_PLAYER_VOLUME_TOPIC`, from `bus.volumeTopic`. The operator
   publishes the `Player`'s volume on this topic, retained, as
   `{"level": 0.63, "muted": false}`. The level is a fraction of the
-  device's maximum. The client never publishes to this topic. The
+  device's range. The client never publishes to this topic. The
   retained message that the broker sends on subscribe sets the level
   and draws nothing. Each later message draws the volume indicator.
 
-  While a `Receiver` shows its own volume overlay on the TV, the
+  When the provider reports `indicator: External`, the
   payload has `"indicator": "receiver"`, and the client tracks the
   level and the mute state but draws no bar. A message that differs
-  from the one before it only in `indicator` draws nothing.
+  from the one before it only in `indicator` draws nothing. When
+  the payload has `"available": false`, keep the last level and
+  disable volume controls until the field disappears.
 
   The client handles no volume key. The operator reads
   `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE`, and `KEY_UNMUTE` from
@@ -262,15 +264,14 @@ Set these variables on your container. Each value comes from
   this topic. The operator owns the `Player`'s power through
   `spec.power`. It publishes `{"action": "sleep"}` when the `Player`
   turns off and `{"action": "wake"}` when it turns on, not retained.
-  It publishes the same messages for HDMI-CEC requests from the TV:
-  `wake` when a person selects the `Player`'s input in the TV's source
-  menu while the screen sleeps, and `sleep` when the TV goes to
-  standby. On `wake`, the client brightens the screen and publishes
+  It also relays requests from the external provider for the bound
+  screen. For example, a person may choose the player's input on
+  the TV. On `wake`, the client brightens the screen and publishes
   `on` to the panel topic. On `sleep`, while the `Player` plays nothing,
   the client dims the screen and publishes `off` to the panel topic at
   once. The client publishes nothing to the power topic. The operator
-  turns the panel, the TV, and the receiver off and on itself, so the
-  client's panel message only matches what the operator already did.
+  controls the panel. An external provider decides how to respond
+  to changes of power and panel state.
 * `MEDIA_PLAYER_PANEL_TOPIC`, from `bus.panelTopic`. The client
   publishes `{"desire": "on"}` or `{"desire": "off"}` here, retained.
   This is the panel state the client requests. The operator turns it

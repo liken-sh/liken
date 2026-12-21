@@ -3,7 +3,7 @@ package main
 // In Control mode the node workload sends nothing on a timer, because a
 // TV can switch its input when it receives a request. It scans the bus
 // once when it joins, requests only what a device's announcement left
-// out, and reads the TV's power once for each powerAsk.
+// out, and reads the TV's power once for each read request.
 
 import (
 	"testing"
@@ -81,7 +81,7 @@ func TestADeviceThatAnnouncesItselfIsAskedOnce(t *testing.T) {
 
 // A TV that reported no power at the join scan, such as one in deep
 // standby, announces itself when it wakes. The adapter requests its
-// power then, so that it does not stay unknown until a powerAsk. An
+// power then, so that it does not stay unknown until a read request. An
 // announcement from a TV whose power is known gets no request.
 func TestATVWithNoKnownPowerIsAskedWhenItAnnouncesItself(t *testing.T) {
 	t.Parallel()
@@ -148,19 +148,11 @@ func TestAnAnnouncingDeviceWithNoKnownPowerIsAskedAtMostOnce(t *testing.T) {
 	}
 }
 
-// askPowerRead writes status.session.powerReadAt of the lounge
-// Television, as the operator's Deployment does for a powerAsk.
-func askPowerRead(t *testing.T, api *cecAPI, at string) {
-	t.Helper()
-	mustSucceed(t, ApplyTelevisionSession(api.client, "lounge", &TelevisionSession{Player: "media/den", Display: "acm-0001-receiver", PowerReadAt: at}))
-}
-
-// For a powerAsk, the adapter sends one Give Device Power Status to
-// the TV and writes the reply to status.powerRead, even when
+// A Read command asks the TV for power even when
 // status.power says otherwise. A TV that a person turned off with its
 // own remote can send the adapter no message, so status.power can be
 // out of date.
-func TestTheAdapterReadsTheTVsPowerForAPress(t *testing.T) {
+func TestTheAdapterReadsTheTVsPowerOnRequest(t *testing.T) {
 	cases := []struct {
 		name  string
 		tv    cectest.Peer
@@ -181,10 +173,9 @@ func TestTheAdapterReadsTheTVsPowerForAPress(t *testing.T) {
 				wire.Add(c.tv)
 				scanned := len(sentTo(wire, 0))
 
-				askPowerRead(t, api, "2026-09-27T18:04:05.123Z")
+				api.putTelevision(requestingPower("now", "Read"))
 
-				television := api.waitForTelevision(t, "lounge", func(television Television) bool { return television.Status.PowerRead != nil })
-				mustDeepEqual(t, *television.Status.PowerRead, TelevisionPowerRead{At: "2026-09-27T18:04:05.123Z", Power: c.power})
+				mustMatch(t, powerReply(t, api, "now").Power, c.power)
 				api.nudge()
 				time.Sleep(20 * time.Millisecond)
 				mustMatch(t, len(sentTo(wire, 0)), scanned+1)
@@ -193,9 +184,6 @@ func TestTheAdapterReadsTheTVsPowerForAPress(t *testing.T) {
 	}
 }
 
-// A powerReadAt that is already in the status when the node workload
-// starts is older than the press's wait, so the adapter sends nothing
-// for it.
 func TestAPowerReadFoundAtStartSendsNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -204,8 +192,7 @@ func TestAPowerReadFoundAtStartSendsNothing(t *testing.T) {
 		_, device := usbAdapter(wire)
 		api.putDisplay("acm-0001-receiver", "node-1", "1.3.0.0")
 		api.putBus(controlBus("den", CECBusAdapter{Machine: "node-1", Display: "acm-0001-receiver"}))
-		waiting := lounge("")
-		waiting.Status.Session = &TelevisionSession{Player: "media/den", Display: "acm-0001-receiver", PowerReadAt: "2026-09-27T18:04:05.123Z"}
+		waiting := requestingPower("queued", "Read")
 		api.putTelevision(waiting)
 
 		startNode(t, api, "node-1", device)
@@ -215,9 +202,7 @@ func TestAPowerReadFoundAtStartSendsNothing(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 
 		television, _ := api.television("lounge")
-		if television.Status.PowerRead != nil {
-			t.Errorf("status.powerRead is %+v, want none", *television.Status.PowerRead)
-		}
+		mustMatch(t, television.powerResult() == nil, true)
 		mustMatch(t, len(sentTo(wire, 0)), scanned)
 	})
 }

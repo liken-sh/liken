@@ -53,18 +53,6 @@ func TestDirectTVPowerYieldsToANewRequest(t *testing.T) {
 	})
 }
 
-func TestDirectTVPowerYieldsToASession(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		api, wire := directWakeInProgress(t)
-		before := len(wire.Sent())
-
-		api.putTelevision(waking(&TelevisionSession{Player: "media/den"}))
-		time.Sleep(4 * cecPowerWindow)
-
-		mustMatch(t, len(wire.Sent()), before)
-	})
-}
-
 func TestDirectTVPowerStopsWhenAnotherAdapterTakesOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		api, wire := directWakeInProgress(t)

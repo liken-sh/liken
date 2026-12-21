@@ -35,3 +35,8 @@ func (r *room) scale() check {
 	r.volume = &level{Reachable: r.receiver.Status.reachable() && err == nil && maxLevel > limits.Min, Level: actual, Mute: zone.Mute, Min: limits.Min, Max: maxLevel, Step: step, Indicator: cmp.Or(config.Indicator, "Player")}
 	return check{}
 }
+
+func (r room) acceptsLevel(value float64) bool {
+	v := r.volume
+	return v != nil && v.Reachable && value >= v.Min && value <= v.Max
+}

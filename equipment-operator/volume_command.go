@@ -15,10 +15,8 @@ type ReceiverVolumeCommand struct {
 }
 
 type volumeRequest struct {
-	sessionAt string
-	guard     *ReceiverVolumeCommand
+	guard *ReceiverVolumeCommand
 	ReceiverVolumeCommand
-	legacy      bool
 	generation  int64
 	disconnects uint64
 	maximum     float64
@@ -36,7 +34,6 @@ func (u *receiverUnit) takeVolumeCommand(r *Receiver, skip bool) {
 	}
 	request := volumeRequest{
 		ReceiverVolumeCommand: *commands.Volume,
-		sessionAt:             sessionVolumeAt(r),
 		generation:            r.Metadata.Generation,
 		disconnects:           u.disconnects.Load(),
 	}
@@ -44,7 +41,7 @@ func (u *receiverUnit) takeVolumeCommand(r *Receiver, skip bool) {
 		request.maximum = r.Spec.Volume.Max
 	}
 	request.rejection = u.rejectVolume(request)
-	u.volumeAsks.put(request)
+	u.volumes.put(request)
 }
 
 func (u *receiverUnit) rejectVolume(request volumeRequest) string {
@@ -82,29 +79,25 @@ func (u *receiverUnit) rejectVolume(request volumeRequest) string {
 }
 
 func (u *receiverUnit) applyVolumeRequest(ctx context.Context, request volumeRequest, replaced int) {
-	if request.legacy {
-		u.sendVolumeAsk(ctx, request, replaced)
-		return
-	}
 	if request.generation != u.generation.Load() || !u.startVolumeCommand(ctx, request) {
 		return
 	}
-	// A retry on the API server may outlast the press or the receiver
-	// connection. An already rejected press must not become valid either.
+	// A retry on the API server may outlast the command or the receiver
+	// connection. An already rejected command must not become valid either.
 	reason := request.rejection
 	if reason == "" {
 		reason = u.rejectVolume(request)
 	}
 	result := "Rejected"
 	if reason == "" {
-		// The Started response may have waited behind a mode change.
+		// The Started response may have waited behind a spec change.
 		if !u.stillCurrent(ctx, request) {
 			return
 		}
 		if request.Level != nil && request.Mute != nil {
 			result, reason = u.sendVolumePair(ctx, request, replaced)
 		} else {
-			result, reason = u.sendVolumeAsk(ctx, request, replaced)
+			result, reason = u.sendVolumeCommand(ctx, request, replaced)
 		}
 	}
 	u.finishVolumeCommand(ctx, request.ReceiverVolumeCommand, result, reason)
@@ -122,7 +115,7 @@ func (u *receiverUnit) sendVolumePair(ctx context.Context, request volumeRequest
 	} else {
 		first.Mute, second.Level = nil, nil
 	}
-	result, reason := u.sendVolumeAsk(ctx, first, replaced)
+	result, reason := u.sendVolumeCommand(ctx, first, replaced)
 	if result == "Failed" {
 		return result, reason
 	}
@@ -142,7 +135,7 @@ func (u *receiverUnit) sendVolumePair(ctx context.Context, request volumeRequest
 	}
 
 	second.guard = &request.ReceiverVolumeCommand
-	return u.sendVolumeAsk(ctx, second, 0)
+	return u.sendVolumeCommand(ctx, second, 0)
 }
 
 func (u *receiverUnit) unconfirmedVolume(muted bool, target int) string {
@@ -166,7 +159,7 @@ func (u *receiverUnit) stillCurrent(ctx context.Context, request volumeRequest) 
 	}
 	result := receiver.Status.Results.Volume
 	return result.ID == request.ID && result.Result == "Started" && read.Err() == nil &&
-		!u.volumeAsks.pending() && u.rejectVolume(request) == ""
+		!u.volumes.pending() && u.rejectVolume(request) == ""
 }
 
 func (u *receiverUnit) setVolumeStep(ask volumeRequest, target int) error {

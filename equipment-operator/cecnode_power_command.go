@@ -181,8 +181,6 @@ func rejectTVCommand(tv *Television, atTime, power string, now time.Time) string
 		return "InvalidCommand"
 	case now.Before(at), now.Sub(at) >= tvCommandLifetime:
 		return "Expired"
-	case sessionOf(tv) != nil:
-		return "SessionPresent"
 	case tv.powerPending():
 		return "PowerPending"
 	}
@@ -259,7 +257,7 @@ func (n *cecNode) applyDirectPower(ctx context.Context, tv *Television, own cec.
 		case applied.verdict.status != ConditionTrue:
 			result.Result = "Failed"
 		case cmd.Display != nil:
-			result.Result, result.Reason = n.selectDisplay(ctx, tv, owner, own, key, choice, others, &result)
+			result.Result, result.Reason = n.selectDisplay(ctx, tv, owner, own, choice, others, &result)
 			n.endWakeReply()
 		case budget.sends == 0:
 			result.Result = "Unchanged"

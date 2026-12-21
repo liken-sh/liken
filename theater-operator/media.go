@@ -1,16 +1,9 @@
 package main
 
 type player = object[struct {
-	Power   string    `json:"power"`
 	Control selection `json:"control"`
 }, struct {
-	Control  selection `json:"control"`
-	Screen   screen    `json:"screen"`
-	Panel    string    `json:"panel"`
-	Receiver struct {
-		Name  string `json:"name"`
-		Input string `json:"input"`
-	} `json:"receiver"`
+	Control selection `json:"control"`
 }]
 type selection struct {
 	Mode               string `json:"mode"`
@@ -18,11 +11,6 @@ type selection struct {
 	ObservedGeneration int64  `json:"observedGeneration"`
 }
 
-type play = object[struct {
-	Players []string `json:"players"`
-}, struct {
-	Phase string `json:"phase"`
-}]
 type control = object[struct {
 	Player ref `json:"playerRef"`
 }, struct {

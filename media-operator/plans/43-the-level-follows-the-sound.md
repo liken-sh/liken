@@ -1,9 +1,16 @@
 # 43, The level follows the sound
 
-Proposed on 2026-10-04. Not built. A volume press sets the level on
-the device that plays the unit's sound. Today it sets the level on the
-`Receiver` whenever the unit's screen is wired through one, even when
-the sound plays somewhere else.
+Proposed on 2026-10-04. Not built. A volume press would set the level
+on the device that plays the unit's sound. At the time, it set the
+level on the `Receiver` whenever the unit's screen was wired through
+one, even when the sound played somewhere else.
+
+On 2026-12-20, [media plan 53](completed/53-remove-legacy-control.md)
+moved the choice of speakers to the provider. Local volume uses the
+player's sinks. A `Theater` chooses between those sinks and a
+receiver with `spec.volume.target`. The open question is how a
+provider could follow the sound automatically when the allocation
+changes. The proposal below describes the original screen match.
 
 ## The problem
 

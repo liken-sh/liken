@@ -15,7 +15,7 @@ func TestDirectRoutePowerEditDuringWake(t *testing.T) {
 		receiver.Metadata.Generation++
 		passWith(t, api, operator, receiver)
 		fake.volunteer("PWON")
-		time.Sleep(sessionPowerWait)
+		time.Sleep(routePowerWait)
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string{"PWSTANDBY"})
 	})
@@ -49,7 +49,7 @@ func TestDirectRouteReversesUnconfirmedPower(t *testing.T) {
 				synctest.Wait()
 				fake.volunteer(c.first, c.second)
 				passWith(t, api, operator, next)
-				time.Sleep(sessionPowerWait)
+				time.Sleep(routePowerWait)
 				synctest.Wait()
 				mustDeepEqual(t, setCommands(fake), []string{c.second})
 			})

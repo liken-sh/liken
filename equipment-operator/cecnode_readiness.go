@@ -39,12 +39,18 @@ func (tv *Television) ready(display *Display, physical cec.PhysicalAddress) bool
 }
 
 func (n *cecNode) holdSource(bus *CECBus, tv *Television) {
+	if tv == nil {
+		n.mutex.Lock()
+		n.awake, n.asleep, n.streamPath = nil, nil, nil
+		n.mutex.Unlock()
+		return
+	}
 	adapter, _ := bus.Spec.names(n.machine)
 	display := adapter.Display
 	own, physical, speaks := n.speaksFor(bus, display)
-	var awake, asleep *displaySession
+	var awake, asleep *displaySource
 	if source, ok := tv.Status.Sources[display]; speaks && ok && tv.wired(display, physical) {
-		room := &displaySession{claim: source.Claim, uid: tv.Metadata.UID, television: tv.Metadata.Name, display: display, physical: physical}
+		room := &displaySource{claim: source.Claim, uid: tv.Metadata.UID, television: tv.Metadata.Name, display: display, physical: physical}
 		found, err := readDisplay(n.client, n.displays, display)
 		asleep = room
 		switch {
@@ -64,6 +70,11 @@ func (n *cecNode) holdSource(bus *CECBus, tv *Television) {
 		}
 	}
 	n.mutex.Lock()
+	// A watch can replace a Television without first reporting a
+	// deletion. Only the original TV picked this input.
+	if path := n.streamPath; path != nil && (path.uid != tv.Metadata.UID || path.display != display || path.physical != physical || (awake == nil && asleep == nil)) {
+		n.streamPath = nil
+	}
 	was := n.awake
 	n.awake, n.asleep = awake, asleep
 	n.mutex.Unlock()
@@ -88,7 +99,7 @@ type sourceRequest struct {
 
 // The CEC read loop only queues the newest selection. Waiting for the
 // API server here could delay a reply beyond the CEC deadline.
-func (n *cecNode) queueRequest(room *displaySession, action string) {
+func (n *cecNode) queueRequest(room *displaySource, action string) {
 	cause := "SetStreamPath"
 	if action == screenSleep {
 		cause = "Standby"
@@ -100,7 +111,7 @@ func (n *cecNode) queueRequest(room *displaySession, action string) {
 	sendWake(n.wake)
 }
 
-func (r *sourceRequest) matches(room *displaySession) bool {
+func (r *sourceRequest) matches(room *displaySource) bool {
 	return room != nil && r.display == room.display && r.uid == room.uid
 }
 

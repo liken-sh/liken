@@ -3,16 +3,16 @@ package main
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
-// passthroughCluster is volumeCluster with spec.passthrough On for the
-// Player theater, whose Sink front reports every format in
-// spdifFormats.
-func passthroughCluster() *fakeCluster {
-	cluster := volumeCluster()
-	cluster.players["theater"].Spec.Passthrough = passthroughOn
-	cluster.sinks["front"].Status.Passthrough = []string{"AC3", "EAC3", "DTS", "DTS-HD", "TrueHD"}
-	return cluster
+func passthroughRoom(t *testing.T) *controlledRoom {
+	t.Helper()
+	r := newControlRoom(t)
+	r.player().Spec.Passthrough = passthroughOn
+	r.cluster.sinks["front"].Status.Passthrough = []string{"AC3", "EAC3", "DTS", "DTS-HD", "TrueHD"}
+	r.connect()
+	return r
 }
 
 func TestSinkFormatsMapToMpvCodecsInFixedOrder(t *testing.T) {
@@ -48,11 +48,10 @@ func TestPassthroughDecision(t *testing.T) {
 		{name: "two sinks", change: func(c *fakeCluster) {
 			c.players["theater"].Spec.Sinks = append(c.players["theater"].Spec.Sinks, PlayerDevice{Class: "audio-speaker"})
 		}, reason: "spec.sinks has 2 entries, and passthrough needs exactly one"},
-		{name: "receiver unreachable", change: func(c *fakeCluster) {
-			c.receivers["den-receiver"].Status.Conditions = []ReceiverCondition{{Type: receiverReachableCondition, Status: "False"}}
-		}, reason: "no Receiver matches the Player's screen with a Reachable condition of True, and passthrough needs one to set the volume"},
-		{name: "no receiver", change: func(c *fakeCluster) { c.receiversAbsent = true },
-			reason: "no Receiver matches the Player's screen with a Reachable condition of True, and passthrough needs one to set the volume"},
+		{name: "local by default", change: func(c *fakeCluster) { c.players["theater"].Spec.Control = nil },
+			reason: "passthrough needs a live provider with reachable external volume"},
+		{name: "provider unreachable", change: func(c *fakeCluster) { c.controls["room"].Status.Provider.Volume.Reachable = false },
+			reason: "passthrough needs a live provider with reachable external volume"},
 		{name: "no sink in status.sinks", change: func(c *fakeCluster) { c.players["theater"].Status.Sinks = nil },
 			reason: "status.sinks lists no Sink, and stays empty until the Player's first playback claim is allocated"},
 		{name: "sink missing from the operator view", change: func(c *fakeCluster) { delete(c.sinks, "front") },
@@ -66,14 +65,16 @@ func TestPassthroughDecision(t *testing.T) {
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
-			cluster := passthroughCluster()
-			each.change(cluster)
-			media := testOperator(t, cluster, make(chan struct{}, 1))
+			synctest.Test(t, func(t *testing.T) {
+				r := passthroughRoom(t)
+				cluster, media := r.cluster, r.media
+				each.change(cluster)
 
-			decision := media.passthroughFor(cluster.players["theater"])
+				decision := media.passthroughFor(cluster.players["theater"])
 
-			mustMatch(t, strings.Join(decision.codecs, ","), each.codecs)
-			mustMatch(t, decision.reason, each.reason)
+				mustMatch(t, strings.Join(decision.codecs, ","), each.codecs)
+				mustMatch(t, decision.reason, each.reason)
+			})
 		})
 	}
 }
@@ -118,15 +119,19 @@ func TestPlayStartLogsPassthroughDecision(t *testing.T) {
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
-			cluster := passthroughCluster()
-			each.change(cluster)
-			cluster.plays["movie"] = housePlay("https://nas/film.mkv")
-			media, log := loggingOperator(t, cluster)
+			synctest.Test(t, func(t *testing.T) {
+				r := passthroughRoom(t)
+				cluster, media := r.cluster, r.media
+				each.change(cluster)
+				cluster.plays["movie"] = housePlay("https://nas/film.mkv")
+				log := &logBuffer{}
+				media.log = log
 
-			media.pass()
+				media.pass()
 
-			mustMatchAll(t, passthroughLines(log), each.want)
-			mustMatch(t, envValue(cluster.pods["movie-playback"].Spec.Containers[0], playerOptionsVariable), each.option)
+				mustMatchAll(t, passthroughLines(log), each.want)
+				mustMatch(t, envValue(cluster.pods["movie-playback"].Spec.Containers[0], playerOptionsVariable), each.option)
+			})
 		})
 	}
 }

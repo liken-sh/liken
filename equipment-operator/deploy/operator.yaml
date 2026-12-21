@@ -10,7 +10,7 @@ spec:
   # replicas: 2 is safe. Each replica must take the Lease
   # `equipment-operator` before it does anything (leader.go), and one
   # that waits binds no port, searches for no device, and opens no
-  # receiver session. For a host-network pod the API server sets a
+  # receiver connection. For a host-network pod the API server sets a
   # hostPort on each declared port, so the scheduler puts the second
   # replica on another node, or leaves it Pending on a one-node cluster.
   replicas: 1

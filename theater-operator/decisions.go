@@ -9,6 +9,7 @@ type history struct {
 	binding    binding
 	generation int64
 	previous   Activity
+	proposal   comparison
 	remote     string
 	screenAsk  *ask
 	pending    map[string]command
@@ -17,8 +18,6 @@ type history struct {
 	reading    string
 	until      time.Time
 	off        bool
-	evidence   string
-	lastTV     map[string]string
 }
 
 func (h *history) deadline() time.Time { return h.until }
@@ -58,7 +57,17 @@ func rises(a, b Activity) bool { return a.Active && !b.Active || a.Awake && !b.A
 
 func next(a, b ask) bool { return a.ID > b.ID && fresh(a.At) }
 
-func (h *history) decide(r room) {
+// A player can withdraw a request before the next press. Keep the
+// highest IDs for the session so an old request cannot look new again.
+func (h *history) remember(a Activity) {
+	before := h.previous
+	h.previous = a
+	h.previous.InputAsk.ID = max(before.InputAsk.ID, a.InputAsk.ID)
+	h.previous.PowerAsk.ID = max(before.PowerAsk.ID, a.PowerAsk.ID)
+	h.previous.VolumeAsk.ID = max(before.VolumeAsk.ID, a.VolumeAsk.ID)
+}
+
+func (o *operator) decide(r room, h *history) {
 	a := r.control.Status.Player.Activity
 	off := r.control.Status.Player.Power == "Off"
 	before := h.previous
@@ -67,21 +76,18 @@ func (h *history) decide(r room) {
 		*h = history{binding: r.binding(), generation: r.Generation, previous: a, off: off, remote: remote.ID, pending: map[string]command{}, sent: map[string]receipt{}}
 		if p := r.control.Status.Provider; p != nil && p.Session == h.binding.Session {
 			h.screenAsk = p.ScreenAsk
+			if p.ScreenAsk != nil {
+				o.screenSequence = max(o.screenSequence, p.ScreenAsk.ID)
+			}
 		}
 		return
 	}
-	h.previous = a
-	h.previous.InputAsk.ID = max(before.InputAsk.ID, a.InputAsk.ID)
-	h.previous.PowerAsk.ID = max(before.PowerAsk.ID, a.PowerAsk.ID)
-	h.previous.VolumeAsk.ID = max(before.VolumeAsk.ID, a.VolumeAsk.ID)
+	h.remember(a)
 	if remote.ID != h.remote {
 		h.remote = remote.ID
 		if fresh(remote.At) && (remote.Action == "Wake" || remote.Action == "Sleep") {
-			id := int64(1)
-			if h.screenAsk != nil {
-				id += h.screenAsk.ID
-			}
-			h.screenAsk = &ask{ID: id, At: remote.At, Action: remote.Action, Cause: remote.Cause}
+			o.screenSequence++
+			h.screenAsk = &ask{ID: o.screenSequence, At: remote.At, Action: remote.Action, Cause: remote.Cause}
 		}
 	}
 	// A failed write can still be queued when media withdraws a press.
@@ -95,10 +101,8 @@ func (h *history) decide(r room) {
 	if a.VolumeAsk != before.VolumeAsk {
 		delete(h.pending, "volume")
 	}
-	if next(a.VolumeAsk, before.VolumeAsk) {
-		if v := r.volume; v != nil && v.Reachable && a.VolumeAsk.Level >= v.Min && a.VolumeAsk.Level <= v.Max {
-			h.queue(r, "volume", receipt{}, a.VolumeAsk)
-		}
+	if next(a.VolumeAsk, before.VolumeAsk) && r.acceptsLevel(a.VolumeAsk.Level) {
+		h.queue(r, "volume", receipt{}, a.VolumeAsk)
 	}
 	// The power edit can arrive before the screen wakes or playback
 	// stops. Retire the previous decision even if neither flag changed.

@@ -16,7 +16,7 @@ import (
 func clockedOperator(t *testing.T, cluster *fakeCluster) (*operator, *testClock) {
 	t.Helper()
 	media := testOperator(t, cluster, make(chan struct{}, 1))
-	clock := &testClock{now: gapStart}
+	clock := &testClock{now: time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)}
 	media.now = clock.read
 	media.panels.now = clock.read
 	return media, clock
@@ -74,20 +74,6 @@ func TestAnOffDesireFromBeforeTheTurnOnIsIgnoredUntilTheClientPublishesAgain(t *
 			mustMatch(t, appliedOverrides(cluster), each.want)
 		})
 	}
-}
-
-// The Receiver session's awake field also ignores the old off desire.
-// It stays false after the turn-on until the client publishes on.
-func TestTheAwakeFieldWaitsForTheClientAfterATurnOn(t *testing.T) {
-	cluster := receiverCluster()
-	media, _ := turnedOn(t, cluster)
-
-	powerPass(media, cluster, nil)
-	sendPanelDesire(media, panelDesireOn)
-	powerPass(media, cluster, nil)
-
-	mustMatch(t, appliedAwake(cluster), "false, true")
-	mustMatch(t, strings.Contains(appliedOverrides(cluster), "backlight"), false)
 }
 
 // The turn-on time is in the Player's status, so a restarted operator

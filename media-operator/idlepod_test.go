@@ -448,23 +448,25 @@ func TestBuildIdlePodCarriesThePowerTopic(t *testing.T) {
 		playerPowerTopic(testTopicBase, "house", "theater"))
 }
 
-// Adding or removing a Receiver must not change the idle pod's spec,
+// Changing the control must not change the idle pod's spec,
 // because a changed spec replaces the pod and blanks the screen.
-func TestBuildIdlePodIsTheSameWithAndWithoutAReceiver(t *testing.T) {
-	idlePod := func(cluster *fakeCluster) PodSpec {
+func TestBuildIdlePodIsTheSameWithLocalAndExternalControl(t *testing.T) {
+	idlePod := func(choice *ControlChoice) PodSpec {
+		cluster := screenCluster()
+		cluster.players["theater"].Spec.Control = choice
 		claim := cluster.claims[idleClaimName("theater")]
 		mustSucceed(t, stampTemplateHash(&claim.Metadata, claim.Spec))
 		media := testOperator(t, cluster, make(chan struct{}, 1))
 		media.idleDisplayClass = "display-draw"
-		runPlayers(media, []Player{*housePlayer()}, nil)
+		runPlayers(media, []Player{*cluster.players["theater"]}, nil)
 		return cluster.pods[idlePodName("theater")].Spec
 	}
 
-	wired, unwired := idlePod(receiverCluster()), idlePod(screenCluster())
+	wired, unwired := idlePod(&ControlChoice{Mode: controlExternal, Name: "room"}), idlePod(nil)
 
 	mustMatch(t, len(wired.Containers) > 0, true)
 	if !reflect.DeepEqual(wired, unwired) {
-		t.Errorf("the idle pod differs with a receiver:\nwired   %+v\nunwired %+v", wired, unwired)
+		t.Errorf("the idle pod differs with external control:\nwired   %+v\nunwired %+v", wired, unwired)
 	}
 }
 

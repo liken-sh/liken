@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install equipment-operator on a liken cluster, declare a Receiver, and put it under a Player. Use when an AV receiver must report its power, input, and volume to the cluster."
+description: "Install equipment-operator on a liken cluster and declare a Receiver. Use when an AV receiver must report its power, input, and volume to the cluster."
 ---
 
 # Install the operator
@@ -13,8 +13,7 @@ receiver's power, input, and volume.
 
 You need:
 
-* A `liken` cluster. Install [`media-operator`](https://liken.sh/media/)
-  only if you want a `Player` to control the receiver.
+* A `liken` cluster.
 * A receiver on the network that speaks the Denon and Marantz control
   protocol, with network control enabled in its own menu, or a WiiM
   device.
@@ -22,6 +21,14 @@ You need:
   CRD and a `ClusterRole`.
 
 ## Apply the manifests
+
+If you're upgrading a room that already controls equipment during
+playback, follow the
+[theater upgrade order](https://liken.sh/theater/docs/guides/install-the-theater-operator/#upgrade-or-remove)
+before applying new manifests. While the room is idle, roll out
+the CEC `DaemonSet` and wait for its pods to join their buses before
+updating the `Deployment`. Keep the previous resource definitions and
+permissions until all the old pods stop.
 
 This site serves the repository's
 [`deploy/`](/deploy/kustomization.yaml) directory as raw YAML, so
@@ -47,7 +54,7 @@ The [`CECBus`](/docs/reference/cecbuses/) reference describes what the
 pod reports, and the [`Television`](/docs/reference/televisions/)
 reference describes the TV that a `CECBus` in `Control` finds.
 To [control TV power](/docs/guides/control-tv-power/) on its own,
-you can skip the receiver and `Player` setup below.
+you can skip the receiver setup below.
 
 Each pod serves its readiness and liveness probes at `/healthz` on port
 9200, and they succeed only while the node workload's main loop
@@ -296,25 +303,21 @@ spec:
       monitor: don-0070-denon-avr
   volume:
     max: 72
-    step: 0.5
 ```
 
 The input `name` is the spelling that the receiver uses. The monitor ID
 is the one that [`display-operator`](https://liken.sh/display/)
 publishes for that cable. The `volume` block uses the receiver's own
-scale. `max` is the loudest level that one press may set the room to,
-and a Denon requires it, because the limit that a Denon reports moves
-with the volume. `step` is how far one press moves the volume, and half
-steps are allowed. `indicator` is `Player` by default, so the
-`Player`'s screens draw the volume bar. Set it to `Receiver` when the
-receiver shows its own overlay on the TV. `media-operator` reads
-`indicator`, and `equipment-operator` does not.
+scale. `max` sets the ceiling for volume commands. A Denon requires
+it because the limit that a Denon reports moves with the volume.
+`status.capabilities.volume.step` tells you the smallest change
+the receiver supports.
 
-`kubectl get receivers` shows the receiver's model, the values that it
-last reported, and the `Player` whose session uses it:
+`kubectl get receivers` shows the receiver's model and the values
+it last reported.
 
-    NAME          MODEL        POWER   INPUT   VOLUME   PLAYER              REACHABLE   AGE
-    living-room   AVR-X1700H   On      MPLAY   50.0     house/living-room   True        2m
+    NAME          MODEL        POWER   INPUT   VOLUME   REACHABLE   AGE
+    living-room   AVR-X1700H   On      MPLAY   50.0     True        2m
 
 The driver reads the model from the receiver's UPnP description into
 `status.model`, and the manufacturer into `status.manufacturer`. A WiiM
@@ -322,125 +325,16 @@ serves its description on port 49152. A Denon or Marantz receiver of the
 AVR-X 2016 generation or later serves it on port 60006. For a receiver
 that serves no description, the `MODEL` column is empty.
 
-`kubectl get receivers -o wide` adds the driver, the address, whether a
-`Play` is active, and the sound mode.
+`kubectl get receivers -o wide` adds the driver, the address and
+the sound mode.
 
 You can now [choose an input](/docs/guides/choose-a-receiver-input/)
 and [set the receiver volume](/docs/guides/set-the-receiver-volume/)
-directly. To let a `Player` choose the input, continue below.
-While the `Player` holds a session, direct volume commands still work
-but the operator rejects direct routes.
+directly. To coordinate these controls with playback, install
+[`theater-operator`](https://liken.sh/theater/).
 
-## Change control modes
-
-You can use the receiver and TV independently with the default
-`Legacy` mode. Leave the mode unset if you want a `Player` session to
-control the room. Use `Direct` to ignore sessions and accept commands
-from a separate controller.
-
-Before changing modes, install the CRDs and update both the Deployment
-and the CEC DaemonSet. An older pod cannot acknowledge a handoff.
-Finish playback and leave the remote idle. Use the following sequence
-for one room at a time.
-
-1. Set `spec.controlMode: Hold` on the `Receiver` and any `Television`.
-   In `Hold` the operator reports observations and ignores commands.
-2. Wait up to two minutes for both devices to acknowledge `Hold`.
-   Stop the previous controller's writes and clear the old receiver
-   session. Prepare the new controller with its writes disabled.
-3. Set `spec.controlMode: Direct` on both devices. Wait for both to
-   acknowledge `Direct` before enabling the new controller. Check the
-   input and volume before resuming playback.
-
-At each step check the mode, the condition and its generation together.
-Substitute your names and the mode you expect. Omit the TV if the
-room has none.
-
-```sh
-mode=Hold
-kubectl get receiver/living-room television/living-room -o json |
-  jq -e --arg mode "$mode" '
-    all(.items[]; .metadata.generation as $generation |
-      .status.controlMode == $mode and
-      any(.status.conditions[]?;
-        .type == "ControlReady" and .status == "True" and
-        .observedGeneration == $generation))'
-```
-
-A mode change drains outstanding work and adopts existing commands and
-power declarations without sending them. Wait for `true` before
-submitting new requests. If the check still fails after two minutes,
-stop the handoff and keep the room idle. Look at `ControlReady` in
-`kubectl describe`. For `WaitingForAdapters`, check that the bus is in
-`Control` and each adapter's pod is ready. Compare
-`status.controlAdapters` with the pod UIDs and the `CECBus` generation.
-
-To reverse the change, disable the new controller and move both
-devices through `Hold` again. Restore the `Player` session on the
-receiver while held. The operator copies the screen state to the TV.
-Wait for that session, set both devices to `Legacy` and check the
-acknowledgements before using the remote.
-
-## Put it under a Player
-
-You do not declare a session by hand. `media-operator` resolves each
-`Player` screen to a machine and a monitor ID, then finds the input that
-matches both. While the `Player` has that screen, including its idle
-screen, `media-operator` writes the session into `status.session`. An
-older `media-operator` that does not write `status.session` writes
-`spec.session` instead, and the operator reads `spec.session` while
-`status.session` is absent.
-
-There are no message bus topics to configure, because the operator
-does not connect to a message bus. `media-operator` writes each press
-of the room remote into the session. A volume key becomes a
-`volumeAsk`, an absolute level in the receiver's own scale, at or below
-`spec.volume.max`. The operator sends each new request to the receiver
-once. When presses arrive faster than the receiver reports back the
-last volume it was sent, the operator sends only the newest. The room
-remote changes the volume both while a film plays and while the screen
-is idle. The [`Receiver`](/docs/reference/receivers/) reference
-describes each request.
-
-When a `Play` starts, the operator powers the receiver on and selects
-the input, each only when the receiver reports a different value.
-Waking the screen sets `status.session.awake` and sends the same
-commands, even when no `Play` is running. An idle screen that starts
-after a reboot does not power the receiver on, and after an operator
-restart the operator sends nothing for the sessions it finds.
-
-The remote's power button turns the whole room on or off.
-`media-operator` sets the `Player`'s `spec.power`, and when the `Player`
-turns off it writes a `powerAsk` of `off` into the session. When the
-session's input is a `Display` that a `Television` lists, the TV's
-power decides what the request does: if the TV is on, the operator
-turns the room off, and if the TV is in standby, the room is already
-off and the operator sends nothing. The CEC node workload asks the TV
-for its power on each request, because a TV that a person turned off
-with its own remote may send nothing on the wire, and nothing reads
-the power between requests. The operator waits up to 3 seconds for
-that reading, and when none arrives it uses the `Television`'s
-`status.power`.
-With no `Television`, the receiver's power decides.
-
-A request that turns the room off sends the TV a standby command over
-CEC and puts the receiver in standby. A WiiM has no standby command, so
-it stays on, and the operator's log line says so. When the `Player`
-turns on, its screen wakes and the session's `awake` flag becomes true,
-so the operator wakes the TV, switches it to the machine's input, and
-turns the receiver on. Only a `Player` that turns off turns the TV off.
-A `Play` that ends, a screen that goes idle, and an operator restart
-leave the TV as it is, because the TV can show another input, such as a
-streaming player, while the room's player is idle.
-
-A person can change the receiver with its own remote, and the operator
-does not change it back at once. If the person selects another input,
-the status shows that input, and the operator selects the configured
-input again only when `active` or `awake` changes from false to true.
-If the person turns the volume knob, the status shows the new volume,
-and `media-operator` steps the next press from that level. The TV's
-remote can change the volume too: while the receiver's System Audio
-Mode is on, the TV sends the volume keys of its remote to the receiver
+If you turn the volume knob, the status shows the new level. The TV's
+remote can change the volume too. While System Audio Mode is on, the TV sends the volume keys of its remote to the receiver
 over HDMI-CEC. So `status.zones` can show volume changes that `liken`
 did not make. The
 [CEC guide](/docs/guides/connect-a-cec-adapter/#let-the-tv-remote-set-the-receivers-volume)
@@ -448,17 +342,15 @@ says when the mode is on.
 
 ## Read what happened to a receiver
 
-When a `Receiver`'s `Reachable`, `ControlReady`, `SettingsConfirmed`, or `InputSelected`
+When a `Receiver`'s `Reachable`, `ControlReady` or `SettingsConfirmed`
 condition changes, the operator posts one Kubernetes `Event` with the
 condition's reason and message. The `Event`s are:
 
 * `Unreachable`, a Warning, when the receiver stops answering.
 * `Connected` when it answers again.
-* `ControlAccepted` when it first acknowledges a control mode.
+* `DirectControl` when the operator first accepts commands.
 * `NotConfirmed`, a Warning, when the receiver does not confirm a
   declared setting after 3 sends.
-* `SessionInput`, `OtherInput`, or `NoInputReported`, all Normal, when
-  the receiver's input starts or stops matching the session's input.
 * `SystemAudioModeOn` or `SystemAudioModeOff`, both Normal, each time
   the System Audio Mode of a `Receiver` with a `status.cec` changes.
 

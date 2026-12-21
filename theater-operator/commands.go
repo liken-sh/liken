@@ -78,7 +78,7 @@ func (h *history) changes(r room) (fields, fields) {
 		case current != c.replaces || !fresh(c.At),
 			kind == "route" && c.Power == "" && !r.needsInput(),
 			kind == "show" && !r.visible().Ready,
-			kind == "volume" && (r.volume == nil || !r.volume.Reachable || c.level > r.volume.Max || c.level < r.volume.Min):
+			kind == "volume" && !r.acceptsLevel(c.level):
 			h.done(kind)
 		case kind == "route" || kind == "volume":
 			putCommand(receiver, kind, c.patch(kind))
@@ -125,7 +125,7 @@ func (o *operator) current(r room) error {
 }
 
 func (o *operator) act(r room, h *history, status *theaterStatus) error {
-	h.decide(r)
+	o.decide(r, h)
 	receiver, tv := h.changes(r)
 	report := provider{Session: r.control.Status.Player.Session, Lease: o.lease, Volume: r.volume, ScreenAsk: h.screenAsk, InputSelected: r.receiver.Status.reachable() && r.receiver.Status.Zones.Main.Input == r.input.Name}
 	publish := !reflect.DeepEqual(&report, r.control.Status.Provider)

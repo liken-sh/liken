@@ -120,6 +120,29 @@ func TestControlPassthroughNeedsFreshExternalVolumeAndTheSameSink(t *testing.T) 
 	})
 }
 
+func TestRemovingExternalControlDuringPassthroughKeepsTheSinksQuiet(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := passthroughRoom(t)
+		r.cluster.plays["movie"] = housePlay("https://nas/film.mkv")
+		r.media.pass()
+		synctest.Wait()
+		r.player().Spec.Control = nil
+		r.player().Metadata.Generation++
+		r.pass(runningPlays()...)
+		r.media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
+		synctest.Wait()
+		mustMatch(t, r.control.Status.Player, nil)
+		mustMatch(t, len(r.cluster.sinkSessions), 0)
+		messages := r.messages[theaterVolumeTopic()]
+		mustMatch(t, string(messages[len(messages)-1].payload), `{"available":false,"level":0.5,"muted":false,"indicator":"receiver"}`)
+
+		r.pass()
+		r.media.commandVolume("house", "theater", []byte(`{"step":"up"}`))
+		synctest.Wait()
+		mustMatch(t, len(r.cluster.sinkSessions), 1)
+	})
+}
+
 func TestControlUsesTheProvidersPrecision(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newControlRoom(t)

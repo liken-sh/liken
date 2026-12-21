@@ -149,17 +149,11 @@ type cecNode struct {
 	// it to show that it still runs (cecnode_probe.go).
 	probes chan chan struct{}
 
-	mutex sync.Mutex
-	// Serialize the last CEC reply with a change of owners. The
-	// reader never holds this lock across a Kubernetes request.
-	replies                 sync.Mutex
-	muted                   bool
-	controlMode, controlUID string
-	podUID                  string
-	sourceReady             chan struct{}
-	lastStandby             string
-	choice                  uint64
-	request                 *sourceRequest
+	mutex       sync.Mutex
+	sourceReady chan struct{}
+	lastStandby string
+	choice      uint64
+	request     *sourceRequest
 
 	// bus is the name of the CECBus that this adapter reports to, and
 	// applied is the configuration that the adapter runs.
@@ -202,19 +196,11 @@ type cecNode struct {
 	stopMode    func()
 	modeContext context.Context
 	modeWork    *sync.WaitGroup
-	// These record which requests the node workload has already acted
-	// on, so a pass acts on each request once, and retries a status
-	// write that the API server refused. powered is for a Television's
-	// spec.power, woken for the session's wake, standby for a powerAsk
-	// that turns the room off, powerRead for a powerAsk's read of the
-	// TV's power, and shown for a home press.
+	// Track spec.power and status.commands separately. Repeating an
+	// unaccepted status write must never repeat a transmission.
 	powerWatch atomic.Uint64
 	direct     directPowerState
 	powered    powerState
-	woken      wakeState
-	standby    standbyState
-	powerRead  powerReadState
-	shown      showState
 	// In Control mode, arrived sends on arrivals the logical address of
 	// each device that is new or announced a new physical address, and
 	// the mode's goroutine queries that device with cec.Introduce.
@@ -249,18 +235,11 @@ type cecNode struct {
 	// Change or a Set Stream Path, switched the TV's input, and whether
 	// a person chose it (cecnode_answer.go).
 	route routeState
-	// awake is set while a Player's session keeps the TV awake through
-	// this adapter, and the adapter then answers Request Active Source.
-	// asleep is set while the session of this adapter's Display sleeps.
-	// Both are nil otherwise.
-	awake  *displaySession
-	asleep *displaySession
-	// streamPath is the Set Stream Path that the TV sent for the Display of
-	// a sleeping session, kept until the wake that it requested claims
-	// the input. screenAsk is a request for the Player's screen that the
-	// API server has not accepted yet (cecnode_screen.go).
+	// Only a ready source with a live surface can answer as active.
+	awake  *displaySource
+	asleep *displaySource
+	// Remember the TV's own selection until the source has a picture.
 	streamPath *streamPathRequest
-	screenAsk  *unwrittenScreenAsk
 	// While a caller waits for the receiver's reply to a System Audio
 	// Mode Request, audioAnswers receives the replies. It is nil
 	// otherwise (cecnode_systemaudio.go).
@@ -278,7 +257,6 @@ func newCECNode(client *Client, namespace, machine string, device *cec.Device) (
 		client:        client,
 		namespace:     namespace,
 		machine:       machine,
-		podUID:        os.Getenv("POD_UID"),
 		sourceReady:   make(chan struct{}, 1),
 		device:        device,
 		caps:          caps,
@@ -329,8 +307,6 @@ func (n *cecNode) run(ctx context.Context) error {
 	cause := fmt.Sprintf("the node workload stopped: %v", context.Cause(ctx))
 	if err != nil {
 		cause = fmt.Sprintf("the adapter failed: %v", err)
-	} else {
-		n.withdrawOnStop()
 	}
 	n.stop(ctx, cause)
 	return err
@@ -519,7 +495,7 @@ func (n *cecNode) retryIn() (time.Duration, bool) {
 func (n *cecNode) joinOrWriteRetry() (time.Duration, bool) {
 	n.mutex.Lock()
 	defer n.mutex.Unlock()
-	unwritten := n.powered.unwritten != nil || n.woken.unwritten != nil || n.standby.unwritten != nil || n.screenAsk != nil
+	unwritten := n.powered.unwritten != nil || n.request != nil
 	joining := (n.entry.State == AdapterJoining || n.entry.State == AdapterRefused) && n.applied.problem == ""
 	switch {
 	case joining && n.entry.Machine != "":

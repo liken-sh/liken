@@ -15,8 +15,8 @@ package main
 //     creates the pod again after an eviction, a lost node, or the
 //     operator's own delete. A change to a playback pod's status also
 //     triggers a pass, because the Play's status comes from it.
-//   - A claim, a ResourceSlice, a Display, a Receiver, a Sink, or a
-//     Television triggers a pass only when a field that the pass reads
+//   - A claim, a ResourceSlice, a Display, a Sink, or a PlayerControl
+//     triggers a pass only when a field that the pass reads
 //     changes, and not when this operator made the change. changewake.go
 //     has each of these rules, and the rule for pods.
 //
@@ -62,9 +62,7 @@ var (
 	claimResource       = resourceOf(claimAPIVersion, "resourceclaims")
 	displayResource     = resourceOf(displayAPIVersion, "displays")
 	sliceResource       = resourceOf(claimAPIVersion, "resourceslices")
-	receiverResource    = resourceOf(receiverAPIVersion, "receivers")
 	sinkResource        = resourceOf(sinkAPIVersion, "sinks")
-	televisionResource  = resourceOf(televisionAPIVersion, "televisions")
 	accountResource     = resourceOf("v1", "serviceaccounts")
 	bindingResource     = resourceOf("rbac.authorization.k8s.io/v1", "rolebindings")
 )
@@ -129,17 +127,11 @@ func watchCluster(ctx, wait context.Context, client dynamic.Interface, reader *a
 		{kindPod, collectionWatch{resource: podResource, labels: ownPodsSelector, handler: podRule.handler(wake)}, keepIn(&view.pods)},
 		{kindResourceClaim, collectionWatch{resource: claimResource, handler: claimRule.handler(wake)}, keepIn(&view.claims)},
 		{kindResourceSlice, collectionWatch{resource: sliceResource, handler: sliceRule.handler(wake)}, keepIn(&view.slices)},
-		// These four kinds are defined by display-operator,
-		// equipment-operator, and audio-operator. A cluster can run
-		// media-operator without them, so their watches are optional.
+		// The player can run without a display or without sound.
 		{kindDisplay, collectionWatch{resource: displayResource, optional: true,
 			handler: displayRule.handler(wake)}, keepIn(&view.displays)},
-		{kindReceiver, collectionWatch{resource: receiverResource, optional: true,
-			handler: receiverRule.handler(wake)}, keepIn(&view.receivers)},
 		{kindSink, collectionWatch{resource: sinkResource, optional: true,
 			handler: sinkRule.handler(wake)}, keepIn(&view.sinks)},
-		{kindTelevision, collectionWatch{resource: televisionResource, optional: true,
-			handler: televisionRule.handler(wake)}, keepIn(&view.televisions)},
 		// mqtt-operator defines the Broker. Without it, the watch reads
 		// no Broker, and the operator creates no client pod.
 		{kindBroker, collectionWatch{resource: mqtt.BrokersResource, namespace: broker.namespace,

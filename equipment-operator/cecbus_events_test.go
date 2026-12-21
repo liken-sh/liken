@@ -57,6 +57,7 @@ func TestDiscoveryPostsTheTelevisionItCreates(t *testing.T) {
 		mustDeepEqual(t, postedAbout(api.events, "Television", "den"), []posted{
 			{events.TypeNormal, reasonAnswers, 1},
 			{events.TypeNormal, reasonInCharge, 1},
+			{events.TypeNormal, reasonDirectControl, 1},
 		})
 	})
 }

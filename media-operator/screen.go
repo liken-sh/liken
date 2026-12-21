@@ -180,8 +180,7 @@ type ResourceSlice struct {
 type ResourceSliceSpec struct {
 	Driver string            `json:"driver,omitempty"`
 	Pool   ResourceSlicePool `json:"pool"`
-	// NodeName is the machine whose devices this slice lists. It is the
-	// machine that a Receiver input refers to.
+	// NodeName is the machine whose devices this slice lists.
 	NodeName string              `json:"nodeName,omitempty"`
 	Devices  []ResourceSliceItem `json:"devices,omitempty"`
 }
@@ -212,7 +211,7 @@ type screen struct {
 // ResourceSlices, the screens, and the Displays it reads for one pass.
 // The cluster view's watch caches can change during a pass, so without
 // this cache the Screen condition, the panel, the pattern frame, and
-// the Receiver match could each act on a different screen.
+// the PlayerControl report could each act on a different screen.
 type screens struct {
 	view     *clusterView
 	slices   []ResourceSlice

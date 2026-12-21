@@ -54,9 +54,7 @@ type cecAPI struct {
 	// definition declares no such selectable field.
 	noDisplayNodeField bool
 	// busWrites counts the Deployment's CECBus status writes.
-	busWrites     int
-	wakeWrites    int
-	sessionWrites int
+	busWrites int
 	// receiverCECWrites counts the Deployment's status.cec writes on a
 	// Receiver.
 	receiverCECWrites int
@@ -78,21 +76,10 @@ type cecAPI struct {
 	// Television path, as a cluster without the Television CRD does.
 	refusingPowerWrites    bool
 	noTelevisionDefinition bool
-	// noSessionWrites fails the Deployment's status.session writes with a
-	// 500.
-	noSessionWrites bool
 	// throttledTelevisionLists is how many more Television lists fail
 	// with a 429, as they do while the API server initializes the storage
 	// of a new CRD.
 	throttledTelevisionLists int
-	// refusingWakeWrites fails the node workloads' wake writes with a
-	// 500.
-	refusingWakeWrites bool
-	// Hold session writes while the test counts how many reached the API.
-	sessionStarted    chan struct{}
-	sessionRelease    <-chan struct{}
-	sessionInFlight   int
-	sessionMostAtOnce int
 	// uids numbers the uids of the Televisions that the fake creates, and
 	// created lists the names of the Televisions that a client created
 	// with a POST.

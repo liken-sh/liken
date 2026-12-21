@@ -4,18 +4,11 @@ package main
 // and each writes only the fields it owns:
 //
 //   - A person writes the spec.
-//   - A client patches status.commands.power. The node workload that
-//     sends the command patches status.results.power (television_result.go).
-//   - The Deployment writes the status it derives from the CECBus,
-//     with the Reachable and InCharge conditions, under fieldManager,
-//     and status.session under sessionFieldManager.
-//   - The node workload on each machine writes the results of the
-//     commands it sends: powerGeneration, wokeAt, standbyAt, powerRead,
-//     screenAsk, and their conditions. Each kind of result has its own
-//     field manager with the machine name in it. Each of these applies
-//     sets metadata.uid, so the API server refuses it with a 409 when
-//     the Television was deleted and created again under the same name
-//     and the result belongs to the old object.
+//   - Clients patch status.sources and status.commands.
+//   - The Deployment writes status derived from the CECBus.
+//   - Each adapter writes requests and command results. The command
+//     adapter also applies powerGeneration and PowerApplied with the
+//     Television UID to avoid writing a replacement object.
 //
 // An apply removes the fields that its manager set before and the body
 // leaves out, so fields that are written at different times need
@@ -41,7 +34,7 @@ func televisionPath(name string) string {
 	return televisionsPath + "/" + name
 }
 
-// A client can replace a command or a session can start before the watch
+// A client can replace a command before the watch
 // delivers either change. Read the object directly before each send and
 // each attempt to record a result.
 func freshTelevision(c *Client, name string) (*Television, error) {
@@ -110,7 +103,6 @@ func televisionApply(name string) (string, string, ObjectMeta) {
 // that stops answering does not keep a stale power.
 func ApplyTelevisionDerived(c *Client, name string, derived televisionDerived) error {
 	type status struct {
-		ControlMode   string               `json:"controlMode,omitempty"`
 		CEC           *TelevisionCECStatus `json:"cec,omitempty"`
 		Power         string               `json:"power,omitempty"`
 		ActiveSource  string               `json:"activeSource,omitempty"`
@@ -123,7 +115,7 @@ func ApplyTelevisionDerived(c *Client, name string, derived televisionDerived) e
 		Kind       string     `json:"kind"`
 		Metadata   ObjectMeta `json:"metadata"`
 		Status     status     `json:"status"`
-	}{Status: status{CEC: derived.cec, Power: derived.power, ActiveSource: derived.activeSource, ActiveDisplay: derived.activeDisplay, Displays: derived.displays, Conditions: derived.conditions(), ControlMode: derived.control}}
+	}{Status: status{CEC: derived.cec, Power: derived.power, ActiveSource: derived.activeSource, ActiveDisplay: derived.activeDisplay, Displays: derived.displays, Conditions: derived.conditions()}}
 	body.APIVersion, body.Kind, body.Metadata = televisionApply(name)
 	body.Metadata.UID = derived.uid
 	return applyTelevision(c, name, televisionPath(name)+"/status", fieldManager, body)
@@ -148,128 +140,6 @@ func ApplyTelevisionPower(c *Client, television *Television, machine string, gen
 	body.APIVersion, body.Kind, body.Metadata = televisionApply(television.Metadata.Name)
 	body.Metadata.UID = television.Metadata.UID
 	return applyTelevision(c, television.Metadata.Name, televisionPath(television.Metadata.Name)+"/status", cecFieldManager(machine), body)
-}
-
-func cecWakeFieldManager(machine string) string {
-	return "equipment-operator-wake-" + machine
-}
-
-// ApplyTelevisionWake records the wake that the node workload ran: the
-// status.session.wokeAt it acted on, the WakeApplied condition, and the
-// SystemAudioApplied condition when the wake sent a System Audio Mode
-// Request. A wake that sends no request leaves SystemAudioApplied out of
-// conditions, so the apply removes the condition of an earlier wake.
-func ApplyTelevisionWake(c *Client, television *Television, machine, wokeAt string, conditions ...Condition) error {
-	type status struct {
-		WokeAt     string      `json:"wokeAt"`
-		Conditions []Condition `json:"conditions"`
-	}
-	body := struct {
-		APIVersion string     `json:"apiVersion"`
-		Kind       string     `json:"kind"`
-		Metadata   ObjectMeta `json:"metadata"`
-		Status     status     `json:"status"`
-	}{Status: status{WokeAt: wokeAt, Conditions: conditions}}
-	body.APIVersion, body.Kind, body.Metadata = televisionApply(television.Metadata.Name)
-	body.Metadata.UID = television.Metadata.UID
-	return applyTelevision(c, television.Metadata.Name, televisionPath(television.Metadata.Name)+"/status", cecWakeFieldManager(machine), body)
-}
-
-func cecStandbyFieldManager(machine string) string {
-	return "equipment-operator-standby-" + machine
-}
-
-// ApplyTelevisionStandby records the standby that the node workload
-// ran: the status.session.standbyAt it acted on and the StandbyApplied
-// condition.
-func ApplyTelevisionStandby(c *Client, television *Television, machine, standbyAt string, condition Condition) error {
-	type status struct {
-		StandbyAt  string      `json:"standbyAt"`
-		Conditions []Condition `json:"conditions"`
-	}
-	body := struct {
-		APIVersion string     `json:"apiVersion"`
-		Kind       string     `json:"kind"`
-		Metadata   ObjectMeta `json:"metadata"`
-		Status     status     `json:"status"`
-	}{Status: status{StandbyAt: standbyAt, Conditions: []Condition{condition}}}
-	body.APIVersion, body.Kind, body.Metadata = televisionApply(television.Metadata.Name)
-	body.Metadata.UID = television.Metadata.UID
-	return applyTelevision(c, television.Metadata.Name, televisionPath(television.Metadata.Name)+"/status", cecStandbyFieldManager(machine), body)
-}
-
-func cecPowerReadFieldManager(machine string) string {
-	return "equipment-operator-powerread-" + machine
-}
-
-// ApplyTelevisionPowerRead records the result of the power read that
-// status.session.powerReadAt requested. at is that request's time, and
-// power is the state the TV reported, or empty when it did not answer.
-func ApplyTelevisionPowerRead(c *Client, television *Television, machine, at, power string) error {
-	type status struct {
-		PowerRead TelevisionPowerRead `json:"powerRead"`
-	}
-	body := struct {
-		APIVersion string     `json:"apiVersion"`
-		Kind       string     `json:"kind"`
-		Metadata   ObjectMeta `json:"metadata"`
-		Status     status     `json:"status"`
-	}{Status: status{PowerRead: TelevisionPowerRead{At: at, Power: power}}}
-	body.APIVersion, body.Kind, body.Metadata = televisionApply(television.Metadata.Name)
-	body.Metadata.UID = television.Metadata.UID
-	return applyTelevision(c, television.Metadata.Name, televisionPath(television.Metadata.Name)+"/status", cecPowerReadFieldManager(machine), body)
-}
-
-func cecScreenFieldManager(machine string) string {
-	return "equipment-operator-screen-" + machine
-}
-
-// ApplyTelevisionScreenAsk records a request, heard on the bus, to wake
-// or sleep the screen of the session's Player.
-func ApplyTelevisionScreenAsk(c *Client, television *Television, machine string, ask TelevisionScreenAsk) error {
-	type status struct {
-		ScreenAsk TelevisionScreenAsk `json:"screenAsk"`
-	}
-	body := struct {
-		APIVersion string     `json:"apiVersion"`
-		Kind       string     `json:"kind"`
-		Metadata   ObjectMeta `json:"metadata"`
-		Status     status     `json:"status"`
-	}{Status: status{ScreenAsk: ask}}
-	body.APIVersion, body.Kind, body.Metadata = televisionApply(television.Metadata.Name)
-	body.Metadata.UID = television.Metadata.UID
-	return applyTelevision(c, television.Metadata.Name, televisionPath(television.Metadata.Name)+"/status", cecScreenFieldManager(machine), body)
-}
-
-// sessionFieldManager is the Deployment's field manager for
-// status.session. It is separate from fieldManager, so an apply of the
-// derived status does not remove the session, and an apply of the
-// session does not remove the derived status.
-const sessionFieldManager = "equipment-operator-session"
-
-// ApplyTelevisionSession writes the Deployment's status.session, and a
-// nil session removes it. A status write does not change
-// metadata.generation, so the node workload does not read it as a new
-// spec.power.
-func ApplyTelevisionSession(c *Client, name string, session *TelevisionSession) error {
-	return applyTelevisionSession(c, ObjectMeta{Name: name}, session)
-}
-
-func applyTelevisionSession(c *Client, meta ObjectMeta, session *TelevisionSession) error {
-	name := meta.Name
-	type status struct {
-		Session *TelevisionSession `json:"session,omitempty"`
-	}
-	body := struct {
-		APIVersion string     `json:"apiVersion"`
-		Kind       string     `json:"kind"`
-		Metadata   ObjectMeta `json:"metadata"`
-		Status     status     `json:"status"`
-	}{Status: status{Session: session}}
-	body.APIVersion, body.Kind, body.Metadata = televisionApply(name)
-	body.Metadata.UID = meta.UID
-	body.Metadata.ResourceVersion = meta.ResourceVersion
-	return applyTelevision(c, name, televisionPath(name)+"/status", sessionFieldManager, body)
 }
 
 // CreateDiscoveredTelevision creates the Television for a CECBus's TV,

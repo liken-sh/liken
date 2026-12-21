@@ -15,14 +15,14 @@ func powerPass(media *operator, cluster *fakeCluster, plays []Play) {
 }
 
 // settledAt runs a pass that records the given power in the theater's
-// status, then clears the session and apply records of the fake cluster,
+// status, then clears the apply records of the fake cluster,
 // so a test sees only what later passes write.
 func settledAt(t *testing.T, cluster *fakeCluster, media *operator, power string) {
 	t.Helper()
 	cluster.players["theater"].Spec.Power = power
 	powerPass(media, cluster, nil)
 	mustMatch(t, cluster.players["theater"].Status.Power, specPowerOf(power))
-	cluster.sessions, cluster.applies = nil, nil
+	cluster.applies = nil
 }
 
 func specPowerOf(power string) string {
@@ -88,7 +88,7 @@ func TestAPlayerWithNoRecordedPowerAdoptsItsSpec(t *testing.T) {
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				cluster := receiverCluster()
+				cluster := screenCluster()
 				media, broker := caughtUpOperator(t, cluster)
 				cluster.players["theater"].Spec.Power = each.power
 
@@ -96,7 +96,6 @@ func TestAPlayerWithNoRecordedPowerAdoptsItsSpec(t *testing.T) {
 
 				mustMatch(t, cluster.players["theater"].Status.Power, each.want)
 				mustMatchAll(t, publishedCommands(t, broker), nil)
-				mustMatch(t, cluster.sessions[0].session.PowerAsk == nil, true)
 				_, held := conditionOfType(cluster.players["theater"].Status.Conditions, powerAppliedCondition)
 				mustMatch(t, held, false)
 			})
@@ -104,11 +103,9 @@ func TestAPlayerWithNoRecordedPowerAdoptsItsSpec(t *testing.T) {
 	}
 }
 
-// Off writes the receiver's powerAsk of off before the session with
-// awake false, so equipment-operator reads the standby request first.
 func TestTurningAPlayerOffPowersEverythingDown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, broker := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOn)
 		publishedCommands(t, broker)
@@ -116,9 +113,6 @@ func TestTurningAPlayerOffPowersEverythingDown(t *testing.T) {
 
 		powerPass(media, cluster, runningPlays())
 
-		mustMatch(t, cluster.sessions[0].session.PowerAsk.Action, receiverPowerOff)
-		mustMatch(t, cluster.sessions[0].session.Awake, true)
-		mustMatch(t, cluster.sessions[len(cluster.sessions)-1].session.Awake, false)
 		mustMatch(t, *cluster.displays[testMonitor].Spec.Override, DisplayOverride{Power: displayPowerOff})
 		mustMatchAll(t, publishedCommands(t, broker), []string{
 			"liken/media/players/house/theater/power " + `{"action":"sleep"}`,
@@ -128,17 +122,15 @@ func TestTurningAPlayerOffPowersEverythingDown(t *testing.T) {
 		applied := powerApplied(t, cluster)
 		mustMatch(t, applied.Status, conditionTrue)
 		mustMatch(t, applied.Reason, powerReasonApplied)
-		mustMatch(t, applied.Message, "Off: applied power Off to Display DP-1, requested off from Receiver den-receiver, "+
+		mustMatch(t, applied.Message, "Off: applied power Off to Display DP-1, "+
 			"published sleep to the screen, published stop to Play movie")
 		mustMatchAll(t, powerEvents(cluster), []string{"Normal Applied: " + applied.Message})
 	})
 }
 
-// The pass lifts the override at once. The session becomes awake when
-// the screen client publishes an on panel desire.
 func TestTurningAPlayerOnWakesTheScreenAndLiftsTheOverride(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, broker := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOff)
 		publishedCommands(t, broker)
@@ -153,11 +145,6 @@ func TestTurningAPlayerOnWakesTheScreenAndLiftsTheOverride(t *testing.T) {
 		mustMatch(t, cluster.players["theater"].Status.Power, playerPowerOn)
 		mustMatch(t, powerApplied(t, cluster).Message,
 			"On: removed the override from Display DP-1, published wake to the screen")
-
-		sendPanelDesire(media, panelDesireOn)
-		powerPass(media, cluster, nil)
-
-		mustMatch(t, cluster.sessions[len(cluster.sessions)-1].session.Awake, true)
 	})
 }
 
@@ -165,7 +152,7 @@ func TestTurningAPlayerOnWakesTheScreenAndLiftsTheOverride(t *testing.T) {
 // True with the same reason. A pass that changes nothing posts none.
 func TestEachPowerChangePostsOneEvent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, _ := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOn)
 
@@ -176,14 +163,14 @@ func TestEachPowerChangePostsOneEvent(t *testing.T) {
 		powerPass(media, cluster, nil)
 
 		mustMatchAll(t, powerEvents(cluster), []string{
-			"Normal Applied: Off: applied power Off to Display DP-1, requested off from Receiver den-receiver, " +
+			"Normal Applied: Off: applied power Off to Display DP-1, " +
 				"published sleep to the screen",
 			"Normal Applied: On: removed the override from Display DP-1, published wake to the screen",
 		})
 	})
 }
 
-func TestAPlayerWithNoReceiverTurnsItsPanel(t *testing.T) {
+func TestALocalPlayerTurnsItsPanel(t *testing.T) {
 	cases := []struct {
 		power    string
 		override string
@@ -228,56 +215,28 @@ func TestAPlayerWithNoReceiverTurnsItsPanel(t *testing.T) {
 	}
 }
 
-// A Receiver that rejects the powerAsk also rejects the session write,
-// which posts its own failure and recovery Events.
 func TestAFailedPowerWriteIsRetried(t *testing.T) {
-	cases := []struct {
-		name   string
-		fail   func(*fakeCluster, bool)
-		reason string
-		events []string
-	}{
-		{
-			name:   "the receiver",
-			reason: powerReasonReceiverAskFailed,
-			fail:   func(cluster *fakeCluster, fails bool) { cluster.sessionsFail = fails },
-			events: []string{
-				"Warning " + reasonReceiverWriteFailed, "Warning " + powerReasonReceiverAskFailed,
-				"Normal " + reasonReceiverWriteRecovered, "Normal " + powerReasonApplied,
-			},
-		},
-		{
-			name:   "the display",
-			reason: powerReasonDisplayWriteFailed,
-			fail:   func(cluster *fakeCluster, fails bool) { cluster.applyFails = fails },
-			events: []string{"Warning " + powerReasonDisplayWriteFailed, "Normal " + powerReasonApplied},
-		},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				cluster := receiverCluster()
-				media, _ := caughtUpOperator(t, cluster)
-				settledAt(t, cluster, media, playerPowerOn)
-				cluster.players["theater"].Spec.Power = playerPowerOff
-				each.fail(cluster, true)
+	synctest.Test(t, func(t *testing.T) {
+		cluster := screenCluster()
+		media, _ := caughtUpOperator(t, cluster)
+		settledAt(t, cluster, media, playerPowerOn)
+		cluster.players["theater"].Spec.Power = playerPowerOff
+		cluster.applyFails = true
 
-				powerPass(media, cluster, nil)
+		powerPass(media, cluster, nil)
 
-				mustMatch(t, cluster.players["theater"].Status.Power, playerPowerOn)
-				failed := powerApplied(t, cluster)
-				mustMatch(t, failed.Status, conditionFalse)
-				mustMatch(t, failed.Reason, each.reason)
+		mustMatch(t, cluster.players["theater"].Status.Power, playerPowerOn)
+		failed := powerApplied(t, cluster)
+		mustMatch(t, failed.Status, conditionFalse)
+		mustMatch(t, failed.Reason, powerReasonDisplayWriteFailed)
 
-				each.fail(cluster, false)
-				powerPass(media, cluster, nil)
+		cluster.applyFails = false
+		powerPass(media, cluster, nil)
 
-				mustMatch(t, cluster.players["theater"].Status.Power, playerPowerOff)
-				mustMatch(t, powerApplied(t, cluster).Status, conditionTrue)
-				mustMatchAll(t, typesOf(powerEvents(cluster)), each.events)
-			})
-		})
-	}
+		mustMatch(t, cluster.players["theater"].Status.Power, playerPowerOff)
+		mustMatch(t, powerApplied(t, cluster).Status, conditionTrue)
+		mustMatchAll(t, typesOf(powerEvents(cluster)), []string{"Warning " + powerReasonDisplayWriteFailed, "Normal " + powerReasonApplied})
+	})
 }
 
 // typesOf cuts each Event down to its type and reason, because the
@@ -292,38 +251,34 @@ func typesOf(posted []string) []string {
 
 func TestARecordedPowerSendsNoCommandsAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, broker := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOn)
 		cluster.players["theater"].Spec.Power = playerPowerOff
 		powerPass(media, cluster, nil)
 		publishedCommands(t, broker)
-		cluster.sessions, cluster.applies = nil, nil
+		cluster.applies = nil
 
 		powerPass(media, cluster, nil)
 
 		mustMatchAll(t, publishedCommands(t, broker), nil)
-		mustMatch(t, len(cluster.sessions), 0)
 		mustMatch(t, len(cluster.applies), 0)
 	})
 }
 
-// A retained on panel desire does not wake the equipment of a Player
-// that is Off.
-func TestAPlayerThatIsOffKeepsTheSessionAsleep(t *testing.T) {
-	cluster := receiverCluster()
-	media := testOperator(t, cluster, make(chan struct{}, 1))
-	cluster.players["theater"].Spec.Power = playerPowerOff
-	sendPanelDesire(media, panelDesireOn)
-
-	powerPass(media, cluster, nil)
-
-	mustMatch(t, appliedAwake(cluster), "false")
+func TestAPlayerThatIsOffIgnoresARetainedPanelWake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newControlRoom(t)
+		r.player().Spec.Power = playerPowerOff
+		sendPanelDesire(r.media, panelDesireOn)
+		r.pass()
+		mustMatch(t, r.control.Status.Player.Awake, false)
+	})
 }
 
 func TestThePowerAppliedConditionFollowsTheScreenCondition(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, _ := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOn)
 		cluster.players["theater"].Spec.Power = playerPowerOff
@@ -341,11 +296,11 @@ func TestThePowerAppliedConditionFollowsTheScreenCondition(t *testing.T) {
 	})
 }
 
-// The failed change to Off can have turned the receiver off, so the
+// The failed change to Off can have put the screen to sleep, so the
 // pass sends the commands for On although status.power is still On.
 func TestAFailedChangeThatIsRevertedStillSendsCommands(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cluster := receiverCluster()
+		cluster := screenCluster()
 		media, broker := caughtUpOperator(t, cluster)
 		settledAt(t, cluster, media, playerPowerOn)
 		cluster.players["theater"].Spec.Power = playerPowerOff
@@ -365,10 +320,10 @@ func TestAFailedChangeThatIsRevertedStillSendsCommands(t *testing.T) {
 	})
 }
 
-// clusterWithPower returns a receiver cluster whose theater has the
+// clusterWithPower returns a cluster whose theater has the
 // given spec.power, the matching status.power, and a new Play.
 func clusterWithPower(power string) *fakeCluster {
-	cluster := receiverCluster()
+	cluster := screenCluster()
 	cluster.players["theater"].Spec.Power = power
 	cluster.players["theater"].Status.Power = specPowerOf(power)
 	cluster.plays["movie"] = housePlay("https://nas/film.mkv")
@@ -376,7 +331,7 @@ func clusterWithPower(power string) *fakeCluster {
 }
 
 // A Play that starts turns its Player on first, with the same apply as
-// a power key, so the session that it applies is awake.
+// a power key.
 func TestAPlayThatStartsTurnsItsPlayerOn(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -399,7 +354,6 @@ func TestAPlayThatStartsTurnsItsPlayerOn(t *testing.T) {
 			mustMatchAll(t, cluster.playerApplies, each.applies)
 			mustMatch(t, specPower(cluster.players["theater"]), playerPowerOn)
 			mustMatch(t, cluster.pods["movie-playback"] != nil, true)
-			mustMatch(t, cluster.sessions[0].session.Awake, true)
 		})
 	}
 }
@@ -431,5 +385,4 @@ func TestARefusedApplyStillStartsThePlay(t *testing.T) {
 
 	mustMatch(t, cluster.players["theater"].Spec.Power, playerPowerOff)
 	mustMatch(t, cluster.pods["movie-playback"] != nil, true)
-	mustMatch(t, appliedAwake(cluster), "false")
 }

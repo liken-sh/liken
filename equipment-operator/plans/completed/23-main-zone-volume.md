@@ -3,7 +3,7 @@
 Proposed and built on 2026-12-20. The live drills on both receiver
 protocols are pending.
 
-The first development build for [root plan 99](../../../plans/99-theater-operator.md)
+The first development build for [root plan 99](../../../plans/completed/99-theater-operator.md)
 will let a person try the volume control in
 [equipment-operator plan 22](22-independent-equipment-controls.md)
 without moving a room or deploying another controller.

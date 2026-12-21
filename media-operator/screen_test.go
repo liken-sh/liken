@@ -15,8 +15,7 @@ import (
 // screen. It is also the name of the Display.
 const testMonitor = "DP-1"
 
-// testNode is the machine whose display driver publishes the screen. A
-// Receiver input refers to this machine.
+// testNode is the machine whose display driver publishes the screen.
 const testNode = "node-5"
 
 // allocatedIdleClaim returns the idle claim after the scheduler
@@ -136,7 +135,7 @@ func screenCluster() *fakeCluster {
 // the Players. It clears the cached lookups first, as pass does, so the
 // reconcile reads the Display as the previous one left it.
 func sendPanelDesireAndReconcile(media *operator, players []Player, desire string, defaults *IdlePolicy) {
-	media.screenCache, media.receiverCache = nil, nil
+	media.screenCache = nil
 	media.handleBusMessage(playerPanelTopic(defaultTopicBase, "house", "theater"),
 		[]byte(`{"desire":"`+desire+`"}`))
 	media.reconcilePlayers(players, nil, "", defaults)

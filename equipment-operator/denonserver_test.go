@@ -7,7 +7,9 @@ package main
 
 import (
 	"bufio"
+	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,14 +67,6 @@ func startFakeDenon(t *testing.T) *fakeDenon {
 
 func (f *fakeDenon) address() string {
 	return f.listening
-}
-
-// alias returns a second address that reaches the same receiver, as a
-// host name and an IP address in a Receiver's spec can both name one
-// device.
-func (f *fakeDenon) alias(t *testing.T) string {
-	t.Helper()
-	return testNetwork.listen(t, f.serve)
 }
 
 func (f *fakeDenon) serve(conn net.Conn) {
@@ -236,21 +230,11 @@ func (f *fakeDenon) volunteer(lines ...string) {
 }
 
 // ignorePowerOn makes the receiver apply PWON and never report it, so
-// a session's wait for power-on times out.
+// a route's wait for power-on times out.
 func (f *fakeDenon) ignorePowerOn() {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	f.ignorePower = true
-}
-
-// driftLimit makes the receiver report a new MVMAX. A real AVR-X1700H
-// has reported different MVMAX values over time, so the maximum volume
-// is not a fixed number that the operator can rely on.
-func (f *fakeDenon) driftLimit(halves int) {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	f.volumeMax = halves
-	f.send("MVMAX " + denon.HalfStepDigits(f.volumeMax))
 }
 
 // dropConnections closes every open connection, as a router reboot
@@ -334,4 +318,63 @@ func (f *fakeDenon) waitForCommands(t *testing.T, want string) []string {
 			return seen
 		}
 	}
+}
+
+func volumeCommands(commands []string) []string {
+	return slices.DeleteFunc(slices.Clone(commands), func(command string) bool {
+		return !strings.HasPrefix(command, "MV") || strings.HasSuffix(command, "?")
+	})
+}
+
+// holdEchoes makes the fake receiver apply each volume it is sent and
+// not report it.
+func (f *fakeDenon) holdEchoes() {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.holdingEchoes = true
+}
+
+func setCommands(fake *fakeDenon) []string {
+	var sets []string
+	for {
+		select {
+		case command := <-fake.commands:
+			if !strings.HasSuffix(command, "?") {
+				sets = append(sets, command)
+			}
+		default:
+			return sets
+		}
+	}
+}
+
+func (f *fakeDenon) refuseEveryCommand(t *testing.T, within time.Duration) {
+	t.Helper()
+	deadline := time.After(within)
+	for {
+		select {
+		case command := <-f.commands:
+			if !strings.HasSuffix(command, "?") {
+				t.Fatalf("the client sent the command %q, want only queries", command)
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
+const quietPeriod = 300 * time.Millisecond
+
+// handOnTheRemote sends one line to the receiver over a second
+// connection, to stand for a person using the receiver's own remote.
+// The receiver sends its events to every connection, so the second
+// connection reads and discards them until the test ends.
+func handOnTheRemote(t *testing.T, equipment *fakeDenon, line string) {
+	t.Helper()
+	conn, err := testNetwork.dial(t.Context(), "tcp", equipment.address())
+	mustSucceed(t, err)
+	t.Cleanup(func() { conn.Close() })
+	go func() { _, _ = io.Copy(io.Discard, conn) }()
+	_, err = conn.Write([]byte(line + string(denon.Terminator)))
+	mustSucceed(t, err)
 }

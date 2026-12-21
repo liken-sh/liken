@@ -27,11 +27,7 @@ func TestVividTheAdapterRepliesToRequestActiveSource(t *testing.T) {
 	api.putTelevision(lounge(""))
 	startNode(t, api, "node-1", output)
 	api.waitForEntryWithin(t, "den", "node-1", vividScanTime, func(entry CECAdapterStatus) bool { return entry.State == AdapterScanned })
-	session := wokeNow()
-	api.putTelevision(waking(session))
-	api.waitForTelevisionWithin(t, "lounge", vividPowerTime, func(television Television) bool {
-		return television.Status.WokeAt == session.WokeAt && conditionOf(television.Status.Conditions, conditionWakeApplied).Reason != reasonWaking
-	})
+	wakeVividDisplay(t, api, address)
 	entry, _ := api.entry("den", "node-1")
 	claim := cec.ActiveSource(cec.LogicalAddress(*entry.LogicalAddress), address).String()
 	claims := func() int {

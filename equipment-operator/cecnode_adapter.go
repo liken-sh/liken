@@ -563,16 +563,11 @@ func (n *cecNode) heard(message cec.Message) {
 	if !control {
 		return
 	}
-	n.replies.Lock()
-	defer n.replies.Unlock()
-	if n.muted {
-		return
-	}
 	n.arrived(message, after, held)
 	n.noteSystemAudio(message, own)
 	n.followRoute(message, own)
 	n.answerRouting(message, after, own)
-	n.sleepOnStandby(message, after, own)
+	n.sleepOnStandby(message, own)
 	reply, answers := cec.Answer(message, own, n.ownPower(), n.directory.Holds(cec.AddressAudioSystem))
 	if !answers {
 		return

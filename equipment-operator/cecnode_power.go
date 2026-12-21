@@ -40,7 +40,7 @@ const (
 )
 
 // commandKey identifies one intent of one `Television`: its uid, and the
-// generation of its spec or the time of its session's wake.
+// generation of its spec or the ID of a power command.
 type commandKey struct {
 	uid    string
 	intent string
@@ -231,9 +231,6 @@ type powerResult struct {
 	reading string
 	// log is the line that the node workload logs for the outcome.
 	log string
-	// audio is the outcome of the System Audio Mode Request that a wake
-	// sends, and nil for a wake that sent none (cecnode_systemaudio.go).
-	audio *audioResult
 }
 
 // commandNames gives the CEC specification's name for the command that

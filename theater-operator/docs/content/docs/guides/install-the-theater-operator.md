@@ -7,16 +7,16 @@ description: "Install the Theater definition and theater-operator from the kusto
 # Install the theater operator
 
 You need cluster administrator access and the `liken-system` namespace.
-Install [display](https://liken.sh/display/),
+For a new installation, install [display](https://liken.sh/display/),
 [equipment](https://liken.sh/equipment/) and
 [media](https://liken.sh/media/) first. The operator watches all three
-even for a room with only a receiver. Check that the equipment definitions
-have `spec.controlMode` and that media serves `PlayerControl`.
+even for a room with only a receiver. Check that equipment accepts
+direct commands and that media serves `PlayerControl`.
 
-Schedule equipment and media upgrades between plays. Restarting a CEC
-pod can disturb the picture even while playback continues. Install the
-resource definitions before updating their controllers. Leave existing
-players and equipment on their legacy controls.
+If equipment still uses control modes, read
+[Upgrade or remove](#upgrade-or-remove) before changing any component.
+Schedule upgrades between plays. Restarting a CEC pod can disturb
+the picture even while playback continues.
 
 ## Pin the base and image
 
@@ -53,17 +53,30 @@ kubectl get theaters -A
 
 Check for a holder identity. With no rooms, there is nothing to
 control. [Declare a theater](/docs/guides/declare-a-theater/) to
-compare decisions. If rooms already exist, check their modes before
+preview decisions. If rooms already exist, check their modes before
 starting a new leader. A room in `Control` can act on new requests.
 
 ## Upgrade or remove
 
-For an upgrade, update both pins, apply the base again and check the
-Lease and each room's `Ready` condition. The new leader adopts existing
-requests so a restart does not repeat a power or volume command.
+If your equipment definitions still include `spec.controlMode`, follow
+[the migration order in plan 99](https://github.com/liken-sh/liken/blob/main/plans/completed/99-theater-operator.md).
+Move every room to direct control with the previous versions first.
+Save the working manifests. Roll out theater, then media, then
+equipment. Keep the previous resource definitions and permissions
+until the old pods are gone. While both versions run, theater
+requires a current `ControlReady=True` on each device. The previous
+operator must also report `status.controlMode: Direct` for an explicit
+`spec.controlMode: Direct`. The new operator reports the reason
+`DirectControl`. Install the new resource definitions before removing
+the mode selections from your manifests. Apply the new permissions
+once the previous pods have stopped.
 
-Before removing the operator, [return every room to legacy
-control](/docs/guides/move-a-room-to-theater-control/#return-to-legacy-control).
+For subsequent upgrades, update both pins, apply the base again and
+check the Lease and each room's `Ready` condition. The new leader
+adopts existing requests so a restart does not repeat a power or
+volume command.
+
+Before removing the operator, [release every room](/docs/guides/move-a-room-to-theater-control/#release-the-room).
 Delete the rooms while the operator can still finish cleanup. Remove
 the base from your deployment only after the rooms are gone. Removing
 the definition deletes every `Theater` in every namespace. Keep

@@ -43,6 +43,9 @@ func TestTheLeaderCanSeeEveryRoomButCannotEditTheDevices(t *testing.T) {
 			}
 		}
 	}
+	if verbs := permissions["media.liken.sh/plays"]; len(verbs) != 0 {
+		t.Errorf("got Play permissions %v, want none", verbs)
+	}
 	for resource, group := range groups {
 		key := group + ".liken.sh/" + resource
 		verbs := permissions[key]

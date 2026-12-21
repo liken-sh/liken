@@ -30,6 +30,9 @@ type operator struct {
 	gap     atomic.Bool
 	watches map[string]*collection
 	rooms   map[string]*history
+	// Media remembers the last screen request across a release while
+	// this leader holds the Lease. Room history can reset sooner.
+	screenSequence int64
 }
 
 func (o *operator) notify() {
@@ -73,7 +76,6 @@ var groups = map[string]string{
 	"theaters":       "theater",
 	"playercontrols": "media",
 	"players":        "media",
-	"plays":          "media",
 	"receivers":      "equipment",
 	"televisions":    "equipment",
 	"displays":       "display",
@@ -143,7 +145,6 @@ func earlier(a, b time.Time) time.Time {
 type cluster struct {
 	rooms       map[string]theater
 	players     map[string]player
-	plays       map[string]play
 	controls    map[string]control
 	receivers   map[string]receiver
 	televisions map[string]television
@@ -182,7 +183,6 @@ func (o *operator) snapshot(fresh bool) (cluster, error) {
 		read(o, "theaters", fresh, &s.rooms),
 		read(o, "players", fresh, &s.players),
 		read(o, "playercontrols", fresh, &s.controls),
-		read(o, "plays", fresh, &s.plays),
 		read(o, "receivers", fresh, &s.receivers),
 		read(o, "televisions", fresh, &s.televisions),
 		read(o, "displays", fresh, &s.displays),

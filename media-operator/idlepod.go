@@ -236,7 +236,7 @@ func buildIdlePod(
 		EnvVar{Name: playerCommandsTopicVariable, Value: playerCommandsTopic(topicBase, namespace, name)},
 		EnvVar{Name: playerPanelTopicVariable, Value: playerPanelTopic(topicBase, namespace, name)})
 	// The power topic receives this operator's wake and sleep requests
-	// for the screen, whether or not the Player has a Receiver.
+	// for the screen, even when the player uses local volume.
 	container.Env = append(container.Env,
 		EnvVar{Name: playerPowerTopicVariable, Value: playerPowerTopic(topicBase, namespace, name)})
 	// The client pairs the two lists by line. A Player with no remotes

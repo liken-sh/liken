@@ -12,8 +12,7 @@ package main
 // A field's count restarts only when that field changes: a person
 // declares another value, or the receiver reports the declared value.
 // Restarting every count when metadata.generation changes would give a
-// stuck field sendLimit more sends on each edit of another field, such
-// as a session flag.
+// stuck field sendLimit more sends on each edit of another field.
 
 import (
 	"encoding/json"

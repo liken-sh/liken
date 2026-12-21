@@ -29,29 +29,32 @@ func reportedPower(t *testing.T, api *cecAPI, wire *cectest.Bus) cec.PowerStatus
 	return cec.PowerStatus(report.Operands()[0])
 }
 
-func TestTheAdapterReportsItsPowerFromTheSession(t *testing.T) {
+func TestTheAdapterReportsItsPowerFromTheSource(t *testing.T) {
 	cases := []struct {
 		name  string
 		room  func(t *testing.T, wire *cectest.Bus) *cecAPI
 		power cec.PowerStatus
 	}{
-		{"no session", func(t *testing.T, wire *cectest.Bus) *cecAPI {
+		{"no source", func(t *testing.T, wire *cectest.Bus) *cecAPI {
 			api := controlling(t, wire, lounge(""))
 			api.scanned(t, "node-1")
 			return api
 		}, cec.PowerStandby},
-		{"a session that sleeps", func(t *testing.T, wire *cectest.Bus) *cecAPI {
-			api, _ := sleepingRoom(t, wire)
+		{"a source that sleeps", func(t *testing.T, wire *cectest.Bus) *cecAPI {
+			api := controlling(t, wire, sourceTV(false))
+			api.scanned(t, "node-1")
 			return api
 		}, cec.PowerStandby},
-		{"an awake session", func(t *testing.T, wire *cectest.Bus) *cecAPI {
-			session := wokeNow()
-			api := awakeRoom(t, wire, session)
-			wokeWith(t, api, session)
+		{"an awake source", func(t *testing.T, wire *cectest.Bus) *cecAPI {
+			api := controlling(t, wire, sourceTV(true))
+			api.scanned(t, "node-1")
+			api.surface("media/screen", "full")
+			synctest.Wait()
 			return api
 		}, cec.PowerOn},
-		{"a TV that picked the Display of a sleeping session", func(t *testing.T, wire *cectest.Bus) *cecAPI {
-			api, _ := sleepingRoom(t, wire)
+		{"a TV that picked the Display of a sleeping source", func(t *testing.T, wire *cectest.Bus) *cecAPI {
+			api := controlling(t, wire, sourceTV(false))
+			api.scanned(t, "node-1")
 			pickTheDisplay(wire)
 			time.Sleep(quietPeriod)
 			return api
@@ -69,4 +72,22 @@ func TestTheAdapterReportsItsPowerFromTheSession(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestAReplacementTelevisionStartsWithoutAPendingWake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wire := busWithTV(televisionTV(cec.PowerOn))
+		api := controlling(t, wire, sourceTV(false))
+		api.scanned(t, "node-1")
+		pickTheDisplay(wire)
+		synctest.Wait()
+		mustMatch(t, reportedPower(t, api, wire), cec.PowerToOn)
+		// A watch can report the replacement without an intervening deletion.
+		api.mutex.Lock()
+		api.store(sourceTV(false))
+		api.changed()
+		api.mutex.Unlock()
+		synctest.Wait()
+		mustMatch(t, reportedPower(t, api, wire), cec.PowerStandby)
+	})
 }

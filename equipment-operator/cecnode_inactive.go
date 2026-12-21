@@ -8,9 +8,8 @@ package main
 //
 // The adapter sends Inactive Source only while the route, the physical
 // address that the TV last switched to, leads to the Display. It sends
-// it when the Player's screen goes dark, and when the node workload
-// stops while no session is awake. A powerAsk that turns the room off
-// sends Standby instead (cecnode_standby.go).
+// it on loss of readiness, unless the same update requested Standby.
+// Losing the adapter pod alone says nothing about the picture.
 
 import (
 	"fmt"
@@ -43,36 +42,4 @@ func (n *cecNode) withdraw(own cec.LogicalAddress, physical cec.PhysicalAddress,
 	n.mutex.Unlock()
 	fmt.Fprintf(n.log, "%s; the adapter on %s sent Inactive Source for %s to the TV, because the route still led to the Display\n", why, n.machine, physical)
 	return nil
-}
-
-// darkened reports whether the session that was awake is now asleep on the
-// same Player and Display with no new standby. A powerAsk that turns
-// the room off writes a Status.Session.StandbyAt that differs from
-// Status.StandbyAt, and the standby path sends Standby for it.
-func darkened(was, asleep *displaySession, television *Television) bool {
-	if was == nil || asleep == nil || was.player != asleep.player || was.display != asleep.display {
-		return false
-	}
-	session := television.Status.Session
-	return session.StandbyAt == "" || session.StandbyAt == television.Status.StandbyAt
-}
-
-// withdrawOnStop sends Inactive Source when the node workload stops in
-// Control mode and no session keeps the TV awake. While a session is
-// awake, the Player keeps playing through a restart of this pod, and
-// Inactive Source could make the TV switch away from the video.
-func (n *cecNode) withdrawOnStop() {
-	n.mutex.Lock()
-	control := n.controlMode == "" && n.applied.mode == CECControl && n.entry.LogicalAddress != nil && n.awake == nil
-	var own cec.LogicalAddress
-	if control {
-		own = cec.LogicalAddress(*n.entry.LogicalAddress)
-	}
-	announced := n.entry.PhysicalAddress
-	n.mutex.Unlock()
-	physical, err := cec.ParsePhysicalAddress(announced)
-	if !control || err != nil {
-		return
-	}
-	_ = n.withdraw(own, physical, fmt.Sprintf("the node workload on %s stops", n.machine))
 }

@@ -8,7 +8,6 @@ type receiver = object[struct {
 	Inputs      []input    `json:"inputs"`
 }, struct {
 	Device
-	Session      *legacySession `json:"session"`
 	Capabilities struct {
 		Standby bool `json:"standby"`
 		Volume  struct {
@@ -28,12 +27,6 @@ type input struct {
 	SoundMode string `json:"soundMode"`
 }
 
-type legacySession struct {
-	Player string `json:"player"`
-	Input  string `json:"input"`
-	Activity
-}
-
 type zone struct {
 	Power     string `json:"power"`
 	Input     string `json:"input"`
@@ -51,15 +44,6 @@ type television = object[struct {
 	Displays      []ref              `json:"displays"`
 	Sources       map[string]source  `json:"sources"`
 	Requests      map[string]request `json:"requests"`
-	Session       *struct {
-		Player      string `json:"player"`
-		Display     string `json:"display"`
-		Awake       bool   `json:"awake"`
-		WokeAt      string `json:"wokeAt"`
-		ShowAt      string `json:"showAt"`
-		StandbyAt   string `json:"standbyAt"`
-		PowerReadAt string `json:"powerReadAt"`
-	} `json:"session"`
 }]
 type Device struct {
 	ControlMode string                 `json:"controlMode"`
@@ -77,7 +61,15 @@ func (d Device) reachable() bool { return d.condition("Reachable").Status == con
 
 func (d Device) direct(mode string, generation int64) bool {
 	c := d.condition("ControlReady")
-	return mode == "Direct" && d.ControlMode == "Direct" && c.Status == conditions.True && c.ObservedGeneration == generation
+	if c.Status != conditions.True || c.ObservedGeneration != generation {
+		return false
+	}
+	// A missing mode can mean the device still accepts player sessions.
+	// Only the direct-only controller reports DirectControl.
+	if c.Reason == "DirectControl" {
+		return (mode == "" || mode == "Direct") && (d.ControlMode == "" || d.ControlMode == "Direct")
+	}
+	return mode == "Direct" && d.ControlMode == "Direct"
 }
 
 type source struct {
