@@ -117,11 +117,11 @@ func (r *room) validate(s cluster) check {
 		}
 	}
 	if r.controls() {
-		if !r.receiver.Status.direct(r.receiver.Spec.ControlMode, r.receiver.Generation) {
-			return issue("WaitingForDevice", "Waiting for Receiver %s to report ControlReady=True for direct commands at generation %d", r.receiver.Name, r.receiver.Generation)
+		if !r.receiver.Status.direct(r.receiver.Generation) {
+			return issue("WaitingForDevice", "Waiting for Receiver %s to report ControlReady=True with reason DirectControl at generation %d", r.receiver.Name, r.receiver.Generation)
 		}
-		if r.tv.Name != "" && !r.tv.Status.direct(r.tv.Spec.ControlMode, r.tv.Generation) {
-			return issue("WaitingForDevice", "Waiting for Television %s to report ControlReady=True for direct commands at generation %d", r.tv.Name, r.tv.Generation)
+		if r.tv.Name != "" && !r.tv.Status.direct(r.tv.Generation) {
+			return issue("WaitingForDevice", "Waiting for Television %s to report ControlReady=True with reason DirectControl at generation %d", r.tv.Name, r.tv.Generation)
 		}
 	}
 	return r.scale()

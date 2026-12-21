@@ -3,9 +3,8 @@ package main
 import "github.com/liken-sh/liken/kubernetes/conditions"
 
 type receiver = object[struct {
-	ControlMode string     `json:"controlMode"`
-	Volume      volumeSpec `json:"volume"`
-	Inputs      []input    `json:"inputs"`
+	Volume volumeSpec `json:"volume"`
+	Inputs []input    `json:"inputs"`
 }, struct {
 	Device
 	Capabilities struct {
@@ -35,9 +34,7 @@ type zone struct {
 	Mute      bool   `json:"mute"`
 }
 
-type television = object[struct {
-	ControlMode string `json:"controlMode"`
-}, struct {
+type television = object[struct{}, struct {
 	Device
 	Power         string             `json:"power"`
 	ActiveDisplay string             `json:"activeDisplay"`
@@ -46,10 +43,9 @@ type television = object[struct {
 	Requests      map[string]request `json:"requests"`
 }]
 type Device struct {
-	ControlMode string                 `json:"controlMode"`
-	Conditions  []conditions.Condition `json:"conditions"`
-	Commands    map[string]receipt     `json:"commands"`
-	Results     map[string]receipt     `json:"results"`
+	Conditions []conditions.Condition `json:"conditions"`
+	Commands   map[string]receipt     `json:"commands"`
+	Results    map[string]receipt     `json:"results"`
 }
 
 func (d Device) condition(name string) conditions.Condition {
@@ -59,17 +55,9 @@ func (d Device) condition(name string) conditions.Condition {
 
 func (d Device) reachable() bool { return d.condition("Reachable").Status == conditions.True }
 
-func (d Device) direct(mode string, generation int64) bool {
+func (d Device) direct(generation int64) bool {
 	c := d.condition("ControlReady")
-	if c.Status != conditions.True || c.ObservedGeneration != generation {
-		return false
-	}
-	// A missing mode can mean the device still accepts player sessions.
-	// Only the direct-only controller reports DirectControl.
-	if c.Reason == "DirectControl" {
-		return (mode == "" || mode == "Direct") && (d.ControlMode == "" || d.ControlMode == "Direct")
-	}
-	return mode == "Direct" && d.ControlMode == "Direct"
+	return c.Status == conditions.True && c.Reason == "DirectControl" && c.ObservedGeneration == generation
 }
 
 type source struct {

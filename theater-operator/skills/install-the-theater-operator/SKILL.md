@@ -59,18 +59,38 @@ starting a new leader. A room in `Control` can act on new requests.
 
 ## Upgrade or remove
 
-If your equipment definitions still include `spec.controlMode`, follow
-[the migration order in plan 99](https://github.com/liken-sh/liken/blob/main/plans/completed/99-theater-operator.md).
-Move every room to direct control with the previous versions first.
-Save the working manifests. Roll out theater, then media, then
-equipment. Keep the previous resource definitions and permissions
-until the old pods are gone. While both versions run, theater
-requires a current `ControlReady=True` on each device. The previous
-operator must also report `status.controlMode: Direct` for an explicit
-`spec.controlMode: Direct`. The new operator reports the reason
-`DirectControl`. Install the new resource definitions before removing
-the mode selections from your manifests. Apply the new permissions
-once the previous pods have stopped.
+This version requires `ControlReady=True` with reason `DirectControl`
+at the current generation of every bound receiver and TV. If your
+equipment definitions still include `spec.controlMode`, use the
+[transition build at `600cb6545`](https://github.com/liken-sh/liken/commit/600cb6545255ab0c4f87d88224cfebc255498384)
+before installing this version. Follow
+[plan 99](https://github.com/liken-sh/liken/blob/main/plans/completed/99-theater-operator.md)
+for the checks at each step.
+
+1. Stop playback. Follow step B with the previous versions. Check
+   `Direct` on every bound device, `External` on the corresponding
+   player and `Control` on its theater. Set standalone players to
+   `Local`. Save your working manifests.
+2. Keep the previous resource definitions and permissions. Use image
+   tag `2026.12.17-002-dev-013-600cb654` for the transition. Update
+   theater first, then media. Wait for each rollout and check every
+   room before starting the next.
+3. The CEC pods and equipment controller share an image. Old CEC pods
+   stop answering when the new controller drops the mode acknowledgment.
+   Update only the `equipment-operator-cec` DaemonSet first. Wait for
+   the adapters to rejoin their buses. Then update the
+   `equipment-operator` Deployment. Wait for `ControlReady=True` with
+   reason `DirectControl` on every bound device and `Ready=True` on
+   each room at their current generations.
+4. Apply the bases from the transition commit with the same image tag.
+   Install the new resource definitions before removing
+   `spec.controlMode` from your manifests. Remove the receiver's volume
+   step and indicator. Keep its ceiling.
+5. Check the device conditions again. If a device reports
+   `ControlAccepted`, keep the transition build and check the equipment
+   rollout. Once every bound device reports `ControlReady=True` with
+   reason `DirectControl` at its current generation, update theater to
+   this version and verify `Ready=True` on every room.
 
 For subsequent upgrades, update both pins, apply the base again and
 check the Lease and each room's `Ready` condition. The new leader

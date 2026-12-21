@@ -29,8 +29,8 @@ func (o *operator) report(r room, status theaterStatus, c check) error {
 	if string(before) == string(after) {
 		return nil
 	}
-	// Merge patch keeps old nested fields unless we explicitly remove
-	// them. In particular, rollback has to remove the whole binding.
+	// A merge patch that omits fields leaves them in place. Releasing
+	// a room must clear every UID in the binding.
 	delta, err := jsonpatch.CreateMergePatch(before, after)
 	if err != nil {
 		return err

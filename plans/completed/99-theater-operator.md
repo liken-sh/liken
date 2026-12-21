@@ -198,6 +198,19 @@ the rooms before moving to the next one.
 
 ### Drills
 
+The [transition build](https://github.com/liken-sh/liken/commit/600cb6545255ab0c4f87d88224cfebc255498384)
+ran on the testbed and a home cluster. Both local players on the
+testbed recovered. A server dry run accepted a receiver, TV,
+player control and room. On both clusters Media lost its equipment
+permissions and Theater lost its watch on plays.
+
+Both home adapters rejoined before the new Equipment deployment
+started. The old controller reported `WaitingForAdapters` until
+that deployment took over. All four bound devices then reported
+`DirectControl`. The rooms recovered without changing inputs or
+volume. One TV stopped reporting power after the adapter restarted.
+Its adapter still held a logical address and could accept a wake.
+
 The first route passes video through a receiver. In one cold start
 the TV and receiver both asked for the active source after the screen
 had gone idle. The adapter stayed silent and the TV picked a streamer.
@@ -205,6 +218,20 @@ After [the CEC fix](https://github.com/liken-sh/liken/commit/4779528ac7dad959a97
 both requests got a reply in about 110 ms. The TV selected the right
 input and the picture stayed up. See also the
 [receiver-first wake](../../theater-operator/plans/completed/01-receiver-first.md).
+
+In another run, Flux reconciled the player and its power went from
+`Off` to the default `On`. For a standby drill use the remote and
+check that `spec.power` stays `Off` across a reconciliation. A
+temporary patch can disappear. An apply with a dedicated field
+manager preserved standby through the next reconciliation.
+
+Both active-source requests got replies again. About 14 seconds
+after the TV wake request, the TV sent Set Stream Path for the
+streamer. The streamer claimed Active Source one second later.
+Equipment reported `Chosen`. After the first ten seconds, the
+[CEC guard](../../equipment-operator/cecnode_source.go) respects a
+TV's explicit route because the input menu sends the same message.
+Check the picture even when the CEC replies look right.
 
 The second route carries HDMI straight to the TV and returns audio
 over optical. In Observe the wake and playback decisions matched the

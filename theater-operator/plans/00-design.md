@@ -1,6 +1,7 @@
 # 00, A `Theater` will control the equipment for one `Player`
 
-Proposed and built on 2026-12-20. Hardware checks are pending.
+Proposed and built on 2026-12-20. See the hardware checks and
+remaining drills in [plan 99](../../plans/completed/99-theater-operator.md).
 
 Home should bring the picture back from a TV app even when the receiver
 already has the right input. Under
@@ -52,10 +53,8 @@ patch status on `Theater`, `PlayerControl`, `Receiver` and `Television`.
 RBAC grants the whole status. The leader writes only its own fields
 and needs no access to the media broker, host network or CEC adapter.
 
-During the handoff in root plan 99, the leader watched unfinished
-`Play` objects and compared proposed actions with equipment sessions.
-As of 2026-12-20 both modes use `PlayerControl.status.player`. The
-leader checks the `Player`'s acknowledgment of `External` with the
+Both modes use `PlayerControl.status.player`. The leader checks
+the `Player`'s acknowledgment of `External` with the
 named control, the player UID, generation and session.
 
 In `Observe`, the default, the leader writes only its own status,
@@ -66,9 +65,8 @@ the TV showed the picture.
 In `Control`, the leader rejects every overlapping claim on a
 `Player`, `PlayerControl`, receiver, TV or display across all rooms in
 that mode. Each bound device must report `ControlReady=True` at its
-current generation with reason `DirectControl`. During the upgrade,
-the leader also accepts that condition at the current generation
-when both `spec.controlMode` and `status.controlMode` are `Direct`.
+current generation with reason `DirectControl`. If a device changes,
+the leader waits for that acknowledgment before resuming control.
 
 `Ready` will report whether the selected mode can run. A missing
 reference, wiring mismatch, conflict or incomplete handoff will set
@@ -87,6 +85,8 @@ will adopt the flags and request IDs it finds. It will publish current
 reports without waking the room or replaying a press. A replaced object
 will have a new UID even when its name stays the same. Each new request
 will count once within its session and expire after five seconds.
+The leader keeps screen request IDs increasing through a release
+and rebind because the player can keep the same session.
 A later turn of a knob or change of input will stand.
 
 The leader will serialize power and input decisions per room. Each

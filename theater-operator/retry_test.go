@@ -59,7 +59,7 @@ func TestNewerCommandWinsDuringConflict(t *testing.T) {
 	})
 }
 
-func TestCleanupFailureKeepsFinalizerAndBlocksRollback(t *testing.T) {
+func TestCleanupFailureKeepsFinalizerAndDelaysObserve(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := studio(t)
 		w.start()

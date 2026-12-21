@@ -32,8 +32,9 @@ before continuing.
 ## Give control to the theater
 
 1. Verify `ControlReady=True` with reason `DirectControl` on the
-   receiver and TV. Check `InCharge=True` on the TV. If the devices
-   still use a control mode, follow the
+   receiver and TV. Check `InCharge=True` on the TV. For `NoSender`,
+   [check the CEC adapter](https://liken.sh/equipment/docs/guides/connect-a-cec-adapter/)
+   for the display in the message. For `ControlAccepted`, follow the
    [upgrade instructions](https://liken.sh/theater/docs/guides/install-the-theater-operator/#upgrade-or-remove).
 2. Check that the player acknowledges `External` and the name of this
    control. Verify `Ready=True` and `Observing=True` on the theater.

@@ -112,7 +112,7 @@ func TestRoomCannotActOnAnIncompleteBinding(t *testing.T) {
 		{"missing display", tvKey, doc{"status": doc{"displays": nil}}, "WiringMismatch"},
 		{"not in charge", tvKey, doc{"status": doc{"conditions": nil}}, "WiringMismatch"},
 		{"receiver not ready", receiverKey, doc{"metadata": doc{"generation": 2}}, "WaitingForDevice"},
-		{"television held", tvKey, doc{"spec": doc{"controlMode": "Hold"}}, "WaitingForDevice"},
+		{"television not ready", tvKey, doc{"metadata": doc{"generation": 2}}, "WaitingForDevice"},
 		{"ceiling too high", roomKey, doc{"spec": doc{"volume": doc{"max": 110}}}, "InvalidVolume"},
 		{"step too small", roomKey, doc{"spec": doc{"volume": doc{"step": 0.2}}}, "InvalidVolume"},
 	} {
@@ -216,33 +216,20 @@ func TestGenerationWaitCancelsAPendingRead(t *testing.T) {
 	})
 }
 
-func handoff(extra string) doc {
-	conditions := direct(extra)
-	conditions[0]["reason"] = "ControlAccepted"
-	return doc{"spec": doc{"controlMode": "Direct"}, "status": doc{"controlMode": "Direct", "conditions": conditions}}
-}
-
-func TestDirectControlSurvivesTheEquipmentUpgradeWithoutReplayingPresses(t *testing.T) {
+func TestDirectControlWaitsForBothDevicesWithoutReplayingPresses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := studio(t)
-		w.change(receiverKey, handoff("Connected"))
-		w.change(tvKey, handoff("InCharge"))
 		w.start()
 		w.condition("Ready", "True")
 		w.player(doc{"inputAsk": press(1, "show")})
 		w.check(tvKey, "status.commands.show.display", "panel")
-		route := w.get(receiverKey, "status.commands.route.id")
-		show := w.get(tvKey, "status.commands.show.id")
-		w.status(receiverKey, doc{"controlMode": nil, "conditions": direct("Connected")})
-		w.condition("Ready", "True")
-		w.status(tvKey, doc{"controlMode": nil, "conditions": direct("InCharge")})
-		w.condition("Ready", "True")
-		w.check(receiverKey, "status.commands.route.id", route)
-		w.check(tvKey, "status.commands.show.id", show)
-		w.change(receiverKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}})
-		w.change(tvKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}})
+		w.check(receiverKey, "status.commands.route.input", "MPLAY")
+		w.change(receiverKey, doc{"metadata": doc{"generation": 2}})
+		w.change(tvKey, doc{"metadata": doc{"generation": 2}})
 		w.condition("Ready", "False")
 		w.status(receiverKey, doc{"conditions": directAt("Connected", 2)})
+		w.condition("Ready", "False")
+		w.check(controlKey, "status.provider", nil)
 		w.status(tvKey, doc{"conditions": directAt("InCharge", 2)})
 		w.condition("Ready", "True")
 		w.check(receiverKey, "status.commands.route", nil)
@@ -253,23 +240,28 @@ func TestDirectControlSurvivesTheEquipmentUpgradeWithoutReplayingPresses(t *test
 	})
 }
 
-func TestReceiverNeedsPositiveEvidenceOfDirectControl(t *testing.T) {
+func oldAcknowledgment(extra string) doc {
+	conditions := direct(extra)
+	conditions[0]["reason"] = "ControlAccepted"
+	return doc{"spec": doc{"controlMode": "Direct"}, "status": doc{"controlMode": "Direct", "conditions": conditions}}
+}
+
+func TestOnlyDirectControlAuthorizesDeviceCommands(t *testing.T) {
+	unready := direct("Connected")
+	unready[0]["status"] = "False"
 	for _, tc := range []struct {
-		name   string
-		change doc
+		name, key string
+		change    doc
 	}{
-		{"no acknowledgment", doc{"status": doc{"controlMode": nil}}},
-		{"no selection", doc{"spec": doc{"controlMode": nil}}},
-		{"no mode on either side", doc{"spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil}}},
-		{"no condition", doc{"status": doc{"conditions": nil}}},
-		{"held", doc{"status": doc{"controlMode": "Hold", "conditions": direct("Connected")}}},
-		{"legacy", doc{"spec": doc{"controlMode": "Legacy"}, "status": doc{"conditions": direct("Connected")}}},
+		{"previous receiver acknowledgment", receiverKey, oldAcknowledgment("Connected")},
+		{"previous television acknowledgment", tvKey, oldAcknowledgment("InCharge")},
+		{"no condition", receiverKey, doc{"status": doc{"conditions": nil}}},
+		{"not ready", receiverKey, doc{"status": doc{"conditions": unready}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := studio(t)
-				w.change(receiverKey, handoff("Connected"))
-				w.change(receiverKey, tc.change)
+				w.change(tc.key, tc.change)
 				w.start()
 				w.condition("Ready", "False")
 				w.player(doc{"active": true})
@@ -293,13 +285,11 @@ func TestDirectControlRestartAdoptsAnActiveOrDarkRoom(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := studio(t)
-				w.change(receiverKey, handoff("Connected"))
-				w.change(tvKey, handoff("InCharge"))
 				w.player(merge(tc.activity, doc{"powerAsk": press(1, "off")}))
 				w.start()
 				w.condition("Ready", "True")
-				w.change(receiverKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil, "conditions": directAt("Connected", 2)}})
-				w.change(tvKey, doc{"metadata": doc{"generation": 2}, "spec": doc{"controlMode": nil}, "status": doc{"controlMode": nil, "conditions": directAt("InCharge", 2)}})
+				w.change(receiverKey, doc{"metadata": doc{"generation": 2}, "status": doc{"conditions": directAt("Connected", 2)}})
+				w.change(tvKey, doc{"metadata": doc{"generation": 2}, "status": doc{"conditions": directAt("InCharge", 2)}})
 				w.condition("Ready", "True")
 				w.check(receiverKey, "status.commands", nil)
 				w.check(tvKey, "status.commands", nil)

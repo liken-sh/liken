@@ -8,9 +8,11 @@ describes its purpose and its resource, `Theater`.
 One leader watches rooms, players, controls, receivers, TVs and
 displays through the Kubernetes API. In either mode, read activity
 and requests from `PlayerControl.status.player`. A room in `Observe`
-leaves the player and devices alone. In `Control` the leader patches
-device commands and reports the route on `PlayerControl`. It keeps a binding
-by UID until it has withdrawn its provider and source reports.
+leaves the player and devices alone. In `Control`, require
+`ControlReady=True` with reason `DirectControl` at each device's
+current generation. The leader patches device commands and reports
+the route on `PlayerControl`. It keeps a binding by UID until it
+has withdrawn its provider and source reports.
 
 ## Design
 
@@ -18,6 +20,8 @@ Playback can start while a screen is already awake. Either change
 can call for a switch of input. Adopt both flags and existing requests
 on startup or after a watch gap. Replaying them can take the TV away
 from someone using another input or undo a turn of the volume knob.
+Keep screen request IDs increasing across a release. Media remembers
+the last ID while the player session and the leader stay the same.
 
 ## Finding things
 
@@ -27,5 +31,5 @@ for cleanup. Run `make test` here. The tests exercise a leader through
 the in-memory Kubernetes API.
 
 [Theater plan 00](plans/00-design.md) defines the room's decisions.
-[Root plan 99](../plans/completed/99-theater-operator.md) links to both sides
-of the API and describes which controller can act during the move.
+[Root plan 99](../plans/completed/99-theater-operator.md) links to both
+sides of the API and explains the upgrade order.
