@@ -167,6 +167,9 @@ type likenItem struct {
 	// seasonShows.signature writes it, and empty for a season it asked as
 	// the series. A file written under another mapping is replaced.
 	Show string `yaml:"show,omitempty"`
+	// The score a rating fact got, which stays when another program takes the
+	// rating out of the .nfo file (keptratings.go).
+	Rating *titleRating `yaml:"rating,omitempty"`
 }
 
 // One name reads back as the one provider that answered, so a fact that takes

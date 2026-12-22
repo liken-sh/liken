@@ -230,6 +230,8 @@ type likenRows struct {
 	reshown []string
 	// The attempts left out because the .nfo file lost what they wrote.
 	lost int
+	// The rating ledgers' entries, for the rows the .nfo files lack a score in.
+	keptRatings []keptRating
 }
 
 // Reads every .liken file the folder holds into attempts rows. A folder that
@@ -285,6 +287,7 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 		case factAppearances:
 			held.faceless = append(held.faceless, s.facelessAnswers(ledger.Appearances)...)
 		}
+		held.keptRatings = append(held.keptRatings, s.keptRatings(fact, ledger)...)
 		for _, attempt := range ledger.Attempts {
 			item := s.itemOf(fact, attempt.Path)
 			if item == "" || attempt.Result == "" || reshown[attempt.Path] {
@@ -340,6 +343,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.stalePartials = append(result.stalePartials, held.stale...)
 	result.attempts = append(result.attempts, held.attempts...)
 	result.reopened.missing += held.lost
+	result.keptRatings = append(result.keptRatings, held.keptRatings...)
 	result.credits = append(result.credits, held.credits...)
 	result.trailers = append(result.trailers, held.trailers...)
 	result.marks = append(result.marks, held.marks...)

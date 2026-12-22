@@ -323,6 +323,8 @@ func TestAnEpisodeTheDatasetsCannotRateRecordsWhy(t *testing.T) {
 				nfoPath, _ := seedIMDbEpisode(t, catalog, root, one.series)
 				file := filepath.Base(strings.TrimSuffix(nfoPath, ".nfo") + ".mkv")
 				if one.wrote != "" {
+					writeFile(t, nfoPath, strings.Replace(readFileString(t, nfoPath), "</episodedetails>",
+						`<ratings><rating name="imdb" max="10"><value>3.1</value></rating></ratings></episodedetails>`, 1))
 					err := work.writer.updateLikenLedger(filepath.Dir(nfoPath), factRatingIMDb, func(ledger *likenLedger) {
 						ledger.noteItem(likenItem{Path: file, Wrote: one.wrote})
 					})

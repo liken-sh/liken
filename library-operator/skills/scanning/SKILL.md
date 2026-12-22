@@ -145,7 +145,8 @@ guide describes the
 [image subtitle measurement](https://liken.sh/library/docs/guides/enrichment/#image-subtitle-measurements)
 and the [active area](https://liken.sh/library/docs/guides/enrichment/#active-areas).
 Every other `<fact>.yaml` holds what that fact wrote, which provider
-answered, and its attempts. One file per writer lets the phases of a `Job` run at
+answered, and its attempts, and a rating's file also holds the score.
+One file per writer lets the phases of a `Job` run at
 once on a network mount with no locks. The scan reads these files and
 never writes them.
 
@@ -270,7 +271,9 @@ file, for example. The gaps of the overview, the certification, and the
 ratings open again, and so does the `identity` gap if the title has no
 provider id left. A file that lost only some of these keeps its attempts,
 because a program that drops the same element each time it saves the file
-would otherwise make the facts ask again on every walk.
+would otherwise make the facts ask again on every walk. A lost rating
+comes from the score in its `.liken/` record, as
+[The write rule](https://liken.sh/library/docs/guides/enrichment/#the-write-rule) describes.
 
 An upgrade can also import the new file under a new name and delete the
 old one, and a person can delete a video. The folder's ledgers then

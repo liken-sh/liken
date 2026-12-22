@@ -56,6 +56,9 @@ type walkResult struct {
 	// The volume holds the attempts and the catalog only derives them, so a
 	// folder that left takes its attempts with it.
 	attempts []attemptRow
+	// The entries of the rating ledgers, which the folder read copies into the
+	// rows they rate and then drops.
+	keptRatings []keptRating
 	// The people, which no title folder holds. The credits of each title come off
 	// its own credits ledger, and the people themselves come off the walk of
 	// .contributors/ after the last title folder.

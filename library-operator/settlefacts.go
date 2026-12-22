@@ -80,6 +80,7 @@ func (r *walkResult) settleFacts() {
 	r.dropEarlierOutputs(identities)
 	r.dropReshownOutputs()
 	outputs := r.outputsOnVolume()
+	ratingsGone := r.fillRatings()
 	earlierMarks := map[string]bool{}
 	kept := r.attempts[:0]
 	for _, attempt := range r.attempts {
@@ -95,6 +96,12 @@ func (r *walkResult) settleFacts() {
 		}
 		if attempt.Result == attemptFound && (!outputs.hold(attempt) || incompleteProbe(attempt, identities) ||
 			(attempt.Fact == factAppearances && unread[attempt.Item])) {
+			r.reopened.missing++
+			continue
+		}
+		// A fight counts too, because no writer holds a rating that is gone.
+		if (attempt.Result == attemptFound || attempt.Result == attemptFight) &&
+			ratingsGone[attemptKey{Item: attempt.Item, Fact: attempt.Fact}] {
 			r.reopened.missing++
 			continue
 		}

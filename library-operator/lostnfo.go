@@ -10,9 +10,10 @@ package main
 //
 // Only a file that lost every group counts. A program that rewrites the file
 // on its own schedule can drop one group each time, as Radarr does with the
-// Metacritic rating, which it has no element for. If one missing group reopened its
-// fact, the fact and that program would undo each other's write on every
-// walk, and each round would spend a provider's daily quota.
+// Metacritic rating, which it has no element for. If one missing group
+// reopened its fact, the fact and that program would undo each other's write
+// on every walk, and each round would spend a provider's daily quota. A
+// rating that is lost alone comes from its ledger (keptratings.go).
 
 import (
 	"errors"

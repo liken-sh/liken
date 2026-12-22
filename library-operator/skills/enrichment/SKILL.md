@@ -1065,6 +1065,20 @@ gets its creators when you refresh the fact, as
 
     kubectl liken library reenrich series --only overview
 
+Radarr and Sonarr write their `.nfo` files again when they refresh a
+title, and they leave out ratings they have no element for, such as
+Metacritic. So each rating fact also records the score it got in its
+`.liken/<fact>.yaml`. When the `.nfo` file holds no rating from that
+site, the walk takes the score from there, and the title keeps it on the
+screens. A rating in the `.nfo` file comes first. Jellyfin reads the
+`.nfo` file alone, so it shows only the ratings the file holds.
+
+A recorded score belongs to the title's ids. If you correct an id in the
+`.nfo` file, the walk no longer uses the score, and the fact asks again.
+The same is true of a rating that an earlier version of the operator
+wrote with no score in the record, once the `.nfo` file has lost it. After an upgrade, the next
+runs ask about each such title once, within the provider's daily limit.
+
 An art file that already exists is never replaced. The fact records it
 as answered and downloads nothing. The one exception is an episode's
 thumbnail that is older than the episode's file, where a new file

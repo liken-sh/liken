@@ -44,8 +44,12 @@ func seedAnsweredTitle(t *testing.T, nfo string) folderScan {
 	for fact, result := range map[string]string{
 		factOverview: attemptFight, factCertification: attemptFound, factRatingIMDb: attemptFound,
 	} {
+		entry := likenItem{Path: likenSelfPath, Wrote: "the hash of an earlier group", Written: at}
+		if _, rates := ratingSites[fact]; rates {
+			entry.Rating = &titleRating{Value: 7.1}
+		}
 		writeFactLedger(t, folder, fact, likenLedger{
-			Items:    []likenItem{{Path: likenSelfPath, Wrote: "the hash of an earlier group", Written: at}},
+			Items:    []likenItem{entry},
 			Attempts: []likenAttempt{{Path: likenSelfPath, At: at, Result: result}},
 		})
 	}
@@ -69,8 +73,8 @@ func TestAnAttemptStopsCountingWhenTheNFOFileLostItsAnswer(t *testing.T) {
 		{name: "a file that holds the ids alone", item: lostTMDbID,
 			nfo:  `<movie><title>Winter Harbour</title><uniqueid type="tmdb">4242</uniqueid></movie>`,
 			want: []string{factIdentity, factRatingRottenTomatoes}},
-		// A program that rewrites the file on a schedule drops the same rating every
-		// time, so a fact that reopened for it would never close.
+		// A program that rewrites the file on a schedule drops the same rating
+		// every time. The ledger keeps the score, so the fact stays closed.
 		{name: "a file that lost one rating", item: lostTMDbID,
 			nfo:  strings.Replace(wholeNFO, `<rating name="imdb" max="10"><value>7.1</value></rating>`, "", 1),
 			want: all},

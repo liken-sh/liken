@@ -36,7 +36,7 @@ func (e *enricher) fillEpisodeRating(ctx context.Context, id string) (string, bo
 	document, err := os.ReadFile(nfoPath)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		e.logf("could not read the .nfo file of %s: %v", opaqueID(target.id), err)
-		return e.recordEpisodeRating(folder, file, target, attemptError, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptError, "", nil), false
 	}
 	if !hasRootElement(document) {
 		document = minimalNFO(nfoRootEpisode, target.title)
@@ -44,14 +44,14 @@ func (e *enricher) fillEpisodeRating(ctx context.Context, id string) (string, bo
 	group := nfoGroup(factRatingIMDb)
 	if fought, err := e.episodeGroupHeldByAnother(folder, file, group, document); err != nil {
 		e.logf("could not read the %s of %s: %v", factRatingIMDb, opaqueID(target.id), err)
-		return e.recordEpisodeRating(folder, file, target, attemptError, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptError, "", nil), false
 	} else if fought {
 		e.logf("another writer holds the %s of %s, so this run left it", factRatingIMDb, opaqueID(target.id))
-		return e.recordEpisodeRating(folder, file, target, attemptFight, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptFight, "", nil), false
 	}
 	rating, held := e.datasets.ratings[target.imdb]
 	if target.imdb == "" || !held {
-		return e.recordEpisodeRating(folder, file, target, attemptNothing, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptNothing, "", nil), false
 	}
 	// The edit reads the file again through the update door, so a change
 	// another cluster that mounts the same volume made since the read above
@@ -71,7 +71,7 @@ func (e *enricher) fillEpisodeRating(ctx context.Context, id string) (string, bo
 	})
 	if err != nil {
 		e.logf("could not write the %s of %s: %v", factRatingIMDb, opaqueID(target.id), err)
-		return e.recordEpisodeRating(folder, file, target, attemptError, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptError, "", nil), false
 	}
 	if written {
 		document = landed
@@ -79,18 +79,19 @@ func (e *enricher) fillEpisodeRating(ctx context.Context, id string) (string, bo
 	hash, err := groupHash(document, group)
 	if err != nil {
 		e.logf("could not read back the %s of %s: %v", factRatingIMDb, opaqueID(target.id), err)
-		return e.recordEpisodeRating(folder, file, target, attemptError, ""), false
+		return e.recordEpisodeRating(folder, file, target, attemptError, "", nil), false
 	}
 	if written {
 		e.logf("wrote the %s of %s from %s", factRatingIMDb, opaqueID(target.id), providerBlockIMDb)
 	} else {
 		e.logf("the .nfo file of %s already holds the %s from %s", opaqueID(target.id), factRatingIMDb, providerBlockIMDb)
 	}
-	return e.recordEpisodeRating(folder, file, target, attemptFound, hash), written
+	return e.recordEpisodeRating(folder, file, target, attemptFound, hash, &rating), written
 }
 
 // The fight check of an episode, keyed by its file, as the fight check of a
-// title is keyed by the folder's own entry.
+// title is keyed by the folder's own entry. As there, no writer holds a group
+// that is gone: Sonarr writes the file again without the rating.
 func (e *enricher) episodeGroupHeldByAnother(folder, file string, group elementGroup, document []byte) (bool, error) {
 	ledger, err := readLikenLedger(folder, factRatingIMDb)
 	if err != nil {
@@ -104,13 +105,14 @@ func (e *enricher) episodeGroupHeldByAnother(folder, file string, group elementG
 	if err != nil {
 		return false, err
 	}
-	return hash != held.Wrote, nil
+	return hash != "" && hash != held.Wrote, nil
 }
 
 // The ledger entry and the attempt, in one write of one file. The entry keeps
 // the episode's IMDb id, so a later run takes the id from the ledger and does
 // not read title.episode again for this episode.
-func (e *enricher) recordEpisodeRating(folder, file string, target *imdbTarget, result, hash string) string {
+func (e *enricher) recordEpisodeRating(folder, file string, target *imdbTarget, result, hash string,
+	rating *titleRating) string {
 	e.tallies.add(tallyAttempts, 1, "fact", factRatingIMDb, "result", result)
 	now := time.Now().UTC()
 	var names providerNames
@@ -124,7 +126,7 @@ func (e *enricher) recordEpisodeRating(folder, file string, target *imdbTarget, 
 			item.ID = providerIDs{providerBlockIMDb: target.imdb}
 		}
 		if hash != "" {
-			item.Provider, item.Wrote, item.Written = names, hash, now
+			item.Provider, item.Wrote, item.Written, item.Rating = names, hash, now, rating
 		}
 		if item.ID != nil || item.Wrote != "" {
 			ledger.noteItem(item)

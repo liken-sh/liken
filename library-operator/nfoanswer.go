@@ -52,8 +52,8 @@ func (a creditedActor) person() creditedPerson {
 // One site's score and the count of votes behind it. A count of zero means
 // the provider stated none.
 type titleRating struct {
-	Value float64
-	Votes int
+	Value float64 `yaml:"value"`
+	Votes int     `yaml:"votes,omitempty"`
 }
 
 // One answer holds every value the nfo facts of this wave can write. A

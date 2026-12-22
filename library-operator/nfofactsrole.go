@@ -319,9 +319,13 @@ func (e *enricher) writeNFOFact(folder, nfoPath, fact string, item identityItem,
 	} else {
 		e.logf("the .nfo file of %s already holds the %s from %s", opaqueID(item.id), fact, strings.Join(names, ", "))
 	}
-	e.recordNFO(folder, fact, &likenItem{
-		Path: likenSelfPath, Provider: names, Wrote: hash, Written: time.Now().UTC(),
-	}, attemptFound, names)
+	entry := &likenItem{Path: likenSelfPath, Provider: names, Wrote: hash, Written: time.Now().UTC()}
+	if merged.Rating != nil {
+		// The ids say which title the score is of, so a later correction of
+		// the title's id also rejects the score.
+		entry.Rating, entry.ID = merged.Rating, nfoIDs(edited)
+	}
+	e.recordNFO(folder, fact, entry, attemptFound, names)
 	return attemptFound, written
 }
 
