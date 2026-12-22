@@ -83,12 +83,15 @@ trap '[[ -z "$work" ]] || rm -rf "$work"' EXIT
 # key: print the key of the tree, or fail when the tree is not a git
 # checkout. A file that git tracks and the work tree deleted is not an
 # input any more, so the loop skips it.
+# sort compares bytes under LC_ALL=C. In the order of another locale, a
+# workstation computes a different key than CI for the same tree, and
+# compiles a userland that the registry already has.
 key() {
     git -C "$here" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
     {
         git -C "$here" ls-files -z --cached --others --exclude-standard \
             -- . ':!bluetoothd.config' ':!bluetooth/' |
-            sort -zu |
+            LC_ALL=C sort -zu |
             while IFS= read -r -d '' file; do
                 [[ -f "$here/$file" ]] || continue
                 printf '%s  %s\n' "$(sha256sum <"$here/$file" | cut -d' ' -f1)" "$file"
