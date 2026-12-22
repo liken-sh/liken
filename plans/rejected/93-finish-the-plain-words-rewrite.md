@@ -1,14 +1,20 @@
 # 93, Finish the plain-words rewrite
 
+Rejected on 2026-12-22. The rewrite applied `brand/voice.md`, which was
+deleted on the same day with `brand/instructions.md` and
+`brand/editing-prompt.md`, because current models write better without
+detailed style rules. Unclear text is now fixed when someone is already
+changing the file.
+
 This plan, written on 2026-11-18, records what the rewrite of the
 repository's text left undone. Agents wrote most of the comments,
 messages, and manual pages over many sessions, in words that only
 those sessions defined: "answers" for returns, "holds", "stands",
 "the ask", "desk", "shelf". On 2026-11-18 a workflow of agents
 rewrote that text from the code, one component at a time, under the
-rules in [`brand/voice.md`](../brand/voice.md),
-[`brand/messages.md`](../brand/messages.md), and
-[`brand/names.md`](../brand/names.md).
+rules in `brand/voice.md`,
+[`brand/messages.md`](../../brand/messages.md), and
+[`brand/names.md`](../../brand/names.md).
 
 Status on 2026-11-18: paused on purpose. The rewritten components
 need a period of real use first, to show whether the new text reads
@@ -129,9 +135,9 @@ reaches other components:
 
 Each one is an open problem of its component:
 
-- [`display-operator`](../display-operator/plans/open-problems/comments-that-the-rewrite-did-not-reach.md):
+- [`display-operator`](../../display-operator/plans/open-problems/comments-that-the-rewrite-did-not-reach.md):
   comments that the rewrite did not reach.
-- [`equipment-operator`](../equipment-operator/plans/open-problems/log-lines-that-join-two-statements.md):
+- [`equipment-operator`](../../equipment-operator/plans/open-problems/log-lines-that-join-two-statements.md):
   log lines that join two statements.
 
 ## Instructions, plans, and other repositories

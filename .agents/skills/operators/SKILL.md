@@ -194,8 +194,8 @@ The rule and the reasons are in root plan 78. In short:
   `ReleaseRolledBack`, not `Failed`. When the `Event` is about an
   object that another component owns, such as a `Pod`, the reason
   starts with the prefix of the component that posts it. A message
-  includes the values, and never a token. Write it in the voice of
-  `brand/voice.md`.
+  includes the values, and never a token. `brand/messages.md` has
+  the rest.
 - **Where a reason goes.** Each component lists the reasons of the
   `Event`s that no condition gives in one file, such as
   `audio-operator/eventreasons.go` or `firmware-operator/events.go`.

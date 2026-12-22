@@ -36,9 +36,8 @@
 //
 // Every entry, and every member it names, has a `description` that says
 // what the field is for and names its unit in the unit's word, such as
-// "in degrees Celsius". `kubectl explain` prints it, so it follows
-// brand/voice.md. The generator adds the property's name and who
-// changes it.
+// "in degrees Celsius". `kubectl explain` prints it. The generator adds
+// the property's name and who changes it.
 //
 // The generator fails on a standard property with no entry, and on an
 // entry that names no standard property, so a property is never left

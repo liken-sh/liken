@@ -7,7 +7,7 @@ frame" and "takes the moment" at `display-operator/capturestream.go:18`
 and `:25`. No unit test can fail on a comment.
 
 The rewrite of this component's text, which
-[root plan 93](../../../plans/93-finish-the-plain-words-rewrite.md)
+[root plan 93](../../../plans/rejected/93-finish-the-plain-words-rewrite.md)
 describes, left comments that still use "holds", "takes", "states",
 and "the one" in senses that the code does not define. The agent that
 cleaned up after the rewrite reported them and did not list each one.

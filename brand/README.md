@@ -13,15 +13,9 @@ There's no separate image or release for `brand`.
 
 ## Writing for the project
 
-Start with [Voice](voice.md). The root `AGENTS.md` imports it so that
-the same advice applies to the documentation and the source code.
-
-- [Messages](messages.md) explains how to write errors, logs,
-  conditions, `Event`s, and test failures.
-- [Names](names.md) covers identifiers in code and public APIs.
-- [Instructions](instructions.md) covers `AGENTS.md`, skills, and
-  briefs for agents. Use the [editing brief](editing-prompt.md)
-  when assigning a writing task.
+- [Messages](messages.md) covers errors, logs, conditions, and
+  `Event`s.
+- [Names](names.md) covers names in public APIs.
 
 ## The parts
 

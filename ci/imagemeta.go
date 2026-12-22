@@ -44,7 +44,6 @@ const (
 // validateImage checks an image's description. The publish writes it
 // into a label and two annotations, and ghcr.io shows it on the
 // package page as one line of plain text of at most 512 characters.
-// The check also rejects an em-dash, which brand/voice.md forbids.
 func validateImage(path string, image Image) error {
 	description := image.Description
 	target := ociKey("description")
@@ -55,8 +54,6 @@ func validateImage(path string, image Image) error {
 		return fmt.Errorf("%s: the description of the image %q is more than one line, and ghcr.io shows %s on the package page as one line", path, image.Name, target)
 	case utf8.RuneCountInString(description) > descriptionLimit:
 		return fmt.Errorf("%s: the description of the image %q is %d characters, and ghcr.io shows %d characters of %s on the package page", path, image.Name, utf8.RuneCountInString(description), descriptionLimit, target)
-	case strings.Contains(description, "\u2014"):
-		return fmt.Errorf("%s: the description of the image %q contains an em-dash, and brand/voice.md forbids em-dashes", path, image.Name)
 	}
 	return nil
 }

@@ -42,7 +42,7 @@ func TestACheckRunsWhenItsPathsChange(t *testing.T) {
 	}{
 		{"its own file", "app", "app/main.go", true},
 		{"its dependency's file", "app", "base/Dockerfile", true},
-		{"brand, for a component with a manual", "app", "brand/voice.md", true},
+		{"brand, for a component with a manual", "app", "brand/names.md", true},
 		{"brand's plans, for a component with a manual", "app", "brand/plans/01.md", false},
 		{"another component's file", "app", "os/init/main.go", false},
 		{"its own manual", "app", "app/docs/index.md", true},
@@ -69,7 +69,7 @@ func TestACheckRunsWhenItsPathsChange(t *testing.T) {
 		{"its dependency's source", "app", "base/pkg/pkg.go", true},
 		{"a nested README in its dependency, which is source", "app", "base/deploy/README.md", true},
 		{"a file whose name only ends like a test", "app", "base/pkg/contest.go", true},
-		{"brand, for a component with no manual", "base", "brand/voice.md", false},
+		{"brand, for a component with no manual", "base", "brand/names.md", false},
 		{"a file at the top", "app", "README.md", false},
 	}
 	for _, c := range cases {

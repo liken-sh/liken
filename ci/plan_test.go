@@ -285,7 +285,7 @@ func TestAPushWithNoEarlierCommitRunsEveryJob(t *testing.T) {
 func TestAPullRequestRunsWhatItChanged(t *testing.T) {
 	r := planFixture(t)
 	base := r.run("rev-parse", "HEAD")
-	r.write("brand/voice.md", "a rule\n")
+	r.write("brand/names.md", "a rule\n")
 	r.commit("change brand")
 	decisions, err := r.planner(fixturePublished).Plan(Event{Name: "pull_request", Ref: "refs/pull/1/merge", Base: base, Head: "HEAD"})
 	if err != nil {

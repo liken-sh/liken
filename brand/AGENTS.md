@@ -1,9 +1,7 @@
 # Working on brand
 
 Read the [README](README.md) to see which parts of `brand` a change
-will affect. The [writing guide](voice.md) applies to the examples
-in our instructions, too. Before adding an example, check it against
-the code and read it as if it appeared in the manual.
+will affect.
 
 ## Design
 

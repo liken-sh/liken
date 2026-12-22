@@ -20,7 +20,6 @@ func TestAnImageNeedsADescriptionOfOneLine(t *testing.T) {
 		{"an empty description", image("description = \"\"\n"), "the image \"a\" has no description"},
 		{"two lines", image("description = \"one\\ntwo\"\n"), "the description of the image \"a\" is more than one line"},
 		{"513 characters", image("description = \"" + strings.Repeat("x", 513) + "\"\n"), "the description of the image \"a\" is 513 characters"},
-		{"an em-dash", image("description = \"one \u2014 two\"\n"), "the description of the image \"a\" contains an em-dash"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

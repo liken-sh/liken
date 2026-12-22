@@ -1,4 +1,4 @@
-# The theme, the voice rules, and the site tools. Every manual builds
+# The theme, the message and name rules, and the site tools. Every manual builds
 # with it, and the screens of media-operator and library-operator draw
 # with its liken-iced crate and its fonts. It publishes nothing of its
 # own.
@@ -12,7 +12,7 @@ license = "MIT"
 # runs its checks after such a change, because CI runs those checks
 # on any change in brand/ outside its plans.
 [outputs]
-exclude = ["voice.md", "messages.md", "names.md", "instructions.md", "motion.md", "editing-prompt.md", "mark.md", "theme.md"]
+exclude = ["messages.md", "names.md", "motion.md", "mark.md", "theme.md"]
 
 [[jobs]]
 name = "go"

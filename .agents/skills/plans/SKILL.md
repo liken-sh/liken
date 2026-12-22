@@ -65,8 +65,7 @@ changed that detail were in other directories.
    or an interface between two components. It leaves the shape of the
    code to the session that builds it. Keep it short, because a short
    plan is read more closely.
-5. Write in the future tense for what is proposed. Follow
-   `brand/voice.md` for the text.
+5. Write in the future tense for what is proposed.
 
 When the maintainer asks for a stub, write only the header and the
 problem, and say so in the header: "Proposed on 2026-11-10,
@@ -181,5 +180,4 @@ written. In a plan, correct a path, a function name, a link, or a
 sentence about the system today, and add a dated status paragraph for
 a part that is now built. Do not rewrite a proposal, a decision, a
 date, or a measurement, and do not rewrite a completed plan to
-describe today's implementation. The rule is in "Rewriting" in
-`brand/voice.md`.
+describe today's implementation.

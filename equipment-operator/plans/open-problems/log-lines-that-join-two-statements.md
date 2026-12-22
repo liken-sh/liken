@@ -8,11 +8,10 @@ string that holds `"; "` finds such lines, for example
 Some log lines join statements with a semicolon. Some say the
 operator "asked" a television to do something when it sent a
 command. The rewrite in
-[root plan 93](../../../plans/93-finish-the-plain-words-rewrite.md)
+[root plan 93](../../../plans/rejected/93-finish-the-plain-words-rewrite.md)
 left both because tests match many of the strings.
 
-The voice guide no longer has a rule about semicolons.
-[The log guidance](../../../brand/messages.md#log-lines) calls for
+No rule covers semicolons. [The log guidance](../../../brand/messages.md#log-lines) calls for
 one line connecting a user action, the command, and the response.
 
 ## What would confirm it

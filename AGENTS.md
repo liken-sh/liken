@@ -48,19 +48,14 @@ applications. `media-operator` plays a film without knowing how
 offers a public interface that someone can build on to make
 different choices.
 
-## Voice
+## Writing
 
-Read [Voice](brand/voice.md) before writing for the project. It
-applies to comments, plans, and commit messages as well as the
-manuals. Follow its links for guidance on names, messages, and
-instructions for other agents.
+Our readers are Kubernetes experts who are new to the hardware, and people
+who know the hardware well and are new to Kubernetes. Write for both.
 
-When you're already editing a file, feel free to clarify nearby
-prose. Keep the change small enough to review alongside the work
-at hand. Preserve the meaning and leave public names and program
-output alone unless changing them is part of the task.
-
-@brand/voice.md
+Read [Messages](brand/messages.md) before you write an error, a log line, a
+condition, or an `Event`, and [Names](brand/names.md) before you name
+anything public.
 
 ## Privacy
 

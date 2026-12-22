@@ -16,9 +16,9 @@ func TestBrandsProseReleasesNothingAndItsStylesheetReleasesEveryUser(t *testing.
 		file     string
 		releases bool
 	}{
-		{"brand/voice.md", false},
+		{"brand/messages.md", false},
 		{"brand/motion.md", false},
-		{"brand/editing-prompt.md", false},
+		{"brand/names.md", false},
 		{"brand/liken.css", true},
 	}
 	for _, c := range cases {

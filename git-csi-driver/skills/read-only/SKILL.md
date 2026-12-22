@@ -120,8 +120,7 @@ read-only volume never commits or pushes.
 Set `paths` to check out only some directories and files of the
 repository. The node then writes only those files for the volume, and
 a commit that changes nothing inside them writes no file in the tree.
-This inline volume reads the deploy bases of two storage drivers and
-one file from the `liken` repository:
+This inline volume reads two directories and one file:
 
 ```yaml
 volumes:
@@ -130,21 +129,20 @@ volumes:
       driver: git.liken.sh
       readOnly: true
       volumeAttributes:
-        url: https://github.com/liken-sh/liken.git
+        url: https://example.com/platform/manifests.git
         ref: main
         depth: "1"
         paths: |
-          git-csi-driver/deploy
-          per-node-csi-driver/deploy
-          brand/voice.md
+          apps/api
+          apps/web
+          config/settings.yaml
 ```
 
-The mount contains `git-csi-driver/deploy/`,
-`per-node-csi-driver/deploy/`, and `brand/voice.md`, each at the same
-place as in the repository, and nothing else. `paths` does not move a
-directory to the root of the mount. To mount one directory at the
-container's `mountPath`, also set `subPath` on the `volumeMount`, such
-as `subPath: git-csi-driver/deploy`.
+The mount contains `apps/api/`, `apps/web/`, and
+`config/settings.yaml`, each at the same place as in the repository,
+and nothing else. `paths` does not move a directory to the root of the
+mount. To mount one directory at the container's `mountPath`, also set
+`subPath` on the `volumeMount`, such as `subPath: apps/api`.
 
 `paths` limits the checkout, and not the fetch. The node's bare
 repository of the URL has every file of each commit that it fetched,
@@ -168,7 +166,7 @@ to that commit.
 At the first stage, the driver refuses the volume with
 `FailedPrecondition`, and the pod stays in `ContainerCreating`. The
 message names the entry and the commit, such as
-`paths: commit 3f2a1c9 of main has no "brand/voice.md"`. An inline
+`paths: commit 3f2a1c9 of main has no "config/settings.yaml"`. An inline
 volume posts it as `GitVolumeRefused` on the pod, and a read-only
 claim posts it on the claim. The kubelet retries the mount, so the pod
 starts when the ref reaches a commit that has every entry. With
@@ -178,7 +176,7 @@ before a failed fetch, and the message names the failed fetch too.
 After the volume is mounted, a new commit that lacks an entry leaves
 the tree at its current commit, and the pods keep reading the files of
 that commit. The driver posts one `GitVolumePathMissing` warning, such
-as `Commit 9b8e7d6 of main has no "brand/voice.md", so the tree stays
+as `Commit 9b8e7d6 of main has no "config/settings.yaml", so the tree stays
 at 3f2a1c9`. The gauge `git_csi_volume_abnormal` is 1. A pull that
 finds the ref still at that commit changes nothing and counts as a
 successful pull, so it starts no retry. The volume keeps pulling on

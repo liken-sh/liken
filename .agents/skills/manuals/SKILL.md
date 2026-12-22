@@ -12,10 +12,8 @@ changes the manual in the same commit. An audit in 2026-10 found the
 same kinds of difference between manual and code in most components.
 Each one came from a change that left the manual for later.
 
-`brand/voice.md` applies to every sentence of a manual. Its section
-"Pages" says how a concept page, a guide, a reference page, and a
-front page each start. Read it before you write a page, and check the
-page against it before you commit.
+Pages have public addresses. Keep a page's filename and its headings, or
+fix every link to them and add a redirect.
 
 ## Where a page goes
 

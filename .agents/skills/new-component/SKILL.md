@@ -177,7 +177,7 @@ before it wrote.
      `docs`, and `prek` jobs of `people-operator`. A Rust component
      has the `rust` and `prek` jobs of `media-screen`.
    - Each `[[outputs.images]]` entry has a `description` of one line,
-     with no Markdown and no em-dash. `ci` writes it to the label that
+     with no Markdown. `ci` writes it to the label that
      ghcr.io shows, and fails on a description that breaks a rule.
 7. **The `README.md` and `AGENTS.md`.** Update the stub of the first
    commit for the code that exists. "The README and AGENTS.md" below
@@ -203,8 +203,7 @@ shape:
 
 `AGENTS.md` is for an agent that changes the component. Every session
 in the directory loads the root `AGENTS.md` with it, so it repeats
-nothing that the root file says. The rules in `brand/instructions.md`
-apply to it. `audio-operator/AGENTS.md` and
+nothing that the root file says. `audio-operator/AGENTS.md` and
 `firmware-operator/AGENTS.md` have this shape:
 
 - The title `# Working on <component>`. Then a sentence on the type of
@@ -323,10 +322,10 @@ CI runs on the push. A check that you skip here fails on CI instead.
    script with the image's reference. CI's images job runs the same
    build and script. For a crate that other components link, build
    each consumer's image.
-8. **The prose**: check every comment, page, and commit message against
-   `brand/voice.md`. The repository is public, so check the tree for
+8. **Public text**: the repository is public, so check the tree for
    details of a home cluster, as the section "Privacy" of the root
-   `AGENTS.md` describes. A comment or a page never contains a
+   `AGENTS.md` describes. Check errors, logs, conditions, and names
+   against `brand/messages.md` and `brand/names.md`. A comment or a page never contains a
    measurement from one run, such as how many seconds a device took to
    leave the slice in a lab run. Put the measurement in the plan that
    made it, with the conditions of the run.

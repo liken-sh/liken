@@ -22,7 +22,7 @@ func TestAPushToMainRunsWhatTheNewestSuccessfulRunDidNotVerify(t *testing.T) {
 	r := planFixture(t)
 	root := r.run("rev-parse", "HEAD")
 	r.run("checkout", "--quiet", "-b", "old")
-	r.write("brand/voice.md", "a rule on a branch that main left behind\n")
+	r.write("brand/names.md", "a rule on a branch that main left behind\n")
 	aside := r.commit("the commit of a passed run, which main does not contain")
 	r.run("checkout", "--quiet", "main")
 	r.write("operator/main.go", "package main // changed in a run that failed\n")

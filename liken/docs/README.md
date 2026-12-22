@@ -6,8 +6,7 @@ and the [OS manual](https://liken.sh/docs/).
 ## The content model
 
 Write guides in `content/docs/guides/`. Arrange the steps in the order
-someone setting up a cluster will need them. Follow the project's
-[writing guide](../../brand/voice.md).
+someone setting up a cluster will need them.
 
 To change the description of a field, edit the CRD schema in
 `machine/manifests/machines-crd.yaml`,
@@ -56,12 +55,10 @@ repository, and `hugo.yaml` sets `themesDir` to the repository root.
 The theme supplies the page shell, the stylesheet that every page
 inlines, the nav that every liken site renders from its
 `data/nav.yaml`, and the public brand files: `/favicon.ico`,
-`/icon.svg`, and the mark under `/brand/`. The theme's `voice.md` has
-the voice rules for everything the sites publish, and the root
-`AGENTS.md` imports it. The built site has no JavaScript. This site keeps only
-the two llms.txt templates in its own `layouts/`, because their text
-is about this manual, and Hugo uses a site's `layouts/` before the
-theme's. A change to the theme reaches this site in the same commit.
+`/icon.svg`, and the mark under `/brand/`. The built site has no
+JavaScript. This site keeps only the two llms.txt templates in its own
+`layouts/`, because their text is about this manual, and Hugo uses a
+site's `layouts/` before the theme's. A change to the theme reaches this site in the same commit.
 
     make -C docs build     build the site into dist/site/
     make -C docs serve     the authoring loop, with live reload
