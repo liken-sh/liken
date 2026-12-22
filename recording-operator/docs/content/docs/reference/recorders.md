@@ -56,6 +56,7 @@ The screen that shows the state of the studio, and the keyboard whose space bar 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="specscreen--resourceclaimtemplatename"></span>`resourceClaimTemplateName` | string | yes | The name of a `ResourceClaimTemplate` in the same namespace, with three requests: `display` for the monitor, `render` for the GPU, and `keyboard`. All three have to be on one machine. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+| <span id="specscreen--darkafter"></span>`darkAfter` | string | no | How long the screen shows Ready before it goes black, such as `10m` or `1h30m`. `0s` means never. The screen stays lit while a session is active, while the last one is being saved or needs help, and while there is a message. It lights up when one of these begins, or when somebody presses the space bar. An edit applies to the running screen at once. See [When the screen goes dark](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark). Default: `10m`. Pattern: `^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$`. |
 
 ## status
 

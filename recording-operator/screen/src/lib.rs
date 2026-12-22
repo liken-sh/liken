@@ -4,6 +4,7 @@
 
 pub mod client;
 pub mod contract;
+pub mod dark;
 pub mod elapsed;
 pub mod harness;
 pub mod look;

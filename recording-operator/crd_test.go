@@ -211,7 +211,11 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 func TestTheSchemaOfARecorder(t *testing.T) {
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
-		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen}", ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}", ""},
+		{"a screen that is never dark", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: 0s}", ""},
+		{"a dark time without a unit", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: "10"}`, "darkAfter"},
+		{"a negative dark time", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: -10m}", "darkAfter"},
+		{"an empty dark time", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: ""}`, "darkAfter"},
 		{"a screen without a claim template", minimalSpec + ", screen: {}", "resourceClaimTemplateName"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
@@ -252,6 +256,14 @@ func TestTheDefaultOfTheTimeLimit(t *testing.T) {
 				t.Errorf("the default is %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestTheScreenGoesDarkUnlessSomebodyChoseNever(t *testing.T) {
+	next := withSpecYAML(t, "{"+minimalSpec+", screen: {resourceClaimTemplateName: practice-screen}}")
+	defaulting.Default(next, structuralSchema(t, recordersCRD))
+	if got := next["spec"].(map[string]any)["screen"].(map[string]any)["darkAfter"]; got != "10m" {
+		t.Errorf("the default is %v, want 10m", got)
 	}
 }
 

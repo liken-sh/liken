@@ -101,3 +101,27 @@ func TestANewRecordingHasTheSettingsOfTheRecorder(t *testing.T) {
 		t.Errorf("got %+v, want the spec %+v", got, want)
 	}
 }
+
+// A black screen says nothing, so a value that nobody can read keeps it lit.
+func TestDarkTime(t *testing.T) {
+	cases := []struct {
+		name   string
+		screen *Screen
+		want   time.Duration
+		dark   bool
+	}{
+		{"ten minutes", &Screen{DarkAfter: "10m"}, 10 * time.Minute, true},
+		{"never", &Screen{DarkAfter: "0s"}, 0, false},
+		{"no value, as from an older CRD", &Screen{}, 0, false},
+		{"not a duration", &Screen{DarkAfter: "soon"}, 0, false},
+		{"no screen", nil, 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, dark := RecorderSpec{Screen: c.screen}.DarkTime()
+			if got != c.want || dark != c.dark {
+				t.Errorf("got %v, %v, want %v, %v", got, dark, c.want, c.dark)
+			}
+		})
+	}
+}

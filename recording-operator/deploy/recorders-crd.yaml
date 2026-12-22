@@ -172,6 +172,21 @@ spec:
                         namespace, with three requests: `display` for the
                         monitor, `render` for the GPU, and `keyboard`. All three
                         have to be on one machine.
+                    darkAfter:
+                      type: string
+                      minLength: 2
+                      # Go reads every value that this accepts.
+                      pattern: '^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$'
+                      default: 10m
+                      description: >-
+                        How long the screen shows Ready before it goes black, such
+                        as `10m` or `1h30m`. `0s` means never. The screen stays lit
+                        while a session is active, while the last one is being
+                        saved or needs help, and while there is a message. It
+                        lights up when one of these begins, or when somebody
+                        presses the space bar. An edit applies to the running
+                        screen at once. See
+                        [When the screen goes dark](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark).
             status:
               type: object
               description: "How the screen is doing. The operator writes it."

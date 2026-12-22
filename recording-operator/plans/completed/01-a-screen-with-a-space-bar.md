@@ -95,6 +95,10 @@ cluster does, so a press that had no effect is visible too. A second press
 within the time that takes does nothing, so a double press can't start a
 session and end it.
 
+On 2026-12-21, [plan 02](02-a-dark-screen-between-sessions.md) added one
+exception: a Ready screen goes black after a while, and a press lights it at
+once.
+
 Nothing listens between sessions. There are no meters on the Ready screen,
 because the recorder's pod exists only during a session.
 

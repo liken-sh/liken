@@ -1,6 +1,8 @@
 package recording
 
 import (
+	"time"
+
 	"github.com/liken-sh/liken/kubernetes/conditions"
 )
 
@@ -50,6 +52,21 @@ type Screen struct {
 	// ResourceClaimTemplateName names a ResourceClaimTemplate in the
 	// Recorder's namespace, with the requests display, render, and keyboard.
 	ResourceClaimTemplateName string `json:"resourceClaimTemplateName"`
+
+	// DarkAfter is a Go duration. DarkTime reads it. The API server fills in
+	// the default, 10m.
+	DarkAfter string `json:"darkAfter,omitempty"`
+}
+
+// DarkTime returns how long the screen shows nothing but Ready before it
+// goes black, and false when it never does. That is also the answer for a
+// value that nobody can read, because a black screen says nothing.
+func (s RecorderSpec) DarkTime() (time.Duration, bool) {
+	if s.Screen == nil {
+		return 0, false
+	}
+	after, err := time.ParseDuration(s.Screen.DarkAfter)
+	return after, err == nil && after > 0
 }
 
 // RecorderStatus is what the operator knows about the screen.

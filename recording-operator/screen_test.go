@@ -24,7 +24,7 @@ const (
 )
 
 // practice returns a Recorder of the Studio practice-room, with the
-// default that the API server fills in.
+// defaults that the API server fills in.
 func practice(changes ...func(*recording.Recorder)) recording.Recorder {
 	r := recording.Recorder{
 		Metadata: recording.Metadata{Name: recorderName, Namespace: namespace, UID: practiceUID},
@@ -33,7 +33,7 @@ func practice(changes ...func(*recording.Recorder)) recording.Recorder {
 			Channels: recording.Channels{Include: []string{"drums", "vocal"}, Exclude: []string{"snare"}},
 			Outbox:   recording.Volume{ClaimName: outboxClaim},
 			Archive:  recording.Volume{ClaimName: "recordings"},
-			Screen:   &recording.Screen{ResourceClaimTemplateName: screenTemplate},
+			Screen:   &recording.Screen{ResourceClaimTemplateName: screenTemplate, DarkAfter: "10m"},
 		},
 	}
 	for _, change := range changes {
@@ -213,6 +213,9 @@ func TestWhatReplacesTheDeployment(t *testing.T) {
 		{"another claim template", func(r object) {
 			r["spec"].(object)["screen"] = object{"resourceClaimTemplateName": "other"}
 		}, 1},
+		{"another time until the screen goes dark", func(r object) {
+			r["spec"].(object)["screen"].(object)["darkAfter"] = "1h"
+		}, 0},
 		{"other settings of the sessions", func(r object) { r["spec"].(object)["maxDuration"] = "1h" }, 0},
 	}
 	for _, c := range cases {

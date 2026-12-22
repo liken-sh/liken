@@ -8,6 +8,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas::{Cache, Canvas};
 use iced_winit::core::{Color, Element, Length, Theme};
 
+use crate::dark;
 use crate::harness::{Screen, Waker};
 use crate::look;
 use crate::page::{Page, Picture};
@@ -57,6 +58,9 @@ impl Client {
 
 impl Screen for Client {
     fn background(&self) -> Color {
+        if self.page.dark {
+            return dark::BLACK;
+        }
         look::background(self.page.words.status)
     }
 

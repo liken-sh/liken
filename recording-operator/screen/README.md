@@ -15,6 +15,7 @@ of both.
 | State | The border | The page |
 | --- | --- | --- |
 | Ready | None | The tracks that a session records, and what became of the last one |
+| Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
 | Starting | A thin pale line | That no audio has been saved yet |
 | Recording | Solid red | The length of the session, and a level meter for each track |
 | Interrupted | Solid amber | The reason, and the length so far |
@@ -44,6 +45,7 @@ example of every state, and the tests of both programs read those files.
 | `state` | `ready`, `starting`, `recording`, `interrupted`, `stopping`, or `unknown` |
 | `studio` | The name of the `Studio` |
 | `message` | Why the state is what it is, or a warning. It can come with any state |
+| `dark` | `true` asks for a black screen. It comes only with `ready`, and never with a `message` |
 | `session.name` | The name of the active `Recording` |
 | `session.seconds` | The length of the session. The screen counts on between lines while the state is `recording` |
 | `session.gaps` | How many times audio was lost |
@@ -57,6 +59,14 @@ An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. A `ready` line that has a `message` and no
 `tracks` is from a studio that can't start a session, so the screen leaves
 out the hint about the space bar.
+
+`control` decides when the screen is dark, and the rest of a dark line is
+still the full picture. During an update, the two programs can be of
+different versions, and the screen is then lit. An older screen ignores
+`dark` and shows Ready, and an older `control` never sends it. The screen
+also ignores `dark` in a line with another state or with a `message`. A
+dark screen lights up for Unknown like any other, so it is never black
+because the stream ended.
 
 The screen ignores a field that it doesn't know. It shows Unknown in each of
 these cases, and never the state of an old line:
@@ -112,7 +122,8 @@ covered, or whose monitor is off, still draws and stays.
 ## How often it draws
 
 The page draws only when something on it changes. While meters move, it
-draws at most 20 times a second.
+draws at most 20 times a second. A dark screen is one picture, and the
+program goes on to check that its window is up to date.
 
 ## Checks
 

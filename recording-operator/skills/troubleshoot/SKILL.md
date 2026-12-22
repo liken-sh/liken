@@ -349,8 +349,19 @@ kubectl -n music describe pod -l app.kubernetes.io/component=screen
 
 ### The screen is dark or shows Unknown
 
-The pod has two containers, and each one has a log. `control` reads the
-keyboard and the cluster, and `screen` draws:
+A screen that has shown Ready for 10 minutes
+[goes dark](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark)
+on purpose. A press of the space bar lights it, and also starts a
+recording. To light it without one, set the time to zero, which applies at
+once:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"screen":{"darkAfter":"0s"}}}'
+```
+
+If the screen stays dark, look at the pod. It has two containers, and each
+one has a log. `control` reads the keyboard and the cluster, and `screen`
+draws:
 
 ```sh
 kubectl -n music logs deployment/practice-screen -c control
@@ -364,13 +375,20 @@ kubectl -n music logs deployment/practice-screen -c screen
   usually a `NetworkPolicy`.
   [Let the operator reach the recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
   has the rule for the screen.
-- **Dark.** Look at the log of `screen`, and check that the
-  `ResourceClaimTemplate` selects the monitor that you mean.
+- **Dark, also with `darkAfter: 0s`.** Look at the log of `screen`, and
+  check that the `ResourceClaimTemplate` selects the monitor that you mean.
 - **Dark, and `screen` ended with exit code 8.** The window showed an old
   picture, because the GPU device was lost or its driver hung. The program
   ends then, so that the screen can't say Ready while a session runs. The
   monitor stays dark until the container runs again. `kubectl describe pod`
   shows the exit code under `Last State`.
+
+### The screen never goes dark
+
+It stays lit while it has something to say. Read the screen: a message in
+amber, such as that the mixer is off, or a last session that is still
+being saved or needs help, keeps it lit until that is over. So does
+`darkAfter: 0s`.
 
 ### The screen stays on Starting
 

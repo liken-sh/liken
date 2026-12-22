@@ -12,6 +12,7 @@ use iced_widget::canvas::{self, Cache, Frame};
 use iced_winit::core::{Point, Rectangle, Size, Theme, mouse};
 
 use self::meters::Meters;
+use crate::dark;
 use crate::elapsed;
 use crate::look;
 use crate::meter::Reading;
@@ -92,6 +93,8 @@ pub struct Moving {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Page {
     pub words: Words,
+    /// The screen is black, and nothing of the words is on it.
+    pub dark: bool,
     /// `None` outside Recording, when nothing on the page moves.
     pub moving: Option<Moving>,
 }
@@ -103,7 +106,11 @@ impl Page {
             elapsed: elapsed::text(studio.elapsed(at).unwrap_or_default()),
             readings: studio.readings(at),
         });
-        Self { words, moving }
+        Self {
+            words,
+            dark: dark::covers(studio, at),
+            moving,
+        }
     }
 }
 
@@ -126,6 +133,9 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
+        if self.page.dark {
+            return Vec::new();
+        }
         let layout = Layout::new(bounds.size());
         let words = &self.page.words;
 

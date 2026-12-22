@@ -5,6 +5,7 @@
 //! The tests need a Vulkan device and no compositor. Mesa's lavapipe is
 //! enough.
 
+mod dark;
 mod studio;
 
 use image::Rgb;
@@ -62,6 +63,7 @@ fn every_example_has_the_border_of_its_state() {
         ("ready-failed", (Kind::Ground, Kind::Ground)),
         ("ready-key-failed", (Kind::Ground, Kind::Ground)),
         ("ready-no-studio", (Kind::Ground, Kind::Ground)),
+        ("ready-dark", (Kind::Ground, Kind::Ground)),
         ("starting", (Kind::Pale, Kind::Pale)),
         ("recording", (Kind::Red, Kind::Red)),
         ("recording-warning", (Kind::Red, Kind::Red)),
@@ -207,7 +209,10 @@ fn many_tracks_and_other_surfaces_keep_the_border_and_every_meter() {
 #[test]
 fn every_page_draws_on_a_rack_screen() {
     let mut studio = Studio::new(RACK);
-    for name in studio::examples() {
+    for name in studio::examples()
+        .into_iter()
+        .filter(|name| name != "ready-dark")
+    {
         studio.hear_until(&example(&name), 1);
         let picture = studio.draw(&format!("rack-{name}"));
         let ground = *picture.get_pixel(400, 200);

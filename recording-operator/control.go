@@ -108,6 +108,7 @@ type control struct {
 	lastPress      time.Time
 	complaint      string
 	complaintUntil time.Time
+	dark           darkness
 	published      []byte
 }
 
@@ -185,6 +186,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		case <-beat.C:
 			c.look(ctx, tell)
 			repeat = true
+		case <-c.dark.due:
 		case <-c.keys:
 			c.press(ctx)
 		case result := <-c.answers:
@@ -262,10 +264,12 @@ func (c *control) show(repeat bool) {
 	if now.After(c.complaintUntil) {
 		c.complaint = ""
 	}
-	line, err := json.Marshal(draw(c.seen, c.heard, moment{
+	next := draw(c.seen, c.heard, moment{
 		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
 		complaint: c.complaint, keyboardLost: c.keyboardLost.Load(),
-	}))
+	})
+	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), now)
+	line, err := json.Marshal(next)
 	if err != nil {
 		c.log("encoding the picture: " + err.Error())
 		return
@@ -277,8 +281,10 @@ func (c *control) show(repeat bool) {
 }
 
 // press starts the requests of a press, unless it comes right after another
-// one or the result of the last one isn't there yet.
+// one or the result of the last one isn't there yet. It lights a dark screen
+// in every case, because a person has to see that the key works.
 func (c *control) press(ctx context.Context) {
+	c.dark.lightUp()
 	now := time.Now()
 	if c.pressed != nil && c.pressed.waits() || !c.lastPress.IsZero() && now.Sub(c.lastPress) < bounce {
 		return

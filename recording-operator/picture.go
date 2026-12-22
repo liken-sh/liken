@@ -31,9 +31,12 @@ const (
 )
 
 type picture struct {
-	State   string           `json:"state"`
-	Studio  string           `json:"studio"`
-	Message string           `json:"message,omitempty"`
+	State   string `json:"state"`
+	Studio  string `json:"studio"`
+	Message string `json:"message,omitempty"`
+	// Dark asks for a black screen. The rest of the line is still the full
+	// picture, so a screen that doesn't know the field shows Ready.
+	Dark    bool             `json:"dark,omitempty"`
 	Session *picturedSession `json:"session,omitempty"`
 	Tracks  []picturedTrack  `json:"tracks,omitempty"`
 	Last    *picturedLast    `json:"last,omitempty"`

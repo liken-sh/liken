@@ -1,6 +1,6 @@
 ---
 name: start-and-stop-with-a-keyboard
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should go dark between sessions, or when the space bar does nothing."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -147,6 +147,7 @@ spec:
   maxDuration: 12h
   screen:
     resourceClaimTemplateName: practice-screen
+    darkAfter: 10m
 ```
 
 `maxDuration` is for the day when nobody presses the key again. When a
@@ -154,9 +155,14 @@ session has lasted that long, the operator ends it and archives it.
 Choose more than your longest session. Without the field, the limit is
 `12h`, and `0s` means no limit.
 
+`screen.darkAfter` is how long the monitor shows Ready before it
+[goes dark](#when-the-screen-goes-dark). Without the field, that is `10m`,
+and `0s` means never.
+
 You can edit every field but `studio`. An edit applies to the next
-session, and only another `screen` restarts the pod. For another `Studio`,
-create another `Recorder`.
+session, and one of `screen.darkAfter` to the running screen at once. Only
+another `screen.resourceClaimTemplateName` restarts the pod. For another
+`Studio`, create another `Recorder`.
 
 Check that the screen runs:
 
@@ -175,7 +181,8 @@ If `SCREEN` isn't `True`, see
 
 ## 5. Record
 
-The monitor shows Ready and the names of the tracks. Press the space bar.
+The monitor shows Ready and the names of the tracks, or it is dark because
+nothing has happened for a while. Press the space bar in both cases.
 The screen changes to Starting, and then to Recording with a thick red
 border. **Wait for the red border before you play.** Then press the space
 bar again to stop.
@@ -199,15 +206,17 @@ see it too.
 | The screen shows | Meaning |
 | --- | --- |
 | Ready | No session is active, and nothing listens. |
+| Nothing, and the monitor is black | The same as Ready, for longer than `screen.darkAfter`. |
 | Starting | A session is active, and no audio has been saved yet. |
 | Recording | Audio is being saved. Each track has a level meter. |
 | Interrupted | The session goes on, but nothing is being saved now. The screen says why. |
 | Stopping | The session has ended, and the recorder finishes its files. The space bar does nothing until the screen shows Ready. |
 | Unknown | The screen can't find out whether a session is running, so act as if one is. |
 
-The screen changes when the cluster does, and not when you press the key.
-So if a press has no effect, you see that, and the screen says why when it
-knows. A press is never sent later: after a failure, press again.
+A press lights a dark screen at once. Apart from that, the screen changes
+when the cluster does, and not when you press the key. So if a press has no
+effect, you see that, and the screen says why when it knows. A press is
+never sent later: after a failure, press again.
 
 After a press, the key does nothing for a second, and then until the
 screen has the result. So a double press doesn't start a session and end
@@ -215,6 +224,31 @@ it.
 
 **Use the meters to check the microphones.** A track that shows no level
 while somebody plays has an unplugged cable or a muted input.
+
+### When the screen goes dark
+
+After 10 minutes of Ready with nothing else to say, the whole screen
+becomes black. Set another time with `spec.screen.darkAfter`:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"screen":{"darkAfter":"1h"}}}'
+```
+
+**The space bar does the same on a dark screen as on a lit one: one press
+starts a recording.** No key only wakes the screen. If you only
+wanted to see the screen, press the space bar again when it shows Starting
+or Recording. That leaves a short `Recording`, which you can
+[delete](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
+
+The screen stays lit while a session is active, while the last session is
+being saved or needs help, while the state is Unknown, and while there is
+a message, such as that the mixer is off. When one of these begins, a dark
+screen lights up, whoever started the session. The time starts again from
+the beginning when the last of them is over, and also when the pod starts
+again.
+
+A dark screen shows black pixels, and the monitor stays on. The backlight
+of a laptop's panel still gives some light.
 
 ## Remove the screen
 

@@ -1,0 +1,53 @@
+package main
+
+// When the screen goes black. A Ready screen lights a room where people do
+// other things, so it goes black after the darkAfter of the Recorder. Any
+// other picture has something that a person needs to see.
+
+import (
+	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+// darkness follows how long the screen has shown nothing but Ready. It is
+// only in memory, so a new pod starts with a lit screen and the full time.
+type darkness struct {
+	// since is when that began, and zero while there is something else.
+	since time.Time
+	// due wakes the loop at the moment when the screen has to go black. It
+	// is nil when that isn't ahead.
+	due <-chan time.Time
+}
+
+// lightUp starts the time again.
+func (d *darkness) lightUp() { d.since = time.Time{} }
+
+// covers reports whether the screen is black instead of showing p. waits
+// means that the result of a press is still to come.
+func (d *darkness) covers(p picture, r *recording.Recorder, waits bool, now time.Time) bool {
+	d.due = nil
+	if r == nil || waits || !p.idle() {
+		d.lightUp()
+		return false
+	}
+	if d.since.IsZero() {
+		d.since = now
+	}
+	after, set := r.Spec.DarkTime()
+	if !set {
+		return false
+	}
+	left := d.since.Add(after).Sub(now)
+	if left <= 0 {
+		return true
+	}
+	d.due = time.After(left)
+	return false
+}
+
+// idle reports whether a picture says nothing but Ready. The last session is
+// part of it once it is saved.
+func (p picture) idle() bool {
+	return p.State == stateReady && p.Message == "" && (p.Last == nil || p.Last.State == lastSaved)
+}

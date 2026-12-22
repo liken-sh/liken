@@ -587,6 +587,10 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 			r.api.change(func(a *fakeAPI) { a.refusals = 1 })
 			r.tap()
 		}},
+		{"ready-dark", func(w *world) {
+			saved(w)
+			darkAfter("10m")(w)
+		}, func(*room) { wait(10 * time.Minute) }},
 		{"starting", saved, func(r *room) {
 			r.tap()
 			wait(second)

@@ -229,14 +229,49 @@ fn a_program_without_a_window_sleeps_through_its_grace_and_exits() {
     );
 }
 
+/// A dark screen draws nothing for hours, and the guard must tell it from one
+/// that hangs. The grace period is 2 seconds here.
+#[test]
+fn a_dark_window_is_black_and_stays_until_the_stream_ends() {
+    let workspace = Workspace::new("dark");
+    let url = control(&[("ready-dark", 7), ("recording", 20)]);
+
+    let run = run(
+        &workspace,
+        &[
+            "--url",
+            &url,
+            "--capture",
+            &workspace.0.to_string_lossy(),
+            "--capture-at",
+            "1,6,9",
+        ],
+        &[("IDLE_WINDOW_GRACE_SECONDS", "2")],
+    );
+
+    assert_eq!(run.exit, "0", "{}", workspace.read("log"));
+    for name in ["001.00.png", "006.00.png"] {
+        let picture = workspace.picture(name);
+        assert!(picture.pixels().all(|pixel| pixel.0 == [0; 3]), "{name}");
+    }
+    assert_eq!(workspace.picture("009.00.png").get_pixel(5, 500).0, RED);
+    assert!(run.cpu < 3.0, "the program used {} s of CPU time", run.cpu);
+}
+
 /// The compositor keeps the last picture of a client that draws no more, so
 /// a picture that says Ready has to go away. The CPU time shows that the
 /// loop doesn't spin until then.
 #[test]
 fn a_program_that_can_draw_no_more_ends_and_takes_its_picture_away() {
-    for fault in ["lost:1", "hung:1"] {
-        let workspace = Workspace::new(&fault.replace(':', "-"));
-        let url = control(&[("recording", 20)]);
+    let cases = [
+        ("lost:1", "recording"),
+        ("hung:1", "recording"),
+        ("lost:1", "ready-dark"),
+        ("hung:1", "ready-dark"),
+    ];
+    for (fault, page) in cases {
+        let workspace = Workspace::new(&format!("{page}-{}", fault.replace(':', "-")));
+        let url = control(&[(page, 20)]);
 
         let run = run(
             &workspace,

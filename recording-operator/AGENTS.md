@@ -72,6 +72,11 @@ People play or stop playing because of what the screen says:
   the recorder doesn't answer, the state is `unknown` (`picture.go`).
 - **The state comes from the cluster, never from the key.** A press that
   was lost is then visible.
+- **The screen is black only when it would say Ready and nothing else.**
+  `control` decides that (`dark.go`), and the screen stays lit when the two
+  don't understand each other. A press lights the screen before anything
+  answers, and there is no key that only wakes it, because that press would
+  lose a take.
 - **A press acts at once or never.** A press that `control` kept and sent
   minutes later would record a room that nobody expects to be recorded
   (`keypress.go`).
@@ -90,8 +95,8 @@ People play or stop playing because of what the screen says:
 - `screen.go` creates the objects of a `Recorder`'s screen, and
   `screenpod.go` is its pod.
 - `control.go` is the loop of `control`, `picture.go` turns the objects
-  and the recorder's state into a line for the screen, and `keyboard.go`
-  reads the space bar.
+  and the recorder's state into a line for the screen, `dark.go` decides
+  when the screen goes black, and `keyboard.go` reads the space bar.
 - `images.go` chooses the images of the recorder and the screen.
 - `reasons.go` has the reasons of the conditions. The recorder's own
   reasons pass through. The guide `troubleshoot.md` explains all of them,

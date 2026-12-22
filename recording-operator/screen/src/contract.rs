@@ -42,6 +42,9 @@ pub struct Line {
     /// Why the state is what it is, or a warning. It can come with any
     /// state.
     pub message: Option<String>,
+    /// Asks for a black screen. An older `control` never sends it, and the
+    /// screen then stays lit.
+    pub dark: bool,
     /// The active session.
     pub session: Option<Session>,
     pub tracks: Vec<Track>,
