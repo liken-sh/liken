@@ -115,7 +115,9 @@ func (p Publisher) metadata(c *Component, image Image, version, recipe string) (
 // A tracked image gets licenses from its package.toml, because it
 // contains liken's own code. A pinned image contains other projects'
 // packages under their own licenses, so it gets no licenses label and
-// its SBOM lists the license of each package. created is the
+// its SBOM lists the license of each package. An image whose entry in
+// package.toml sets a license gets that one, in both kinds of component,
+// because the image contains only data under it. created is the
 // committer time of the commit, so running the publish again at the
 // same commit writes the same value. The config's own created field is
 // the build time, because passing SOURCE_DATE_EPOCH to the build would
@@ -134,6 +136,9 @@ func (p Publisher) ownLabels(c *Component, image Image, version, recipe string) 
 	}
 	if !c.Pinned() && c.Package.License != "" {
 		labels[ociKey("licenses")] = c.Package.License
+	}
+	if image.License != "" {
+		labels[ociKey("licenses")] = image.License
 	}
 	if c.Pinned() {
 		labels[recipeLabel] = recipe

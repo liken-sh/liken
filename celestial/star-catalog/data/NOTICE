@@ -1,0 +1,67 @@
+Star catalog for celestial-solver, from Gaia DR4 and Hipparcos
+
+License
+
+This image contains a star catalog that is derived from ESA's Gaia and
+Hipparcos data. ESA distributes that data under the Creative Commons
+Attribution-NonCommercial 3.0 IGO license (CC BY-NC 3.0 IGO), and the
+catalog is under the same license:
+
+  https://creativecommons.org/licenses/by-nc/3.0/igo/
+
+The file LICENSE has its text. The license does not allow commercial
+use. Before any commercial use, ask ESA for permission, as its terms
+and conditions describe:
+
+  https://www.cosmos.esa.int/web/esdc/terms-and-conditions
+
+Credit
+
+  Credit: ESA, Gaia DPAC
+  Credit: ESA
+
+The first line is for the Gaia data, and the second is for the
+Hipparcos data.
+
+Acknowledgement
+
+This work has made use of data from the European Space Agency (ESA)
+mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia
+Data Processing and Analysis Consortium (DPAC,
+https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the
+DPAC has been provided by national institutions, in particular the
+institutions participating in the Gaia Multilateral Agreement.
+
+If you publish research that uses the catalog, ESA also asks you to
+cite the Gaia papers that this page lists:
+
+  https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/
+
+The Hipparcos stars come from the new reduction of the Hipparcos data:
+van Leeuwen 2007, A&A 474, 653, doi:10.1051/0004-6361:20078357.
+
+Changes to the data
+
+This catalog is not the data that ESA published. Greg Aker reduced and
+reformatted it with the forge program of celestial-catalog
+(https://github.com/gaker/celestial):
+
+- It has the Gaia DR4 stars brighter than G magnitude 18.5, and the
+  Hipparcos stars brighter than Hp magnitude 7.5. A star that is in
+  both appears once.
+- It keeps each star's identifier, position, proper motion, parallax,
+  and magnitude, and flags that describe them. It leaves out the other
+  columns.
+- The positions of the Hipparcos stars were moved from epoch J1991.25
+  to J2017.5, the epoch of Gaia DR4.
+- The stars are sorted into the cells of a HEALPix grid, and each cell
+  keeps only its brightest stars: 100 for each cell of order 6 in the
+  small catalog, 50 for each cell of order 8 in the standard catalog,
+  and 200 for each cell of order 8 in the full catalog.
+- The result is one binary file in the format of celestial-catalog.
+
+The liken project (https://github.com/liken-sh/liken) put Greg Aker's
+file into this image and did not change it.
+
+ESA gives no warranty for the data, and does not endorse this catalog,
+celestial, or liken.

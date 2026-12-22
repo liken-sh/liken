@@ -1,0 +1,8 @@
+# The build reads the Dockerfile, the manifest that the SBOM records
+# come from, and the license files of the data. The checks and the
+# documentation stay out of the build context, so a change to one of
+# them needs no new revision.
+*
+!Dockerfile
+!pin.toml
+!data

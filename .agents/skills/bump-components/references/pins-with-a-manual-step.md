@@ -17,3 +17,8 @@ Each of these scripts needs a step that no section of the skill gives.
   bump reads the root through Sigstore's TUF repository with the
   pinned cosign, so it needs docker. Read its diff for each key that
   was added or removed.
+- **`celestial/star-catalog/latest.sh`** downloads three star catalogs,
+  8.7 GB, to compute their digests. For a new Gaia release, it stops
+  until you write the new links into `pin.toml` and the `Dockerfile`.
+  After the bump, compare `data/NOTICE` and the sizes in `README.md`
+  with upstream's documentation.

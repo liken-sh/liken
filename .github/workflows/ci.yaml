@@ -285,6 +285,7 @@ jobs:
             --skip studio-operator/
             --skip recording-operator/
             --skip celestial/sky/
+            --skip celestial/star-catalog/
             --skip theater-operator/
 
   # The graph job proves that the generated workflows are current, that
@@ -1632,6 +1633,42 @@ jobs:
       security-events: write
       id-token: write
 
+  star-catalog:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['star-catalog'].check }}
+    uses: ./.github/workflows/component-star-catalog.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['star-catalog'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['star-catalog'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['star-catalog'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['star-catalog'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['star-catalog'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  star-catalog-publish:
+    needs: [plan, star-catalog, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['star-catalog'].publish != 'none' }}
+    uses: ./.github/workflows/component-star-catalog.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['star-catalog'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['star-catalog'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   theater-operator:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['theater-operator'].check }}
@@ -1688,7 +1725,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, sky, theater-operator]
+    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, sky, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -2040,7 +2077,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, sky, sky-publish, theater-operator, theater-operator-publish]
+    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, sky, sky-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

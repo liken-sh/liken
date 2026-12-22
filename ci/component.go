@@ -100,6 +100,12 @@ type Image struct {
 	// contain Markdown. Aliases use the same description because they
 	// push the same digest.
 	Description string `toml:"description"`
+	// License is an SPDX expression for an image that contains only data
+	// with a license of its own, such as a star catalog. The publish
+	// writes it to org.opencontainers.image.licenses in place of the
+	// license of the component, which covers the build files. An image
+	// of programs leaves it empty.
+	License string `toml:"license"`
 	// Context and File are both relative to the component. File is not
 	// relative to Context.
 	Context string `toml:"context"`

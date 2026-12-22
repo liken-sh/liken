@@ -1,0 +1,41 @@
+# The three catalog files that Greg Aker publishes for celestial-solver,
+# in a folder on Dropbox that celestial's documentation links to:
+# https://github.com/gaker/celestial/blob/main/book/src/catalog/get-a-catalog.md
+#
+# Upstream publishes no digest of these files, so each sha256 is of the
+# bytes that Dropbox served when latest.sh --bump ran. The host is
+# dl.dropboxusercontent.com, which serves the file itself. The host of
+# the links in the folder, www.dropbox.com, needs a second parameter to
+# do that, and the & between the two would end the download_url of the
+# purl.
+#
+# The Dockerfile fetches the same files by the same checksums, and
+# `ci pins` fails when the two differ. Each entry becomes the SBOM
+# record of one image. The type is library, because syft drops a
+# component of the type data from an image's SBOM. The license is the
+# one that ESA distributes the Gaia and Hipparcos data under, and
+# data/NOTICE has the credit that it requires.
+
+[catalog-small]
+version = "gaia_dr4.20261209"
+url = "https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/AKuvxY7PZmgKT8C6J14tV8s/Gaia-DR4/catalog-small.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7"
+sha256 = "0851efc7b36a89c37f9b4481d21e6dba3e0a87a80d2490f8f38386e7b6ea5919"
+purl = "pkg:generic/catalog-small@gaia_dr4.20261209?download_url=https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/AKuvxY7PZmgKT8C6J14tV8s/Gaia-DR4/catalog-small.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7&checksum=sha256:0851efc7b36a89c37f9b4481d21e6dba3e0a87a80d2490f8f38386e7b6ea5919"
+license = "CC-BY-NC-3.0-IGO"
+type = "library"
+
+[catalog-standard]
+version = "gaia_dr4.20261209"
+url = "https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/AMwUE-zrummWucHOM4T18Lg/Gaia-DR4/catalog-standard.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7"
+sha256 = "1bfa0493749d546fbed64d6f191c237c072f8188644928cc66e165743d913210"
+purl = "pkg:generic/catalog-standard@gaia_dr4.20261209?download_url=https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/AMwUE-zrummWucHOM4T18Lg/Gaia-DR4/catalog-standard.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7&checksum=sha256:1bfa0493749d546fbed64d6f191c237c072f8188644928cc66e165743d913210"
+license = "CC-BY-NC-3.0-IGO"
+type = "library"
+
+[catalog-full]
+version = "gaia_dr4.20261209"
+url = "https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/ALFDU04J8Xdw43_GsKhFePo/Gaia-DR4/catalog-full.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7"
+sha256 = "b79fb865f8c8ea074c5ca68668222d26b31528bc0b2ff39d370044a856c6140f"
+purl = "pkg:generic/catalog-full@gaia_dr4.20261209?download_url=https://dl.dropboxusercontent.com/scl/fo/qfixpij6puo3wxo9k1lvq/ALFDU04J8Xdw43_GsKhFePo/Gaia-DR4/catalog-full.bin?rlkey=j86pm4vsjs1ys5p3iwj3du0s7&checksum=sha256:b79fb865f8c8ea074c5ca68668222d26b31528bc0b2ff39d370044a856c6140f"
+license = "CC-BY-NC-3.0-IGO"
+type = "library"

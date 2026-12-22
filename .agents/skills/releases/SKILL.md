@@ -239,7 +239,9 @@ A base installs from a dated snapshot of Debian sid. `indi` installs
 from dated snapshots of Ubuntu, the INDI PPA, and the PHD2 PPA. CI
 builds the images of `indi` only when its tag is new. `astrometry` is the
 plate solver that `astrophotography-operator` runs. It is pinned on
-the Debian snapshot of the bases and moves with them. `trust` pins the
+the Debian snapshot of the bases and moves with them. `star-catalog` is
+the star catalogs of `celestial-solver`, and its version names the Gaia
+release and the date of upstream's files. `trust` pins the
 CA bundle that the OS build uses, and that every image that verifies
 TLS uses, so one bump updates all of them. A change to a base's recipe
 needs a new revision, and so does each pinned component that builds
@@ -336,7 +338,7 @@ annotations.
 | `org.opencontainers.image.url` | `https://liken.sh/` | config, index, manifest |
 | `org.opencontainers.image.documentation` | the component's manual, `https://liken.sh/<prefix>/`, or its directory in the repository at the commit when it has no manual | config, index, manifest |
 | `org.opencontainers.image.vendor` | `liken` | config, index, manifest |
-| `org.opencontainers.image.licenses` | the `license` of a tracked component's `package.toml`. A pinned image writes none | config, index, manifest |
+| `org.opencontainers.image.licenses` | the `license` of the image's `[[outputs.images]]` entry when it has one, or else the `license` of a tracked component's `package.toml`. Any other pinned image writes none | config, index, manifest |
 | `org.opencontainers.image.base.name` | the image the build starts from: a pulled pinned base by its tag, or an outside image of `toolchains/images.toml` by its fully qualified name | index, manifest |
 | `org.opencontainers.image.base.digest` | the digest of that image's index | index, manifest |
 | `sh.liken.recipe` | a pinned image's recipe | config |
@@ -353,7 +355,9 @@ the images job writes, and would build every image again.
 tracked image can also contain programs of other projects, such as the
 GPL programs of a base. A pinned image contains only the packages of
 other projects, so it writes no `licenses` key. The image's SBOM lists
-the license of each package.
+the license of each package. An image that contains only data under one
+license, such as `star-catalog-small`, sets `license` in its
+`[[outputs.images]]` entry, and `licenses` is the license of the data.
 
 The base keys are only annotations, because an annotation does not
 pass through `FROM`. An image on `scratch` writes no base key, because

@@ -173,6 +173,9 @@ group "default" {
     "recording-operator-recorder",
     "recording-operator-screen",
     "sky",
+    "star-catalog-small",
+    "star-catalog-standard",
+    "star-catalog-full",
     "theater-operator",
   ]
 }
@@ -1513,6 +1516,69 @@ target "sky" {
   tags       = ["ghcr.io/liken-sh/sky:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/sky:buildcache"]
   cache-to   = CACHE_WRITE == "sky" ? ["type=registry,ref=ghcr.io/liken-sh/sky:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "star-catalog-small" {
+  description = "A Gaia DR4 star catalog of 276 MB for celestial-solver, for fields of a degree or more. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+  context    = "celestial/star-catalog"
+  dockerfile = "Dockerfile"
+  target     = "small"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "manifest" = "toolchains/manifest"
+  }
+  args = {
+    VERSION = "gaia_dr4.20261209"
+  }
+  tags       = ["ghcr.io/liken-sh/star-catalog-small:gaia_dr4.20261209-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/star-catalog-small:buildcache", "type=registry,ref=ghcr.io/liken-sh/star-catalog-small:buildcache-gaia_dr4.20261209-1"]
+  cache-to = concat(
+    CACHE_WRITE == "star-catalog-small" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-small:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "star-catalog-small" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-small:buildcache-gaia_dr4.20261209-1,mode=max,ignore-error=true"] : [],
+  )
+}
+
+target "star-catalog-standard" {
+  description = "A Gaia DR4 star catalog of 2.2 GB for celestial-solver, for fields of 20 arcminutes or more. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+  context    = "celestial/star-catalog"
+  dockerfile = "Dockerfile"
+  target     = "standard"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "manifest" = "toolchains/manifest"
+  }
+  args = {
+    VERSION = "gaia_dr4.20261209"
+  }
+  tags       = ["ghcr.io/liken-sh/star-catalog-standard:gaia_dr4.20261209-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/star-catalog-standard:buildcache", "type=registry,ref=ghcr.io/liken-sh/star-catalog-standard:buildcache-gaia_dr4.20261209-1"]
+  cache-to = concat(
+    CACHE_WRITE == "star-catalog-standard" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-standard:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "star-catalog-standard" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-standard:buildcache-gaia_dr4.20261209-1,mode=max,ignore-error=true"] : [],
+  )
+}
+
+target "star-catalog-full" {
+  description = "A Gaia DR4 star catalog of 6.2 GB for celestial-solver, with more faint stars than the standard one. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+  context    = "celestial/star-catalog"
+  dockerfile = "Dockerfile"
+  target     = "full"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "manifest" = "toolchains/manifest"
+  }
+  args = {
+    VERSION = "gaia_dr4.20261209"
+  }
+  tags       = ["ghcr.io/liken-sh/star-catalog-full:gaia_dr4.20261209-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/star-catalog-full:buildcache", "type=registry,ref=ghcr.io/liken-sh/star-catalog-full:buildcache-gaia_dr4.20261209-1"]
+  cache-to = concat(
+    CACHE_WRITE == "star-catalog-full" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-full:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "star-catalog-full" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/star-catalog-full:buildcache-gaia_dr4.20261209-1,mode=max,ignore-error=true"] : [],
+  )
 }
 
 target "theater-operator" {

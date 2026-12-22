@@ -1,0 +1,63 @@
+# The star catalogs of celestial-solver, as images that contain one
+# catalog file with its license, and no program. A pod mounts one as an
+# image volume.
+[package]
+name = "star-catalog"
+# The Gaia release that the stars come from, and the UTC date when
+# upstream uploaded the newest of the three files, as YYYYMMDD.
+# latest.sh --bump writes it here and in pin.toml.
+version = "gaia_dr4.20261209"
+revision = 1
+# The license of the build files in this directory. The data has a
+# license of its own, which each image below names.
+license = "MIT"
+
+# Each one is a label of the image, sh.liken.upstream.<name>.
+# catalog-format is the version in the header of the file. A release of
+# celestial-catalog reads one format version, and refuses any other.
+[package.upstream]
+gaia = "DR4"
+catalog-format = "2"
+
+# Each image's SBOM record comes from image-sbom, which builds from
+# toolchains/manifest on the Go image of toolchains.
+[depends]
+components = ["toolchains"]
+
+# shellcheck and the whitespace checks, from .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+
+[outputs]
+# The publish job compresses, scans, and uploads up to 8.7 GB of
+# catalogs when the build cache does not have them.
+timeout = 90
+
+[[outputs.images]]
+name = "star-catalog-small"
+description = "A Gaia DR4 star catalog of 276 MB for celestial-solver, for fields of a degree or more. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+target = "small"
+license = "CC-BY-NC-3.0-IGO"
+contexts = { manifest = "toolchains/manifest" }
+smoke = "celestial/star-catalog/smoke/star-catalog.sh"
+
+[[outputs.images]]
+name = "star-catalog-standard"
+description = "A Gaia DR4 star catalog of 2.2 GB for celestial-solver, for fields of 20 arcminutes or more. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+target = "standard"
+license = "CC-BY-NC-3.0-IGO"
+contexts = { manifest = "toolchains/manifest" }
+smoke = "celestial/star-catalog/smoke/star-catalog.sh"
+
+[[outputs.images]]
+name = "star-catalog-full"
+description = "A Gaia DR4 star catalog of 6.2 GB for celestial-solver, with more faint stars than the standard one. Data only. Not for commercial use. Credit: ESA, Gaia DPAC. Credit: ESA."
+target = "full"
+# When the build cache does not have the catalog, the job downloads
+# 6.2 GB, compresses it, uploads it to the cache, and loads the image for
+# the smoke check.
+timeout = 90
+license = "CC-BY-NC-3.0-IGO"
+contexts = { manifest = "toolchains/manifest" }
+smoke = "celestial/star-catalog/smoke/star-catalog.sh"

@@ -145,6 +145,36 @@ var pinnedLabelsOfFormat = map[string]map[string]string{
 	},
 }
 
+// An image that contains only data can have a license that differs from
+// the license of the component's build files. The publish labels it with
+// the image's own license, for a pinned component too.
+func TestAnImageWithItsOwnLicenseIsLabeledWithIt(t *testing.T) {
+	cases := map[string]string{
+		"a pinned component":  "version = \"dr4\"\nrevision = 1\n",
+		"a tracked component": "",
+	}
+	for name, pin := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := writeTree(t, map[string]string{
+				"catalog/package.toml": "[package]\nname = \"catalog\"\nlicense = \"MIT\"\n" + pin +
+					"[[outputs.images]]\nname = \"catalog\"\ndescription = \"Stars.\"\nlicense = \"CC-BY-NC-3.0-IGO\"\n",
+				"catalog/Dockerfile":     "FROM scratch\n",
+				"toolchains/images.toml": fixtureImages,
+			})
+			p, _, components := fixturePublisher(t, root, nil)
+			m, err := p.metadata(components["catalog"], components["catalog"].Outputs.Images[0], "v", "sha256:r")
+			if err != nil {
+				t.Fatalf("building the image metadata: %v", err)
+			}
+			for kind, keys := range map[string]map[string]string{"label": m.Labels, "annotation": m.Annotations} {
+				if got := keys[ociKey("licenses")]; got != "CC-BY-NC-3.0-IGO" {
+					t.Errorf("the %s %s is %q, want CC-BY-NC-3.0-IGO", kind, ociKey("licenses"), got)
+				}
+			}
+		})
+	}
+}
+
 func TestAChangeToThePinnedLabelsNeedsANewRecipeFormat(t *testing.T) {
 	p, _, components := fixturePublisher(t, metadataTree(t), nil)
 	m, err := p.metadata(components["mpv"], components["mpv"].Outputs.Images[0], "20261101-1", "sha256:r")
