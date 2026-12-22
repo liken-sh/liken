@@ -448,10 +448,19 @@ spec:
                         description: >-
                           The conditions that must hold before the
                           action runs. The operator waits for each one
-                          until the action's timeout. They bind only the
-                          actions that the operator runs: a move that a
-                          person makes in KStars is stopped only by the
-                          drivers' park locks.
+                          until the action's timeout. While the operator
+                          doesn't know when the night ends, a `SetUp`
+                          with no `setUpUntil` doesn't count for an
+                          action that opens or unparks, for any action
+                          of an activation except `Parked` and `Closed`,
+                          and for a trigger's `job` whose `when` names
+                          the status `True`. A `job` runs without that
+                          wait when `when` names `MoveStopped`,
+                          `AttentionNeeded`, or `Parked`, because these
+                          can be a reason to close a roof. They bind
+                          only the actions that the operator runs: a
+                          move that a person makes in KStars is stopped
+                          only by the drivers' park locks.
                         items:
                           type: object
                           required: [type]
@@ -662,10 +671,19 @@ spec:
                         description: >-
                           The conditions that must hold before the
                           action runs. The operator waits for each one
-                          until the action's timeout. They bind only the
-                          actions that the operator runs: a move that a
-                          person makes in KStars is stopped only by the
-                          drivers' park locks.
+                          until the action's timeout. While the operator
+                          doesn't know when the night ends, a `SetUp`
+                          with no `setUpUntil` doesn't count for an
+                          action that opens or unparks, for any action
+                          of an activation except `Parked` and `Closed`,
+                          and for a trigger's `job` whose `when` names
+                          the status `True`. A `job` runs without that
+                          wait when `when` names `MoveStopped`,
+                          `AttentionNeeded`, or `Parked`, because these
+                          can be a reason to close a roof. They bind
+                          only the actions that the operator runs: a
+                          move that a person makes in KStars is stopped
+                          only by the drivers' park locks.
                         items:
                           type: object
                           required: [type]
@@ -943,11 +961,21 @@ spec:
                               description: >-
                                 The conditions that must hold before the
                                 action runs. The operator waits for each
-                                one until the action's timeout. They
-                                bind only the actions that the operator
-                                runs: a move that a person makes in
-                                KStars is stopped only by the drivers'
-                                park locks.
+                                one until the action's timeout. While
+                                the operator doesn't know when the night
+                                ends, a `SetUp` with no `setUpUntil`
+                                doesn't count for an action that opens
+                                or unparks, for any action of an
+                                activation except `Parked` and `Closed`,
+                                and for a trigger's `job` whose `when`
+                                names the status `True`. A `job` runs
+                                without that wait when `when` names
+                                `MoveStopped`, `AttentionNeeded`, or
+                                `Parked`, because these can be a reason
+                                to close a roof. They bind only the
+                                actions that the operator runs: a move
+                                that a person makes in KStars is stopped
+                                only by the drivers' park locks.
                               items:
                                 type: object
                                 required: [type]

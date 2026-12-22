@@ -334,9 +334,15 @@ begins in the evening always ends by solar noon the next day.
 The operator doesn't compute these times. It asks `sky`, the second
 container of its pod, and writes the night that ends next to the
 `Observatory`'s `status.night`. While `sky` doesn't answer, a night
-that the operator already knows still ends on time, also after an
-operator restart. When the operator doesn't know when a night ends, the
-`Observatory` reports `NightKnown` `False`, and:
+that the operator already knows still ends on time. After an operator
+restart, that is the night in `status.night`, from its `noonTime` to its
+`endTime`. The operator doesn't know when a `SetUp` from before that noon
+expires until `sky` answers. An edit of the `Observatory` can move it to
+another place, so a restarted operator also asks `sky` again after one.
+
+When the operator doesn't know when the present night ends, the
+`Observatory` reports `NightKnown` `False`. While it doesn't know when a
+night ends:
 
 * A `SetUp` with no `--until` stays `True`, because it may still count.
   It doesn't start anything, because it may also have expired. A
@@ -346,9 +352,16 @@ operator restart. When the operator doesn't know when a night ends, the
   within a minute, starts as usual. One that waited longer keeps
   waiting, because the night may be over.
 * A trigger's action that opens or unparks something waits when it
-  `requires` that `SetUp`, as when a dome opens again after rain.
+  `requires` that `SetUp`, as when a dome opens again after rain. A
+  trigger's `job` can open a roof or close one, and the operator can't
+  tell which, so it goes by the trigger's `when`. The job waits when
+  `when` names the status `True`, such as `Safe` `True`. It doesn't wait
+  when `when` names `False` or `Unknown`, or names `True` for
+  `MoveStopped`, `AttentionNeeded`, or `Parked`, because each of these can
+  be a reason to close the roof.
 * Everything that parks, closes, or stops the equipment works as on any
-  night, in a trigger and in the deactivation. It doesn't depend on when
+  night, in a trigger and in the deactivation, and so does each `job` of
+  the deactivation. It doesn't depend on when
   the night ends. A trigger on the `SetUp` itself is different: it runs
   only when the `SetUp` turns `False`.
 

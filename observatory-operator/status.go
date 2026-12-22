@@ -106,7 +106,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 		composed[d.key()] = next
 		object := d.object
 		at := o.homeOf(t, d.kind, d.name())
-		expiry = nextExpiry(expiry, object.Status.Conditions, object.Status.SetUpUntil, object.Status.SetUpExpiryTime, at)
+		expiry = nextExpiry(expiry, object.Status.Conditions, object.Status.SetUpUntil, at)
 		failed := writeStatus(o.recorder, client, seen, d.kind, &object, reference(d.kind, object.Metadata),
 			func(current *deviceObject) any { return current.Status },
 			func(current *deviceObject) (any, []observatory.Condition) {
@@ -114,11 +114,10 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 				var transitions []observatory.Condition
 				composed.Conditions, transitions = mergeConditions(current.Status.Conditions, next.Conditions)
 				composed.SetUpUntil = current.Status.SetUpUntil
-				stored := current.Status.SetUpExpiryTime
-				if expired := expireSetUp(&composed.Conditions, composed.SetUpUntil, stored, at); expired != nil {
+				if expired := expireSetUp(&composed.Conditions, composed.SetUpUntil, at); expired != nil {
 					transitions = append(transitions, *expired)
 				}
-				composed.SetUpExpiryTime = expiryTime(composed.Conditions, composed.SetUpUntil, stored, at)
+				composed.SetUpExpiryTime = expiryTime(composed.Conditions, composed.SetUpUntil, at)
 				current.APIVersion, current.Kind, current.Status = observatory.APIVersion, d.kind.Name, composed
 				return composed, transitions
 			})
@@ -209,27 +208,27 @@ type statusParts[T any] struct {
 // failed.
 func writeTyped[S, T any](recorder *events.Recorder, client *apiclient.Client, seen *statusMemo, kind observatory.Kind, object *observatory.Object[S, T], next T, parts statusParts[T], expiry *time.Time) bool {
 	stored := *object
-	var until, expires *time.Time
+	var until *time.Time
 	if parts.until != nil {
-		until, expires = *parts.until(&stored.Status), *parts.expires(&stored.Status)
+		until = *parts.until(&stored.Status)
 	}
-	*expiry = nextExpiry(*expiry, *parts.conditions(&stored.Status), until, expires, parts.home)
+	*expiry = nextExpiry(*expiry, *parts.conditions(&stored.Status), until, parts.home)
 	return writeStatus(recorder, client, seen, kind, &stored, reference(kind, stored.Metadata),
 		func(copy *observatory.Object[S, T]) any { return copy.Status },
 		func(copy *observatory.Object[S, T]) (any, []observatory.Condition) {
 			composed := next
 			var transitions []observatory.Condition
 			*parts.conditions(&composed), transitions = mergeConditions(*parts.conditions(&copy.Status), *parts.conditions(&next))
-			var until, expires *time.Time
+			var until *time.Time
 			if parts.until != nil {
-				until, expires = *parts.until(&copy.Status), *parts.expires(&copy.Status)
+				until = *parts.until(&copy.Status)
 				*parts.until(&composed) = until
 			}
-			if expired := expireSetUp(parts.conditions(&composed), until, expires, parts.home); expired != nil {
+			if expired := expireSetUp(parts.conditions(&composed), until, parts.home); expired != nil {
 				transitions = append(transitions, *expired)
 			}
 			if parts.expires != nil {
-				*parts.expires(&composed) = expiryTime(*parts.conditions(&composed), until, expires, parts.home)
+				*parts.expires(&composed) = expiryTime(*parts.conditions(&composed), until, parts.home)
 			}
 			copy.APIVersion, copy.Kind, copy.Status = observatory.APIVersion, kind.Name, composed
 			return composed, transitions

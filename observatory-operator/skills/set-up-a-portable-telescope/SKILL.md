@@ -118,7 +118,8 @@ east   lab           Ready   east-tonight   desktop   east-telescope.observatory
 
 The operator writes that time into `status.setUpExpiryTime`. It is
 your `--until` when you gave one, and the dawn otherwise. The column
-is `<none>` while the resource is not set up. `status.setUpUntil`
+is `<none>` while the resource is not set up, and while the operator
+doesn't know when the night ends. `status.setUpUntil`
 contains only the value you wrote with `--until`, so it is empty when
 the confirmation lasts until dawn.
 

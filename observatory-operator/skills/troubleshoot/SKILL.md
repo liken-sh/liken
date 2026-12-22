@@ -91,15 +91,25 @@ False](#an-observatory-reports-nightknown-false).
 The operator asks `sky`, the second container of its pod, when each
 night ends. `NightKnown` `False` with the reason `SkyNoAnswer` means
 that `sky` doesn't answer and that the operator doesn't know when this
-night ends. The message ends with the error. The operator asks again at
-least every 30 seconds, so the condition turns `True` soon after `sky`
-answers.
+night ends. The message ends with the error. The operator waits up to 30
+seconds after each try, and a try takes 10 seconds or more when `sky` is
+slow. So the condition turns `True` within about a minute after `sky`
+answers again.
+
+The reason `SkyRefused` means that `sky` runs and can't compute this
+night, and the message ends with its reason. `sky` refuses a time before
+1973, for example, which a machine with no battery for its clock has
+until NTP sets the time. Correct what the message names. The operator
+asks again every 30 seconds.
 
 Weather triggers, parking, and the end of a reservation still work. A
 running session keeps running. A `SetUp` with no `--until` doesn't
 expire, and a reservation that needs that `SetUp`, or that has waited
 for a requirement, doesn't start. A dome that rain closed stays closed
-when the action that opens it again requires that `SetUp`. To observe
+when the action that opens it again requires that `SetUp`, and a
+trigger's `job` that requires it waits too when the trigger is on a
+condition such as `Safe` `True`. A `job` on `Safe` `False` runs at once.
+To observe
 before `sky` is back, give the confirmation its own end, and create a
 new reservation:
 
@@ -120,6 +130,53 @@ container waits with `ImagePullBackOff`, correct the tag of
 `ghcr.io/liken-sh/sky` in your `kustomization.yaml`. [Install the
 operator](https://liken.sh/observatory/docs/guides/install/#apply-the-manifests) says which one to
 use.
+
+## A new version of the operator doesn't roll out
+
+An upgrade starts the new pod beside the old one, and stops the old one
+only when both containers of the new pod are `Ready`. When the new pod's
+`sky` can't start, the upgrade waits, and two pods stay:
+
+```console
+$ kubectl get pods -n liken-system -l app=observatory-operator
+NAME                                    READY   STATUS             RESTARTS   AGE
+observatory-operator-5c9f7d8b6d-x2k4q   2/2     Running            0          12d
+observatory-operator-7b64c5f9c8-m8n7w   1/2     ImagePullBackOff   0          6m
+```
+
+Your observatory keeps working in this state. The old pod still runs your
+reservations and closes up in bad weather, at the old version. Don't
+delete it.
+
+After 10 minutes, the default `progressDeadlineSeconds` of a
+`Deployment`, `kubectl rollout status` ends with the error `exceeded its
+progress deadline`. When Flux applies the operator with `wait` or
+`healthChecks`, its health check fails too, and the `Kustomization` isn't
+`Ready`. Neither stops the old pod, and the upgrade still completes once
+`sky` starts.
+
+To find the cause, describe the new pod by its name, because
+`deployment/observatory-operator` can select the old one:
+
+```sh
+kubectl describe pod -n liken-system observatory-operator-7b64c5f9c8-m8n7w
+```
+
+The state of the container `sky` and the Events at the end name the
+cause. For `ImagePullBackOff`, correct the tag of `ghcr.io/liken-sh/sky`
+in your `kustomization.yaml`, as [Install the
+operator](https://liken.sh/observatory/docs/guides/install/#apply-the-manifests) describes, and apply
+it again. Kubernetes then replaces the pod that doesn't start. The upgrade
+is done when one pod is left with `2/2`:
+
+```sh
+kubectl rollout status -n liken-system deployment/observatory-operator
+```
+
+A `sky` that starts and exits again can let the upgrade through, because
+a container counts as `Ready` while it runs. The new version of the
+operator then works without `sky`, and [the Observatory reports
+NightKnown False](#an-observatory-reports-nightknown-false).
 
 ## A resource reports ParentFound False
 

@@ -135,7 +135,10 @@ Every action also takes these fields:
   must hold before the action runs. `status` is `"True"` unless you
   set it. The operator waits for each condition until the timeout, and
   the action's summary says what it waits for, such as
-  `Waiting for WeatherStation lab Safe=True`. `requires` applies only
+  `Waiting for WeatherStation lab Safe=True`. An action that requires a
+  `SetUp` can also wait [while the operator doesn't know when the night
+  ends](/docs/concepts/how-a-reservation-runs/#requirements-and-dawn).
+  `requires` applies only
   to the operator's own actions. When a person moves a mount in KStars,
   only the drivers' park locks can stop the move.
 - `after` lists resources, as `{kind, name}`, whose runs in the same

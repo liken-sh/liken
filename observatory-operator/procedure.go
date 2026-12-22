@@ -62,7 +62,10 @@ type procCall struct {
 	// deactivation. Summaries and Events show it, because a trigger's
 	// name, such as triggers[0], tells a person nothing.
 	condition string
-	actions   []action
+	// when is the condition that starts a trigger in spec.triggers. It has
+	// no Type for activation and deactivation.
+	when    observatory.When
+	actions []action
 	// since is the time of the condition transition that started the
 	// run.
 	since time.Time
@@ -516,7 +519,7 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 			want := conditionStatus(req.Status)
 			held := conditionOf(conditions, req.Type)
 			ended, why := false, ""
-			if a.needsTonight(c.trigger) {
+			if c.needsTonight(a) {
 				ended, why = o.setUpEnded(t, targets[0], held)
 			}
 			if held.Status != want || ended {

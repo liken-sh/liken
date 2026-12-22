@@ -379,10 +379,19 @@ spec:
                         description: >-
                           The conditions that must hold before the
                           action runs. The operator waits for each one
-                          until the action's timeout. They bind only the
-                          actions that the operator runs: a move that a
-                          person makes in KStars is stopped only by the
-                          drivers' park locks.
+                          until the action's timeout. While the operator
+                          doesn't know when the night ends, a `SetUp`
+                          with no `setUpUntil` doesn't count for an
+                          action that opens or unparks, for any action
+                          of an activation except `Parked` and `Closed`,
+                          and for a trigger's `job` whose `when` names
+                          the status `True`. A `job` runs without that
+                          wait when `when` names `MoveStopped`,
+                          `AttentionNeeded`, or `Parked`, because these
+                          can be a reason to close a roof. They bind
+                          only the actions that the operator runs: a
+                          move that a person makes in KStars is stopped
+                          only by the drivers' park locks.
                         items:
                           type: object
                           required: [type]
@@ -593,10 +602,19 @@ spec:
                         description: >-
                           The conditions that must hold before the
                           action runs. The operator waits for each one
-                          until the action's timeout. They bind only the
-                          actions that the operator runs: a move that a
-                          person makes in KStars is stopped only by the
-                          drivers' park locks.
+                          until the action's timeout. While the operator
+                          doesn't know when the night ends, a `SetUp`
+                          with no `setUpUntil` doesn't count for an
+                          action that opens or unparks, for any action
+                          of an activation except `Parked` and `Closed`,
+                          and for a trigger's `job` whose `when` names
+                          the status `True`. A `job` runs without that
+                          wait when `when` names `MoveStopped`,
+                          `AttentionNeeded`, or `Parked`, because these
+                          can be a reason to close a roof. They bind
+                          only the actions that the operator runs: a
+                          move that a person makes in KStars is stopped
+                          only by the drivers' park locks.
                         items:
                           type: object
                           required: [type]
@@ -874,11 +892,21 @@ spec:
                               description: >-
                                 The conditions that must hold before the
                                 action runs. The operator waits for each
-                                one until the action's timeout. They
-                                bind only the actions that the operator
-                                runs: a move that a person makes in
-                                KStars is stopped only by the drivers'
-                                park locks.
+                                one until the action's timeout. While
+                                the operator doesn't know when the night
+                                ends, a `SetUp` with no `setUpUntil`
+                                doesn't count for an action that opens
+                                or unparks, for any action of an
+                                activation except `Parked` and `Closed`,
+                                and for a trigger's `job` whose `when`
+                                names the status `True`. A `job` runs
+                                without that wait when `when` names
+                                `MoveStopped`, `AttentionNeeded`, or
+                                `Parked`, because these can be a reason
+                                to close a roof. They bind only the
+                                actions that the operator runs: a move
+                                that a person makes in KStars is stopped
+                                only by the drivers' park locks.
                               items:
                                 type: object
                                 required: [type]
@@ -1134,7 +1162,8 @@ spec:
                     `True` while the operator knows when the night in
                     `status.night` ends, and `False` with the reason
                     `SkyNoAnswer` while the container `sky` of the
-                    operator's pod doesn't answer. `Active` is `True`
+                    operator's pod doesn't answer, or `SkyRefused` when
+                    `sky` can't compute this night. `Active` is `True`
                     from the `Activation` step of the first reservation
                     in the observatory until the `Deactivation` step of
                     the last one. Its `lastTransitionTime` is the
@@ -1272,9 +1301,10 @@ spec:
                     location. A `SetUp` with no `setUpUntil` expires at
                     its end, and a reservation that still waits for
                     `spec.requires` gives up then. When the operator
-                    can't find the next night, the last one stays here,
-                    and the `NightKnown` condition says why. It is
-                    absent until the operator knows one.
+                    can't find the next night, another one that it knows
+                    is here, such as the last one, and the `NightKnown`
+                    condition says why. It is absent until the operator
+                    knows one.
                   properties:
                     noonTime:
                       type: string

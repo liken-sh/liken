@@ -282,3 +282,81 @@ func TestADomeClosesButDoesNotOpenAgainWithoutSky(t *testing.T) {
 		}
 	})
 }
+
+// jobThatNeedsSetUp is a job action that requires a person's SetUp.
+func jobThatNeedsSetUp() map[string]any {
+	return map[string]any{"job": map[string]any{"image": "example/move-the-roof"},
+		"requires": []any{map[string]any{"kind": "Observatory", "name": "lab", "type": "SetUp"}}}
+}
+
+// A job can move a roof that has no driver, and the operator can't tell
+// which way. The condition of its trigger tells: bad weather closes at
+// once, and good weather opens only when the night is known.
+func TestAJobWaitsForSkyOnlyWhenItsTriggerOpens(t *testing.T) {
+	cases := []struct {
+		name    string
+		trigger int
+		want    observatory.StepState
+	}{
+		{"unsafe weather", 0, observatory.StepDone},
+		{"safe weather", 1, observatory.StepRunning},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorldWith(t, func(w *world) { w.sky.SetDown(true) })
+				w.amend(observatory.DomeKind, "lab", func(spec map[string]any) {
+					job := jobThatNeedsSetUp()
+					job["timeout"] = "24h"
+					spec["triggers"].([]any)[c.trigger].(map[string]any)["run"] = []any{job}
+				})
+				w.setUp(observatory.ObservatoryKind, "lab", true, time.Time{})
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+				w.weather("Alert")
+				time.Sleep(time.Minute)
+				w.weather("Ok")
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if run := lastRun(t, w, observatory.DomeKind, "lab", triggerName(c.trigger)); run.State != c.want {
+					t.Errorf("without sky, the run is %s %+v, want %s", run.State, run.Actions, c.want)
+				}
+				w.sky.SetDown(false)
+				if run := w.runEnds(observatory.DomeKind, "lab", triggerName(c.trigger), 10*time.Minute); run.State != observatory.StepDone {
+					t.Errorf("with sky, the run is %s %q, want Done", run.State, run.Summary)
+				}
+			})
+		})
+	}
+}
+
+// The dome parks after the telescope's run, whose job lays the telescope
+// flat. That run closes nothing itself, so only its condition says that a
+// close can depend on it.
+func TestADomeThatParksAfterAJobClosesWithoutSky(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorldWith(t, func(w *world) { w.sky.SetDown(true) })
+		w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) {
+			spec["triggers"] = []any{map[string]any{
+				"when": map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"},
+				"run":  []any{jobThatNeedsSetUp()},
+			}}
+		})
+		w.amend(observatory.DomeKind, "lab", func(spec map[string]any) {
+			park := spec["triggers"].([]any)[0].(map[string]any)["run"].([]any)[0].(map[string]any)
+			park["after"] = []any{map[string]any{"kind": "Mount"}, map[string]any{"kind": "Telescope", "name": "east"}}
+		})
+		w.setUp(observatory.ObservatoryKind, "lab", true, time.Time{})
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+		w.weather("Alert")
+		if dome := w.runEnds(observatory.DomeKind, "lab", "triggers[0]", time.Minute); dome.State != observatory.StepDone {
+			t.Errorf("the dome's run is %s %q, want Done", dome.State, dome.Summary)
+		}
+		if job := lastRun(t, w, observatory.TelescopeKind, "east", "triggers[0]"); job.State != observatory.StepDone {
+			t.Errorf("the telescope's run is %s %q, want Done", job.State, job.Summary)
+		}
+	})
+}

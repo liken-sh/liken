@@ -157,7 +157,7 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 			want := conditionStatus(when.Status)
 			c := conditionOf(conditions, when.Type)
 			holds, since := c.Status == want, c.LastTransitionTime
-			call := procCall{res: r, trigger: name, condition: conditionText(targets[0], when), actions: trigger.Run, period: period}
+			call := procCall{res: r, trigger: name, condition: conditionText(targets[0], when), when: when, actions: trigger.Run, period: period}
 			if run, ok := o.runs.get(r.record(), name); ok && run.State == observatory.StepRunning && run.Since != nil && isRunFor(run, *run.Since, period) {
 				// The run was still Running when the operator last
 				// stopped. Resume it even if its condition has changed.

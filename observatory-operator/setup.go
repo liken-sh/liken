@@ -43,12 +43,6 @@ type home struct {
 	nights *nights
 }
 
-// longestNight is over the longest time from a SetUp to the end of its
-// night. It is 24 hours and some minutes on most days. On the first day
-// of a midnight sun, the end moves from a sunrise near midnight to the
-// next noon.
-const longestNight = 36 * time.Hour
-
 // setUpExpiry returns when a SetUp that is True expires: at until when
 // it is set, else at the first dawn after its lastTransitionTime at
 // its home. It returns the zero time when SetUp is not True, or when at
@@ -57,11 +51,11 @@ const longestNight = 36 * time.Hour
 // later, its expiry is still the first dawn after lastTransitionTime.
 //
 // known is false when SetUp expires at a dawn that the operator doesn't
-// know. stored is the setUpExpiryTime in the resource's status, the dawn
-// that an operator found before a restart. It counts only while the
-// operator doesn't know better, and only when it can be the dawn of this
-// SetUp. It can also be the setUpUntil of an earlier one.
-func setUpExpiry(c observatory.Condition, until, stored *time.Time, at *home) (expiry time.Time, known bool) {
+// know. The setUpExpiryTime in the resource's status can't fill in for it
+// after a restart. It can be the setUpUntil of an earlier SetUp, or a dawn
+// from before the Observatory moved, and nothing in the status tells these
+// apart. The night in the Observatory's status can (storedNight).
+func setUpExpiry(c observatory.Condition, until *time.Time, at *home) (expiry time.Time, known bool) {
 	switch {
 	case c.Status != observatory.ConditionTrue:
 		return time.Time{}, true
@@ -70,25 +64,19 @@ func setUpExpiry(c observatory.Condition, until, stored *time.Time, at *home) (e
 	case at == nil:
 		return time.Time{}, true
 	}
-	if dawn, ok := at.nights.dawnAfter(c.LastTransitionTime, at.site); ok {
-		return dawn, true
-	}
-	if stored != nil && stored.After(c.LastTransitionTime) && stored.Sub(c.LastTransitionTime) < longestNight {
-		return *stored, true
-	}
-	return time.Time{}, false
+	return at.nights.dawnAfter(c.LastTransitionTime, at.site)
 }
 
 // expireSetUp sets a SetUp that is past its expiry to False with the
 // reason Expired. It returns the new condition, or nil when nothing
 // changed, so the caller posts the Event only after its status write
 // succeeds.
-func expireSetUp(list *[]observatory.Condition, until, stored *time.Time, at *home) *observatory.Condition {
+func expireSetUp(list *[]observatory.Condition, until *time.Time, at *home) *observatory.Condition {
 	c, ok := conditions.Find(*list, observatory.ConditionSetUp)
 	if !ok {
 		return nil
 	}
-	expiry, _ := setUpExpiry(c, until, stored, at)
+	expiry, _ := setUpExpiry(c, until, at)
 	if expiry.IsZero() || time.Now().Before(expiry) {
 		return nil
 	}
@@ -106,12 +94,12 @@ func expireSetUp(list *[]observatory.Condition, until, stored *time.Time, at *ho
 // SetUp does not expire or the operator doesn't know when. A person who
 // lets SetUp last until dawn leaves setUpUntil unset, and this field is
 // then the only place that `kubectl get` shows when SetUp ends.
-func expiryTime(list []observatory.Condition, until, stored *time.Time, at *home) *time.Time {
+func expiryTime(list []observatory.Condition, until *time.Time, at *home) *time.Time {
 	c, ok := conditions.Find(list, observatory.ConditionSetUp)
 	if !ok {
 		return nil
 	}
-	expiry, _ := setUpExpiry(c, until, stored, at)
+	expiry, _ := setUpExpiry(c, until, at)
 	if expiry.IsZero() {
 		return nil
 	}
@@ -122,12 +110,12 @@ func expiryTime(list []observatory.Condition, until, stored *time.Time, at *home
 // nextExpiry returns the earlier of earliest and the stored SetUp's
 // expiry, when that expiry is in the future, for the status writer's
 // timer. A zero earliest means no expiry yet.
-func nextExpiry(earliest time.Time, list []observatory.Condition, until, stored *time.Time, at *home) time.Time {
+func nextExpiry(earliest time.Time, list []observatory.Condition, until *time.Time, at *home) time.Time {
 	c, ok := conditions.Find(list, observatory.ConditionSetUp)
 	if !ok {
 		return earliest
 	}
-	expiry, _ := setUpExpiry(c, until, stored, at)
+	expiry, _ := setUpExpiry(c, until, at)
 	return earlier(earliest, expiry)
 }
 
@@ -147,24 +135,23 @@ func (o *operator) homeOf(t *tree, kind observatory.Kind, name string) *home {
 	return nil
 }
 
-// setUpOf returns the setUpUntil and the setUpExpiryTime in a resource's
-// status.
-func (t *tree) setUpOf(kind observatory.Kind, name string) (until, expiry *time.Time) {
+// setUpUntil returns the setUpUntil in a resource's status.
+func (t *tree) setUpUntil(kind observatory.Kind, name string) *time.Time {
 	switch kind {
 	case observatory.TelescopeKind:
 		if telescope, ok := t.telescopes[name]; ok {
-			return telescope.Status.SetUpUntil, telescope.Status.SetUpExpiryTime
+			return telescope.Status.SetUpUntil
 		}
 	case observatory.ObservatoryKind:
 		if site, ok := t.observatories[name]; ok {
-			return site.Status.SetUpUntil, site.Status.SetUpExpiryTime
+			return site.Status.SetUpUntil
 		}
 	default:
 		if d, ok := t.device(kind, name); ok {
-			return d.object.Status.SetUpUntil, d.object.Status.SetUpExpiryTime
+			return d.object.Status.SetUpUntil
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // setUpEnded returns whether a SetUp that is still True counts as False
@@ -180,25 +167,49 @@ func (o *operator) setUpEnded(t *tree, g target, c observatory.Condition) (ended
 	if c.Type != observatory.ConditionSetUp || c.Status != observatory.ConditionTrue {
 		return false, ""
 	}
-	until, stored := t.setUpOf(g.kind, g.name)
-	expiry, known := setUpExpiry(c, until, stored, o.homeOf(t, g.kind, g.name))
-	if !known && o.nights.trouble() != "" {
+	at := o.homeOf(t, g.kind, g.name)
+	expiry, known := setUpExpiry(c, t.setUpUntil(g.kind, g.name), at)
+	if known {
+		return !expiry.IsZero() && !time.Now().Before(expiry), ""
+	}
+	if reason := o.nights.refusalOf(endAfter(c.LastTransitionTime, at.site)); reason != "" {
+		return true, ", which is True, but sky refused to say when it expires: " + reason
+	}
+	if o.nights.trouble() != "" {
 		return true, ", which is True, but sky doesn't answer when it expires"
 	}
-	return !known || (!expiry.IsZero() && !time.Now().Before(expiry)), ""
+	return true, ""
 }
 
-// needsTonight returns whether an action that requires a SetUp needs one
-// of this night. A trigger can open a dome again after rain, so an opening
-// needs it in every procedure. A close or a park never does. For the other
-// actions of a trigger, such as a job, the operator can't tell whether they
-// open or close something, so they take the condition as it is.
-func (a action) needsTonight(trigger string) bool {
+// needsTonight returns whether an action of the run that requires a SetUp
+// needs one of this night. A trigger can open a dome again after rain, so
+// an opening needs it in every procedure. A close or a park never does.
+//
+// A job can open or close a roof that has no driver, and the operator can't
+// tell which. A deactivation's job never waits, and a trigger's job waits
+// only when its condition is no reason to close. The other actions of the
+// run can't decide it: another resource's park can wait for this run
+// through its `after`, and a run that opens a roof can park a mount first.
+func (c procCall) needsTonight(a action) bool {
 	switch a.State {
 	case string(observatory.StateUnparked), string(observatory.StateOpen):
 		return true
 	case string(observatory.StateParked), string(observatory.StateClosed):
 		return false
 	}
-	return trigger == observatory.TriggerActivation
+	return c.trigger == observatory.TriggerActivation || (a.Job != nil && c.when.Type != "" && !reasonToClose(c.when))
+}
+
+// reasonToClose returns whether a trigger's condition can be why the
+// equipment closes up. A status of False or Unknown always can, such as a
+// Safe that is no longer True. A True can when it reports a problem, as
+// MoveStopped and AttentionNeeded do, and when it is Parked, because a
+// roof that moves over a telescope closes once the mount is parked.
+//
+// Add a new condition here when its True is a reason to close, unless
+// badStatus already has it.
+func reasonToClose(when observatory.When) bool {
+	return conditionStatus(when.Status) != observatory.ConditionTrue ||
+		when.Type == observatory.ConditionParked ||
+		badStatus(observatory.Condition{Type: when.Type}) == observatory.ConditionTrue
 }

@@ -12,13 +12,20 @@ import (
 // zero.
 func (w *world) setUp(kind observatory.Kind, name string, up bool, until time.Time) {
 	w.t.Helper()
+	w.setUpAt(kind, name, up, stamp(), until)
+}
+
+// setUpAt writes the SetUp condition with a lastTransitionTime of the
+// test's choice, as a client with another clock can.
+func (w *world) setUpAt(kind observatory.Kind, name string, up bool, at, until time.Time) {
+	w.t.Helper()
 	status, reason, message := "True", observatory.ReasonSetUp, "Set up by stargazer"
 	if !up {
 		status, reason, message = "False", observatory.ReasonTakenDown, "Taken down by stargazer"
 	}
 	w.api.applyCondition(kindCollection(kind), name, map[string]any{
 		"type": observatory.ConditionSetUp, "status": status, "reason": reason, "message": message,
-		"lastTransitionTime": stamp().Format(time.RFC3339),
+		"lastTransitionTime": at.Format(time.RFC3339),
 	}, until)
 }
 

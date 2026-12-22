@@ -154,3 +154,52 @@ func TestAnExpiredSetUpBlocksTheNextReservation(t *testing.T) {
 		w.stepWaits("east-tonight", observatory.StepRequires, "Waiting for Telescope east SetUp=True")
 	})
 }
+
+// An action that opens, unparks, or starts something waits for a dawn that
+// the operator doesn't know. The others are how the equipment gets out of
+// the rain. A trigger's job is one or the other, by its condition.
+func TestWhichActionsNeedASetUpOfThisNight(t *testing.T) {
+	job := action{ActionBase: observatory.ActionBase{Job: &observatory.Job{Image: "example/move-the-roof"}}}
+	state := func(name string) action { return action{State: name} }
+	on := func(conditionType string, status observatory.ConditionStatus) observatory.When {
+		return observatory.When{ConditionRef: observatory.ConditionRef{Type: conditionType, Status: status}}
+	}
+	activation, deactivation := procCall{trigger: observatory.TriggerActivation}, procCall{trigger: observatory.TriggerDeactivation}
+	trigger := func(when observatory.When) procCall { return procCall{trigger: "triggers[0]", when: when} }
+	unsafe := trigger(on(observatory.ConditionSafe, observatory.ConditionFalse))
+	cases := []struct {
+		name   string
+		run    procCall
+		action action
+		want   bool
+	}{
+		{"activation unparks", activation, state("Unparked"), true},
+		{"activation opens", activation, state("Open"), true},
+		{"activation lights", activation, state("Lit"), true},
+		{"activation runs a job", activation, job, true},
+		{"activation parks", activation, state("Parked"), false},
+		{"activation closes", activation, state("Closed"), false},
+		{"deactivation runs a job", deactivation, job, false},
+		{"deactivation parks", deactivation, state("Parked"), false},
+		{"deactivation opens", deactivation, state("Open"), true},
+		{"a trigger unparks", unsafe, state("Unparked"), true},
+		{"a trigger opens", unsafe, state("Open"), true},
+		{"a trigger parks", trigger(on(observatory.ConditionSafe, observatory.ConditionTrue)), state("Parked"), false},
+		{"a trigger closes", trigger(on(observatory.ConditionSafe, observatory.ConditionTrue)), state("Closed"), false},
+		{"a job on Safe False", unsafe, job, false},
+		{"a job on Safe Unknown", trigger(on(observatory.ConditionSafe, observatory.ConditionUnknown)), job, false},
+		{"a job on Safe True", trigger(on(observatory.ConditionSafe, observatory.ConditionTrue)), job, true},
+		{"a job on Safe with no status, which means True", trigger(on(observatory.ConditionSafe, "")), job, true},
+		{"a job on SetUp True", trigger(on(observatory.ConditionSetUp, observatory.ConditionTrue)), job, true},
+		{"a job on MoveStopped True", trigger(on(observatory.ConditionMoveStopped, observatory.ConditionTrue)), job, false},
+		{"a job on AttentionNeeded True", trigger(on(observatory.ConditionAttentionNeeded, observatory.ConditionTrue)), job, false},
+		{"a job on Parked True", trigger(on(observatory.ConditionParked, observatory.ConditionTrue)), job, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.run.needsTonight(c.action); got != c.want {
+				t.Errorf("needsTonight = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

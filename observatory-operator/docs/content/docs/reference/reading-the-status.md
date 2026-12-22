@@ -51,7 +51,8 @@ An `Observatory` also reports `NightKnown`. It is `True` with the reason
 `Answered` and a message such as `The night ends at
 2026-10-13T08:44:52Z`, which `status.night` has too. It is `False` with
 the reason `SkyNoAnswer` while `sky`, the second container of the
-operator's pod, doesn't answer when this night ends.
+operator's pod, doesn't answer when this night ends, and with the reason
+`SkyRefused` when `sky` answers that it can't compute this night.
 [Troubleshooting](/docs/guides/troubleshoot/#an-observatory-reports-nightknown-false)
 says what the operator then does.
 

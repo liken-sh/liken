@@ -38,13 +38,15 @@ const ConditionLocksRelayed = "LocksRelayed"
 // ConditionNightKnown is True while the operator knows when the
 // observatory's night ends (Night). The operator asks sky, a container
 // of its own pod, so False with ReasonSkyNoAnswer means that sky doesn't
-// answer.
+// answer, and False with ReasonSkyRefused means that sky answered that it
+// can't compute this night.
 const ConditionNightKnown = "NightKnown"
 
 // The reasons of the NightKnown condition.
 const (
 	ReasonNightAnswered = "Answered"
 	ReasonSkyNoAnswer   = "SkyNoAnswer"
+	ReasonSkyRefused    = "SkyRefused"
 )
 
 // Night is one night at the observatory. A SetUp that began in it
@@ -92,7 +94,7 @@ type ObservatoryStatus struct {
 	// it.
 	SetUpExpiryTime *time.Time `json:"setUpExpiryTime,omitempty"`
 	// Night is the night that ends next. While sky doesn't answer, it
-	// stays at the last night that the operator knows.
+	// can be another night that the operator knows, such as the last one.
 	Night *Night `json:"night,omitempty"`
 }
 

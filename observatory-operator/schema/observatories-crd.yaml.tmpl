@@ -147,7 +147,8 @@ spec:
                     is `True` while the operator knows when the night in
                     `status.night` ends, and `False` with the reason
                     `SkyNoAnswer` while the container `sky` of the operator's
-                    pod doesn't answer. `Active` is `True` from the
+                    pod doesn't answer, or `SkyRefused` when `sky` can't
+                    compute this night. `Active` is `True` from the
                     `Activation` step of the first reservation in the
                     observatory until the `Deactivation` step of the last one. Its `lastTransitionTime` is the transition that
                     starts the activation and deactivation procedures. `SetUp`
@@ -282,9 +283,10 @@ spec:
                     The night that ends next at the observatory's location. A
                     `SetUp` with no `setUpUntil` expires at its end, and a
                     reservation that still waits for `spec.requires` gives up
-                    then. When the operator can't find the next night, the
-                    last one stays here, and the `NightKnown` condition says
-                    why. It is absent until the operator knows one.
+                    then. When the operator can't find the next night,
+                    another one that it knows is here, such as the last one,
+                    and the `NightKnown` condition says why. It is absent
+                    until the operator knows one.
                   properties:
                     noonTime:
                       type: string

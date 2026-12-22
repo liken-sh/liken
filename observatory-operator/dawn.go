@@ -20,6 +20,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -44,6 +46,18 @@ const (
 	// reports it. sky starts beside the operator, so the first questions
 	// after a start can come before its socket is there.
 	skyGrace = 10 * time.Second
+	// refusedPause is how long the operator leaves a question alone after
+	// sky refused it. sky refuses the same question each time, but the
+	// question about the present night changes with the clock. A machine
+	// that starts with no clock of its own asks about 1970 until NTP sets
+	// the time.
+	refusedPause = 30 * time.Second
+	// farthestEnd is over the longest time from any moment to the next end
+	// of a night. That time is 24 hours and some minutes on most days. On
+	// the first day of a midnight sun, the end moves from a sunrise near
+	// midnight to the next noon, about 36 hours later. A night that ends
+	// later than this comes from a wrong answer or a wrong clock.
+	farthestEnd = 48 * time.Hour
 	// keptNights limits the nights that the operator remembers for each
 	// place. It needs the current one, and the nights of the SetUps that
 	// began before an operator restart.
@@ -57,11 +71,40 @@ type span struct{ start, end time.Time }
 
 func (s span) contains(t time.Time) bool { return !t.Before(s.start) && t.Before(s.end) }
 
-// nightQuestion asks for the first end of a night after a time. A zero
-// after means the time at which the question is asked.
+// nightQuestion asks for the first end of a night after a time.
 type nightQuestion struct {
 	at    observatory.Location
 	after time.Time
+	// present means the time at which the question is asked, in place of
+	// after. The zero time can't mean that, because a client can write it
+	// as the lastTransitionTime of a SetUp.
+	present bool
+}
+
+// endAfter is the question for the first end of a night after a time. The
+// questions are the keys of maps, and one moment in two time.Locations is
+// two keys. So the time is in UTC, and has no monotonic clock reading.
+func endAfter(after time.Time, site *observatory.Observatory) nightQuestion {
+	return nightQuestion{at: site.Spec.Location, after: after.Round(0).UTC()}
+}
+
+func presentNight(site *observatory.Observatory) nightQuestion {
+	return nightQuestion{at: site.Spec.Location, present: true}
+}
+
+// String names the night for a log line.
+func (q nightQuestion) String() string {
+	if q.present {
+		return "the present night"
+	}
+	return "the night of " + q.after.Format(time.RFC3339)
+}
+
+// refusal is sky's reason to refuse a question, and when the operator may
+// ask that question again.
+type refusal struct {
+	reason string
+	again  time.Time
 }
 
 // nights knows when nights end. Its methods return at once.
@@ -77,6 +120,9 @@ type nights struct {
 	// when one is added.
 	open  map[nightQuestion]bool
 	asked chan struct{}
+	// refused holds the questions that sky refused. They are not open, so
+	// they hold up no other question.
+	refused map[nightQuestion]refusal
 	// failing is since when sky gives no answer, and problem says why, once
 	// that lasts for skyGrace.
 	failing time.Time
@@ -93,11 +139,17 @@ func newNights(client *sky.Client, changed func(), logf func(string, ...any)) *n
 		client: client, changed: changed, logf: logf,
 		known: map[observatory.Location][]knownNight{},
 		open:  map[nightQuestion]bool{}, asked: make(chan struct{}, 1),
+		refused: map[nightQuestion]refusal{},
 	}
 }
 
 // dawnAfter returns the first end of a night after a time, at a site. It
 // returns false when that isn't known yet, and then asks sky.
+//
+// When sky refuses the question and the time is long ago, the night is over
+// all the same. sky knows no time before 1973, and a client that leaves the
+// lastTransitionTime of a SetUp at its zero value asks about the year 1.
+// The returned time is then the latest at which that night can have ended.
 //
 // It looks at one night at a time, and never searches ahead for the next
 // astronomical dawn. Near the end of a high-latitude summer, tonight can
@@ -107,57 +159,118 @@ func newNights(client *sky.Client, changed func(), logf func(string, ...any)) *n
 func (n *nights) dawnAfter(after time.Time, site *observatory.Observatory) (time.Time, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for _, night := range n.known[site.Spec.Location] {
-		if night.contains(after) {
-			return night.end, true
-		}
+	if end, known := n.knownEnd(after, site); known {
+		return end, true
 	}
-	// The operator may have restarted since sky gave this answer, and sky
-	// may be away now.
-	if night := storedNight(site); night != nil && (span{night.NoonTime, night.EndTime}).contains(after) {
-		return night.EndTime, true
+	q := endAfter(after, site)
+	if latest := q.after.Add(farthestEnd); n.refused[q].reason != "" && !time.Now().Before(latest) {
+		return latest, true
 	}
-	n.ask(nightQuestion{site.Spec.Location, after})
+	n.ask(q)
 	return time.Time{}, false
 }
 
-// storedNight returns the night in an Observatory's status, or nil when
-// the status is older than the spec, because the edit may have moved the
-// observatory.
+// storedNight returns the night in an Observatory's status. It returns nil
+// when the status is older than the spec, because the edit may have moved
+// the observatory, and when the night ends too far ahead to be one of this
+// clock's.
 func storedNight(site *observatory.Observatory) *observatory.Night {
-	if site.Status.ObservedGeneration != site.Metadata.Generation {
+	night := site.Status.Night
+	if night == nil || site.Status.ObservedGeneration != site.Metadata.Generation || night.EndTime.After(time.Now().Add(farthestEnd)) {
 		return nil
 	}
-	return site.Status.Night
+	return night
+}
+
+// candidates returns every night that the operator knows at a site. The
+// one in the status is among them, because the operator may have restarted
+// since sky gave that answer, and sky may be away now. The caller holds
+// n.mu.
+func (n *nights) candidates(site *observatory.Observatory) []knownNight {
+	known := n.known[site.Spec.Location]
+	if stored := storedNight(site); stored != nil {
+		return append(slices.Clone(known), knownNight{span{stored.NoonTime, stored.EndTime}, stored.NoonTime})
+	}
+	return known
+}
+
+// knownEnd returns the end of the night that a time is in, and false when
+// the operator doesn't know that night. The caller holds n.mu.
+func (n *nights) knownEnd(at time.Time, site *observatory.Observatory) (time.Time, bool) {
+	for _, night := range n.candidates(site) {
+		if night.contains(at) {
+			return night.end, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // tonight returns the night that ends next at a site, for the status. When
 // that isn't known, it returns the last night that is, and asks sky.
+//
+// The operator can know a later night and not this one, after a client
+// whose clock is ahead wrote a SetUp. So tonight also asks sky when no
+// night that it knows contains the present moment.
 func (n *nights) tonight(site *observatory.Observatory) *observatory.Night {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	last := storedNight(site)
-	for _, night := range n.known[site.Spec.Location] {
-		if last == nil || night.end.After(last.EndTime) {
-			last = &observatory.Night{NoonTime: night.noon, EndTime: night.end}
+	candidates := n.candidates(site)
+	now := time.Now()
+	var next, last *knownNight
+	sure := false
+	for i := range candidates {
+		night := &candidates[i]
+		sure = sure || night.contains(now)
+		switch {
+		case !night.end.After(now):
+			if last == nil || night.end.After(last.end) {
+				last = night
+			}
+		case night.end.After(now.Add(farthestEnd)):
+			// The operator's clock was ahead when it asked for this one.
+		case next == nil || night.end.Before(next.end):
+			next = night
 		}
 	}
-	if last == nil || !time.Now().Before(last.EndTime) {
-		n.ask(nightQuestion{at: site.Spec.Location})
+	if !sure {
+		n.ask(presentNight(site))
 	}
-	return last
+	if next == nil {
+		next = last
+	}
+	if next == nil {
+		return nil
+	}
+	return &observatory.Night{NoonTime: next.noon, EndTime: next.end}
 }
 
-// trouble returns why sky gives no answer, or "" while it answers.
+// presentEnd returns when the night of the present moment ends, and false
+// when the operator doesn't know. It asks nothing, because tonight does.
+func (n *nights) presentEnd(site *observatory.Observatory) (time.Time, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.knownEnd(time.Now(), site)
+}
+
+// refusalOf returns why sky refused a question, or "" when it didn't.
+func (n *nights) refusalOf(q nightQuestion) string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.refused[q].reason
+}
+
+// trouble returns why sky gives no answer, or "" while it answers. A
+// refusal is an answer.
 func (n *nights) trouble() string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.problem
 }
 
-// ask adds a question for run. The caller holds n.mu.
+// ask adds a question for run, unless sky refused it a moment ago. The
+// caller holds n.mu.
 func (n *nights) ask(q nightQuestion) {
-	if n.open[q] {
+	if n.open[q] || time.Now().Before(n.refused[q].again) {
 		return
 	}
 	n.open[q] = true
@@ -170,67 +283,102 @@ func (n *nights) ask(q nightQuestion) {
 // run asks sky each open question until ctx ends. The timer spaces the
 // tries while sky gives no answer, because nothing announces that its
 // socket is back. While no question is open, run waits for one.
+//
+// run doesn't ask a refused question again by itself, because the SetUp
+// that it was about can be gone. After refusedPause it calls changed, and
+// whoever still needs the answer asks again.
 func (n *nights) run(ctx context.Context) {
 	pause := skyRetryFirst
 	for {
-		var again <-chan time.Time
-		stop := func() {}
-		if n.askOpen(ctx) {
+		answers := n.askOpen(ctx)
+		asked, again := n.asked, n.nextPauseEnd()
+		if answers {
 			pause = skyRetryFirst
 		} else {
-			again, stop = clock(time.Now().Add(pause))
+			// A new question waits for the timer too.
+			asked, again = nil, time.Now().Add(pause)
 			pause = min(2*pause, skyRetryLimit)
 		}
-		// While sky gives no answer, a new question waits for the timer too.
-		asked := n.asked
-		if again != nil {
-			asked = nil
-		}
+		timer, stop := clock(again)
 		select {
 		case <-ctx.Done():
 			stop()
 			return
 		case <-asked:
-		case <-again:
+		case <-timer:
+			if answers {
+				n.changed()
+			}
 		}
+		stop()
 	}
 }
 
-// askOpen asks each open question once, and returns whether every one has
-// an answer. It stops at the first that sky gives none to, because the
+// nextPauseEnd returns when the operator may first ask a refused question
+// again, or the zero time when no pause is still to end.
+func (n *nights) nextPauseEnd() time.Time {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var next time.Time
+	for _, r := range n.refused {
+		next = earlier(next, r.again)
+	}
+	return next
+}
+
+// askOpen asks each open question once, and returns whether sky answers. It
+// stops at the first question that sky gives no answer to, because the
 // others would each wait for the same server.
 func (n *nights) askOpen(ctx context.Context) bool {
 	n.mu.Lock()
-	var open []nightQuestion
-	for q := range n.open {
-		open = append(open, q)
-	}
+	open := slices.Collect(maps.Keys(n.open))
 	n.mu.Unlock()
 	var problem error
-	answered := false
+	settled := false
 	for _, q := range open {
 		night, err := n.answer(ctx, q)
 		if ctx.Err() != nil {
 			return true
 		}
-		if err != nil {
+		if refused, ok := errors.AsType[*sky.RefusedError](err); ok {
+			n.refuse(q, refused.Reason)
+		} else if err != nil {
 			problem = err
-			if errors.Is(err, sky.ErrNoAnswer) {
-				break
-			}
-			continue
+			break
+		} else {
+			n.keep(q, night)
 		}
-		answered = true
-		n.mu.Lock()
-		delete(n.open, q)
-		kept := append(n.known[q.at], night)
-		n.known[q.at] = kept[max(0, len(kept)-keptNights):]
-		n.mu.Unlock()
+		settled = true
 	}
-	if n.record(problem) || answered {
+	if n.record(problem) || settled {
 		n.changed()
 	}
 	return problem == nil
+}
+
+// keep adds the answer to a question.
+func (n *nights) keep(q nightQuestion, night knownNight) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.open, q)
+	delete(n.refused, q)
+	kept := append(n.known[q.at], night)
+	n.known[q.at] = kept[max(0, len(kept)-keptNights):]
+}
+
+// refuse closes a question that sky refused.
+func (n *nights) refuse(q nightQuestion, reason string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.open, q)
+	now := time.Now()
+	if n.refused[q].reason == "" {
+		n.logf("sky refused to say when %s ends, and the operator asks again after %s if it still needs the answer: %s", q, duration(refusedPause), reason)
+	}
+	// A question that nobody asked again after its pause is about an object
+	// that is gone.
+	maps.DeleteFunc(n.refused, func(_ nightQuestion, r refusal) bool { return now.Sub(r.again) > refusedPause })
+	n.refused[q] = refusal{reason, now.Add(refusedPause)}
 }
 
 // record keeps why sky gives no answer, and returns whether trouble
@@ -249,25 +397,37 @@ func (n *nights) record(err error) bool {
 	}
 	switch {
 	case before == "" && n.problem != "":
-		n.logf("sky has given no answer for %s, and the operator asks again every %s: %v", duration(time.Since(n.failing)), duration(skyRetryLimit), err)
+		n.logf("sky has given no answer for %s, and the operator asks again at most %s after each try: %v", duration(time.Since(n.failing)), duration(skyRetryLimit), err)
 	case before != "" && n.problem == "":
 		n.logf("sky answers again")
 	}
 	return before != n.problem
 }
 
-// answer asks sky for the first end of a night after a time.
+// answer asks sky for the first end of a night after a time. An answer
+// about another night is no answer. The operator would keep it, find that
+// it still doesn't know the night that it needs, and ask again at once.
+func (n *nights) answer(ctx context.Context, q nightQuestion) (knownNight, error) {
+	after := q.after
+	if q.present {
+		after = time.Now()
+	}
+	night, err := n.nightAfter(ctx, after, q.at)
+	if err == nil && (!night.contains(after) || night.end.Sub(night.start) > farthestEnd) {
+		return knownNight{}, fmt.Errorf("%w to the question night: the night that ends at %s is not the night of %s",
+			sky.ErrNoAnswer, night.end.Format(time.RFC3339), after.UTC().Format(time.RFC3339))
+	}
+	return night, err
+}
+
+// nightAfter returns the night whose end is the first after a time.
 //
 // sky's night in the morning's twilight is the night that is passing, and
 // its end can be before the time asked about, for example between
 // astronomical dawn and sunrise. The answer is then the end of the next
 // night, which sky gives for the noon after.
-func (n *nights) answer(ctx context.Context, q nightQuestion) (knownNight, error) {
-	after := q.after
-	if after.IsZero() {
-		after = time.Now()
-	}
-	night, err := n.nightOf(ctx, after, q.at)
+func (n *nights) nightAfter(ctx context.Context, after time.Time, at observatory.Location) (knownNight, error) {
+	night, err := n.nightOf(ctx, after, at)
 	if err != nil {
 		return knownNight{}, err
 	}
@@ -281,7 +441,7 @@ func (n *nights) answer(ctx context.Context, q nightQuestion) (knownNight, error
 		}
 		return knownNight{span{start, end}, night.NoonBefore}, nil
 	}
-	next, err := n.nightOf(ctx, night.NoonAfter, q.at)
+	next, err := n.nightOf(ctx, night.NoonAfter, at)
 	if err != nil {
 		return knownNight{}, err
 	}
@@ -313,18 +473,27 @@ func nightEnd(night sky.NightAnswer) time.Time {
 	return night.NoonAfter.UTC()
 }
 
-// nightCondition is the Observatory's NightKnown condition. While the
+// unknownNight says in the NightKnown condition what the operator does
+// while it doesn't know when the night ends.
+const unknownNight = "Until it answers, a SetUp whose end isn't known doesn't expire, and no reservation starts that depends on one or that has waited for a requirement"
+
+// nightCondition is the Observatory's NightKnown condition. It is about the
+// night of the present moment. tonight can return a later one while sky is
+// away, and a True for that one would hide that sky doesn't answer. While the
 // first question is open and sky has not failed yet, it returns the
 // stored condition, so an operator restart changes nothing.
-func (n *nights) nightCondition(site *observatory.Observatory, night *observatory.Night) (observatory.Condition, bool) {
-	if night != nil && time.Now().Before(night.EndTime) {
+func (n *nights) nightCondition(site *observatory.Observatory) (observatory.Condition, bool) {
+	if end, known := n.presentEnd(site); known {
 		return condition(observatory.ConditionNightKnown, observatory.ConditionTrue, observatory.ReasonNightAnswered,
-			"The night ends at "+night.EndTime.UTC().Format(time.RFC3339)), true
+			"The night ends at "+end.UTC().Format(time.RFC3339)), true
+	}
+	if reason := n.refusalOf(presentNight(site)); reason != "" {
+		return condition(observatory.ConditionNightKnown, observatory.ConditionFalse, observatory.ReasonSkyRefused,
+			"The container sky of observatory-operator's pod refused to say when the night ends, so the operator doesn't know. "+unknownNight+": "+reason), true
 	}
 	if problem := n.trouble(); problem != "" {
 		return condition(observatory.ConditionNightKnown, observatory.ConditionFalse, observatory.ReasonSkyNoAnswer,
-			fmt.Sprintf("The container sky of observatory-operator's pod doesn't answer, so the operator doesn't know when the night ends. "+
-				"Until it answers, a SetUp whose end isn't known doesn't expire, and no reservation starts that depends on one or that has waited for a requirement: %s", problem)), true
+			"The container sky of observatory-operator's pod doesn't answer, so the operator doesn't know when the night ends. "+unknownNight+": "+problem), true
 	}
 	stored := conditionOf(site.Status.Conditions, observatory.ConditionNightKnown)
 	return stored, stored.Type != ""

@@ -137,9 +137,11 @@ func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.
 	if len(waiting) == 0 && (!waited || len(held) == 0 || time.Since(began) < startsAtOnce) {
 		return g, nil
 	}
-	known := true
+	known, refused := true, ""
 	if site, ok := t.observatories[telescope.Spec.Observatory]; ok {
-		g.dawn, known = o.nights.dawnAfter(began, site)
+		if g.dawn, known = o.nights.dawnAfter(began, site); !known {
+			refused = o.nights.refusalOf(endAfter(began, site))
+		}
 	}
 	list := strings.Join(waiting, ", ")
 	switch {
@@ -150,7 +152,9 @@ func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.
 	default:
 		g.waiting = "waiting for sky to say when this night ends"
 	}
-	if problem := o.nights.trouble(); problem != "" && !known {
+	if refused != "" {
+		g.waiting += ". The container sky of observatory-operator's pod refused to say when this night ends, and this reservation doesn't start until it does: " + refused
+	} else if problem := o.nights.trouble(); problem != "" && !known {
 		g.waiting += ". The container sky of observatory-operator's pod doesn't answer, and this reservation doesn't start until it does: " + problem
 	}
 	if !g.dawn.IsZero() && !time.Now().Before(g.dawn) {

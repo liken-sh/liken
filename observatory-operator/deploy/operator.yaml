@@ -26,9 +26,15 @@ spec:
     matchLabels:
       app: observatory-operator
   # A rollout starts the new pod before it stops the old one, and stops
-  # the old one only when the new one is running. So the new pod pulls
-  # its image while the old pod still holds the Lease. On SIGTERM the
-  # old pod stops its runners, its status writer, and its INDI
+  # the old one only when every container of the new one is Ready. So the
+  # new pod pulls its images while the old pod still holds the Lease.
+  #
+  # When the new pod's sky can't start, for example because its image
+  # can't be pulled, the rollout stops there. The old version keeps the
+  # Lease and goes on with its work, with its own sky. That is better than
+  # a new version that doesn't know when the night ends.
+  #
+  # On SIGTERM the old pod stops its runners, its status writer, and its INDI
   # connections, waits for their last writes, and releases the Lease.
   # The new pod takes the Lease on its next read, within about 11
   # seconds, and then reads from the reservations' status which
@@ -106,7 +112,12 @@ spec:
         # or an image that can't be pulled, would leave a roof with
         # nothing to close it. The operator runs without sky, says so in
         # the NightKnown condition of each Observatory, and asks again
-        # until sky answers. It needs no probe here for the same reason.
+        # until sky answers.
+        #
+        # sky has no probe, so it is Ready while its process runs. A sky
+        # that can't start keeps the pod from getting Ready, which holds a
+        # rollout (strategy, above) and stops nothing in a pod that already
+        # runs.
         - name: sky
           image: ghcr.io/liken-sh/sky:latest
           securityContext:

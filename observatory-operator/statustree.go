@@ -241,7 +241,7 @@ func (o *operator) observatoryStatus(t *tree, site *observatory.Observatory, com
 		conditions = append(conditions, *locks)
 	}
 	next.Night = o.nights.tonight(site)
-	if known, ok := o.nights.nightCondition(site, next.Night); ok {
+	if known, ok := o.nights.nightCondition(site); ok {
 		conditions = append(conditions, known)
 	}
 	next.Procedures = o.runs.list(recordKey(observatory.ObservatoryKind, site.Metadata))
