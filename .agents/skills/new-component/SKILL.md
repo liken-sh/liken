@@ -5,8 +5,10 @@ description: Creates a new component of the liken repository - a Go operator, a 
 
 # Create a component
 
-A component is a top-level directory with a `package.toml`. `ci/`
-reads that file and writes the component's CI workflow, its bake
+A component is a directory with a `package.toml`. Most are at the top
+level. Components that belong together can share a directory, as the ones
+in `celestial/` do. The name in `package.toml` is the last part of the
+path. `ci/` reads that file and writes the component's CI workflow, its bake
 targets, and its Dependabot entries. So a new directory that is set up
 like its siblings builds, tests, and publishes on its first push to
 `main`. A component that is set up differently fails on that push, or

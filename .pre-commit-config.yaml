@@ -8,7 +8,7 @@
 # that no component owns, to the inputs of the generated workflows, and
 # to the inputs of `ci pins`: a component's own exclusions, such as its
 # test data, stay in force.
-files: ^(\.agents/|\.github/|liken\.sh/|plans/|[^/]+$|ci/templates/|[^/]+/package\.toml$|.*/Dockerfile[^/]*$|toolchains/images\.toml$|toolchains/pin\.sh$|trust/keys/|.*/VERSION$|.*/pin\.toml$|.*\.sh$|.*/go\.mod$|.*/Cargo\.toml$|.*/rust-toolchain\.toml$|.*/\.pre-commit-config\.yaml$|.*/liken-[a-z-]+-v[0-9]+\.xml$|ci/(actions|trivy|workflow)\.go$)
+files: ^(\.agents/|\.github/|liken\.sh/|plans/|[^/]+$|ci/templates/|.*/package\.toml$|.*/Dockerfile[^/]*$|toolchains/images\.toml$|toolchains/pin\.sh$|trust/keys/|.*/VERSION$|.*/pin\.toml$|.*\.sh$|.*/go\.mod$|.*/Cargo\.toml$|.*/rust-toolchain\.toml$|.*/\.pre-commit-config\.yaml$|.*/liken-[a-z-]+-v[0-9]+\.xml$|ci/(actions|trivy|workflow)\.go$)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

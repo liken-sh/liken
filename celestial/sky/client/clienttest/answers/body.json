@@ -1,0 +1,20 @@
+{
+  "answer": {
+    "altitudeDegrees": 70.3820574,
+    "azimuthDegrees": 196.5821596,
+    "decOfDateDegrees": 25.3139069,
+    "distanceAu": 0.002376423,
+    "earthOrientationExpired": false,
+    "raOfDateDegrees": 59.6069774,
+    "refractionIncluded": false
+  },
+  "question": {
+    "body": "moon",
+    "site": {
+      "heightMeters": 100.0,
+      "latitudeDegrees": 44.3,
+      "longitudeDegrees": -70.0
+    },
+    "time": "2026-12-22T03:00:00Z"
+  }
+}

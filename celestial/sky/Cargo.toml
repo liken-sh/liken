@@ -1,0 +1,74 @@
+# sky answers questions about positions and times in the sky, as HTTP
+# with JSON on a Unix socket. README.md documents every question.
+#
+# The library has everything except the arguments of the command, so the
+# tests ask it questions with no process and no socket.
+[package]
+name = "sky"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "sky"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sky"
+path = "src/main.rs"
+
+[dependencies]
+# The astronomy. Every celestial crate of one release has the same
+# version, and the tests in tests/ compare them with ERFA and with JPL's
+# DE440s ephemeris, so run the tests before you keep a new release.
+celestial-coords = "=0.5.0"
+celestial-core = "=0.5.0"
+celestial-ephemeris = "=0.5.0"
+celestial-time = "=0.5.0"
+# The table of the Earth's orientation. celestial-coords accepts any
+# 0.1 release. This line pins the one whose data the image has. A new
+# release comes out about once a week, and each one moves the end of the
+# table.
+celestial-eop-data = "=0.1.40"
+# The astronomy in this crate calls libm's functions and not f64's.
+# f64::sin calls the C library of the machine, whose last digit differs
+# between releases, and the saved answers in client/clienttest/answers/
+# have to be the same on every machine. The celestial crates do the same.
+libm = "=0.2.16"
+
+# jiff reads and writes the RFC 3339 times. Every time is in UTC, so the
+# binary needs no time zone database.
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+# hyper serves HTTP/1.1, and tokio runs its connections on one thread.
+# The calculations run on tokio's blocking threads.
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["http1", "server-graceful", "tokio"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["macros", "net", "rt", "signal", "time"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The profile sets no `strip`, so the release binary keeps its
+# cargo-auditable record. It keeps unwinding, because the server answers
+# a panic in one question with a 500 and goes on.
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# The ephemerides are sums of tens of thousands of terms, and an
+# unoptimized build takes ten seconds for one night. The tests ask for
+# hundreds.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

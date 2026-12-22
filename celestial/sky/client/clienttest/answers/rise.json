@@ -1,0 +1,56 @@
+{
+  "answer": {
+    "earthOrientationExpired": false,
+    "refractionIncluded": false,
+    "targets": [
+      {
+        "above": true,
+        "rises": "2026-12-23T00:29:37Z",
+        "sets": "2026-12-22T07:53:48Z"
+      },
+      {
+        "above": true,
+        "rises": null,
+        "sets": null
+      },
+      {
+        "above": false,
+        "rises": null,
+        "sets": null
+      }
+    ]
+  },
+  "question": {
+    "horizon": [
+      {
+        "altitudeDegrees": 10.0,
+        "azimuthDegrees": 0.0
+      },
+      {
+        "altitudeDegrees": 25.0,
+        "azimuthDegrees": 180.0
+      }
+    ],
+    "positions": [
+      {
+        "decDegrees": -5.39,
+        "raDegrees": 83.82
+      },
+      {
+        "decDegrees": 69.07,
+        "raDegrees": 148.89
+      },
+      {
+        "decDegrees": -80.0,
+        "raDegrees": 10.0
+      }
+    ],
+    "site": {
+      "heightMeters": 100.0,
+      "latitudeDegrees": 44.3,
+      "longitudeDegrees": -70.0
+    },
+    "spanHours": 24.0,
+    "time": "2026-12-22T03:00:00Z"
+  }
+}

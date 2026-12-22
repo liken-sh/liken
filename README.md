@@ -63,6 +63,8 @@ machine at a time. Each component's README links to its manual on
 - [`indi/`](indi/) builds the INDI images: `indiserver` with the core
   drivers, and one image for each vendor's SDK.
 - [`astrometry/`](astrometry/) builds the plate solver image.
+- [`celestial/sky/`](celestial/sky/) answers questions about positions
+  and times in the sky, for a program that runs it as a sidecar.
 
 ## Messaging
 

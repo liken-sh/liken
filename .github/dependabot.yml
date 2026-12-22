@@ -126,6 +126,19 @@ updates:
       - dependency-name: k8s.io/*
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: gomod
+    directory: /celestial/sky
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: k8s.io/*
+      - dependency-name: sigs.k8s.io/*
+  - package-ecosystem: gomod
     directory: /ci
     schedule:
       interval: monthly
@@ -543,6 +556,16 @@ updates:
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: cargo
     directory: /brand/iced
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+  - package-ecosystem: cargo
+    directory: /celestial/sky
     schedule:
       interval: monthly
     open-pull-requests-limit: 0

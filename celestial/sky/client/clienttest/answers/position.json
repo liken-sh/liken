@@ -1,0 +1,20 @@
+{
+  "answer": {
+    "altitudeDegrees": 37.6227464,
+    "azimuthDegrees": 156.5348172,
+    "decOfDateDegrees": -5.3723852,
+    "earthOrientationExpired": false,
+    "raOfDateDegrees": 84.1597632,
+    "refractionIncluded": false
+  },
+  "question": {
+    "decDegrees": -5.39,
+    "raDegrees": 83.82,
+    "site": {
+      "heightMeters": 100.0,
+      "latitudeDegrees": 44.3,
+      "longitudeDegrees": -70.0
+    },
+    "time": "2026-12-22T03:00:00Z"
+  }
+}

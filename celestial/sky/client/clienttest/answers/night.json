@@ -1,0 +1,62 @@
+{
+  "answer": {
+    "earthOrientationExpired": false,
+    "end": "2026-12-22T12:13:07Z",
+    "midnight": "2026-12-22T04:38:24Z",
+    "moon": {
+      "aboveAtStart": true,
+      "altitudeDegrees": 70.3820574,
+      "azimuthDegrees": 196.5821596,
+      "decOfDateDegrees": 25.3139069,
+      "distanceAu": 0.002376423,
+      "illuminatedFraction": 0.9423084,
+      "raOfDateDegrees": 59.6069774,
+      "rises": null,
+      "sets": "2026-12-22T10:44:51Z",
+      "waxing": true
+    },
+    "noonAfter": "2026-12-22T16:38:39Z",
+    "noonBefore": "2026-12-21T16:38:10Z",
+    "refractionIncluded": false,
+    "start": "2026-12-21T21:03:42Z",
+    "sun": {
+      "altitudeDegrees": -61.0304976,
+      "astronomical": {
+        "belowAtMidnight": true,
+        "rises": "2026-12-22T10:27:39Z",
+        "sets": "2026-12-21T22:49:11Z"
+      },
+      "azimuthDegrees": 307.9700557,
+      "civil": {
+        "belowAtMidnight": true,
+        "rises": "2026-12-22T11:39:46Z",
+        "sets": "2026-12-21T21:37:03Z"
+      },
+      "decOfDateDegrees": -23.4381047,
+      "distanceAu": 0.983750763,
+      "horizon": {
+        "belowAtMidnight": true,
+        "rises": "2026-12-22T12:13:07Z",
+        "sets": "2026-12-21T21:03:42Z"
+      },
+      "lowest": {
+        "altitudeDegrees": -69.1377858,
+        "time": "2026-12-22T04:38:24Z"
+      },
+      "nautical": {
+        "belowAtMidnight": true,
+        "rises": "2026-12-22T11:03:00Z",
+        "sets": "2026-12-21T22:13:50Z"
+      },
+      "raOfDateDegrees": 270.2840453
+    }
+  },
+  "question": {
+    "site": {
+      "heightMeters": 100.0,
+      "latitudeDegrees": 44.3,
+      "longitudeDegrees": -70.0
+    },
+    "time": "2026-12-22T03:00:00Z"
+  }
+}

@@ -187,7 +187,9 @@ Some components of the repository have tests and no manual of their
 own, so this site also serves their reports for the current main:
 [kubernetes](/coverage/kubernetes.html), the Go module that the
 operators share, [media-screen](/coverage/media-screen.html), the
-Rust crate that the screen clients share.
+Rust crate that the screen clients share, and
+[sky](/coverage/sky.html), the server that answers questions about
+positions and times in the sky.
 
 ## The index pages
 

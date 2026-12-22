@@ -1,0 +1,46 @@
+# Fast checks that pre-commit or prek runs before each commit. The tests
+# and the coverage gates run in `make test`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+  # shellcheck-py includes a prebuilt shellcheck, so the hook needs none
+  # installed.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x]
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: bash -c 'cargo fmt --check'
+        language: system
+        files: \.rs$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$
+        pass_filenames: false
+      - id: gofmt
+        name: gofmt
+        entry: bash -c 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
+        language: system
+        files: \.go$
+        pass_filenames: false
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        files: \.go$|^go\.(mod|sum)$
+        pass_filenames: false
+      - id: go-mod-tidy
+        name: go mod tidy
+        # `-diff` prints what tidy would change and writes nothing, so a
+        # stale go.mod fails the commit instead of changing under it.
+        entry: bash -c 'go mod tidy -diff'
+        language: system
+        files: \.go$|^go\.(mod|sum)$
+        pass_filenames: false

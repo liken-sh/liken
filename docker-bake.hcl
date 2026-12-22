@@ -172,6 +172,7 @@ group "default" {
     "recording-operator",
     "recording-operator-recorder",
     "recording-operator-screen",
+    "sky",
     "theater-operator",
   ]
 }
@@ -1494,6 +1495,24 @@ target "recording-operator-screen" {
   tags       = ["ghcr.io/liken-sh/recording-operator-screen:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache"]
   cache-to   = CACHE_WRITE == "recording-operator-screen" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "sky" {
+  description = "sky, which answers questions about positions and times in the sky on a Unix socket, for a sidecar."
+  context    = "celestial/sky"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/sky:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/sky:buildcache"]
+  cache-to   = CACHE_WRITE == "sky" ? ["type=registry,ref=ghcr.io/liken-sh/sky:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "theater-operator" {
