@@ -233,13 +233,16 @@ These clear the condition:
   The reason is then `Retried`, and the operator may move the device
   again. It runs the device's failed trigger again if its condition
   still holds.
-- The move that stopped ends well after all: you start it again in
-  KStars, or you finish it by hand and the driver reports that. The
-  reason is then `MoveCompleted`. Another move of the same device does
+- The move that stopped ends well after all, because you start it again
+  in KStars. The reason is then `MoveCompleted`. When you finish the move
+  by hand, set the retry annotation too, because the driver often reports
+  no move then. Another move of the same device does
   not clear the condition. When a dome's shutter stopped, the reason is
   `ShutterStoppedShort`, and only a move of the shutter clears it. A
   driver that restarts, or that connects to its hardware again, clears
-  nothing.
+  nothing, also when it then reports that the device is parked. Neither
+  does a move that ends at once, with no `Busy` before it, when it is the
+  first report after such a restart. Set the annotation in these cases.
 
 The `MOVE STOPPED` column of `kubectl get` shows the condition for each
 `Dome`, `Mount`, and `DustCap`. A `Reservation` has the same column and

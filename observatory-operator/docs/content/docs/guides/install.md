@@ -272,6 +272,10 @@ two copies never act at the same time. The base runs one replica, so
 the waiting copy is either the replacement pod that Kubernetes starts
 on another node, or the same pod after the kubelet restarts it.
 
+Before you upgrade from a release whose `Mount` has no `status.lastPark`,
+park every mount, because the new operator can't know that an older one
+left a mount unparked under a dome.
+
 ## Upgrade from a base that created `observatory`
 
 The base of releases before `2026.10.08-002` created the namespace

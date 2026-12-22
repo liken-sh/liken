@@ -149,7 +149,7 @@ func TestAMountThatStopsReportingKeepsTheDomeUnparked(t *testing.T) {
 		}
 		w.until(time.Minute, "the condition does not wait for the mount", func() bool {
 			c := siteLocks(t, w)
-			return c.Reason == reasonLocksWaiting && c.Message == "Waiting for Mount west to report TELESCOPE_PARK"
+			return c.Reason == reasonLocksWaiting && strings.HasPrefix(c.Message, "Waiting for Mount west to report TELESCOPE_PARK (Reservation west-tonight holds Telescope west")
 		})
 	})
 }

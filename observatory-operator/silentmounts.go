@@ -226,9 +226,10 @@ func (r *runner) mountsParked(handles []handle) error {
 }
 
 // howToFreeTheDome says what ends the lock of a mount whose driver has
-// stopped and does not start again by itself. It returns "" for a mount
-// that a reservation of its telescope holds, because the reservation's
-// own step says what to do (mountsParked).
+// stopped and does not start again by itself. While a reservation holds
+// the telescope, the driver can still start and the mount can park. When it
+// can't, such as with a pod on a node that is lost, no other reservation
+// helps, so the only way out is to do without the Mount.
 func howToFreeTheDome(t *tree, site string, res *observatory.Reservation, d *device) string {
 	telescope := d.object.Spec.Telescope
 	switch {
@@ -239,7 +240,7 @@ func howToFreeTheDome(t *tree, site string, res *observatory.Reservation, d *dev
 	case res == nil:
 		return " (its reservation went away before the mount parked: reserve Telescope " + telescope + " again and end the reservation, and the mount parks)"
 	}
-	return ""
+	return " (Reservation " + res.Metadata.Name + " holds Telescope " + telescope + ": if the mount's driver doesn't start, park the mount by hand, and then delete the Mount and remove the finalizer " + observatory.Finalizer + " from it)"
 }
 
 // touched reports whether the session connected the mount. A driver that

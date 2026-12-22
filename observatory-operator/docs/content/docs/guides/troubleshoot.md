@@ -457,7 +457,8 @@ kubectl get observatory lab -n observatory \
 
 Look at the equipment, and then reserve the telescope again. When its phase is `Ready`,
 delete the new reservation. The mount parks in the `Deactivation` step,
-and then the dome closes. If the mount can't move, park it by hand and
+and then the dome closes. If the mount can't move, or its driver can't
+start because its pod is on a node that is lost, park it by hand and
 delete the `Mount`. Do the same when the `Telescope` is gone, or when
 the `Mount` or the `Telescope` now belongs to another observatory,
 because the mount still stands under this dome. [A delete does not

@@ -436,6 +436,48 @@ func TestAMountOfADeletedTelescopeKeepsTheDomeOpen(t *testing.T) {
 	})
 }
 
+// The mount can't park through any reservation of its telescope. The
+// Observatory says so, and following its message frees the dome.
+func TestTheWayOutOfAMountThatNoReservationCanPark(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, holder string
+		fails        func(*world)
+	}{
+		{"its pod is stuck on a lost node", "Reservation east-again holds Telescope east", func(w *world) {
+			w.holdPod("east-mount")
+			w.vanish("east-tonight")
+			time.Sleep(time.Minute)
+			w.reserve("east-again", map[string]any{"telescope": "east", "holder": "desktop"})
+			w.phase("east-again", observatory.ReservationFailed, time.Hour)
+		}},
+		{"it moved to a telescope that is reserved", "Reservation west-tonight holds Telescope west", func(w *world) {
+			w.losesReservation()
+			w.amend(observatory.MountKind, "east", func(spec map[string]any) { spec["telescope"] = "west" })
+			time.Sleep(time.Minute)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := bothReady(t)
+				c.fails(w)
+				w.settle()
+				if got := w.siteLocks(); !strings.Contains(got, c.holder+": if the mount's driver doesn't start, park the mount by hand, and then delete the Mount") {
+					t.Errorf("LocksRelayed = %q, want it to name the way out", got)
+				}
+				w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+				w.settle()
+				w.dropFinalizer(observatory.MountKind, "east")
+				w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+				w.settle()
+				w.weather("Alert")
+				w.domeIs(5*time.Minute, "Ok PARK")
+			})
+		})
+	}
+}
+
 // A person deletes the whole observatory at once. The dome still doesn't
 // close on the mount that was left unparked, and everything goes once the
 // person has parked it.
