@@ -1,9 +1,9 @@
 # 24, Close up safely when something fails
 
 Proposed on 2026-12-22. Built on 2026-12-22. The unit tests under
-"Proof" pass. Three of the four drills there passed on 2026-12-22, with
-builds from before the last changes. The fourth, a node that loses its
-power, has not run since those changes.
+"Proof" pass. Three of the four drills there passed on 2026-12-22, two of
+them with builds from before the last changes. The fourth, a node that
+loses its power, has not run since those changes.
 
 ## The problem
 
@@ -383,9 +383,12 @@ powered off while a reservation is `Ready`, a dust cap that is made to
 fail at the end of a reservation, and an `Abort` from another INDI client
 while the dome closes for rain.
 
-The first, third, and fourth passed on 2026-12-22. The second ran on the
+The first, third, and fourth passed on 2026-12-22. The fourth passed again
+with the finished build, on the testbed, in a night that also had rain, an
+operator that was killed during a park, and a mount whose driver ended
+during its park. The second ran on the
 same day with a build of the first part of this plan. The operator didn't
 notice that the node was gone, and the roof stayed open in the rain until
-a person acted. The limit on silent connections, the moves that
-have no answer, and the rule for silent mounts come from that drill. It
-has not run again with them.
+a person acted. The limit on silent connections, the moves that have no
+answer, and the rule for silent mounts come from that drill. It has not
+run again with them.
