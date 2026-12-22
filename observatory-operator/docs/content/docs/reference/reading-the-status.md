@@ -200,7 +200,14 @@ a shutter, or a cover moves, the condition is `Unknown` with the reason
 a driver reports neither side of a switch, or a station has no safety
 status, the condition is `Unknown` with the reason `NotReported`. A
 device that is not connected has none of these conditions, so a trigger
-never acts on a state that the operator cannot confirm.
+never acts on a state that the operator cannot confirm. A device in
+`Error` that is still connected, such as one that refused a setting,
+keeps them.
+
+`Safe` is the exception, because silence from a weather station is
+itself a reason to act. A `WeatherStation` has `Safe` for as long as a
+reservation uses the station. While its pod is not ready or its driver
+is not connected, `Safe` is `Unknown` with the reason `NotConnected`.
 
 ## Telescopes and observatories
 

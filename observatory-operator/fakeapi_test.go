@@ -703,6 +703,16 @@ func (a *fakeAPI) setPodReady(name string) {
 	a.store(podsCollection, name, next, "MODIFIED")
 }
 
+// setPodUnready makes a pod's Ready condition False, as the node
+// controller does when the pod's node stops reporting.
+func (a *fakeAPI) setPodUnready(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	next := clone(a.objects[podsCollection][name])
+	next["status"] = map[string]any{"phase": "Running", "conditions": []any{map[string]any{"type": "Ready", "status": "False"}}}
+	a.store(podsCollection, name, next, "MODIFIED")
+}
+
 // holdPending keeps the named pod Pending when the operator creates
 // it, until setPodReady.
 func (a *fakeAPI) holdPending(name string) {

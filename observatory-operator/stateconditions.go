@@ -6,7 +6,13 @@ package main
 // property that the status also shows as a typed field
 // (devicesplit.go). The status writer sets them only while the device
 // is connected, because a disconnected driver deletes its properties,
-// and a condition kept from before could report a stale state.
+// and a condition kept from before could report a stale state. A device
+// in Error that is still connected keeps them.
+//
+// Safe is the exception. A weather station has it for as long as a
+// session has the station, and it is Unknown while nobody can read the
+// weather, so a trigger on `status: Unknown` can close a roof over a
+// station that went quiet (stationSafe).
 //
 // INDI sets a park, shutter, or cover property to Busy while the device
 // moves, so those conditions are Unknown with the reason Moving until
@@ -22,9 +28,15 @@ import (
 )
 
 const (
-	reasonMoving      = "Moving"
-	reasonNotReported = "NotReported"
+	reasonMoving       = "Moving"
+	reasonNotReported  = "NotReported"
+	reasonNotConnected = "NotConnected"
 )
+
+// stateTypes has the type of each condition that reports a device's
+// state.
+var stateTypes = map[string]bool{observatory.ConditionParked: true, observatory.ConditionOpen: true,
+	observatory.ConditionLit: true, observatory.ConditionCooling: true, observatory.ConditionSafe: true}
 
 // stateRule reads one condition from one switch property.
 type stateRule struct {
@@ -106,4 +118,23 @@ func safeCondition(p indi.Property, label string) observatory.Condition {
 		return condition(observatory.ConditionSafe, observatory.ConditionFalse, string(level), message)
 	}
 	return condition(observatory.ConditionSafe, observatory.ConditionUnknown, reasonNotReported, label+" reports no safety level")
+}
+
+// stationSafe returns the Safe condition of a weather station that a
+// session has. read is what its driver reports, which is empty while the
+// driver is not connected and while it defines no safety property. When
+// the station's pod is not ready, the last report is not to be trusted:
+// the INDI server can still show it long after a node went away.
+func stationSafe(d *device, pod string, podReady, connected bool, read []observatory.Condition) []observatory.Condition {
+	label := d.kind.Name + " " + d.name()
+	switch {
+	case !podReady:
+		return []observatory.Condition{condition(observatory.ConditionSafe, observatory.ConditionUnknown, reasonNotConnected,
+			fmt.Sprintf("Pod %s of %s is not ready", pod, label))}
+	case !connected:
+		return []observatory.Condition{condition(observatory.ConditionSafe, observatory.ConditionUnknown, reasonNotConnected, label+" is not connected")}
+	case len(read) == 0:
+		return []observatory.Condition{condition(observatory.ConditionSafe, observatory.ConditionUnknown, reasonNotReported, label+" reports no safety level")}
+	}
+	return read
 }

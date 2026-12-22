@@ -176,6 +176,9 @@ type indiWorld struct {
 	// restarts records each driver whose device pod was gone while the
 	// shim still listed it, as "<server> <pod>".
 	restarts []string
+	// lost is the set of device pods whose node went away. The server
+	// still shows their drivers' last properties (loseNode).
+	lost map[string]bool
 
 	// followMu serializes catchUp, and guards last, the pods that the
 	// servers matched at the last catchUp.
@@ -193,7 +196,7 @@ func libindiDefaults() map[string]string {
 }
 
 func startIndiWorld(t *testing.T, api *fakeAPI) *indiWorld {
-	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: libindiDefaults(), texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
+	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: libindiDefaults(), texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, lost: map[string]bool{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
 	go w.follow(t.Context())
 	return w
 }
@@ -314,6 +317,10 @@ func (w *indiWorld) sync(pods map[string]map[string]any) {
 			device, ok := pods[link]
 			if _, runs := s.drivers[link]; runs && !ok {
 				w.restarts = append(w.restarts, name+" "+link)
+			}
+			if ok && w.lost[link] {
+				running[link] = true
+				continue
 			}
 			if !ok || !podReady(device) {
 				continue

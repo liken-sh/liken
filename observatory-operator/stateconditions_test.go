@@ -177,3 +177,125 @@ func TestADisconnectedDeviceHasNoState(t *testing.T) {
 		}
 	})
 }
+
+// loseNode makes a device's pod not Ready while the INDI server keeps
+// the driver's last properties. TCP shows a lost node only much later.
+func (w *indiWorld) loseNode(pod string) {
+	w.mu.Lock()
+	w.lost[pod] = true
+	w.mu.Unlock()
+	w.api.setPodUnready(pod)
+}
+
+// A station that goes quiet during a session has a Safe that says so,
+// so a trigger on `status: Unknown` can close the roof.
+func TestASilentWeatherStationIsNotKnownToBeSafe(t *testing.T) {
+	t.Parallel()
+	safe := func(w *world) string {
+		return w.stateOf(observatory.WeatherStationKind, "lab", observatory.ConditionSafe)
+	}
+	cases := []struct {
+		name   string
+		quiets func(w *world)
+		want   string
+	}{
+		{"its pod does not start again", func(w *world) {
+			w.api.holdPending("lab-weatherstation")
+			w.api.deleteNamed(podsCollection, "lab-weatherstation")
+		}, "Unknown NotConnected: Pod lab-weatherstation of WeatherStation lab is not ready"},
+		{"its driver does not connect again", func(w *world) {
+			w.indi.hold("Weather Simulator", "CONNECTION")
+			w.api.deleteNamed(podsCollection, "lab-weatherstation")
+		}, "Unknown NotConnected: WeatherStation lab is not connected"},
+		{"its driver reports no weather", func(w *world) {
+			w.indi.withhold("Weather Simulator", "SAFETY_STATUS")
+			w.api.deleteNamed(podsCollection, "lab-weatherstation")
+		}, "Unknown NotReported: WeatherStation lab reports no safety level"},
+		{"its node is lost, and the INDI server still shows its last report", func(w *world) {
+			w.indi.loseNode("lab-weatherstation")
+		}, "Unknown NotConnected: Pod lab-weatherstation of WeatherStation lab is not ready"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				c.quiets(w)
+				time.Sleep(time.Minute)
+				w.settle()
+				if got := safe(w); got != c.want {
+					t.Errorf("Safe = %q, want %q", got, c.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAWeatherStationWithNoSessionHasNoSafe(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationReleased, 15*time.Minute)
+		w.settle()
+		if got := w.stateOf(observatory.WeatherStationKind, "lab", observatory.ConditionSafe); got != "" {
+			t.Errorf("Safe = %q, want no condition", got)
+		}
+	})
+}
+
+// inErrorAndConnected returns a world whose station's driver refuses
+// spec.updatePeriod after its pod restarts, so the station is in Error
+// and still reports the weather.
+func inErrorAndConnected(t *testing.T) *world {
+	w := startWorld(t)
+	w.amend(observatory.WeatherStationKind, "lab", func(spec map[string]any) { spec["updatePeriod"] = 30 })
+	w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+	w.phase("east-tonight", observatory.ReservationReady, 15*time.Minute)
+	w.settle()
+	w.indi.refuse("Weather Simulator", "WEATHER_UPDATE")
+	w.api.deleteNamed(podsCollection, "lab-weatherstation")
+	w.until(5*time.Minute, "the station is not in Error", func() bool {
+		station, _ := decode[deviceObject](t, w.api, kindCollection(observatory.WeatherStationKind), "lab")
+		return station.Status.Phase == observatory.DeviceError
+	})
+	return w
+}
+
+// The driver refuses a setting after its pod restarts, so the station
+// is in Error. Its danger still parks the mount and the dome.
+func TestAWeatherStationInErrorStillReportsDanger(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := inErrorAndConnected(t)
+		w.weather("Alert")
+		w.wantParked(site, dome, domePark)
+		if got, want := w.stateOf(observatory.WeatherStationKind, "lab", observatory.ConditionSafe), "False Danger: WeatherStation lab reports Danger"; got != want {
+			t.Errorf("Safe = %q, want %q", got, want)
+		}
+	})
+}
+
+// A new operator reads the station before it writes the station's
+// status, although the stored phase is Error. So Safe keeps its
+// transition time, and the mount's trigger does not run again.
+func TestANewOperatorKeepsTheSafeOfAStationInError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := inErrorAndConnected(t)
+		w.weather("Alert")
+		w.settle()
+		before := w.condition(observatory.WeatherStationKind, "lab", observatory.ConditionSafe)
+		w.halt()
+		time.Sleep(time.Minute)
+		w.indi.delayDefinitions(site)
+		w.start()
+		time.Sleep(10 * time.Second)
+		w.indi.sendDelayedDefinitions(site)
+		time.Sleep(time.Minute)
+		w.settle()
+		if after := w.condition(observatory.WeatherStationKind, "lab", observatory.ConditionSafe); after != before {
+			t.Errorf("Safe = %s, want %s", after, before)
+		}
+	})
+}

@@ -9,7 +9,9 @@ package main
 // would run again after every restart in bad weather.
 //
 // So the status writer writes no status until it has read each device
-// whose stored phase is Connected. It holds back every status, not only
+// whose stored phase is Connected, and each other device whose stored
+// status has a state condition that is not Unknown, such as a station
+// in Error that still reports its weather. It holds back every status, not only
 // the devices', because the statuses of a Telescope, an Observatory,
 // and an OpticalTrain are composed from their devices' statuses.
 // Triggers and runners keep working during the hold, because they read
@@ -17,6 +19,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -38,7 +41,18 @@ func newFirstRead() *firstRead {
 	return &firstRead{deadline: time.Now().Add(readLimit), read: map[string]bool{}}
 }
 
-// hold reads each device whose stored phase is Connected. While a
+// wasRead reports whether the stored status shows a state that an
+// earlier operator read from the driver.
+func wasRead(d *device) bool {
+	if d.object.Status.Phase == observatory.DeviceConnected {
+		return true
+	}
+	return slices.ContainsFunc(d.object.Status.Conditions, func(c observatory.Condition) bool {
+		return stateTypes[c.Type] && c.Status != observatory.ConditionUnknown
+	})
+}
+
+// hold reads each device that wasRead reports. While a
 // device is unread it returns the deadline, and once the writer may
 // write it returns the zero time.
 func (f *firstRead) hold(ctx context.Context, o *operator, t *tree) time.Time {
@@ -48,7 +62,7 @@ func (f *firstRead) hold(ctx context.Context, o *operator, t *tree) time.Time {
 	}
 	held := false
 	for _, d := range t.devices {
-		if d.object.Status.Phase == observatory.DeviceConnected && !f.readDevice(ctx, o, t, d) {
+		if wasRead(d) && !f.readDevice(ctx, o, t, d) {
 			held = true
 		}
 	}

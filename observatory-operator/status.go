@@ -397,15 +397,23 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	}
 	next.Conditions = []observatory.Condition{parent, ready}
 	next.Procedures = o.runs.list(recordKey(d.kind, d.object.Metadata))
-	if next.Phase == observatory.DeviceConnected && device != nil {
-		next.Conditions = append(next.Conditions, stateConditions(d, *device)...)
+	// A device in Error can still be connected, for example when one
+	// setting failed. Its state is then as true as before, and a station
+	// that hid its danger behind the fault would close no roof.
+	var state []observatory.Condition
+	if (next.Phase == observatory.DeviceConnected || (next.Phase == observatory.DeviceError && !refused && isConnected(connection))) && device != nil {
+		state = stateConditions(d, *device)
 	}
+	_, claimed := t.heldOn(d)
+	if d.kind == observatory.WeatherStationKind && claimed && placed {
+		state = stationSafe(d, name, hasPod && p.ready(), isConnected(connection), state)
+	}
+	next.Conditions = append(next.Conditions, state...)
 	next.Conditions = withAttention(next.Conditions, next.Procedures, d.object.Status.Conditions, o.activeSince(t.ofDevice(d)))
 	for i := range next.Conditions {
 		next.Conditions[i].ObservedGeneration = next.ObservedGeneration
 	}
 	connect, _ := connection.Member("CONNECT")
-	_, claimed := t.heldOn(d)
 	return next, deviceReading{
 		observed:  observed,
 		connected: defined && connect.Switch,

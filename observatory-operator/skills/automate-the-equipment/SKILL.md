@@ -206,6 +206,10 @@ These details make it work:
 * A run that has started finishes, even if the condition changes in
   the meantime. A brief `Unknown` from a station that reconnects does
   not stop a park halfway.
+* `Safe` is `Unknown`, not `False`, while the station is silent, such as
+  when its pod stops or its driver loses the station. Neither trigger
+  above runs then, so the roof stays as it is. The count of `for: 20m`
+  starts again when the station reports `Safe`.
 
 If the weather is already unsafe when activation ends, the trigger
 runs then. The mount stays parked when the weather clears, because

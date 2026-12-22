@@ -59,7 +59,12 @@ func (h handle) property(ctx context.Context, name string) (indi.Property, bool)
 
 func (h handle) connected() bool {
 	p, ok := h.client().Property(h.name, "CONNECTION")
-	return ok && p.State != indi.Alert && slices.Equal(p.On(), []string{"CONNECT"})
+	return ok && isConnected(p)
+}
+
+// isConnected reads a device's CONNECTION property.
+func isConnected(p indi.Property) bool {
+	return p.State != indi.Alert && slices.Equal(p.On(), []string{"CONNECT"})
 }
 
 func (h handle) connect(ctx context.Context) error {
