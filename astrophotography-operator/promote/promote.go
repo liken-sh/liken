@@ -115,20 +115,35 @@ func Run(o Options) (Report, error) {
 
 // frames returns the sorted path, relative to the outbox, of each .fits
 // file under the target's directories. It skips names that start with
-// ".", which are not frames.
+// ".", which are not frames, and the files that a catalog in the outbox's
+// claim records. A file in the directory of the archive that no catalog
+// records waits.
 func (r *run) frames() ([]string, error) {
 	// A Target name is a DNS subdomain, so it contains no glob
 	// metacharacter and the pattern is always valid.
 	dirs, _ := filepath.Glob(filepath.Join(r.Outbox, "*", "*", r.Target))
+	archived := archives{root: r.Outbox, catalogs: map[string][]*catalog.Catalog{}}
 	var frames []string
 	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || !strings.HasSuffix(name, outbox.Extension) {
 				return err
 			}
-			rel, err := filepath.Rel(r.Outbox, name)
-			frames = append(frames, rel)
-			return err
+			// name is always under the outbox, so Rel cannot fail.
+			rel, _ := filepath.Rel(r.Outbox, name)
+			recorded, err := archived.holds(rel)
+			if err != nil {
+				return fmt.Errorf("reading the catalogs in the outbox claim: %w", err)
+			}
+			switch {
+			case recorded:
+			case r.ofArchive(rel):
+				r.wait(rel, ReasonNotRecorded, "the file is in the directory of the archive, and no catalog in the claim records it")
+				r.report.Left++
+			default:
+				frames = append(frames, rel)
+			}
+			return nil
 		})
 		if err != nil {
 			return nil, err
@@ -198,8 +213,10 @@ func (f *frameRun) promote() error {
 
 // finishPlaced handles a frame whose name in the archive already has a
 // file. When the file has the frame's hash, an earlier run crashed after
-// the rename, so finishPlaced appends the catalog line if it is missing
-// and deletes the frame. Otherwise it reports a name conflict.
+// the rename, or the file is the frame itself. finishPlaced then appends
+// the catalog line if it is missing and calls delete, which keeps a
+// frame that is its own archived file. Otherwise finishPlaced reports a
+// name conflict.
 //
 // It also removes the frame's .part name. renameNoReplace links the
 // copy to the frame's name on a share that refuses RENAME_NOREPLACE,
@@ -244,7 +261,7 @@ func (f *frameRun) copy(recorded catalog.Line, inCatalog bool) error {
 	if err := f.step(stepCopied, part); err != nil {
 		return err
 	}
-	back, _, err := hashFile(part)
+	back, err := readBack(part)
 	if err != nil || back != sum || (inCatalog && sum != recorded.SHA256) {
 		_ = os.Remove(part)
 		return f.fail(f.rel, ReasonVerifyFailed, verifyError(err, back, sum, recorded))
@@ -327,7 +344,17 @@ func (f *frameRun) record(sum string, size int64) error {
 	return f.step(stepRecorded, f.catalogFile)
 }
 
+// delete removes the frame from the outbox, unless the outbox file is
+// the archived file. The frame then counts as promoted where it is.
 func (f *frameRun) delete() error {
+	kept, err := inPlace(f.source, f.target)
+	if err != nil {
+		return f.fail(f.rel, ReasonCopyFailed, fmt.Errorf("comparing the frame with its archived file: %w", err))
+	}
+	if kept {
+		f.report.Promoted++
+		return nil
+	}
 	if err := os.Remove(f.source); err != nil {
 		return f.fail(f.rel, ReasonCopyFailed, err)
 	}
@@ -408,6 +435,10 @@ func hashFile(name string) (string, int64, error) {
 		return "", 0, err
 	}
 	defer file.Close()
+	return hashOf(file)
+}
+
+func hashOf(file io.Reader) (string, int64, error) {
 	hash := sha256.New()
 	size, err := io.Copy(hash, file)
 	if err != nil {

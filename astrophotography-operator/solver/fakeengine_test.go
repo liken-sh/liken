@@ -78,7 +78,8 @@ func fakeEngine(behavior string, args []string) int {
 		_ = os.WriteFile(wcs, []byte("not FITS"), 0o600)
 		return 0
 	case engineWaits:
-		ready, err := net.DialTimeout("unix", filepath.Join(filepath.Dir(args[1]), "ready"), 5*time.Second)
+		// The engine runs in the job's directory, inside the work directory.
+		ready, err := net.DialTimeout("unix", filepath.Join("..", "ready"), 5*time.Second)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 2

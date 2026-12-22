@@ -48,7 +48,7 @@ func TestAPendingFrameStartsAPromotionJob(t *testing.T) {
 		if token := job.Spec.Template.Spec.AutomountServiceAccountToken; token == nil || *token {
 			t.Errorf("automountServiceAccountToken = %v, want false", token)
 		}
-		if job.Spec.BackoffLimit != 2 || job.Spec.ActiveDeadlineSeconds != 3600 || job.Spec.TTLSecondsAfterFinished != 3600 {
+		if job.Spec.BackoffLimit != 2 || job.Spec.ActiveDeadlineSeconds != 7200 || job.Spec.TTLSecondsAfterFinished != 3600 {
 			t.Errorf("the Job's limits are %+v", job.Spec)
 		}
 		if job.Metadata.Annotations[annotationPending] != "1" || !job.Metadata.ownedBy("uid-m42") {

@@ -31,6 +31,12 @@ type Catalog struct {
 	frames map[string]Line
 	// order lists each FRAMEID in the order of its first line.
 	order []string
+	// paths holds the path of each frame's first line.
+	paths map[string]bool
+}
+
+func empty() *Catalog {
+	return &Catalog{frames: map[string]Line{}, paths: map[string]bool{}}
 }
 
 // maxLine is the longest line that Read accepts. A longer line makes
@@ -45,7 +51,7 @@ const maxLine = 1 << 20
 // added other records to. When two lines have the same FRAMEID, the
 // first one counts.
 func Read(r io.Reader) (*Catalog, error) {
-	c := &Catalog{frames: map[string]Line{}}
+	c := empty()
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64*1024), maxLine)
 	for scanner.Scan() {
@@ -64,7 +70,7 @@ func Read(r io.Reader) (*Catalog, error) {
 func ReadFile(name string) (*Catalog, error) {
 	file, err := os.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &Catalog{frames: map[string]Line{}}, nil
+		return empty(), nil
 	}
 	if err != nil {
 		return nil, err
@@ -81,6 +87,7 @@ func (c *Catalog) Add(line Line) {
 	}
 	c.frames[line.FrameID] = line
 	c.order = append(c.order, line.FrameID)
+	c.paths[line.Path] = true
 }
 
 // Frame returns the line with a FRAMEID, and false when there is none.
@@ -88,6 +95,10 @@ func (c *Catalog) Frame(id string) (Line, bool) {
 	line, found := c.frames[id]
 	return line, found
 }
+
+// Holds reports whether the catalog records a frame at a path, relative
+// to archive.path.
+func (c *Catalog) Holds(path string) bool { return c.paths[path] }
 
 // Totals counts the frames for each set of settings, sorted by filter,
 // exposure, binning, gain, and offset. A missing gain or offset sorts

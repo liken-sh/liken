@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"testing"
+	"testing/synctest"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/promote"
@@ -135,11 +136,14 @@ func finish(t *testing.T, api *fakeAPI, job string, report *promote.Report) {
 		encoded, _ := json.Marshal(report)
 		terminated = map[string]any{"exitCode": 0, "message": string(encoded)}
 	}
-	// The pod ends before the Job controller marks the Job finished, so
-	// the pod goes in first. With the Job first, a pass that runs
-	// between the two writes finds a finished Job with no pod, and runs
-	// the Job again as one whose pod was deleted.
+	// The operator watches Jobs and pods with two watches, so it can see
+	// the end of the Job before anything about a pod that was created a
+	// moment earlier. It then runs the Job again, as one whose pod was
+	// deleted. In a cluster the pod exists for as long as the promotion
+	// runs, so the operator sees the running pod here before the Job ends.
 	pod := object(observatoryNS, job+"-x7k2p", map[string]any{labelManagedBy: managedBy, labelPromotionJob: job}, nil)
+	api.put(podsPath, pod)
+	synctest.Wait()
 	pod["status"] = map[string]any{"containerStatuses": []any{map[string]any{
 		"name": promoteContainer, "state": map[string]any{"terminated": terminated},
 	}}}

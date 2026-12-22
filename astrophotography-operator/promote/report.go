@@ -35,8 +35,8 @@ type Report struct {
 	// outbox, and Bytes is the number of bytes it copied.
 	Promoted int32 `json:"promoted"`
 	Bytes    int64 `json:"bytes"`
-	// Left counts the frames that this run left in the outbox, the
-	// incomplete ones and the failures. It does not count a file with no
+	// Left counts the frames that this run left in the outbox: the
+	// incomplete ones, the ones that no catalog records, and the failures. It does not count a file with no
 	// FRAMEID, because this operator did not write it. Fit keeps Left
 	// when it removes frames from Waiting and Failures.
 	Left int32 `json:"left"`
@@ -55,7 +55,8 @@ type Frame struct {
 	// File is the frame's path relative to the outbox's root
 	// (outbox.Frame.Path).
 	File string `json:"file"`
-	// Reason is ReasonIncomplete or ReasonNoFrameID for a waiting frame.
+	// Reason is ReasonIncomplete, ReasonNoFrameID, or ReasonNotRecorded
+	// for a waiting frame.
 	// For a failure it is ReasonCopyFailed, ReasonVerifyFailed, or
 	// ReasonNameConflict, which are also False reasons of the Target's
 	// ArchiveAvailable condition.
@@ -72,6 +73,12 @@ const (
 	// ReasonNoFrameID is a file with no FRAMEID. This operator did not
 	// write it, so promotion leaves it in the outbox.
 	ReasonNoFrameID = "NoFrameID"
+	// ReasonNotRecorded is a file in the archive's directory of a claim
+	// that is also the outbox, with no line in a catalog of the claim. It
+	// can be an archived frame that another target's Job has not recorded
+	// yet, or a new frame of a deleted Camera whose name is the first
+	// directory of archive.path.
+	ReasonNotRecorded = "NotRecorded"
 )
 
 // The reasons a frame fails. They are also reasons of the Target's

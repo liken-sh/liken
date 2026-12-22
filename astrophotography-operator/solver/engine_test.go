@@ -93,8 +93,11 @@ func TestAnEngineThatHangsIsStoppedAtTheTimeout(t *testing.T) {
 // could let the test pass without ever starting the child.
 func TestCancellingASolveKillsTheRunningEngine(t *testing.T) {
 	engine := fakeEngineAt(t, engineWaits)
-	path := filepath.Join(engine.Work, "ready")
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	axy := readFixture(t, fixtureAXY)
+	// The path of a Unix socket has at most 107 bytes, and a long TMPDIR
+	// leaves no room, so both ends use a relative path.
+	t.Chdir(engine.Work)
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: "ready", Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +106,6 @@ func TestCancellingASolveKillsTheRunningEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	axy := readFixture(t, fixtureAXY)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)

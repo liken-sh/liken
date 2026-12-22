@@ -72,6 +72,9 @@ func TestReadFindsAFrameByItsIdentity(t *testing.T) {
 	if !found || line.Path != "a.fits" || other {
 		t.Errorf("Frame(\"a\") = %+v, found %v, want found with path a.fits; Frame(\"b\") found %v, want not found", line, found, other)
 	}
+	if !read.Holds("a.fits") || read.Holds("b.fits") {
+		t.Errorf("Holds is %v for a.fits and %v for b.fits, want true and false", read.Holds("a.fits"), read.Holds("b.fits"))
+	}
 }
 
 func TestReadFileOfACatalogThatDoesNotExistIsEmpty(t *testing.T) {

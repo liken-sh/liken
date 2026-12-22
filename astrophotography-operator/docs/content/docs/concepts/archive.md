@@ -34,8 +34,8 @@ the outbox. For each frame, sorted by name, it:
    its header and data say, because the driver is still writing it;
 2. copies the frame to a hidden `.part` file beside its name in the
    archive, and hashes the bytes with SHA-256 as it reads them;
-3. reads the copy back and hashes it again, and removes the copy when
-   the two hashes differ;
+3. asks the kernel to drop the copy from memory, reads the copy back
+   and hashes it again, and removes the copy when the two hashes differ;
 4. renames the copy to the frame's name with a rename that refuses to
    replace a file;
 5. appends the frame's line to the catalog;
@@ -48,9 +48,35 @@ second catalog line. A program that reads the archive, such as a
 stacking tool, never finds a partial frame, because a frame appears
 there only by the rename.
 
+Step 3 drops the copy from memory so that the bytes come from the
+archive's storage and not from the memory of the machine that wrote
+them. On a network share, they come from the server. The matching
+hashes then prove that the server returns the right bytes, but not that
+the bytes are on its disks, because a server can answer from its own
+memory. When a file system refuses to drop the copy, the `Job` compares
+the hashes anyway.
+[Check the frames](/docs/guides/find-your-frames/#check-the-frames)
+checks the files again at any later time.
+
 When `archive.claimName` is the outbox's own claim, the `Job` mounts
 the claim once. It hashes the frame, records it, and renames it from
-the outbox's directory into `archive.path`. No byte is copied.
+the outbox's directory into `archive.path`. No byte is copied. The
+`Job` never moves a file that a catalog in the claim records, for this
+target or for another one. It also takes no file for a new frame in the
+first directory of `archive.path`, unless the path is empty or a
+`Camera` in the namespace has the same name. When no catalog records a
+frame of the target there, the `Job` leaves the file in place, counts it
+in `left`, and names it in its log with the reason `NotRecorded`. Such a
+file can be a frame that another target's `Job` has not recorded yet, or
+a new frame of a `Camera` that you deleted. So give the archive a
+directory whose name is not the name of a `Camera`.
+
+An `archive.path` can also lead to the outbox directory where the
+target's frames already are, on the same claim or on another claim for
+the same storage. The frame is then in its archived place. The `Job`
+records it in the catalog, counts it as archived, and leaves the file
+where it is. Before the `Job` deletes any frame from the outbox, it
+checks that the archived file exists and is another file.
 
 `archive.promotion` decides when the operator starts a `Job`:
 
@@ -63,8 +89,10 @@ the outbox's directory into `archive.path`. No byte is copied.
 Only one `Job` runs for a target at a time, because only one writer may
 append to the target's catalog. Only one runs for an outbox claim at a
 time, so only one copy at a time uses the network. Kubernetes stops a
-`Job` after an hour, retries a failed pod twice, and deletes the `Job`
-an hour after it finishes. A pod that the kubelet ends, such as for an
+`Job` after two hours, retries a failed pod twice, and deletes the `Job`
+an hour after it finishes. Two hours leave time for many frames, because
+each frame crosses the network twice: for the copy, and when the `Job`
+reads the copy back. A pod that the kubelet ends, such as for an
 eviction, a preemption, or the node's shutdown, has the condition
 `DisruptionTarget`. The `Job`'s `podFailurePolicy` ignores that pod, so
 the `Job` runs a new pod and does not count it as one of the retries.
@@ -133,7 +161,7 @@ frames, so a backup of the archive takes it along.
 | `startTime` | the header's `DATE-OBS`, the start of the exposure that the driver measured, in UTC |
 | `filter` | the header's `FILTER`, absent when it has none |
 | `exposureSeconds` | the header's `EXPTIME` |
-| `binning` | the header's `XBINNING` |
+| `binning` | the header's `XBINNING`, or `1` when it has none |
 | `gain`, `offset` | the header's `GAIN` and `OFFSET`, absent when it has none |
 
 Field names are camelCase. A field whose unit could be misread has the
@@ -144,16 +172,22 @@ uses `jq` and `sha256sum` to check each file against its line.
 ## The counts
 
 A frame counts toward a sequence by its header: the same filter,
-exposure, binning, gain, and offset. A field that the sequence leaves
-out matches any value, and a frame counts toward the first sequence it
-matches.
+exposure, binning, gain, and offset. A sequence that leaves out
+`binning` counts only 1x1 frames. A filter, a gain, or an offset that
+the sequence leaves out matches any value. When a frame matches several
+sequences, it counts toward the one that sets the most of these
+settings, until that sequence has its `count`, and then toward the next
+one. When the target repeats a sequence, the equal sequences share their
+frames in order: each gets its `count` before the next one gets any.
 
 - `archived` in `status.sequences` is the catalog's count. Each `Job`
   reports the counts of the whole catalog, not of its own run, so the
   next report corrects one that the operator missed.
 - `pending` in `status.sequences` is the frames in an outbox and not
   yet in the archive. The operator adds one after each exposure, and
-  each report subtracts the frames that reached the catalog.
+  each report subtracts the frames that reached the catalog. When a
+  report leaves no frame of the target in any outbox, `pending` is 0 for
+  every sequence.
 - `status.outboxes` lists each outbox claim that holds frames of the
   target, with its `pending` frames and the frames that the last `Job`
   `left` there. When the operator counts a new frame while a `Job`

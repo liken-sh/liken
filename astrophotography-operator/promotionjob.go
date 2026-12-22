@@ -24,6 +24,11 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/promote"
 )
 
+// promotionDeadline stops a Job that hangs, such as on a network share
+// that no longer answers. One Job can move the frames of a whole night,
+// and each frame crosses the network twice: once for the copy, and once
+// when the Job reads the copy back.
+//
 // A label value is limited to 63 characters and a Target's name can
 // have 253, so a promotion Job records its target and claim in
 // annotations, not labels.
@@ -38,7 +43,7 @@ const (
 	promoteContainer    = "promote"
 	promotionUser       = 1000
 	maxJobName          = 63
-	promotionDeadline   = int64(time.Hour / time.Second)
+	promotionDeadline   = int64(2 * time.Hour / time.Second)
 	promotionTTL        = int32(time.Hour / time.Second)
 	promotionBackoff    = 2
 	outboxVolume        = "outbox"

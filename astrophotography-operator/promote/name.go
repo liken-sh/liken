@@ -19,8 +19,8 @@ type Values struct {
 	Target, Object, Filter string
 	Exposure               time.Duration
 	// Binning, Gain, and Offset are the values the sequence sets. A nil
-	// value means the sequence leaves the camera's own setting, and
-	// renders as "default".
+	// value means the sequence omits the setting, and renders as
+	// "default". The frame's header has the value that the camera used.
 	Binning, Gain, Offset                 *int32
 	Camera, Telescope, Train, Reservation string
 	// Requested is the time at which the runner requested the exposure.

@@ -68,8 +68,8 @@ the change get the new names.
 | `{object}` | `spec.object` |
 | `{filter}` | the sequence's filter, or `none` |
 | `{exposure}` | the exposure in seconds, such as `300s` or `0.5s` |
-| `{binning}` | such as `1x1`, or `default` when the sequence leaves the camera's binning |
-| `{gain}`, `{offset}` | the sequence's values, or `default` |
+| `{binning}` | such as `2x2`, or `default` when the sequence sets no binning, which gives 1x1 |
+| `{gain}`, `{offset}` | the sequence's values, or `default` when the sequence sets none. The catalog has the values that the camera used. |
 | `{camera}`, `{telescope}`, `{reservation}` | the names of those resources |
 | `{train}` | the camera's `OpticalTrain`, or `none` |
 | `{night}` | the date of the night, as `YYYY-MM-DD` |
