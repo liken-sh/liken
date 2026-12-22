@@ -7,17 +7,17 @@ replace github.com/liken-sh/liken/kubernetes => ../kubernetes
 require (
 	// The client, the watch, and the cache that the operators share.
 	github.com/liken-sh/liken/kubernetes v0.0.0-00010101000000-000000000000
-	k8s.io/api v0.37.3
-	k8s.io/apiextensions-apiserver v0.37.3
-	k8s.io/apimachinery v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apiextensions-apiserver v0.37.4
+	k8s.io/apimachinery v0.37.4
 	// The limits of the CEL validator of a CRD's rules, which the CRD
 	// tests run the way the API server does. Only the tests link it.
-	k8s.io/apiserver v0.37.3
-	k8s.io/client-go v0.37.3
+	k8s.io/apiserver v0.37.4
+	k8s.io/client-go v0.37.4
 	// The CEL environment that the scheduler evaluates a selector with.
 	// It takes a device's attributes as the types of k8s.io/api, so the
 	// operator links that module too.
-	k8s.io/dynamic-resource-allocation v0.37.3
+	k8s.io/dynamic-resource-allocation v0.37.4
 	sigs.k8s.io/yaml v1.6.0
 )
 
@@ -120,7 +120,7 @@ require (
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	k8s.io/component-base v0.37.3 // indirect
+	k8s.io/component-base v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260721132016-d427ff9ee9ad // indirect
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd // indirect

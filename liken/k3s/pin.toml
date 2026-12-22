@@ -11,10 +11,10 @@
 # the vendor k3s, at the version without the leading v and the +k3s1.
 # k3s/latest.sh --bump writes the cpe with the version.
 [k3s]
-version = "v1.37.3+k3s1"
-url = "https://github.com/k3s-io/k3s/releases/download/v1.37.3%2Bk3s1/k3s"
-sha256 = "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c"
-purl = "pkg:github/k3s-io/k3s@v1.37.3%2Bk3s1"
+version = "v1.37.4+k3s1"
+url = "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s"
+sha256 = "ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107"
+purl = "pkg:github/k3s-io/k3s@v1.37.4%2Bk3s1"
 license = "Apache-2.0"
 type = "application"
-cpe = "cpe:2.3:a:k3s:k3s:1.37.3:*:*:*:*:*:*:*"
+cpe = "cpe:2.3:a:k3s:k3s:1.37.4:*:*:*:*:*:*:*"
