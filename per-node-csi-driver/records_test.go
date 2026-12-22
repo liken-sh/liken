@@ -227,8 +227,8 @@ func TestASingleFileRecordTheDriverCannotReadOrDeleteIsLogged(t *testing.T) {
 func TestAStoreWithNoRecordsLoadsNothing(t *testing.T) {
 	d := testDriver(t)
 	d.loadRecords(t.Context())
-	if records := d.publishedHandles(); len(records) != 0 {
-		t.Errorf("the published handles are %v, want none", records)
+	if len(d.records) != 0 {
+		t.Errorf("the driver has records %v, want none", d.records)
 	}
 }
 
@@ -261,16 +261,6 @@ func TestARecordFileTheDriverCannotDeleteIsLogged(t *testing.T) {
 	d.deleteRecord(t.Context(), "example-store", target)
 	if !strings.Contains(written.String(), "record file was not deleted") {
 		t.Errorf("the log reads %q, want it to say the record file was not deleted", written)
-	}
-}
-
-func TestPublishedHandlesListsAHandleOnceForAllItsPods(t *testing.T) {
-	d := testDriver(t)
-	publishedAt(t, d, "example-store",
-		aPod("first", "pod-uid-1"), aPod("second", "pod-uid-2"))
-	records := d.publishedHandles()
-	if len(records) != 1 || !records["example-store"] {
-		t.Errorf("the published handles are %v, want example-store alone", records)
 	}
 }
 

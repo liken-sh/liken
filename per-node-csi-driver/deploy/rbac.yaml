@@ -14,6 +14,8 @@ rules:
   # The sweep watches PersistentVolumes, because neither CSI nor the
   # kubelet calls a node plugin when a PersistentVolume is deleted. The
   # sweep deletes the copy of a volume whose PersistentVolume is gone.
+  # It lists them again before it deletes, because the watch can be
+  # behind.
   - apiGroups: [""]
     resources: [persistentvolumes]
     verbs: [get, list, watch]

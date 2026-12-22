@@ -31,19 +31,25 @@ type node struct {
 	// pods share a target.
 	mu      sync.Mutex
 	records map[string]map[string]mountRecord
+	// unused has the handles that the current sweep may delete. Each
+	// publish takes its handle out.
+	unused map[string]bool
+	// publishing counts the publishes in progress for each handle.
+	publishing map[string]int
 }
 
 func newNode(cfg *config, events *events, metrics *metrics, logger *slog.Logger) *node {
 	n := &node{
-		nodeID:    cfg.nodeID,
-		store:     newStore(cfg.store),
-		mounts:    kernelMounts{},
-		events:    events,
-		metrics:   metrics,
-		logger:    logger,
-		mountinfo: mountTable,
-		space:     spaceOf,
-		records:   map[string]map[string]mountRecord{},
+		nodeID:     cfg.nodeID,
+		store:      newStore(cfg.store),
+		mounts:     kernelMounts{},
+		events:     events,
+		metrics:    metrics,
+		logger:     logger,
+		mountinfo:  mountTable,
+		space:      spaceOf,
+		records:    map[string]map[string]mountRecord{},
+		publishing: map[string]int{},
 	}
 	n.mounted = func(path string) bool { return mountedNow(n.mountinfo, path) }
 	return n
@@ -115,6 +121,7 @@ func (n *node) NodePublishVolume(
 		return &csi.NodePublishVolumeResponse{}, nil
 	}
 
+	defer n.beginPublish(handle)()
 	if err := n.mount(request, handle, target); err != nil {
 		n.metrics.mountFailed()
 		n.events.warn(pod, reasonMountFailed,

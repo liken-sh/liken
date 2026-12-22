@@ -95,9 +95,13 @@ each node watches the `PersistentVolume`s of this driver, and removes a
 copy when no `PersistentVolume` has the copy's handle. It checks when a
 `PersistentVolume` is deleted, and again every `--sweep-every`. It
 does not check until it has listed every `PersistentVolume` once, so
-it never removes a copy before it has read which volumes exist. It does
-not remove a copy while a pod on that node mounts it. The copy stays
-until that pod is gone, and the next check removes it.
+it never removes a copy before it has read which volumes exist. A watch
+can fall behind when the connection to the API server drops, so the
+node plugin lists the `PersistentVolume`s again just before it removes
+a copy. If that list fails or takes longer than 30 seconds, it removes
+nothing and tries again at the next check. It does not remove a copy
+while a pod on that node mounts it. The copy stays until that pod is
+gone, and the next check removes it.
 
 Deleting the claim alone leaves the volume `Released` and every copy in
 place, because no controller runs a deleter. Deleting a pod removes

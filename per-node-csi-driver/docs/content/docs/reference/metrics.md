@@ -54,8 +54,14 @@ pod-storage partition.
 The driver logs one line for each CSI call, with the call's name and
 status code. It also logs one line for each publish, with the handle and
 the target, one for each unpublish, with the handle, and one for each
-copy that it removes because its `PersistentVolume` is gone. It logs a
-warning when it cannot write, read, or remove its record of a pod's
-mount of a copy, when it cannot post an `Event`, and when it cannot
-remove a copy. When the driver has no Kubernetes client, it logs a
-warning at start and never removes a copy.
+copy that it removes because its `PersistentVolume` is gone.
+
+It logs a warning when it cannot write, read, or remove its record of a
+pod's mount of a copy, when it cannot post an `Event`, when it cannot
+remove a copy, and when it cannot list the `PersistentVolume`s to
+confirm that a copy can go. When it removes a copy but cannot delete all
+of its files, the warning gives the handle and the name of the directory
+that has the rest, which is in `copies/` under `--store`. When a later
+check deletes that directory, the driver logs another line with its
+name. When the driver has no Kubernetes client, it logs a warning at
+start and never removes a copy.

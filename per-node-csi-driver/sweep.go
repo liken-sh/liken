@@ -5,7 +5,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,12 +80,12 @@ func (s *sweeper) run(ctx context.Context) {
 	case <-informer.HasSyncedChecker().Done():
 	}
 
-	// The ticker sweeps in the cases that send no event: a copy that
-	// removeCopy failed to delete, and a copy that a pod still mounted
-	// when its PersistentVolume was deleted, because the pod's later
-	// unpublish does not start a sweep. A closed watch needs no ticker,
-	// because the reflector lists again and calls the delete handler for
-	// each deletion it missed.
+	// The ticker sweeps in the cases that send no event: a sweep that
+	// failed to list the PersistentVolumes or to delete a copy, and a
+	// copy that a pod still mounted when its PersistentVolume was
+	// deleted, because the pod's later unpublish does not start a sweep.
+	// A closed watch needs no ticker, because the reflector lists again
+	// and calls the delete handler for each deletion it missed.
 	ticker := time.NewTicker(s.every)
 	defer ticker.Stop()
 	s.sweep(ctx, handlesOf(store.List()))
@@ -160,17 +162,87 @@ func handlesOf(objects []any) map[string]bool {
 	return named
 }
 
+// sweep deletes the copies that no PersistentVolume names and no pod
+// mounts. named is the handles in the informer's store, which can be
+// old: after a dropped connection, the store misses a new
+// PersistentVolume until client-go notices the drop. So named only
+// finds the copies that may have to go, and the API server's answer
+// decides.
 func (s *sweeper) sweep(ctx context.Context, named map[string]bool) {
-	mounted := s.node.publishedHandles()
-	for _, handle := range s.node.store.handles() {
-		if named[handle] || mounted[handle] {
-			continue
+	s.deleteLeftovers(ctx)
+	// Mark the copies before the list. A pod that starts after the API
+	// server answers clears the mark, and the sweep then keeps the copy.
+	unused := s.node.markUnused(func(handle string) bool { return !named[handle] })
+	if len(unused) == 0 {
+		return
+	}
+	current, err := s.currentHandles(ctx)
+	if err != nil {
+		s.logger.WarnContext(ctx, "Could not confirm which PersistentVolumes exist, so the sweep deleted no copy and the next sweep retries",
+			"copies", len(unused), "error", err)
+		return
+	}
+	for _, handle := range unused {
+		if !current[handle] {
+			s.deleteCopy(ctx, handle)
 		}
-		if err := s.node.store.removeCopy(handle); err != nil {
-			s.logger.WarnContext(ctx, "Could not delete the copy, and the next sweep retries", "volume", handle, "error", err)
-			continue
-		}
-		s.node.metrics.forget(handle)
-		s.logger.InfoContext(ctx, "Deleted the copy of a volume that no PersistentVolume names", "volume", handle)
+	}
+}
+
+// currentListTimeout limits the list that a sweep waits for. A request
+// on a dead connection gets no error of its own until client-go closes
+// the connection, and no other sweep runs while this one waits.
+const currentListTimeout = 30 * time.Second
+
+// currentHandles asks the API server for the handles of this driver's
+// PersistentVolumes. It lists them all, because a PersistentVolume's
+// name can differ from its handle and no field selector matches the
+// handle. The list sets no resourceVersion, so the answer is the newest
+// state. With resourceVersion=0, the API server could answer from an
+// old cache.
+func (s *sweeper) currentHandles(ctx context.Context) (map[string]bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, currentListTimeout)
+	defer cancel()
+	volumes, err := s.client.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if volumes.Continue != "" {
+		return nil, errors.New("the API server returned only part of the PersistentVolumes")
+	}
+	objects := make([]any, 0, len(volumes.Items))
+	for i := range volumes.Items {
+		objects = append(objects, &volumes.Items[i])
+	}
+	return handlesOf(objects), nil
+}
+
+func (s *sweeper) deleteCopy(ctx context.Context, handle string) {
+	removed, err := s.node.removeUnused(handle)
+	if err != nil {
+		s.logger.WarnContext(ctx, "Could not delete the copy, and the next sweep retries", "volume", handle, "error", err)
+		return
+	}
+	if !removed {
+		return
+	}
+	// The volume has no copy from here on, even if its files stay until
+	// a later sweep, which knows only the name of their directory.
+	s.node.metrics.forget(handle)
+	if err := s.node.store.deleteRemoved(handle); err != nil {
+		s.logger.WarnContext(ctx, "Could not delete the files of the copy, and the next sweep retries",
+			"volume", handle, "directory", filepath.Base(s.node.store.removedPath(handle)), "error", err)
+		return
+	}
+	s.logger.InfoContext(ctx, "Deleted the copy of a volume that no PersistentVolume names", "volume", handle)
+}
+
+func (s *sweeper) deleteLeftovers(ctx context.Context) {
+	deleted, err := s.node.store.deleteLeftovers()
+	for _, directory := range deleted {
+		s.logger.InfoContext(ctx, "Deleted the files that an earlier sweep left", "directory", directory)
+	}
+	if err != nil {
+		s.logger.WarnContext(ctx, "Could not delete the files that an earlier sweep left, and the next sweep retries", "error", err)
 	}
 }

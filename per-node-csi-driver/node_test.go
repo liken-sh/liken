@@ -418,7 +418,7 @@ func TestUnpublishOfOnePodKeepsTheCopyForTheOther(t *testing.T) {
 	if len(records) != 1 || records[0].Target != second {
 		t.Errorf("the handle has records %+v, want the second pod's alone", records)
 	}
-	if !d.publishedHandles()["example-store"] {
+	if unused := d.markUnused(func(string) bool { return true }); len(unused) != 0 {
 		t.Error("the sweep would delete the copy, want it kept for the second pod")
 	}
 }

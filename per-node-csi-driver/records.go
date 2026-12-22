@@ -3,7 +3,8 @@ package main
 // records.go keeps a mount record for each target path that a copy is
 // published at, in memory and in files under holds/. The sweep reads
 // the records so it does not delete a copy that a pod still mounts, and
-// loadRecords reads the files after a restart.
+// loadRecords reads the files after a restart. It also keeps the marks
+// that stop a sweep from deleting a copy that a pod starts to use.
 
 import (
 	"bufio"
@@ -110,16 +111,63 @@ func (n *node) removeRecordsDirectory(ctx context.Context, handle string) {
 	}
 }
 
-// publishedHandles returns the handles that have at least one mount
-// record.
-func (n *node) publishedHandles() map[string]bool {
+// markUnused marks each copy that no pod mounts, that no publish is
+// mounting, and that the filter accepts, and returns the marked handles.
+// It replaces the marks of the last sweep.
+func (n *node) markUnused(accept func(handle string) bool) []string {
+	copies := n.store.handles()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	published := make(map[string]bool, len(n.records))
-	for handle := range n.records {
-		published[handle] = true
+	n.unused = map[string]bool{}
+	var marked []string
+	for _, handle := range copies {
+		if len(n.records[handle]) == 0 && n.publishing[handle] == 0 && accept(handle) {
+			n.unused[handle] = true
+			marked = append(marked, handle)
+		}
 	}
-	return published
+	return marked
+}
+
+// beginPublish keeps the sweep from deleting the handle's copy, and
+// returns a function that ends the publish. The caller begins before it
+// makes or mounts the copy, and ends after it has saved the mount
+// record.
+//
+// The mount record comes only after the mount, so a sweep that starts
+// between the two finds no record. The count in publishing makes that
+// sweep skip the handle. beginPublish also clears the mark of a sweep
+// that started earlier. The mark stays cleared after the unpublish, when
+// no record shows that a pod wrote to the copy during the sweep.
+func (n *node) beginPublish(handle string) (end func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.unused, handle)
+	n.publishing[handle]++
+	return func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.publishing[handle]--
+		if n.publishing[handle] == 0 {
+			delete(n.publishing, handle)
+		}
+	}
+}
+
+// removeUnused removes the copy if it is still marked, and reports
+// whether it did. It holds the lock for both steps, so a publish either
+// clears the mark first and keeps the copy, or comes after the removal
+// and makes a new one.
+func (n *node) removeUnused(handle string) (bool, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !n.unused[handle] {
+		return false, nil
+	}
+	if err := n.store.removeCopy(handle); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // reportVolumes sets per_node_csi_volumes to the number of handles with

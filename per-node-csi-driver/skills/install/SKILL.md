@@ -65,5 +65,5 @@ container in your kustomization.
 | `--node-id` | none | The node's name, which the base sets from the pod's `spec.nodeName`. Required. |
 | `--store` | `/var/lib/liken/pod-storage/per-node` | The directory where the node plugin keeps its copies and its records of which pods mount each copy. On `liken` it is on the pod-storage partition. |
 | `--metrics` | `:9200` | Where the node plugin serves its Prometheus metrics. An empty value serves none. |
-| `--sweep-every` | `10m` | How often the driver removes the copies that no `PersistentVolume` names. It also removes them as soon as a `PersistentVolume` is deleted, so the interval matters only for a removal that failed, and for a copy that a pod still mounted when its `PersistentVolume` was deleted. |
+| `--sweep-every` | `10m` | How often the driver removes the copies that no `PersistentVolume` names. It also removes them as soon as a `PersistentVolume` is deleted, so the interval matters only for a check or a removal that failed, and for a copy that a pod still mounted when its `PersistentVolume` was deleted. |
 | `--version` | none | Print the version and exit. |

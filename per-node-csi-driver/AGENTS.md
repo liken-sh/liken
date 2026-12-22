@@ -27,6 +27,8 @@ A volume has one directory per node. When the kubelet asks the
 plugin to unpublish it, the plugin unmounts the directory and leaves
 its contents in place. The plugin removes a copy only after the watch
 has synced, the volume has been deleted, and no pod is using it. The
+watch can miss a new volume after a dropped connection, so the plugin
+asks the API server for a new list before it removes a copy. The
 plugin records which pods have mounted the copy on disk, so it can
 protect mounted copies from cleanup even after a restart.
 
