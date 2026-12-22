@@ -128,6 +128,15 @@ start guiding again. During activation, before its step creates the
 pod, the device's message reads `Waiting for activation to create pod
 <name>`.
 
+The end of a reservation doesn't wait for any of that. When `spec.end`
+passes or you delete the reservation, the operator stops what it was
+doing for the `Ready` telescope and starts with `StopWork`. A pod that
+is terminating holds nothing up either. The pod of a node that is lost
+stays that way until you delete the node or the pod, and meanwhile the
+operator looks at it again only when the pod changes. Deactivation parks
+the equipment that it can reach, and `StopDevices` then fails and names
+the pod.
+
 INDI names a device after its model, so two devices with the same
 driver on one server would define one INDI device, and the second
 driver would break the first. So `StartSite` or `PowerOn` fails, and

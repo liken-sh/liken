@@ -108,6 +108,13 @@ func (o *operator) setDrivers(ctx context.Context, report func(string), ref serv
 		}
 	}
 	o.deactivateLeavers(ctx, t, ref, left)
+	if ctx.Err() != nil {
+		// The reservation ended during a deactivation. The driver must
+		// run on, because the device can still be moving. The
+		// Deactivation step, or the runner of another telescope of the
+		// observatory, finishes the deactivation.
+		return nil, context.Cause(ctx)
+	}
 	stopped, cancel := o.stopping(ctx, t, ref, left)
 	defer cancel()
 	body, err := json.Marshal(map[string]any{"metadata": map[string]any{"annotations": map[string]string{annotationDrivers: want}}})

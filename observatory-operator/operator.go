@@ -80,6 +80,10 @@ type operator struct {
 	// to each server's pod (serverdrivers.go).
 	serverDrivers driversMemo
 
+	// leaving holds the pods of the devices that left a running server
+	// and that may still be stopping (deletes.go).
+	leaving leavingPods
+
 	// locks records what the lock relay last sent (locks.go).
 	locks lockMemo
 
@@ -249,6 +253,7 @@ func (o *operator) supervise(ctx context.Context, t *tree) error {
 	o.servers.sync(ctx, t)
 	o.guiderConns.sync(ctx, t)
 	held := o.heldServers(t)
+	o.leaving.forget(held)
 	problems := []error{o.sweep(t, held), o.releaseDevices(t, held), o.syncParentFinalizers(t)}
 	for _, err := range problems {
 		if err != nil {

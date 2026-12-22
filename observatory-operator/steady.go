@@ -9,6 +9,7 @@ package main
 //     device's driver on the running server (serverdrivers.go) and
 //     deletes the device's pod (deletes.go). A device created during
 //     the session waits for the next session (tree.server).
+//     None of this waits for a pod that is terminating.
 //   - It keeps the telescope's guider running (guidersteady.go).
 //   - When a driver defines CONNECTION again and the device is
 //     disconnected, it connects and configures the device again. A
@@ -16,6 +17,8 @@ package main
 //     after the server restarts, with its settings lost. The driver of
 //     a device that KStars disconnects on purpose does not define
 //     CONNECTION again, so the device stays disconnected.
+//
+// All of it ends at once at spec.end and at a delete.
 
 import (
 	"context"
@@ -40,8 +43,13 @@ const reapplyLimit = 2 * time.Minute
 // reservation ends or is deleted. It runs a pass each time the tree
 // changes or a device defines CONNECTION.
 func (r *runner) steady(ctx context.Context) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	// The work of a pass runs under a context that ends with the
+	// reservation, so spec.end and a delete never wait for a device that
+	// does not answer or for a device that is deactivating. The cause
+	// tells a run that this cut off why it stopped (runAction).
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go r.cancelOnEnding(ctx, cancel)
 	returned := newAppearances()
 	// subscribed records the client of each server that returned
 	// subscribes to, so the runner subscribes again when a server gets a
@@ -52,8 +60,10 @@ func (r *runner) steady(ctx context.Context) {
 	// kept holds the replacements of the pods that the kubelet ended.
 	// Its timer notifies structure, which this loop waits on, so the wait
 	// for a pod's replacement is a deadline of the loop and holds no
-	// lock. A keepPods that returns errReplaceLater does not set
-	// lastInputs, so the pass at the deadline runs keepPods again.
+	// lock. A pod that is terminating holds none either: the pod watch
+	// notifies structure when the pod is gone. A keepPods that returns
+	// errReplaceLater does not set lastInputs, so the next pass runs
+	// keepPods again.
 	r.kept = newReplacements(r.o.structure, true)
 	for ctx.Err() == nil {
 		// Get the channel before reading any state, so a change during
@@ -127,14 +137,19 @@ func (r *runner) keepPods(ctx context.Context, t *tree, ref serverRef, telescope
 		return nil
 	}
 	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
-	siteDevices := t.devicesOn(siteRef)
 	lock := r.o.siteLock(site.Metadata.Name)
 	if err := lock.acquire(ctx); err != nil {
 		return err
 	}
 	defer lock.release()
+	// The runner of another telescope can have stopped a deleted device
+	// while this one waited for the lock. From the older tree, this one
+	// would start the driver again, and the next stop would wait for a
+	// driver that has already gone.
+	t = r.o.snapshot()
+	siteDevices := t.devicesOn(siteRef)
 	if _, running := t.pods[siteRef.String()]; len(siteDevices) == 0 && !running {
-		return errors.Join(later, r.removeStrays(ctx, t, t, siteRef))
+		return errors.Join(later, r.removeStrays(ctx, t, t, siteRef, true))
 	}
 	return errors.Join(later, r.keepServer(ctx, t, siteRef, site.Metadata, siteDevices))
 }
@@ -164,7 +179,7 @@ func (r *runner) keepServer(ctx context.Context, t *tree, ref serverRef, owner o
 	if err != nil && !errors.Is(err, errReplaceLater) {
 		return err
 	}
-	return errors.Join(later, err, r.releaseLeft(ctx, t, t, ref, about))
+	return errors.Join(later, err, r.releaseLeft(ctx, t, t, ref, about, true))
 }
 
 // releaseLeft releases each device that the server still runs but that
@@ -172,9 +187,9 @@ func (r *runner) keepServer(ctx context.Context, t *tree, ref serverRef, owner o
 // first, because their deactivation goes through the owner's driver.
 // Then setDrivers stops the drivers of the devices that left, and
 // removeStrays deletes their pods, so a driver stops before its pod is
-// deleted. from is the tree that placed the devices on the server
-// (removeStrays).
-func (r *runner) releaseLeft(ctx context.Context, t, from *tree, ref serverRef, about events.ObjectReference) error {
+// deleted. from is the tree that placed the devices on the server, and
+// later returns errReplaceLater while a pod stops (removeStrays).
+func (r *runner) releaseLeft(ctx context.Context, t, from *tree, ref serverRef, about events.ObjectReference, later bool) error {
 	if err := r.leaveServed(ctx, t, ref); err != nil {
 		return err
 	}
@@ -183,7 +198,7 @@ func (r *runner) releaseLeft(ctx context.Context, t, from *tree, ref serverRef, 
 	if err != nil {
 		return err
 	}
-	return r.removeStrays(ctx, t, from, ref)
+	return r.removeStrays(ctx, t, from, ref, later)
 }
 
 // recordServerPod posts the Event for a new INDI server pod on the

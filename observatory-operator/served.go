@@ -343,6 +343,11 @@ func (r *runner) leaveServed(ctx context.Context, t *tree, ref serverRef) error 
 		resources = append(resources, leaver(t, d, ref))
 	}
 	r.o.deactivateLeft(ctx, ref, resources)
+	if ctx.Err() != nil {
+		// The reservation ended first. The finalizers keep the devices
+		// for the Deactivation step, as in setDrivers.
+		return context.Cause(ctx)
+	}
 	var problems []error
 	for _, d := range left {
 		problems = append(problems, r.o.setFinalizerOf(d.kind, d.name(), false))

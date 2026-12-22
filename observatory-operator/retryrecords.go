@@ -114,14 +114,14 @@ func (r *runner) undoOld(ctx context.Context, before *tree, old, next *observato
 	if site, ok := after.observatories[old.Observatory]; ok {
 		ref := serverRef{observatory.ObservatoryKind, old.Observatory}
 		servers = append(servers, ref)
-		if err := r.releaseLeft(ctx, after, before, ref, reference(ref.kind, site.Metadata)); err != nil {
+		if err := r.releaseLeft(ctx, after, before, ref, reference(ref.kind, site.Metadata), false); err != nil {
 			return nil, err
 		}
 	}
 	if telescope, ok := after.telescopes[r.res.Spec.Telescope]; ok && len(old.Devices) > 0 {
 		ref := serverRef{observatory.TelescopeKind, telescope.Metadata.Name}
 		servers = append(servers, ref)
-		if err := r.releaseLeft(ctx, after, before, ref, reference(ref.kind, telescope.Metadata)); err != nil {
+		if err := r.releaseLeft(ctx, after, before, ref, reference(ref.kind, telescope.Metadata), false); err != nil {
 			return nil, err
 		}
 	}

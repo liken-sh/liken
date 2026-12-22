@@ -85,9 +85,10 @@ type replacements struct {
 	// loop runs its next pass then.
 	wake *changeNotifier
 	// later makes ensure return errReplaceLater while a pod waits, in
-	// place of waiting for the pod's deadline. The runner of a Ready
-	// reservation sets it, so its loop holds no lock during the wait,
-	// and the end of the reservation does not wait for the pod.
+	// place of waiting for the pod's deadline or for the earlier pod to
+	// stop. The runner of a Ready reservation sets it, so its loop holds
+	// no lock during the wait, and the end of the reservation does not
+	// wait for the pod. The pod of a lost node never stops.
 	later bool
 }
 
@@ -96,7 +97,9 @@ func newReplacements(wake *changeNotifier, later bool) *replacements {
 }
 
 // errReplaceLater is the error of ensure for a pod whose replacement
-// waits for its deadline, when the caller set replacements.later.
+// waits for its deadline or for the earlier pod to stop, when the caller
+// set replacements.later. The deadline's timer or the pod watch wakes
+// the caller to look again.
 var errReplaceLater = errors.New("the replacement waits")
 
 type replacement struct {
@@ -115,12 +118,14 @@ type replacement struct {
 // the pod exists, is not being deleted, and has not ended, or that
 // keepPod created it. created reports whether the API server created
 // the pod and the creation gets a PodCreated Event. due is set while an
-// ended pod waits for its replacement.
+// ended pod waits for its replacement, and stopping is true while the
+// earlier pod terminates.
 type keepResult struct {
-	done    bool
-	waiting string
-	created bool
-	due     time.Time
+	done     bool
+	waiting  string
+	created  bool
+	due      time.Time
+	stopping bool
 }
 
 // keepPod runs one pass of keeping a pod. It creates the pod when no
@@ -152,7 +157,7 @@ func (o *operator) keepPod(ctx context.Context, report func(string), t *tree, bu
 		delete(carried.pods, name)
 		return keepResult{done: true, created: made && (!next.deleted || next.announce)}, nil
 	case running.Metadata.DeletionTimestamp != nil:
-		return keepResult{waiting: "waiting for the earlier pod " + name + " to stop"}, nil
+		return keepResult{stopping: true, waiting: "waiting for the earlier pod " + name + " to stop"}, nil
 	case running.ended():
 		why := firstNonEmpty(running.Status.Reason, running.Status.Phase)
 		now := time.Now()

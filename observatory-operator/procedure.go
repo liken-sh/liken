@@ -86,6 +86,15 @@ type procCall struct {
 	event event
 }
 
+// leftBehind reports whether cause ends a run that another runner must
+// finish: the deactivation of a device that left its server, in the
+// steady work of a reservation that ended. A Skipped record would tell
+// the runner of another telescope that the device is ready for its
+// driver to stop, although a dome can still be on its way to its park.
+func (c procCall) leftBehind(cause error) bool {
+	return c.on != (serverRef{}) && errors.Is(cause, errEnding)
+}
+
 func (c procCall) label() string {
 	if c.condition == "" {
 		return c.trigger
@@ -160,11 +169,12 @@ func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 		o.runs.put(key, pendingRun(c, holder))
 	})
 	if err != nil {
-		if pending && !errors.Is(err, context.Canceled) {
+		if pending && !errors.Is(err, context.Canceled) && !c.leftBehind(err) {
 			// The wait ended before the run began, for example because
 			// the resource's deactivation began. When the operator is
-			// stopping instead, the record stays Pending and the next
-			// operator process starts the run.
+			// stopping instead, or when another runner takes the run
+			// over (leftBehind), the record stays Pending and the run
+			// starts later.
 			o.runs.put(key, skippedRun(c, err))
 		}
 		return err
@@ -308,9 +318,12 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 		// such as a reservation that ended during its Activation step,
 		// or the resource's deactivation starting during a trigger's
 		// run. The run is Skipped with that reason.
-		cause := err
-		if ctx.Err() != nil {
-			cause = context.Cause(ctx)
+		cause := context.Cause(ctx)
+		if c.leftBehind(cause) {
+			record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepPending, nil, nil, ""
+			run.State, run.Summary = observatory.StepPending, c.summary("waiting to run again, because the "+cause.Error())
+			o.runs.put(key, *run)
+			return cause
 		}
 		record.State, record.Summary = observatory.StepSkipped, sentence(cause.Error())
 		run.State, run.StopTime, run.Summary = observatory.StepSkipped, &stop, c.summary(cause.Error())

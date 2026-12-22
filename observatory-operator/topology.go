@@ -51,7 +51,7 @@ func (o *operator) ensure(ctx context.Context, report func(string), carried *rep
 		if err != nil {
 			return false, "", err
 		}
-		if !result.due.IsZero() && carried.later {
+		if (result.stopping || !result.due.IsZero()) && carried.later {
 			return false, "", fmt.Errorf("%w: %s", errReplaceLater, result.waiting)
 		}
 		// A pod that keepPod just created, or found created by an earlier
