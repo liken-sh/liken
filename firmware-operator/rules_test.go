@@ -97,27 +97,89 @@ func TestASelectorThatDoesNotCompileIsInvalid(t *testing.T) {
 	})
 }
 
+// firmwareVersion returns the resourceVersion of a Firmware, which each
+// write changes.
+func (a *fakeAPI) firmwareVersion(name string) any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.objects[firmwaresPath][name]["metadata"].(map[string]any)["resourceVersion"]
+}
+
 // A selector that fails on one device, such as one that reads an
-// attribute the device lacks with no has(), counts as no match there.
-func TestASelectorThatFailsOnADeviceSkipsIt(t *testing.T) {
-	selector, err := newSelectors().compile(`device.attributes["liken.sh"].serial == "abc"`)
-	if err != nil {
-		t.Fatalf("compiling the selector: %v", err)
+// attribute the device lacks with no has(), counts as no match there
+// and still matches the other devices. A device often lacks an optional
+// attribute, so the rule stays Valid.
+func TestASelectorThatFailsOnADeviceSkipsItAndNamesItInValid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		rule := qhy5lii()
+		rule.Spec.Selector = `device.attributes["liken.sh"].product == "0920" || device.attributes["liken.sh"].serial == "abc"`
+		w.api.putFirmware(rule)
+		w.api.publish("liken-1", camera("1-7", 4), camera("1-4", 3), bareChip("1-9", 5))
+		w.settle()
+
+		if e := w.entry(t, "qhy5l-ii"); e.Device != "usb-1-9" || e.Result != resultRunning {
+			t.Errorf("the entry is %+v, want usb-1-9 Running", e)
+		}
+		want := "The selectors compile. The selector returns an error on 2 devices, so the rule does not match them: " +
+			"usb-1-4 on liken-1: no such key: serial; usb-1-7 on liken-1: no such key: serial"
+		if v := w.api.firmware(t, "qhy5l-ii").Status.valid(); v.Status != "True" || v.Reason != reasonCompiled || v.Message != want {
+			t.Errorf("Valid = %+v, want True, %s, with the message %q", v, reasonCompiled, want)
+		}
+
+		// The slice lists the same devices in another order, and one has
+		// enumerated again.
+		written := w.api.firmwareVersion("qhy5l-ii")
+		w.api.publish("liken-1", camera("1-4", 8), bareChip("1-9", 5), camera("1-7", 4))
+		w.settle()
+		if got := w.api.firmwareVersion("qhy5l-ii"); got != written {
+			t.Errorf("the status was written again at resourceVersion %v, want it left at %v", got, written)
+		}
+
+		w.api.publish("liken-1", bareChip("1-9", 5))
+		w.settle()
+		if v := w.api.firmware(t, "qhy5l-ii").Status.valid(); v.Message != "The selectors compile" {
+			t.Errorf("after the devices left, the message is %q, want none of them in it", v.Message)
+		}
+		events := []posted{{"Normal", reasonCompiled}, {"Normal", reasonUploadStarted}}
+		if got := w.postedAbout("qhy5l-ii"); !slices.Equal(got, events) {
+			t.Errorf("the Events are %v, want %v", got, events)
+		}
+	})
+}
+
+// The troubleshoot guide gives both of these ways to read an attribute
+// that a device can lack.
+func TestASelectorCanReadAMissingAttributeWithNoError(t *testing.T) {
+	for _, expression := range []string{
+		`has(device.attributes["liken.sh"].serial) && device.attributes["liken.sh"].serial == "abc"`,
+		`device.attributes["liken.sh"].serial == "abc" && device.attributes["liken.sh"].product == "0920"`,
+	} {
+		selector, err := newSelectors().compile(expression)
+		if err != nil {
+			t.Fatalf("compiling %s: %v", expression, err)
+		}
+		d := devicesOf(sliceOf("liken-1", camera("1-4", 3)))[0]
+		if matched, err := matches(t.Context(), selector, d); matched || err != nil {
+			t.Errorf("%s returned %v, %v, want false and no error", expression, matched, err)
+		}
 	}
-	cases := []struct {
-		name   string
-		device usb
-		want   bool
+}
+
+func TestValidNamesAtMostFiveSkippedDevices(t *testing.T) {
+	const start = "The selectors compile. The selector returns an error on "
+	for _, c := range []struct {
+		skipped []string
+		want    string
 	}{
-		{"no serial attribute", bareChip("1-4", 3), false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			d := devicesOf(sliceOf("liken-1", c.device))[0]
-			if got := matches(t.Context(), "serial", selector, d); got != c.want {
-				t.Errorf("matches = %v, want %v", got, c.want)
-			}
-		})
+		{nil, "The selectors compile"},
+		{[]string{"a"}, start + "1 device, so the rule does not match it: a"},
+		{[]string{"a", "b", "c", "d", "e"}, start + "5 devices, so the rule does not match them: a; b; c; d; e"},
+		{[]string{"a", "b", "c", "d", "e", "f", "g"}, start + "7 devices, so the rule does not match them: a; b; c; d; e; and 2 more"},
+	} {
+		if got := validity(nil, c.skipped); got.Status != "True" || got.Message != c.want {
+			t.Errorf("with %d skipped devices Valid = %+v, want True with the message %q", len(c.skipped), got, c.want)
+		}
 	}
 }
 
@@ -145,7 +207,7 @@ func TestSpecMachinesLimitsTheRule(t *testing.T) {
 
 func TestSpecMachinesThatDoesNotParseIsInvalid(t *testing.T) {
 	_, err := filterMachines(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "a", Operator: "Near"}}}, nil)
-	if v := validity(err); v.Status != "False" || v.Reason != reasonSelectorInvalid {
+	if v := validity(err, nil); v.Status != "False" || v.Reason != reasonSelectorInvalid {
 		t.Errorf("Valid = %+v, want False, %s", v, reasonSelectorInvalid)
 	}
 }

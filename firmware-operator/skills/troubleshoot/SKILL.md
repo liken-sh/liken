@@ -126,16 +126,56 @@ gives the error:
 kubectl get firmware <name> -o jsonpath='{.status.conditions[?(@.type=="Valid")].message}'
 ```
 
-A selector reads attributes as `device.attributes["liken.sh"].<name>`.
-When a device does not have an attribute that the selector reads, the
-selector fails on that device, and the operator treats the device as
-not matched. Guard such an attribute with `has()`, for example
-`has(device.attributes["liken.sh"].serial)`.
+### Valid names devices on which the selector returns an error
+
+`Valid` is `True`, and its message in `kubectl describe firmware <name>`
+names one or more devices:
+
+```
+The selectors compile. The selector returns an error on 1 device, so the rule does not match it: usb-1-7 on liken-1: no such key: serial
+```
+
+The rule does not match those devices, and it still runs on the devices
+that it matches. The message names at most five devices and gives the
+number of the others. The operator's log names all of them:
+
+```sh
+kubectl -n liken-system logs deploy/firmware-operator | grep "evaluating the selector"
+```
+
+`no such key` means that the device does not have an attribute that the
+selector reads as `device.attributes["liken.sh"].<name>`. Many devices
+have no `serial`, for example, so the message is normal when none of the
+named devices is the one that you want to load. When one of them is,
+compare the selector with the device's attributes in the
+`ResourceSlice`.
+
+To remove the message, test for the attribute with `has()` before you
+read it:
+
+```yaml
+selector: |
+  has(device.attributes["liken.sh"].serial) &&
+  device.attributes["liken.sh"].serial == "<serial>"
+```
+
+You can also compare the `vendor` and the `product` in the same
+expression. When one side of `&&` is false, the result is false, even if
+the other side returns an error. So this selector returns an error only
+on a camera of this model that has no `serial`:
+
+```yaml
+selector: |
+  device.attributes["liken.sh"].vendor == "1618" &&
+  device.attributes["liken.sh"].product == "0920" &&
+  device.attributes["liken.sh"].serial == "<serial>"
+```
 
 ### No entry appears
 
-The rule matched no device. Look for the device in the machine's
-`ResourceSlice`:
+The rule matched no device. If the message of `Valid` names the device,
+see [Valid names devices on which the selector returns an error](#valid-names-devices-on-which-the-selector-returns-an-error).
+Otherwise, look for the device in the machine's `ResourceSlice`:
 
 ```sh
 kubectl get resourceslice <node>-liken.sh -o yaml

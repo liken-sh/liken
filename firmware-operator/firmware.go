@@ -5,6 +5,8 @@ package main
 // the whole status and would erase a field missing here.
 
 import (
+	"encoding/json"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -118,6 +120,16 @@ const (
 type counts struct {
 	*UploadCounts
 	*UpdateCounts
+}
+
+// UnmarshalJSON makes the informer decode counts with encoding/json,
+// which allocates only the struct whose fields the object has. The
+// informer's own converter allocates both, so a status that it read
+// would never equal the one that the operator composes, and each pass
+// would write an unchanged status again.
+func (c *counts) UnmarshalJSON(data []byte) error {
+	type plain counts
+	return json.Unmarshal(data, (*plain)(c))
 }
 
 // UploadCounts counts an upload Firmware's device entries by result.

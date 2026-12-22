@@ -103,7 +103,11 @@ now. `status.counts` counts the entries with each result, and
 `kubectl get firmware` shows the counts as columns.
 
 The `Valid` condition says whether the selector and `spec.machines`
-compile. A `Firmware` that is not valid runs nowhere.
+compile. A `Firmware` that is not valid runs nowhere. When a selector
+that compiles returns an error on a device, for example because the
+device lacks an attribute that the selector reads, the rule does not
+match that device. `Valid` stays `True`, and its message names the
+device and the error.
 
 ## The operator and the OS
 

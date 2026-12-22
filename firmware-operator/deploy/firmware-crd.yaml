@@ -104,8 +104,10 @@ spec:
                     `firmware-operator` compiles it in the CEL environment that
                     Kubernetes uses for dynamic resource allocation, so it behaves as it
                     does in a `DeviceClass`. When it does not compile, `Valid` is `False`
-                    and the rule runs on no machine. Required with `upload`. Refused with
-                    `update`.
+                    and the rule runs on no machine. When it returns an error on a device,
+                    the rule does not match that device, and the message of `Valid` names
+                    it. Test for an attribute that a device can lack with `has()`.
+                    Required with `upload`. Refused with `update`.
                 machines:
                   type: object
                   description: >-
@@ -267,6 +269,11 @@ spec:
                     the selector and `spec.machines` compile. It is `False` with the
                     reason `SelectorInvalid` when either one does not compile, and the
                     message gives the error. A rule that is not valid runs on no machine.
+                    When the selector compiles but returns an error on a device, for
+                    example because the device lacks an attribute that it reads, the rule
+                    does not match that device and `Valid` stays `True`. The message gives
+                    the number of these devices, and the name and the error of at most
+                    five.
 
                     An update with `version` has `Approved`, over the machines that
                     `spec.machines` covers. It is `True` with the reason `Offered` when a

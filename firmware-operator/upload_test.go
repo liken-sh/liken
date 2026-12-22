@@ -110,8 +110,8 @@ func TestTheClaimSelectorMatchesOnlyItsAppearance(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := devicesOf(sliceOf("liken-1", c.device))[0]
-			if got := matches(t.Context(), "claim", selector, d); got != c.want {
-				t.Errorf("matches = %v, want %v", got, c.want)
+			if got, err := matches(t.Context(), selector, d); got != c.want || err != nil {
+				t.Errorf("matches = %v, %v, want %v and no error", got, err, c.want)
 			}
 		})
 	}

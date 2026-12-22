@@ -193,7 +193,7 @@ func TestTheOperatorsStatusValidates(t *testing.T) {
 	f.Metadata.Generation = 2
 	a := appearance{machine: "liken-1", address: "1-4.1.2", deviceNumber: 12}
 	f.Status, _, _ = composeStatus(&f, plan{
-		valid:   validity(nil),
+		valid:   validity(nil, nil),
 		results: []attempt{{appearance: a, device: "usb-1-4-1-2", generation: 2, result: resultLoaded, message: "loaded"}},
 		conflicts: []attempt{{appearance: appearance{machine: "liken-1", address: "1-3", deviceNumber: 4}, device: "usb-1-3",
 			generation: 2, result: resultConflict, message: "another rule"}},

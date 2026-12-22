@@ -8,8 +8,6 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"os"
 
 	"k8s.io/dynamic-resource-allocation/cel"
 )
@@ -46,15 +44,9 @@ func (s *selectors) forget(inUse map[string]bool) {
 	}
 }
 
-// matches returns false and logs the error when the evaluation fails,
-// as it does for a selector that reads an attribute the device lacks
-// without has(). The scheduler fails the whole allocation on such an
-// error instead.
-func matches(ctx context.Context, rule string, selector cel.CompilationResult, d device) bool {
+// matches returns an error when the evaluation fails, as it does for a
+// selector that reads an attribute the device lacks without has().
+func matches(ctx context.Context, selector cel.CompilationResult, d device) (bool, error) {
 	matched, _, err := selector.DeviceMatches(ctx, cel.Device{Driver: driverName, Attributes: d.attributes})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "firmware-operator: evaluating the selector of the Firmware %s on %s returned an error: %v\n", rule, d.port(), err)
-		return false
-	}
-	return matched
+	return matched, err
 }

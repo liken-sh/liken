@@ -9,6 +9,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"slices"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
@@ -88,6 +91,9 @@ type matching struct {
 	// invalid holds the error of each rule whose selector or
 	// spec.machines does not compile. Such a rule runs nowhere.
 	invalid map[string]error
+	// skipped describes each device on which a valid rule's selector
+	// returns an error, keyed by rule name and sorted.
+	skipped map[string][]string
 	// devices holds the devices that each valid rule matches, keyed
 	// by rule name.
 	devices map[string][]device
@@ -97,7 +103,7 @@ type matching struct {
 }
 
 func (o *operator) match(ctx context.Context, rules []firmware, w observed) matching {
-	m := matching{invalid: map[string]error{}, devices: map[string][]device{}, rules: map[port][]string{}}
+	m := matching{invalid: map[string]error{}, skipped: map[string][]string{}, devices: map[string][]device{}, rules: map[port][]string{}}
 	inUse := map[string]bool{}
 	for index := range rules {
 		f := &rules[index]
@@ -117,11 +123,27 @@ func (o *operator) match(ctx context.Context, rules []firmware, w observed) matc
 			continue
 		}
 		for _, d := range w.devices {
-			if applies(d.machine) && matches(ctx, f.Metadata.Name, selector, d) {
+			if !applies(d.machine) {
+				continue
+			}
+			matched, err := matches(ctx, selector, d)
+			if err != nil {
+				// The rule still runs on the other devices. The
+				// scheduler fails the whole allocation on such an error
+				// instead.
+				fmt.Fprintf(os.Stderr, "firmware-operator: evaluating the selector of the Firmware %s on %s returned an error: %v\n", f.Metadata.Name, d.port(), err)
+				m.skipped[f.Metadata.Name] = append(m.skipped[f.Metadata.Name], d.name+" on "+d.machine+": "+err.Error())
+				continue
+			}
+			if matched {
 				m.devices[f.Metadata.Name] = append(m.devices[f.Metadata.Name], d)
 				m.rules[d.port()] = append(m.rules[d.port()], f.Metadata.Name)
 			}
 		}
+		// The cache returns the slices in any order. A message that
+		// followed that order could change, and write the status, on a
+		// pass where no device changed.
+		slices.Sort(m.skipped[f.Metadata.Name])
 	}
 	o.selectors.forget(inUse)
 	return m

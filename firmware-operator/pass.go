@@ -105,7 +105,7 @@ func (o *operator) pass(ctx context.Context) (time.Time, error) {
 // Firmware also matches, and writes the status. It returns when the
 // earliest upload in progress is due.
 func (o *operator) reconcileFirmware(f *firmware, m matching, w observed, now time.Time) (time.Time, error) {
-	p := plan{valid: validity(m.invalid[f.Metadata.Name])}
+	p := plan{valid: validity(m.invalid[f.Metadata.Name], m.skipped[f.Metadata.Name])}
 	var problems []error
 	var finished []pod
 	var due time.Time
@@ -209,13 +209,34 @@ func (o *operator) settle(f *firmware, p plan, now time.Time) error {
 	return err
 }
 
+// maxSkippedNamed is the most skipped devices that the message of Valid
+// names. A selector that reads an optional attribute can fail on most
+// of a fleet's USB devices.
+const maxSkippedNamed = 5
+
 // validity returns the Valid condition of a Firmware. err is the
-// failure to compile its selector or spec.machines.
-func validity(err error) condition {
+// failure to compile its selector or spec.machines. skipped describes
+// the devices on which the selector returns an error. They change only
+// the message, because a device often lacks an optional attribute, and
+// the rule still runs on the devices that it matches.
+func validity(err error, skipped []string) condition {
 	if err != nil {
 		return condition{Type: valid, Status: conditions.False, Reason: reasonSelectorInvalid, Message: err.Error()}
 	}
-	return condition{Type: valid, Status: conditions.True, Reason: reasonCompiled, Message: "The selectors compile"}
+	message := "The selectors compile"
+	if len(skipped) > 0 {
+		noun, pronoun := "devices", "them"
+		if len(skipped) == 1 {
+			noun, pronoun = "device", "it"
+		}
+		named := skipped[:min(len(skipped), maxSkippedNamed)]
+		message += fmt.Sprintf(". The selector returns an error on %d %s, so the rule does not match %s: %s",
+			len(skipped), noun, pronoun, strings.Join(named, "; "))
+		if more := len(skipped) - len(named); more > 0 {
+			message += fmt.Sprintf("; and %d more", more)
+		}
+	}
+	return condition{Type: valid, Status: conditions.True, Reason: reasonCompiled, Message: message}
 }
 
 func entryFor(s firmwareStatus, at port) (deviceEntry, bool) {
