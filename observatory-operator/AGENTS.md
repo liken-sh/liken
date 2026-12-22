@@ -64,6 +64,14 @@ in this component's `indi/standard/bare/`, not in the top-level
 does not include the `Firmware`s for the bare QHY and SBIG chips, because the
 `Firmware` CRD comes from `firmware-operator`.
 
+The operator's pod has a second container, `sky`, from `celestial/sky`,
+which computes when a night ends. `sky` can be down at any moment, and
+the operator must still park a mount and close a roof. So only the
+goroutine in `dawn.go` talks to it, nothing that closes, parks, or stops
+depends on an answer, and nothing that starts may treat an unknown dawn
+as a night that goes on. `sky` is an ordinary container, because the
+kubelet doesn't start the operator until a native sidecar has started.
+
 ## Finding things
 
 - Load the `observatory-schema` skill under `.agents/skills` before

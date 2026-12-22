@@ -18,6 +18,7 @@ package main
 //     the other INDI servers (locks.go).
 //   - The trigger controller runs the procedures of the triggers in
 //     spec.triggers (triggers.go).
+//   - The goroutine of nights asks sky when each night ends (dawn.go).
 //
 // Each goroutine waits on one of two change notifiers (watch.go) and
 // reads the stores again when it is notified. changed is notified on
@@ -45,6 +46,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/memo"
@@ -100,6 +102,8 @@ type operator struct {
 	// life ends when the operator stops. A move that started is watched
 	// for as long as it, and not only for as long as its run (moves.go).
 	life context.Context
+	// nights knows when the nights end (dawn.go).
+	nights *nights
 	// loaded is set once claims, runs, and activity are loaded from the
 	// stored statuses. The status writer and the trigger controller
 	// wait for it, so the status writer never overwrites a stored
@@ -130,7 +134,7 @@ type operator struct {
 	lastVersion uint64
 }
 
-func newOperator(namespace string, client *apiclient.Client, dialer indi.Dialer) *operator {
+func newOperator(namespace string, client *apiclient.Client, sky *sky.Client, dialer indi.Dialer) *operator {
 	changed := newChangeNotifier(nil)
 	o := &operator{
 		namespace:       namespace,
@@ -153,6 +157,7 @@ func newOperator(namespace string, client *apiclient.Client, dialer indi.Dialer)
 	o.stops = newMoveStops(o.structure)
 	o.parks = &parkReports{last: map[string]mountReport{}}
 	o.life = context.Background()
+	o.nights = newNights(sky, o.structure.notify, o.logf)
 	o.servers = newServers(o)
 	o.guiderConns = newGuiderConns(o)
 	return o
@@ -212,6 +217,7 @@ func (o *operator) run(ctx context.Context, s *stores) {
 	group.Go(func() { o.keepLocks(ctx) })
 	group.Go(func() { o.keepConnections(ctx) })
 	group.Go(func() { o.keepTriggers(ctx) })
+	group.Go(func() { o.nights.run(ctx) })
 	defer func() {
 		group.Wait()
 		o.servers.stopAll()

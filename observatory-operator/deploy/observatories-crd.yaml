@@ -1020,7 +1020,10 @@ spec:
                     when `SetUp` turns `False`, as it does at the
                     expiry. It is absent while a resource with no
                     `Observatory` is set up, because such a `SetUp` has
-                    no night to end with.
+                    no night to end with. It is also absent while the
+                    operator doesn't know when the night ends, and the
+                    `SetUp` then stays `True`. The `NightKnown`
+                    condition of the `Observatory` says why.
                 procedures:
                   type: array
                   description: >-
@@ -1127,17 +1130,21 @@ spec:
                     that the locks need, `False` with the reason
                     `Waiting` while a dome or a mount does not report
                     what the relay needs, and `False` with the reason
-                    `Idle` while no dome or mount runs. `Active` is
-                    `True` from the `Activation` step of the first
-                    reservation in the observatory until the
-                    `Deactivation` step of the last one. Its
-                    `lastTransitionTime` is the transition that starts
-                    the activation and deactivation procedures. `SetUp`
-                    is the condition that a person writes, such as with
-                    `kubectl liken observatory set-up`, and the operator
-                    keeps it until it expires and turns `False` with the
-                    reason `Expired`. `AttentionNeeded` is `True` while
-                    a `notify` action asks a person to do something.
+                    `Idle` while no dome or mount runs. `NightKnown` is
+                    `True` while the operator knows when the night in
+                    `status.night` ends, and `False` with the reason
+                    `SkyNoAnswer` while the container `sky` of the
+                    operator's pod doesn't answer. `Active` is `True`
+                    from the `Activation` step of the first reservation
+                    in the observatory until the `Deactivation` step of
+                    the last one. Its `lastTransitionTime` is the
+                    transition that starts the activation and
+                    deactivation procedures. `SetUp` is the condition
+                    that a person writes, such as with `kubectl liken
+                    observatory set-up`, and the operator keeps it until
+                    it expires and turns `False` with the reason
+                    `Expired`. `AttentionNeeded` is `True` while a
+                    `notify` action asks a person to do something.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:
@@ -1257,3 +1264,27 @@ spec:
                   description: >-
                     The worst safety status of the observatory's weather
                     stations, or `Unknown` when no station reports.
+                night:
+                  type: object
+                  required: [noonTime, endTime]
+                  description: >-
+                    The night that ends next at the observatory's
+                    location. A `SetUp` with no `setUpUntil` expires at
+                    its end, and a reservation that still waits for
+                    `spec.requires` gives up then. When the operator
+                    can't find the next night, the last one stays here,
+                    and the `NightKnown` condition says why. It is
+                    absent until the operator knows one.
+                  properties:
+                    noonTime:
+                      type: string
+                      format: date-time
+                      description: "The solar noon before the night."
+                    endTime:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The end of the night: astronomical dawn. A night
+                        with none ends at the first of nautical dawn,
+                        civil dawn, and sunrise that it has, and
+                        otherwise at the solar noon after it.

@@ -331,6 +331,27 @@ When the sun does not set at all, or stays more than 18 degrees below
 the horizon all day, the night ends at solar noon. So a wait that
 begins in the evening always ends by solar noon the next day.
 
+The operator doesn't compute these times. It asks `sky`, the second
+container of its pod, and writes the night that ends next to the
+`Observatory`'s `status.night`. While `sky` doesn't answer, a night
+that the operator already knows still ends on time, also after an
+operator restart. When the operator doesn't know when a night ends, the
+`Observatory` reports `NightKnown` `False`, and:
+
+* A `SetUp` with no `--until` stays `True`, because it may still count.
+  It doesn't start anything, because it may also have expired. A
+  requirement of that `SetUp` waits, in `spec.requires` and in the
+  `requires` of an activation's action.
+* A reservation whose requirements were met when the step began, or
+  within a minute, starts as usual. One that waited longer keeps
+  waiting, because the night may be over.
+* A trigger's action that opens or unparks something waits when it
+  `requires` that `SetUp`, as when a dome opens again after rain.
+* Everything that parks, closes, or stops the equipment works as on any
+  night, in a trigger and in the deactivation. It doesn't depend on when
+  the night ends. A trigger on the `SetUp` itself is different: it runs
+  only when the `SetUp` turns `False`.
+
 ## The outbox
 
 A camera's driver saves a frame to a file only when a client asks it

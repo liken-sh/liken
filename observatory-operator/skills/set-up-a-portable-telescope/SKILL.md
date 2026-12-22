@@ -207,6 +207,11 @@ and the next night's reservation waits for a new `set-up`. An expiry does
 not acknowledge a `notify` request, so `AttentionNeeded` stays `True`
 until you take the telescope down or its next activation begins.
 
+When the `Observatory` reports `NightKnown` `False`, the operator
+doesn't know when the night ends. The confirmation then stays `True`,
+but no reservation starts on it. [Troubleshooting](https://liken.sh/observatory/docs/guides/troubleshoot/#an-observatory-reports-nightknown-false)
+says what to do. With `--until`, the operator needs no answer.
+
 A session that is already running keeps running when the confirmation
 expires. A reservation that is still waiting at dawn ends, and the
 telescope's equipment is never powered on. Its `Requires` step is

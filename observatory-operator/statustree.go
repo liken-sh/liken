@@ -240,6 +240,10 @@ func (o *operator) observatoryStatus(t *tree, site *observatory.Observatory, com
 	if locks := o.planLocks(t, site).condition; locks != nil {
 		conditions = append(conditions, *locks)
 	}
+	next.Night = o.nights.tonight(site)
+	if known, ok := o.nights.nightCondition(site, next.Night); ok {
+		conditions = append(conditions, known)
+	}
 	next.Procedures = o.runs.list(recordKey(observatory.ObservatoryKind, site.Metadata))
 	conditions = withAttention(conditions, next.Procedures, site.Status.Conditions,
 		o.activeSince(resource{kind: observatory.ObservatoryKind, meta: site.Metadata}))

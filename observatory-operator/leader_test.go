@@ -15,6 +15,7 @@ import (
 
 	"k8s.io/client-go/dynamic"
 
+	"github.com/liken-sh/liken/celestial/sky/client/clienttest"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/election"
@@ -69,12 +70,14 @@ func startCandidate(t *testing.T, leases *electiontest.Server) *candidate {
 		Report: func(line string) { _, _ = logs.Write([]byte(line + "\n")) },
 		Exit:   func(code int) { t.Errorf("the election ended the process with code %d, want it to keep running", code) },
 	}
+	server := clienttest.Start(t)
 	ctx, stop := context.WithCancel(t.Context())
 	c := &candidate{api: api, acting: make(chan struct{}), done: make(chan struct{}), stop: stop}
 	go func() {
 		defer close(c.done)
 		err := actWhileLeading(ctx, leases.Config(t), options, func(mayWrite func() error) error {
 			c.n = leadingNamespaces(client, mayWrite, dialer, logs, testPod)
+			c.n.sky = server.Client()
 			close(c.acting)
 			c.n.run(ctx, func(ctx context.Context, changed *changeNotifier) *stores {
 				return startWatches(ctx, watcher, changed, c.n.metrics)

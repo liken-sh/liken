@@ -1235,7 +1235,10 @@ spec:
                     when `SetUp` turns `False`, as it does at the
                     expiry. It is absent while a resource with no
                     `Observatory` is set up, because such a `SetUp` has
-                    no night to end with.
+                    no night to end with. It is also absent while the
+                    operator doesn't know when the night ends, and the
+                    `SetUp` then stays `True`. The `NightKnown`
+                    condition of the `Observatory` says why.
                 procedures:
                   type: array
                   description: >-

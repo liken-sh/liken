@@ -17,6 +17,7 @@ import (
 	"os"
 	"sync"
 
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/observatory-operator/indi"
@@ -28,6 +29,8 @@ type namespaces struct {
 	dialer   indi.Dialer
 	logs     io.Writer
 	recorder *events.Recorder
+	// sky answers when a night ends (dawn.go).
+	sky *sky.Client
 	// metrics is the registry that the listener serves (metrics.go).
 	metrics *metrics
 	// changed is notified on each change to the stores.
@@ -48,6 +51,7 @@ type namespaceRun struct {
 func newNamespaces(client *apiclient.Client, dialer indi.Dialer) *namespaces {
 	return &namespaces{
 		client:  client,
+		sky:     sky.New(sky.Socket(skySocket)),
 		dialer:  dialer,
 		logs:    os.Stderr,
 		metrics: newMetrics(version),
@@ -110,7 +114,7 @@ func (n *namespaces) supervise(ctx context.Context, group *sync.WaitGroup) {
 // stopped operator stays in running until its run returns, so a
 // namespace never has two operators at once.
 func (n *namespaces) start(ctx context.Context, group *sync.WaitGroup, namespace string) {
-	o := newOperator(namespace, n.client, n.dialer)
+	o := newOperator(namespace, n.client, n.sky, n.dialer)
 	o.logs, o.recorder, o.series = n.logs, n.recorder, n.metrics.namespace(namespace)
 	ctx, stop := context.WithCancel(ctx)
 	r := &namespaceRun{o: o, stop: stop, done: make(chan struct{})}

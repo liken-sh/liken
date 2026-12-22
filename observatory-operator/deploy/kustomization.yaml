@@ -59,3 +59,5 @@ labels:
 images:
   - name: ghcr.io/liken-sh/observatory-operator
     newTag: latest
+  - name: ghcr.io/liken-sh/sky
+    newTag: latest

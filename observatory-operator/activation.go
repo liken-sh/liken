@@ -128,6 +128,7 @@ func (r *runner) cancelOnEnding(ctx context.Context, cancel context.CancelCauseF
 // takes the telescope, it adds the finalizer to the telescope and its
 // Observatory (finalizers.go).
 func (r *runner) wait(ctx context.Context, w *stepWork) (outcome, error) {
+	waited := waitedForRequirement(r.step(observatory.StepWait))
 	for {
 		if ctx.Err() != nil {
 			return outcome{}, context.Cause(ctx)
@@ -148,9 +149,10 @@ func (r *runner) wait(ctx context.Context, w *stepWork) (outcome, error) {
 		var g gate
 		if site, found := t.observatories[observatoryOf(telescope)]; ok && found {
 			var err error
-			if g, err = gateOn(t, t.gateOf(ofObservatory(site), serverRef{observatory.ObservatoryKind, site.Metadata.Name}), telescope, r.waitBegan()); err != nil {
+			if g, err = r.o.gateOn(t, t.gateOf(ofObservatory(site), serverRef{observatory.ObservatoryKind, site.Metadata.Name}), telescope, r.waitBegan(), waited); err != nil {
 				return outcome{}, err
 			}
+			waited = g.waiting != ""
 		}
 		switch {
 		case !ok:
@@ -162,7 +164,7 @@ func (r *runner) wait(ctx context.Context, w *stepWork) (outcome, error) {
 		default:
 			took, other := r.o.claims.take(t, res, now)
 			if !took {
-				w.report("waiting for Reservation " + other)
+				w.report(lowerFirst(waitingForReservation) + other)
 				break
 			}
 			if err := r.o.addParentFinalizers(ctx, w.report, telescope); err != nil {
@@ -173,6 +175,10 @@ func (r *runner) wait(ctx context.Context, w *stepWork) (outcome, error) {
 		awaitChangeOr(ctx, wake, g.dawn)
 	}
 }
+
+// waitingForReservation starts the summary of a Wait step whose telescope
+// another reservation holds. That wait has no end at dawn.
+const waitingForReservation = "Waiting for Reservation "
 
 // observatoryOf returns the name of a telescope's Observatory, or ""
 // when the telescope is nil.

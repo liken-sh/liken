@@ -47,6 +47,14 @@ reason `Expired`. While `SetUp` is `True`, the operator writes the time
 it expires to `status.setUpExpiryTime`, which the `SET UP UNTIL` column
 of `kubectl get` shows.
 
+An `Observatory` also reports `NightKnown`. It is `True` with the reason
+`Answered` and a message such as `The night ends at
+2026-10-13T08:44:52Z`, which `status.night` has too. It is `False` with
+the reason `SkyNoAnswer` while `sky`, the second container of the
+operator's pod, doesn't answer when this night ends.
+[Troubleshooting](/docs/guides/troubleshoot/#an-observatory-reports-nightknown-false)
+says what the operator then does.
+
 `AttentionNeeded` is `True` with the reason `Notified` while the
 request of a `notify` action is open. It becomes `False` with the
 reason `Activated` when the next activation answers the request, or

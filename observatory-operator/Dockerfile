@@ -19,8 +19,12 @@ COPY go.mod go.sum ./
 # build context named kubernetes is copied to /kubernetes. Its go.mod
 # and go.sum come first, for the same caching reason.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+# It also replaces sky's module with ../celestial/sky. The operator
+# imports only the client from it.
+COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=sky client/*.go /celestial/sky/client/
 # The operator's package and the packages it imports: the INDI client,
 # the PHD2 client, the resource types, and the map of driver images.
 COPY *.go ./

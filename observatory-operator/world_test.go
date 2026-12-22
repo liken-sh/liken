@@ -17,6 +17,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
+	"github.com/liken-sh/liken/celestial/sky/client/clienttest"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
@@ -29,6 +30,8 @@ type world struct {
 	indi *indiWorld
 	// guiders runs a fake PHD2 in each guider pod.
 	guiders *guiderWorld
+	// sky is the server that answers when a night ends.
+	sky *clienttest.Server
 	// n is the copy of the operator process that runs now.
 	n    *namespaces
 	stop func()
@@ -94,11 +97,17 @@ func kindNamed(name string) observatory.Kind {
 // startWorld runs the operator on the example's resources until the
 // test ends. The caller must be inside a synctest bubble.
 func startWorld(t *testing.T) *world {
+	return startWorldWith(t, func(*world) {})
+}
+
+// startWorldWith changes the world before the operator starts.
+func startWorldWith(t *testing.T, change func(*world)) *world {
 	api := startFakeAPI(t)
 	for _, object := range example(t) {
 		api.put(kindCollection(kindNamed(object["kind"].(string))), object)
 	}
-	w := &world{t: t, api: api, indi: startIndiWorld(t, api), guiders: startGuiderWorld(t.Context(), api), logs: &logBuffer{}}
+	w := &world{t: t, api: api, indi: startIndiWorld(t, api), guiders: startGuiderWorld(t.Context(), api), sky: clienttest.Start(t), logs: &logBuffer{}}
+	change(w)
 	w.start()
 	t.Cleanup(w.halt)
 	t.Cleanup(func() {
@@ -118,7 +127,7 @@ func (w *world) start() {
 	}
 	ctx, cancel := context.WithCancel(w.t.Context())
 	n := newNamespaces(client.WithContext(ctx), dialers{w.indi, w.guiders})
-	n.logs = w.logs
+	n.logs, n.sky = w.logs, w.sky.Client()
 	n.recorder = events.New(ctx, client, managedBy, events.Options{Instance: "observatory-operator-0", Log: w.logs})
 	w.n = n
 	w.stop, w.done = cancel, make(chan struct{})

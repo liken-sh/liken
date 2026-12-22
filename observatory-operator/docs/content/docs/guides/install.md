@@ -39,7 +39,13 @@ resources:
 images:
   - name: ghcr.io/liken-sh/observatory-operator
     newTag: <version>
+  - name: ghcr.io/liken-sh/sky
+    newTag: <sky-version>
 ```
+
+`sky` is a component of its own, which computes when each night ends
+for the operator. For `<sky-version>`, use the version of `sky` that the
+same release lists.
 
 Then apply it:
 
@@ -54,7 +60,8 @@ The base creates:
 * a `Role` and a `RoleBinding` that let the operator use its `Lease`,
   `observatory-operator` in `liken-system`, for leader election
 * the operator, a `Deployment` with one replica in `liken-system`, the
-  namespace of every `liken` operator. Its label
+  namespace of every `liken` operator. Its pod has two containers,
+  `operator` and `sky`. Its label
   `cli.liken.sh/plugin: observatory` lets `liken plugins sync` find it
   and install the `kubectl liken observatory` plugin of the same
   version, from the image `ghcr.io/liken-sh/observatory-operator-cli`.

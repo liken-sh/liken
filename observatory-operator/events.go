@@ -61,9 +61,10 @@ func (o *operator) record(r *observatory.Reservation, reason, message string) {
 // badStatus returns the status that makes a transition of c a Warning,
 // for events.Recorder.Transition, or "" when no status of c is a
 // Warning. The Warnings are ParentFound False, Ready False with a
-// failing reason, Safe False, HorizonFound False, and AttentionNeeded
-// True, which a notify action sets to call a person. Ready is also
-// False while a resource starts or has no reservation, which is normal.
+// failing reason, Safe False, HorizonFound False, NightKnown False, and
+// AttentionNeeded True, which a notify action sets to call a person.
+// Ready is also False while a resource starts or has no reservation,
+// which is normal.
 // The other state conditions, such as Parked or Lit, are False in
 // normal use, so they post no Warning.
 func badStatus(c observatory.Condition) observatory.ConditionStatus {
@@ -72,7 +73,7 @@ func badStatus(c observatory.Condition) observatory.ConditionStatus {
 		return conditions.False
 	case c.Type == observatory.ConditionReady && failing(c.Reason):
 		return conditions.False
-	case c.Type == observatory.ConditionSafe, c.Type == observatory.ConditionHorizonFound:
+	case c.Type == observatory.ConditionSafe, c.Type == observatory.ConditionHorizonFound, c.Type == observatory.ConditionNightKnown:
 		return conditions.False
 	case c.Type == observatory.ConditionAttentionNeeded, c.Type == observatory.ConditionMoveStopped:
 		return conditions.True

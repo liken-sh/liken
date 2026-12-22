@@ -143,10 +143,13 @@ spec:
                     operator relays the park states that the locks need,
                     `False` with the reason `Waiting` while a dome or a mount
                     does not report what the relay needs, and `False` with the
-                    reason `Idle` while no dome or mount runs. `Active` is
-                    `True` from the `Activation` step of the first reservation
-                    in the observatory until the `Deactivation` step of the
-                    last one. Its `lastTransitionTime` is the transition that
+                    reason `Idle` while no dome or mount runs. `NightKnown`
+                    is `True` while the operator knows when the night in
+                    `status.night` ends, and `False` with the reason
+                    `SkyNoAnswer` while the container `sky` of the operator's
+                    pod doesn't answer. `Active` is `True` from the
+                    `Activation` step of the first reservation in the
+                    observatory until the `Deactivation` step of the last one. Its `lastTransitionTime` is the transition that
                     starts the activation and deactivation procedures. `SetUp`
                     is the condition that a person writes, such as with
                     `kubectl liken observatory set-up`, and the operator keeps
@@ -272,6 +275,29 @@ spec:
                   description: >-
                     The worst safety status of the observatory's weather
                     stations, or `Unknown` when no station reports.
+                night:
+                  type: object
+                  required: [noonTime, endTime]
+                  description: >-
+                    The night that ends next at the observatory's location. A
+                    `SetUp` with no `setUpUntil` expires at its end, and a
+                    reservation that still waits for `spec.requires` gives up
+                    then. When the operator can't find the next night, the
+                    last one stays here, and the `NightKnown` condition says
+                    why. It is absent until the operator knows one.
+                  properties:
+                    noonTime:
+                      type: string
+                      format: date-time
+                      description: "The solar noon before the night."
+                    endTime:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The end of the night: astronomical dawn. A night with
+                        none ends at the first of nautical dawn, civil dawn,
+                        and sunrise that it has, and otherwise at the solar
+                        noon after it.
 {{- define "action" }}
 type: object
 description: >-

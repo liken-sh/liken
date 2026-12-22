@@ -260,6 +260,7 @@ jobs:
             --skip notices/
             --skip trust/
             --skip indi/
+            --skip celestial/sky/
             --skip weston/
             --skip observatory-operator/
             --skip astrophotography-operator/
@@ -284,7 +285,6 @@ jobs:
             --skip per-node-csi-driver/
             --skip studio-operator/
             --skip recording-operator/
-            --skip celestial/sky/
             --skip celestial/star-catalog/
             --skip theater-operator/
 
@@ -820,6 +820,42 @@ jobs:
       security-events: write
       id-token: write
 
+  sky:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['sky'].check }}
+    uses: ./.github/workflows/component-sky.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['sky'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['sky'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['sky'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['sky'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['sky'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  sky-publish:
+    needs: [plan, sky, notices, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['sky'].publish != 'none' }}
+    uses: ./.github/workflows/component-sky.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['sky'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['sky'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   weston:
     needs: [plan, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['weston'].check }}
@@ -875,7 +911,7 @@ jobs:
       id-token: write
 
   observatory-operator-publish:
-    needs: [plan, observatory-operator, indi, kubernetes, notices, toolchains, trust, vulkan, weston, trivy-db]
+    needs: [plan, observatory-operator, indi, kubernetes, notices, sky, toolchains, trust, vulkan, weston, sky-publish, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['observatory-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-observatory-operator.yaml
     with:
@@ -911,7 +947,7 @@ jobs:
       id-token: write
 
   astrophotography-operator-publish:
-    needs: [plan, astrophotography-operator, astrometry, indi, kubernetes, notices, observatory-operator, toolchains, trust, vulkan, weston, trivy-db]
+    needs: [plan, astrophotography-operator, astrometry, indi, kubernetes, notices, observatory-operator, sky, toolchains, trust, vulkan, weston, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrophotography-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-astrophotography-operator.yaml
     with:
@@ -1597,42 +1633,6 @@ jobs:
       security-events: write
       id-token: write
 
-  sky:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['sky'].check }}
-    uses: ./.github/workflows/component-sky.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['sky'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['sky'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['sky'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['sky'].jobs) }}
-      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['sky'].images) }}
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
-  sky-publish:
-    needs: [plan, sky, notices, toolchains, trivy-db]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['sky'].publish != 'none' }}
-    uses: ./.github/workflows/component-sky.yaml
-    with:
-      stage: publish
-      dryrun: false
-      version: ${{ fromJSON(needs.plan.outputs.components)['sky'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['sky'].publish }}
-      jobs: '[]'
-      images: '[]'
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
   star-catalog:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['star-catalog'].check }}
@@ -1725,7 +1725,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, sky, star-catalog, theater-operator]
+    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, sky, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -1798,6 +1798,18 @@ jobs:
         with:
           name: coverage-kubernetes-go
           path: kubernetes
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['sky'].check && contains(fromJSON(needs.plan.outputs.components)['sky'].jobs, 'rust') }}
+        with:
+          name: coverage-sky-rust
+          path: celestial/sky
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['sky'].check && contains(fromJSON(needs.plan.outputs.components)['sky'].jobs, 'go') }}
+        with:
+          name: coverage-sky-go
+          path: celestial/sky
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['observatory-operator'].check && contains(fromJSON(needs.plan.outputs.components)['observatory-operator'].jobs, 'go') }}
@@ -1924,18 +1936,6 @@ jobs:
         with:
           name: coverage-recording-operator-rust-screen
           path: recording-operator
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['sky'].check && contains(fromJSON(needs.plan.outputs.components)['sky'].jobs, 'rust') }}
-        with:
-          name: coverage-sky-rust
-          path: celestial/sky
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['sky'].check && contains(fromJSON(needs.plan.outputs.components)['sky'].jobs, 'go') }}
-        with:
-          name: coverage-sky-go
-          path: celestial/sky
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['theater-operator'].check && contains(fromJSON(needs.plan.outputs.components)['theater-operator'].jobs, 'go') }}
@@ -2077,7 +2077,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, sky, sky-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
+    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, sky, sky-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

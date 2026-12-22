@@ -21,6 +21,10 @@ its own, and it records nothing about targets or nights. That work
 belongs to the reservation's holder, the program that uses the
 telescope through the INDI server and PHD2's event server.
 
+[`sky`](../celestial/sky/) runs as a second container in the
+operator's pod and computes when the night ends, for a confirmation
+that expires at dawn and a reservation that gives up then.
+
 The OS publishes each machine's USB devices. Each device resource
 names a claim, and the device's pod gets its USB device through that
 claim. The drivers come from the images of [`indi/`](../indi/). The

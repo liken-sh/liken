@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"maps"
 	"os"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -51,7 +52,13 @@ type deployment struct {
 		} `json:"strategy"`
 		Template struct {
 			Spec struct {
-				Containers []struct {
+				InitContainers []any `json:"initContainers"`
+				Containers     []struct {
+					Name         string `json:"name"`
+					VolumeMounts []struct {
+						Name      string `json:"name"`
+						MountPath string `json:"mountPath"`
+					} `json:"volumeMounts"`
 					Env []struct {
 						Name      string `json:"name"`
 						ValueFrom struct {
@@ -102,8 +109,8 @@ func TestTheDeploymentRollsOverToACopyThatWaits(t *testing.T) {
 		t.Errorf("spec = %+v, want one replica that rolls with a surge of 1 and none unavailable", d.Spec)
 	}
 	containers := d.Spec.Template.Spec.Containers
-	if len(containers) != 1 {
-		t.Fatalf("containers = %+v, want one", containers)
+	if len(containers) == 0 || containers[0].Name != "operator" {
+		t.Fatalf("containers = %+v, want the operator first, because its image is the version that the other operators read", containers)
 	}
 	env := map[string]string{}
 	// Only the variables that come from the downward API. The metrics
@@ -116,6 +123,29 @@ func TestTheDeploymentRollsOverToACopyThatWaits(t *testing.T) {
 	want := map[string]string{podNameVariable: "metadata.name", podNamespaceVariable: "metadata.namespace"}
 	if !maps.Equal(env, want) {
 		t.Errorf("environment = %v, want %v", env, want)
+	}
+}
+
+// The kubelet holds a pod's containers back until each init container has
+// started. So sky is no init container: a sky that never starts must not
+// keep the operator from closing an observatory.
+func TestSkyCannotHoldTheOperatorBack(t *testing.T) {
+	t.Parallel()
+	var d deployment
+	manifest(t, "operator.yaml", "Deployment", &d)
+	pod := d.Spec.Template.Spec
+	if len(pod.InitContainers) != 0 {
+		t.Errorf("initContainers = %+v, want none", pod.InitContainers)
+	}
+	mounts := map[string]string{}
+	for _, c := range pod.Containers {
+		for _, m := range c.VolumeMounts {
+			mounts[c.Name+"/"+m.Name] = m.MountPath
+		}
+	}
+	socket := path.Dir(skySocket)
+	if want := map[string]string{"operator/sky": socket, "sky/sky": socket}; !maps.Equal(mounts, want) {
+		t.Errorf("mounts = %v, want %v", mounts, want)
 	}
 }
 

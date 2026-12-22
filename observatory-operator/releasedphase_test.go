@@ -15,7 +15,7 @@ import (
 // east, and the Reservation east-tonight in the given phase, which the
 // returned operator's claims name as the holder of east.
 func releasedTree(phase observatory.ReservationPhase) (*operator, *tree) {
-	o := newOperator(testNamespace, nil, nil)
+	o := newOperator(testNamespace, nil, nil, nil)
 	reservation := &observatory.Reservation{
 		Metadata: observatory.ObjectMeta{Name: "east-tonight", UID: "uid-east-tonight"},
 		Spec:     observatory.ReservationSpec{Telescope: "east"},

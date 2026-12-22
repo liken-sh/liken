@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/liken-sh/liken/celestial/sky/client/clienttest"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -124,10 +125,14 @@ func TestAWeatherStationsSafeHoldsTheTelescope(t *testing.T) {
 	})
 }
 
-// labDawn returns the first dawn after a time at the example
-// observatory's location.
+// labDawn returns the first dawn after a time in the default answers of
+// the fake sky, which every test observatory gets.
 func labDawn(after time.Time) time.Time {
-	return dawnAfter(after, observatory.Location{Latitude: -30.169, Longitude: -70.806, Elevation: 2207})
+	night := clienttest.Answers(after).Night
+	if dawn := night.Sun.Astronomical.Rises; dawn.After(after) {
+		return dawn
+	}
+	return clienttest.Answers(night.NoonAfter).Night.Sun.Astronomical.Rises
 }
 
 // A reservation that still waits at dawn ends without powering on the

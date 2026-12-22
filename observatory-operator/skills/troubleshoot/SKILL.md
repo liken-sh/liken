@@ -82,6 +82,45 @@ with `Dawn came at ...` and the conditions it waited for, and the
 reservation is `Released` with the telescope's equipment never
 powered on. Create a new reservation for the next night.
 
+When the summary says that `sky` doesn't answer, continue with [an
+Observatory reports NightKnown
+False](#an-observatory-reports-nightknown-false).
+
+## An Observatory reports NightKnown False
+
+The operator asks `sky`, the second container of its pod, when each
+night ends. `NightKnown` `False` with the reason `SkyNoAnswer` means
+that `sky` doesn't answer and that the operator doesn't know when this
+night ends. The message ends with the error. The operator asks again at
+least every 30 seconds, so the condition turns `True` soon after `sky`
+answers.
+
+Weather triggers, parking, and the end of a reservation still work. A
+running session keeps running. A `SetUp` with no `--until` doesn't
+expire, and a reservation that needs that `SetUp`, or that has waited
+for a requirement, doesn't start. A dome that rain closed stays closed
+when the action that opens it again requires that `SetUp`. To observe
+before `sky` is back, give the confirmation its own end, and create a
+new reservation:
+
+```sh
+kubectl liken observatory set-up telescope east -n observatory --until 6h
+```
+
+Read the state of the container `sky`, then its log and the operator's:
+
+```sh
+kubectl describe pod -n liken-system -l app=observatory-operator
+kubectl logs -n liken-system deployment/observatory-operator -c sky
+kubectl logs -n liken-system deployment/observatory-operator -c operator
+```
+
+The pod shows `1/2` in the `READY` column while `sky` is down. If the
+container waits with `ImagePullBackOff`, correct the tag of
+`ghcr.io/liken-sh/sky` in your `kustomization.yaml`. [Install the
+operator](https://liken.sh/observatory/docs/guides/install/#apply-the-manifests) says which one to
+use.
+
 ## A resource reports ParentFound False
 
 A resource whose parent does not exist reports `ParentFound` `False`,

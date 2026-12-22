@@ -105,8 +105,8 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 		o.series.device(d, reading)
 		composed[d.key()] = next
 		object := d.object
-		place := placeOf(t, d.kind, d.name())
-		expiry = nextExpiry(expiry, object.Status.Conditions, object.Status.SetUpUntil, place)
+		at := o.homeOf(t, d.kind, d.name())
+		expiry = nextExpiry(expiry, object.Status.Conditions, object.Status.SetUpUntil, object.Status.SetUpExpiryTime, at)
 		failed := writeStatus(o.recorder, client, seen, d.kind, &object, reference(d.kind, object.Metadata),
 			func(current *deviceObject) any { return current.Status },
 			func(current *deviceObject) (any, []observatory.Condition) {
@@ -114,10 +114,11 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 				var transitions []observatory.Condition
 				composed.Conditions, transitions = mergeConditions(current.Status.Conditions, next.Conditions)
 				composed.SetUpUntil = current.Status.SetUpUntil
-				if expired := expireSetUp(&composed.Conditions, composed.SetUpUntil, place); expired != nil {
+				stored := current.Status.SetUpExpiryTime
+				if expired := expireSetUp(&composed.Conditions, composed.SetUpUntil, stored, at); expired != nil {
 					transitions = append(transitions, *expired)
 				}
-				composed.SetUpExpiryTime = expiryTime(composed.Conditions, composed.SetUpUntil, place)
+				composed.SetUpExpiryTime = expiryTime(composed.Conditions, composed.SetUpUntil, stored, at)
 				current.APIVersion, current.Kind, current.Status = observatory.APIVersion, d.kind.Name, composed
 				return composed, transitions
 			})
@@ -140,7 +141,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 			conditions: func(s *observatory.TelescopeStatus) *[]observatory.Condition { return &s.Conditions },
 			until:      func(s *observatory.TelescopeStatus) **time.Time { return &s.SetUpUntil },
 			expires:    func(s *observatory.TelescopeStatus) **time.Time { return &s.SetUpExpiryTime },
-			place:      placeOf(t, observatory.TelescopeKind, telescope.Metadata.Name),
+			home:       o.homeOf(t, observatory.TelescopeKind, telescope.Metadata.Name),
 		}, &expiry)
 		times.add(observatory.TelescopeKind, began, failed)
 	}
@@ -151,8 +152,13 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 			conditions: func(s *observatory.ObservatoryStatus) *[]observatory.Condition { return &s.Conditions },
 			until:      func(s *observatory.ObservatoryStatus) **time.Time { return &s.SetUpUntil },
 			expires:    func(s *observatory.ObservatoryStatus) **time.Time { return &s.SetUpExpiryTime },
-			place:      &site.Spec.Location,
+			home:       &home{site, o.nights},
 		}, &expiry)
+		// The next night begins when this one ends, and no watch event
+		// says so.
+		if next.Night != nil {
+			expiry = earlier(expiry, next.Night.EndTime)
+		}
 		times.add(observatory.ObservatoryKind, began, failed)
 	}
 	for _, train := range t.trains {
@@ -160,7 +166,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 		next := trainStatus(t, train, composed)
 		failed := writeTyped(o.recorder, client, seen, observatory.OpticalTrainKind, train, next, statusParts[observatory.OpticalTrainStatus]{
 			conditions: func(s *observatory.OpticalTrainStatus) *[]observatory.Condition { return &s.Conditions },
-			place:      placeOf(t, observatory.OpticalTrainKind, train.Metadata.Name),
+			home:       o.homeOf(t, observatory.OpticalTrainKind, train.Metadata.Name),
 		}, &expiry)
 		times.add(observatory.OpticalTrainKind, began, failed)
 	}
@@ -169,7 +175,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 		next := tubeStatus(t, tube)
 		failed := writeTyped(o.recorder, client, seen, observatory.OpticalTubeKind, tube, next, statusParts[observatory.OpticalTubeStatus]{
 			conditions: func(s *observatory.OpticalTubeStatus) *[]observatory.Condition { return &s.Conditions },
-			place:      placeOf(t, observatory.OpticalTubeKind, tube.Metadata.Name),
+			home:       o.homeOf(t, observatory.OpticalTubeKind, tube.Metadata.Name),
 		}, &expiry)
 		times.add(observatory.OpticalTubeKind, began, failed)
 	}
@@ -177,7 +183,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 		began := time.Now()
 		failed := writeTyped(o.recorder, client, seen, observatory.GuiderKind, guider, guiders[name], statusParts[observatory.GuiderStatus]{
 			conditions: func(s *observatory.GuiderStatus) *[]observatory.Condition { return &s.Conditions },
-			place:      placeOf(t, observatory.GuiderKind, guider.Metadata.Name),
+			home:       o.homeOf(t, observatory.GuiderKind, guider.Metadata.Name),
 		}, &expiry)
 		times.add(observatory.GuiderKind, began, failed)
 	}
@@ -188,14 +194,13 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 // statusParts selects the fields of one kind's status that the writer
 // merges with the stored status. until is the setUpUntil that a person
 // writes and expires is the setUpExpiryTime that the operator writes.
-// Both are nil for a kind that has no SetUp. place is the location of
-// the resource's Observatory, which gives the dawn at which a SetUp
-// expires.
+// Both are nil for a kind that has no SetUp. home is the resource's
+// Observatory, which gives the dawn at which a SetUp expires.
 type statusParts[T any] struct {
 	conditions func(*T) *[]observatory.Condition
 	until      func(*T) **time.Time
 	expires    func(*T) **time.Time
-	place      *observatory.Location
+	home       *home
 }
 
 // writeTyped writes the status of one object of a kind in the
@@ -204,27 +209,27 @@ type statusParts[T any] struct {
 // failed.
 func writeTyped[S, T any](recorder *events.Recorder, client *apiclient.Client, seen *statusMemo, kind observatory.Kind, object *observatory.Object[S, T], next T, parts statusParts[T], expiry *time.Time) bool {
 	stored := *object
-	var until *time.Time
+	var until, expires *time.Time
 	if parts.until != nil {
-		until = *parts.until(&stored.Status)
+		until, expires = *parts.until(&stored.Status), *parts.expires(&stored.Status)
 	}
-	*expiry = nextExpiry(*expiry, *parts.conditions(&stored.Status), until, parts.place)
+	*expiry = nextExpiry(*expiry, *parts.conditions(&stored.Status), until, expires, parts.home)
 	return writeStatus(recorder, client, seen, kind, &stored, reference(kind, stored.Metadata),
 		func(copy *observatory.Object[S, T]) any { return copy.Status },
 		func(copy *observatory.Object[S, T]) (any, []observatory.Condition) {
 			composed := next
 			var transitions []observatory.Condition
 			*parts.conditions(&composed), transitions = mergeConditions(*parts.conditions(&copy.Status), *parts.conditions(&next))
-			var until *time.Time
+			var until, expires *time.Time
 			if parts.until != nil {
-				until = *parts.until(&copy.Status)
+				until, expires = *parts.until(&copy.Status), *parts.expires(&copy.Status)
 				*parts.until(&composed) = until
 			}
-			if expired := expireSetUp(parts.conditions(&composed), until, parts.place); expired != nil {
+			if expired := expireSetUp(parts.conditions(&composed), until, expires, parts.home); expired != nil {
 				transitions = append(transitions, *expired)
 			}
 			if parts.expires != nil {
-				*parts.expires(&composed) = expiryTime(*parts.conditions(&composed), until, parts.place)
+				*parts.expires(&composed) = expiryTime(*parts.conditions(&composed), until, expires, parts.home)
 			}
 			copy.APIVersion, copy.Kind, copy.Status = observatory.APIVersion, kind.Name, composed
 			return composed, transitions

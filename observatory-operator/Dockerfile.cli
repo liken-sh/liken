@@ -13,11 +13,13 @@ WORKDIR /src
 # The module files come first, so a source edit reuses the cached
 # download layer.
 COPY go.mod go.sum ./
-# go.mod replaces the shared kubernetes module with ../kubernetes, so
-# `go mod download` needs that module's go.mod, which comes from the
-# build context named kubernetes. The CLI imports no package from that
-# module, so the go.mod file is all it needs.
+# go.mod replaces the shared kubernetes module with ../kubernetes and
+# sky's module with ../celestial/sky, so `go mod download` needs the
+# go.mod of both, which come from the build contexts of those names. The
+# CLI imports no package from either module, so the go.mod files are all
+# it needs.
 COPY --from=kubernetes go.mod /kubernetes/
+COPY --from=sky go.mod /celestial/sky/
 RUN go mod download
 # The CLI imports nothing from the operator's package, so only cli/ is
 # copied.

@@ -25,6 +25,10 @@ package main
 // conditions it waited for in its summary. After the Requires step,
 // deactivation stops what StartSite started. After the Wait step, the
 // reservation is Released without taking the telescope.
+//
+// The operator doesn't know a dawn that sky has not answered (dawn.go). A
+// step that waits then keeps waiting, also when its requirements are met,
+// because the night can be over.
 
 import (
 	"context"
@@ -50,7 +54,7 @@ func (t *tree) gateOf(owner resource, ref serverRef) []resource {
 // that are met as held, each as text such as "Telescope east
 // SetUp=True". A requirement whose target does not exist is not met,
 // and its text names the spec.requires entry so a person can find it.
-func (t *tree) unmet(resources []resource) (waiting, held []string) {
+func (o *operator) unmet(t *tree, resources []resource) (waiting, held []string) {
 	for _, r := range resources {
 		for i, req := range r.procedures.Requires {
 			targets, err := t.resolve(r, fmt.Sprintf("spec.requires[%d] of %s", i, r), req.Kind, req.Name, false)
@@ -61,8 +65,10 @@ func (t *tree) unmet(resources []resource) (waiting, held []string) {
 			want := conditionStatus(req.Status)
 			text := fmt.Sprintf("%s %s=%s", targets[0], req.Type, want)
 			conditions, _ := t.conditionsOf(targets[0].kind, targets[0].name)
-			if conditionOf(conditions, req.Type).Status != want {
-				waiting = append(waiting, text)
+			c := conditionOf(conditions, req.Type)
+			ended, why := o.setUpEnded(t, targets[0], c)
+			if c.Status != want || ended {
+				waiting = append(waiting, text+why)
 			} else {
 				held = append(held, text)
 			}
@@ -104,25 +110,48 @@ type gate struct {
 	// waiting is the step's message, or "" when every requirement is met.
 	waiting string
 	held    []string
-	// dawn is when the wait ends. It is zero when nothing waits, and
-	// when the telescope's Observatory is missing, because dawn needs
-	// the Observatory's location.
+	// dawn is when the wait ends. It is zero when nothing waits, when
+	// the telescope's Observatory is missing, because dawn needs the
+	// Observatory's location, and while sky has not said when it is.
 	dawn time.Time
 }
 
-// gateOn checks the requirements of the resources. It returns
-// dawnError when a requirement is not met and the first dawn after
-// began, at the telescope's Observatory, has passed.
-func gateOn(t *tree, resources []resource, telescope *observatory.Telescope, began time.Time) (gate, error) {
-	waiting, held := t.unmet(resources)
+// startsAtOnce is how long after a step began a requirement can turn met
+// without a look at dawn. A WeatherStation that StartSite has just
+// connected takes a few seconds to report that it is Safe, and that wait is
+// too short for a night to end in.
+const startsAtOnce = time.Minute
+
+// gateOn checks the requirements of the resources. waited says whether the
+// step was waiting for one just before. It returns dawnError when the step
+// waits or waited for a requirement and the first dawn after began, at the
+// telescope's Observatory, has passed.
+//
+// Requirements that are met at the first look, or within startsAtOnce of
+// began, start the session whatever the time of day, as they do for a
+// session in daylight. So an Observatory that requires only a Safe
+// WeatherStation also starts without sky.
+func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.Telescope, began time.Time, waited bool) (gate, error) {
+	waiting, held := o.unmet(t, resources)
 	g := gate{held: held}
-	if len(waiting) == 0 {
+	if len(waiting) == 0 && (!waited || len(held) == 0 || time.Since(began) < startsAtOnce) {
 		return g, nil
 	}
-	list := strings.Join(waiting, ", ")
-	g.waiting = "waiting for " + list
+	known := true
 	if site, ok := t.observatories[telescope.Spec.Observatory]; ok {
-		g.dawn = dawnAfter(began, site.Spec.Location)
+		g.dawn, known = o.nights.dawnAfter(began, site)
+	}
+	list := strings.Join(waiting, ", ")
+	switch {
+	case len(waiting) > 0:
+		g.waiting = "waiting for " + list
+	case known:
+		list = strings.Join(held, ", ")
+	default:
+		g.waiting = "waiting for sky to say when this night ends"
+	}
+	if problem := o.nights.trouble(); problem != "" && !known {
+		g.waiting += ". The container sky of observatory-operator's pod doesn't answer, and this reservation doesn't start until it does: " + problem
 	}
 	if !g.dawn.IsZero() && !time.Now().Before(g.dawn) {
 		return gate{}, dawnError{fmt.Sprintf(dawnPrefix+"%s while waiting for %s, so the session did not start",
@@ -131,10 +160,18 @@ func gateOn(t *tree, resources []resource, telescope *observatory.Telescope, beg
 	return g, nil
 }
 
+// waitedForRequirement returns whether a step that an operator restart
+// interrupted was waiting for a requirement, from the summary that gateOn's
+// message became.
+func waitedForRequirement(s *observatory.Step) bool {
+	return strings.HasPrefix(s.Summary, "Waiting for ") && !strings.HasPrefix(s.Summary, waitingForReservation)
+}
+
 // requires runs the Requires step. A change to the tree wakes it, and
 // its only timer is the dawn that ends the wait.
 func (r *runner) requires(ctx context.Context, w *stepWork) (outcome, error) {
-	began := *r.step(observatory.StepRequires).StartTime
+	step := r.step(observatory.StepRequires)
+	began, waited := *step.StartTime, waitedForRequirement(step)
 	for {
 		if ctx.Err() != nil {
 			return outcome{}, context.Cause(ctx)
@@ -145,7 +182,7 @@ func (r *runner) requires(ctx context.Context, w *stepWork) (outcome, error) {
 		if !ok {
 			return outcome{}, fmt.Errorf("spec.telescope names Telescope %s, which does not exist", r.res.Spec.Telescope)
 		}
-		g, err := gateOn(t, t.gateOf(ofTelescope(telescope), serverRef{observatory.TelescopeKind, telescope.Metadata.Name}), telescope, began)
+		g, err := r.o.gateOn(t, t.gateOf(ofTelescope(telescope), serverRef{observatory.TelescopeKind, telescope.Metadata.Name}), telescope, began, waited)
 		switch {
 		case err != nil:
 			return outcome{}, err
@@ -154,6 +191,7 @@ func (r *runner) requires(ctx context.Context, w *stepWork) (outcome, error) {
 		case g.waiting == "":
 			return skipped("no requirements on Telescope %s or its devices", telescope.Metadata.Name)
 		}
+		waited = true
 		w.report(g.waiting)
 		awaitChangeOr(ctx, wake, g.dawn)
 	}

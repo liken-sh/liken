@@ -94,3 +94,38 @@ spec:
             # its server's devices.
             limits:
               memory: 256Mi
+          volumeMounts:
+            - name: sky
+              mountPath: /run/sky
+        # sky computes when the night ends, and the operator asks it over
+        # a socket in the shared volume.
+        #
+        # sky is an ordinary container, not an init container with
+        # restartPolicy Always. The kubelet starts the operator only after
+        # such an init container has started, so a sky that can't start,
+        # or an image that can't be pulled, would leave a roof with
+        # nothing to close it. The operator runs without sky, says so in
+        # the NightKnown condition of each Observatory, and asks again
+        # until sky answers. It needs no probe here for the same reason.
+        - name: sky
+          image: ghcr.io/liken-sh/sky:latest
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: sky
+              mountPath: /run/sky
+      volumes:
+        - name: sky
+          emptyDir: {}

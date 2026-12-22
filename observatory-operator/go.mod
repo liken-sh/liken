@@ -2,11 +2,17 @@ module github.com/liken-sh/liken/observatory-operator
 
 go 1.27.5
 
-replace github.com/liken-sh/liken/kubernetes => ../kubernetes
+replace (
+	github.com/liken-sh/liken/celestial/sky => ../celestial/sky
+	github.com/liken-sh/liken/kubernetes => ../kubernetes
+)
 
 tool github.com/vladopajic/go-test-coverage/v2
 
 require (
+	// The client of sky, the server beside the operator that computes
+	// when a night ends, from this repository too.
+	github.com/liken-sh/liken/celestial/sky v0.0.0
 	// The client, the watch, and the cache that the operators share. The
 	// module is in this repository, and the replace above builds against
 	// the copy in the tree, so no version of it is published.

@@ -514,8 +514,13 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 			}
 			conditions, _ := t.conditionsOf(targets[0].kind, targets[0].name)
 			want := conditionStatus(req.Status)
-			if conditionOf(conditions, req.Type).Status != want {
-				return false, fmt.Sprintf("waiting for %s %s=%s", targets[0], req.Type, want), nil
+			held := conditionOf(conditions, req.Type)
+			ended, why := false, ""
+			if a.needsTonight(c.trigger) {
+				ended, why = o.setUpEnded(t, targets[0], held)
+			}
+			if held.Status != want || ended {
+				return false, fmt.Sprintf("waiting for %s %s=%s%s", targets[0], req.Type, want, why), nil
 			}
 		}
 		return true, "", nil

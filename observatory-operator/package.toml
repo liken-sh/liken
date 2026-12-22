@@ -10,11 +10,12 @@ license = "MIT"
 # and the tag in indi/package.toml, and the guider runs the weston image
 # at the tag in weston/package.toml, so a bump of either reruns this
 # component's tests. The images build against the kubernetes module and
-# copy the license script from notices. The CLI image copies the CA
+# copy the license script from notices. The operator imports sky's client,
+# and deploy/ runs sky's image beside the operator. The CLI image copies the CA
 # bundle of trust, and the Go and distroless images are pinned in
 # toolchains.
 [depends]
-components = ["indi", "kubernetes", "notices", "toolchains", "trust", "weston"]
+components = ["indi", "kubernetes", "notices", "sky", "toolchains", "trust", "weston"]
 
 [docs]
 prefix = "observatory"
@@ -62,14 +63,15 @@ skip = ["gofmt", "go-vet", "go-mod-tidy"]
 deploy = "deploy"
 
 # This module's go.mod replaces the shared kubernetes module with
-# ../kubernetes, so the build needs that directory as a build context.
+# ../kubernetes and sky's module with ../celestial/sky, so the build
+# needs those directories as build contexts.
 # The notices context holds the script that copies the license files of
 # the modules the binary links.
 [[outputs.images]]
 name = "observatory-operator"
 description = "observatory-operator, which runs an observatory's mount, cameras, and other INDI equipment on the cluster."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", notices = "notices", sky = "celestial/sky" }
 
 # The CLI image has the same version as the operator, so the base binary
 # always pulls a CLI that matches the operator in the cluster. It is
@@ -78,4 +80,4 @@ contexts = { kubernetes = "kubernetes", notices = "notices" }
 name = "observatory-operator-cli"
 description = "kubectl-liken-observatory, the kubectl plugin that the liken toolkit pulls from this image."
 file = "Dockerfile.cli"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { kubernetes = "kubernetes", notices = "notices", sky = "celestial/sky" }

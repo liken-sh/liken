@@ -35,6 +35,30 @@ type Location struct {
 // dome has no such condition.
 const ConditionLocksRelayed = "LocksRelayed"
 
+// ConditionNightKnown is True while the operator knows when the
+// observatory's night ends (Night). The operator asks sky, a container
+// of its own pod, so False with ReasonSkyNoAnswer means that sky doesn't
+// answer.
+const ConditionNightKnown = "NightKnown"
+
+// The reasons of the NightKnown condition.
+const (
+	ReasonNightAnswered = "Answered"
+	ReasonSkyNoAnswer   = "SkyNoAnswer"
+)
+
+// Night is one night at the observatory. A SetUp that began in it
+// expires at its end, and a reservation that has waited in it since then
+// gives up at its end.
+type Night struct {
+	// NoonTime is the solar noon before the night.
+	NoonTime time.Time `json:"noonTime"`
+	// EndTime is astronomical dawn. A night with none ends at the first of
+	// nautical dawn, civil dawn, and sunrise that it has, and otherwise at
+	// the solar noon after it.
+	EndTime time.Time `json:"endTime"`
+}
+
 type ObservatoryStatus struct {
 	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
 	Phase              Phase       `json:"phase,omitempty"`
@@ -67,6 +91,9 @@ type ObservatoryStatus struct {
 	// writes it while SetUp is True so that a printer column can show
 	// it.
 	SetUpExpiryTime *time.Time `json:"setUpExpiryTime,omitempty"`
+	// Night is the night that ends next. While sky doesn't answer, it
+	// stays at the last night that the operator knows.
+	Night *Night `json:"night,omitempty"`
 }
 
 // ObservatoryDisplay holds the spec's location formatted for people, as
