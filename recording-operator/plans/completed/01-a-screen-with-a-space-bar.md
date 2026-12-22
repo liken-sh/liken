@@ -1,7 +1,17 @@
 # 01, A screen with a space bar
 
-Proposed and built on 2026-12-21. The drill on a `liken` laptop in "How
-we'll prove it" hasn't been run.
+Proposed and built on 2026-12-21. The drill in "How we'll prove it" ran on
+the same day, on a `liken` laptop with an XR18 connected by USB. Six
+sessions, started and stopped by presses written to the evdev node of the
+laptop's keyboard, had no gaps and were archived. The first press created its
+`Recording` within a second, and the screen went through Starting,
+Recording, and Ready with the last session's folder. A microphone channel
+without a signal said so after 10 seconds. The highest level of each second
+on `GET /screen` was within 0.1 dB of the archived files, for tones that
+reached -50 dBFS on one channel and -57 dBFS on another. The pictures came
+from `display-operator`'s screen capture. No finger pressed the key, and the
+drill didn't cover a lost GPU device, an API server that goes silent, or a
+time limit that ends a session.
 
 ## The problem
 
