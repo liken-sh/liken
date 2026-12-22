@@ -2,7 +2,15 @@
 
 Proposed and built on 2026-12-22. The maintainer approved that
 `audio-operator` installs a program that the container runtime runs as
-root. The drills on `liken-1` and with a mixer haven't been run.
+root.
+
+The drill on `liken-1` passed on 2026-12-22, with a recorder as uid 1000 in
+a `restricted` namespace. Through a class with the parameter, its limit was 83
+and its audio thread ran at `SCHED_FIFO` 83. Through a class without it, both
+were 0. A claim that set the parameter itself failed to prepare. Next to 64
+busy loops on the machine's four CPUs, the first recorder lost nothing in 180
+seconds, and the second lost 107 ms in 120 seconds. The drill with a mixer
+hasn't been run.
 
 ## The problem
 
