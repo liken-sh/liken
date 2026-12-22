@@ -288,12 +288,16 @@ func (o *operator) procedureStarted(c procCall) {
 		fmt.Sprintf("Procedure %s started: %s", c.label(), strings.Join(described, ", ")))
 }
 
+// waitingFor starts the summary of an action that has not sent its
+// change yet.
+const waitingFor = "Waiting for "
+
 // runAction runs action i of a run, and writes the action's progress
 // into run's record.
 func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
 	key, a := c.res.record(), c.actions[i]
 	record := &run.Actions[i]
-	c.mayHaveMoved = record.State == observatory.StepRunning && !strings.HasPrefix(record.Summary, "Waiting for ")
+	c.mayHaveMoved = record.State == observatory.StepRunning && !strings.HasPrefix(record.Summary, waitingFor)
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)

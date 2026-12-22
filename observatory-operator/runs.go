@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,4 +162,11 @@ func (r *runRecords) release(key string) {
 	delete(r.busy, key)
 	r.mu.Unlock()
 	r.changed.notify()
+}
+
+// of returns the runs of one resource, one for each trigger.
+func (r *runRecords) of(key string) []observatory.ProcedureRun {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Values(r.runs[key]))
 }

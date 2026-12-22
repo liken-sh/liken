@@ -82,6 +82,11 @@ keeps the finalizer on the `Mount`, and the dome refuses to park.
 [A delete does not finish](/docs/guides/troubleshoot/#a-delete-does-not-finish)
 says what to do.
 
+A mount also keeps the dome open when somebody removed its reservation's
+finalizer before the mount parked. The operator then stops the mount's
+driver, and the mount stays where it was. Reserve its telescope again
+and end the reservation, so that the mount parks.
+
 The `Observatory`'s `LocksRelayed` condition reports the relay. It is
 `True` with the reason `Relayed` while the operator relays each state,
 and its message names what it relays. It is `False` with the reason

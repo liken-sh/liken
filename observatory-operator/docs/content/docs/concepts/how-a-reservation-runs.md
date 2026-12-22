@@ -42,7 +42,7 @@ on.
 | `Disconnect` | Disconnects the devices in the reverse order of `Connect`. | 2 min |
 | `StopDevices` | Stops the drivers of every device except the `Switch` devices, and deletes their pods, including the pods of devices that a person deleted. | 2 min |
 | `PowerOff` | Switches the outputs off, except an output that a device on another server still uses, then stops the `Switch` pods and the telescope's server. It reads the outputs from the reservation's `status.session`, so it also switches off the output of a device that a person deleted. | 5 min |
-| `StopSite` | Disconnects the observatory's devices, switches their outputs off, except an output that a device on another server still uses, and stops the observatory's server. `Skipped` with `In use by Reservation <name>` while another telescope in the observatory is `Ready`, `Activating`, or in `Error`. When reservations of several telescopes in the observatory deactivate together, the one whose telescope's name sorts last stops the observatory, and each of the others skips with `Reservation <name> stops Observatory <observatory>`. A reservation whose own `StopSite` already finished does not count. Before the last one's step starts, it waits until the others release their telescopes. While it waits, the reservation stays `Deactivating`, its `status.step` is `StopSite`, the step is `Pending` with a summary such as `Stops Observatory lab when Reservation east-tonight releases Telescope east`, and the step starts when the other reservations release their telescopes. | 5 min, which does not count the wait |
+| `StopSite` | Checks that each dome is closed, disconnects the observatory's devices, switches their outputs off, except an output that a device on another server still uses, and stops the observatory's server. `Skipped` with `In use by Reservation <name>` while another telescope in the observatory is `Ready`, `Activating`, or in `Error`. When reservations of several telescopes in the observatory deactivate together, the one whose telescope's name sorts last stops the observatory, and each of the others skips with `Reservation <name> stops Observatory <observatory>`. A reservation whose own `StopSite` already finished does not count. Before the last one's step starts, it waits until the others release their telescopes. While it waits, the reservation stays `Deactivating`, its `status.step` is `StopSite`, the step is `Pending` with a summary such as `Stops Observatory lab when Reservation east-tonight releases Telescope east`, and the step starts when the other reservations release their telescopes. | 5 min, which does not count the wait or the dome's own actions |
 
 Deactivation starts when `spec.end` passes, when a person deletes the
 reservation, or when a person deletes its `Telescope` or that
@@ -74,6 +74,17 @@ camera is still connected. When something failed, the step is `Failed`
 and its summary names each failure. `Deactivation` also runs after a
 `StopWork` that failed. The steps after `Deactivation` then don't run, so
 the devices keep their connection and their power while you look at them.
+
+A dome that loses its power while it is open can't be closed, so
+`StopSite` reads each dome that its `deactivation` parks. When the dome
+isn't parked, moves, has an open shutter, or doesn't answer, the step
+runs the observatory's `deactivation`. That happens after someone opens
+the dome again at the end of the night, or removes the finalizer of the
+reservation that was about to park it. When the dome still isn't closed,
+the step fails and the observatory's outputs stay on. The step also
+fails when an earlier park of the dome stopped short, because a person
+may have stopped it. Check the dome, and then retry the reservation to
+send the park again.
 
 When a step passes its deadline, or a device sets a property to Alert
 after a change, the step fails and the reservation is `Failed`. The

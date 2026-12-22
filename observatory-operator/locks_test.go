@@ -294,6 +294,8 @@ func TestAMountDeletedWithItsReservationHoldsTheDomeLock(t *testing.T) {
 		readyOf(w)
 		w.indi.setState("east-telescope", "CCD Simulator", "CCD_EXPOSURE", "Busy")
 		w.indi.hold("CCD Simulator", "CCD_ABORT_EXPOSURE")
+		// The Busy exposure must reach the operator before the delete does.
+		synctest.Wait()
 		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
 		w.until(time.Minute, "the StopWork step does not abort the exposure", func() bool {
 			return w.indi.count("east-telescope", "CCD Simulator.CCD_ABORT_EXPOSURE") > 0

@@ -66,7 +66,7 @@ One step.
 | <span id="statussteps--starttime"></span>`startTime` | string | no | When the step began to run. |
 | <span id="statussteps--stoptime"></span>`stopTime` | string | no | When the step ended. |
 | <span id="statussteps--summary"></span>`summary` | string | no | What the step is waiting for, or what it did. When one device is delaying the step, the summary names it. |
-| <span id="statussteps--actions"></span>`actions` | [\[\]object](#statusstepsactions) | no | The actions of the procedures that the `Activation` or `Deactivation` step waited for, each with the resource it belongs to. The resource's `status.procedures` has the same record. |
+| <span id="statussteps--actions"></span>`actions` | [\[\]object](#statusstepsactions) | no | The actions of the procedures that the `Activation`, `Deactivation`, or `StopSite` step waited for, each with the resource it belongs to. `StopSite` has actions only when it found a dome that was not closed. The resource's `status.procedures` has the same record. |
 
 #### status.steps[].actions[]
 

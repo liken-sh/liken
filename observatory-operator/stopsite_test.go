@@ -119,9 +119,13 @@ func TestTwoReservationsThatEndTogetherStopTheSiteOnce(t *testing.T) {
 // eastHeldInDeactivation holds the east dust cap's park, so the
 // Deactivation step of east-tonight keeps running, ends both
 // reservations, and waits until west-tonight's StopSite waits for it.
-func eastHeldInDeactivation(t *testing.T) *world {
+// changes edit the inventory before anything is reserved.
+func eastHeldInDeactivation(t *testing.T, changes ...func(*world)) *world {
 	t.Helper()
 	w := startWorld(t)
+	for _, change := range changes {
+		change(w)
+	}
 	w.readyTogether("east-tonight", "west-tonight")
 	w.indi.hold("Dust Cover Simulator", "CAP_PARK")
 	w.endTogether("east-tonight", "west-tonight")
@@ -226,11 +230,14 @@ func (w *world) vanish(name string) {
 
 // A reservation that the last one waits for goes from the store. Its
 // telescope then reads Idle, and an Idle telescope does not hold up the
-// waiting reservation, which stops the observatory.
+// waiting reservation, which stops the observatory. This dome has no
+// deactivation, so StopSite has nothing to close (sitedome_test.go).
 func TestAReservationGoneFromTheStoreDoesNotHoldUpTheWait(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		w := eastHeldInDeactivation(t)
+		w := eastHeldInDeactivation(t, func(w *world) {
+			w.amend(observatory.DomeKind, "lab", func(spec map[string]any) { delete(spec, "deactivation") })
+		})
 		w.vanish("east-tonight")
 		west := w.phase("west-tonight", observatory.ReservationReleased, 10*time.Minute)
 

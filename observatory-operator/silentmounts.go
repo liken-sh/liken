@@ -22,12 +22,17 @@ package main
 
 import (
 	"slices"
+	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
-// parkAction is how a run records the action that parks a mount.
-var parkAction = action{State: string(observatory.StateParked)}.String()
+// parkAction and unparkAction are how a run records the actions that park
+// and unpark a mount or a dome.
+var (
+	parkAction   = action{State: string(observatory.StateParked)}.String()
+	unparkAction = action{State: string(observatory.StateUnparked)}.String()
+)
 
 // silentMountLocks reports whether a mount that reports no park state
 // keeps the domes of its observatory open. res is the reservation that
@@ -37,15 +42,39 @@ func (o *operator) silentMountLocks(t *tree, res *observatory.Reservation, d *de
 	switch {
 	case res == nil:
 		// The session's record went away with the reservation, so only
-		// the mount's own run is left. That run skips the park only of a
-		// mount that the session never connected.
-		return asked && !ended(park)
+		// the mount's own runs are left. Its deactivation skips the park
+		// only of a mount that the session never connected.
+		return (asked && !ended(park)) || o.stranded(d)
 	case !d.touched(t):
 		return false
 	case asked:
 		return park != observatory.StepDone
 	}
 	return !deactivationEnded(res) || asksToPark(d)
+}
+
+// stranded reports whether the last session of a mount unparked it and
+// went away before the mount's deactivation, which happens only when a
+// person removes the finalizer of a reservation. The mount's driver
+// stops then, and the mount stays where it was. The next session that
+// parks the mount ends it.
+func (o *operator) stranded(d *device) bool {
+	if !asksToPark(d) {
+		return false
+	}
+	var unparked, parked time.Time
+	for _, run := range o.runs.of(recordKey(d.kind, d.object.Metadata)) {
+		for _, a := range run.Actions {
+			switch {
+			case a.StartTime == nil:
+			case a.Action == unparkAction && a.State != observatory.StepSkipped && a.StartTime.After(unparked):
+				unparked = *a.StartTime
+			case a.Action == parkAction && ended(a.State) && a.StartTime.After(parked):
+				parked = *a.StartTime
+			}
+		}
+	}
+	return unparked.After(parked)
 }
 
 // touched reports whether the session connected the mount. A driver that

@@ -352,8 +352,10 @@ spec:
                         type: array
                         description: >-
                           The actions of the procedures that the
-                          `Activation` or `Deactivation` step waited for,
-                          each with the resource it belongs to. The
+                          `Activation`, `Deactivation`, or `StopSite` step
+                          waited for, each with the resource it belongs
+                          to. `StopSite` has actions only when it found a
+                          dome that was not closed. The
                           resource's `status.procedures` has the same
                           record.
                         items:

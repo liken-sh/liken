@@ -1,6 +1,8 @@
 # 24, Close up safely when something fails
 
-Proposed on 2026-12-22. Nothing is built.
+Proposed on 2026-12-22. Part one is built: everything under "The
+design" except the closing triggers and their retries, `MoveStopped`,
+`moved`, `attempts`, and the example and guide for a silent station.
 
 ## The problem
 
@@ -187,9 +189,9 @@ again within the action's timeout, and the action fails if it can't.
   When the dome isn't parked, is moving, has an open shutter, or doesn't
   answer, and its deactivation asks for `Parked` or `Closed`, `StopSite`
   runs the observatory's deactivation. If that fails, the step fails and
-  says so, and the outputs stay on. This also settles the open problem
-  [A reservation removed by hand can leave the dome
-  unparked](open-problems/a-reservation-removed-by-hand-can-leave-the-dome-unparked.md).
+  says so, and the outputs stay on. This settles the open problem "A
+  reservation removed by hand can leave the dome unparked", which part
+  one deleted.
 
 ### The end of a reservation is never behind other work
 

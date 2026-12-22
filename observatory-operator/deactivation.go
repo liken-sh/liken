@@ -347,9 +347,8 @@ func (r *runner) powerOff(ctx context.Context, w *stepWork) (outcome, error) {
 // stopSite asks siteStopFor again under the site's lock. So a telescope
 // that became Ready, Activating, or in Error, or a reservation that
 // began to deactivate since the wait, cannot make two reservations stop
-// the Observatory, or none. It does not park the dome, because the
-// Deactivation step already ran the dome's park procedure while the
-// mounts were connected.
+// the Observatory, or none. Before it disconnects anything, closeSite
+// reads the dome, and parks a dome that nobody parked.
 func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 	t := r.o.snapshot()
 	telescope, ok := t.telescopes[r.res.Spec.Telescope]
@@ -369,13 +368,23 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 	case siteWait:
 		return outcome{}, errSiteChanged
 	}
+	if object, ok := t.observatories[site]; ok && !stopsSite(r.step(observatory.StepStopSite), site) {
+		if err := r.closeSite(ctx, w, object); err != nil {
+			return outcome{}, err
+		}
+		t = r.o.snapshot()
+	}
 	ref := serverRef{observatory.ObservatoryKind, site}
 	if _, running := t.pods[ref.String()]; !running {
 		return skipped("no server running for Observatory %s", site)
 	}
+	w.report(siteStopping(site))
+	ctx, cancel := w.limited(ctx, siteStopLimit)
+	defer cancel()
+	report := func(message string) { w.report(siteStopping(site) + ": " + message) }
 	devices := t.releasedOn(ref)
 	switches, others := t.partition(devices)
-	live, did := r.o.connectedHandles(ctx, w.report, t, ref, inOrder(others, siteOrder))
+	live, did := r.o.connectedHandles(ctx, report, t, ref, inOrder(others, siteOrder))
 	live = owners(live)
 	slices.Reverse(live)
 	for _, h := range live {
@@ -388,14 +397,14 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 		return outcome{}, err
 	}
 	did = append(did, notes...)
-	liveSwitches, missing := r.o.connectedHandles(ctx, w.report, t, ref, switches)
+	liveSwitches, missing := r.o.connectedHandles(ctx, report, t, ref, switches)
 	did = append(did, missing...)
 	for _, h := range owners(liveSwitches) {
 		if err := h.disconnect(ctx); err != nil {
 			return outcome{}, err
 		}
 	}
-	stopped, err := r.o.stopServer(ctx, w.report, ref)
+	stopped, err := r.o.stopServer(ctx, report, ref)
 	if err != nil {
 		return outcome{}, err
 	}

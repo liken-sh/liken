@@ -41,7 +41,7 @@ var stepTimeouts = map[observatory.StepName]time.Duration{
 	observatory.StepDisconnect:  2 * time.Minute,
 	observatory.StepStopDevices: 2 * time.Minute,
 	observatory.StepPowerOff:    5 * time.Minute,
-	observatory.StepStopSite:    5 * time.Minute,
+	// StopSite limits only its last part (siteStopLimit).
 }
 
 // resumeLimit is the least time that a step has after an operator

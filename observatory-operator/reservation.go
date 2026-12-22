@@ -277,6 +277,18 @@ type stepWork struct {
 	// last is the last message that report received. A step that times
 	// out gives it as the reason.
 	last string
+	// part is the context of a part of the step that has its own limit,
+	// partLimit (limited).
+	part      context.Context
+	partLimit time.Duration
+}
+
+// limited starts a part of the step that must end within limit. runStep
+// reports a part that did not, as it does for a step with a deadline.
+func (w *stepWork) limited(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	part, cancel := context.WithTimeout(ctx, limit)
+	w.part, w.partLimit = part, limit
+	return part, cancel
 }
 
 // outcome is the result of a step that returned no error. A skipped
@@ -333,6 +345,10 @@ func (r *runner) runStep(ctx context.Context, name observatory.StepName, fn step
 		}
 	}
 	result, err := fn(stepCtx, work)
+	expired := errors.Is(stepCtx.Err(), context.DeadlineExceeded)
+	if work.part != nil && errors.Is(work.part.Err(), context.DeadlineExceeded) {
+		expired, allowed = true, duration(work.partLimit)
+	}
 
 	s = r.step(name)
 	finish := stamp()
@@ -363,7 +379,7 @@ func (r *runner) runStep(ctx context.Context, name observatory.StepName, fn step
 		// operator process continues it.
 		s.StopTime = nil
 		return ctx.Err()
-	case err != nil && errors.Is(stepCtx.Err(), context.DeadlineExceeded):
+	case err != nil && expired:
 		s.State = observatory.StepFailed
 		s.Summary = fmt.Sprintf("%s after %s: %s", timedOut, allowed, lowerFirst(firstNonEmpty(work.last, err.Error())))
 		r.failure(ctx, s, reasonTimedOut)

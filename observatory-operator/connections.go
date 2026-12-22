@@ -123,6 +123,8 @@ func (h handle) restarted() bool {
 // now: a reservation has it in its record, connected it, and has not
 // started the step that disconnects it. PowerOff disconnects the
 // Switches of a telescope, because it still switches their outputs.
+// StopSite keeps the observatory's devices connected until it has read
+// the dome (stopsSite).
 func (o *operator) keepsConnected(t *tree, d *device) bool {
 	if !d.sessionConnected() {
 		return false
@@ -136,13 +138,18 @@ func (o *operator) keepsConnected(t *tree, d *device) bool {
 		if t.powers(d) {
 			step = observatory.StepPowerOff
 		}
-		if d.recordedOn.kind == observatory.ObservatoryKind {
+		site := d.recordedOn.kind == observatory.ObservatoryKind
+		if site {
 			devices, step = res.Status.Session.Site, observatory.StepStopSite
 		}
 		if r, ok := devices[d.key()]; !ok || r.UID != d.record.UID {
 			continue
 		}
-		if s := findStep(res.Status.Steps, step); s == nil || s.StartTime == nil {
+		s := findStep(res.Status.Steps, step)
+		if site && !stopsSite(s, d.recordedOn.name) {
+			return true
+		}
+		if !site && (s == nil || s.StartTime == nil) {
 			return true
 		}
 	}

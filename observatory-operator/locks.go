@@ -268,8 +268,9 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	}
 	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
 	domeHandles := o.handlesOf(t, siteRef, domeDevices)
-	// The mounts of reserved telescopes count, and each deleted mount
-	// that its finalizer still keeps. Any other telescope that no
+	// The mounts of reserved telescopes count, each deleted mount that
+	// its finalizer still keeps, and each mount whose reservation went
+	// away before it parked (stranded). Any other telescope that no
 	// reservation holds has no server, and its last session ended.
 	var mountDevices []*device
 	var mountHandles []handle
@@ -285,6 +286,12 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 			running := lockDevices(t, ref, observatory.MountKind)
 			mountHandles = append(mountHandles, o.handlesOf(t, ref, running)...)
 			devices = append(running, devices...)
+		} else {
+			for _, d := range t.devicesOf(serverRef{observatory.TelescopeKind, name}, observatory.MountKind) {
+				if o.stranded(d) && !slices.Contains(devices, d) {
+					devices = append(devices, d)
+				}
+			}
 		}
 		for _, d := range devices {
 			silentLocks[d.key()] = o.silentMountLocks(t, t.reservations[holder], d)
