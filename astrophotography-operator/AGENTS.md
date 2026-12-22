@@ -22,6 +22,12 @@ and uses `astrometry` as its base. The following workloads run that image.
 - A promotion `Job` moves a target's frames from the outbox to the
   archive and appends each one to the target's catalog.
 
+The operator's pod has the sidecar `sky`, from `celestial/sky`, which
+computes where a target is and when it rises. Any question to it can go
+unanswered. An error of `sky` is never a failure of the target: the
+mount stays where it is, and the runner tries again
+(`skyquestions.go`).
+
 The operator is the only client of the worker and solver. It reads
 the star list from the worker and sends it to the solver, so the
 frame stays on the worker's node. The operator records each target's

@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 )
 
 func TestTheWireFormOfEachMessage(t *testing.T) {
@@ -20,7 +20,7 @@ func TestTheWireFormOfEachMessage(t *testing.T) {
 		{"an extraction of a centering frame",
 			ExtractRequest{
 				Frame: "east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits",
-				Hint:  Hint{Center: sky.Position{RA: 83.822083, Dec: -5.391111}, Radius: 5, ScaleLow: 2.0115, ScaleHigh: 2.4585},
+				Hint:  Hint{Center: coordinates.Position{RA: 83.822083, Dec: -5.391111}, Radius: 5, ScaleLow: 2.0115, ScaleHigh: 2.4585},
 			},
 			`{"frame":"east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits","hint":{"center":{"ra":83.822083,"dec":-5.391111},"radius":5,"scaleLow":2.0115,"scaleHigh":2.4585}}`},
 		{"the stars of a frame",

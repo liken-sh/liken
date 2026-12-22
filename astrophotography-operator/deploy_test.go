@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -63,8 +64,14 @@ type operatorDeployment struct {
 		Template struct {
 			Spec struct {
 				ServiceAccountName string `json:"serviceAccountName"`
-				Containers         []struct {
-					Env []struct {
+				InitContainers     []struct {
+					Name          string        `json:"name"`
+					RestartPolicy string        `json:"restartPolicy"`
+					VolumeMounts  []volumeMount `json:"volumeMounts"`
+				} `json:"initContainers"`
+				Containers []struct {
+					VolumeMounts []volumeMount `json:"volumeMounts"`
+					Env          []struct {
 						Name      string `json:"name"`
 						ValueFrom struct {
 							FieldRef struct {
@@ -132,6 +139,23 @@ func TestTheDeploymentRollsOverToAPodThatWaits(t *testing.T) {
 	want := map[string]string{podNameVariable: "metadata.name", podNamespaceVariable: "metadata.namespace"}
 	if !maps.Equal(env, want) {
 		t.Errorf("environment = %v, want %v", env, want)
+	}
+}
+
+// sky is a native sidecar, an init container that keeps running, so it
+// answers before the operator starts. Both containers mount the directory
+// of its socket.
+func TestSkyRunsBesideTheOperator(t *testing.T) {
+	t.Parallel()
+	var d operatorDeployment
+	manifest(t, "operator.yaml", "Deployment", &d)
+	pod := d.Spec.Template.Spec
+	if len(pod.InitContainers) != 1 || pod.InitContainers[0].Name != "sky" || pod.InitContainers[0].RestartPolicy != "Always" {
+		t.Fatalf("initContainers = %+v, want sky with restartPolicy Always", pod.InitContainers)
+	}
+	want := []volumeMount{{Name: "sky", MountPath: path.Dir(skySocket)}}
+	if !slices.Equal(pod.InitContainers[0].VolumeMounts, want) || !slices.Equal(pod.Containers[0].VolumeMounts, want) {
+		t.Errorf("sky mounts %+v and the operator %+v, want %+v in both", pod.InitContainers[0].VolumeMounts, pod.Containers[0].VolumeMounts, want)
 	}
 }
 

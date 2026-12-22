@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -74,6 +73,8 @@ func (r *runner) image(ctx context.Context, t *astrophotography.Target) error {
 		r.logf("target %s: %v", targetName(t), err)
 		failed := &astrophotography.Failure{Reservation: r.name, ObservedGeneration: t.Metadata.Generation}
 		return r.releaseAs(t, failed, failure.reason, fmt.Sprintf("Reservation %s released the target: %v", r.name, failure.err))
+	case isSkyError(err):
+		return errors.Join(err, r.markNoSky(t, err))
 	case w != nil && errors.Is(err, apiclient.ErrNotFound):
 		// The target was deleted. When prepare finds a device missing, w
 		// is nil and the error goes to run, which waits. Without the wait,
@@ -172,8 +173,10 @@ func (w *work) next(ctx context.Context) (bool, error) {
 	if t.Spec.Suspend || !left || t.Metadata.DeletionTimestamp != nil {
 		return true, w.r.releaseIneligible(t)
 	}
-	if b := w.r.skyLimit().check(t, time.Now()); b != nil {
-		return true, w.r.markBelow(t, b)
+	if b, err := w.r.stillUp(ctx, t); err != nil {
+		return true, err
+	} else if b != nil {
+		return true, w.r.markBelow(ctx, t, b)
 	}
 	if t.Spec.Coordinates != w.aimed {
 		w.afterFrame = false
@@ -193,8 +196,10 @@ func (w *work) next(ctx context.Context) (bool, error) {
 	}
 	// Centering, dithering, and guiding can take many minutes, so the
 	// frame can now end later than the check above assumed.
-	if b := w.r.skyLimit().check(t, time.Now()); b != nil {
-		return true, w.r.markBelow(t, b)
+	if b, err := w.r.stillUp(ctx, t); err != nil {
+		return true, err
+	} else if b != nil {
+		return true, w.r.markBelow(ctx, t, b)
 	}
 	w.how = guided + ", " + w.centered
 	err = w.expose(ctx, index)

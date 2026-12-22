@@ -704,6 +704,7 @@ target "astrophotography-operator" {
     "kubernetes" = "kubernetes"
     "notices" = "notices"
     "observatory" = "observatory-operator"
+    "sky" = "celestial/sky"
   }
   args = {
     VERSION = VERSION
@@ -724,6 +725,7 @@ target "astrophotography-operator-worker" {
     "kubernetes" = "kubernetes"
     "notices" = "notices"
     "observatory" = "observatory-operator"
+    "sky" = "celestial/sky"
   }
   args = {
     VERSION = VERSION

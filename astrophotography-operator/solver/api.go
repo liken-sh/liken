@@ -10,7 +10,7 @@ package solver
 
 import (
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 )
 
 // Port is the port that the solver listens on and its Service exposes.
@@ -38,7 +38,7 @@ type SolveResponse struct {
 	Solved bool `json:"solved"`
 	// Center is the center of the frame in degrees, J2000. It is CRVAL1
 	// and CRVAL2 of a solve with --crpix-center.
-	Center *sky.Position `json:"center,omitempty"`
+	Center *coordinates.Position `json:"center,omitempty"`
 	// Scale is the plate scale in arcseconds per pixel. Rotation is the
 	// angle of the frame on the sky in degrees. Both come from the CD
 	// matrix.

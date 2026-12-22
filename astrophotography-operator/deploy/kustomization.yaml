@@ -38,3 +38,5 @@ labels:
 images:
   - name: ghcr.io/liken-sh/astrophotography-operator
     newTag: latest
+  - name: ghcr.io/liken-sh/sky
+    newTag: latest

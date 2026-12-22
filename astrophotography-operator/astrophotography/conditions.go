@@ -52,6 +52,10 @@ const (
 	// horizon. No runner claims it, and the runner that had claimed it
 	// releases it before the next frame.
 	ReasonBelowHorizon = "BelowHorizon"
+	// ReasonSkyNoAnswer means that sky, the sidecar that computes where a
+	// Target is, gives no answer. No runner claims the Target or slews to
+	// it until sky answers.
+	ReasonSkyNoAnswer = "SkyNoAnswer"
 )
 
 // The reasons of ArchiveAvailable.

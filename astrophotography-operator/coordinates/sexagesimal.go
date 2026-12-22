@@ -1,4 +1,4 @@
-package sky
+package coordinates
 
 // A Target's spec.coordinates use the format that SIMBAD and KStars
 // print: right ascension in hours as HH:MM:SS.s, and declination in

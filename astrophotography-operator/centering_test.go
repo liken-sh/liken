@@ -11,17 +11,16 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
 // m42Position is the J2000 position of the tests' target.
-func m42Position() sky.Position {
+func m42Position() coordinates.Position {
 	p, _ := targetPosition(target("m42"))
 	return p
 }
@@ -29,9 +28,9 @@ func m42Position() sky.Position {
 // northOf returns a solution whose center is the given number of
 // arcseconds north of a position, at the plate scale of a 480 mm
 // tube.
-func northOf(p sky.Position, arcseconds float64) solver.SolveResponse {
+func northOf(p coordinates.Position, arcseconds float64) solver.SolveResponse {
 	return solver.SolveResponse{
-		Solved: true, Center: &sky.Position{RA: p.RA, Dec: p.Dec + arcseconds/3600},
+		Solved: true, Center: &coordinates.Position{RA: p.RA, Dec: p.Dec + arcseconds/3600},
 		Scale: 2.2345, Rotation: 180, Parity: solver.ParityNegative, Index: 4207,
 	}
 }
@@ -154,7 +153,7 @@ func TestCenteringEndsWithinTheTolerance(t *testing.T) {
 				if got == nil || got.Reservation != tonight || got.Rounds != c.rounds || got.Error == nil || math.Abs(*got.Error-last) > 0.1 {
 					t.Fatalf("status.centering is %+v, want reservation %q, %d rounds, and an error near %g", got, tonight, c.rounds, last)
 				}
-				if want := (astrophotography.Solution{Center: astrophotography.Coordinates{RA: "05:35:17.3", Dec: sky.FormatDec(m42Position().Dec + last/3600)}, Rotation: 180, Scale: 2.2345}); *got.Solution != want {
+				if want := (astrophotography.Solution{Center: astrophotography.Coordinates{RA: "05:35:17.3", Dec: coordinates.FormatDec(m42Position().Dec + last/3600)}, Rotation: 180, Scale: 2.2345}); *got.Solution != want {
 					t.Errorf("solution %+v, want %+v", *got.Solution, want)
 				}
 				if !near(got.RoundErrors, c.errors) {
@@ -198,12 +197,12 @@ func TestSyncPrecedesTheSecondSlew(t *testing.T) {
 		if got := writeSummaries(writes); !slices.Equal(got, want) {
 			t.Fatalf("the mount received %q, want %q", writes, want)
 		}
-		now := time.Now()
-		for i, want := range []sky.Position{sky.ToDate(*solved.Center, now), sky.ToDate(m42Position(), now)} {
+		for i, j2000 := range []coordinates.Position{*solved.Center, m42Position()} {
+			want := coordinates.Position{RA: j2000.RA + ofDateRA, Dec: j2000.Dec + ofDateDec}
 			ra, _ := strconv.ParseFloat(member(writes[2*i+1:2*i+2], "EQUATORIAL_EOD_COORD", "RA"), 64)
 			dec, _ := strconv.ParseFloat(member(writes[2*i+1:2*i+2], "EQUATORIAL_EOD_COORD", "DEC"), 64)
-			if sky.Separation(sky.Position{RA: ra * 15, Dec: dec}, want) > 1.0/3600 {
-				t.Errorf("write %d set %f h, %f°, want %f h, %f°", 2*i+1, ra, dec, want.RAHours(), want.Dec)
+			if coordinates.Separation(coordinates.Position{RA: ra * 15, Dec: dec}, want) > 1.0/3600 {
+				t.Errorf("write %d set %f h, %f°, want %f h, %f°", 2*i+1, ra, dec, want.RA/15, want.Dec)
 			}
 		}
 	})

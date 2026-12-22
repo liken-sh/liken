@@ -7,10 +7,11 @@ license = "MIT"
 # The operator imports observatory-operator's INDI client, PHD2 client,
 # and resource types, and a test compares `Target`'s spec.fitsKeywords
 # with the same field of observatory-operator's `Observatory` CRD, so a
-# change there runs these tests again. The worker image builds on the
+# change there runs these tests again. It also imports sky's client, and
+# deploy/ runs sky's image as a sidecar. The worker image builds on the
 # astrometry image, and the Go builder image comes from toolchains.
 [depends]
-components = ["astrometry", "kubernetes", "notices", "observatory-operator", "toolchains"]
+components = ["astrometry", "kubernetes", "notices", "observatory-operator", "sky", "toolchains"]
 
 [docs]
 prefix = "astrophotography"
@@ -40,15 +41,15 @@ skip = ["gofmt", "go-vet", "go-mod-tidy"]
 [outputs]
 deploy = "deploy"
 
-# go.mod replaces the kubernetes and observatory-operator modules with
-# ../kubernetes and ../observatory-operator, so the build needs those
-# directories as contexts. notices holds the script that copies the
+# go.mod replaces the kubernetes, observatory-operator, and sky modules
+# with ../kubernetes, ../observatory-operator, and ../celestial/sky, so
+# the build needs those directories as contexts. notices holds the script that copies the
 # license files of the linked modules into the image.
 [[outputs.images]]
 name = "astrophotography-operator"
 description = "astrophotography-operator, which takes the pictures you ask for on a telescope that observatory-operator runs."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator" }
+contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator", sky = "celestial/sky" }
 
 # The smoke script extracts the stars of the astrometry image's
 # synthetic field through the worker mode's HTTP server, and solves them
@@ -57,5 +58,5 @@ contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "obse
 name = "astrophotography-operator-worker"
 description = "astrophotography-operator's program on the astrometry image, for the solver pods and the workers that extract stars from each frame."
 file = "Dockerfile.worker"
-contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator" }
+contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator", sky = "celestial/sky" }
 smoke = "astrophotography-operator/smoke/astrophotography-operator-worker.sh"

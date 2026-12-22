@@ -16,11 +16,13 @@ WORKDIR /src
 # download layer.
 COPY go.mod go.sum ./
 # go.mod replaces the `kubernetes` module with ../kubernetes and
-# observatory-operator with ../observatory-operator. The build contexts
-# `kubernetes` and `observatory` supply those directories, copied to
-# the same relative paths from /src.
+# observatory-operator with ../observatory-operator, and sky's module
+# with ../celestial/sky. The build contexts `kubernetes`, `observatory`,
+# and `sky` supply those directories, copied to the same relative paths
+# from /src.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=observatory go.mod go.sum /observatory-operator/
+COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 # The three packages of observatory-operator that this operator
@@ -28,14 +30,15 @@ COPY --from=kubernetes . /kubernetes/
 COPY --from=observatory indi/*.go /observatory-operator/indi/
 COPY --from=observatory phd2/*.go /observatory-operator/phd2/
 COPY --from=observatory observatory/*.go /observatory-operator/observatory/
+COPY --from=sky client/*.go /celestial/sky/client/
 # The operator's own package and the component's other packages.
 COPY *.go ./
 COPY astrophotography/*.go ./astrophotography/
 COPY catalog/*.go ./catalog/
+COPY coordinates/*.go ./coordinates/
 COPY fits/*.go ./fits/
 COPY outbox/*.go ./outbox/
 COPY promote/*.go ./promote/
-COPY sky/*.go ./sky/
 COPY solver/*.go ./solver/
 COPY worker/*.go ./worker/
 # The version goes into the binary, so the `liken_build_info` metric

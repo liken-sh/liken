@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/fits"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
 )
 
 // solutionOf builds a SolveResponse from a WCS header.
@@ -37,7 +37,7 @@ func solutionOf(h fits.Header) (SolveResponse, error) {
 	rotation := -math.Atan2(sign*cd21-cd12, sign*cd11+cd22) * 180 / math.Pi
 	return SolveResponse{
 		Solved:   true,
-		Center:   &sky.Position{RA: ra, Dec: dec},
+		Center:   &coordinates.Position{RA: ra, Dec: dec},
 		Scale:    math.Sqrt(math.Abs(det)) * 3600,
 		Rotation: math.Mod(rotation+360, 360),
 		Parity:   parity,

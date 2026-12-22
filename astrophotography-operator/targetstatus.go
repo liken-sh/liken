@@ -125,6 +125,7 @@ var failures = map[string]bool{
 	astrophotography.ReasonGuidingFailed:   true,
 	astrophotography.ReasonOutboxFull:      true,
 	astrophotography.ReasonExposureFailed:  true,
+	astrophotography.ReasonSkyNoAnswer:     true,
 }
 
 // setImaging sets the Imaging condition: True while a reservation

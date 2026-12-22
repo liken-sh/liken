@@ -76,10 +76,11 @@ kubectl get target m42 -n observatory \
 
 | Reason | What it means | What to do |
 |---|---|---|
-| `Waiting` | The reservation that imaged the target ended. | Reserve the telescope again. The target keeps its progress. |
+| `Waiting` | The reservation that imaged the target ended, or a reservation images another target first. The message says which. | When the reservation ended, reserve the telescope again. The target keeps its progress. |
 | `Suspended` | `spec.suspend` is `true`. | Set it to `false`. |
 | `Deleting` | A person deleted the target while frames of it are pending in an outbox. The finalizer blocks the delete until promotion moves them. | Nothing, or see [A target does not delete](#a-target-does-not-delete). |
 | `BelowHorizon` | The target is at or below the horizon of the reservation's telescope, or will be when its next frame ends: the `Horizon` that the `Telescope`'s `spec.horizon` refers to, or 0° when it refers to none or the `Horizon` does not exist. A target that sets during imaging is released before its next frame. The message gives the target's altitude and azimuth at the time it is below, the horizon's altitude there, and when the target rises. | Nothing. A reservation claims the target when it rises, if no other target has the telescope. If the horizon is wrong, edit the `Horizon`. If the message says `will be at` and the target is never above the horizon for a whole frame, use a shorter `exposure`. |
+| `SkyNoAnswer` | `sky`, the sidecar that computes where a target is, doesn't answer, so the mount doesn't slew. The message gives the error. The operator asks again every 30 seconds, and a frame that is exposing goes on. | See [The sidecar sky does not answer](#the-sidecar-sky-does-not-answer). |
 | `SequencesDone` | Every frame the sequences want is pending or archived. | Nothing. `Complete` turns `True` when the last frame reaches the archive. If it stays `False`, see [A frame does not reach the archive](#a-frame-does-not-reach-the-archive). |
 | `OutboxFull` | The outbox has less than three frames' size free. The reservation gets the `Warning` `AstrophotographyOutboxFull`. The operator keeps the target and exposes again when space is free. | With `promotion: Continuous`, check that promotion moves frames out. With `AfterReservation`, nothing frees space before the reservation ends, so give the outbox more space. |
 | `ExposureFailed` | The last exposure produced no frame. The driver reported `Alert`, did not finish within the exposure plus 2 minutes, or saved the frame under another name, or the worker did not respond. The operator keeps the target and starts the next frame a minute later. | Read the message. A frame under another name means a client, such as Ekos, changed the camera's upload settings. A worker that does not respond is often still starting. See `AstrophotographyWorkerPending` below. |
@@ -91,6 +92,25 @@ kubectl get target m42 -n observatory \
 
 A target that the operator released keeps its counts, and the operator
 moves on to the next eligible target of the namespace.
+
+## The sidecar sky does not answer
+
+While targets report `SkyNoAnswer`, read the state of the operator's pod
+and the log of its container `sky`:
+
+```sh
+kubectl describe pod -n liken-system -l app=astrophotography-operator
+kubectl logs -n liken-system deployment/astrophotography-operator -c sky
+```
+
+The kubelet restarts `sky` when it exits, and the reservation goes on by
+itself once `sky` answers. When `sky` never started, the kubelet doesn't
+start the container `operator` either: the pod stays in `Init`, the
+targets keep the conditions that they had, and nothing is imaged or
+promoted. If the pod waits with `ImagePullBackOff`, correct the tag of
+`ghcr.io/liken-sh/sky` in your `kustomization.yaml`. [Install the
+operator](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) says which one to
+use.
 
 ## Run a released target again
 

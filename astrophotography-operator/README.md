@@ -46,6 +46,9 @@ or without this operator.
   names the claim of its index files, and the operator runs one
   solver pod for it.
 
+[`sky`](../celestial/sky/) runs as a sidecar of the operator and computes
+where a target is and when it rises over the horizon.
+
 The operator also runs a worker beside each reservation's outbox,
 which finds the stars of a centering frame, and a promotion `Job`,
 which moves a target's frames from the outbox to the archive.

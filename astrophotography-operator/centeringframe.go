@@ -13,15 +13,15 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/outbox"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
 // solveFrame exposes one centering frame with the given settings,
 // solves it with the target's position as the hint, and deletes it.
-func (w *work) solveFrame(ctx context.Context, solverName string, s sequenceSettings, target sky.Position) (solver.SolveResponse, error) {
+func (w *work) solveFrame(ctx context.Context, solverName string, s sequenceSettings, target coordinates.Position) (solver.SolveResponse, error) {
 	frameID := newFrameID(time.Now().UTC())
 	file := outbox.Frame{Camera: w.camera.name, Reservation: w.r.name, Name: frameID}
 	if err := w.writeFrame(ctx, s, file, frameID); err != nil {

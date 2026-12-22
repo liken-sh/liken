@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
+	"github.com/liken-sh/liken/celestial/sky/client/clienttest"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
@@ -48,7 +49,9 @@ type runnerWorld struct {
 	// up.
 	phd2   *phd2Dialer
 	worker *fakeWorker
-	o      *operator
+	// sky answers where the targets are (fakesky_test.go).
+	sky *clienttest.Server
+	o   *operator
 	// stop stops the operator, as a SIGTERM does, and waits for it to
 	// exit.
 	stop func()
@@ -63,6 +66,7 @@ func newWorld(t *testing.T) *runnerWorld {
 	w := &runnerWorld{t: t, api: startFakeAPI(t), indi: inditest.NewServer(t, "telescope", "ccd", "wheel")}
 	w.worker = startFakeWorker(t)
 	w.phd2 = newPHD2Dialer()
+	w.sky = startSky(t)
 	w.put(observatoriesPath, &observatory.Observatory{Metadata: meta("lab"),
 		Spec: observatory.ObservatorySpec{Location: observatory.Location{Latitude: 51.5, Longitude: -75}}})
 	w.put(mountsPath, &observatory.Mount{Metadata: meta("east-mount"),
@@ -168,6 +172,7 @@ func (w *runnerWorld) startWith(t *testing.T, dialer indi.Dialer) {
 	o := newOperator(client, recorder, newMetrics("dev"), testLog{t})
 	o.indiDialer = dialer
 	o.phd2Dialer = w.phd2
+	o.sky = w.sky.Client()
 	o.peerClient = w.worker.server.Client()
 	if w.configure != nil {
 		w.configure(o)

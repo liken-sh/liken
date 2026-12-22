@@ -8,17 +8,25 @@ package main
 // frame, so a target that would set during a long exposure is released
 // before that frame.
 //
+// sky answers when a target rises and sets (skyquestions.go). The runner
+// asks once for all the targets that it chooses from, and keeps the answer
+// for the one that it claims, so the check before each frame needs no
+// question.
+//
 // When no target can be imaged, the runner waits until the earliest
 // rise among the targets below the horizon, or until a watched object
 // changes, and then checks again.
 
 import (
+	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -29,8 +37,7 @@ import (
 type skyLimit struct {
 	site sky.Site
 	// known is false when the cache has no Observatory for the session.
-	// Without a site the altitude cannot be computed, so check passes
-	// every target.
+	// Without a site no target has an altitude, so every target passes.
 	known bool
 	// profile is nil for a flat horizon at 0°.
 	profile observatory.Profile
@@ -53,7 +60,7 @@ func (r *runner) skyLimit() skyLimit {
 	telescopeName := r.res.Spec.Telescope
 	const flat = "so the operator uses a horizon of 0° at every azimuth"
 	limit := skyLimit{
-		site:  sky.Site{Latitude: site.Spec.Location.Latitude, Longitude: site.Spec.Location.Longitude},
+		site:  sky.Site{LatitudeDegrees: site.Spec.Location.Latitude, LongitudeDegrees: site.Spec.Location.Longitude, HeightMeters: site.Spec.Location.Elevation},
 		known: true,
 		about: "the horizon of telescope " + telescopeName,
 		note:  fmt.Sprintf("Telescope %s has no spec.horizon, %s", telescopeName, flat),
@@ -80,68 +87,137 @@ func (r *runner) skyLimit() skyLimit {
 	return limit
 }
 
+// riseSpan is how far ahead the runner asks when a target rises and sets.
+// The stars return to the same place after 23 hours and 56 minutes, so a
+// target that does neither in this span never does.
+const riseSpan = 24 * time.Hour
+
+// skyPath is when a position rises and sets after asked, for one horizon.
+type skyPath struct {
+	limit    skyLimit
+	position coordinates.Position
+	asked    time.Time
+	target   sky.Target
+}
+
+// covers reports whether the path answers for the position and the horizon
+// at now. It does from the question until the target first sets, and at
+// most for riseSpan.
+func (p *skyPath) covers(l skyLimit, position coordinates.Position, now time.Time) bool {
+	return p != nil && p.target.Above && p.position == position && now.Sub(p.asked) < riseSpan &&
+		(p.target.Sets.IsZero() || now.Before(p.target.Sets)) && reflect.DeepEqual(p.limit, l)
+}
+
 // below is the result of a check that finds a target at or below the
-// horizon. message is for the Imaging condition. rises is when the
-// target next rises above the horizon after the time that the check
-// found it below, and is zero when it does not rise within a day of it.
-// frame is the part of message that gives the exposure, and is empty
-// when the target is below the horizon now.
+// horizon. rises is when the target next rises above the horizon after it
+// is below, and is zero when it does not rise within a day of the check.
 type below struct {
-	message string
-	frame   string
-	rises   time.Time
+	path *skyPath
+	// at is a time when the target is below the horizon: the check, or the
+	// end of the frame that would start then.
+	at    time.Time
+	rises time.Time
+	// frame is the part of the message that gives the exposure, and is
+	// empty when the target is below the horizon at the check.
+	frame string
 }
 
 // check returns nil when the target is above the horizon at now, and
-// still is at the end of its next frame if that frame starts now. When
-// the frame's exposure does not parse, the target passes, and expose
-// reports the parse error.
-func (l skyLimit) check(t *astrophotography.Target, now time.Time) *below {
-	if b := l.checkAfter(t, now, 0); b != nil {
+// stays above it until the end of its next frame if that frame starts now.
+// When the frame's exposure does not parse, the target passes, and expose
+// reports the parse error. A target with no path passes too (pathsOf).
+func (p *skyPath) check(t *astrophotography.Target, now time.Time) *below {
+	if p == nil {
+		return nil
+	}
+	b := &below{path: p, at: now, rises: p.target.Rises}
+	if !p.target.Above {
 		return b
 	}
 	index, left := nextSequence(aligned(t))
-	if !left {
+	if !left || p.target.Sets.IsZero() {
 		return nil
 	}
 	exposure, err := t.Spec.Sequences[index].ExposureDuration()
-	if err != nil {
+	if err != nil || now.Add(exposure).Before(p.target.Sets) {
 		return nil
 	}
-	return l.checkAfter(t, now, exposure)
-}
-
-// checkAfter returns nil when the target is above the horizon after an
-// exposure that starts at start. A target whose coordinates do not parse
-// passes, so that its slew fails and reports the parse error.
-func (l skyLimit) checkAfter(t *astrophotography.Target, start time.Time, exposure time.Duration) *below {
-	position, err := targetPosition(t)
-	if !l.known || err != nil {
-		return nil
-	}
-	now := start.Add(exposure)
-	at := sky.ToHorizontal(sky.ToDate(position, now), l.site, now)
-	limit := l.profile.Altitude(at.Azimuth)
-	if at.Altitude > limit {
-		return nil
-	}
-	is, when := "is", ""
-	if exposure > 0 {
-		is, when = "will be", fmt.Sprintf(" when a frame of %s ends", exposure)
-	}
-	b := &below{frame: when, message: fmt.Sprintf("%s %s at %.1f° altitude and %.1f° azimuth%s, below %s, which is at %.1f° there",
-		t.Spec.Object, is, at.Altitude, at.Azimuth, when, l.about, limit)}
-	rises, ok := sky.NextAbove(position, l.site, now, l.profile.Altitude)
-	if ok {
-		b.rises = rises
-		b.message += ", and rises above it at " + rises.UTC().Format(time.RFC3339)
-	} else {
-		b.message += ", and does not rise above it within a day"
-	}
-	if l.note != "" {
-		b.message += ". " + l.note
+	b.at, b.frame = now.Add(exposure), fmt.Sprintf(" when a frame of %s ends", exposure)
+	// A target that passes behind a tree is up again when the frame ends.
+	if !b.rises.IsZero() && !b.at.Before(b.rises) {
+		b.at, b.frame = p.target.Sets, fmt.Sprintf(" during a frame of %s", exposure)
 	}
 	return b
+}
+
+// pathsOf asks sky for the paths of the targets, by their names. A target
+// whose coordinates do not parse has none, so that its slew fails and
+// reports the parse error. Without a site, no target has one.
+func (r *runner) pathsOf(ctx context.Context, targets []*astrophotography.Target, now time.Time) (map[string]*skyPath, error) {
+	paths := map[string]*skyPath{}
+	limit := r.skyLimit()
+	if !limit.known {
+		return paths, nil
+	}
+	var positions []coordinates.Position
+	var names []string
+	for _, t := range targets {
+		if position, err := targetPosition(t); err == nil {
+			positions, names = append(positions, position), append(names, t.Metadata.Name)
+		}
+	}
+	answers, err := r.risesOf(ctx, limit, now, positions)
+	if err != nil {
+		return nil, err
+	}
+	for i, answer := range answers {
+		paths[names[i]] = &skyPath{limit: limit, position: positions[i], asked: now, target: answer}
+	}
+	return paths, nil
+}
+
+// stillUp checks the claimed target before a frame. It asks sky only when
+// the answer from the claim no longer covers the target, such as after an
+// edit of the coordinates or of the Horizon. So the frames of a target go
+// on while sky is away.
+func (r *runner) stillUp(ctx context.Context, t *astrophotography.Target) (*below, error) {
+	now, limit := time.Now(), r.skyLimit()
+	position, err := targetPosition(t)
+	if !limit.known || err != nil {
+		return nil, nil
+	}
+	if !r.claimed.covers(limit, position, now) {
+		paths, err := r.pathsOf(ctx, []*astrophotography.Target{t}, now)
+		if err != nil {
+			return nil, err
+		}
+		r.claimed = paths[t.Metadata.Name]
+	}
+	return r.claimed.check(t, now), nil
+}
+
+// message says where the target is while it is below the horizon, and when
+// it rises.
+func (b *below) message(ctx context.Context, r *runner, t *astrophotography.Target) (string, error) {
+	at, err := r.placeOf(ctx, b.path.position, b.at)
+	if err != nil {
+		return "", err
+	}
+	is, l := "is", b.path.limit
+	if b.frame != "" {
+		is = "will be"
+	}
+	message := fmt.Sprintf("%s %s at %.1f° altitude and %.1f° azimuth%s, below %s, which is at %.1f° there",
+		t.Spec.Object, is, at.AltitudeDegrees, at.AzimuthDegrees, b.frame, l.about, l.profile.Altitude(at.AzimuthDegrees))
+	if b.rises.IsZero() {
+		message += ", and does not rise above it within a day"
+	} else {
+		message += ", and rises above it at " + b.rises.UTC().Format(time.RFC3339)
+	}
+	if l.note != "" {
+		message += ". " + l.note
+	}
+	return message, nil
 }
 
 // markBelow sets Imaging to False with reason BelowHorizon on a target
@@ -152,18 +228,29 @@ func (l skyLimit) checkAfter(t *astrophotography.Target, start time.Time, exposu
 // writes again when the message does not say yet that the next frame is
 // longer than the target stays up, because a person must then shorten
 // the exposure.
-func (r *runner) markBelow(t *astrophotography.Target, b *below) error {
-	_, err := r.o.writeTarget(t, func(fresh *astrophotography.Target, change *statusChange) bool {
-		c, _ := conditions.Find(fresh.Status.Conditions, astrophotography.ConditionImaging)
-		told := c.Reason == astrophotography.ReasonBelowHorizon && strings.Contains(c.Message, b.frame)
-		if told || (fresh.Status.Reservation != "" && fresh.Status.Reservation != r.name) {
+func (r *runner) markBelow(ctx context.Context, t *astrophotography.Target, b *below) error {
+	if t.Status.Reservation == "" && b.told(t) {
+		return nil
+	}
+	message, err := b.message(ctx, r, t)
+	if err != nil {
+		return err
+	}
+	_, err = r.o.writeTarget(t, func(fresh *astrophotography.Target, change *statusChange) bool {
+		if b.told(fresh) || (fresh.Status.Reservation != "" && fresh.Status.Reservation != r.name) {
 			return false
 		}
 		fresh.Status.Reservation, fresh.Status.Exposure = "", nil
-		change.setImaging(fresh, false, astrophotography.ReasonBelowHorizon, fmt.Sprintf("Reservation %s: %s", r.name, b.message))
+		change.setImaging(fresh, false, astrophotography.ReasonBelowHorizon, fmt.Sprintf("Reservation %s: %s", r.name, message))
 		return true
 	})
 	return err
+}
+
+// told reports whether the Imaging condition already gives the reason.
+func (b *below) told(t *astrophotography.Target) bool {
+	c, _ := conditions.Find(t.Status.Conditions, astrophotography.ConditionImaging)
+	return c.Reason == astrophotography.ReasonBelowHorizon && strings.Contains(c.Message, b.frame)
 }
 
 // riseWait returns how long an idle runner waits when nothing changes:

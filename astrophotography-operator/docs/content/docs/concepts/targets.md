@@ -65,7 +65,7 @@ right ascension in hours as `HH:MM:SS.s`, and the declination in
 degrees as `±DD:MM:SS.s`. The API server refuses any other form, so a
 right ascension in decimal hours is never read as degrees. An INDI
 mount takes coordinates at the equinox of the date, so the operator
-converts them from J2000 before each slew.
+asks its sidecar `sky` for the place on that date before each slew.
 
 ## Sequences, and how frames count
 
@@ -159,5 +159,5 @@ explains the levels.
 | Condition | `True` | `False` reasons |
 |---|---|---|
 | `Complete` | every sequence has at least its count archived | `WorkLeft` |
-| `Imaging` | a reservation images the target; the reason is `Slewing`, `Centering`, `Guiding`, or `Exposing` | `Waiting`, `Suspended`, `SequencesDone`, `NoTrain`, `NoFilter`, `SlewFailed`, `CenteringFailed`, `GuidingFailed`, `OutboxFull`, `ExposureFailed` |
+| `Imaging` | a reservation images the target; the reason is `Slewing`, `Centering`, `Guiding`, or `Exposing` | `Waiting`, `Suspended`, `SequencesDone`, `NoTrain`, `NoFilter`, `SlewFailed`, `CenteringFailed`, `GuidingFailed`, `OutboxFull`, `ExposureFailed`, `Deleting`, `BelowHorizon`, `SkyNoAnswer` |
 | `ArchiveAvailable` | the last promotion succeeded | `ClaimMissing`, `Unschedulable`, `CopyFailed`, `VerifyFailed`, `NameConflict` |

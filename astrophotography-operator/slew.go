@@ -1,9 +1,10 @@
 package main
 
 // An INDI mount takes EQUATORIAL_EOD_COORD at the equinox of the date
-// (JNow), but a Target gives J2000, the equinox that catalogs use. So
-// the runner converts the coordinates with the sky package before each
-// slew.
+// (JNow), but a Target gives J2000, the equinox that catalogs use. sky
+// answers where a J2000 position is on the date (skyquestions.go). The
+// runner asks before it unparks or moves the mount, so a mount whose
+// target has no answer stays where it is.
 
 import (
 	"context"
@@ -12,7 +13,8 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/observatory-operator/indi"
 )
 
@@ -28,22 +30,26 @@ const slewTimeout = 10 * time.Minute
 // stop.
 const mountSettleTime = 5 * time.Second
 
-func targetPosition(t *astrophotography.Target) (sky.Position, error) {
-	ra, err := sky.ParseRA(t.Spec.Coordinates.RA)
+func targetPosition(t *astrophotography.Target) (coordinates.Position, error) {
+	ra, err := coordinates.ParseRA(t.Spec.Coordinates.RA)
 	if err != nil {
-		return sky.Position{}, err
+		return coordinates.Position{}, err
 	}
-	dec, err := sky.ParseDec(t.Spec.Coordinates.Dec)
+	dec, err := coordinates.ParseDec(t.Spec.Coordinates.Dec)
 	if err != nil {
-		return sky.Position{}, err
+		return coordinates.Position{}, err
 	}
-	return sky.Position{RA: ra, Dec: dec}, nil
+	return coordinates.Position{RA: ra, Dec: dec}, nil
 }
 
 func (w *work) slew(ctx context.Context) error {
 	position, err := targetPosition(w.target)
 	if err != nil {
 		return fail(astrophotography.ReasonSlewFailed, "%w", err)
+	}
+	place, err := w.r.placeOf(ctx, position, time.Now())
+	if err != nil {
+		return err
 	}
 	if err := w.setImaging(true, astrophotography.ReasonSlewing,
 		fmt.Sprintf("Reservation %s slews to %s", w.r.name, w.target.Spec.Object)); err != nil {
@@ -52,20 +58,20 @@ func (w *work) slew(ctx context.Context) error {
 	if err := w.readyMount(ctx); err != nil {
 		return slewFailure(err)
 	}
-	if err := w.goTo(ctx, position); err != nil {
+	if err := w.goTo(ctx, place); err != nil {
 		return slewFailure(err)
 	}
 	w.aimed = w.target.Spec.Coordinates
 	return nil
 }
 
-// goTo slews the mount to a J2000 position, converted to the equinox of
-// the date, and waits mountSettleTime. readyMount has already set the
+// goTo slews the mount to a place at the equinox of the date, and waits
+// mountSettleTime. The place moves by less than an arcsecond in an hour,
+// so one that sky answered some minutes ago still serves. readyMount has already set the
 // mount to track after the slew.
-func (w *work) goTo(ctx context.Context, position sky.Position) error {
-	jnow := sky.ToDate(position, time.Now())
+func (w *work) goTo(ctx context.Context, place sky.Place) error {
 	if _, err := w.r.settle(ctx, slewTimeout, func() (indi.Sent, error) {
-		return w.r.client.SetNumbers(w.mountDevice, "EQUATORIAL_EOD_COORD", map[string]float64{"RA": jnow.RAHours(), "DEC": jnow.Dec})
+		return w.r.client.SetNumbers(w.mountDevice, "EQUATORIAL_EOD_COORD", mountCoordinates(place))
 	}); err != nil {
 		return err
 	}
@@ -73,6 +79,12 @@ func (w *work) goTo(ctx context.Context, position sky.Position) error {
 		return ctx.Err()
 	}
 	return nil
+}
+
+// mountCoordinates are the values of EQUATORIAL_EOD_COORD, whose right
+// ascension is in hours.
+func mountCoordinates(place sky.Place) map[string]float64 {
+	return map[string]float64{"RA": place.RAOfDateHours(), "DEC": place.DecOfDateDegrees}
 }
 
 // readyMount waits for a slew in progress to end. Then it unparks the

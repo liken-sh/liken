@@ -37,11 +37,14 @@ type runner struct {
 	// res is the reservation as it was when it became Ready. Its session
 	// does not change while the reservation is Ready, and the supervisor
 	// stops the runner when the reservation leaves Ready.
-	res         *observatory.Reservation
-	client      *indi.Client
-	centering   centering
-	guiding     guiding
-	nextRise    time.Time
+	res       *observatory.Reservation
+	client    *indi.Client
+	centering centering
+	guiding   guiding
+	nextRise  time.Time
+	// claimed is the path of the claimed target. It is a cache of sky's
+	// answer: without it, stillUp asks again.
+	claimed     *skyPath
 	idle        bool
 	warnedNoBox bool
 }
@@ -92,6 +95,12 @@ func (r *runner) run(ctx context.Context) {
 		switch {
 		case ctx.Err() != nil:
 			return
+		case isSkyError(err):
+			r.logf("%v", err)
+			// No change to a watched object brings sky back. The pass's
+			// own status writes are such changes, and would start the
+			// next pass at once.
+			sleep(ctx, retryWait, nil)
 		case err != nil:
 			r.logf("%v", err)
 			sleep(ctx, retryWait, wake)
@@ -116,7 +125,7 @@ func (r *runner) pass(ctx context.Context) (bool, error) {
 	if err := r.resume(ctx); err != nil {
 		return false, err
 	}
-	t, err := r.claimNext()
+	t, err := r.claimNext(ctx)
 	if err != nil || t == nil {
 		if err == nil && !r.idle {
 			r.o.recorder.Normal(reservationRef(r.res), reasonIdle,

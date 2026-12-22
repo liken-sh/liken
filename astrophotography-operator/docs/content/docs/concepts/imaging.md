@@ -82,10 +82,11 @@ chooses again. When no target is eligible, the reservation gets the
 4. `Imaging` turns `True` with the reason `Slewing`. If the mount is
    parked, unpark it and post the `Event` `AstrophotographyUnparked`
    on the reservation. Turn tracking on if it is off.
-5. Convert the target's J2000 coordinates to the equinox of the date,
-   which INDI mounts expect in `EQUATORIAL_EOD_COORD`. Slew, wait for
-   the mount to report the end of the slew, and then wait 5 seconds
-   more for the tube to settle.
+5. Slew to the target's place at the equinox of the date, which INDI
+   mounts expect in `EQUATORIAL_EOD_COORD`. The runner asked `sky` for
+   that place before step 4 ([Where a target is](#where-a-target-is)).
+   Wait for the mount to report the end of the slew, and then wait 5
+   seconds more for the tube to settle.
 6. If the target sets `centering`, center it, with the reason
    `Centering` ([Centering](#centering)).
 7. If the session has a `Guider`, start guiding, with the reason
@@ -116,9 +117,9 @@ reservation's telescope. That horizon is the `Horizon` that the
 When the telescope names no `Horizon`, or names one that does not
 exist, the horizon is 0° at every azimuth.
 
-The runner computes the target's altitude and azimuth from its
-coordinates, the time, and the site of the session's `Observatory`,
-with the formulas of Meeus's *Astronomical Algorithms*. The altitude
+`sky` computes the target's altitude and azimuth, and when it rises and
+sets, from its coordinates, the time, and the site of the session's
+`Observatory` ([Where a target is](#where-a-target-is)). The altitude
 is geometric, with no correction for refraction. Refraction raises a
 star at the horizon by about half a degree, so the runner treats a
 target as set a little before it disappears from view. Between two
@@ -126,11 +127,11 @@ points of the `Horizon`'s profile, the horizon's altitude is
 interpolated linearly in azimuth, and the last point connects to the
 first across 360°, the same way N.I.N.A. reads the file.
 
-The runner checks the horizon at two times. Each check computes where
-the target is now, and where it will be at the end of the next frame,
-because a long exposure can start above the horizon and end behind it.
-The next frame is a frame of the first sequence that has frames left.
-A target passes when it is above the horizon at both times.
+The runner checks the horizon at two times. A target passes a check when
+it is above the horizon now and doesn't set before the end of the next
+frame, because a long exposure can start above the horizon and end
+behind it. The next frame is a frame of the first sequence that has
+frames left.
 
 * **Before it claims a target.** The runner does not claim a target
   that fails the check, and the mount does not move. The target's
@@ -140,6 +141,9 @@ A target passes when it is above the horizon at both times.
   2026-10-14T03:12:00Z`. When only the end of the frame is below the
   horizon, the message gives the position at that time, such as `will be
   at 19.2° altitude and 236.4° azimuth when a frame of 20m0s ends`.
+  When the target passes behind a tree and is up again before the frame
+  ends, the message gives the position at which it passes behind the
+  tree, `during a frame of 20m0s`.
   A target that is up for less time than its frame takes never passes
   the check, so shorten its exposure.
   The runner leaves the condition alone on a target that another
@@ -152,10 +156,26 @@ A target passes when it is above the horizon at both times.
 
 When no target is eligible, the runner waits for a change in the
 cluster or until the first target below the horizon rises, whichever
-comes first. It finds the rise time to the minute, within the next day,
-and sets a timer for it. A target that does not rise within a day gets
-no timer, and its message says `It does not rise above it within a
-day.`
+comes first. The rise time is exact to the second, for the next day, and
+the runner sets a timer for it. A target that does not rise within a day gets
+no timer, and its message says that it `does not rise above it within a
+day`.
+
+## Where a target is
+
+The operator doesn't compute positions. It asks `sky`, a sidecar of its
+pod. Before a claim, one question asks when each target of the choice
+rises and sets. The runner keeps the answer for the target that it
+claims, so the frames of that target need no more questions, unless you
+edit its coordinates or the `Horizon`. Before a slew, and between two
+rounds of centering, the runner asks where the target is at the equinox
+of the date.
+
+When `sky` doesn't answer, the runner tries again for ten seconds. Then
+the mount stays where it is, and the target's `Imaging` turns `False`
+with the reason `SkyNoAnswer`. The runner asks again every 30 seconds. A
+frame that is exposing goes on, and so do the remaining frames of the
+claimed target.
 
 ## Centering
 
@@ -302,6 +322,7 @@ where `<name>` comes from `archive.format`.
 | The wheel's `FILTER_NAME` lacks the filter of a sequence with frames left, or of the centering | `Imaging` `False` with `NoFilter`, and the runner releases the target before the mount moves |
 | A person renames the wheel's filters during the night, and a frame's filter is gone | `Imaging` `False` with `NoFilter` at that frame, and the runner releases the target |
 | A sequence names a filter, and the train has no `FilterWheel` | `Imaging` `False` with `NoFilter` at the first frame that names a filter, after the slew and the centering, and the runner releases the target |
+| The sidecar `sky` doesn't answer before a claim, a slew, or a round of centering | `Imaging` `False` with `SkyNoAnswer` on each target that the reservation could image. The mount doesn't move. The runner releases a claimed target and asks again every 30 seconds. |
 | The mount refuses to unpark, to track, or to slew, or does not finish a slew within 10 minutes | `Imaging` `False` with `SlewFailed`, and the runner releases the target |
 | A centering frame does not solve at its exposure or at twice it, `centering.attempts` rounds (5 by default) end outside the tolerance, the plate scale is unknown, the worker or the solver returns an error, the camera fails the centering frame, or the mount refuses the sync | `Imaging` `False` with `CenteringFailed` and the cause in the message, and the runner releases the target. `status.centering` records the rounds that solved. |
 | The connection to the INDI server drops | The runner reconnects with the same delays as for PHD2, finishes the frame in flight as it does after a restart, and slews again |

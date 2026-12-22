@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
@@ -19,7 +19,7 @@ import (
 var centeringFrame = solveRequest{
 	Namespace: "observatory", Reservation: "tonight", Solver: "lab",
 	Frame:  "east-main/tonight/_centering/0f3a.fits",
-	Center: sky.Position{RA: 35.63, Dec: 53.82},
+	Center: coordinates.Position{RA: 35.63, Dec: 53.82},
 	Scale:  2.68,
 }
 

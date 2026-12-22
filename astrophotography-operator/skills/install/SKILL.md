@@ -37,7 +37,13 @@ resources:
 images:
   - name: ghcr.io/liken-sh/astrophotography-operator
     newTag: <version>
+  - name: ghcr.io/liken-sh/sky
+    newTag: <sky-version>
 ```
+
+`sky` is a component of its own, which computes where a target is for
+the operator. For `<sky-version>`, use the version of `sky` that the same
+release lists.
 
 Then apply it:
 
@@ -53,7 +59,7 @@ The base creates:
 * a `Role` and a `RoleBinding` that let the operator hold its `Lease`,
   `astrophotography-operator` in `liken-system`
 * the operator, a `Deployment` with one replica in `liken-system`, the
-  namespace of every `liken` operator
+  namespace of every `liken` operator, with `sky` as its sidecar
 
 Later, the operator creates a `Deployment` and a `Service` for each
 `Solver` and for each reservation it holds, in that resource's

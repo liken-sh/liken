@@ -8,9 +8,8 @@ package main
 //
 // The runner corrects with a sync and not with an offset slew, because
 // a sync corrects the mount's pointing model and every later slew of the
-// night ends closer too. The sync and the slew both convert J2000 to the
-// equinox of the date with sky.ToDate, so an error in that conversion
-// cancels out.
+// night ends closer too. The sync and the slew both take their place at
+// the equinox of the date from sky, so an error in it cancels out.
 //
 // When the target's Solver is missing or not Ready, the runner images
 // the target where the slew left the mount, says so in the Imaging
@@ -26,8 +25,9 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/observatory-operator/indi"
 )
 
@@ -65,7 +65,7 @@ func (w *work) notCentered(solverName string, err error) string {
 type centeringAttempt struct {
 	w        *work
 	spec     astrophotography.Centering
-	target   sky.Position
+	target   coordinates.Position
 	settings sequenceSettings
 	result   astrophotography.CenteringResult
 }
@@ -119,11 +119,11 @@ func (c *centeringAttempt) rounds(ctx context.Context) (string, error) {
 		}
 		// A solve places the center to a fraction of a pixel, a few
 		// tenths of an arcsecond, so more than one decimal is noise.
-		offBy := math.Round(sky.Separation(*solved.Center, c.target)*36000) / 10
+		offBy := math.Round(coordinates.Separation(*solved.Center, c.target)*36000) / 10
 		c.result.Error = &offBy
 		c.result.RoundErrors = append(c.result.RoundErrors, offBy)
 		c.result.Solution = &astrophotography.Solution{
-			Center:   astrophotography.Coordinates{RA: sky.FormatRA(solved.Center.RA), Dec: sky.FormatDec(solved.Center.Dec)},
+			Center:   astrophotography.Coordinates{RA: coordinates.FormatRA(solved.Center.RA), Dec: coordinates.FormatDec(solved.Center.Dec)},
 			Rotation: solved.Rotation, Scale: solved.Scale,
 		}
 		w.r.o.metrics.centering.lastError.WithLabelValues(w.target.Metadata.Namespace, w.target.Metadata.Name).Set(offBy)
@@ -133,10 +133,21 @@ func (c *centeringAttempt) rounds(ctx context.Context) (string, error) {
 		if round >= c.spec.Attempts {
 			return "", fmt.Errorf("after %s the error is %.1f arcseconds, more than the tolerance of %g", roundsText(round), offBy, c.spec.Tolerance)
 		}
-		if err := w.syncTo(ctx, *solved.Center); err != nil {
+		// Both answers come before the sync. A mount that is synced and
+		// then not slewed would image off the target.
+		now := time.Now()
+		pointing, err := w.r.placeOf(ctx, *solved.Center, now)
+		if err != nil {
 			return "", err
 		}
-		if err := w.goTo(ctx, c.target); err != nil {
+		target, err := w.r.placeOf(ctx, c.target, now)
+		if err != nil {
+			return "", err
+		}
+		if err := w.syncTo(ctx, pointing); err != nil {
+			return "", err
+		}
+		if err := w.goTo(ctx, target); err != nil {
 			return "", err
 		}
 	}
@@ -172,7 +183,7 @@ func (c *centeringAttempt) record(failed error) error {
 	return errors.Join(failed, err)
 }
 
-// syncTo tells the mount that it points at a solved position. It sets
+// syncTo tells the mount that it points at a place. It sets
 // ON_COORD_SET back to TRACK at the end, so the next write of
 // coordinates slews instead of syncing.
 //
@@ -181,9 +192,8 @@ func (c *centeringAttempt) record(failed error) error {
 // telescope simulator reports one a few arcseconds away. So the sync
 // waits with Answered, which accepts the first report that is not Busy,
 // whatever its values.
-func (w *work) syncTo(ctx context.Context, solved sky.Position) error {
+func (w *work) syncTo(ctx context.Context, pointing sky.Place) error {
 	c, mount := w.r.client, w.mountDevice
-	jnow := sky.ToDate(solved, time.Now())
 	for _, write := range []struct {
 		send func() (indi.Sent, error)
 		wait func(context.Context, indi.Sent) (indi.Property, error)
@@ -192,7 +202,7 @@ func (w *work) syncTo(ctx context.Context, solved sky.Position) error {
 			return c.SetSwitches(mount, "ON_COORD_SET", map[string]bool{"SYNC": true})
 		}, c.Settle},
 		{func() (indi.Sent, error) {
-			return c.SetNumbers(mount, "EQUATORIAL_EOD_COORD", map[string]float64{"RA": jnow.RAHours(), "DEC": jnow.Dec})
+			return c.SetNumbers(mount, "EQUATORIAL_EOD_COORD", mountCoordinates(pointing))
 		}, c.Answered},
 		{func() (indi.Sent, error) {
 			return c.SetSwitches(mount, "ON_COORD_SET", map[string]bool{"TRACK": true})
@@ -214,12 +224,12 @@ func roundsText(n int32) string {
 
 // centeringFailure fails the target with the reason CenteringFailed. It
 // returns err unchanged when the connection was lost or the runner is
-// stopping, because neither is a fault of the target, and when err
-// already has a reason, such as NoFilter for a centering filter that
+// stopping, or sky gave no answer, because none is a fault of the target,
+// and when err already has a reason, such as NoFilter for a centering filter that
 // the filter wheel does not have.
 func centeringFailure(err error) error {
 	var failure *imagingFailure
-	if lostConnection(err) || errors.Is(err, context.Canceled) || errors.As(err, &failure) {
+	if lostConnection(err) || errors.Is(err, context.Canceled) || isSkyError(err) || errors.As(err, &failure) {
 		return err
 	}
 	return fail(astrophotography.ReasonCenteringFailed, "%w", err)

@@ -19,7 +19,7 @@ import (
 	"sync"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
@@ -32,7 +32,7 @@ var labIndexes = solver.Indexes{
 
 // simulatorSolution is the solution of the CCD simulator's frame.
 var simulatorSolution = solver.SolveResponse{
-	Solved: true, Center: &sky.Position{RA: 29.6070, Dec: 59.8193}, Scale: 2.6815, Rotation: 180, Parity: solver.ParityNegative, Index: 4207,
+	Solved: true, Center: &coordinates.Position{RA: 29.6070, Dec: 59.8193}, Scale: 2.6815, Rotation: 180, Parity: solver.ParityNegative, Index: 4207,
 }
 
 type fakePeers struct {

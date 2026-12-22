@@ -13,18 +13,20 @@ WORKDIR /src
 COPY go.mod go.sum ./
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=observatory go.mod go.sum /observatory-operator/
+COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY --from=observatory indi/*.go /observatory-operator/indi/
 COPY --from=observatory phd2/*.go /observatory-operator/phd2/
 COPY --from=observatory observatory/*.go /observatory-operator/observatory/
+COPY --from=sky client/*.go /celestial/sky/client/
 COPY *.go ./
 COPY astrophotography/*.go ./astrophotography/
 COPY catalog/*.go ./catalog/
+COPY coordinates/*.go ./coordinates/
 COPY fits/*.go ./fits/
 COPY outbox/*.go ./outbox/
 COPY promote/*.go ./promote/
-COPY sky/*.go ./sky/
 COPY solver/*.go ./solver/
 COPY worker/*.go ./worker/
 ARG VERSION=dev

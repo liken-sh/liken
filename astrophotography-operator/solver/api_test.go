@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 )
 
 func TestTheJSONOfEachResponse(t *testing.T) {
@@ -19,7 +19,7 @@ func TestTheJSONOfEachResponse(t *testing.T) {
 	}{
 		// The solution of a frame from the INDI CCD simulator.
 		{"a solved field",
-			SolveResponse{Solved: true, Center: &sky.Position{RA: 83.4883, Dec: -5.4123}, Scale: 2.233, Rotation: 180, Parity: ParityNegative, Index: 4207},
+			SolveResponse{Solved: true, Center: &coordinates.Position{RA: 83.4883, Dec: -5.4123}, Scale: 2.233, Rotation: 180, Parity: ParityNegative, Index: 4207},
 			`{"solved":true,"center":{"ra":83.4883,"dec":-5.4123},"scale":2.233,"rotation":180,"parity":"negative","index":4207}`},
 		{"a field that does not solve", SolveResponse{}, `{"solved":false}`},
 		{"the lab's index files",

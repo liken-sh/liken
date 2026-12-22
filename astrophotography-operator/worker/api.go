@@ -8,7 +8,7 @@
 // that gives the reason.
 package worker
 
-import "github.com/liken-sh/liken/astrophotography-operator/sky"
+import "github.com/liken-sh/liken/astrophotography-operator/coordinates"
 
 const Port = 8080
 
@@ -37,7 +37,7 @@ type ExtractRequest struct {
 // searches only near that position and scale.
 type Hint struct {
 	// Center is the expected center, J2000, in degrees.
-	Center sky.Position `json:"center"`
+	Center coordinates.Position `json:"center"`
 	// Radius is how far from Center to search, in degrees. With a
 	// radius of 0 the worker writes no position into the .axy, so the
 	// solver searches the whole sky (a blind solve).

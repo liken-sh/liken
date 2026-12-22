@@ -722,8 +722,10 @@ spec:
                     `SequencesDone`, `NoTrain`, `NoFilter`, `SlewFailed`,
                     `CenteringFailed`, `GuidingFailed`, `OutboxFull`,
                     `ExposureFailed`, `Deleting` while a delete of the
-                    target waits for promotion, or `BelowHorizon` while
-                    the target is below the telescope's horizon.
+                    target waits for promotion, `BelowHorizon` while the
+                    target is below the telescope's horizon, or
+                    `SkyNoAnswer` while the operator's sidecar `sky`
+                    doesn't answer where the target is.
                     `ArchiveAvailable` is `True` when the last promotion
                     succeeded. It is `False`, with a reason such as
                     `ClaimMissing` or `NameConflict`, when the last

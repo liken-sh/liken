@@ -947,7 +947,7 @@ jobs:
       id-token: write
 
   astrophotography-operator-publish:
-    needs: [plan, astrophotography-operator, astrometry, indi, kubernetes, notices, observatory-operator, sky, toolchains, trust, vulkan, weston, trivy-db]
+    needs: [plan, astrophotography-operator, astrometry, indi, kubernetes, notices, observatory-operator, sky, toolchains, trust, vulkan, weston, sky-publish, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrophotography-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-astrophotography-operator.yaml
     with:

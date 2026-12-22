@@ -6,8 +6,11 @@ go 1.27.5
 // client, the PHD2 client, and the Go types of the observatory.liken.sh
 // resources (plan 08). Both modules are in this repository, and the
 // replaces build against the copies in the tree, so no version of
-// either is published.
+// either is published. Both operators import the client of sky, the
+// server that computes where a target is and when a night ends. A module
+// that this one requires can't replace it here, so this file does.
 replace (
+	github.com/liken-sh/liken/celestial/sky => ../celestial/sky
 	github.com/liken-sh/liken/kubernetes => ../kubernetes
 	github.com/liken-sh/liken/observatory-operator => ../observatory-operator
 )
@@ -15,6 +18,7 @@ replace (
 tool github.com/vladopajic/go-test-coverage/v2
 
 require (
+	github.com/liken-sh/liken/celestial/sky v0.0.0
 	github.com/liken-sh/liken/kubernetes v0.0.0
 	github.com/liken-sh/liken/observatory-operator v0.0.0-00010101000000-000000000000
 	github.com/prometheus/client_golang v1.25.0

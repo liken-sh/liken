@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 )
 
 // serve sends one request to a server and returns the recorded response.
@@ -156,7 +156,7 @@ func TestALogLineReportsEachOutcome(t *testing.T) {
 		err      error
 		want     string
 	}{
-		{"solved", SolveResponse{Solved: true, Center: &sky.Position{RA: 1, Dec: 2}, Index: 4208}, nil, "solved at 1.0000, 2.0000 with index 4208"},
+		{"solved", SolveResponse{Solved: true, Center: &coordinates.Position{RA: 1, Dec: 2}, Index: 4208}, nil, "solved at 1.0000, 2.0000 with index 4208"},
 		{"not solved", SolveResponse{}, nil, "no solution"},
 		{"failed", SolveResponse{}, errors.New("broken"), "broken"},
 	}

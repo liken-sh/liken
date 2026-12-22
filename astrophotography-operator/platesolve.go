@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -50,7 +50,7 @@ type solveRequest struct {
 	// Frame is outbox.Frame.Path.
 	Frame string
 	// Center is where the frame should point, in J2000.
-	Center sky.Position
+	Center coordinates.Position
 	// Scale is the expected plate scale in arcseconds per pixel:
 	// 206.265 × pixel size in µm × binning / focal length in mm.
 	Scale float64

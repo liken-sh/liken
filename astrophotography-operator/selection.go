@@ -12,6 +12,8 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -69,15 +71,15 @@ func failedOn(t *astrophotography.Target, reservation string) bool {
 	return f != nil && f.Reservation == reservation && f.ObservedGeneration == t.Metadata.Generation
 }
 
-// claimNext claims the first eligible target in byPriority order and
-// returns it, or returns nil when no target is eligible. On the way it
+// claimNext claims the first eligible target in byPriority order that is
+// above the horizon and returns it, or returns nil when there is none. On the way it
 // releases the targets this reservation can no longer image and marks
 // the targets below the horizon. It skips a target that failed on this
 // reservation until a person edits it, so the runner does not retry a
 // target with a missing filter all night. The failure is recorded in
 // status.failed, not in memory, so a runner that starts after an
 // operator restart skips the same targets.
-func (r *runner) claimNext() (*astrophotography.Target, error) {
+func (r *runner) claimNext(ctx context.Context) (*astrophotography.Target, error) {
 	session := r.res.Status.Session
 	targets, err := r.o.listTargets(r.namespace)
 	if err != nil {
@@ -86,8 +88,8 @@ func (r *runner) claimNext() (*astrophotography.Target, error) {
 	ready := r.o.readyIn(r.namespace)
 	ready[r.name] = true
 	slices.SortFunc(targets, byPriority)
-	limit, now := r.skyLimit(), time.Now()
 	r.nextRise = time.Time{}
+	var candidates []*astrophotography.Target
 	for i := range targets {
 		t := &targets[i]
 		if failedOn(t, r.name) {
@@ -99,9 +101,27 @@ func (r *runner) claimNext() (*astrophotography.Target, error) {
 			}
 			continue
 		}
-		if b := limit.check(t, now); b != nil {
+		candidates = append(candidates, t)
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	now := time.Now()
+	paths, err := r.pathsOf(ctx, candidates, now)
+	if isSkyError(err) {
+		cause := err
+		for _, t := range candidates {
+			err = errors.Join(err, r.markNoSky(t, cause))
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range candidates {
+		p := paths[t.Metadata.Name]
+		if b := p.check(t, now); b != nil {
 			r.noteRise(b)
-			if err := r.markBelow(t, b); err != nil {
+			if err := r.markBelow(ctx, t, b); err != nil {
 				return nil, err
 			}
 			continue
@@ -127,6 +147,12 @@ func (r *runner) claimNext() (*astrophotography.Target, error) {
 			return nil, fmt.Errorf("claiming target %s: %w", t.Metadata.Name, err)
 		}
 		if claimed {
+			r.claimed = p
+			for _, later := range candidates[i+1:] {
+				if err := r.markSkyAnswers(later); err != nil {
+					return nil, err
+				}
+			}
 			return t, nil
 		}
 	}

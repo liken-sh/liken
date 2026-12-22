@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/memo"
@@ -64,6 +65,9 @@ type operator struct {
 	// phd2Dialer opens each runner's connection to PHD2's event server
 	// (guider.go). Tests replace it with an in-memory fake PHD2.
 	phd2Dialer phd2.Dialer
+	// sky answers where a target is and when it rises (skyquestions.go).
+	// Tests replace it with the client of an in-memory fake.
+	sky *sky.Client
 	// centering and guiding are the steps that call the plate solver
 	// and PHD2 (steps.go). Tests replace them to record the order of the
 	// steps.
@@ -82,6 +86,7 @@ func newOperator(client *apiclient.Client, recorder *events.Recorder, m *metrics
 		centering:          plateCentering{},
 		guiding:            newPHD2Guiding(),
 		phd2Dialer:         &net.Dialer{Timeout: phd2.DialTimeout},
+		sky:                sky.New(sky.Socket(skySocket)),
 	}
 }
 

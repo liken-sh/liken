@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -23,14 +24,14 @@ const (
 )
 
 // lab is the site of newWorld's Observatory.
-var lab = sky.Site{Latitude: 51.5, Longitude: -75}
+var lab = sky.Site{LatitudeDegrees: 51.5, LongitudeDegrees: -75}
 
 // at returns a target at a right ascension and declination in degrees,
 // with spec.object set to the upper-case name.
 func at(name string, ra, dec float64, sequences ...astrophotography.Sequence) *astrophotography.Target {
 	t := target(name, sequences...)
 	t.Spec.Object = strings.ToUpper(name)
-	t.Spec.Coordinates = astrophotography.Coordinates{RA: sky.FormatRA(ra), Dec: sky.FormatDec(dec)}
+	t.Spec.Coordinates = astrophotography.Coordinates{RA: coordinates.FormatRA(ra), Dec: coordinates.FormatDec(dec)}
 	return t
 }
 
@@ -38,7 +39,7 @@ func at(name string, ra, dec float64, sequences ...astrophotography.Sequence) *a
 // angle in degrees, at the bubble's start time. A star on the equator
 // rises at an hour angle of -90° and sets at 90°.
 func onTheEquatorAt(name string, hourAngle float64, sequences ...astrophotography.Sequence) *astrophotography.Target {
-	ra := sky.SiderealTime(time.Now()) + lab.Longitude - hourAngle
+	ra := siderealTime(time.Now()) + lab.LongitudeDegrees - hourAngle
 	return at(name, ra, 0, sequences...)
 }
 
@@ -161,7 +162,7 @@ func TestATargetIsClaimedWhenItRises(t *testing.T) {
 		before := w.imaging(t, "rising")
 		waitUntil(t, func() bool { return w.imaging(t, "rising") == "False SequencesDone" })
 		// 30° of hour angle is 1h59m40s of the clock.
-		if before != "False BelowHorizon" || time.Since(start) < 2*time.Hour {
+		if before != "False BelowHorizon" || time.Since(start) < 2*time.Hour-20*time.Second {
 			t.Errorf("Imaging is %q 90 minutes in and SequencesDone after %s, want False BelowHorizon and SequencesDone after the rise", before, time.Since(start))
 		}
 	})

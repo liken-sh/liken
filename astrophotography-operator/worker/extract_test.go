@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/outbox"
-	"github.com/liken-sh/liken/astrophotography-operator/sky"
 )
 
 const centeringFrame = "east-main/east-tonight/_centering/0f3a.fits"
@@ -18,7 +18,7 @@ const centeringFrame = "east-main/east-tonight/_centering/0f3a.fits"
 // nearTheField is a hint for a 400 mm tube and the simulator's 5.2 µm
 // pixels, 2.68 arcseconds per pixel with a range of 10% each way,
 // centered near where the fixture frame solves.
-var nearTheField = Hint{Center: sky.Position{RA: 29.6, Dec: 59.8}, Radius: 5, ScaleLow: 2.41, ScaleHigh: 2.95}
+var nearTheField = Hint{Center: coordinates.Position{RA: 29.6, Dec: 59.8}, Radius: 5, ScaleLow: 2.41, ScaleHigh: 2.95}
 
 // The fixture catalog has 1,675 stars, and astropy reads the median of
 // their FWHM_IMAGE as 4.92813 pixels.
