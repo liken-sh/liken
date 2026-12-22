@@ -4,8 +4,10 @@ package main
 // write that the API server refuses and from a device that comes back.
 
 import (
+	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -387,6 +389,64 @@ func TestRefusedStatusWritesAndEventsAreWrittenLater(t *testing.T) {
 		reasons := w.api.eventReasons()
 		if !slices.Contains(reasons, string(observatory.StepWait)) || !slices.Contains(reasons, string(observatory.ReservationReady)) || strings.Contains(w.logs.String(), "Event") {
 			t.Errorf("Events %q, and the log says:\n%s\nwant every Event written and no Event lost", reasons, w.logs.String())
+		}
+	})
+}
+
+// While the API server refuses every status write, a session that ended is
+// stored as Ready. The operator keeps the telescope for the reservation
+// until the API server has Released. Otherwise it would start the stored
+// session again, whose pods the sweep deletes, in a loop with no pause.
+func TestAnEndedSessionStaysEndedWhileStatusWritesAreRefused(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		var made atomic.Int64
+		w.api.onEachRequest(func(r *http.Request) {
+			if r.Method == http.MethodPost && (strings.HasSuffix(r.URL.Path, "/pods") || strings.HasSuffix(r.URL.Path, "/services")) {
+				if made.Add(1) > 1000 {
+					// Time doesn't pass in a loop without a pause.
+					time.Sleep(time.Hour)
+				}
+			}
+		})
+		w.api.mu.Lock()
+		w.api.statusRefusals = 1 << 30
+		w.api.mu.Unlock()
+		w.endIn("east-tonight", "east", time.Second)
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		if n := made.Load(); n != 0 {
+			t.Errorf("the operator created %d pods and Services after the session ended, want none", n)
+		}
+		if names := w.api.names(podsCollection); len(names) != 0 {
+			t.Errorf("the pods %v are left, want none", names)
+		}
+
+		w.api.mu.Lock()
+		w.api.statusRefusals = 0
+		w.api.mu.Unlock()
+		w.phase("east-tonight", observatory.ReservationReleased, time.Minute)
+		w.reserve("east-tomorrow", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tomorrow", observatory.ReservationReady, 10*time.Minute)
+	})
+}
+
+// A deleted reservation has nobody left to read its status, so it goes
+// away without one.
+func TestADeletedReservationGoesAwayWhileStatusWritesAreRefused(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.api.mu.Lock()
+		w.api.statusRefusals = 1 << 30
+		w.api.mu.Unlock()
+		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
+		w.gone(observatory.ReservationKind, "east-tonight", 20*time.Minute)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if names := w.api.names(podsCollection); len(names) != 0 {
+			t.Errorf("the pods %v are left, want none", names)
 		}
 	})
 }

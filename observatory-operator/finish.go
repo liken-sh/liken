@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -64,7 +65,20 @@ func (r *runner) failed(ctx context.Context) {
 // finalizer, so a reservation that a person deleted goes away. A
 // reservation that reached spec.end stays, Released, until a person
 // deletes it.
+//
+// The API server has Released before the telescope is free. A reservation
+// that is stored as Ready is a session to run: the supervisor would start a
+// new runner for it, and that runner would create the pods that the sweep
+// deletes, because nobody holds the telescope.
 func (r *runner) released(ctx context.Context) {
+	if err := r.o.send(ctx, nil, "storing that the Reservation "+r.name+" is Released", func() error {
+		if !r.refresh() || r.goesAway() {
+			return nil
+		}
+		return r.save(ctx)
+	}); err != nil {
+		return
+	}
 	r.o.claims.release(r.res)
 	r.o.structure.notify()
 	_ = r.o.send(ctx, nil, "removing the finalizer of the Reservation "+r.name, func() error {
@@ -73,6 +87,13 @@ func (r *runner) released(ctx context.Context) {
 		}
 		return r.o.setFinalizer(r.res, false)
 	})
+}
+
+// goesAway reports whether the reservation is gone as soon as the operator
+// removes its finalizer. Nobody reads its status after that, so a delete
+// doesn't wait for the status.
+func (r *runner) goesAway() bool {
+	return deleting(r.res.Metadata) && slices.Equal(r.res.Metadata.Finalizers, []string{observatory.Finalizer})
 }
 
 // awaitStore waits until the operator's cached copy of the reservation

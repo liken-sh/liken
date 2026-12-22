@@ -185,6 +185,9 @@ type indiWorld struct {
 	// onSent, when a test sets it, receives each change as changes
 	// returns it, before the driver acts on it.
 	onSent func(change string)
+	// stalls keeps a server from reading its clients, after the next
+	// message, until the channel closes.
+	stalls map[string]chan struct{}
 
 	// followMu serializes catchUp, and guards last, the pods that the
 	// servers matched at the last catchUp.
@@ -402,6 +405,12 @@ func (w *indiWorld) serve(name string, s *fakeServer, c *inditest.Conn) {
 			return
 		}
 		w.respond(name, s, c, v)
+		w.mu.Lock()
+		stall := w.stalls[name]
+		w.mu.Unlock()
+		if stall != nil {
+			<-stall
+		}
 	}
 }
 

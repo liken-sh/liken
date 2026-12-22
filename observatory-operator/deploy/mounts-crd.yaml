@@ -2334,12 +2334,13 @@ spec:
                     and `Unparked` for every other report. It is also
                     `Unparked` from when the operator sends an unpark
                     until the driver reports where the mount is. It
-                    stays after the driver stops. While it is `Unparked`
-                    and the mount's `deactivation` has a `state:
-                    Parked`, no `Dome` of the `Observatory` in
-                    `lastObservatory` parks. While it is `Parked`, a
-                    `Dome` can close over the mount although its driver
-                    reports nothing.
+                    stays after the driver stops. `Parked` goes away
+                    when a connected driver defines no `TELESCOPE_PARK`.
+                    While it is `Unparked` and the mount's
+                    `deactivation` has a `state: Parked`, no `Dome` of
+                    the `Observatory` in `lastObservatory` parks. While
+                    it is `Parked`, a `Dome` can close over the mount
+                    although its driver reports nothing.
                 lastObservatory:
                   type: string
                   description: >-

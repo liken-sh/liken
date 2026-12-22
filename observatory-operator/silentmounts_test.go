@@ -5,7 +5,9 @@ package main
 // dome does in the rain, or when it is asked to park.
 
 import (
+	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -320,6 +322,127 @@ func TestAMountThatComesBackUnparkedWhileTheDomeCloses(t *testing.T) {
 		run := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]")
 		if want := "parked Dome lab, but Mount east reported before the end that it is not parked"; run.State != observatory.StepDone || !strings.Contains(run.Summary, want) {
 			t.Errorf("the dome's closing run is %s %q, want Done with %q", run.State, run.Summary, want)
+		}
+	})
+}
+
+// The mount was parked once, and its driver now runs, is connected, and
+// defines no TELESCOPE_PARK. So the mount can slew, and the operator can't
+// see where it is. The old lastPark says nothing about it.
+func TestAConnectedMountWithoutAParkStateKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	nextSession := func(w *world) {
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationReleased, 40*time.Minute)
+		w.indi.withhold(scope, mountPark)
+		w.reserve("east-tomorrow", map[string]any{"telescope": "east", "holder": "desktop"})
+		time.Sleep(15 * time.Minute)
+	}
+	reconnects := func(w *world) {
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.indi.withhold(scope, mountPark)
+		w.api.recreate("east-mount")
+		w.wantConnected("east-telescope", scope, 2*time.Minute)
+	}
+	for _, c := range []struct {
+		name  string
+		loses func(w *world)
+	}{
+		{"from the start of the next session", nextSession},
+		{"in a session that doesn't unpark it", func(w *world) {
+			w.amend(observatory.MountKind, "east", func(spec map[string]any) { delete(spec, "activation") })
+			nextSession(w)
+		}},
+		{"after a reconnect in the session", reconnects},
+		{"after a reconnect, and then its driver ends", func(w *world) {
+			reconnects(w)
+			w.settle()
+			w.losesTheMount()
+		}},
+		{"after a reconnect, and then its driver and the operator end", func(w *world) {
+			reconnects(w)
+			w.settle()
+			w.losesTheMount()
+			w.restart()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				c.loses(w)
+				w.openDome()
+				w.settle()
+				w.weather("Alert")
+				time.Sleep(25 * time.Minute)
+				if got := w.indi.parked(site, dome, domePark); got == "Ok PARK" {
+					t.Errorf("DOME_PARK = %q over a mount that can be anywhere, want the dome open", got)
+				}
+			})
+		})
+	}
+}
+
+// The status writer reads the park states at the start of a pass, and
+// writes the mounts in the order of their names. So the record of west's
+// unpark can reach the API server next to the lastPark from before it, here
+// because the write of east takes long. The operator and the mount's
+// driver can both end then, so the unpark waits until the API server
+// doesn't say Parked any more.
+func TestAnUnparkWaitsUntilLastParkIsStored(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.preset(scope, mountPark, "PARK")
+		w.amend(observatory.MountKind, "west", func(spec map[string]any) {
+			spec["activation"].([]any)[0].(map[string]any)["requires"] = []any{map[string]any{"kind": "Observatory", "name": "lab", "type": "SetUp"}}
+		})
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+		w.reserve("west-tonight", map[string]any{"telescope": "west", "holder": "desktop"})
+		w.phase("west-tonight", observatory.ReservationActivating, 10*time.Minute)
+		time.Sleep(time.Minute)
+		w.settle()
+
+		// The keeper of the locks records the unpark too. It relays to the
+		// dome's server, which doesn't read until west's status is on its
+		// way, so only the status writer is left.
+		stall := make(chan struct{})
+		stored := "no unpark"
+		w.indi.mu.Lock()
+		w.indi.stalls = map[string]chan struct{}{site: stall}
+		w.indi.onSent = func(change string) {
+			if strings.HasPrefix(change, "west-telescope "+scope+"."+mountPark+" ") && stored == "no unpark" {
+				west, _ := decode[deviceObject](t, w.api, kindCollection(observatory.MountKind), "west")
+				stored = string(west.Status.LastPark)
+			}
+		}
+		w.indi.mu.Unlock()
+		var once sync.Once
+		w.api.onEachRequest(func(r *http.Request) {
+			if r.Method != http.MethodPut {
+				return
+			}
+			if strings.HasSuffix(r.URL.Path, "/mounts/east/status") {
+				time.Sleep(3 * time.Second)
+			}
+			if strings.HasSuffix(r.URL.Path, "/mounts/west/status") {
+				once.Do(func() { close(stall) })
+			}
+		})
+		// Each change of east starts a write.
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		time.Sleep(100 * time.Millisecond)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=Off", "UNPARK=On")
+		time.Sleep(100 * time.Millisecond)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		time.Sleep(2 * time.Second)
+		w.setUp(observatory.ObservatoryKind, "lab", true, time.Time{})
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if stored != string(observatory.StateUnparked) {
+			t.Errorf("status.lastPark is %q when the mount gets its unpark, want Unparked", stored)
 		}
 	})
 }

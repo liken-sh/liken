@@ -9,8 +9,14 @@ package main
 // over it. A mount that was not parked, or that moved, keeps the dome open
 // until its next park.
 //
-// A mount that never reported a park state can be in any position, so it
-// keeps the dome open too, unless one of these is true:
+// The last report counts only while nobody can read the mount's driver. A
+// driver that is connected and defines no TELESCOPE_PARK can slew the mount
+// all night without a word about it, so readParks then forgets that the
+// mount was parked.
+//
+// A mount that never reported a park state, or whose report readParks
+// forgot, can be in any position, so it keeps the dome open too, unless one
+// of these is true:
 //
 //   - The session never connected the mount, so the session never moved
 //     it. A telescope that waits in Requires, or whose mount's pod never
@@ -129,7 +135,9 @@ func (p *parkReports) forget(snapshot func() *tree) {
 // one whose reservation is gone, and the park state of each that reports
 // one. A mount that moves counts as unparked, because it can stop
 // anywhere. So does a mount that still reports that it is parked while an
-// unpark is on its way to it: its driver can end before it answers.
+// unpark is on its way to it: its driver can end before it answers. A mount
+// that is connected and reports no park state is no longer known to be
+// parked. It stays unparked, because nothing says that it parked.
 func (o *operator) readParks(t *tree) {
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind {
@@ -144,6 +152,9 @@ func (o *operator) readParks(t *tree) {
 			for _, h := range o.handlesOf(t, on, []*device{d}) {
 				p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
 				if !ok {
+					if h.connected() && last.state == observatory.StateParked {
+						last.state = ""
+					}
 					continue
 				}
 				last.state = observatory.StateUnparked

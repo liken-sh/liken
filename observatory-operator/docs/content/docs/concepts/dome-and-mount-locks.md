@@ -78,11 +78,26 @@ the `Mount`'s `status.lastPark`:
   `lastPark` says for a mount that moves, and from when the operator
   sends an unpark until the driver reports where the mount is.
 
+`Parked` counts only while the operator can't read the mount's driver. A
+driver that is connected and defines no `TELESCOPE_PARK` can move the
+mount without a report. The operator then removes `Parked` from
+`lastPark`, and the mount counts as one that never reported.
+
 **One risk remains.** Somebody can move a mount with its hand controller,
 or with another INDI client, after its last report. `lastPark` still says
 `Parked`, and the roof then closes over a mount that isn't parked. So when
 a mount's driver is down, leave the mount parked, or switch off the power
 of the roof's motor before you move the mount.
+
+`lastPark` can also be out of date when another client unparks a mount
+while the API server is away, and both the operator and the mount's driver
+end before it is back.
+
+**A dome needs a trigger for the rain.** When a mount's pod is gone at the
+end of a session and no trigger closes the dome, `StopSite` closes it only
+after the mount's park has timed out, which takes 10 minutes by default.
+[Automate the equipment](/docs/guides/automate-the-equipment/) shows a
+trigger that closes the dome.
 
 When the driver comes back during the closing and reports that the mount is
 unparked, the dome's move still goes to its end, because a roof that turns
@@ -90,8 +105,9 @@ round halfway can stop anywhere. The summary of the dome's run then names
 the mount, such as `parked Dome lab, but Mount east reported before the end
 that it is not parked`.
 
-A mount that never reported a park state counts as unparked, because it
-can be in any position, until one of these is true:
+A mount that never reported a park state, or whose `Parked` the operator
+removed, counts as unparked, because it can be in any position, until one
+of these is true:
 
 - The session never connected the mount, for example because its
   reservation still waits in `Requires`, or because the mount's pod

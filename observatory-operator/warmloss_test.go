@@ -369,6 +369,38 @@ func TestAWarmWithoutTheCoolersSwitch(t *testing.T) {
 			w.endIn("east-tonight", "east", time.Minute)
 			return w
 		}, 1, observatory.ReservationFailed, observatory.ConditionFalse, "its driver defines no CCD_COOLER"},
+		{"on a camera that lost it while it cooled", func(t *testing.T) *world {
+			w := startWorld(t)
+			w.indi.move(camera, sensor)
+			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+			w.until(10*time.Minute, "the camera gets no setpoint", func() bool { return w.indi.count("east-telescope", camera+"."+sensor) > 0 })
+			time.Sleep(20 * time.Second)
+			w.indi.withhold(camera, "CCD_COOLER")
+			w.indi.still(camera, sensor)
+			w.api.recreate("east-main-camera")
+			w.phase("east-tonight", observatory.ReservationReady, 30*time.Minute)
+			w.settle()
+			w.indi.move(camera, sensor)
+			w.endIn("east-tonight", "east", time.Minute)
+			return w
+		}, 1, observatory.ReservationFailed, observatory.ConditionFalse, "its driver defines no CCD_COOLER"},
+		{"on a camera that lost it while it cooled and the operator restarted", func(t *testing.T) *world {
+			w := startWorld(t)
+			w.indi.move(camera, sensor)
+			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+			w.until(10*time.Minute, "the camera gets no setpoint", func() bool { return w.indi.count("east-telescope", camera+"."+sensor) > 0 })
+			w.indi.withhold(camera, "CCD_COOLER")
+			w.api.recreate("east-main-camera")
+			w.wantConnected("east-telescope", camera, 2*time.Minute)
+			w.settle()
+			w.indi.still(camera, sensor)
+			w.restart()
+			w.phase("east-tonight", observatory.ReservationReady, 30*time.Minute)
+			w.settle()
+			w.indi.move(camera, sensor)
+			w.endIn("east-tonight", "east", time.Minute)
+			return w
+		}, 1, observatory.ReservationFailed, observatory.ConditionFalse, "its driver defines no CCD_COOLER"},
 		{"on a camera that never had it", func(t *testing.T) *world {
 			w := startWorld(t)
 			w.indi.withhold(camera, "CCD_COOLER")

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -75,16 +74,26 @@ func (o *operator) mayBeCold(d *device) bool {
 	return cooled(o.runs.of(recordKey(d.kind, d.object.Metadata)), o.snapshot().sessionStart(d))
 }
 
-// neverHadSwitch reports whether a cool of the session found a camera with
-// no CCD_COOLER. The records are what a restarted operator still has, and
-// the driver itself can't tell: one that lost the switch looks the same.
+// neverHadSwitch reports whether each cool of the session that can have
+// sent a setpoint found a camera with no CCD_COOLER. One that doesn't say
+// so can have seen the switch, before the driver lost it. The records are
+// what a restarted operator still has, and the driver itself can't tell:
+// one that lost the switch looks the same.
 func (o *operator) neverHadSwitch(d *device) bool {
 	since := o.snapshot().sessionStart(d)
-	return slices.ContainsFunc(o.runs.of(recordKey(d.kind, d.object.Metadata)), func(run observatory.ProcedureRun) bool {
-		return slices.ContainsFunc(run.Actions, func(a observatory.ActionRun) bool {
-			return isCool(a) && a.StartTime != nil && !a.StartTime.Before(since) && strings.Contains(a.Summary, noSwitch)
-		})
-	})
+	never := false
+	for _, run := range o.runs.of(recordKey(d.kind, d.object.Metadata)) {
+		for _, a := range run.Actions {
+			if !isCool(a) || !sentSetpoint(a) || a.StartTime.Before(since) || strings.HasPrefix(a.Summary, sentence(noCoolerOn)) {
+				continue
+			}
+			if !strings.Contains(a.Summary, noSwitch) {
+				return false
+			}
+			never = true
+		}
+	}
+	return never
 }
 
 // cooled reports whether a cool action after since can have sent a
@@ -190,13 +199,16 @@ func within(t observatory.Temperature) float64 {
 // that anybody can read.
 var errNoTemperature = errors.New("the camera reports no temperature")
 
+// propertyStore is what a client and its store have in common.
+type propertyStore interface {
+	Property(device, name string) (indi.Property, bool)
+}
+
 // sensorTemperature returns the sensor's temperature in degrees Celsius.
 // It returns false when the driver does not define CCD_TEMPERATURE, and
 // when it reports a value that is not a number, as a driver can when it
 // can't read the sensor.
-func sensorTemperature(s interface {
-	Property(device, name string) (indi.Property, bool)
-}, device string) (float64, bool) {
+func sensorTemperature(s propertyStore, device string) (float64, bool) {
 	p, ok := s.Property(device, "CCD_TEMPERATURE")
 	if !ok {
 		return 0, false
@@ -374,7 +386,9 @@ func (o *operator) cameraAgain(ctx context.Context, c procCall, h handle, report
 // within tolerance of it, the driver replies Alert, the camera goes away
 // (lostCamera), or ctx ends. Only the reply to this setpoint can fail it,
 // so an Alert state left from an earlier setpoint does not fail a retry.
-func setTemperature(ctx context.Context, h handle, target, tolerance float64, report func(string)) error {
+//
+// look gets the driver's properties at each change during the wait.
+func setTemperature(ctx context.Context, h handle, target, tolerance float64, look func(propertyStore), report func(string)) error {
 	sent, err := h.client().SetNumbers(h.name, "CCD_TEMPERATURE", map[string]float64{"CCD_TEMPERATURE_VALUE": target})
 	if err != nil {
 		return fmt.Errorf("%s: %w", h, err)
@@ -387,6 +401,7 @@ func setTemperature(ctx context.Context, h handle, target, tolerance float64, re
 	if err == nil {
 		gone := false
 		err = h.client().WaitFor(ctx, func(s *indi.Store) bool {
+			look(s)
 			_, defined := s.Property(h.name, "CCD_TEMPERATURE")
 			gone = !defined
 			now, ok := sensorTemperature(s, h.name)
@@ -411,9 +426,11 @@ func setTemperature(ctx context.Context, h handle, target, tolerance float64, re
 // sending is called before the camera can get a setpoint, and an error of
 // it keeps the setpoint from being sent.
 //
-// The summary says when the driver defines no CCD_COOLER. cool reads that
-// at its end, because a driver can define the switch after the temperature.
-func cool(ctx context.Context, h handle, t observatory.Temperature, sending func(context.Context) error, report func(string)) (string, error) {
+// The summary says when the driver defined no CCD_COOLER in the whole
+// action. sawSwitch is true from when it did, and stays true when the
+// camera goes away and comes back without the switch: its cooler can be
+// on, and nobody can switch it off.
+func cool(ctx context.Context, h handle, t observatory.Temperature, sending func(context.Context) error, sawSwitch *bool, report func(string)) (string, error) {
 	if why := noCooler(ctx, h); why != "" {
 		return "", skip(why)
 	}
@@ -421,10 +438,15 @@ func cool(ctx context.Context, h handle, t observatory.Temperature, sending func
 	if err := sending(ctx); err != nil {
 		return "", err
 	}
-	err := setTemperature(ctx, h, t.Celsius, within(t), report)
+	look := func(s propertyStore) {
+		_, has := s.Property(h.name, "CCD_COOLER")
+		*sawSwitch = *sawSwitch || has
+	}
+	look(h.client())
+	err := setTemperature(ctx, h, t.Celsius, within(t), look, report)
+	look(h.client())
 	name := h.String()
-	_, readable := sensorTemperature(h.client(), h.name)
-	if _, has := h.client().Property(h.name, "CCD_COOLER"); readable && !has {
+	if _, readable := sensorTemperature(h.client(), h.name); readable && !*sawSwitch {
 		name += ", " + noSwitch + ","
 	}
 	if err != nil {
@@ -470,7 +492,7 @@ func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold, 
 	note := fmt.Sprintf("found %s at %s", h, quantity(now, 1, "°C"))
 	if now < t.Celsius-within(t) {
 		report(fmt.Sprintf("warming %s from %s to %s", h, quantity(now, 1, "°C"), quantity(t.Celsius, 1, "°C")))
-		err := setTemperature(wait, h, t.Celsius, within(t), report)
+		err := setTemperature(wait, h, t.Celsius, within(t), func(propertyStore) {}, report)
 		switch {
 		case err == nil:
 			note = fmt.Sprintf("warmed %s to %s", h, quantity(t.Celsius, 1, "°C"))

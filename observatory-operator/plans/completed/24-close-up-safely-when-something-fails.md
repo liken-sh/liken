@@ -247,7 +247,14 @@ again within the action's timeout, and the action fails if it can't.
   because the driver stops with its session. `status.lastObservatory`
   keeps where that was. A mount that was left unparked holds the domes of
   that observatory open, also after its reservation or its `Telescope` is
-  gone.
+  gone. A stored `Parked` counts only while the operator can't read the
+  driver, and it goes away when a connected driver defines no
+  `TELESCOPE_PARK`. It can be out of date when another client unparks the
+  mount while the API server is away, and both the operator and the driver
+  then end.
+- **A dome needs a trigger for the rain.** When a mount's pod is gone at
+  the end of a session and no trigger closes the dome, `StopSite` closes it
+  only after the mount's park has timed out, 10 minutes by default.
 - **`Disconnect` doesn't let go of an unparked mount.** Another client can
   unpark a mount after its park. When its deactivation parks it and it
   isn't parked, the step fails, and the mount keeps its connection and

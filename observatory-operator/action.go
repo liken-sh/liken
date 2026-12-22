@@ -122,8 +122,11 @@ func (o *operator) act(ctx, wait context.Context, c procCall, h handle, a action
 	of := interfaces[h.d.kind]
 	switch {
 	case a.Cool != nil && of.cooler:
+		// An earlier try of this action can have seen the switch, and its
+		// record doesn't say so.
+		sawSwitch := c.move.cooling
 		return o.throughLosses(wait, c, h, report, func(h handle) (string, error) {
-			return cool(wait, h, *a.Cool, c.move.cools, report)
+			return cool(wait, h, *a.Cool, c.move.cools, &sawSwitch, report)
 		})
 	case a.Warm != nil && of.cooler:
 		return o.warmUp(ctx, wait, c, h, a, report)
