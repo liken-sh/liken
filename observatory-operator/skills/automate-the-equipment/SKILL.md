@@ -230,8 +230,7 @@ operator doesn't change it.
 
 **By default, nothing closes the roof when the weather station stops
 reporting.** `Safe` is then `Unknown`, not `False`, such as when the
-station's pod stops or its driver loses the station. The triggers above
-don't run, so an open roof stays open, also in the rain. The operator
+station's pod stops or its driver disconnects. The triggers above don't run, so an open roof stays open, also in the rain. The operator
 does not choose for you, because it can't know whether your roof has to
 close.
 
@@ -263,11 +262,32 @@ When the station reports `Safe` again, the dome opens after the 20
 minutes of its other trigger.
 
 To check it, delete the station's pod several times within five minutes,
-or unplug the station, and watch the dome:
+and watch the dome:
 
 ```sh
 kubectl get weatherstation,dome,mount -n observatory -w
 ```
+
+**This trigger doesn't notice a station whose readings are old.** `Safe`
+stays at the last value that the driver reported, for as long as the
+driver is connected. So when the last value was `True`, the roof stays
+open in the rain in two cases:
+
+* The driver hangs. It then sends nothing more, and its pod still runs.
+* The driver runs but can't read the station, such as when somebody
+  unplugs the sensor. INDI's weather drivers then report `Alert` for the
+  readings and leave the verdict on the weather as it was.
+
+Look at the readings yourself when you leave the roof open. Their state
+is `Alert` while the driver can't read the station:
+
+```sh
+kubectl get weatherstation backyard -n observatory -o jsonpath='{.status.parameters.state}{"\n"}'
+```
+
+A driver that hangs shows its last readings here, with the state that
+they had. For equipment that must not get wet, use a rain sensor that
+closes the roof by itself, without a computer.
 
 A trigger can use the state conditions of the devices, such as
 `Parked` on a `Mount` or `Safe` on a `WeatherStation`. [Reading the

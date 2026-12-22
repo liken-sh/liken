@@ -269,6 +269,15 @@ again within the action's timeout, and the action fails if it can't.
   do that. The reservation is `Failed`, and `AttentionNeeded` tells a
   person.
 
+- **Ending `Safe` when the readings are old.** In a drill on 2026-12-22,
+  a weather driver that was stopped with `SIGSTOP` kept `Safe` at `True`
+  and the roof open for the 240 seconds that the drill watched, and
+  nothing in the operator ends that. The same goes for a driver that
+  can't read its station, because libindi then leaves `SAFETY_STATUS` as
+  it was. The operator could have reported `Unknown` after three missed
+  updates. The maintainer decided on 2026-12-22 to leave it, and the
+  guide tells the owner.
+
 One limit stays. While the operator or the API server is down, no
 trigger runs, and the equipment stays as it is.
 
