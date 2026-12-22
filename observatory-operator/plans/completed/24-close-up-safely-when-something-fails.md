@@ -1,7 +1,9 @@
 # 24, Close up safely when something fails
 
 Proposed on 2026-12-22. Built on 2026-12-22. The unit tests under
-"Proof" pass. None of the four drills there has run.
+"Proof" pass. Three of the four drills there passed on 2026-12-22, with
+builds from before the last changes. The fourth, a node that loses its
+power, has not run since those changes.
 
 ## The problem
 
@@ -357,8 +359,16 @@ again within the action's timeout, and the action fails if it can't.
   and after a failed `StopSite`. During `Deactivation` and `StopDevices`
   it closed, but only because the end of the session parks it.
 
-One limit stays. While the operator or the API server is down, no
-trigger runs, and the equipment stays as it is.
+Some limits stay:
+
+- While the operator or the API server is down, no trigger runs, and the
+  equipment stays as it is.
+- A mount that reports `Busy` forever keeps the dome open, because the
+  dome's lock refuses to close over a moving mount.
+- When a driver gives its first answer more than 5 minutes after an
+  operator restart, the action that sent the move has failed, and the
+  operator doesn't send the device that move again. After an unpark in the
+  rain, the roof then stays open until a person acts.
 
 ## Proof
 
@@ -367,8 +377,15 @@ run on the fake INDI servers in a `synctest` bubble, and each states
 the safe outcome: what the mount and the dome report an hour later. The
 fake dome obeys the park lock as libindi's dome does.
 
-Four drills on the `lab` fleet with the simulators cover what the fakes
-can't, and none of them has run: a weather simulator that turns unsafe
-while the dome's pod restarts, a node that is powered off while a reservation is `Ready`,
-a dust cap that is made to fail at the end of a reservation, and an
-`Abort` from another INDI client while the dome closes for rain.
+Four drills with the simulators cover what the fakes can't: a weather
+simulator that turns unsafe while the dome's pod restarts, a node that is
+powered off while a reservation is `Ready`, a dust cap that is made to
+fail at the end of a reservation, and an `Abort` from another INDI client
+while the dome closes for rain.
+
+The first, third, and fourth passed on 2026-12-22. The second ran on the
+same day with a build of the first part of this plan. The operator didn't
+notice that the node was gone, and the roof stayed open in the rain until
+a person acted. The limit on silent connections, the moves that
+have no answer, and the rule for silent mounts come from that drill. It
+has not run again with them.
