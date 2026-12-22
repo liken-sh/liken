@@ -243,12 +243,11 @@ what to do:
   the frame. Stars in half of the frame are enough. Stars in one corner can be
   enough when their positions are good to a few tenths of a pixel.
 - **Optics that distort the frame.** A solution has no terms for distortion.
-  With a wide lens, only the stars of one part of the frame match, and the
-  center is wrong when that part is somewhere else. In a frame of 4000 x 3000
-  pixels, a lens can move the stars in the corners by about 25 pixels. When it
-  moves them by 50 or 100 pixels, many frames have no solution, and frames
-  with stars only on one side almost never have one. Send a smaller frame from
-  the middle of the sensor, or use a field flattener.
+  With a wide lens, only some of the stars match, and the center that they
+  give can be wrong. In a frame of 4000 x 3000 pixels, a lens can move the
+  stars in the corners by about 20 pixels. When it moves them by 50 pixels or
+  more, almost no frame has a solution. Send a smaller frame from the middle
+  of the sensor, or use a field flattener.
 
 With a strong distortion, the `reason` can also be that no stars match.
 

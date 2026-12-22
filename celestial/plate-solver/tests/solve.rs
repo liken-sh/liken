@@ -146,7 +146,7 @@ fn stars_in_a_small_corner_do_not_solve() {
         (0.33, 25, 325),
     ] {
         let reason = unsolved(&corner(part, most, 0.8, seed).1);
-        assert!(reason.contains("to one side of the frame"), "{reason}");
+        assert!(reason.contains("center"), "{reason}");
     }
 }
 
@@ -171,11 +171,45 @@ fn stars_too_far_to_one_side_do_not_solve() {
     );
 }
 
-/// A question about the 500 brightest stars of a frame of 4000 x 3000
-/// pixels, in `part` of each side. The optics move a star in the corner of
-/// the frame outwards by `bend` pixels, and one closer to the center by the
-/// cube of its distance.
-fn distorted(part: f64, bend: f64, seed: u64) -> (Camera, Question) {
+/// How the optics move a star, as parts of the usual model of Brown and
+/// Conrady. A length is in pixels, for a star half a diagonal of the frame
+/// away from the axis.
+#[derive(Debug, Clone, Copy)]
+struct Lens {
+    /// How far a star moves outwards from the axis. It grows with the cube
+    /// of the distance.
+    radial: f64,
+    /// Where the axis is, as a part of half a diagonal from the center of
+    /// the frame.
+    axis: (f64, f64),
+    /// How far an element that is out of line moves a star.
+    tangential: (f64, f64),
+}
+
+const RADIAL: Lens = Lens {
+    radial: 0.0,
+    axis: (0.0, 0.0),
+    tangential: (0.0, 0.0),
+};
+
+impl Lens {
+    /// How far the lens moves a star, where the center of the frame is at
+    /// (0, 0) and half a diagonal is 1.
+    fn moves(&self, x: f64, y: f64) -> (f64, f64) {
+        let (x, y) = (x - self.axis.0, y - self.axis.1);
+        let (along_y, along_x) = self.tangential;
+        let square = x * x + y * y;
+        (
+            self.radial * square * x + 2.0 * along_y * x * y + along_x * (square + 2.0 * x * x),
+            self.radial * square * y + along_y * (square + 2.0 * y * y) + 2.0 * along_x * x * y,
+        )
+    }
+}
+
+/// A question about the brightest stars, `most` of them, of a frame of
+/// 4000 x 3000 pixels behind a lens, in `part` of each side. The camera
+/// points at what the lens shows in the center of the frame.
+fn distorted(lens: Lens, part: f64, most: usize, seed: u64) -> (Camera, Question) {
     let mut next = random(seed);
     let camera = Camera {
         width: 4000,
@@ -186,16 +220,16 @@ fn distorted(part: f64, bend: f64, seed: u64) -> (Camera, Question) {
         ..CAMERA
     };
     let mut stars = camera.stars(&SKY.stars);
+    let center = lens.moves(0.0, 0.0);
     for star in &mut stars {
-        let (x, y) = ((star.x - 1999.5) / 2499.0, (star.y - 1499.5) / 2499.0);
-        let moved = bend * (x * x + y * y);
-        star.x += x * moved;
-        star.y += y * moved;
+        let moved = lens.moves((star.x - 1999.5) / 2499.0, (star.y - 1499.5) / 2499.0);
+        star.x += moved.0 - center.0;
+        star.y += moved.1 - center.1;
     }
     stars.retain(|star| {
         (0.0..part * 4000.0).contains(&star.x) && (0.0..part * 3000.0).contains(&star.y)
     });
-    stars.truncate(500);
+    stars.truncate(most);
     (camera, camera.question(stars))
 }
 
@@ -214,7 +248,11 @@ fn distorted_stars_place_the_center_or_do_not_solve() {
         (0.6, 50.0, 7),
         (0.6, 50.0, 27),
     ] {
-        let (camera, question) = distorted(part, bend, seed);
+        let lens = Lens {
+            radial: bend,
+            ..RADIAL
+        };
+        let (camera, question) = distorted(lens, part, 500, seed);
         match solution(&question) {
             Ok(solution) => {
                 let found = (solution.ra_degrees, solution.dec_degrees);
@@ -226,6 +264,31 @@ fn distorted_stars_place_the_center_or_do_not_solve() {
         }
     }
     assert!(solved > 0, "no list solved, so this proves nothing");
+}
+
+/// A few stars can match by their distorted places, around the center of the
+/// frame or beside it. The center that they give is off by 5.6 to 29 pixels
+/// in these lists, and only the errors of the stars show it.
+#[test]
+fn a_poor_match_of_few_stars_does_not_solve() {
+    let off_axis = Lens {
+        radial: 147.7,
+        axis: (-0.49, -0.35),
+        ..RADIAL
+    };
+    let out_of_line = Lens {
+        tangential: (-29.7, -2.6),
+        ..RADIAL
+    };
+    for (lens, part, seed) in [
+        (off_axis, 1.0, 118),
+        (off_axis, 0.9, 187),
+        (out_of_line, 1.0, 131),
+        (out_of_line, 1.0, 173),
+    ] {
+        let reason = unsolved(&distorted(lens, part, 87, seed).1);
+        assert!(reason.contains("the distortion of the optics"), "{reason}");
+    }
 }
 
 /// Asserts that a question has no solution, and returns the reason.

@@ -35,15 +35,17 @@ const FARTHEST: f64 = 5.0;
 /// The solution has no terms for the distortion of the optics, so with a
 /// wide lens only the stars of one part of the frame fit it. Within this
 /// distance of their middle, in the unit of `FARTHEST`, the fit places the
-/// center well even then.
+/// center well with larger residuals.
 const NEAR: f64 = 0.5;
 
 /// The largest root mean square of the residuals, in pixels, when the center
-/// is farther than `NEAR`. `celestial-solver` drops a star that is 3 pixels
-/// off, so the residuals of a frame with a strong distortion stay near 2
-/// pixels and don't show how strong it is. The stars of a good lens have
-/// less than 0.5.
-const MOST_RESIDUAL: f64 = 1.0;
+/// is within `NEAR`, and when it is farther. `celestial-solver` drops a star
+/// that is 3 pixels off, so the residuals of a frame with a strong
+/// distortion stay near 2 pixels and don't show how strong it is. When few
+/// stars match, they are the ones that fit by chance, and their residuals
+/// are smaller. The stars of a good lens have less than 0.6.
+const MOST_RESIDUAL_NEAR: f64 = 1.5;
+const MOST_RESIDUAL_FAR: f64 = 0.6;
 
 /// The largest error of the center from distortion, in pixels. Distortion
 /// bends the frame like a parabola near the stars. When the residuals of a
@@ -124,9 +126,14 @@ pub fn judge(
     }
     let distance = distance(&result.pairs, middle);
     let residual = wcs.rms_px;
-    if distance > NEAR && residual > MOST_RESIDUAL {
+    let most_residual = if distance > NEAR {
+        MOST_RESIDUAL_FAR
+    } else {
+        MOST_RESIDUAL_NEAR
+    };
+    if residual > most_residual {
         return Ok(Verdict::NoCenter(format!(
-            "the {matched} stars that match are in one part of the frame, and are {residual:.1} pixels off, so the distortion of the optics can move its center: use the middle of the sensor, or a field flattener"
+            "the {matched} stars that match are {residual:.1} pixels off their places, so the distortion of the optics can move the center of the frame: use the middle of the sensor, or a field flattener"
         )));
     }
     let error = libm::sqrt((1.0 + distance * distance) / matched as f64);

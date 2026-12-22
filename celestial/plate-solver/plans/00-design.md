@@ -132,19 +132,28 @@ centers were off by up to 506 arcseconds:
 
 | Moved in the corner | Scale | Part of each side with stars | Solved | Largest error of the center |
 |---|---|---|---|---|
-| 15 to 25 pixels | 6 arcseconds per pixel | all | 80 of 80 | 1.5 arcseconds |
-| 50 | 6 | all | 64 of 80 | 7.2 |
-| 100 | 6 | all | 54 of 80 | 16.4 |
-| 50 and 100 | 6 | 0.6 | 1 of 160 | 3.3 |
-| 20 | 1.5 | all | 24 of 24 | 0.2 |
-| 50 | 1.5 | all | 29 of 48 | 1.9 |
-| 100 | 1.5 | all | 24 of 48 | 1.1 |
-| 50 and 100 | 1.5 | 0.6 | 1 of 96 | 0.2 |
+| 15 pixels | 6 arcseconds per pixel | all | 40 of 40 | 0.9 arcseconds |
+| 25 | 6 | all | 36 of 40 | 1.1 |
+| 50 | 6 | all | 3 of 80 | 0.6 |
+| 100 | 6 | all | 3 of 80 | 0.8 |
+| 50 and 100 | 6 | 0.6 | 0 of 160 | |
+| 20 | 1.5 | all | 23 of 24 | 0.2 |
+| 50 | 1.5 | all | 0 of 48 | |
+| 100 | 1.5 | all | 3 of 48 | 0.4 |
+| 50 and 100 | 1.5 | 0.6 | 0 of 96 | |
 
 The check compares the residuals, because they show the distortion. They are
-about 1.4 to 2.1 pixels in such a frame, and 0.1 to 0.5 for nearly every
-plate. A check that compares the middle of the matched stars with the middle of the
-list left a third of the wrong centers.
+about 1.4 to 2.1 pixels in a frame with 50 pixels or more, and 0.1 to 0.5 for
+nearly every plate. The highest of a plate is 1.03. A check that compares the
+middle of the matched stars with the middle of the list left a third of the
+wrong centers.
+
+The limit of 1.5 pixels for a center near the matched stars is there for
+distortion that isn't centered in the frame. Of 1174 solutions behind random
+lenses, two had wrong centers without it, by 50.5 and 35.2 arcseconds, with 38
+and 23 stars that matched. Its price is most of the frames with 50 pixels of
+distortion: without it, 64 of the 80 at 6 arcseconds per pixel solve, and
+their centers are right.
 
 The same check costs little when something hides a part of a plate. We left
 out the stars of each of the 44 plates outside of one part, and asked about a
