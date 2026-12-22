@@ -212,6 +212,22 @@ func TestSetUpAppliesTheConditionToTheStatus(t *testing.T) {
 	}
 }
 
+// A set-up with no --until says when the night ends, and does not
+// promise an astronomical dawn, because some nights have none.
+func TestSetUpWithNoUntilLastsUntilTheNightEnds(t *testing.T) {
+	c := clusterClients(t, &fakeCluster{resource: telescopeEast()})
+	var stdout strings.Builder
+	err := writeSetUp(context.Background(), c, confirmable{"Telescope", "telescopes"},
+		setUpOptions{Up: true, Name: "east", Now: time.Now()}, nil, &stdout, io.Discard)
+	if err != nil {
+		t.Fatalf("writeSetUp: %v", err)
+	}
+	want := "Telescope east is set up until the night ends at its Observatory, which is at astronomical dawn on most nights\n"
+	if got := stdout.String(); got != want {
+		t.Errorf("stdout is %q, want %q", got, want)
+	}
+}
+
 // --by replaces the user name that the API server reports.
 func TestTakeDownRecordsThePersonGiven(t *testing.T) {
 	f := &fakeCluster{resource: telescopeEast()}

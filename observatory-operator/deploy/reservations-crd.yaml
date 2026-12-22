@@ -232,10 +232,14 @@ spec:
                           text that one 80-column card holds. The driver
                           writes a value that reads as a number, such as
                           `2026` or `-4.5`, as a number, and any other
-                          value as quoted text. A value cannot hold `/`,
-                          because the driver writes each `/` in a value
-                          as `\`.
+                          value as quoted text. The driver drops the
+                          spaces at the ends of a value. A value cannot be
+                          only spaces, because the driver ignores it. A
+                          value cannot hold `/`, because the driver writes
+                          each `/` in a value as `\`.
                         x-kubernetes-validations:
+                          - rule: "self.matches('[^ ]')"
+                            message: "the camera's driver ignores a value that is only spaces"
                           - rule: "self.matches('^[ -~]*$')"
                             message: "FITS allows only the printable ASCII characters in a header"
                           - rule: "!self.contains('/')"
@@ -298,11 +302,13 @@ spec:
                     the step before it is `Done` or `Skipped`. `Wait`
                     and `Requires` wait until the conditions in the
                     `spec.requires` of the equipment are true. When
-                    either step is still waiting at the next
-                    astronomical dawn, it becomes `Skipped` with the
-                    conditions it waited for in its summary, and the
-                    reservation ends without powering on the
-                    telescope's equipment.
+                    either step is still waiting when the night ends, it
+                    becomes `Skipped` with the conditions it waited for
+                    in its summary, and the reservation ends without
+                    powering on the telescope's equipment. A night ends
+                    at astronomical dawn. A night with none ends at the
+                    first of nautical dawn, civil dawn, and sunrise that
+                    it has, and otherwise at solar noon.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [name]
                   items:

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -102,7 +103,11 @@ func TestTheSunRisesWhenTheAlmanacsSay(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := riseThrough(c.after, c.at, c.altitude)
+			midnight := solarMidnight(c.after, c.at)
+			got, rises := riseThrough(midnight, midnight.Add(12*time.Hour), c.at, c.altitude)
+			if !rises {
+				t.Fatalf("the sun does not rise through %g degrees", c.altitude)
+			}
 			if off := got.Sub(c.want); off < -2*time.Minute || off > 2*time.Minute {
 				t.Errorf("riseThrough returned %s, want %s within two minutes", got.Format(time.RFC3339), c.want.Format(time.RFC3339))
 			}
@@ -126,28 +131,57 @@ func TestDawnIsTheNextOne(t *testing.T) {
 	}
 }
 
-// A night with no astronomical dawn ends at the sun's lowest point in
-// a white night, and at its highest in a polar night. At 60 degrees
-// north on the June solstice the sun sinks only to about -6.6 degrees,
-// at local midnight. At 89 degrees north on the December solstice it
-// rises only to about -22.4 degrees, at local noon.
-func TestANightWithNoDawnEnds(t *testing.T) {
+// Every night of a year has one end. dawnAfter gives the same end for
+// each time in the night, even one minute before it. The end is after
+// solar midnight, which the equation of time puts within 17 minutes of
+// 00:00 UTC at longitude 0, and by the next solar noon.
+func TestEachNightEndsBeforeItsNoon(t *testing.T) {
+	for _, latitude := range []float64{0, 45, 50, 51.5, 55, 60, 70, -60} {
+		t.Run(strconv.FormatFloat(latitude, 'g', -1, 64), func(t *testing.T) {
+			at := observatory.Location{Latitude: latitude}
+			for midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); midnight.Year() == 2026; midnight = midnight.AddDate(0, 0, 1) {
+				evening := midnight.Add(-3 * time.Hour)
+				dawn := dawnAfter(evening, at)
+				if dawn.Before(midnight.Add(-17*time.Minute)) || dawn.After(midnight.Add(12*time.Hour+17*time.Minute)) {
+					t.Errorf("asked at %s, dawn is %s, want it between the next midnight and the noon after it", evening, dawn)
+				}
+				if again := dawnAfter(dawn.Add(-time.Minute), at); again.Sub(dawn).Abs() > time.Second {
+					t.Errorf("asked a minute before %s, dawn is %s, want the same dawn to the second", dawn, again)
+				}
+				late := midnight.Add(10 * time.Minute)
+				if dawn := dawnAfter(late, at); !dawn.After(late) {
+					t.Errorf("asked at %s, dawn is %s, want a later time", late, dawn)
+				}
+			}
+		})
+	}
+}
+
+// A night in which the sun does not rise through -18 degrees ends at
+// the next brighter twilight that the sun does rise through, and at
+// solar noon when it rises through none. At longitude 0, solar midnight
+// on 22 June is 00:02 UTC. The sun's altitude there is the latitude plus
+// its declination of 23.44 degrees, less 90, and the wanted times follow
+// from the hour angle at each altitude.
+func TestANightWithNoAstronomicalDawnEnds(t *testing.T) {
+	june, december := time.Date(2026, 6, 21, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 1, 0, 0, 0, time.UTC)
 	cases := []struct {
-		name  string
-		after time.Time
-		at    observatory.Location
-		want  time.Time
+		name     string
+		after    time.Time
+		latitude float64
+		want     time.Time
 	}{
-		{"a white night", time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC),
-			observatory.Location{Latitude: 60, Longitude: 0}, time.Date(2026, 6, 22, 0, 2, 0, 0, time.UTC)},
-		{"a polar night", time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
-			observatory.Location{Latitude: 89, Longitude: 0}, time.Date(2026, 12, 21, 11, 58, 0, 0, time.UTC)},
+		{"nautical dawn", june, 51.5, time.Date(2026, 6, 22, 1, 40, 0, 0, time.UTC)},
+		{"civil dawn", june, 60, time.Date(2026, 6, 22, 0, 49, 0, 0, time.UTC)},
+		{"sunrise", june, 64, time.Date(2026, 6, 22, 1, 31, 0, 0, time.UTC)},
+		{"noon under a midnight sun", june, 70, time.Date(2026, 6, 22, 12, 2, 0, 0, time.UTC)},
+		{"noon in a polar night", december, 89, time.Date(2026, 12, 21, 11, 58, 0, 0, time.UTC)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := dawnAfter(c.after, c.at)
-			if off := got.Sub(c.want); off < -10*time.Minute || off > 10*time.Minute {
-				t.Errorf("dawnAfter returned %s, want %s within ten minutes", got.Format(time.RFC3339), c.want.Format(time.RFC3339))
+			got := dawnAfter(c.after, observatory.Location{Latitude: c.latitude})
+			if off := got.Sub(c.want); off < -2*time.Minute || off > 2*time.Minute {
+				t.Errorf("dawnAfter returned %s, want %s within two minutes", got.Format(time.RFC3339), c.want.Format(time.RFC3339))
 			}
 		})
 	}

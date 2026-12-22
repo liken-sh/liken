@@ -45,12 +45,12 @@ type TelescopeStatus struct {
 	// telescope's own procedures.
 	Procedures []ProcedureRun `json:"procedures,omitempty"`
 	// SetUpUntil is a time that a person sets through SetUp. Their SetUp
-	// expires then, in place of at the next astronomical dawn. The
-	// operator keeps the value each time it writes the status.
+	// expires then, in place of when the night ends. The operator keeps
+	// the value each time it writes the status.
 	SetUpUntil *time.Time `json:"setUpUntil,omitempty"`
 	// SetUpExpiryTime is when the SetUp condition expires: SetUpUntil,
-	// or the next astronomical dawn. The operator writes it while SetUp
-	// is True, so that a printer column can show it.
+	// or when the night ends (ConditionSetUp). The operator writes it
+	// while SetUp is True, so that a printer column can show it.
 	SetUpExpiryTime *time.Time `json:"setUpExpiryTime,omitempty"`
 }
 

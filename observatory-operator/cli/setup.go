@@ -225,7 +225,7 @@ func writeSetUp(ctx context.Context, c clients, kind confirmable, opts setUpOpti
 	case until != nil:
 		fmt.Fprintf(stdout, "%s %s is set up until %s\n", kind.kind, opts.Name, until.Format(time.RFC3339))
 	default:
-		fmt.Fprintf(stdout, "%s %s is set up until the next astronomical dawn at its Observatory\n", kind.kind, opts.Name)
+		fmt.Fprintf(stdout, "%s %s is set up until the night ends at its Observatory, which is at astronomical dawn on most nights\n", kind.kind, opts.Name)
 	}
 	return nil
 }

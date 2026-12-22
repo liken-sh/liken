@@ -105,10 +105,13 @@ spec:
                   description: >-
                     The name of the `Horizon`, in the telescope's
                     namespace, that the telescope sees from where it
-                    stands now. Optional. No component reads the
-                    horizon's profile today, so it limits no slew. A
-                    missing `Horizon` never stops a reservation: the
-                    `HorizonFound` condition reports it.
+                    stands now. Optional. `astrophotography-operator`
+                    images no target below the horizon.
+                    `observatory-operator` checks no slew against it, so
+                    a client such as KStars can still point the
+                    telescope below it. A missing `Horizon` never stops
+                    a reservation: the `HorizonFound` condition reports
+                    it.
                 fitsKeywords:
                   type: array
                   maxItems: 64
@@ -172,10 +175,14 @@ spec:
                           text that one 80-column card holds. The driver
                           writes a value that reads as a number, such as
                           `2026` or `-4.5`, as a number, and any other
-                          value as quoted text. A value cannot hold `/`,
-                          because the driver writes each `/` in a value
-                          as `\`.
+                          value as quoted text. The driver drops the
+                          spaces at the ends of a value. A value cannot
+                          be only spaces, because the driver ignores it.
+                          A value cannot hold `/`, because the driver
+                          writes each `/` in a value as `\`.
                         x-kubernetes-validations:
+                          - rule: "self.matches('[^ ]')"
+                            message: "the camera's driver ignores a value that is only spaces"
                           - rule: "self.matches('^[ -~]*$')"
                             message: "FITS allows only the printable ASCII characters in a header"
                           - rule: "!self.contains('/')"
@@ -205,11 +212,15 @@ spec:
                     The requirements of the `Telescope` and of its
                     devices hold the `Requires` step, after `StartSite`
                     and before `PowerOn`. The step's message names each
-                    condition it waits for, and a reservation that still
-                    waits at the next astronomical dawn ends with the
-                    telescope's equipment off. A requirement gates only
-                    the start: a condition that turns `False` later
-                    changes nothing, and a trigger acts on it. Optional.
+                    condition it waits for. A reservation that still
+                    waits when the night ends is released with the
+                    telescope's equipment off. A night ends at
+                    astronomical dawn. A night with none ends at the
+                    first of nautical dawn, civil dawn, and sunrise that
+                    it has, and otherwise at solar noon. A requirement
+                    gates only the start: a condition that turns `False`
+                    later changes nothing, and a trigger acts on it.
+                    Optional.
                   items:
                     type: object
                     required: [type]
@@ -990,24 +1001,27 @@ spec:
                   format: date-time
                   description: >-
                     When the person's `SetUp` condition expires, in
-                    place of the first astronomical dawn after its
-                    `lastTransitionTime` at the resource's
-                    `Observatory`. A person writes it with `SetUp`, as
-                    `kubectl liken observatory set-up --until` does, and
-                    the operator keeps it. Optional.
+                    place of when the night ends at the resource's
+                    `Observatory`, which `setUpExpiryTime` describes. A
+                    person writes it with `SetUp`, as `kubectl liken
+                    observatory set-up --until` does, and the operator
+                    keeps it. Optional.
                 setUpExpiryTime:
                   type: string
                   format: date-time
                   description: >-
                     When the `SetUp` condition expires: `setUpUntil`
-                    when the person wrote one, else the first
-                    astronomical dawn after the condition's
-                    `lastTransitionTime` at the resource's
-                    `Observatory`. The operator writes it while `SetUp`
-                    is `True`, and removes it when `SetUp` turns
-                    `False`, as it does at the expiry. It is absent
-                    while a resource with no `Observatory` is set up,
-                    because such a `SetUp` has no dawn to expire at.
+                    when the person wrote one, else the first end of a
+                    night after the condition's `lastTransitionTime` at
+                    the resource's `Observatory`. A night ends at
+                    astronomical dawn. A night with none ends at the
+                    first of nautical dawn, civil dawn, and sunrise that
+                    it has, and otherwise at solar noon. The operator
+                    writes it while `SetUp` is `True`, and removes it
+                    when `SetUp` turns `False`, as it does at the
+                    expiry. It is absent while a resource with no
+                    `Observatory` is set up, because such a `SetUp` has
+                    no night to end with.
                 procedures:
                   type: array
                   description: >-

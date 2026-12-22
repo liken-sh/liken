@@ -5,8 +5,8 @@ weight: 70
 
 # Objects the operator creates
 
-The operator creates pods, `Service`s, `ResourceClaim`s, `ConfigMap`s,
-and `Job`s in the namespace of the observatory's resources while a
+The operator creates pods, `Service`s, `ResourceClaimTemplate`s,
+`ConfigMap`s, and `Job`s in the namespace of the observatory's resources while a
 reservation runs, and
 deletes all but the `Job`s when it ends. Kubernetes deletes each `Job`
 an hour after it finishes. Their names, ports, and labels are stable,
@@ -16,8 +16,8 @@ reservation, and creates them again for the next one.
 
 ## Names
 
-The operator names each pod, `Service`, and `ResourceClaim` it creates
-`<resource-name>-<kind>`, with the kind in lowercase. The `Mount`
+The operator names each pod, `Service`, and `ResourceClaimTemplate` it
+creates `<resource-name>-<kind>`, with the kind in lowercase. The `Mount`
 `east` runs in the pod `east-mount`, the `Camera` `east-main` in
 `east-main-camera`, and the INDI server of the `Telescope` `east` in
 `east-telescope`. So `kubectl get pods` lists one telescope's pods
@@ -25,8 +25,13 @@ together. Give a device the name of its telescope, and add a word only
 when the telescope has two devices of one kind, as the example does
 for its cameras.
 
+A device with a `spec.claim` gets a `ResourceClaimTemplate`. Kubernetes
+creates the pod's `ResourceClaim` from it, under a generated name that
+starts with the pod's name. To find the claim, read the pod's
+`status.resourceClaimStatuses`.
+
 A resource that names another in `spec.device` gets no pod, no
-`Service`, and no `ResourceClaim`. The pod of the resource that runs
+`Service`, and no `ResourceClaimTemplate`. The pod of the resource that runs
 the driver serves it: in the example, the pod `east-main-camera` serves
 the `Camera` `east-main` and the `FilterWheel` `east`.
 

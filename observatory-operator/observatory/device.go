@@ -189,13 +189,13 @@ type DeviceStatus struct {
 	// Procedures has the last run of each trigger of the device's
 	// procedures.
 	Procedures []ProcedureRun `json:"procedures,omitempty"`
-	// SetUpUntil is when a person's SetUp expires, in place of the
-	// astronomical dawn. A person sets it with SetUp, and the operator
-	// keeps it.
+	// SetUpUntil is when a person's SetUp expires, in place of when the
+	// night ends. A person sets it with SetUp, and the operator keeps
+	// it.
 	SetUpUntil *time.Time `json:"setUpUntil,omitempty"`
 	// SetUpExpiryTime is when the SetUp condition expires: SetUpUntil,
-	// or else the first astronomical dawn after SetUp became True. The
-	// operator writes it while SetUp is True, for a printer column.
+	// or else when the night ends (ConditionSetUp). The operator writes
+	// it while SetUp is True, for a printer column.
 	SetUpExpiryTime *time.Time `json:"setUpExpiryTime,omitempty"`
 }
 

@@ -87,7 +87,7 @@ kubectl liken observatory set-up telescope east -n observatory
 ```
 
 ```
-Telescope east is set up until the next astronomical dawn at its Observatory
+Telescope east is set up until the night ends at its Observatory, which is at astronomical dawn on most nights
 ```
 
 The plugin writes the `SetUp` condition into the telescope's status.
@@ -192,13 +192,15 @@ reservation ends.
 
 ## When the confirmation expires
 
-A confirmation lasts until the first astronomical dawn after you
-wrote it, at the `Observatory`'s `spec.location`. Astronomical dawn is
-the moment the sun rises through 18 degrees below the horizon. A
-second `set-up` in the same night keeps the first one's expiry time.
-With `--until`, the confirmation lasts until that time instead. At
-the expiry, the operator sets the condition to `False` with the reason
-`Expired` and a message such as
+A confirmation lasts until the night ends at the `Observatory`'s
+`spec.location`. On most nights that is astronomical dawn, the moment
+the sun rises through 18 degrees below the horizon. Some nights have
+none, as in a high-latitude summer, and [Requirements and
+dawn](https://liken.sh/observatory/docs/concepts/how-a-reservation-runs/#requirements-and-dawn) says
+when they end. A second `set-up` in the same night keeps the first
+one's expiry time. With `--until`, the confirmation lasts until that
+time instead. At the expiry, the operator sets the condition to `False`
+with the reason `Expired` and a message such as
 `Expired at 2026-10-13T08:44:52Z: set up by ada`, and posts an
 `Event`. So nobody has to withdraw the confirmation in the morning,
 and the next night's reservation waits for a new `set-up`. An expiry does

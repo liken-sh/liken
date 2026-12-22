@@ -190,8 +190,9 @@ spec:
 # the mount and the focuser of its train only on the same server. It
 # is in the yard. A telescope that names a `Horizon` reports the
 # condition `HorizonFound`, which is `False` while the `Horizon` does
-# not exist. The telescope runs either way, because no component reads
-# a horizon's profile and no slew checks it. The INDI mount driver
+# not exist. The telescope runs either way, because observatory-operator
+# checks no slew against a horizon. astrophotography-operator reads the
+# profile, and images no target below it. The INDI mount driver
 # writes its own name, `Telescope Simulator`, in `TELESCOP`, so the
 # telescope declares its own name to replace that value.
 apiVersion: observatory.liken.sh/v1alpha1

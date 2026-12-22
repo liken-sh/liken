@@ -102,15 +102,11 @@ func fill(object reflect.Value, p indi.Property) {
 	}
 }
 
-// setMember leaves a number that JSON cannot encode, such as NaN, nil,
-// because a status that fails to encode is never written.
+// setMember leaves a number that JSON cannot encode, such as NaN, nil.
 func setMember(field reflect.Value, m indi.Member) {
 	switch field.Interface().(type) {
 	case *float64:
-		if finite(m.Number) {
-			number := m.Number
-			field.Set(reflect.ValueOf(&number))
-		}
+		field.Set(reflect.ValueOf(encodable(m.Number)))
 	case string:
 		field.SetString(m.Text)
 	case indi.State:
@@ -129,11 +125,7 @@ func elements(field any, p indi.Property) any {
 	case []observatory.NumberElement:
 		out := make([]observatory.NumberElement, 0, len(p.Members))
 		for _, m := range p.Members {
-			element := observatory.NumberElement{Name: m.Name, Label: m.Label}
-			if finite(m.Number) {
-				element.Value = &m.Number
-			}
-			out = append(out, element)
+			out = append(out, observatory.NumberElement{Name: m.Name, Label: m.Label, Value: encodable(m.Number)})
 		}
 		return out
 	case []observatory.LightElement:

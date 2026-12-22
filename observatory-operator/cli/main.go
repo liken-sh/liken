@@ -31,8 +31,10 @@ Verbs:
   completion bash          print the bash completion script
 
 The confirmation is the SetUp condition in the resource's status. It
-lasts until the next astronomical dawn at the resource's Observatory,
-or until --until.
+lasts until --until, or until the night ends at the resource's
+Observatory. A night ends at astronomical dawn. A night with none ends at
+the first of nautical dawn, civil dawn, and sunrise that it has, and
+otherwise at solar noon.
 
 Example:
   kubectl liken observatory set-up telescope east -n backyard`

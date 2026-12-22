@@ -58,13 +58,14 @@ type ObservatoryStatus struct {
 	// Procedures is the last run of each trigger of the observatory's
 	// own procedures.
 	Procedures []ProcedureRun `json:"procedures,omitempty"`
-	// SetUpUntil is when a person's SetUp expires, instead of at the next
-	// astronomical dawn. A person writes it with SetUp, and the operator
-	// leaves it in place.
+	// SetUpUntil is when a person's SetUp expires, instead of when the
+	// night ends. A person writes it with SetUp, and the operator leaves
+	// it in place.
 	SetUpUntil *time.Time `json:"setUpUntil,omitempty"`
 	// SetUpExpiryTime is when the SetUp condition expires, which is
-	// SetUpUntil or the next astronomical dawn. The operator writes it
-	// while SetUp is True so that a printer column can show it.
+	// SetUpUntil or when the night ends (ConditionSetUp). The operator
+	// writes it while SetUp is True so that a printer column can show
+	// it.
 	SetUpExpiryTime *time.Time `json:"setUpExpiryTime,omitempty"`
 }
 

@@ -81,8 +81,8 @@ properties:
     description: "The type of the mount: alt-az, fork, or German equatorial."
   TIME_UTC:
     field: time
-    role: tree
-    description: "The time that the mount uses to compute where the sky is."
+    role: command
+    description: "The time that the mount uses to compute where the sky is. The operator never writes it. When `activeDevices` names a GPS, the driver takes the time from the GPS."
     members:
       UTC: {field: utc, description: "The time in UTC, in ISO 8601."}
       OFFSET: {field: offset, description: "The offset of the local time from UTC, in hours."}

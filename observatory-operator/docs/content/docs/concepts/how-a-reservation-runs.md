@@ -222,20 +222,30 @@ turns `False` while the equipment runs, a
 [trigger](/docs/concepts/procedures/#triggers) can act on it, such as
 parking the dome in bad weather.
 
-A reservation that is still waiting in either step at the first
-astronomical dawn after its wait began ends. Astronomical dawn is when
-the sun rises through 18 degrees below the horizon at the
-`Observatory`'s `spec.location`. The wait in `Wait` begins at
+A reservation that is still waiting in either step ends when the night
+ends, at the first dawn after its wait began. On most nights that is
+astronomical dawn, when the sun rises through 18 degrees below the
+horizon at the `Observatory`'s `spec.location`. The wait in `Wait` begins at
 `spec.start`, or when the step starts if that is later. The wait in
 `Requires` begins when the step starts. At dawn the step is `Skipped`
 with a summary such as `Dawn came at 2026-10-13T08:44:52Z while waiting
 for Telescope east SetUp=True, so the session did not start`. The
 reservation deactivates and becomes `Released`, and the telescope's
 equipment never powers on. The `Deactivating` and `Released` Events
-give the same reason. Where the sun stays above 18 degrees below the
-horizon all night, as in a high-latitude summer, the night ends at the
-sun's lowest point. In a polar night, where the sun never rises that
-far, it ends at the sun's highest point.
+give the same reason.
+
+Some nights have no astronomical dawn. In a high-latitude summer, the
+sun stays less than 18 degrees below the horizon all night. That night
+ends at the first of these that it has:
+
+1. Nautical dawn, when the sun rises through 12 degrees below the
+   horizon.
+2. Civil dawn, when it rises through 6 degrees below the horizon.
+3. Sunrise.
+
+When the sun does not set at all, or stays more than 18 degrees below
+the horizon all day, the night ends at solar noon. So a wait that
+begins in the evening always ends by solar noon the next day.
 
 ## The outbox
 

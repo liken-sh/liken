@@ -8,11 +8,10 @@ package main
 //
 // SetUp expires on its own, so nobody has to withdraw it in the
 // morning: at status.setUpUntil when the person wrote one, and
-// otherwise at the first astronomical dawn after its
-// lastTransitionTime at the resource's Observatory (dawn.go). The
-// operator then sets it to False with the reason Expired. No watch
-// event arrives at that moment, so the status writer sets a timer for
-// the next expiry.
+// otherwise at the first dawn after its lastTransitionTime at the
+// resource's Observatory (dawn.go). The operator then sets it to False
+// with the reason Expired. No watch event arrives at that moment, so
+// the status writer sets a timer for the next expiry.
 
 import (
 	"fmt"
@@ -34,12 +33,12 @@ func withStoredSetUp(stored, composed []observatory.Condition) []observatory.Con
 }
 
 // setUpExpiry returns when a SetUp that is True expires: at until when
-// it is set, else at the first astronomical dawn after its
-// lastTransitionTime at place. It returns the zero time when SetUp is
-// not True, or when place is nil because the resource has no
-// Observatory, such as a device that is not installed in a telescope.
-// When such a device is installed later, its expiry is still the first
-// dawn after lastTransitionTime.
+// it is set, else at the first dawn after its lastTransitionTime at
+// place (dawnAfter). It returns the zero time when SetUp is not True,
+// or when place is nil because the resource has no Observatory, such as
+// a device that is not installed in a telescope. When such a device is
+// installed later, its expiry is still the first dawn after
+// lastTransitionTime.
 func setUpExpiry(c observatory.Condition, until *time.Time, place *observatory.Location) time.Time {
 	switch {
 	case c.Status != observatory.ConditionTrue:

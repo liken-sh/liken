@@ -124,8 +124,8 @@ func TestAWeatherStationsSafeHoldsTheTelescope(t *testing.T) {
 	})
 }
 
-// labDawn returns the first astronomical dawn after a time at the
-// example observatory's location.
+// labDawn returns the first dawn after a time at the example
+// observatory's location.
 func labDawn(after time.Time) time.Time {
 	return dawnAfter(after, observatory.Location{Latitude: -30.169, Longitude: -70.806, Elevation: 2207})
 }

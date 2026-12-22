@@ -10,10 +10,12 @@ package observatory
 // `kubectl liken observatory set-up`. True means that the person set
 // the resource up for the night. The operator sets it to False with the
 // reason Expired at status.setUpUntil when the person wrote one, and
-// otherwise at the first astronomical dawn at the resource's
-// Observatory after the condition's lastTransitionTime. The condition
-// is in status, not spec, so a GitOps tool that applies the spec does
-// not remove it.
+// otherwise when the first night after the condition's
+// lastTransitionTime ends at the resource's Observatory. A night ends
+// at astronomical dawn. A night with none ends at the first of nautical
+// dawn, civil dawn, and sunrise that it has, and otherwise at solar
+// noon. The condition is in status, not spec, so a GitOps tool that
+// applies the spec does not remove it.
 const ConditionSetUp = "SetUp"
 
 // The reasons of the SetUp condition. A person writes SetUp and

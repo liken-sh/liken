@@ -111,8 +111,8 @@ type gate struct {
 }
 
 // gateOn checks the requirements of the resources. It returns
-// dawnError when a requirement is not met and the first astronomical
-// dawn after began, at the telescope's Observatory, has passed.
+// dawnError when a requirement is not met and the first dawn after
+// began, at the telescope's Observatory, has passed.
 func gateOn(t *tree, resources []resource, telescope *observatory.Telescope, began time.Time) (gate, error) {
 	waiting, held := t.unmet(resources)
 	g := gate{held: held}

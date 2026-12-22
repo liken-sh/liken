@@ -38,6 +38,21 @@ func TestANumberThatJSONCannotHoldStaysAbsent(t *testing.T) {
 	}
 }
 
+// A vendor's number with an infinite or NaN limit is listed without that
+// limit, so the rest of the device's status can still be written.
+func TestALimitThatJSONCannotHoldStaysAbsent(t *testing.T) {
+	t.Parallel()
+	list := properties([]indi.Property{{Name: "VENDOR_GAIN", Type: indi.NumberType,
+		Members: []indi.Member{{Name: "GAIN", Format: "%g", Number: 1, Min: 0, Max: math.Inf(1), Step: math.NaN()}}}})
+	got, err := json.Marshal(list[0].Members)
+	if err != nil {
+		t.Fatalf("encoding the members: %v", err)
+	}
+	if want := `[{"name":"GAIN","value":"1","min":0}]`; string(got) != want {
+		t.Errorf("members = %s, want %s", got, want)
+	}
+}
+
 // The typed fields encode at the top level of the status, beside the
 // shared fields, and absent typed fields encode to nothing.
 func TestTheTypedFieldsAreWrittenBesideTheRest(t *testing.T) {

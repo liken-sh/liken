@@ -65,7 +65,8 @@ most that one 80-column FITS card has room for, and a comment is at
 most 47. Both must be printable ASCII, because FITS allows no other
 characters in a header. The driver writes a value that parses as a
 number, such as `2026` or `-4.5`, as a number, and any other value as
-quoted text. A value cannot contain `/`, because libindi's CCD class writes
+quoted text. A value cannot be only spaces, because the driver ignores
+such a value. A value cannot contain `/`, because libindi's CCD class writes
 each `/` in a value as `\`, so `f/5` would reach the header as `f\5`.
 A comment can contain `/`.
 

@@ -38,12 +38,14 @@ the status subresource, for example with `kubectl liken observatory
 set-up`. It is `True` with the reason `SetUp` and a message such as
 `Set up by ada`, or `False` with the reason `TakenDown`. The operator
 keeps the condition as you wrote it until it expires. It expires at
-`status.setUpUntil` when you wrote one, and otherwise at the first
-astronomical dawn after you set it, at the location of the resource's
-`Observatory`. Then the operator sets it `False` with the reason
-`Expired`. While `SetUp` is `True`, the operator writes the time it
-expires to `status.setUpExpiryTime`, which the `SET UP UNTIL` column of
-`kubectl get` shows.
+`status.setUpUntil` when you wrote one, and otherwise when the night
+ends at the location of the resource's `Observatory`. On most nights
+that is astronomical dawn. [Requirements and
+dawn](/docs/concepts/how-a-reservation-runs/#requirements-and-dawn) says
+when a night with none ends. Then the operator sets it `False` with the
+reason `Expired`. While `SetUp` is `True`, the operator writes the time
+it expires to `status.setUpExpiryTime`, which the `SET UP UNTIL` column
+of `kubectl get` shows.
 
 `AttentionNeeded` is `True` with the reason `Notified` while the
 request of a `notify` action is open. It becomes `False` with the

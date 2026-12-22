@@ -309,11 +309,15 @@ spec:
                     The requirements of the `Telescope` and of its
                     devices hold the `Requires` step, after `StartSite`
                     and before `PowerOn`. The step's message names each
-                    condition it waits for, and a reservation that still
-                    waits at the next astronomical dawn ends with the
-                    telescope's equipment off. A requirement gates only
-                    the start: a condition that turns `False` later
-                    changes nothing, and a trigger acts on it. Optional.
+                    condition it waits for. A reservation that still
+                    waits when the night ends is released with the
+                    telescope's equipment off. A night ends at
+                    astronomical dawn. A night with none ends at the
+                    first of nautical dawn, civil dawn, and sunrise that
+                    it has, and otherwise at solar noon. A requirement
+                    gates only the start: a condition that turns `False`
+                    later changes nothing, and a trigger acts on it.
+                    Optional.
                   items:
                     type: object
                     required: [type]
@@ -1197,24 +1201,27 @@ spec:
                   format: date-time
                   description: >-
                     When the person's `SetUp` condition expires, in
-                    place of the first astronomical dawn after its
-                    `lastTransitionTime` at the resource's
-                    `Observatory`. A person writes it with `SetUp`, as
-                    `kubectl liken observatory set-up --until` does, and
-                    the operator keeps it. Optional.
+                    place of when the night ends at the resource's
+                    `Observatory`, which `setUpExpiryTime` describes. A
+                    person writes it with `SetUp`, as `kubectl liken
+                    observatory set-up --until` does, and the operator
+                    keeps it. Optional.
                 setUpExpiryTime:
                   type: string
                   format: date-time
                   description: >-
                     When the `SetUp` condition expires: `setUpUntil`
-                    when the person wrote one, else the first
-                    astronomical dawn after the condition's
-                    `lastTransitionTime` at the resource's
-                    `Observatory`. The operator writes it while `SetUp`
-                    is `True`, and removes it when `SetUp` turns
-                    `False`, as it does at the expiry. It is absent
-                    while a resource with no `Observatory` is set up,
-                    because such a `SetUp` has no dawn to expire at.
+                    when the person wrote one, else the first end of a
+                    night after the condition's `lastTransitionTime` at
+                    the resource's `Observatory`. A night ends at
+                    astronomical dawn. A night with none ends at the
+                    first of nautical dawn, civil dawn, and sunrise that
+                    it has, and otherwise at solar noon. The operator
+                    writes it while `SetUp` is `True`, and removes it
+                    when `SetUp` turns `False`, as it does at the
+                    expiry. It is absent while a resource with no
+                    `Observatory` is set up, because such a `SetUp` has
+                    no night to end with.
                 procedures:
                   type: array
                   description: >-
@@ -1872,9 +1879,11 @@ spec:
                   type: object
                   description: >-
                     The time that the mount uses to compute where the
-                    sky is. The status holds what the driver reports in
-                    `TIME_UTC`. The operator decides it from the
-                    resources around the device, so it is not in spec.
+                    sky is. The operator never writes it. When
+                    `activeDevices` names a GPS, the driver takes the
+                    time from the GPS. The status holds what the driver
+                    reports in `TIME_UTC`. Clients such as KStars and
+                    Ekos change it.
                   properties:
                     state:
                       type: string

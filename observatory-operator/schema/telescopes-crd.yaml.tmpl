@@ -101,11 +101,13 @@ spec:
                   description: >-
                     The name of the `Horizon`, in the telescope's
                     namespace, that the telescope sees from where it
-                    stands now. Optional. No component reads the
-                    horizon's profile today, so it limits no slew. A
-                    missing
-                    `Horizon` never stops a reservation: the
-                    `HorizonFound` condition reports it.
+                    stands now. Optional. `astrophotography-operator`
+                    images no target below the horizon.
+                    `observatory-operator` checks no slew against it, so
+                    a client such as KStars can still point the
+                    telescope below it. A missing `Horizon` never stops
+                    a reservation: the `HorizonFound` condition reports
+                    it.
 {{ include "fits keywords" . | indent 16 }}
 {{ include "procedure spec" . | indent 16 }}
             status:
