@@ -6,6 +6,8 @@ use crate::clock::Reading;
 use crate::report::Report;
 use crate::session::Session;
 use crate::session::tests::EXAMPLE;
+use crate::summary::Audio;
+use crate::timeline::Timeline;
 use crate::volume::limited::LimitedDisk;
 use crate::wav::reader;
 
@@ -27,6 +29,13 @@ struct Studio {
     /// The frames that the sound card lost to overruns. The position of
     /// PipeWire's clock doesn't show them.
     overrun: u64,
+    /// The frames that the interface played while it delivered nothing. The
+    /// position of PipeWire's clock doesn't show them either.
+    unplugged: u64,
+    /// How much faster the interface plays than its nominal rate, in parts
+    /// per million.
+    drift_ppm: i64,
+    connection: u32,
     process: u32,
 }
 
@@ -40,6 +49,9 @@ impl Studio {
             wall_offset: 0,
             played: 0,
             overrun: 0,
+            unplugged: 0,
+            drift_ppm: 0,
+            connection: 1,
             process: 1,
         }
     }
@@ -54,15 +66,21 @@ impl Studio {
     fn restart(&mut self) {
         self.writer = Self::start_process(&self.disk, &self.directory);
         self.process += 1;
+        self.connection += 1;
     }
 
     fn now(&self) -> Now {
-        let nanoseconds = |frames: i64| frames * 1_000_000_000 / i64::from(RATE);
         let start: Timestamp = "2026-12-21T19:15:00Z".parse().unwrap();
-        let played = self.played as i64;
+        let rate = i128::from(RATE) * i128::from(1_000_000 + self.drift_ppm);
+        let passed = i128::from(self.played) * 1_000_000_000_000_000 / rate;
+        let wall = start.as_nanosecond() + passed;
         Now {
-            wall: later(start, i128::from(played + self.wall_offset), RATE),
-            monotonic: nanoseconds(played + 1_000_000) as u64,
+            wall: later(
+                Timestamp::from_nanosecond(wall).unwrap(),
+                self.wall_offset.into(),
+                RATE,
+            ),
+            monotonic: 1_000_000_000_000 + passed as u64,
         }
     }
 
@@ -77,17 +95,23 @@ impl Studio {
         self.overrun += frames;
     }
 
+    /// The interface delivers nothing for a time.
+    fn unplug(&mut self, frames: u64) {
+        self.played += frames;
+        self.unplugged += frames;
+    }
+
     /// The interface plays one block, and the recorder receives it. The
     /// samples of the block at frame 300 are 301 on the first track and
     /// -301 on the second.
     fn play(&mut self) {
         let value = (self.played + 1) as f32 / 8_388_608.0;
         let samples = [[value; BLOCK as usize], [-value; BLOCK as usize]].concat();
-        let position = self.played - self.overrun;
+        let position = self.played - self.overrun - self.unplugged;
         self.played += BLOCK;
         let now = self.now();
         let arrival = Arrival {
-            connection: self.process,
+            connection: self.connection,
             stream: 1,
             reopened: Cause::SignalLost,
             reading: Reading {
@@ -696,4 +720,83 @@ fn the_silence_for_a_stopped_recorder_is_at_most_a_day_long() {
         let outbox = Outbox::open(crate::volume::Disk, directory.path(), &names).unwrap();
         assert_eq!(outbox.frames(), 300 + silence);
     }
+}
+
+/// The first sample of each block says when it was played, so this finds
+/// the frame that a moment of the interface's time really has in the files.
+fn frame_of(samples: &[i32], played: u64) -> u64 {
+    samples
+        .iter()
+        .position(|sample| *sample == played as i32 + 1)
+        .unwrap() as u64
+}
+
+#[test]
+fn a_marker_finds_its_audio_after_every_kind_of_gap() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.drift_ppm = 500;
+    // Each gap lasts 200 seconds, in which this interface plays 100 frames
+    // more than its nominal rate says.
+    let gap = 200 * u64::from(RATE);
+    let make_a_gap: [fn(&mut Studio, u64); 6] = [
+        |studio, gap| {
+            studio.miss(gap);
+            // The detector takes the drift of a jump out of the length of
+            // the next gap that it measures, unless enough audio comes first.
+            studio.play_blocks(4000);
+        },
+        |studio, gap| studio.overrun(gap),
+        |studio, gap| studio.unplug(gap),
+        |studio, gap| {
+            studio.miss(gap);
+            studio.connection += 1;
+        },
+        |studio, gap| {
+            studio.miss(gap);
+            studio.restart();
+        },
+        |studio, gap| {
+            studio.disk.free.set(0);
+            studio.play_blocks(gap / BLOCK);
+            studio.disk.free.set(u64::MAX);
+        },
+    ];
+    let mut moments = Vec::new();
+    for make_a_gap in make_a_gap.iter().chain(&make_a_gap) {
+        studio.play_blocks(300);
+        studio.sync();
+        make_a_gap(&mut studio, gap);
+        studio.play_blocks(20);
+        moments.push((studio.played, studio.now().wall));
+    }
+    studio.play_blocks(300);
+    studio.finish();
+
+    let outbox = &studio.writer.outbox;
+    let start = outbox.log().start().unwrap();
+    let audio = Audio {
+        started_at: start.started_at,
+        ended_at: outbox.played_at(outbox.frames()).unwrap(),
+        sample_rate: start.sample_rate,
+        frames: outbox.frames(),
+        gaps: outbox.log().gaps().to_vec(),
+    };
+    let timeline = Timeline::new(&audio);
+    let samples = reader::samples(&directory.path().join("kick.wav"));
+    let errors: Vec<i64> = moments
+        .iter()
+        .map(|(played, time)| {
+            timeline.frame_at(*time).unwrap() as i64 - frame_of(&samples, *played) as i64
+        })
+        .collect();
+    let gaps: Vec<_> = audio
+        .gaps
+        .iter()
+        .map(|gap| (gap.cause, gap.exact))
+        .collect();
+    assert!(
+        errors.iter().all(|error| error.abs() <= 3),
+        "the markers are {errors:?} frames from their audio, with the gaps {gaps:?}"
+    );
 }

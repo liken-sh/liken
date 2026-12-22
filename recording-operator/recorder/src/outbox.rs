@@ -317,16 +317,24 @@ impl<V: Volume> Outbox<V> {
         let Some(start) = self.log.start() else {
             return Ok(None);
         };
-        // The file can have more audio than the last saved position,
-        // because the position is written only at each sync. Without a
-        // position, the count starts at the first frame.
-        let from = self.last_position()?.unwrap_or(Position {
-            frames: 0,
-            time: start.started_at,
-        });
+        // Without a position, the count starts at the first frame.
+        let ended_at = self
+            .played_at(self.frames)?
+            .unwrap_or_else(|| later(start.started_at, self.frames.into(), start.sample_rate));
+        Ok(Some(ended_at))
+    }
+
+    /// The time at which audio of this length ended, counted from the last
+    /// saved position, or `None` without a readable one.
+    pub fn played_at(&self, frames: u64) -> io::Result<Option<Timestamp>> {
+        let (Some(start), Some(position)) = (self.log.start(), self.last_position()?) else {
+            return Ok(None);
+        };
+        // The files can have more audio than the last saved position,
+        // because the position is written only at each sync.
         Ok(Some(later(
-            from.time,
-            i128::from(self.frames) - i128::from(from.frames),
+            position.time,
+            i128::from(frames) - i128::from(position.frames),
             start.sample_rate,
         )))
     }

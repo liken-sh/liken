@@ -308,6 +308,46 @@ file of the session is copied.
 
 A marker outside the audio has no `offset` and no `offsetFrames`.
 
+`endedAt` is the time at which the last frame was played. After a crash, the
+files can have more audio than `position.json` says, and `archive` adds the
+length of that audio to the time in `position.json`.
+
+A sound card never runs at exactly its nominal rate. At 100 parts per
+million, a marker two hours into a session would be 0.72 seconds away from
+its audio. So `archive` places a marker with two rates:
+
+- The audio has the real rate of the sound card. That is the number of its
+  frames, divided by the time between `startedAt` and `endedAt` without the
+  silences below. Every other gap counts as audio, because its length is a
+  number of frames that the card played.
+- The silence of a gap whose length is a time of the machine's clock has the
+  rate in `sampleRate`, because the recorder made it with that rate. Those
+  are the gaps that aren't `exact` with the cause `recorderStopped`,
+  `signalLost`, `connectionLost`, `clockChanged`, `clockJumped`, or
+  `overrun`.
+
+Everything has the rate in `sampleRate` in these cases:
+
+- The two rates differ by more than 800 parts per million. The machine's
+  clock was then changed while audio was recorded, and the times before the
+  change are still right.
+- The session has a `recorderStopped` gap of no length, or of 24 hours or
+  more. The machine's clock gave a time that the recorder didn't believe, so
+  the clock and the frames don't agree.
+- `session.yaml` has no `endedAt`. An earlier release wrote it, or the
+  outbox had no readable `position.json`.
+
+A change of the clock that is within the 800 parts per million looks like
+drift. That is up to 2.88 seconds for each hour of audio, and a marker can be
+wrong by up to the size of the change. Without a change of the clock, a
+marker is as exact as the lengths of the gaps. The detector can be wrong by
+100 ms in each length that it measures, or by two of PipeWire's cycles if
+that's longer.
+
+The first `session.yaml` decides `endedAt` for good, also when it has none.
+A later run copies it, even while the outbox still has a `position.json`, so
+a marker keeps its offset when other markers change.
+
 Each track has the size of its file in `bytes`, and its hash in `sha256`.
 Both come from the file in the outbox, so they describe what was recorded.
 To check a file in the archive at any later time, compare its hash with the

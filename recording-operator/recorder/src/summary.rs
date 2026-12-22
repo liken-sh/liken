@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gaps::{Cause, Gap};
 use crate::session::{Group, Session, Wiring};
+use crate::timeline::Timeline;
 
 /// The name of the summary in the archive directory.
 pub const FILE_NAME: &str = "session.yaml";
@@ -16,6 +17,10 @@ pub const FILE_NAME: &str = "session.yaml";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Audio {
     pub started_at: Timestamp,
+    /// The time at which the last frame was played. It's `None` when the
+    /// outbox didn't say it, and for a session whose first summary doesn't
+    /// have it.
+    pub ended_at: Option<Timestamp>,
     pub sample_rate: u32,
     pub frames: u64,
     pub gaps: Vec<Gap>,
@@ -48,6 +53,7 @@ pub struct Earlier {
 struct Existing {
     uid: String,
     started_at: Timestamp,
+    ended_at: Option<Timestamp>,
     sample_rate: u32,
     frames: u64,
     tracks: Vec<ExistingTrack>,
@@ -87,6 +93,7 @@ pub fn parse(yaml: &[u8]) -> io::Result<Earlier> {
         .collect();
     let audio = Audio {
         started_at: existing.started_at,
+        ended_at: existing.ended_at,
         sample_rate: existing.sample_rate,
         frames: existing.frames,
         gaps,
@@ -116,6 +123,8 @@ struct Summary<'a> {
     uid: &'a str,
     studio: &'a str,
     started_at: Timestamp,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ended_at: Option<Timestamp>,
     length: String,
     frames: u64,
     sample_rate: u32,
@@ -170,6 +179,7 @@ const EXPLANATION: &str = "\
 
 /// Writes the summary of a session.
 pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8>> {
+    let timeline = Timeline::new(audio);
     let time = |frames| hours_minutes_seconds(frames, audio.sample_rate);
     let mut gaps = audio.gaps.clone();
     gaps.sort_by_key(|gap| gap.offset);
@@ -177,10 +187,7 @@ pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8
         .markers
         .iter()
         .map(|marker| {
-            let after = marker.time.as_nanosecond() - audio.started_at.as_nanosecond();
-            let frame = u64::try_from(after * i128::from(audio.sample_rate) / 1_000_000_000)
-                .ok()
-                .filter(|frame| after >= 0 && *frame <= audio.frames);
+            let frame = timeline.frame_at(marker.time);
             MarkerEntry {
                 label: &marker.label,
                 time: marker.time,
@@ -195,6 +202,7 @@ pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8
         uid: &session.uid,
         studio: &session.studio,
         started_at: audio.started_at,
+        ended_at: audio.ended_at,
         length: time(audio.frames),
         frames: audio.frames,
         sample_rate: audio.sample_rate,
@@ -255,10 +263,12 @@ mod tests {
     use crate::session::tests::EXAMPLE;
     use crate::wav;
 
-    /// The audio that testdata/gaps.jsonl describes.
+    /// The audio that testdata/gaps.jsonl describes, from a sound card that
+    /// runs 100 ppm fast.
     fn audio() -> Audio {
         let mut audio = Audio {
             started_at: Timestamp::UNIX_EPOCH,
+            ended_at: Some("2026-12-22T02:18:12.63Z".parse().unwrap()),
             sample_rate: 0,
             frames: 354_780_000,
             gaps: Vec::new(),

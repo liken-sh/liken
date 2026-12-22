@@ -5,6 +5,7 @@ recording: tuesday-practice
 uid: 6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21
 studio: practice-room
 startedAt: 2026-12-22T00:15:02.12Z
+endedAt: 2026-12-22T02:18:12.63Z
 length: 2:03:11.250
 frames: 354780000
 sampleRate: 48000
@@ -43,8 +44,8 @@ groups:
 markers:
 - label: second chorus
   time: 2026-12-22T00:42:10Z
-  offset: 0:27:07.880
-  offsetFrames: 78138240
+  offset: 0:27:08.047
+  offsetFrames: 78146259
 gaps:
 - offset: 0:10:00.000
   offsetFrames: 28800000

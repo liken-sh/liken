@@ -32,7 +32,10 @@ const RESUME_SECONDS: u64 = 10;
 /// by years, as when it was wrong until the machine reached a time server.
 /// The files would then grow past the limit of the filesystem, and neither a
 /// recorder nor the archive could open them again.
-const MOST_STOPPED_SECONDS: u64 = 24 * 3600;
+///
+/// A gap of this length says that the audio after it doesn't follow the
+/// clock, and the markers then keep the nominal rate.
+pub const MOST_STOPPED_SECONDS: u64 = 24 * 3600;
 
 /// A moment on both clocks.
 #[derive(Clone, Copy, Debug)]

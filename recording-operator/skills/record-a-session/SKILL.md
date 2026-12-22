@@ -148,6 +148,15 @@ later that a file is still the one that was recorded, compare its hash:
 sha256sum kick.wav
 ```
 
+`startedAt` and `endedAt` are the times at which the first and the last
+sample were played, by the clock of the machine. No sound card runs at
+exactly its nominal sample rate, so the time between the two can differ from
+`length` by about a second after a few hours. The positions of the markers
+take that into account. If the clock of the machine was changed during the
+session, a marker can be away from its moment by as much as the clock moved.
+A `session.yaml` from an earlier release has no `endedAt`, and its markers
+keep their positions when you add others.
+
 **Check the length.** Compare it with how long you played:
 
 ```sh

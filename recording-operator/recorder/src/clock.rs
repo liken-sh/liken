@@ -203,7 +203,7 @@ pub struct Loss {
     pub exact: bool,
 }
 
-const SECOND: i128 = 1_000_000_000;
+pub const SECOND: i128 = 1_000_000_000;
 
 /// How far the time can run ahead of the audio before the detector
 /// believes that audio is missing, in nanoseconds. A cycle starts late
@@ -224,7 +224,10 @@ const TOLERANCE: i128 = SECOND / 10;
 /// recording that misses nothing. The price is that losses under
 /// `TOLERANCE` that add up to less than this, about 3 seconds in an hour,
 /// look like drift. They would also have to leave no other sign.
-const DRIFT_PPM: i128 = 800;
+///
+/// The offsets of the markers use the same limit. A session whose real
+/// rate is further from the nominal one had its clock changed.
+pub const DRIFT_PPM: i128 = 800;
 
 #[derive(Debug)]
 struct Previous {

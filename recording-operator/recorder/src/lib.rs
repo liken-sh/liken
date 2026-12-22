@@ -4,7 +4,8 @@
 //! block of audio, with PipeWire's clock reading, to a [`ring`]. The
 //! [`writer`] takes the blocks from there, asks [`clock`] what is missing
 //! between them, and keeps the files of the [`outbox`]. [`archive`] moves
-//! the finished files, and [`discard`] deletes them.
+//! the finished files, and [`discard`] deletes them. [`timeline`] finds the
+//! frame of each marker.
 
 pub mod archive;
 pub mod backlog;
@@ -26,6 +27,7 @@ pub mod samples;
 pub mod session;
 pub mod state;
 pub mod summary;
+pub mod timeline;
 pub mod volume;
 pub mod wav;
 pub mod writer;

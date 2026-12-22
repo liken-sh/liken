@@ -17,9 +17,15 @@ struct Fixture {
     session: Session,
 }
 
+/// The time of the last frame, by a clock that is 700 ppm slower than the
+/// sound card.
+const ENDED_AT: &str = "2026-12-22T00:15:02.162678458Z";
+
 impl Fixture {
     fn new() -> Self {
-        Self::of(Session::parse(EXAMPLE).unwrap())
+        let mut session = Session::parse(EXAMPLE).unwrap();
+        session.markers.push(marker("last note", ENDED_AT));
+        Self::of(session)
     }
 
     fn of(session: Session) -> Self {
@@ -50,7 +56,7 @@ impl Fixture {
         outbox.write(0, FRAMES, &tracks).unwrap();
         outbox.log_gaps(&[gap]).unwrap();
         outbox.write(FRAMES + 50, FRAMES, &tracks).unwrap();
-        outbox.sync(started_at).unwrap();
+        outbox.sync(ENDED_AT.parse().unwrap()).unwrap();
         fixture
     }
 
@@ -68,6 +74,25 @@ impl Fixture {
 
     fn target(&self) -> PathBuf {
         self.archive().join(&self.session.directory)
+    }
+
+    /// What session.yaml says.
+    fn summary(&self) -> serde_yaml_ng::Value {
+        let yaml = fs::read(self.target().join("session.yaml")).unwrap();
+        serde_yaml_ng::from_slice(&yaml).unwrap()
+    }
+
+    /// The end of the audio, and the frame of the marker with this label.
+    fn end_and_frame_of(&self, label: &str) -> (Option<String>, Option<u64>) {
+        let summary = self.summary();
+        let markers = summary["markers"].as_sequence().unwrap();
+        let marker = markers.iter().find(|m| m["label"] == label).unwrap();
+        (
+            summary
+                .get("endedAt")
+                .and_then(|time| Some(time.as_str()?.to_owned())),
+            marker.get("offsetFrames").and_then(|frame| frame.as_u64()),
+        )
     }
 
     fn tracks(&self) -> Vec<String> {
@@ -96,6 +121,13 @@ impl Fixture {
             report: Report::default(),
         };
         catch_unwind(AssertUnwindSafe(|| archiver.run())).is_err()
+    }
+}
+
+fn marker(label: &str, time: &str) -> Marker {
+    Marker {
+        time: time.parse().unwrap(),
+        label: label.into(),
     }
 }
 
@@ -223,6 +255,7 @@ fn the_directory_of_another_session_gets_no_files() {
     other.uid = "0b8f6d0e-1111-2222-3333-444455556666".into();
     let audio = Audio {
         started_at: "2026-12-22T00:15:00Z".parse().unwrap(),
+        ended_at: None,
         sample_rate: RATE,
         frames: 1,
         gaps: Vec::new(),
@@ -264,6 +297,77 @@ fn new_markers_change_the_summary_alone() {
     assert_eq!(yaml["gaps"][0]["offsetFrames"], 1000);
     assert_eq!(after, before);
     assert!(!fixture.source().exists());
+}
+
+#[test]
+fn a_marker_keeps_its_offset_when_another_one_is_added() {
+    let mut fixture = Fixture::new();
+    // The second run finds no outbox.
+    for count in 1..=2 {
+        fixture.run();
+        assert_eq!(
+            fixture.end_and_frame_of("last note"),
+            (Some(ENDED_AT.into()), Some(2050)),
+            "after run {count}"
+        );
+        fixture
+            .session
+            .markers
+            .push(marker("count-in", "2026-12-22T00:15:02.13Z"));
+    }
+}
+
+#[test]
+fn a_session_that_a_crash_ended_counts_the_audio_after_the_last_saved_position() {
+    let fixture = Fixture::new();
+    let end = "2026-12-22T00:15:02.141859687Z".parse().unwrap();
+    Outbox::open(Disk, &fixture.source(), &fixture.tracks())
+        .unwrap()
+        .save_position(1050, end)
+        .unwrap();
+    fixture.run();
+    // The 1000 frames after the position take 20.833333 ms.
+    assert_eq!(
+        fixture.end_and_frame_of("last note"),
+        (Some("2026-12-22T00:15:02.16269302Z".into()), Some(2049))
+    );
+}
+
+/// Takes the end of the audio out of session.yaml, as an earlier release
+/// wrote it.
+fn forget_the_end(fixture: &Fixture) {
+    let path = fixture.target().join("session.yaml");
+    let yaml = fs::read_to_string(&path).unwrap();
+    let kept: Vec<&str> = yaml
+        .lines()
+        .filter(|line| !line.starts_with("endedAt:"))
+        .collect();
+    fs::write(&path, kept.join("\n")).unwrap();
+}
+
+#[test]
+fn a_summary_without_the_end_of_the_audio_keeps_its_markers_at_the_nominal_rate() {
+    let finished = Fixture::new();
+    finished.run();
+    // An unknown file keeps the position in the outbox after the first run.
+    let unfinished = Fixture::new();
+    fs::write(unfinished.source().join("bass.wav"), "audio").unwrap();
+    unfinished.run();
+    assert!(unfinished.source().join("position.json").exists());
+    let found = [finished, unfinished].map(|fixture| {
+        forget_the_end(&fixture);
+        fixture.run();
+        fixture.end_and_frame_of("last note")
+    });
+    assert_eq!(found, [(None, Some(2048)), (None, Some(2048))]);
+}
+
+#[test]
+fn an_outbox_without_a_position_leaves_the_end_of_the_audio_out() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.source().join("position.json")).unwrap();
+    fixture.run();
+    assert_eq!(fixture.end_and_frame_of("last note"), (None, Some(2048)));
 }
 
 #[test]

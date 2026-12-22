@@ -71,6 +71,31 @@ impl Gap {
     pub fn end(&self) -> u64 {
         self.offset + self.frames
     }
+
+    /// Whether the length is a time of the machine's clock, which the
+    /// recorder turned into frames at the nominal rate. The other lengths
+    /// are a number of frames that the sound card played.
+    ///
+    /// For these causes, the detector measures how long no audio came
+    /// (`Losses::add_lead` in clock.rs), and the writer measures how long no
+    /// recorder ran. Such a length is never exact. The detector also uses
+    /// `ClockJumped` for one cycle that may be missing, and while PipeWire
+    /// resamples, and `ClockChanged` stands for blocks of another rate too.
+    /// Those are frames of the card, and nothing in the log tells them from
+    /// the others. The mistake is the drift during the gap, which is
+    /// a millisecond for ten seconds at 100 ppm.
+    pub fn is_a_time(&self) -> bool {
+        !self.exact
+            && match self.cause {
+                Cause::ClockJumped
+                | Cause::Overrun
+                | Cause::SignalLost
+                | Cause::ConnectionLost
+                | Cause::ClockChanged
+                | Cause::RecorderStopped => true,
+                Cause::RecorderBehind | Cause::OutboxFull | Cause::OutboxFailed => false,
+            }
+    }
 }
 
 /// The start of a session's audio.

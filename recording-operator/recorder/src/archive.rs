@@ -132,7 +132,15 @@ impl Archiver<'_> {
             (Some(earlier.audio), earlier.sums)
         });
         let audio = match self.repair() {
-            Ok(audio) => audio.or(earlier),
+            // The first summary decides the end of the audio, also when it
+            // has none. The offsets of its markers depend on that end, and
+            // `remove_outbox` can have deleted the position while the log
+            // is still there.
+            Ok(Some(audio)) => Some(Audio {
+                ended_at: earlier.map_or(audio.ended_at, |earlier| earlier.ended_at),
+                ..audio
+            }),
+            Ok(None) => earlier,
             Err(error) => return self.fail(None, Reason::OutboxFailed, error.to_string()),
         };
         // Without any audio there are no tracks, and nothing to describe.
@@ -221,6 +229,7 @@ impl Archiver<'_> {
         };
         Ok(Some(Audio {
             started_at: start.started_at,
+            ended_at: outbox.played_at(frames)?,
             sample_rate: start.sample_rate,
             frames,
             gaps: outbox.log().gaps().to_vec(),
