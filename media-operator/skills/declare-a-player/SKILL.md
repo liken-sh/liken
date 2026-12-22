@@ -288,6 +288,9 @@ Set the field on the `Player`:
 
     kubectl patch player den -n media --type merge -p '{"spec":{"passthrough":"On"}}'
 
+If Flux applies the `Player`, set the field in Git instead. Flux
+removes this patch the next time it applies the `Player`.
+
 Passthrough is off by default, because it changes how volume works.
 PipeWire cannot scale an encoded track, so while one plays, the sink's
 level and mute have no effect. The remote's volume keys change the

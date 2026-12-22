@@ -16,8 +16,14 @@ The operator writes the field when a person presses a
 power key on a remote and when a `Play` starts on a `Player` that is
 off. You can write it with `kubectl`:
 
-    kubectl patch player studio --type merge -p '{"spec":{"power":"Off"}}'
-    kubectl patch player studio --type merge -p '{"spec":{"power":"On"}}'
+    kubectl patch player studio --type merge --field-manager=media-operator-power -p '{"spec":{"power":"Off"}}'
+    kubectl patch player studio --type merge --field-manager=media-operator-power -p '{"spec":{"power":"On"}}'
+
+Include `--field-manager` if Flux applies the `Player`. Flux removes
+a field that `kubectl` wrote under its own name when the copy in Git
+leaves that field out. A `Player` with no `spec.power` is on, so the
+next time Flux applies a `Player` that you turned off, the screen
+wakes. An external provider can then turn on the rest of the room.
 
 The most recent write wins. The operator writes the field with
 server-side apply under the field manager `media-operator-power`, which
