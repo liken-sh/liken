@@ -46,31 +46,43 @@ func (w *world) unmark(name string) {
 }
 
 // The mount connected, the camera did not, and a person retries. The
-// mount's driver never comes back. The first try used the mount, so its
-// park can't be skipped at the end.
+// mount's driver never comes back, or it comes back without its hardware.
+// The first try used the mount, so its park can't be skipped at the end.
 func TestARetryRemembersTheDevicesThatConnectedBeforeIt(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		w := startWorld(t)
-		w.indi.refuse(camera, "CONNECTION")
-		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
-		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
-		w.indi.hold(scope, "CONNECTION")
-		w.api.recreate("east-mount")
-		time.Sleep(time.Minute)
-		w.retry("east-tonight")
-		w.until(5*time.Minute, "the retry does not start", func() bool {
-			r, _ := w.reservation("east-tonight")
-			return r.Status.Phase != observatory.ReservationFailed
+	for _, c := range []struct {
+		name string
+		dies func(*world)
+	}{
+		{"the driver does not connect", func(w *world) { w.indi.hold(scope, "CONNECTION") }},
+		{"the driver no longer serves a mount", func(w *world) {
+			for _, p := range observatory.Standards[observatory.MountKind].Detect {
+				w.indi.withhold(scope, p)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.refuse(camera, "CONNECTION")
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+				c.dies(w)
+				w.api.recreate("east-mount")
+				time.Sleep(time.Minute)
+				w.retry("east-tonight")
+				time.Sleep(10 * time.Minute)
+				w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+				w.endIn("east-tonight", "east", time.Minute)
+				time.Sleep(time.Hour)
+				w.wantFailed("east-tonight", observatory.StepDeactivation, "Mount east: state: Parked")
+				if got := w.safeToPowerOff("east-tonight"); got != observatory.ConditionFalse {
+					t.Errorf("SafeToPowerOff = %q, want False", got)
+				}
+			})
 		})
-		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
-		w.endIn("east-tonight", "east", time.Minute)
-		time.Sleep(time.Hour)
-		w.wantFailed("east-tonight", observatory.StepDeactivation, "Mount east: state: Parked")
-		if got := w.safeToPowerOff("east-tonight"); got != observatory.ConditionFalse {
-			t.Errorf("SafeToPowerOff = %q, want False", got)
-		}
-	})
+	}
 }
 
 // A Switch's driver starts with its outputs off. The operator switches

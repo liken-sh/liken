@@ -179,6 +179,9 @@ type indiWorld struct {
 	// lost is the set of device pods whose node went away. The server
 	// still shows their drivers' last properties (loseNode).
 	lost map[string]bool
+	// onSent, when a test sets it, receives each change as changes
+	// returns it, before the driver acts on it.
+	onSent func(change string)
 
 	// followMu serializes catchUp, and guards last, the pods that the
 	// servers matched at the last catchUp.
@@ -442,6 +445,9 @@ func (w *indiWorld) respond(name string, s *fakeServer, c *inditest.Conn, v indi
 		change = append(change, m.Name+"="+strings.TrimSpace(m.Value))
 	}
 	w.sent = append(w.sent, fmt.Sprintf("%s %s.%s %s", name, v.Device, v.Name, strings.Join(change, " ")))
+	if w.onSent != nil {
+		w.onSent(w.sent[len(w.sent)-1])
+	}
 	if w.held[v.Device+"."+v.Name] {
 		return
 	}

@@ -28,6 +28,10 @@ type MountStatus struct {
 	// StateParked, or StateUnparked for every other report, such as a
 	// move. It stays after the driver stops.
 	LastPark ParkState `json:"lastPark,omitempty"`
+	// LastObservatory is the Observatory where the driver last ran. The
+	// mount stands there until its driver runs somewhere else, whatever
+	// its spec and its Telescope say by then.
+	LastObservatory string `json:"lastObservatory,omitempty"`
 }
 
 // MountDisplay holds the coordinates formatted for the printer

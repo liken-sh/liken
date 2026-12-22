@@ -67,10 +67,17 @@ type moveLog struct {
 	// property is the one that the action moves now: a dome has its own
 	// park, and then its shutter.
 	property string
+	// unreachable is true when the action found no device to act on, and
+	// the session may have left the device open, unparked, or cold.
+	unreachable bool
 	// changed is true once the operator watched the device move.
 	changed bool
-	// store records `moved`, and returns when the API server has it.
-	store func(context.Context) error
+	// store records `moved` and what the device does, and returns when
+	// the API server has both.
+	store func(ctx context.Context, doing string) error
+	// doing is what the record of an earlier operator process said that
+	// the device did last.
+	doing string
 	// watch has the action's deadline and ends when the operator stops.
 	// It does not end with the run: a canceled run watches a move that
 	// started to its end, because only then does anybody know whether
@@ -107,6 +114,11 @@ func (e stoppedShort) Error() string { return e.why }
 // moveTo carries out the state action of a device that moves.
 func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
 	target := interfaces[h.d.kind].states[a.State]
+	if h.d.kind == observatory.DomeKind && !c.move.resumed {
+		if err := o.judgeShutter(ctx, c, h); err != nil {
+			return "", err
+		}
+	}
 	h, err := o.move(ctx, c, h, target, report)
 	if err != nil {
 		return "", err
@@ -128,10 +140,13 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 	}
 	before := c.move.changed
 	c.move.changed = false
-	// The record does not say which of the two moves was sent. Only a
-	// park that this process watched to its end shows that the shutter's
-	// turn had not come.
-	c.move.sent = c.move.resumed && !before
+	// One `moved` covers both moves, so the shutter's own send waits
+	// until the record says that the shutter moves.
+	c.move.stored = false
+	// The shutter's turn had not come when this process watched the
+	// dome's own move to its end, or when the record still says that the
+	// dome itself moved.
+	c.move.sent = c.move.resumed && !before && !movedOnly(c.move.doing, h, target)
 	_, err = o.move(ctx, c, h, shutter, report)
 	followed := c.move.changed
 	c.move.changed = before || followed
@@ -139,6 +154,40 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 		return summary, err
 	}
 	return summary + " and " + shutter.did, nil
+}
+
+// judgeShutter returns stoppedShort when an earlier operator process may
+// have moved the dome's shutter, and the shutter did not arrive. The check
+// comes before the dome's own move, because the driver can move the
+// shutter again when the dome parks (DOME_SHUTTER_PARK_POLICY).
+func (o *operator) judgeShutter(ctx context.Context, c procCall, h handle) error {
+	property := shutterTargets[string(observatory.StateParked)].property
+	to := o.stops.takeInterrupted(c.res.record(), property)
+	// A roll-off roof has no shutter.
+	if _, ok := h.client().Property(h.name, property); to == nil || !ok {
+		return nil
+	}
+	var p indi.Property
+	err := h.client().WaitFor(ctx, func(s *indi.Store) bool {
+		now, ok := s.Property(h.name, property)
+		p = now
+		return !ok || now.State != indi.Busy
+	})
+	if err != nil {
+		return err
+	}
+	if p.State == indi.Alert || !slices.Equal(p.On(), to) {
+		c.move.property = property
+		return stoppedShort{h.String() + " may have moved its shutter before the operator restarted, and the shutter did not arrive"}
+	}
+	return nil
+}
+
+// movedOnly reports whether the record says that the device was on its
+// way to the target, and so had not begun the move after it. Every other
+// text leaves that open.
+func movedOnly(doing string, h fmt.Stringer, target switchTarget) bool {
+	return doing == sentence(target.doing+" "+h.String())
 }
 
 // shutterTargets maps a dome's park state to the shutter switch:
@@ -216,7 +265,7 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 			return h, err
 		}
 		if !m.stored {
-			if err := o.storeMoved(ctx, m); err != nil {
+			if err := o.storeMoved(ctx, m, target.doing+" "+h.String()); err != nil {
 				return h, fmt.Errorf("the API server did not store that %s starts to move: %w", h, err)
 			}
 			m.stored = true
@@ -255,13 +304,13 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 // storeMoved records `moved` before a change is sent. After
 // closeStoreWait, a move that closes goes ahead without the record, and
 // the status writer goes on trying to store it.
-func (o *operator) storeMoved(ctx context.Context, m *moveLog) error {
+func (o *operator) storeMoved(ctx context.Context, m *moveLog, doing string) error {
 	if !m.closes {
-		return m.store(ctx)
+		return m.store(ctx, doing)
 	}
 	limited, cancel := context.WithTimeout(ctx, closeStoreWait)
 	defer cancel()
-	if err := m.store(limited); ctx.Err() != nil {
+	if err := m.store(limited, doing); ctx.Err() != nil {
 		return err
 	}
 	return nil
@@ -311,7 +360,7 @@ func (o *operator) returned(ctx context.Context, c procCall, h handle, report fu
 }
 
 // storedMove reports whether the API server has `moved` for action i of
-// the run. An object that is gone keeps no record.
+// the run, and what the device does. An object that is gone keeps no record.
 func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
 	d, ok := t.device(c.res.kind, c.res.name())
 	if !ok || d.object.Metadata.UID != c.res.meta.UID {
@@ -319,7 +368,7 @@ func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
 	}
 	return slices.ContainsFunc(d.object.Status.Procedures, func(s observatory.ProcedureRun) bool {
 		return s.Trigger == run.Trigger && isRunFor(s, *run.Since, time.Time{}) && len(s.Actions) == len(run.Actions) &&
-			s.Actions[i].Moved && s.Actions[i].State == observatory.StepRunning &&
+			s.Actions[i].Moved && s.Actions[i].Summary == run.Actions[i].Summary && s.Actions[i].State == observatory.StepRunning &&
 			s.Actions[i].StartTime != nil && s.Actions[i].StartTime.Equal(*run.Actions[i].StartTime)
 	})
 }

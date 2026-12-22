@@ -273,32 +273,33 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	// driver that was left unparked or that its finalizer still keeps
 	// (silentMounts). Any other telescope that no reservation holds has
 	// no server, and its last session ended.
-	var mountDevices []*device
+	mountDevices := o.silentMounts(t, site.Metadata.Name)
+	holders := map[string]*observatory.Reservation{}
+	for _, d := range mountDevices {
+		holders[d.key()] = o.holderOf(t, d)
+	}
 	var mountHandles []handle
-	silentLocks := map[string]bool{}
-	wayOut := map[string]string{}
 	for _, name := range sortedNames(t.telescopes) {
-		if t.telescopes[name].Spec.Observatory != site.Metadata.Name {
+		holder, held := o.claims.holderOf(name)
+		if !held || t.telescopes[name].Spec.Observatory != site.Metadata.Name {
 			continue
 		}
-		devices := o.silentMounts(t, name)
-		holder, held := o.claims.holderOf(name)
-		if held {
-			ref := serverRef{observatory.TelescopeKind, name}
-			running := lockDevices(t, ref, observatory.MountKind)
-			mountHandles = append(mountHandles, o.handlesOf(t, ref, running)...)
-			for _, d := range running {
-				if !slices.Contains(devices, d) {
-					devices = append(devices, d)
-				}
+		ref := serverRef{observatory.TelescopeKind, name}
+		running := lockDevices(t, ref, observatory.MountKind)
+		mountHandles = append(mountHandles, o.handlesOf(t, ref, running)...)
+		for _, d := range running {
+			holders[d.key()] = t.reservations[holder]
+			if !slices.Contains(mountDevices, d) {
+				mountDevices = append(mountDevices, d)
 			}
-			sortedDevices(devices)
 		}
-		for _, d := range devices {
-			silentLocks[d.key()] = o.silentMountLocks(t, t.reservations[holder], d)
-			wayOut[d.key()] = howToFreeTheDome(name, t.reservations[holder], d)
-		}
-		mountDevices = append(mountDevices, devices...)
+	}
+	sortedDevices(mountDevices)
+	silentLocks := map[string]bool{}
+	wayOut := map[string]string{}
+	for _, d := range mountDevices {
+		silentLocks[d.key()] = o.silentMountLocks(t, holders[d.key()], d)
+		wayOut[d.key()] = howToFreeTheDome(t, site.Metadata.Name, holders[d.key()], d)
 	}
 	var plan sitePlan
 	if len(domeHandles) == 0 && len(mountHandles) == 0 {

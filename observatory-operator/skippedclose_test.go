@@ -55,6 +55,54 @@ func TestADeviceThatNoLongerServesIsNotSafeToPowerOff(t *testing.T) {
 	}
 }
 
+// The device never works again. The message says how a person ends the
+// session, and that way works.
+func TestTheWayOutOfASessionWithADeadDevice(t *testing.T) {
+	t.Parallel()
+	removeFinalizer := func(w *world, kind observatory.Kind, name string) {
+		w.api.deleteNamed(kindCollection(kind), name)
+		time.Sleep(time.Minute)
+		w.dropFinalizer(kind, name)
+		w.api.deleteNamed(kindCollection(kind), name)
+		w.gone(kind, name, time.Minute)
+		time.Sleep(time.Minute)
+	}
+	removeDeactivation := func(w *world, kind observatory.Kind, name string) {
+		w.amend(kind, name, func(spec map[string]any) { delete(spec, "deactivation") })
+	}
+	for _, c := range []struct {
+		kind              observatory.Kind
+		name, device, pod string
+		want              string
+		wayOut            func(*world, observatory.Kind, string)
+	}{
+		{observatory.CameraKind, "east-main", camera, "east-main-camera",
+			"repair it and retry, or remove spec.deactivation from Camera east-main and retry", removeDeactivation},
+		{observatory.DomeKind, "lab", dome, "lab-dome",
+			"repair it and retry, or close it by hand, remove spec.deactivation from Dome lab, and retry", removeDeactivation},
+		{observatory.MountKind, "east", scope, "east-mount",
+			"repair it and retry, or park it by hand, delete the Mount, remove the finalizer observatory.liken.sh/deactivate from it, and retry", removeFinalizer},
+	} {
+		t.Run(c.kind.Name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				for _, p := range observatory.Standards[c.kind].Detect {
+					w.indi.withhold(c.device, p)
+				}
+				w.api.deleteNamed(podsCollection, c.pod)
+				time.Sleep(5 * time.Minute)
+				w.endIn("east-tonight", "east", time.Minute)
+				time.Sleep(2 * time.Hour)
+				w.wantFailed("east-tonight", observatory.StepDeactivation, c.want)
+				c.wayOut(w, c.kind, c.name)
+				w.retry("east-tonight")
+				w.phase("east-tonight", observatory.ReservationReleased, time.Hour)
+			})
+		})
+	}
+}
+
 // The dust cap names a device that never had a cover to close. The
 // session moved nothing, so the cap's deactivation has nothing to undo.
 func TestADeviceThatNeverServedDoesNotKeepTheReservation(t *testing.T) {

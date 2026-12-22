@@ -51,7 +51,7 @@ func (o *operator) silentMountLocks(t *tree, res *observatory.Reservation, d *de
 		return asked && !ended(park)
 	case !d.touched(t):
 		return false
-	case deactivationEnded(res) && o.parks.get(recordKey(d.kind, d.object.Metadata)) == observatory.StateParked:
+	case deactivationEnded(res) && o.parks.get(recordKey(d.kind, d.object.Metadata)).state == observatory.StateParked:
 		// The mount's own report counts for more than its run. An
 		// operator that stopped before it stored the end of the run
 		// leaves the run unfinished for good.
@@ -67,21 +67,28 @@ func (o *operator) silentMountLocks(t *tree, res *observatory.Reservation, d *de
 // Parked` is left out, because its owner leaves it where it is on
 // purpose.
 func (o *operator) leftUnparked(d *device) bool {
-	return asksToPark(d) && o.parks.get(recordKey(d.kind, d.object.Metadata)) == observatory.StateUnparked
+	return asksToPark(d) && o.parks.get(recordKey(d.kind, d.object.Metadata)).state == observatory.StateUnparked
 }
 
-// parkReports holds the last park state that each mount reported, keyed
-// by recordKey. The status writer copies it to the Mount's
-// status.lastPark, and a new operator reads it from there, because a
+// mountReport is where a mount last ran, and the last park state that it
+// reported there. The state is "" until the mount reports one.
+type mountReport struct {
+	state       observatory.ParkState
+	observatory string
+}
+
+// parkReports holds the last report of each mount, keyed by recordKey.
+// The status writer copies it to the Mount's status.lastPark and
+// status.lastObservatory, and a new operator reads it from there, because a
 // mount's driver stops with its session and then reports nothing. The
 // runs of the mount's procedures can't take its place: another INDI
 // client can unpark a mount after its park ended Done.
 type parkReports struct {
 	mu   sync.Mutex
-	last map[string]observatory.ParkState
+	last map[string]mountReport
 }
 
-func (p *parkReports) get(key string) observatory.ParkState {
+func (p *parkReports) get(key string) mountReport {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.last[key]
@@ -94,8 +101,8 @@ func (p *parkReports) load(t *tree) {
 	defer p.mu.Unlock()
 	for _, d := range t.devices {
 		key := recordKey(d.kind, d.object.Metadata)
-		if _, known := p.last[key]; !known && d.object.Status.LastPark != "" {
-			p.last[key] = d.object.Status.LastPark
+		if _, known := p.last[key]; !known && d.object.Status.LastObservatory != "" {
+			p.last[key] = mountReport{d.object.Status.LastPark, d.object.Status.LastObservatory}
 		}
 	}
 }
@@ -107,12 +114,13 @@ func (p *parkReports) forget(snapshot func() *tree) {
 	for _, d := range snapshot().devices {
 		live[recordKey(d.kind, d.object.Metadata)] = true
 	}
-	maps.DeleteFunc(p.last, func(key string, _ observatory.ParkState) bool { return !live[key] })
+	maps.DeleteFunc(p.last, func(key string, _ mountReport) bool { return !live[key] })
 }
 
-// readParks records the park state of each mount that reports one. A
-// mount that moves counts as unparked, because it can stop anywhere.
-// Every mount with a driver counts, also one whose reservation is gone.
+// readParks records the observatory of each mount with a driver, also of
+// one whose reservation is gone, and the park state of each that reports
+// one. A mount that moves counts as unparked, because it can stop
+// anywhere.
 func (o *operator) readParks(t *tree) {
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind {
@@ -122,19 +130,25 @@ func (o *operator) readParks(t *tree) {
 		if !running {
 			continue
 		}
+		key := recordKey(d.kind, d.object.Metadata)
+		last := o.parks.get(key)
+		// The Telescope can be gone already while the driver still runs.
+		if site := t.siteOfServer(on); site != "" {
+			last.observatory = site
+		}
 		for _, h := range o.handlesOf(t, on, []*device{d}) {
 			p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
 			if !ok {
 				continue
 			}
-			state := observatory.StateUnparked
+			last.state = observatory.StateUnparked
 			if parkedMember(p, "PARK") {
-				state = observatory.StateParked
+				last.state = observatory.StateParked
 			}
-			o.parks.mu.Lock()
-			o.parks.last[recordKey(d.kind, d.object.Metadata)] = state
-			o.parks.mu.Unlock()
 		}
+		o.parks.mu.Lock()
+		o.parks.last[key] = last
+		o.parks.mu.Unlock()
 	}
 }
 
@@ -154,7 +168,8 @@ func (o *operator) storeParks(ctx context.Context, report func(string), handles 
 		last := o.parks.get(recordKey(h.d.kind, h.d.object.Metadata))
 		err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
 			d, ok := t.device(h.d.kind, h.d.name())
-			return !ok || d.object.Status.LastPark == last, "waiting for the status of " + h.String() + " to say " + string(last), nil
+			stored := ok && d.object.Status.LastPark == last.state && d.object.Status.LastObservatory == last.observatory
+			return !ok || stored, "waiting for the status of " + h.String() + " to say " + string(last.state), nil
 		})
 		if err != nil {
 			o.logf("storing the park state of %s: %v", h, err)
@@ -186,7 +201,7 @@ func (r *runner) mountsParked(handles []handle) error {
 		i := slices.IndexFunc(handles, func(h handle) bool { return h.d.key() == d.key() })
 		if i < 0 {
 			if r.o.leftUnparked(d) {
-				why = "is not connected, and its last report was that it is unparked: check its driver, park it"
+				why = "is not connected, and its last report was that it is unparked: check its driver and park it, or park it by hand, delete the Mount, and remove the finalizer " + observatory.Finalizer + " from it"
 			}
 		} else if p, ok := handles[i].client().Property(handles[i].name, "TELESCOPE_PARK"); ok && !parkedMember(p, "PARK") {
 			why = "is unparked, so it stays connected: park it, for example in KStars"
@@ -202,12 +217,15 @@ func (r *runner) mountsParked(handles []handle) error {
 
 // howToFreeTheDome says what ends the lock of a mount whose driver has
 // stopped and does not start again by itself. It returns "" for a mount
-// that a reservation holds, because the reservation's own step says what
-// to do (mountsParked).
-func howToFreeTheDome(telescope string, res *observatory.Reservation, d *device) string {
+// that a reservation of its telescope holds, because the reservation's
+// own step says what to do (mountsParked).
+func howToFreeTheDome(t *tree, site string, res *observatory.Reservation, d *device) string {
+	telescope := d.object.Spec.Telescope
 	switch {
 	case deleting(d.object.Metadata):
 		return " (its driver stopped before the mount parked: park it by hand, and then remove the finalizer " + observatory.Finalizer + " from it)"
+	case observatoryOf(t.telescopes[telescope]) != site:
+		return " (it was left unparked, and its telescope is not in this Observatory any more: park it by hand, and then delete the Mount and remove the finalizer " + observatory.Finalizer + " from it)"
 	case res == nil:
 		return " (its reservation went away before the mount parked: reserve Telescope " + telescope + " again and end the reservation, and the mount parks)"
 	}
@@ -258,16 +276,18 @@ func asksToPark(d *device) bool {
 	return slices.ContainsFunc(d.object.Spec.Deactivation, func(a action) bool { return a.State == string(observatory.StateParked) })
 }
 
-// silentMounts returns the mounts of a telescope whose driver does not
-// run and which still count for the lock: each one that a person deleted
-// and that its finalizer keeps, and each one that was left unparked.
-func (o *operator) silentMounts(t *tree, telescope string) []*device {
+// silentMounts returns the mounts whose driver does not run, which last
+// ran in the observatory, and which still count for the lock: each one
+// that a person deleted and that its finalizer keeps, and each one that
+// was left unparked. The mount's spec and its Telescope do not count,
+// because an edit or a delete moves no mount out from under the dome.
+func (o *operator) silentMounts(t *tree, site string) []*device {
 	var out []*device
 	for _, d := range t.devices {
-		if d.kind != observatory.MountKind || d.object.Spec.Telescope != telescope || !(deleting(d.object.Metadata) || o.leftUnparked(d)) {
+		if d.kind != observatory.MountKind || !(deleting(d.object.Metadata) || o.leftUnparked(d)) {
 			continue
 		}
-		if _, running := t.runningOn(d); !running {
+		if _, running := t.runningOn(d); !running && o.parks.get(recordKey(d.kind, d.object.Metadata)).observatory == site {
 			out = append(out, d)
 		}
 	}
@@ -275,18 +295,20 @@ func (o *operator) silentMounts(t *tree, telescope string) []*device {
 }
 
 // keepsFinalizer reports whether a mount must keep its finalizer,
-// because its driver stopped before it parked and a dome of its
-// observatory can close on it. Without the finalizer, a person who
-// deletes the Mount would free the dome.
+// because its driver stopped before it parked and a dome of the
+// observatory where it last ran can close on it. Without the finalizer, a
+// person who deletes the Mount would free the dome.
 func (o *operator) keepsFinalizer(t *tree, d *device) bool {
-	telescope, ok := t.telescopes[d.object.Spec.Telescope]
-	if !ok || !slices.Contains(o.silentMounts(t, telescope.Metadata.Name), d) {
+	site, ok := t.observatories[o.parks.get(recordKey(d.kind, d.object.Metadata)).observatory]
+	if !ok || len(domesOf(t, site)) == 0 || !slices.Contains(o.silentMounts(t, site.Metadata.Name), d) {
 		return false
 	}
-	site, ok := t.observatories[telescope.Spec.Observatory]
-	if !ok || len(domesOf(t, site)) == 0 {
-		return false
-	}
-	holder, _ := o.claims.holderOf(telescope.Metadata.Name)
-	return o.silentMountLocks(t, t.reservations[holder], d)
+	return o.silentMountLocks(t, o.holderOf(t, d), d)
+}
+
+// holderOf returns the reservation that holds the telescope of a mount,
+// or nil.
+func (o *operator) holderOf(t *tree, d *device) *observatory.Reservation {
+	holder, _ := o.claims.holderOf(d.object.Spec.Telescope)
+	return t.reservations[holder]
 }

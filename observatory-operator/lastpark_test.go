@@ -148,7 +148,16 @@ func TestDisconnectAsksForTheLastReportOfASilentMount(t *testing.T) {
 				w.indi.setState("east-telescope", camera, "CCD_TEMPERATURE", "Ok")
 				w.phase("east-tonight", c.phase, time.Hour)
 				if c.unparks {
-					w.wantFailed("east-tonight", observatory.StepDisconnect, "Mount east is not connected, and its last report was that it is unparked")
+					w.wantFailed("east-tonight", observatory.StepDisconnect, "Mount east is not connected, and its last report was that it is unparked: "+
+						"check its driver and park it, or park it by hand, delete the Mount, and remove the finalizer observatory.liken.sh/deactivate from it, and then retry")
+					w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+					time.Sleep(time.Minute)
+					w.dropFinalizer(observatory.MountKind, "east")
+					w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+					w.gone(observatory.MountKind, "east", time.Minute)
+					time.Sleep(time.Minute)
+					w.retry("east-tonight")
+					w.phase("east-tonight", observatory.ReservationReleased, time.Hour)
 				}
 			})
 		})
@@ -273,6 +282,127 @@ func TestADeletedMountThatWasLeftUnparkedStillKeepsTheDomeOpen(t *testing.T) {
 		w.gone(observatory.MountKind, "east", time.Minute)
 		w.retry("west-tonight")
 		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// The mount stood under the dome when its driver stopped. A change of the
+// objects around it moves nothing, so the dome stays open.
+func TestAMountThatWasLeftUnparkedKeepsTheDomeWhereItLastRan(t *testing.T) {
+	t.Parallel()
+	telescopes, mounts := kindCollection(observatory.TelescopeKind), kindCollection(observatory.MountKind)
+	for _, c := range []struct {
+		name    string
+		changes func(*world)
+	}{
+		{"the Telescope is deleted", func(w *world) { w.api.deleteNamed(telescopes, "east") }},
+		{"the Telescope and the Mount are deleted", func(w *world) {
+			w.api.deleteNamed(telescopes, "east")
+			w.api.deleteNamed(mounts, "east")
+		}},
+		{"the Mount names another telescope", func(w *world) {
+			w.amend(observatory.MountKind, "east", func(spec map[string]any) { spec["telescope"] = "shed" })
+		}},
+		{"the Telescope names another observatory", func(w *world) {
+			w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) { spec["observatory"] = "field" })
+		}},
+		{"the Telescope is deleted and the operator restarts", func(w *world) {
+			w.api.deleteNamed(telescopes, "east")
+			w.restart()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := bothReady(t)
+				w.losesReservation()
+				c.changes(w)
+				time.Sleep(time.Minute)
+				if got := w.siteLocks(); !strings.Contains(got, "Mount east") || !strings.Contains(got, "remove the finalizer") {
+					t.Errorf("LocksRelayed = %q, want it to name the mount and the way out", got)
+				}
+				w.endIn("west-tonight", "west", time.Minute)
+				w.phase("west-tonight", observatory.ReservationFailed, time.Hour)
+				if got := w.indi.parked(site, dome, domePark); !strings.Contains(got, "UNPARK") {
+					t.Errorf("DOME_PARK = %q over a mount that was left unparked, want it unparked", got)
+				}
+
+				// The person parks the mount by hand.
+				w.api.deleteNamed(mounts, "east")
+				time.Sleep(time.Minute)
+				w.dropFinalizer(observatory.MountKind, "east")
+				w.api.deleteNamed(mounts, "east")
+				w.gone(observatory.MountKind, "east", time.Minute)
+				w.retry("west-tonight")
+				w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+			})
+		})
+	}
+}
+
+// A person removes the Telescope with its finalizer, so it is gone while
+// the mount's driver still runs.
+func TestAMountOfADeletedTelescopeKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.api.deleteNamed(kindCollection(observatory.TelescopeKind), "east")
+		w.dropFinalizer(observatory.TelescopeKind, "east")
+		w.api.deleteNamed(kindCollection(observatory.TelescopeKind), "east")
+		w.losesReservation()
+		if got := w.siteLocks(); !strings.Contains(got, "Mount east") {
+			t.Errorf("LocksRelayed = %q, want Mount east in it", got)
+		}
+	})
+}
+
+// A person deletes the whole observatory at once. The dome still doesn't
+// close on the mount that was left unparked, and everything goes once the
+// person has parked it.
+func TestDeletingEverythingDoesNotCloseTheDomeOnAMount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.losesReservation()
+		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "west-tonight")
+		for _, kind := range observatory.Kinds {
+			for _, name := range w.api.names(kindCollection(kind)) {
+				if kind != observatory.ReservationKind {
+					w.api.deleteNamed(kindCollection(kind), name)
+				}
+			}
+		}
+		w.phase("west-tonight", observatory.ReservationFailed, time.Hour)
+		if got := w.indi.parked(site, dome, domePark); !strings.Contains(got, "UNPARK") {
+			t.Errorf("DOME_PARK = %q over a mount that was left unparked, want it unparked", got)
+		}
+		w.dropFinalizer(observatory.MountKind, "east")
+		w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+		w.gone(observatory.MountKind, "east", time.Minute)
+		time.Sleep(time.Minute)
+		w.retry("west-tonight")
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		for _, kind := range observatory.Kinds {
+			if left := w.api.names(kindCollection(kind)); len(left) > 0 {
+				t.Errorf("%s %q still exist, want none", kind.Name, left)
+			}
+		}
+	})
+}
+
+// The mount's driver stops during the park, so nobody knows where the
+// mount is.
+func TestAMountWhoseDriverStoppedDuringItsParkKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.indi.move(scope, mountPark)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.losesReservation()
+		if got := w.siteLocks(); !strings.Contains(got, "Mount east") {
+			t.Errorf("LocksRelayed = %q, want Mount east in it", got)
+		}
 	})
 }
 

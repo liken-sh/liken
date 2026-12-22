@@ -312,7 +312,7 @@ func (o *operator) procedureStarted(c procCall) {
 func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
 	key, a := c.res.record(), c.actions[i]
 	record := &run.Actions[i]
-	mayHaveMoved := record.State == observatory.StepRunning && record.Moved
+	mayHaveMoved, doing := record.State == observatory.StepRunning && record.Moved, record.Summary
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)
@@ -328,9 +328,9 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 	summary := ""
 	var short stoppedShort
 	stopped := false
-	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), run: ctx, left: c.left}
-	c.move.store = func(ctx context.Context) error {
-		record.Moved = true
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, run: ctx, left: c.left}
+	c.move.store = func(ctx context.Context, doing string) error {
+		record.Moved, record.Summary = true, sentence(doing)
 		o.runs.put(key, *run)
 		return o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedMove(t, c, *run, i), "", nil })
 	}
@@ -345,6 +345,9 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 			err = fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), lowerFirst(firstNonEmpty(last, err.Error())))
 		}
 		cancel()
+		if err != nil && c.move.unreachable && ctx.Err() == nil {
+			err = fmt.Errorf("%w: %s", err, repairOrGiveUp(c.res.kind, c.res.name()))
+		}
 	}
 	stop := stamp()
 	record.StopTime = &stop
@@ -441,7 +444,8 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 	}
 	h, err := o.deviceHandle(wait, c, a, report)
 	if err != nil {
-		if isSkip(err) && c.ending && a.leavesSafe() && o.sessionServed(c) {
+		c.move.unreachable = c.ending && a.leavesSafe() && o.sessionServed(c)
+		if isSkip(err) && c.move.unreachable {
 			// A Skipped action ends the step well, and the reservation
 			// would report SafeToPowerOff with a mount unparked or a
 			// sensor cold.
@@ -451,6 +455,20 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 	}
 	summary, err := o.act(ctx, wait, c, h, a, report)
 	return summary, o.explainRefusal(c, h, a, err)
+}
+
+// repairOrGiveUp says how a person ends a session with a device that can't
+// park, close, or warm. A mount keeps the dome open until the Mount is
+// gone, because removing its deactivation would let the dome close on it.
+func repairOrGiveUp(kind observatory.Kind, name string) string {
+	const repair = "repair it and retry, or "
+	switch kind {
+	case observatory.MountKind:
+		return repair + "park it by hand, delete the Mount, remove the finalizer " + observatory.Finalizer + " from it, and retry"
+	case observatory.DomeKind, observatory.DustCapKind:
+		return repair + "close it by hand, remove spec.deactivation from " + kind.Name + " " + name + ", and retry"
+	}
+	return repair + "remove spec.deactivation from " + kind.Name + " " + name + " and retry"
 }
 
 // sessionServed reports whether the call's device can have moved,

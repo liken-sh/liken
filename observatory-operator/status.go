@@ -398,7 +398,8 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	}
 	next.Conditions = []observatory.Condition{parent, ready}
 	next.Procedures = o.runs.list(recordKey(d.kind, d.object.Metadata))
-	next.LastPark = o.parks.get(recordKey(d.kind, d.object.Metadata))
+	last := o.parks.get(recordKey(d.kind, d.object.Metadata))
+	next.LastPark, next.LastObservatory = last.state, last.observatory
 	// A device in Error can still be connected, for example when one
 	// setting failed. Its state is then as true as before, and a station
 	// that hid its danger behind the fault would close no roof.

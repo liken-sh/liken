@@ -331,7 +331,10 @@ kubectl annotate reservation east-tonight -n observatory observatory.liken.sh/re
 
 When the message says that the mount is not connected, or that it
 reports no park state, check its cable, its power, and its driver's log
-first. The operator connects the mount again when its driver runs.
+first. The operator connects the mount again when its driver runs. If
+the driver can't run again, park the mount by hand, delete the `Mount`,
+remove its finalizer as in [A delete does not
+finish](#a-delete-does-not-finish), and retry the reservation.
 
 ## The dome does not close after a reservation was removed
 
@@ -350,8 +353,11 @@ kubectl get observatory lab -n observatory \
 Look at the equipment, and then reserve the telescope again. When its phase is `Ready`,
 delete the new reservation. The mount parks in the `Deactivation` step,
 and then the dome closes. If the mount can't move, park it by hand and
-delete the `Mount`. [A delete does not finish](#a-delete-does-not-finish) says what
-to do when the `Mount` stays.
+delete the `Mount`. Do the same when the `Telescope` is gone, or when
+the `Mount` or the `Telescope` now belongs to another observatory,
+because the mount still stands under this dome. [A delete does not
+finish](#a-delete-does-not-finish) says what to do when the `Mount`
+stays.
 
 ## A park, a close, or a warm is not done
 
@@ -363,6 +369,14 @@ restarted without its hardware. `SafeToPowerOff` stays `False`, because the moun
 can be unparked. Check the device's cable and power, and delete its pod
 to start the driver again. When the device's `Ready` is `True`, retry
 the reservation as described below.
+
+When the device can't work again tonight, the message also says how to
+end the session without it. Close a dome or a dust cap by hand, or let a
+camera warm by itself, then remove `spec.deactivation` from the resource
+and retry the reservation. Don't do that for a mount, because the dome
+could then close on it. Park the mount by hand, delete the `Mount`, and
+remove its finalizer, as in [A delete does not
+finish](#a-delete-does-not-finish).
 
 ## Run a failed step again
 

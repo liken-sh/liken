@@ -4,6 +4,7 @@ package main
 // end nobody saw.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -417,6 +418,150 @@ func TestAMoveThatAPersonStoppedWhileNoOperatorRanIsNotSentAgain(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The dome reaches its park while no operator runs, and its shutter does
+// not follow by itself. Nobody stopped the shutter, so the next operator
+// closes it.
+func TestTheShutterClosesAfterADomeThatParkedWhileNoOperatorRan(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask(site, dome, "DOME_SHUTTER_PARK_POLICY", "SHUTTER_CLOSE_ON_PARK=Off", "SHUTTER_OPEN_ON_UNPARK=Off")
+		w.indi.move(dome, domePark)
+		w.weather("Alert")
+		w.until(5*time.Minute, "the dome does not start to park", func() bool { return w.indi.parked(site, dome, domePark) == "Busy PARK" })
+		w.settle()
+		w.halt()
+		w.indi.setState(site, dome, domePark, "Ok")
+		w.start()
+		w.until(5*time.Minute, "the shutter does not close", func() bool {
+			return w.indi.parked(site, dome, "DOME_SHUTTER") == "Ok SHUTTER_CLOSE"
+		})
+		if got := w.moveStopped(observatory.DomeKind, "lab"); strings.HasPrefix(got, "True") {
+			t.Errorf("MoveStopped = %q, and nobody stopped the dome", got)
+		}
+	})
+}
+
+// An operator can end right after it sent a move. The API server already
+// has the record of the dome's own move then, and later of the shutter's.
+func TestTheRecordOfAMoveIsStoredBeforeTheMoveIsSent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask(site, dome, "DOME_SHUTTER_PARK_POLICY", "SHUTTER_CLOSE_ON_PARK=Off", "SHUTTER_OPEN_ON_UNPARK=Off")
+		var records []string
+		w.indi.mu.Lock()
+		w.indi.onSent = func(change string) {
+			if strings.Contains(change, domePark) || strings.Contains(change, "DOME_SHUTTER ") {
+				a := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]").Actions[0]
+				records = append(records, fmt.Sprintf("%t %s", a.Moved, a.Summary))
+			}
+		}
+		w.indi.mu.Unlock()
+		w.weather("Alert")
+		w.until(5*time.Minute, "the shutter does not close", func() bool {
+			return w.indi.parked(site, dome, "DOME_SHUTTER") == "Ok SHUTTER_CLOSE"
+		})
+		w.indi.mu.Lock()
+		defer w.indi.mu.Unlock()
+		if want := []string{"true Parking Dome lab", "true Closing the shutter of Dome lab"}; !slices.Equal(records, want) {
+			t.Errorf("the stored records at the sends = %q, want %q", records, want)
+		}
+	})
+}
+
+// The reservation ends while no operator runs, so nothing resumes the
+// activation that opened the equipment. The Deactivation step sends the
+// device no other move.
+func TestAMoveOfARunThatDoesNotResumeIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		server, device, property string
+		kind                     observatory.Kind
+		object, dome             string
+	}{
+		{"east-telescope", scope, mountPark, observatory.MountKind, "east", "PARK"},
+		{site, dome, domePark, observatory.DomeKind, "lab", "PARK"},
+		// The park state of a dome that starts unparked does not change,
+		// so the operator opens the shutter itself.
+		{site, dome, "DOME_SHUTTER", observatory.DomeKind, "lab", "UNPARK"},
+	} {
+		t.Run(c.property, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.preset(dome, domePark, c.dome)
+				w.indi.preset(dome, "DOME_SHUTTER", "SHUTTER_CLOSE")
+				w.indi.move(c.device, c.property)
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.until(20*time.Minute, "the move does not start", func() bool { return w.indi.state(c.server, c.device, c.property) == "Busy" })
+				w.settle()
+				w.endIn("east-tonight", "east", time.Minute)
+				w.halt()
+				w.stopHalfway(c.server, c.device, c.property)
+				time.Sleep(2 * time.Minute)
+				sent := w.indi.count(c.server, c.device+"."+c.property)
+				w.start()
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if n := w.indi.count(c.server, c.device+"."+c.property) - sent; n != 0 {
+					t.Errorf("%s was sent %d times after a person stopped it, want none", c.property, n)
+				}
+				if got := w.moveStopped(c.kind, c.object); !strings.HasPrefix(got, "True ") {
+					t.Errorf("MoveStopped = %q, want it True", got)
+				}
+			})
+		})
+	}
+}
+
+// The roof reached the end of its move while no operator ran. It has no
+// shutter that could have stopped.
+func TestARollOffRoofThatArrivedWhileNoOperatorRanCloses(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.withhold(dome, "DOME_SHUTTER")
+		w.indi.preset(scope, mountPark, "PARK")
+		w.indi.preset(dome, domePark, "PARK")
+		w.indi.move(dome, domePark)
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.until(20*time.Minute, "the roof does not start to open", func() bool { return w.indi.state(site, dome, domePark) == "Busy" })
+		w.settle()
+		w.endIn("east-tonight", "east", time.Minute)
+		w.halt()
+		w.indi.still(dome, domePark)
+		w.indi.setState(site, dome, domePark, "Ok")
+		time.Sleep(2 * time.Minute)
+		w.start()
+		w.phase("east-tonight", observatory.ReservationReleased, time.Hour)
+		if got := w.lastDomePark(); !strings.Contains(got, " PARK=On") {
+			t.Errorf("the last change of the roof is %q, want a park", got)
+		}
+	})
+}
+
+// A new server counts the changes from the start again. The person's park
+// still clears the stop.
+func TestAPersonsParkOnANewServerClearsTheStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := domeStopsInTheRain(t)
+		w.indi.still(dome, domePark)
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		for range 500 {
+			w.indi.setState(site, dome, "DOME_SHUTTER", "Ok")
+		}
+		w.settle()
+		w.api.deleteNamed(podsCollection, "lab-observatory")
+		w.wantConnected(site, dome, 10*time.Minute)
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		w.indi.ask(site, dome, domePark, "PARK=On", "UNPARK=Off")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "False MoveCompleted")
+	})
 }
 
 // A person deletes the dust cap, and its deactivation closes it. The

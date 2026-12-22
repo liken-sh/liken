@@ -130,7 +130,16 @@ spec:
                     and `Unparked` for every other report. It stays
                     after the driver stops. While it is `Unparked` and
                     the mount's `deactivation` has a `state: Parked`,
-                    no `Dome` of its `Observatory` parks.
+                    no `Dome` of the `Observatory` in
+                    `lastObservatory` parks.
+                lastObservatory:
+                  type: string
+                  description: >-
+                    The `Observatory` where the mount's driver last
+                    ran. It stays after the driver stops, and it
+                    doesn't change when you delete the `Telescope` or
+                    edit `spec.telescope`, because neither moves the
+                    mount out from under the dome.
                 display:
                   type: object
                   description: >-

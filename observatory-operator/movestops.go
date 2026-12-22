@@ -124,7 +124,7 @@ func (s *moveStops) load(t *tree) {
 						continue
 					}
 					s.interrupted[key][target.property] = []string{target.member}
-					if shutter := shutterTargets[state]; d.kind == observatory.DomeKind {
+					if shutter := shutterTargets[state]; d.kind == observatory.DomeKind && !movedOnly(a.Summary, handle{d: d}, target) {
 						s.interrupted[key][shutter.property] = []string{shutter.member}
 					}
 				}

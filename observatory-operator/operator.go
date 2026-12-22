@@ -151,7 +151,7 @@ func newOperator(namespace string, client *apiclient.Client, dialer indi.Dialer)
 	o.runs = newRunRecords(o.structure)
 	o.activity = newActivity(o.structure)
 	o.stops = newMoveStops(o.structure)
-	o.parks = &parkReports{last: map[string]observatory.ParkState{}}
+	o.parks = &parkReports{last: map[string]mountReport{}}
 	o.life = context.Background()
 	o.servers = newServers(o)
 	o.guiderConns = newGuiderConns(o)

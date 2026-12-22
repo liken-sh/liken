@@ -129,6 +129,9 @@ status of the `FilterWheel` and not of the `Camera`.
   reported last. It stays after the driver stops. A mount that was left
   `Unparked` [keeps the dome
   open](/docs/concepts/dome-and-mount-locks/).
+- `lastObservatory`: on a `Mount` only, the `Observatory` where its
+  driver last ran. A mount that was left `Unparked` keeps the domes of
+  that observatory open.
 - `readings`: on a `Mount` and a `FilterWheel` only, values that the
   operator derives from several properties and that no typed field
   holds. `status.readings.state` is what the mount does.
