@@ -204,7 +204,7 @@ What the playback pod is doing. media-operator writes this from what the pod rep
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="status--phase"></span>`phase` | string | no | Where the run is in its lifecycle. `Pending` means not yet playing, `Running` means playing or paused, and `Finished` and `Failed` are the ends. The phase only moves forward, so a pause shows in `paused` and `activity`, not here. One of: `Pending`, `Running`, `Finished`, `Failed`. |
+| <span id="status--phase"></span>`phase` | string | no | Where the run is in its lifecycle. `Pending` means not yet playing, and `Running` means playing or paused, so a pause shows in `paused` and `activity`, not here. `Finished` is final. `Failed` means that the playback pod failed or that the `Play` can't run as written. The operator starts a failed pod again and tries the `Play` again after its cause is fixed, so the phase can return to `Pending` and `Running`. One of: `Pending`, `Running`, `Finished`, `Failed`. |
 | <span id="status--activity"></span>`activity` | string | no | What the Play is doing now, for reading at a glance. `Starting` is the `Pending` phase, `Playing` and `Paused` are the `Running` phase, and `Finished` and `Failed` match the phase. One of: `Starting`, `Playing`, `Paused`, `Finished`, `Failed`. |
 | <span id="status--paused"></span>`paused` | boolean | no | True while the current item is paused. |
 | <span id="status--item"></span>`item` | integer | no | The position in `spec.items` of the item that plays now, counting from 1. |

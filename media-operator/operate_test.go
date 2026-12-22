@@ -1630,6 +1630,22 @@ func TestAFailedPodIsRecreatedAtTheSavedPosition(t *testing.T) {
 	}
 }
 
+// Failed is not final. The status is Failed from an earlier pass, and the
+// Play plays again once its pod does.
+func TestAFailedPlayRunsAgain(t *testing.T) {
+	cluster := runningCluster(housePlayer())
+	cluster.plays["movie"].Status.Phase = phaseFailed
+	cluster.pods["movie-playback"].Status.Phase = podFailed
+	media := testOperator(t, cluster, make(chan struct{}, 1))
+
+	media.pass()
+	mustMatch(t, cluster.plays["movie"].Status.Phase, phasePending)
+
+	cluster.pods["movie-playback"].Status.Phase = podRunning
+	media.pass()
+	mustMatch(t, cluster.plays["movie"].Status.Phase, phaseRunning)
+}
+
 // mpv exited with status zero and the pod Succeeded, so the film ended.
 // A finished film is final, so the operator recreates nothing and the
 // Play shows Finished.

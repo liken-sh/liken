@@ -51,8 +51,9 @@ func buildPlayStatus(play *Play, player *Player, buildErr error, pod *Pod, lates
 		return PlayStatus{Phase: phaseFailed, Message: buildErr.Error()}
 	}
 	if player == nil {
-		// Pending, not Failed, because Failed is final and the Player
-		// can still be created after the Play.
+		// Pending, not Failed, because the Player can still be created
+		// after the Play. A change to Failed posts a Warning and counts in
+		// media_playback_failures_total, and here nothing has failed.
 		return PlayStatus{
 			Phase:   phasePending,
 			Message: fmt.Sprintf("the Player %s does not exist in this namespace", playerName(play)),
