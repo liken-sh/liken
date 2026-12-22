@@ -27,6 +27,16 @@ scheduling and pod lifecycle decisions to Kubernetes. If you need to
 work around an upstream bug, link to the issue in a comment where
 you implement the workaround.
 
+## Design for the people who do this for a living
+
+The maintainer's interests decide what we build. They don't set the
+limit of what it can do. Design each component for people who work in
+that field, such as a recording engineer or an observatory's staff.
+Use their vocabulary, and meet their standards for scale and
+reliability. A beginner should get good results from the defaults,
+and learn how professionals work along the way. A home setup is a
+good first test, but it's never the reason to leave something out.
+
 ## Hardware operators stand on their own
 
 Design each hardware operator so that someone can use the hardware
