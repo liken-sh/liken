@@ -88,10 +88,9 @@ operator keeps the driver's last report in the `Mount`'s
 `status.lastPark`. While that is `Unparked`, the mount keeps the dome
 open, unless its `deactivation` has no `state: Parked`. This happens
 when somebody removed the reservation's finalizer before the mount
-parked, or unparked the mount in KStars while the reservation ended. To
-free the dome, reserve the telescope again and end the reservation, so
-that the mount parks. The `LocksRelayed` condition names the telescope,
-and [The dome does not close after a reservation was
+parked. To free the dome, reserve the telescope again and end the
+reservation, so that the mount parks. The `LocksRelayed` condition names
+the telescope, and [The dome does not close after a reservation was
 removed](/docs/guides/troubleshoot/#the-dome-does-not-close-after-a-reservation-was-removed)
 gives the steps.
 

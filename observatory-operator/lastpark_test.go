@@ -5,6 +5,7 @@ package main
 // lets its driver stop, and then has something ask the dome to park.
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -35,11 +36,128 @@ func (w *world) losesReservation() {
 	w.settle()
 }
 
-// The camera still warms after the mount and the dome parked. A person
-// opens the dome and unparks the mount in that time. StopSite then finds
-// an open dome, and a mount whose park ended Done and whose driver has
-// stopped.
-func TestStopSiteDoesNotCloseTheDomeOnAMountThatWasUnparkedAgain(t *testing.T) {
+// The camera still warms after the mount parked. A person unparks the
+// mount in that time, so its park is Done and it is unparked when the
+// telescope disconnects.
+func TestAMountThatWasUnparkedAgainStaysConnected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.hold(camera, "CCD_TEMPERATURE")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(5*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
+		w.openDome()
+		w.settle()
+		w.unparkInKStars()
+		w.phase("east-tonight", observatory.ReservationFailed, time.Hour)
+		want := "Mount east is unparked, so it stays connected: park it, for example in KStars, and then retry with the annotation observatory.liken.sh/retry=1"
+		w.wantFailed("east-tonight", observatory.StepDisconnect, want)
+		if got := w.indi.connected("east-telescope"); !slices.Contains(got, scope) || !slices.Contains(got, camera) {
+			t.Errorf("connected = %q, want the mount and the camera among them", got)
+		}
+
+		w.retry("east-tonight")
+		time.Sleep(time.Minute)
+		w.wantFailed("east-tonight", observatory.StepDisconnect, want)
+
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.retry("east-tonight")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+		if got := w.lastSent(site, dome, domePark); got != " PARK=On UNPARK=Off" {
+			t.Errorf("the last change of the dome's park = %q, want PARK=On", got)
+		}
+	})
+}
+
+// The camera takes its time to disconnect, and a person unparks the
+// mount meanwhile. The mount's turn comes after the camera's.
+func TestAMountThatIsUnparkedWhileTheCameraDisconnectsStaysConnected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.hold(camera, "CONNECTION")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(10*time.Minute, "the camera is not asked to disconnect", func() bool {
+			r, _ := w.reservation("east-tonight")
+			return strings.Contains(stepOf(r, observatory.StepDisconnect).Summary, "Camera")
+		})
+		w.openDome()
+		w.settle()
+		w.unparkInKStars()
+		w.indi.release(camera, "CONNECTION")
+		w.indi.ask("east-telescope", camera, "CONNECTION", "CONNECT=Off", "DISCONNECT=On")
+		w.phase("east-tonight", observatory.ReservationFailed, 10*time.Minute)
+		w.wantFailed("east-tonight", observatory.StepDisconnect, "Mount east is unparked")
+		if got := w.indi.connected("east-telescope"); !slices.Contains(got, scope) {
+			t.Errorf("connected = %q, want the mount among them", got)
+		}
+	})
+}
+
+// The mount's driver restarts while the person is on the way to park it.
+// The operator connects it again, so that the person can.
+func TestAnUnparkedMountIsConnectedAgainAfterDisconnectFailed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.hold(camera, "CCD_TEMPERATURE")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(5*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
+		w.openDome()
+		w.settle()
+		w.unparkInKStars()
+		w.phase("east-tonight", observatory.ReservationFailed, time.Hour)
+		w.api.deleteNamed(podsCollection, "east-mount")
+		w.until(5*time.Minute, "the mount does not connect again", func() bool {
+			_, exists := w.api.object(podsCollection, "east-mount")
+			return exists && slices.Contains(w.indi.connected("east-telescope"), scope)
+		})
+	})
+}
+
+// A mount that is silent when the telescope disconnects can be in any
+// position, unless its last report was that it is parked.
+func TestDisconnectAsksForTheLastReportOfASilentMount(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		unparks bool
+		phase   observatory.ReservationPhase
+	}{
+		{"parked", false, observatory.ReservationReleased},
+		{"unparked", true, observatory.ReservationFailed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				w.indi.hold(camera, "CCD_TEMPERATURE")
+				w.endIn("east-tonight", "east", time.Minute)
+				w.until(5*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
+				if c.unparks {
+					w.openDome()
+					w.settle()
+					w.unparkInKStars()
+				}
+				w.settle()
+				w.indi.hold(scope, "CONNECTION")
+				w.api.deleteNamed(podsCollection, "east-mount")
+				time.Sleep(time.Minute)
+				w.indi.release(camera, "CCD_TEMPERATURE")
+				w.indi.setState("east-telescope", camera, "CCD_TEMPERATURE", "Ok")
+				w.phase("east-tonight", c.phase, time.Hour)
+				if c.unparks {
+					w.wantFailed("east-tonight", observatory.StepDisconnect, "Mount east is not connected, and its last report was that it is unparked")
+				}
+			})
+		})
+	}
+}
+
+// The driver comes back without its hardware after the mount parked, and
+// defines no park property. The mount may have been moved by hand since.
+func TestAMountWithNoParkStateStaysConnected(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := readyWorld(t)
@@ -47,28 +165,25 @@ func TestStopSiteDoesNotCloseTheDomeOnAMountThatWasUnparkedAgain(t *testing.T) {
 		w.endIn("east-tonight", "east", time.Minute)
 		w.until(5*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
 		w.settle()
-		w.openDome()
-		w.settle()
-		w.unparkInKStars()
+		w.indi.withhold(scope, mountPark)
+		w.api.recreate("east-mount")
+		w.wantConnected("east-telescope", scope, 2*time.Minute)
 		w.phase("east-tonight", observatory.ReservationFailed, time.Hour)
-		if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
-			t.Errorf("DOME_PARK = %q over a mount that was left unparked, want %q", got, "Alert UNPARK")
-		}
-		want := "False Waiting: Waiting for Mount east to report TELESCOPE_PARK (its driver stopped before the mount parked: " +
-			"delete Reservation east-tonight and remove the finalizer observatory.liken.sh/deactivate from it, " +
-			"and then reserve Telescope east again and end the reservation, and the mount parks)"
-		if got := w.siteLocks(); got != want {
-			t.Errorf("LocksRelayed = %q, want %q", got, want)
-		}
+		w.wantFailed("east-tonight", observatory.StepDisconnect, "Mount east reports no park state, so it stays connected")
+		w.wantConnected("east-telescope", scope, time.Second)
+	})
+}
 
-		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
-		w.dropFinalizer(observatory.ReservationKind, "east-tonight")
-		w.indi.release(camera, "CCD_TEMPERATURE")
-		w.endIn("east-again", "east", 10*time.Minute)
-		w.phase("east-again", observatory.ReservationReleased, time.Hour)
-		if got := w.lastSent(site, dome, domePark); got != " PARK=On UNPARK=Off" {
-			t.Errorf("the last change of the dome's park = %q, want PARK=On", got)
-		}
+// The owner of this mount leaves it unparked on purpose.
+func TestAMountThatIsNotAskedToParkDisconnectsUnparked(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.amend(observatory.MountKind, "east", func(spec map[string]any) { delete(spec, "deactivation") })
+		w.amend(observatory.DomeKind, "lab", func(spec map[string]any) { delete(spec, "deactivation") })
+		w.readyTogether("east-tonight")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
 	})
 }
 

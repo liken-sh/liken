@@ -271,6 +271,9 @@ func (o *operator) abort(ctx context.Context, h handle) error {
 // so only the owner is disconnected.
 func (r *runner) disconnect(ctx context.Context, w *stepWork) (outcome, error) {
 	handles, notes := r.liveHandles(ctx, w)
+	if err := r.mountsParked(handles); err != nil {
+		return outcome{}, err
+	}
 	handles = owners(handles)
 	if len(handles) == 0 {
 		return skipped("%s", strings.Join(append([]string{"no device connected"}, notes...), "; "))
@@ -280,6 +283,11 @@ func (r *runner) disconnect(ctx context.Context, w *stepWork) (outcome, error) {
 	var disconnected []string
 	for _, h := range handles {
 		w.report("disconnecting " + h.String())
+		// Another INDI client can unpark the mount while the devices
+		// before it disconnect.
+		if err := r.mountsParked([]handle{h}); h.d.kind == observatory.MountKind && err != nil {
+			return outcome{}, err
+		}
 		if err := h.disconnect(ctx); err != nil {
 			return outcome{}, err
 		}

@@ -131,7 +131,9 @@ func (h handle) restarted() bool {
 
 // keepsConnected reports whether a session wants the device connected
 // now: a reservation has it in its record, connected it, and has not
-// started the step that disconnects it. PowerOff disconnects the
+// started the step that disconnects it. A mount counts again when that
+// step failed, because a person may have to park it (mountsParked), and
+// its driver can restart before that. PowerOff disconnects the
 // Switches of a telescope, because it still switches their outputs.
 // StopSite keeps the observatory's devices connected until it has read
 // the dome (stopsSite).
@@ -159,7 +161,7 @@ func (o *operator) keepsConnected(t *tree, d *device) bool {
 		if site && !stopsSite(s, d.recordedOn.name) {
 			return true
 		}
-		if !site && (s == nil || s.StartTime == nil) {
+		if !site && (s == nil || s.StartTime == nil || (d.kind == observatory.MountKind && s.State == observatory.StepFailed)) {
 			return true
 		}
 	}

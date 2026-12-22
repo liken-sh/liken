@@ -18,6 +18,15 @@ import (
 // Pending, records the session again from the current specs, and
 // returns.
 func (r *runner) failed(ctx context.Context) {
+	if r.status.Step == observatory.StepDisconnect {
+		// Disconnect fails when a mount still has to park (mountsParked).
+		// Only Deactivation creates a missing pod again, and it is Done,
+		// so without this an evicted pod would leave the mount unparked
+		// for good.
+		if ref, telescope, _, err := r.telescope(r.o.snapshot()); err == nil {
+			defer r.keepPodsToDeactivate(ctx, ref, telescope.Metadata)()
+		}
+	}
 	for ctx.Err() == nil {
 		wake := r.o.structure.wait()
 		if !r.refresh() {

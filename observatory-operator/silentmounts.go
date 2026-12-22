@@ -24,6 +24,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -161,25 +162,56 @@ func (o *operator) storeParks(ctx context.Context, report func(string), handles 
 	}
 }
 
+// mountsParked returns an error when a mount that its deactivation parks
+// is not parked. The telescope disconnects next, then its drivers stop
+// and its power goes off. Nobody can park the mount through INDI after
+// that, and the dome can't close over it. So the step fails while the
+// mount still has its connection and its power, and a person parks it.
+//
+// handles are the telescope's connected devices. A mount that is not
+// among them counts by its last report. A mount that never served its
+// kind in the session has not moved in it, so its silence is no reason to
+// keep the telescope.
+func (r *runner) mountsParked(handles []handle) error {
+	t := r.o.snapshot()
+	_, _, devices, err := r.telescope(t)
+	if err != nil {
+		return nil
+	}
+	for _, d := range devices {
+		if d.kind != observatory.MountKind || !asksToPark(d) || !d.touched(t) {
+			continue
+		}
+		why := ""
+		i := slices.IndexFunc(handles, func(h handle) bool { return h.d.key() == d.key() })
+		if i < 0 {
+			if r.o.leftUnparked(d) {
+				why = "is not connected, and its last report was that it is unparked: check its driver, park it"
+			}
+		} else if p, ok := handles[i].client().Property(handles[i].name, "TELESCOPE_PARK"); ok && !parkedMember(p, "PARK") {
+			why = "is unparked, so it stays connected: park it, for example in KStars"
+		} else if !ok && (d.sessionServed() || r.o.leftUnparked(d)) {
+			why = "reports no park state, so it stays connected: check that it is parked and that its driver defines TELESCOPE_PARK"
+		}
+		if why != "" {
+			return fmt.Errorf("%s %s %s, and then retry with the annotation %s=1", d.kind.Name, d.name(), why, annotationRetry)
+		}
+	}
+	return nil
+}
+
 // howToFreeTheDome says what ends the lock of a mount whose driver has
 // stopped and does not start again by itself. It returns "" for a mount
-// whose session still runs its driver.
+// that a reservation holds, because the reservation's own step says what
+// to do (mountsParked).
 func howToFreeTheDome(telescope string, res *observatory.Reservation, d *device) string {
 	switch {
 	case deleting(d.object.Metadata):
 		return " (its driver stopped before the mount parked: park it by hand, and then remove the finalizer " + observatory.Finalizer + " from it)"
 	case res == nil:
 		return " (its reservation went away before the mount parked: reserve Telescope " + telescope + " again and end the reservation, and the mount parks)"
-	case started(res, observatory.StepDisconnect):
-		return " (its driver stopped before the mount parked: delete Reservation " + res.Metadata.Name + " and remove the finalizer " + observatory.Finalizer +
-			" from it, and then reserve Telescope " + telescope + " again and end the reservation, and the mount parks)"
 	}
 	return ""
-}
-
-func started(res *observatory.Reservation, name observatory.StepName) bool {
-	s := findStep(res.Status.Steps, name)
-	return s != nil && s.StartTime != nil
 }
 
 // touched reports whether the session connected the mount. A driver that

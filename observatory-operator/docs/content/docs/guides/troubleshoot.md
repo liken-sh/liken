@@ -309,12 +309,34 @@ When nothing is in the way, do one of these:
 * Complete the move yourself, for example in KStars. The condition
   turns `False` when the device arrives.
 
+## A mount is unparked when the reservation ends
+
+`Disconnect` fails with `Mount east is unparked, so it stays connected`
+when somebody unparked the mount after the `Deactivation` step parked
+it. The telescope keeps its connection and its power, and the dome
+refuses to park over the mount. Look at the equipment, and park the
+mount in KStars or with this command, which names the example
+observatory's simulator:
+
+```sh
+kubectl -n observatory exec east-telescope -- indi_setprop "Telescope Simulator.TELESCOPE_PARK.PARK=On"
+```
+
+When the `Mount`'s `Parked` condition is `True`, retry the reservation:
+
+```sh
+kubectl annotate reservation east-tonight -n observatory observatory.liken.sh/retry=1
+```
+
+When the message says that the mount is not connected, or that it
+reports no park state, check its cable, its power, and its driver's log
+first. The operator connects the mount again when its driver runs.
+
 ## The dome does not close after a reservation was removed
 
 When somebody removes the finalizer of a reservation before its mount
 parked, the operator stops the mount's driver, and the mount stays
-where it was. The same happens when somebody unparks the mount in KStars
-while the reservation ends. The dome then refuses to park, because it
+where it was. The dome then refuses to park, because it
 could close on the mount, and the reservation that ends last fails. The
 `Mount`'s `status.lastPark` is `Unparked`, and the observatory's
 condition `LocksRelayed` names the mount and the telescope:
@@ -324,9 +346,7 @@ kubectl get observatory lab -n observatory \
   -o jsonpath='{.status.conditions[?(@.type=="LocksRelayed")].message}'
 ```
 
-When a failed reservation still holds the telescope, the message names
-it. Look at the equipment, delete that reservation, and remove its
-finalizer. Then reserve the telescope again. When its phase is `Ready`,
+Look at the equipment, and then reserve the telescope again. When its phase is `Ready`,
 delete the new reservation. The mount parks in the `Deactivation` step,
 and then the dome closes. If the mount can't move, park it by hand and
 delete the `Mount`. [A delete does not finish](#a-delete-does-not-finish) says what

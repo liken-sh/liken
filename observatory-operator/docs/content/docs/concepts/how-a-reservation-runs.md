@@ -39,7 +39,7 @@ on.
 | `StopWork` | Stops whatever the equipment is still doing: PHD2's exposures and guiding with `stop_capture`, then the exposures and the mount's motion, all at the same time. Each device has 30 seconds to stop. `Skipped` when nothing runs. | 2 min |
 | `Deactivation` | Runs the deactivation procedures from the bottom up: those of the devices of the telescope's trains, then those of the `Telescope`'s own devices and the `Telescope`. When the last active telescope in the observatory ends, it then runs those of the observatory's devices and the `Observatory`. Every device is still connected. | none, but each action has a timeout |
 | `StopGuider` | Deletes the guider's pod, `Service`, and `ConfigMap`, while its camera and mount are still connected. | 2 min |
-| `Disconnect` | Disconnects the devices in the reverse order of `Connect`. | 2 min |
+| `Disconnect` | Disconnects the devices in the reverse order of `Connect`. Fails while a mount that its `deactivation` parks is not parked. | 2 min |
 | `StopDevices` | Stops the drivers of every device except the `Switch` devices, and deletes their pods, including the pods of devices that a person deleted. | 2 min |
 | `PowerOff` | Switches the outputs off, except an output that a device on another server still uses, then stops the `Switch` pods and the telescope's server. It reads the outputs from the reservation's `status.session`, so it also switches off the output of a device that a person deleted. | 5 min |
 | `StopSite` | Checks that each dome is closed, disconnects the observatory's devices, switches their outputs off, except an output that a device on another server still uses, and stops the observatory's server. `Skipped` with `In use by Reservation <name>` while another telescope in the observatory is `Ready`, `Activating`, or in `Error`. When reservations of several telescopes in the observatory deactivate together, the one whose telescope's name sorts last stops the observatory, and each of the others skips with `Reservation <name> stops Observatory <observatory>`. A reservation whose own `StopSite` already finished does not count. Before the last one's step starts, it waits until the others release their telescopes. While it waits, the reservation stays `Deactivating`, its `status.step` is `StopSite`, the step is `Pending` with a summary such as `Stops Observatory lab when Reservation east-tonight releases Telescope east`, and the step starts when the other reservations release their telescopes. | 5 min, which does not count the wait or the dome's own actions |
@@ -79,6 +79,13 @@ and its summary names each failure. `Deactivation` also runs after a
 `Activation` step, because a mount can be unparked when it connects.
 When `Deactivation` fails, the steps after it don't run, so the devices
 keep their connection and their power while you look at them.
+
+`Disconnect` reads each mount that its `deactivation` parks, because
+someone can unpark a mount in KStars after it parked. When the mount is
+unparked, moves, or reports no park state, the step fails. The mount
+keeps its connection and its power, so you can still park it. Park it,
+and then retry the reservation. A mount whose `deactivation` has no
+`state: Parked` disconnects as it is.
 
 A dome that loses its power while it is open can't be closed, so
 `StopSite` reads each dome that its `deactivation` parks. When the dome
