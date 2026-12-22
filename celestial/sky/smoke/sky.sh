@@ -28,9 +28,9 @@ done
 docker exec "$id" /sky ready
 
 answer=$(curl --fail --silent --show-error --unix-socket "$run/sky.sock" http://sky/night --data \
-	'{"time": "2026-12-22T03:00:00Z", "site": {"latitudeDegrees": 44.3, "longitudeDegrees": -70}}')
+	'{"time": "2026-12-22T03:00:00Z", "site": {"latitudeDegrees": 43.9317, "longitudeDegrees": 5.7133}}')
 echo "$answer"
-grep -q '"end":"2026-12-22T12:13:0' <<<"$answer"
+grep -q '"end":"2026-12-22T07:08:5' <<<"$answer"
 
 docker stop "$id" >/dev/null
 status=$(docker inspect --format '{{.State.ExitCode}}' "$id")

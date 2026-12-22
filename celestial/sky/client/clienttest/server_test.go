@@ -36,7 +36,7 @@ func TestTheDefaultTimesFollowTheQuestion(t *testing.T) {
 		time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, 12, 22, 13, 0, 0, 0, time.UTC),
-		time.Date(2031, 7, 4, 3, 0, 0, 0, time.FixedZone("EST", -5*3600)),
+		time.Date(2031, 7, 4, 3, 0, 0, 0, time.FixedZone("CET", 3600)),
 	} {
 		night, err := sky.Night(t.Context(), client.NightQuestion{Time: asked})
 		if err != nil {

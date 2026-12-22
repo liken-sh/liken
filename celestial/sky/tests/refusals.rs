@@ -10,7 +10,7 @@ use sky::sky::{Failure, Sky};
 fn refusal(question: &str, pointer: &str, value: Value) -> String {
     let mut asked = json!({
         "time": "2026-12-22T03:00:00Z",
-        "site": {"latitudeDegrees": 44.3, "longitudeDegrees": -70, "heightMeters": 100},
+        "site": {"latitudeDegrees": 43.9317, "longitudeDegrees": 5.7133, "heightMeters": 650},
     });
     let more = match question {
         "position" => json!({"raDegrees": 83.8, "decDegrees": -5.4}),

@@ -19,8 +19,8 @@ import (
 )
 
 var (
-	site    = client.Site{LatitudeDegrees: 44.3, LongitudeDegrees: -70, HeightMeters: 100}
-	evening = time.Date(2026, 12, 21, 22, 0, 0, 0, time.FixedZone("EST", -5*3600))
+	site    = client.Site{LatitudeDegrees: 43.9317, LongitudeDegrees: 5.7133, HeightMeters: 650}
+	evening = time.Date(2026, 12, 22, 4, 0, 0, 0, time.FixedZone("CET", 3600))
 )
 
 // ask asks one question of each kind, and returns the error of each.

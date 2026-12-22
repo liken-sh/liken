@@ -4,9 +4,9 @@
     "refractionIncluded": false,
     "targets": [
       {
-        "above": true,
-        "rises": "2026-12-23T00:29:37Z",
-        "sets": "2026-12-22T07:53:48Z"
+        "above": false,
+        "rises": "2026-12-22T19:26:14Z",
+        "sets": "2026-12-23T02:49:13Z"
       },
       {
         "above": true,
@@ -46,9 +46,9 @@
       }
     ],
     "site": {
-      "heightMeters": 100.0,
-      "latitudeDegrees": 44.3,
-      "longitudeDegrees": -70.0
+      "heightMeters": 650.0,
+      "latitudeDegrees": 43.9317,
+      "longitudeDegrees": 5.7133
     },
     "spanHours": 24.0,
     "time": "2026-12-22T03:00:00Z"

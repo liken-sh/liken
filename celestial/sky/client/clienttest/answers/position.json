@@ -1,19 +1,19 @@
 {
   "answer": {
-    "altitudeDegrees": 37.6227464,
-    "azimuthDegrees": 156.5348172,
-    "decOfDateDegrees": -5.3723852,
+    "altitudeDegrees": 18.8427217,
+    "azimuthDegrees": 242.2160247,
+    "decOfDateDegrees": -5.3723921,
     "earthOrientationExpired": false,
-    "raOfDateDegrees": 84.1597632,
+    "raOfDateDegrees": 84.1597374,
     "refractionIncluded": false
   },
   "question": {
     "decDegrees": -5.39,
     "raDegrees": 83.82,
     "site": {
-      "heightMeters": 100.0,
-      "latitudeDegrees": 44.3,
-      "longitudeDegrees": -70.0
+      "heightMeters": 650.0,
+      "latitudeDegrees": 43.9317,
+      "longitudeDegrees": 5.7133
     },
     "time": "2026-12-22T03:00:00Z"
   }

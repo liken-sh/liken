@@ -101,7 +101,7 @@ fn stderr(output: Output) -> String {
 }
 
 const POSITION: &str = r#"{"time": "2026-12-22T03:00:00Z", "raDegrees": 83.8, "decDegrees": -5.4,
-    "site": {"latitudeDegrees": 44.3, "longitudeDegrees": -70}}"#;
+    "site": {"latitudeDegrees": 43.9317, "longitudeDegrees": 5.7133}}"#;
 
 #[test]
 fn each_request_has_its_status() {

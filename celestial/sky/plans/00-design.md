@@ -54,7 +54,7 @@ documents the questions, and a Go client and a fake for tests are in
 ## What the tests found
 
 `tests/reference.rs` compares the answers with values from ERFA 2.0.1.5,
-astropy 8.0.3, and DE440s, at 8 sites from -75.1 to 69.6 degrees and dates
+astropy 8.0.3, and DE440s, at 8 sites from -75.1 to 69.35 degrees and dates
 from 2026 to 2032. The nights add sites at 66, 89.5, and -89.99 degrees.
 These are the largest errors with release 0.5.0 of the crates, on
 2026-12-22:
@@ -73,7 +73,7 @@ These are the largest errors with release 0.5.0 of the crates, on
 | A noon, a midnight, a sunset, a sunrise, or a twilight | 1 s |
 | The end of a night by the rule of `dawn.go`, through a year at 70, 80, 89.99, and -75 degrees | 0 s |
 | The moment the sun is lowest | 3 s |
-| A rise or a set of the moon | 0 s |
+| A rise or a set of the moon | 1 s |
 
 Near the sun, the crates bend the light of a planet by as much as a
 star's. The light of a planet behind the sun starts closer to it and bends

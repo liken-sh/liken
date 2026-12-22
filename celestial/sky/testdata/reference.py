@@ -57,17 +57,17 @@ HERE = pathlib.Path(__file__).parent
 ARCSECOND = np.pi / 180 / 3600
 LIGHT = 173.1446326742403  # au a day
 
-# Latitude, longitude, and height. The two at the ends of the longitudes are
-# on both sides of the date line.
+# Latitude, longitude, and height. Each is a published observatory or a
+# round number. The one at 50 degrees north is on the date line.
 SITES = [
     (-75.1, 123.35, 3233.0),
     (-43.99, 170.46, 1030.0),
     (-30.24, -70.74, 2700.0),
     (0.0, 37.0, 1800.0),
     (19.8207, -155.4681, 4205.0),
-    (44.3, -70.0, 100.0),
-    (51.5, 179.9, 0.0),
-    (69.6, 18.9, 100.0),
+    (43.9317, 5.7133, 650.0),
+    (50.0, 180.0, 0.0),
+    (69.3493, 20.3647, 0.0),
 ]
 
 
@@ -309,7 +309,7 @@ def text(second):
 def nights():
     """The sites and the poles, through the seasons, at moments in the day,
     in both twilights, and on both sides of midnight."""
-    sites = [*SITES, (89.5, 0.0, 0.0), (-89.99, 0.0, 2835.0), (66.0, 25.7, 100.0)]
+    sites = [*SITES, (89.5, 0.0, 0.0), (-89.99, 0.0, 2835.0), (66.0, 0.0, 0.0)]
     rows = []
     hours = itertools.cycle([0, 5, 9, 14, 17, 20, 23])
     days = [Time(d) for d in ("2026-03-20", "2026-06-21", "2026-08-05", "2026-09-23", "2026-12-21",
