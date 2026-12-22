@@ -34,7 +34,7 @@ func TestTheEncoderCommands(t *testing.T) {
 				framerate: 15, device: "/dev/dri/renderD128",
 			},
 			want: "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 " +
-				"-framerate 15 -use_wallclock_as_timestamps 1 -thread_queue_size 8 -i pipe:0 " +
+				"-framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 " +
 				"-init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu " +
 				"-vf hwupload,scale_vaapi=format=nv12 " +
 				"-c:v h264_vaapi -profile:v high -level 4.1 -g 15 -bf 0 -flush_packets 1 " +
@@ -47,7 +47,7 @@ func TestTheEncoderCommands(t *testing.T) {
 				framerate: 15, quality: 85, device: "/dev/dri/renderD128",
 			},
 			want: "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 " +
-				"-framerate 15 -use_wallclock_as_timestamps 1 -thread_queue_size 8 -i pipe:0 " +
+				"-framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 " +
 				"-init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu " +
 				"-vf hwupload,scale_vaapi=format=nv12 " +
 				"-c:v mjpeg_vaapi -global_quality 85 -jfif 1 -g 15 -bf 0 -flush_packets 1 -f mpjpeg pipe:1",
@@ -59,6 +59,17 @@ func TestTheEncoderCommands(t *testing.T) {
 				t.Errorf("the command is\n  %s\nwant\n  %s", got, row.want)
 			}
 		})
+	}
+}
+
+func TestTheSmokeCheckRunsTheInputOptions(t *testing.T) {
+	script, err := os.ReadFile("smoke/display-capture.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := encodePlan{mediaType: "video/mp4", width: 64, height: 64, pixelFormat: "bgra", framerate: 15}
+	if want := strings.Join(plan.input(), " "); !strings.Contains(string(script), want) {
+		t.Errorf("smoke/display-capture.sh doesn't run ffmpeg with the options of a clip:\n  %s", want)
 	}
 }
 

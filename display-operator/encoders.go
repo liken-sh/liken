@@ -22,15 +22,10 @@ import (
 // It is a variable so that a test can start a different program.
 var ffmpegProgram = "/usr/bin/ffmpeg"
 
-// threadQueueSize is the number of frames ffmpeg queues from the
-// pipe, so a slow encoder cannot make the process grow without limit.
 // clipWidthLimit is the width that a clip wider than 1920 pixels is
 // scaled to, unless the caller asks for another size, because the
 // container's memory limit is sized for a 1080p encode.
-const (
-	threadQueueSize = 8
-	clipWidthLimit  = 1920
-)
+const clipWidthLimit = 1920
 
 // stderrTailSize is how many bytes of the end of ffmpeg's stderr an
 // error can quote. ffmpeg prints its banner and filter graph first
@@ -57,8 +52,11 @@ type encodePlan struct {
 	software bool
 }
 
-// args returns the ffmpeg arguments for the plan's media type.
-func (p encodePlan) args() []string {
+// input returns the arguments that describe the frames on stdin. CI has no
+// GPU for the arguments after them, so smoke/display-capture.sh runs the
+// image's ffmpeg with these and an encoder that needs none. ffmpeg refuses
+// an option that a new release has removed.
+func (p encodePlan) input() []string {
 	args := []string{
 		"-hide_banner", "-nostdin",
 		"-f", "rawvideo",
@@ -71,11 +69,17 @@ func (p encodePlan) args() []string {
 		// behind sends fewer frames, so the clip would play faster than
 		// real time.
 		args = append(args, "-framerate", strconv.Itoa(p.framerate),
-			"-use_wallclock_as_timestamps", "1",
-			"-thread_queue_size", strconv.Itoa(threadQueueSize))
+			"-use_wallclock_as_timestamps", "1")
 	}
-	args = append(args, "-i", "pipe:0")
+	// ffmpeg reads at most a few frames ahead of a slow encoder
+	// (DEFAULT_FRAME_THREAD_QUEUE_SIZE in fftools/ffmpeg_sched.h), so its
+	// memory stays bounded with no option for it.
+	return append(args, "-i", "pipe:0")
+}
 
+// args returns the ffmpeg arguments for the plan's media type.
+func (p encodePlan) args() []string {
+	args := p.input()
 	switch p.mediaType {
 	case "image/png":
 		args = append(args, p.softwareScale()...)
