@@ -713,6 +713,20 @@ func (a *fakeAPI) setPodUnready(name string) {
 	a.store(podsCollection, name, next, "MODIFIED")
 }
 
+// recreate replaces a pod with a new one of the same spec and another
+// UID, so its driver starts again.
+func (a *fakeAPI) recreate(name string) {
+	a.mu.Lock()
+	next := clone(a.objects[podsCollection][name])
+	a.mu.Unlock()
+	a.deleteNamed(podsCollection, name)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	next["metadata"].(map[string]any)["uid"] = "again-" + podUID(next)
+	next["status"] = readyStatus()
+	a.store(podsCollection, name, next, "ADDED")
+}
+
 // holdPending keeps the named pod Pending when the operator creates
 // it, until setPodReady.
 func (a *fakeAPI) holdPending(name string) {

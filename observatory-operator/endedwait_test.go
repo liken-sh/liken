@@ -57,7 +57,8 @@ func TestAPodThatTheKubeletEndsYoungIsReplacedTenSecondsAfterItsCreation(t *test
 // replacement is released at once: its runner does not wait for the
 // pod's deadline before the release parks the mount and closes the
 // dome. The case of the activation deletes the reservation while a
-// step waits for the pod.
+// step waits for the pod. The pod is a focuser's, because a focuser has
+// nothing to deactivate. A camera's warm would wait for its pod.
 func TestAReservationEndsWithoutWaitingForAPodsReplacement(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -68,10 +69,10 @@ func TestAReservationEndsWithoutWaitingForAPodsReplacement(t *testing.T) {
 			w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
 		}},
 		{"during activation", func(w *world) {
-			w.api.holdPending(mainCamera.name)
+			w.api.holdPending("east-focuser")
 			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
-			w.until(10*time.Minute, "the camera's pod was not created", func() bool {
-				_, phase := podState(w.api, mainCamera.name)
+			w.until(10*time.Minute, "the focuser's pod was not created", func() bool {
+				_, phase := podState(w.api, "east-focuser")
 				return phase == "Pending"
 			})
 		}},
@@ -82,7 +83,7 @@ func TestAReservationEndsWithoutWaitingForAPodsReplacement(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := startWorld(t)
 				c.start(w)
-				w.rejectUntilTheWaitIsLong(mainCamera.name)
+				w.rejectUntilTheWaitIsLong("east-focuser")
 
 				w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
 				w.until(time.Minute, "the Reservation east-tonight was not released", func() bool {

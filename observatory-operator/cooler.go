@@ -98,8 +98,11 @@ func cool(ctx context.Context, h handle, t observatory.Temperature, report func(
 // the action's deadline and ctx does not, so the cooler is still
 // switched off after wait ends.
 func warm(ctx, wait context.Context, h handle, t observatory.Temperature, report func(string)) (string, error) {
+	// With no cooler, the sensor is as warm as warm can make it. That is
+	// Done and not Skipped, because Skipped says that nobody knows the
+	// device's state.
 	if why := noCooler(wait, h); why != "" {
-		return "", skip(why)
+		return why, nil
 	}
 	p, _ := h.client().Property(h.name, "CCD_TEMPERATURE")
 	now, _ := number(p, "CCD_TEMPERATURE_VALUE")

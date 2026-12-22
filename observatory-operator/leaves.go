@@ -9,9 +9,10 @@ package main
 // The device's finalizer keeps its object until its pod is gone, so the
 // spec is still readable. The run uses the time the parent turned
 // Active as its since, the same as the activation. References in the
-// actions resolve against the server the device left, and an action on
-// a device that is not connected is skipped. When the run fails, the
-// operator posts ProcedureFailed and stops the driver anyway.
+// actions resolve against the server the device left. An action is
+// skipped on a device that the session never connected, and fails on one
+// whose driver no longer runs. When the run fails, the operator posts
+// ProcedureFailed and stops the driver anyway.
 //
 // A deleted device that has an activation runs its deactivation only
 // if that activation ran in the current Active period, because a dust

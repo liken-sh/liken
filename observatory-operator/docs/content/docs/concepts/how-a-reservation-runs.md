@@ -56,6 +56,15 @@ A step keeps its deadline when the operator restarts, but it always has
 at least one minute from the restart. So an operator that was down for
 an hour goes on with the step instead of failing it.
 
+`Deactivation` acts on every device that the session connected. When
+one of them is disconnected, its action waits for the device within the
+action's `timeout`, and fails if the device doesn't return. If the
+device's pod is gone, the operator creates it again. An action is
+`Skipped` only for a device that the session never connected, or whose
+driver doesn't serve its kind. So a reservation with a mount that nobody
+parked, or a cold camera that nobody warmed, is `Failed` and its
+`SafeToPowerOff` stays `False`.
+
 When a step passes its deadline, or a device sets a property to Alert
 after a change, the step fails and the reservation is `Failed`. The
 `Ready` condition names the step and the device. After a failed
@@ -444,7 +453,8 @@ the device's `Telescope` or `Observatory` is `Active` and the device
 ran its `activation`, the operator first runs the device's
 `deactivation`, so a dust cap closes and a dome parks. A `deactivation`
 that fails or times out posts a `ProcedureFailed` Warning, and the
-delete goes on. A device that is not connected skips its actions. A
+delete goes on. A device that the session never connected skips its
+actions, and the actions of one whose pod no longer runs fail. A
 `Mount` that did not park keeps its finalizer and
 [keeps the dome open](/docs/concepts/dome-and-mount-locks/). Then
 the operator stops the device's driver on the running server and posts

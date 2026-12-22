@@ -224,7 +224,6 @@ func (t *tree) runningOn(d *device) (serverRef, bool) {
 // devicesRunningOn returns the devices whose driver pod belongs to s
 // (runningOn), in the order of t.devices, even when the device's spec
 // now names other parents.
-// These are the devices whose deactivation the server can run.
 func (t *tree) devicesRunningOn(s serverRef) []*device {
 	var out []*device
 	for _, d := range t.devices {
@@ -245,6 +244,22 @@ func (t *tree) releasedOn(s serverRef) []*device {
 	for _, d := range t.devices {
 		on, running := t.runningOn(d)
 		if (running && on == s) || (d.record != nil && d.recordedOn == s) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// deactivatedOn returns the devices that a deactivation on s acts on:
+// the devices whose driver pod belongs to s, and the devices that the
+// session connected and whose pod is gone. An action on one of those
+// fails unless the device returns, so a mount that nobody parked can't
+// drop out of the step unnoticed. A deleted device whose pod is gone has
+// ended its own deactivation (leaves.go).
+func (t *tree) deactivatedOn(s serverRef) []*device {
+	var out []*device
+	for _, d := range t.releasedOn(s) {
+		if on, running := t.runningOn(d); (running && on == s) || (d.sessionConnected() && !deleting(d.object.Metadata)) {
 			out = append(out, d)
 		}
 	}

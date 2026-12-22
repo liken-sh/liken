@@ -70,7 +70,8 @@ A cooler cannot warm a sensor above the air around it, so on a cold
 night a `warm` can reach its timeout before the sensor reaches the
 setpoint. The action then still switches the cooler off and does not
 fail, and its summary gives the sensor's temperature at the timeout,
-such as `warmed Camera east-main to 2.5 °C by the timeout`.
+such as `warmed Camera east-main to 2.5 °C by the timeout`. On a camera
+with no cooler, `warm` has nothing to do and is `Done`.
 
 When a camera's driver restarts, the operator sends it the setpoint
 of the camera's first `cool` action again. The `Setpoint` column of
@@ -220,7 +221,11 @@ does meanwhile. A weather station that flaps, or that reconnects and
 reports `Safe` as `Unknown` for a moment, does not stop a park
 halfway. Only the resource's deactivation or the operator's stop ends
 a run. Deactivation ends it as `Skipped` with the reason, and a new
-copy of the operator resumes a run that the stop interrupted.
+copy of the operator resumes a run that the stop interrupted. When the
+driver of a moving device restarted too, the new operator can't tell
+whether the move had started, so it doesn't send a deactivation's park
+or close again, and the action fails. Check that nobody is working on
+the equipment, and then retry the reservation.
 
 After a restart, the operator writes no status until it has read
 each device whose phase is `Connected` from its INDI server, or until

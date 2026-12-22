@@ -61,6 +61,10 @@ type link struct {
 	// before that step began, and without the mark it would connect the
 	// device again behind the step.
 	released bool
+	// restored is true once the loop connected the device after it was
+	// disconnected, and false for a device that this operator process
+	// has only seen connected.
+	restored bool
 }
 
 // link returns the record of the handle's INDI device.
@@ -314,7 +318,7 @@ func (o *operator) setUp(ctx context.Context, t *tree, ref serverRef, group, all
 		o.relayLocks(o.snapshot())
 		return nil
 	}
-	h.changeLink(func(l *link) { l.ready = false })
+	h.changeLink(func(l *link) { l.ready, l.restored = false, true })
 	wait, stop := context.WithTimeout(ctx, connectWait)
 	err := h.client().ConnectDevice(wait, h.name)
 	stop()
@@ -428,15 +432,16 @@ func poweredThrough(t *tree, group []handle) []*device {
 // awaitSetUp waits until the whole connection to a device is made, when
 // a session keeps the device connected, and returns the handle that the
 // server gives the device then. The server can restart during the wait,
-// so an older handle can name a client that is closed. A device that no
-// session keeps is as ready as it will be.
-func (o *operator) awaitSetUp(ctx context.Context, report func(string), ref serverRef, h handle) (handle, error) {
+// so an older handle can name a client that is closed. For a device that
+// no session keeps, which is as ready as it will be, it returns h. h can
+// be the zero handle while the device is not connected.
+func (o *operator) awaitSetUp(ctx context.Context, report func(string), ref serverRef, d *device, h handle) (handle, error) {
 	err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
-		d, ok := t.device(h.d.kind, h.d.name())
+		d, ok := t.device(d.kind, d.name())
 		if !ok || !o.keepsConnected(t, d) {
 			return true, "", nil
 		}
-		waiting := "waiting for " + h.String() + " to be connected and set up"
+		waiting := "waiting for " + d.kind.Name + " " + d.name() + " to be connected and set up"
 		if fault := o.faultOf(d); fault != "" {
 			waiting += ": " + fault
 		}

@@ -290,9 +290,12 @@ observatory-operator: observatory: Reservation east-tonight: Activation done in 
 observatory-operator: observatory: Reservation east-tonight: Ready at east-telescope.observatory.svc:7624
 ```
 
-`SafeToPowerOff` is `True` when the deactivation steps are done. Until
-then it is `False`, and its message gives the reason, such as `In use
-by desktop` while the reservation is `Ready`.
+`SafeToPowerOff` is `True` when the deactivation steps are done, which
+means that each device the session connected ran its `deactivation`.
+Until then it is `False`, and its message gives the reason, such as `In
+use by desktop` while the reservation is `Ready`. When the mount or a
+cooled camera was disconnected and didn't return, `Deactivation` fails
+and `SafeToPowerOff` stays `False`.
 
 `EditsPending` is `True` while an edit of the outbox or of a FITS
 keyword waits for the next session. The reservation has this condition from the

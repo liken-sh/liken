@@ -12,7 +12,8 @@ package main
 //
 // Activation runs the devices that the tree places on each server.
 // Deactivation runs the devices whose driver pod runs on each server,
-// even when their parents no longer place them there. A person can
+// even when their parents no longer place them there, and the devices
+// that the session connected (deactivatedOn). A person can
 // delete a device or its train together with the reservation, and a
 // driver that still runs can still close a dust cap or warm a camera.
 
@@ -298,7 +299,7 @@ func coolSetpoint(d *device) *float64 {
 // observatory's lock. When every other telescope in the observatory has
 // ended its activity and run its tiers, it ends the Observatory's
 // activity and runs the observatory's tiers in reverse. An action on a
-// device that is not connected is Skipped, as happens when an
+// device that the session never connected is Skipped, as happens when an
 // activation failed before it connected the device.
 func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error) {
 	t := r.o.snapshot()
@@ -312,12 +313,17 @@ func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error)
 	if activated := r.step(observatory.StepActivation); activated != nil && activated.StartTime != nil {
 		since := r.o.activity.set(telescopeKey(telescope.Metadata.Name), false, start, r.name)
 		ref := serverRef{observatory.TelescopeKind, telescope.Metadata.Name}
-		plan.tiers = reversed(telescopeTiers(t, telescope, t.devicesRunningOn(ref), since))
+		plan.tiers = reversed(telescopeTiers(t, telescope, t.deactivatedOn(ref), since))
 	} else {
 		notes = append(notes, "Telescope "+telescope.Metadata.Name+" was not activated")
 	}
-	if err := r.runTiers(ctx, w, plan, 0, len(plan.tiers), true); err != nil {
-		return outcome{}, err
+	if len(plan.tiers) > 0 {
+		stop := r.keepPodsToDeactivate(ctx, serverRef{observatory.TelescopeKind, telescope.Metadata.Name}, telescope.Metadata)
+		err = r.runTiers(ctx, w, plan, 0, len(plan.tiers), true)
+		stop()
+		if err != nil {
+			return outcome{}, err
+		}
 	}
 	r.o.activity.settle(telescopeKey(telescope.Metadata.Name))
 	lock := r.o.siteLock(site.Metadata.Name)
@@ -339,7 +345,9 @@ func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error)
 	first := len(plan.tiers)
 	now := r.o.snapshot()
 	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
-	plan.tiers = append(plan.tiers, reversed(siteTiers(now, site, now.devicesRunningOn(siteRef), since))...)
+	plan.tiers = append(plan.tiers, reversed(siteTiers(now, site, now.deactivatedOn(siteRef), since))...)
+	stop := r.keepPodsToDeactivate(ctx, siteRef, site.Metadata)
+	defer stop()
 	if err := r.runTiers(ctx, w, plan, first, len(plan.tiers), true); err != nil {
 		return outcome{}, err
 	}

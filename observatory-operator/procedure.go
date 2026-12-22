@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -75,10 +76,17 @@ type procCall struct {
 	// step runs again. A trigger and a late activation set it only when
 	// the resource has the retry annotation.
 	rerun bool
-	// ending makes the run skip each action on a device that is not
-	// connected. Deactivation sets it, because an activation can fail
-	// before it connects every device.
+	// ending makes the run skip each action on a device that the session
+	// never connected. Deactivation sets it, because an activation can
+	// fail before it connects every device. For a device that the
+	// session connected, the action waits until the device is connected
+	// again, and fails if it is not.
 	ending bool
+	// mayHaveMoved is true for an action that a restart of the operator
+	// interrupted, unless the action was still waiting. The change can
+	// be on its way to the device, or a person can have stopped the
+	// move (deviceHandle).
+	mayHaveMoved bool
 	// on is the server to act through when the device has left it but
 	// its driver still runs there (leaves.go). When on is zero, the run
 	// acts through the device's own server.
@@ -281,6 +289,7 @@ func (o *operator) procedureStarted(c procCall) {
 func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
 	key, a := c.res.record(), c.actions[i]
 	record := &run.Actions[i]
+	c.mayHaveMoved = record.State == observatory.StepRunning && !strings.HasPrefix(record.Summary, "Waiting for ")
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)
@@ -381,7 +390,7 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 	if c.res.device == nil {
 		return "", fmt.Errorf("a %s has no %s", c.res.kind.Name, a)
 	}
-	h, err := o.deviceHandle(wait, c, report)
+	h, err := o.deviceHandle(wait, c, a, report)
 	if err != nil {
 		return "", err
 	}
@@ -473,15 +482,37 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 	})
 }
 
+// moves reports whether the action moves the device. A flat panel's
+// state is a light.
+func (a action) moves(kind observatory.Kind) bool {
+	return a.State != "" && kind != observatory.FlatPanelKind
+}
+
+// atOrMovingTo reports whether the device is at the action's target or
+// on its way to it, so the action sends nothing.
+func (o *operator) atOrMovingTo(h handle, a action) bool {
+	target := interfaces[h.d.kind].states[a.State]
+	p, ok := h.client().Property(h.name, target.property)
+	return ok && p.State != indi.Alert && isOn(p, target.member)
+}
+
+// podReady reports whether the pod that runs the device's driver is
+// ready.
+func (t *tree) podReady(d *device) bool {
+	_, p, ok := t.podOf(d)
+	return ok && p.ready()
+}
+
 // deviceHandle returns the connected INDI device that serves the
 // call's resource. It skips the action when the operator refuses to
 // serve the resource, when the resource has no server, and when the
 // device does not have the resource's INDI interface. A refusal and a
 // missing interface already show as Error in the resource's status,
 // so a skip lets the rest of the telescope continue. When the device
-// is not connected, a run with `ending` set skips the action, and any
-// other run fails it.
-func (o *operator) deviceHandle(ctx context.Context, c procCall, report func(string)) (handle, error) {
+// is not connected, a run with `ending` set waits for it, or skips the
+// action when the session never connected the device. Any other run
+// fails the action.
+func (o *operator) deviceHandle(ctx context.Context, c procCall, a action, report func(string)) (handle, error) {
 	t := o.snapshot()
 	d, ok := t.device(c.res.kind, c.res.name())
 	if !ok {
@@ -505,10 +536,16 @@ func (o *operator) deviceHandle(ctx context.Context, c procCall, report func(str
 	var h handle
 	if c.ending {
 		live, _ := o.connectedHandles(ctx, report, t, ref, []*device{d})
-		if len(live) == 0 {
-			return handle{}, skip(fmt.Sprintf("%s is not connected", c.res))
+		switch {
+		case len(live) > 0:
+			h = live[0]
+		case !d.sessionConnected():
+			return handle{}, skip(fmt.Sprintf("the session never connected %s", c.res))
+		case c.on != (serverRef{}) && !t.podReady(d):
+			// A person deleted the device and its pod does not run, so
+			// nothing will start its driver again.
+			return handle{}, fmt.Errorf("%s is not connected, and its pod does not run", c.res)
 		}
-		h = live[0]
 	} else {
 		byKey, err := o.waitDefined(ctx, report, nil, ref, []*device{d})
 		if err != nil {
@@ -521,9 +558,19 @@ func (o *operator) deviceHandle(ctx context.Context, c procCall, report func(str
 	}
 	// A driver that has just restarted may be connected and still lack
 	// the policies that keep a roof off a telescope.
-	h, err := o.awaitSetUp(ctx, report, ref, h)
+	h, err := o.awaitSetUp(ctx, report, ref, d, h)
 	if err != nil {
 		return handle{}, err
+	}
+	if h.server == nil {
+		return handle{}, fmt.Errorf("%s is not connected", c.res)
+	}
+	if c.mayHaveMoved && a.moves(d.kind) && h.readLink().restored && !o.atOrMovingTo(h, a) {
+		// The driver restarted too, so it can't say whether the move
+		// started before. A move that stopped short may have been
+		// stopped by a person who is still there, so it is never sent
+		// again without one.
+		return handle{}, fmt.Errorf("the operator and the driver of %s restarted during this action, and the move may have started before", c.res)
 	}
 	// After an operator restart, the server sends each device's
 	// definitions again, and an interface's properties can arrive after
