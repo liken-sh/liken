@@ -34,6 +34,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,13 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 		period, active := o.activePeriod(r)
 		for i, trigger := range r.procedures.Triggers {
 			name := triggerName(i)
+			if r.closes(trigger.Run) {
+				at := o.closingDue(ctx, t, k, r, i, retry)
+				if !at.IsZero() && (due.IsZero() || at.Before(due)) {
+					due = at
+				}
+				continue
+			}
 			id := r.record() + "/" + name
 			f := inProgress[id]
 			if !active {
@@ -148,9 +156,9 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 				o.refuseTrigger(r, name, err)
 				continue
 			}
-			wait, err := time.ParseDuration(firstNonEmpty(when.For, "0s"))
-			if err != nil || wait < 0 {
-				o.refuseTrigger(r, name, fmt.Errorf("%s.when.for: %q is not a duration", name, when.For))
+			wait, err := triggerWait(name, when)
+			if err != nil {
+				o.refuseTrigger(r, name, err)
 				continue
 			}
 			conditions, _ := t.conditionsOf(targets[0].kind, targets[0].name)
@@ -180,6 +188,11 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 				}
 				continue
 			}
+			if slices.ContainsFunc(trigger.Run, action.opens) && o.heldClosed(t, r) != "" {
+				// A change of what holds the device closed evaluates the
+				// triggers again.
+				continue
+			}
 			call.since, call.event = since, o.conditionEvent(r, targets[0], when.Type, want, since)
 			inProgress[id] = o.startRun(ctx, call, &k.group)
 		}
@@ -196,6 +209,15 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 		}
 	}
 	return due
+}
+
+// triggerWait returns the for period of a trigger's condition.
+func triggerWait(name string, when observatory.When) (time.Duration, error) {
+	wait, err := time.ParseDuration(firstNonEmpty(when.For, "0s"))
+	if err != nil || wait < 0 {
+		return 0, fmt.Errorf("%s.when.for: %q is not a duration", name, when.For)
+	}
+	return wait, nil
 }
 
 // conditionText describes a trigger's condition for a person, such as
@@ -295,16 +317,16 @@ func (o *operator) conditionEvent(r resource, g target, conditionType string, st
 		if !ok {
 			return membership{}, false
 		}
-		period, active := o.activePeriod(x)
-		if !active {
-			return membership{}, false
-		}
 		for j, trigger := range x.procedures.Triggers {
 			targets, err := t.resolve(x, "", trigger.When.Kind, trigger.When.Name, false)
 			if err != nil || targets[0] != g || trigger.When.Type != conditionType || conditionStatus(trigger.When.Status) != status {
 				continue
 			}
-			return membership{trigger: triggerName(j), since: since, period: period}, true
+			if x.closes(trigger.Run) {
+				return o.closingMember(t, x, triggerName(j), since)
+			}
+			period, active := o.activePeriod(x)
+			return membership{trigger: triggerName(j), since: since, period: period}, active
 		}
 		return membership{}, false
 	}}

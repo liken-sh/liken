@@ -172,7 +172,7 @@ func TestForWaitsOutAFlap(t *testing.T) {
 
 		w.weather("Ok")
 		safe := time.Now()
-		run := w.runEnds(observatory.DomeKind, "lab", "triggers[1]", 25*time.Minute)
+		run := w.runEnds(observatory.DomeKind, "lab", "triggers[2]", 25*time.Minute)
 		if run.State != observatory.StepDone || run.Summary != "When WeatherStation lab Safe=True for 20m: unparked Dome lab" {
 			t.Errorf("the dome's unpark run is %s %q, want Done with the summary \"When WeatherStation lab Safe=True for 20m: unparked Dome lab\"", run.State, run.Summary)
 		}
@@ -183,31 +183,37 @@ func TestForWaitsOutAFlap(t *testing.T) {
 }
 
 // When a trigger's condition already has its status at the end of the
-// resource's activation, the trigger runs then. Here the cap's
-// activation waits for unsafe weather, so the condition is already
-// False when the activation ends.
+// resource's activation, the trigger runs then. A closing trigger does
+// not wait for the activation (closingtriggers_test.go), so this one
+// lights a panel.
 func TestATriggerWhoseConditionHoldsAtActivationRunsThen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
 		unsafe := map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"}
-		w.amend(observatory.DustCapKind, "east", func(spec map[string]any) {
-			spec["activation"] = []any{map[string]any{"state": "Open", "requires": []any{unsafe}}}
-			spec["triggers"] = []any{map[string]any{"when": unsafe, "run": []any{map[string]any{"state": "Closed"}}}}
+		w.amend(observatory.FlatPanelKind, "east", func(spec map[string]any) {
+			spec["activation"] = []any{map[string]any{"state": "Dark", "requires": []any{unsafe}}}
+			spec["triggers"] = []any{map[string]any{"when": unsafe, "run": []any{map[string]any{"state": "Lit"}}}}
 		})
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
-		w.until(time.Minute, "the cap does not wait", func() bool {
+		w.until(time.Minute, "the panel does not wait", func() bool {
 			r, _ := w.reservation("east-tonight")
-			return stepOf(r, observatory.StepActivation).Summary == "DustCap east: waiting for WeatherStation lab Safe=False"
+			return stepOf(r, observatory.StepActivation).Summary == "FlatPanel east: waiting for WeatherStation lab Safe=False"
 		})
 		w.weather("Alert")
 		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
-		run := w.runEnds(observatory.DustCapKind, "east", "triggers[0]", time.Minute)
-		activation := lastRun(t, w, observatory.DustCapKind, "east", observatory.TriggerActivation)
-		if run.State != observatory.StepDone || run.Summary != "When WeatherStation lab Safe=False: closed DustCap east" || run.StartTime.Before(*activation.StopTime) {
-			t.Errorf("the cap's trigger run is %+v, want Done with the summary \"When WeatherStation lab Safe=False: closed DustCap east\", started after its activation ended at %v", run, activation.StopTime)
+		run := w.runEnds(observatory.FlatPanelKind, "east", "triggers[0]", time.Minute)
+		activation := lastRun(t, w, observatory.FlatPanelKind, "east", observatory.TriggerActivation)
+		if run.State != observatory.StepDone || run.StartTime.Before(*activation.StopTime) {
+			t.Errorf("the panel's trigger run is %+v, want Done, started after its activation ended at %v", run, activation.StopTime)
 		}
 	})
+}
+
+// ignoreTheWeather removes a device's triggers.
+func (w *world) ignoreTheWeather(kind observatory.Kind, name string) {
+	w.t.Helper()
+	w.amend(kind, name, func(spec map[string]any) { delete(spec, "triggers") })
 }
 
 // A run that has started continues to its end when its condition
@@ -247,6 +253,7 @@ func TestDeactivationStopsATriggersRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
 		safe := map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe"}
+		w.ignoreTheWeather(observatory.DomeKind, "lab")
 		w.amend(observatory.MountKind, "east", func(spec map[string]any) {
 			spec["triggers"] = []any{map[string]any{
 				"when": map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"},

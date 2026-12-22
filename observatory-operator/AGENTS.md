@@ -37,7 +37,12 @@ The operator records the progress of a reservation in the
 reservation's `status.steps`, not in memory. After a restart, a step
 can run again. Before it changes anything, it reads what the cluster
 and the devices report, so it sends a change only when the change is
-still needed. While a reservation's session uses a server, the server
+still needed. A move of a dome, a mount, or a dust cap is stricter: the
+operator records it before it sends it, and never sends it a second time
+without a person, because a person can have stopped it with a hand in the
+roof (`moves.go`, `movestops.go`). A trigger that only closes or parks
+runs in every phase, and is tried until its move starts
+(`closingtriggers.go`). While a reservation's session uses a server, the server
 runs only the devices that the session started. So a device moves
 from one telescope to another only between sessions.
 

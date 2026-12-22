@@ -1,8 +1,7 @@
 # 24, Close up safely when something fails
 
-Proposed on 2026-12-22. Part one is built: everything under "The
-design" except the closing triggers and their retries, `MoveStopped`,
-`moved`, `attempts`, and the example and guide for a silent station.
+Proposed on 2026-12-22. Built on 2026-12-22. The unit tests under
+"Proof" pass. None of the four drills there has run.
 
 ## The problem
 
@@ -53,13 +52,13 @@ against the fake INDI servers reproduced each of these:
   danger.
 
 `astrophotography-operator`'s [plan
-05](../../astrophotography-operator/plans/05-reservations-on-demand.md)
+05](../../../astrophotography-operator/plans/05-reservations-on-demand.md)
 will create reservations with nobody watching, so this plan comes
 before it.
 
 ## The design
 
-[Plan 13](completed/13-procedures-on-conditions.md) stays: an owner
+[Plan 13](13-procedures-on-conditions.md) stays: an owner
 states each procedure, and the operator invents none. What changes is
 how hard the operator tries to run the ones that close things.
 
@@ -81,20 +80,25 @@ another move until a person says so. A roof that jams in the rain stays
 open until someone comes, and the maintainer chose that on 2026-12-22
 over the risk to a person.
 
-- **A move has started when the driver reports the property `Busy`**
-  after the operator sent the change. The run records it in the action's
-  new field `moved`, at once. When the operator can't tell, because the
-  connection dropped after it sent the change, it counts the move as
-  started.
+- **A move counts as started from the moment the operator may have sent
+  it.** The run records it in the action's new field `moved`, and the
+  operator waits until the API server has that record before it sends the
+  change. So an operator that restarts between the two errs toward "it
+  may have moved". A park or a close waits at most 5 seconds for the
+  API server and is then sent without the record, because the operator
+  exits about 15 seconds after it loses the API server, and nothing would
+  close the roof then. When the driver refuses the change, nothing moved,
+  and the operator removes `moved` again.
 - **A started move that ends anywhere but at its target sets the
   device's `MoveStopped` condition to `True`**, with a Warning `Event`
   that says how to clear it. While it is `True`, no activation,
   deactivation, or trigger moves that device. Each fails at that action
   and names the condition. The next night's reservation does the same.
 - **A person clears it** with the `observatory.liken.sh/retry`
-  annotation on the device. It also clears when the device completes a
-  move that a person started from any client, because the person then
-  has it in hand.
+  annotation on the device. It also clears when the move that stopped
+  ends well after all, from any client or by hand, because the person
+  then has the device in hand. A move of the dome's shutter doesn't clear
+  a stop of the dome itself, and a driver that restarts clears nothing.
 - **A lost connection during a move isn't the end of it.** When the
   driver returns and still reports `Busy`, or reports the target, the
   operator reads that, as it does after a restart.
@@ -107,7 +111,7 @@ This applies to every `state` action on a `Dome`, a `Mount`, a
 - **It is retried until its move starts.** A run that failed before its
   device moved, because the driver wasn't connected or a lock refused
   the change, runs again while the condition holds. It runs again when
-  the device's connection or a mount's `Parked` condition changes, or
+  the device becomes `Ready` or a mount's `Parked` condition turns `True`, or
   after 10 seconds, whichever is first. The wait doubles to a limit of
   2 minutes, and `status.procedures[].attempts` counts the tries, so an
   operator that restarts continues the same wait. Only the actions that
@@ -123,10 +127,14 @@ This applies to every `state` action on a `Dome`, a `Mount`, a
   keeps plan 13's rule, so nothing reopens a roof during deactivation.
 - **Nothing opens against it.** An action that opens or unparks a device
   doesn't start while a closing trigger of that device holds, or before
-  the operator has read the device's conditions once. An activation
+  the operator has read the device's conditions once. A closing trigger
+  of a dome also keeps each mount of its observatory from unparking, and
+  so does a dome whose `MoveStopped` is `True`. An activation
   waits there as it waits for a `requires`. When a closing trigger fires
-  while an opening move is under way, the operator ends that run and
-  closes. The activation goes back to waiting and isn't finished.
+  while an opening move is under way, the operator watches that move to
+  its end, because a second change can stop a roof or a mount halfway.
+  Then it closes. The activation goes back to waiting and isn't
+  finished.
 
 The retries post one `Event` when the first run fails and one when a
 later run succeeds. The attempts between them go to the log.
@@ -187,11 +195,24 @@ again within the action's timeout, and the action fails if it can't.
   `Done` or a person removes its finalizer.
 - `StopSite` reads the dome before it stops the observatory's devices.
   When the dome isn't parked, is moving, has an open shutter, or doesn't
-  answer, and its deactivation asks for `Parked` or `Closed`, `StopSite`
+  answer, and its deactivation asks for `Parked`, `StopSite`
   runs the observatory's deactivation. If that fails, the step fails and
   says so, and the outputs stay on. This settles the open problem "A
   reservation removed by hand can leave the dome unparked", which part
-  one deleted.
+  one deleted. A retry of the step first switches on the outputs that an
+  earlier try switched off, and no others, because a person can have
+  switched the dome off to work on it.
+
+- **The operator remembers how a mount was left.** The `Mount`'s
+  `status.lastPark` keeps the last park state that its driver reported,
+  because the driver stops with its session. `status.lastObservatory`
+  keeps where that was. A mount that was left unparked holds the domes of
+  that observatory open, also after its reservation or its `Telescope` is
+  gone.
+- **`Disconnect` doesn't let go of an unparked mount.** Another client can
+  unpark a mount after its park. When its deactivation parks it and it
+  isn't parked, the step fails, and the mount keeps its connection and
+  its power until a person has parked it.
 
 ### The end of a reservation is never behind other work
 
@@ -248,8 +269,8 @@ run on the fake INDI servers in a `synctest` bubble, and each states
 the safe outcome: what the mount and the dome report an hour later. The
 fake dome obeys the park lock as libindi's dome does.
 
-A drill on the `lab` fleet with the simulators then covers what the
-fakes can't: a weather simulator that turns unsafe while the dome's pod
-restarts, a node that is powered off while a reservation is `Ready`,
+Four drills on the `lab` fleet with the simulators cover what the fakes
+can't, and none of them has run: a weather simulator that turns unsafe
+while the dome's pod restarts, a node that is powered off while a reservation is `Ready`,
 a dust cap that is made to fail at the end of a reservation, and an
 `Abort` from another INDI client while the dome closes for rain.

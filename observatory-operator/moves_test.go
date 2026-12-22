@@ -89,9 +89,9 @@ func TestADomeThatStoppedShortIsNeverMovedAgain(t *testing.T) {
 		}
 		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
 
+		w.indi.still(dome, domePark)
 		w.annotateRetry(observatory.DomeKind, "lab")
 		w.wantMoveStopped(observatory.DomeKind, "lab", "False Retried")
-		w.indi.still(dome, domePark)
 		w.retry("east-tonight")
 		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
 	})

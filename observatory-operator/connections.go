@@ -137,10 +137,14 @@ func (h handle) restarted() bool {
 // Switches of a telescope, because it still switches their outputs.
 // StopSite keeps the observatory's devices connected until it has read
 // the dome (stopsSite).
-func (o *operator) keepsConnected(t *tree, d *device) bool {
+func (o *operator) keepsConnected(t *tree, d *device) bool { return len(t.keepers(d)) > 0 }
+
+// keepers returns the reservations that want the device connected now.
+func (t *tree) keepers(d *device) []*observatory.Reservation {
 	if !d.sessionConnected() {
-		return false
+		return nil
 	}
+	var out []*observatory.Reservation
 	for _, name := range sortedNames(t.reservations) {
 		res := t.reservations[name]
 		if !holds(res) || res.Status.Session == nil {
@@ -158,14 +162,15 @@ func (o *operator) keepsConnected(t *tree, d *device) bool {
 			continue
 		}
 		s := findStep(res.Status.Steps, step)
-		if site && !stopsSite(s, d.recordedOn.name) {
-			return true
+		stays := s == nil || s.StartTime == nil || (d.kind == observatory.MountKind && s.State == observatory.StepFailed)
+		if site {
+			stays = !stopsSite(s, d.recordedOn.name)
 		}
-		if !site && (s == nil || s.StartTime == nil || (d.kind == observatory.MountKind && s.State == observatory.StepFailed)) {
-			return true
+		if stays {
+			out = append(out, res)
 		}
 	}
-	return false
+	return out
 }
 
 // attempt is the state of the tries to connect one device.

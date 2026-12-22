@@ -26,20 +26,18 @@ type runRecords struct {
 	// runs holds the last run of each trigger, by recordKey and then
 	// by trigger.
 	runs map[string]map[string]observatory.ProcedureRun
-	// busy holds the trigger of the run in progress, by recordKey.
-	busy map[string]string
-	// closing holds the runs that close the equipment up and that wait in
-	// acquire, by recordKey. The run in progress gives up a wait of its own
-	// for them (giveWay).
-	closing map[string][]string
-	// changed is notified when a run changes, waits, or ends, which wakes
-	// the status writer, every caller waiting in acquire, and every action
-	// waiting in waitFor.
+	// busy holds the run in progress, by recordKey, and first counts the
+	// runs of closing triggers that wait for it. They go before every
+	// other run that waits.
+	busy  map[string]claim
+	first map[string]int
+	// changed is notified when a run changes or ends, which wakes the
+	// status writer and every caller waiting in acquire.
 	changed *changeNotifier
 }
 
 func newRunRecords(changed *changeNotifier) *runRecords {
-	return &runRecords{runs: map[string]map[string]observatory.ProcedureRun{}, busy: map[string]string{}, closing: map[string][]string{}, changed: changed}
+	return &runRecords{runs: map[string]map[string]observatory.ProcedureRun{}, busy: map[string]claim{}, first: map[string]int{}, changed: changed}
 }
 
 func recordKey(kind observatory.Kind, meta observatory.ObjectMeta) string {
@@ -133,34 +131,62 @@ func triggerOrder(trigger string) int {
 	return 2 + n
 }
 
-// acquire marks the resource busy with this trigger's run, after
-// waiting for any other run of the resource to release it, because two
-// runs at once would send the device conflicting targets, such as a park
-// and an unpark. Each time it starts to wait behind a different trigger,
-// it calls waiting with that trigger. closes says that the run closes the
-// equipment up, and tells the run in progress so while this one waits.
-func (r *runRecords) acquire(ctx context.Context, key, trigger string, closes bool, waiting func(holder string)) error {
-	reported := ""
-	if closes {
+// claim is a run's claim on its resource.
+type claim struct {
+	// label names the run for the record of a run that waits for it.
+	label string
+	// closing is true for the run of a closing trigger, which goes first.
+	closing bool
+	// closesUp is true for every run that can close the equipment up
+	// (giveway.go).
+	closesUp bool
+	// yield asks the run to give way to another one. It is nil for a run
+	// that never does: a closing trigger, and a deactivation, which closes
+	// the device itself.
+	yield func(to claim)
+}
+
+// acquire marks the resource busy with this run, after waiting for any
+// other run of the resource to release it, because two runs at once
+// would send the device conflicting targets, such as a park and an
+// unpark. Each time it starts to wait behind a different run, it calls
+// waiting with that run's label.
+func (r *runRecords) acquire(ctx context.Context, key string, c claim, waiting func(holder string)) error {
+	if c.closing {
 		r.mu.Lock()
-		r.closing[key] = append(r.closing[key], trigger)
+		r.first[key]++
 		r.mu.Unlock()
-		r.changed.notify()
-		defer r.stopClosing(key, trigger)
+		defer func() {
+			r.mu.Lock()
+			if r.first[key]--; r.first[key] == 0 {
+				delete(r.first, key)
+			}
+			r.mu.Unlock()
+			r.changed.notify()
+		}()
 	}
+	reported := ""
 	for {
 		wake := r.changed.wait()
 		r.mu.Lock()
 		holder, held := r.busy[key]
+		if !held && !c.closing && r.first[key] > 0 {
+			holder, held = claim{label: "a closing trigger"}, true
+		}
 		if !held {
-			r.busy[key] = trigger
+			r.busy[key] = c
 			r.mu.Unlock()
 			return nil
 		}
 		r.mu.Unlock()
-		if holder != reported {
-			reported = holder
-			waiting(holder)
+		if (c.closing || c.closesUp) && holder.yield != nil {
+			// Each change of a run asks again, because the holder can
+			// begin to wait later.
+			holder.yield(c)
+		}
+		if holder.label != reported {
+			reported = holder.label
+			waiting(holder.label)
 		}
 		select {
 		case <-ctx.Done():
@@ -168,28 +194,6 @@ func (r *runRecords) acquire(ctx context.Context, key, trigger string, closes bo
 		case <-wake:
 		}
 	}
-}
-
-func (r *runRecords) stopClosing(key, trigger string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if i := slices.Index(r.closing[key], trigger); i >= 0 {
-		r.closing[key] = slices.Delete(r.closing[key], i, i+1)
-	}
-	if len(r.closing[key]) == 0 {
-		delete(r.closing, key)
-	}
-}
-
-// closingBehind returns the trigger of a run that closes the equipment up
-// and waits for the resource's run in progress, or "".
-func (r *runRecords) closingBehind(key string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if waiting := r.closing[key]; len(waiting) > 0 {
-		return waiting[0]
-	}
-	return ""
 }
 
 func (r *runRecords) release(key string) {

@@ -78,6 +78,11 @@ type moveLog struct {
 	// doing is what the record of an earlier operator process said that
 	// the device did last.
 	doing string
+	// takeBack removes `moved` when the operator did not send the change.
+	takeBack func()
+	// opens is true for a move that waits while something must keep the
+	// device closed (heldClosed).
+	opens bool
 	// watch has the action's deadline and ends when the operator stops.
 	// It does not end with the run: a canceled run watches a move that
 	// started to its end, because only then does anybody know whether
@@ -263,6 +268,17 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 		}
 		if err := o.mayMove(h.d); err != nil {
 			return h, err
+		}
+		if m.opens && o.heldClosed(o.snapshot(), asNow(o.snapshot(), c)) != "" {
+			// The rain can start while `moved` is stored.
+			if m.stored {
+				m.takeBack()
+				m.stored = false
+			}
+			if err := o.awaitOpening(ctx, c, report); err != nil {
+				return h, err
+			}
+			continue
 		}
 		if !m.stored {
 			if err := o.storeMoved(ctx, m, target.doing+" "+h.String()); err != nil {

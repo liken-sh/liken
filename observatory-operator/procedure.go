@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -88,6 +89,16 @@ type procCall struct {
 	// session connected, the action waits until the device is connected
 	// again, and fails if it is not.
 	ending bool
+	// closing is true for the run of a closing trigger
+	// (closingtriggers.go). attempts is the number of this try, and
+	// afresh runs every action again that is not Done, a failed job
+	// included, because a person asked for it.
+	closing  bool
+	attempts int32
+	afresh   bool
+	// again is true when an activation goes on after it gave way to a
+	// closing trigger.
+	again bool
 	// on is the server to act through when the device has left it but
 	// its driver still runs there (leaves.go). When on is zero, the run
 	// acts through the device's own server.
@@ -99,6 +110,9 @@ type procCall struct {
 	// left is closed when the run is canceled while its device moves.
 	// runProcedure sets it.
 	left *leaving
+	// waiting is true while the run's action is in a wait that the run
+	// gives up (giveway.go). runToEnd sets it.
+	waiting *atomic.Bool
 }
 
 // leftBehind reports whether cause ends a run that another runner must
@@ -181,7 +195,7 @@ func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 	ended := make(chan error, 1)
 	// The caller is counted in running or is waited for before it, so
 	// the count can't start from zero while a stop waits for it.
-	o.running.Go(func() { ended <- o.runToEnd(ctx, c) })
+	o.running.Go(func() { ended <- o.runTurns(ctx, c) })
 	select {
 	case err := <-ended:
 		return err
@@ -190,13 +204,33 @@ func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 	}
 }
 
+// runTurns runs a procedure, and for an activation again each time it
+// gave way to a closing trigger. The step that runs the activation waits
+// meanwhile, as it waits for a `requires`.
+func (o *operator) runTurns(ctx context.Context, c procCall) error {
+	for {
+		err := o.runToEnd(ctx, c)
+		if !c.goesOn(err) || ctx.Err() != nil {
+			return err
+		}
+		c.again = true
+	}
+}
+
 func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	key := c.res.record()
 	pending := false
-	err := o.runs.acquire(ctx, key, c.label(), c.closesUp(), func(holder string) {
-		if run, found := o.runs.get(key, c.trigger); found && isRunFor(run, c.since, c.period) && run.State == observatory.StepRunning {
-			// An operator restart interrupted this run. Its record stays
-			// Running while it waits, so it resumes.
+	// turn ends when a closing trigger wants the device. ctx ends when
+	// nothing wants this run any more.
+	turn, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	c.waiting = newWaiting()
+	err := o.runs.acquire(ctx, key, claimOf(c, end), func(holder string) {
+		if run, found := o.runs.get(key, c.trigger); found && isRunFor(run, c.since, c.period) &&
+			(run.State == observatory.StepRunning || c.again || c.attempts > 1) {
+			// The record says what an earlier turn did: before an
+			// operator restart, before a closing trigger went first, or
+			// in an earlier try. The run goes on from it.
 			return
 		}
 		pending = true
@@ -233,10 +267,12 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	case same:
 		// A Pending or Failed run starts. Actions that ended keep their
 		// state and do not run again.
-		now := stamp()
-		run.State, run.StartTime, run.StopTime, run.Summary = observatory.StepRunning, &now, nil, ""
+		if now := stamp(); !c.again || run.StartTime == nil {
+			run.StartTime = &now
+		}
+		run.State, run.StopTime, run.Summary = observatory.StepRunning, nil, ""
 		for i := range run.Actions {
-			if a := &run.Actions[i]; !ended(a.State) {
+			if a := &run.Actions[i]; !ended(a.State) && !c.ranOnce(i, *a) {
 				a.State, a.StartTime, a.StopTime, a.Summary = observatory.StepPending, nil, nil, ""
 			}
 		}
@@ -249,13 +285,32 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 		}
 		o.procedureStarted(c)
 	}
+	run.Attempts = c.attempts
 	o.runs.put(key, run)
 	for i := range run.Actions {
-		if ended(run.Actions[i].State) {
+		if ended(run.Actions[i].State) || c.ranOnce(i, run.Actions[i]) {
 			continue
 		}
-		if err := o.runAction(ctx, c, &run, i); err != nil {
+		if cause := context.Cause(turn); c.goesOn(cause) {
+			return o.interrupt(c, &run, i, cause)
+		} else if err := c.gaveUp(cause, ""); err != nil {
+			return o.failRun(c, &run, i, err)
+		}
+		err := o.runAction(turn, ctx, c, &run, i)
+		if err != nil && c.closing && ctx.Err() == nil && !c.actions[i].needsDevice() {
+			// A job that fails must not keep the roof open. The run
+			// ends Failed after its other actions.
+			run.State, run.StopTime = observatory.StepRunning, nil
+			continue
+		}
+		if err != nil {
 			return err
+		}
+		if cause := context.Cause(turn); c.goesOn(cause) && c.actions[i].opens() {
+			// The device opened after the closing trigger asked for it,
+			// because a move is watched to its end. It closes next, so
+			// this action still has to be done, also when it is the last.
+			return o.interrupt(c, &run, i, cause)
 		}
 	}
 	stop := stamp()
@@ -265,6 +320,9 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	for _, a := range run.Actions {
 		did = append(did, lowerFirst(a.Summary))
 		skippedAll = skippedAll && a.State == observatory.StepSkipped
+		if a.State == observatory.StepFailed {
+			run.State = observatory.StepFailed
+		}
 	}
 	if skippedAll {
 		run.State = observatory.StepSkipped
@@ -272,9 +330,52 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	text := strings.Join(did, "; ")
 	run.Summary = c.summary(text)
 	o.runs.put(key, run)
+	if run.State == observatory.StepFailed {
+		// The Event of the failed job names the job. This one says that
+		// the device closed all the same.
+		o.recorder.Warning(reference(c.res.kind, c.res.meta), reasonProcedureFailed, fmt.Sprintf("Procedure %s ended: %s", c.label(), lowerFirst(text)))
+		return fmt.Errorf("%s: %s", c.res, text)
+	}
 	o.recorder.Normal(reference(c.res.kind, c.res.meta), reasonProcedureDone,
 		fmt.Sprintf("Procedure %s %s in %s: %s", c.label(), strings.ToLower(string(run.State)), duration(stop.Sub(*run.StartTime)), lowerFirst(text)))
 	return nil
+}
+
+// ranOnce reports whether a closing trigger leaves a failed action
+// alone when it is tried again: a job or a notify runs once.
+func (c procCall) ranOnce(i int, a observatory.ActionRun) bool {
+	return c.closing && !c.afresh && a.State == observatory.StepFailed && !c.actions[i].needsDevice()
+}
+
+// interrupt records that a run stopped at action i for a cause that is
+// not a failure, and returns the cause. A run that another runner
+// finishes, or that goes on later, is Pending again. Any other run is
+// Skipped.
+//
+// When an activation gives way to a closing trigger, the device closes
+// before the activation goes on, so the actions that opened it have to
+// run again.
+func (o *operator) interrupt(c procCall, run *observatory.ProcedureRun, i int, cause error) error {
+	record, stop := &run.Actions[i], stamp()
+	if later := c.goesOn(cause); later || c.leftBehind(cause) {
+		record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepPending, nil, nil, ""
+		record.Moved = record.Moved && !later
+		for j := range run.Actions[:i] {
+			if a := &run.Actions[j]; later && c.actions[j].opens() {
+				*a = observatory.ActionRun{Action: a.Action, State: observatory.StepPending}
+			}
+		}
+		run.State, run.Summary = observatory.StepPending, c.summary("waiting to run again, because the "+cause.Error())
+		if later {
+			run.Summary = c.summary("waiting to run again, because " + cause.Error())
+		}
+		o.runs.put(c.res.record(), *run)
+		return cause
+	}
+	record.State, record.Summary = observatory.StepSkipped, sentence(cause.Error())
+	run.State, run.StopTime, run.Summary = observatory.StepSkipped, &stop, c.summary(cause.Error())
+	o.runs.put(c.res.record(), *run)
+	return cause
 }
 
 // pendingRun returns the record of a run that is waiting for the run of
@@ -301,7 +402,13 @@ func skippedRun(c procCall, why error) observatory.ProcedureRun {
 	return run
 }
 
+// procedureStarted posts the Event of a run's start. A run that goes on,
+// or that is tried again, posts none, because a roof that waits for its
+// driver would post one every two minutes.
 func (o *operator) procedureStarted(c procCall) {
+	if c.again || c.attempts > 1 {
+		return
+	}
 	var described []string
 	for _, a := range c.actions {
 		described = append(described, a.String())
@@ -311,11 +418,15 @@ func (o *operator) procedureStarted(c procCall) {
 }
 
 // runAction runs action i of a run, and writes the action's progress
-// into run's record.
-func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
+// into run's record. ctx is the run's turn, which a closing trigger can
+// end, and whole is the context of the whole run.
+func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
 	key, a := c.res.record(), c.actions[i]
 	record := &run.Actions[i]
-	mayHaveMoved, doing := record.State == observatory.StepRunning && record.Moved, record.Summary
+	// When a closing trigger moved the device before this run resumed, it
+	// has already judged where the interrupted move ended.
+	mayHaveMoved := record.State == observatory.StepRunning && record.Moved && o.stops.wasInterrupted(key, interfaces[c.res.kind].states[a.State].property)
+	doing := record.Summary
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)
@@ -331,11 +442,15 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 	summary := ""
 	var short stoppedShort
 	stopped := false
-	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, run: ctx, left: c.left}
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, opens: a.opens(), run: whole, left: c.left}
 	c.move.store = func(ctx context.Context, doing string) error {
 		record.Moved, record.Summary = true, sentence(doing)
 		o.runs.put(key, *run)
 		return o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedMove(t, c, *run, i), "", nil })
+	}
+	c.move.takeBack = func() {
+		record.Moved = false
+		o.runs.put(key, *run)
 	}
 	if err == nil {
 		wait, cancel := context.WithTimeout(ctx, limit)
@@ -352,6 +467,10 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 			err = fmt.Errorf("%w: %s", err, repairOrGiveUp(c.res.kind, c.res.name()))
 		}
 	}
+	gaveUp := error(nil)
+	if err != nil && !stopped && !isSkip(err) && o.life.Err() == nil {
+		gaveUp = c.gaveUp(context.Cause(ctx), last)
+	}
 	stop := stamp()
 	record.StopTime = &stop
 	switch {
@@ -366,6 +485,8 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 		record.Moved = err == nil && c.move.changed
 	}
 	switch {
+	case gaveUp != nil:
+		return o.failRun(c, run, i, gaveUp)
 	case err == nil:
 		record.State, record.Summary = observatory.StepDone, sentence(summary)
 	case isSkip(err):
@@ -379,34 +500,32 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 		// such as a reservation that ended during its Activation step,
 		// or the resource's deactivation starting during a trigger's
 		// run. The run is Skipped with that reason.
-		cause := context.Cause(ctx)
-		if c.leftBehind(cause) {
-			record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepPending, nil, nil, ""
-			run.State, run.Summary = observatory.StepPending, c.summary("waiting to run again, because the "+cause.Error())
-			o.runs.put(key, *run)
-			return cause
-		}
-		record.State, record.Summary = observatory.StepSkipped, sentence(cause.Error())
-		run.State, run.StopTime, run.Summary = observatory.StepSkipped, &stop, c.summary(cause.Error())
-		o.runs.put(key, *run)
-		return cause
+		return o.interrupt(c, run, i, context.Cause(ctx))
 	default:
-		record.State, record.Summary = observatory.StepFailed, sentence(err.Error())
-		run.State, run.StopTime = observatory.StepFailed, &stop
-		// The summary starts with the action as the YAML spells it,
-		// such as "state: Parked", so it is not capitalized.
-		text := a.String() + ": " + err.Error()
-		run.Summary = text
-		if c.condition != "" {
-			run.Summary = c.summary(text)
-		}
-		o.runs.put(key, *run)
-		o.recorder.Warning(reference(c.res.kind, c.res.meta), reasonProcedureFailed,
-			fmt.Sprintf("Procedure %s failed: %s", c.label(), lowerFirst(text)))
-		return fmt.Errorf("%s: %s", c.res, text)
+		return o.failRun(c, run, i, err)
 	}
 	o.runs.put(key, *run)
 	return nil
+}
+
+// failRun records that action i of a run failed, and the run with it.
+func (o *operator) failRun(c procCall, run *observatory.ProcedureRun, i int, err error) error {
+	record, stop := &run.Actions[i], stamp()
+	record.State, record.StopTime, record.Summary = observatory.StepFailed, &stop, sentence(err.Error())
+	run.State, run.StopTime = observatory.StepFailed, &stop
+	// The summary starts with the action as the YAML spells it, such as
+	// "state: Parked", so it is not capitalized.
+	text := c.actions[i].String() + ": " + err.Error()
+	run.Summary = text
+	if c.condition != "" {
+		run.Summary = c.summary(text)
+	}
+	o.runs.put(c.res.record(), *run)
+	if c.attempts <= 1 {
+		o.recorder.Warning(reference(c.res.kind, c.res.meta), reasonProcedureFailed,
+			fmt.Sprintf("Procedure %s failed: %s", c.label(), lowerFirst(text)))
+	}
+	return fmt.Errorf("%s: %s", c.res, text)
 }
 
 // place locates an action within its run, for runJob. index is the
@@ -427,9 +546,12 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 		// The move may have started before the operator restarted, so
 		// its waits are over.
 		wait = c.move.watch
-	} else if err := o.requirements(wait, c, a, report); err != nil {
-		return "", err
-	} else if err := o.predecessors(wait, c, a, report); err != nil {
+	} else if err := c.waits(!c.keepsWaiting(a), func() error {
+		if err := o.requirements(wait, c, a, report); err != nil {
+			return err
+		}
+		return o.predecessors(wait, c, a, report)
+	}); err != nil {
 		return "", err
 	}
 	if a.Job != nil {
@@ -504,8 +626,7 @@ func conditionStatus(s observatory.ConditionStatus) observatory.ConditionStatus 
 	return s
 }
 
-// requirements waits until each condition in the action's `requires` holds,
-// or until a run that closes the equipment up needs the resource (giveWay).
+// requirements waits until each condition in the action's `requires` holds.
 func (o *operator) requirements(ctx context.Context, c procCall, a action, report func(string)) error {
 	if len(a.Requires) == 0 {
 		return nil
@@ -525,8 +646,7 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 				ended, _, why = o.setUpEnded(t, targets[0], held)
 			}
 			if held.Status != want || ended {
-				waiting := fmt.Sprintf("waiting for %s %s=%s%s", targets[0], req.Type, want, why)
-				return false, waiting, o.giveWay(c, a, waiting)
+				return false, fmt.Sprintf("waiting for %s %s=%s%s", targets[0], req.Type, want, why), nil
 			}
 		}
 		return true, "", nil
@@ -536,8 +656,7 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 // predecessors waits until the run of each resource in the action's
 // `after` has ended, for the same event. It skips the resource itself
 // and each resource with no run for the event, and fails the action
-// when one of those runs failed, except in a deactivation. The wait gives way
-// as that of requirements does.
+// when one of those runs failed, except in a deactivation.
 func (o *operator) predecessors(ctx context.Context, c procCall, a action, report func(string)) error {
 	if len(a.After) == 0 || c.event.member == nil {
 		return nil
@@ -558,9 +677,11 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 				run, found := o.runs.get(x.record(), m.trigger)
 				recorded := found && isRunFor(run, m.since, m.period)
 				switch {
-				case recorded && run.State == observatory.StepFailed && c.ending:
-					// The order holds in a deactivation too, but a dust cap
-					// that sticks must not keep the mount from its park.
+				case recorded && run.State == observatory.StepFailed && (c.ending || c.closing):
+					// The order holds here too, but a dust cap that sticks
+					// must not keep the mount from its park. The dome's
+					// lock judges whether it can close over a mount that
+					// failed to park.
 					continue
 				case recorded && run.State == observatory.StepFailed:
 					return false, "", fmt.Errorf("after[%d]: %s failed: %s", i, g, lowerFirst(run.Summary))
@@ -571,8 +692,7 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 					// so that run never begins.
 					continue
 				}
-				waiting := "waiting for " + g.String()
-				return false, waiting, o.giveWay(c, a, waiting)
+				return false, "waiting for " + g.String(), nil
 			}
 		}
 		return true, "", nil

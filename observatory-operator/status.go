@@ -43,6 +43,9 @@ func (o *operator) writeStatuses(ctx context.Context) {
 			if holdEnd = first.hold(ctx, o, t); holdEnd.IsZero() {
 				o.readParks(t)
 				expiry = o.writeAll(ctx, t, seen)
+				if o.read.CompareAndSwap(false, true) {
+					o.structure.notify()
+				}
 			}
 		}
 		// No watch event announces the end of the hold on first reads

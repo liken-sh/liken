@@ -274,15 +274,16 @@ during a move makes many drivers stop where they are.
 ## Triggers
 
 A trigger runs its actions once each time its condition changes to
-the status it names, while its resource is active. A resource is
+the status it names, while its resource is active. A trigger that only
+closes the equipment follows [other
+rules](#triggers-that-close-the-equipment). A resource is
 active from the end of its activation run until its deactivation
 begins. A resource with no activation is active as soon as its
 `Telescope` or `Observatory` is `Active`. `when` is
 `{kind, name, type, status, for}`, with the same rules as a reference
 in `requires`. Each run records the condition's `lastTransitionTime`
 in `since`. When the condition already has that status as the
-resource's activation ends, the trigger runs then, so a dome that
-unparks in bad weather with no `requires` parks again at once.
+resource's activation ends, the trigger runs then.
 
 `for` delays the run until the status has lasted that long, such as
 `for: 20m`. If the status changes before then, the trigger does not
@@ -299,8 +300,8 @@ Events include the condition too:
 A run that has started continues to its end, whatever its condition
 does meanwhile. A weather station that flaps, or that reconnects and
 reports `Safe` as `Unknown` for a moment, does not stop a park
-halfway. Only the resource's deactivation or the operator's stop ends
-a run. Deactivation ends it as `Skipped` with the reason, and a new
+halfway. Only a trigger that closes the resource, the resource's
+deactivation, or the operator's stop ends a run. Deactivation ends it as `Skipped` with the reason, and a new
 copy of the operator resumes a run that the stop interrupted.
 
 After a restart, the operator writes no status until it has read
@@ -358,11 +359,54 @@ spec:
     run: [state: Unparked]
 ```
 
+### Triggers that close the equipment
+
+A trigger of a device closes the equipment when its `run` has a `state:
+Parked` or a `state: Closed`, and no action that opens, unparks, lights,
+or cools. A `job` and a `notify` are allowed. The roof depends on such a
+trigger, so the operator treats it differently:
+
+- **It is in force in every phase.** It runs from the end of `StartSite`
+  for the observatory's devices, and from the end of `Configure` for a
+  telescope's, until the step that disconnects the device. That includes
+  the activation, the deactivation, and a reservation that is `Failed`.
+- **It is tried until the move starts.** When the driver is not
+  connected, or a park lock refuses the move, the operator tries again
+  after 10 seconds. The wait doubles up to 2 minutes. The operator does
+  not wait that long when the device becomes `Ready` or a mount of the
+  observatory parks. `attempts` in the run's record counts the tries.
+  Only the first failure and the success post an `Event`.
+- **A move that started is never sent again.** When the device stops
+  before it arrives, its condition `MoveStopped` turns `True`, and the
+  roof can stay open until a person has looked. [Moves that stop
+  short](#moves-that-stop-short) says how to go on.
+- **A `job` or a `notify` runs once.** When a `job` fails, the actions
+  after it still run.
+- **It goes first.** An activation or another trigger of the device gives
+  way to it. When the device is already on its way, the operator waits
+  for the end of that move, because a second change can stop the device
+  halfway. The run of another trigger ends as `Failed`, and the retry
+  annotation starts it again. The activation goes on when the condition no longer holds. A
+  mount can then unpark only once the dome is open again. When the dome
+  doesn't open within the timeout of that action, the activation fails.
+- **It ends when the condition reports the opposite status.** A station
+  that goes from `False` to `Unknown` and back to `False` reports the
+  same bad weather, and the trigger does not run again for it.
+
+While such a trigger holds, nothing opens or unparks the device. A dome's
+trigger also keeps the mounts of its observatory from unparking, and so
+does a dome whose `MoveStopped` is `True`. An action that opens or
+unparks waits within its timeout, with a summary such as `Waiting for
+WeatherStation lab Safe=False to end, because it closes Dome lab`. After
+the operator starts, it also waits until the operator has read the
+devices.
+
 The [example observatory](/examples/simulators.yaml) declares a whole site this way: the dome
 unparks while the weather station reports `Safe`, the mounts unpark,
 the cap opens, and the camera cools to -10 °C. When the weather turns
-unsafe, the mounts park and then the dome parks, and after 20 minutes
-of safe weather the dome unparks again. At the end, the flat panel's
+unsafe, or the weather station is silent for 5 minutes, the mounts park
+and then the dome parks. After 20 minutes of safe weather the dome
+unparks again. At the end, the flat panel's
 light goes off, the cap closes, the camera warms to 5 °C, the mounts
 park, and the dome parks.
 

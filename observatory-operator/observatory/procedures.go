@@ -233,7 +233,11 @@ type ProcedureRun struct {
 	Trigger string `json:"trigger"`
 	// Since is the transition time of the condition that caused the
 	// run.
-	Since     *time.Time  `json:"since,omitempty"`
+	Since *time.Time `json:"since,omitempty"`
+	// Attempts counts the tries of a trigger that only closes or parks,
+	// since its condition last took the trigger's status. It is zero for
+	// every other run, and once the condition reports the opposite.
+	Attempts  int32       `json:"attempts,omitempty"`
 	State     StepState   `json:"state"`
 	StartTime *time.Time  `json:"startTime,omitempty"`
 	StopTime  *time.Time  `json:"stopTime,omitempty"`

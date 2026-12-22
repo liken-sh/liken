@@ -272,12 +272,12 @@ func TestADomeClosesButDoesNotOpenAgainWithoutSky(t *testing.T) {
 		w.weather("Ok")
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		opening := lastRun(t, w, observatory.DomeKind, "lab", "triggers[1]").Actions[0]
+		opening := lastRun(t, w, observatory.DomeKind, "lab", "triggers[2]").Actions[0]
 		if opening.State != observatory.StepRunning || !strings.Contains(opening.Summary, "Waiting for Observatory lab SetUp=True, which is True, but sky doesn't answer when it expires") {
 			t.Errorf("the opening is %s %q, want it to wait for sky", opening.State, opening.Summary)
 		}
 		w.sky.SetDown(false)
-		if opened := w.runEnds(observatory.DomeKind, "lab", "triggers[1]", 2*time.Minute); opened.State != observatory.StepDone {
+		if opened := w.runEnds(observatory.DomeKind, "lab", "triggers[2]", 2*time.Minute); opened.State != observatory.StepDone {
 			t.Errorf("the opening is %s %q after sky answered, want Done", opened.State, opened.Summary)
 		}
 	})
@@ -299,7 +299,7 @@ func TestAJobWaitsForSkyOnlyWhenItsTriggerOpens(t *testing.T) {
 		want    observatory.StepState
 	}{
 		{"unsafe weather", 0, observatory.StepDone},
-		{"safe weather", 1, observatory.StepRunning},
+		{"safe weather", 2, observatory.StepRunning},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

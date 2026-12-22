@@ -137,6 +137,11 @@ spec:
     run:
     - state: Parked
       after: [{kind: Mount}]
+  # Without this trigger, the roof stays open when the station is silent.
+  - when: {kind: WeatherStation, name: lab, type: Safe, status: Unknown, for: 5m}
+    run:
+    - state: Parked
+      after: [{kind: Mount}]
   - when: {kind: WeatherStation, name: lab, type: Safe, for: 20m}
     run:
     - state: Unparked
@@ -223,6 +228,9 @@ spec:
   - state: Parked
   triggers:
   - when: {kind: WeatherStation, name: lab, type: Safe, status: "False"}
+    run:
+    - state: Parked
+  - when: {kind: WeatherStation, name: lab, type: Safe, status: Unknown, for: 5m}
     run:
     - state: Parked
 ---
@@ -441,6 +449,9 @@ spec:
   - state: Parked
   triggers:
   - when: {kind: WeatherStation, name: lab, type: Safe, status: "False"}
+    run:
+    - state: Parked
+  - when: {kind: WeatherStation, name: lab, type: Safe, status: Unknown, for: 5m}
     run:
     - state: Parked
 ---

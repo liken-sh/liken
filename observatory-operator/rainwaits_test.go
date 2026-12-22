@@ -55,27 +55,28 @@ func TestAWaitingRunGivesUpWhenTheRainComes(t *testing.T) {
 	cases := []struct {
 		name string
 		kind observatory.Kind
-		// object is the resource whose triggers[1] waits.
-		object, summary string
-		prepare         func(*world)
+		// The trigger of object waits, because it needs the SetUp of the
+		// observatory or something that waits for it.
+		object, trigger, summary string
+		prepare                  func(*world)
 	}{
-		{"an unpark that requires a SetUp", observatory.MountKind, "east", "state: Unparked: stopped waiting for Observatory lab SetUp=True", func(w *world) {
+		{"an unpark that requires a SetUp", observatory.MountKind, "east", "triggers[2]", "state: Unparked: stopped waiting for Observatory lab SetUp=True", func(w *world) {
 			w.amend(observatory.MountKind, "east", addTrigger(onSafe(map[string]any{"state": "Unparked", "after": domes, "requires": needsSetUp()})))
 		}},
-		{"an unpark with a long timeout", observatory.MountKind, "east", "state: Unparked: stopped waiting for Observatory lab SetUp=True", func(w *world) {
+		{"an unpark with a long timeout", observatory.MountKind, "east", "triggers[2]", "state: Unparked: stopped waiting for Observatory lab SetUp=True", func(w *world) {
 			w.amend(observatory.MountKind, "east", addTrigger(onSafe(map[string]any{"state": "Unparked", "after": domes, "requires": needsSetUp(), "timeout": "6h"})))
 		}},
-		{"a job after the unpark", observatory.MountKind, "east", "job: example/move-the-roof: stopped waiting for Observatory lab SetUp=True", func(w *world) {
+		{"a job after the unpark", observatory.MountKind, "east", "triggers[2]", "job: example/move-the-roof: stopped waiting for Observatory lab SetUp=True", func(w *world) {
 			w.amend(observatory.MountKind, "east", addTrigger(onSafe(map[string]any{"state": "Unparked", "after": domes}, jobThatNeedsSetUp())))
 		}},
-		{"an unpark after a telescope whose job waits", observatory.MountKind, "east", "state: Unparked: stopped waiting for Telescope east", func(w *world) {
+		{"an unpark after a telescope whose job waits", observatory.MountKind, "east", "triggers[2]", "state: Unparked: stopped waiting for Telescope east", func(w *world) {
 			job := jobThatNeedsSetUp()
 			job["timeout"] = "6h"
 			w.amend(observatory.TelescopeKind, "east", addTrigger(onSafe(job)))
 			w.amend(observatory.MountKind, "east", addTrigger(onSafe(map[string]any{"state": "Unparked", "timeout": "6h",
 				"after": append(domes, map[string]any{"kind": "Telescope", "name": "east"})})))
 		}},
-		{"a telescope whose job lays it flat before the dome closes", observatory.TelescopeKind, "east", "job: example/move-the-roof: stopped waiting for Observatory lab SetUp=True", func(w *world) {
+		{"a telescope whose job lays it flat before the dome closes", observatory.TelescopeKind, "east", "triggers[1]", "job: example/move-the-roof: stopped waiting for Observatory lab SetUp=True", func(w *world) {
 			w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) {
 				job := jobThatNeedsSetUp()
 				job["timeout"] = "6h"
@@ -104,7 +105,7 @@ func TestAWaitingRunGivesUpWhenTheRainComes(t *testing.T) {
 				w.weather("Alert")
 				w.domeIs(time.Minute, "Ok PARK")
 				w.settle()
-				run := lastRun(t, w, c.kind, c.object, "triggers[1]")
+				run := lastRun(t, w, c.kind, c.object, c.trigger)
 				if run.State != observatory.StepFailed || !strings.Contains(run.Summary, c.summary) || !strings.Contains(run.Summary, "Safe=False") {
 					t.Errorf("the run that waited is %s %q, want it Failed, with %q and the run that it held up", run.State, run.Summary, c.summary)
 				}
@@ -113,7 +114,7 @@ func TestAWaitingRunGivesUpWhenTheRainComes(t *testing.T) {
 				w.sky.SetDown(false)
 				w.weather("Ok")
 				w.until(time.Hour, "the run does not end well after the rain", func() bool {
-					return lastRun(t, w, c.kind, c.object, "triggers[1]").State == observatory.StepDone
+					return lastRun(t, w, c.kind, c.object, c.trigger).State == observatory.StepDone
 				})
 			})
 		})
@@ -146,7 +147,7 @@ func TestARunThatGaveUpStartsAgainWithTheRetryAnnotation(t *testing.T) {
 		w.setUp(observatory.TelescopeKind, "west", true, time.Time{})
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if run := lastRun(t, w, observatory.MountKind, "east", "triggers[1]"); run.State != observatory.StepFailed {
+		if run := lastRun(t, w, observatory.MountKind, "east", "triggers[2]"); run.State != observatory.StepFailed {
 			t.Errorf("after the rain, the run is %s %q, want it Failed still", run.State, run.Summary)
 		}
 		w.annotateRetry(observatory.MountKind, "east")
@@ -174,7 +175,7 @@ func TestAParkThatWaitsForTheMountsDoesNotGiveUp(t *testing.T) {
 		w.setUp(observatory.ObservatoryKind, "lab", false, time.Time{})
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if behind := lastRun(t, w, observatory.DomeKind, "lab", "triggers[2]"); behind.State != observatory.StepPending {
+		if behind := lastRun(t, w, observatory.DomeKind, "lab", "triggers[3]"); behind.State != observatory.StepPending {
 			t.Errorf("the second run is %s %q, want it Pending behind the first", behind.State, behind.Summary)
 		}
 		w.indi.setState("east-telescope", scope, mountPark, "Ok")
@@ -261,5 +262,37 @@ func TestASessionDoesNotWaitForTheSetUpOfAnActivation(t *testing.T) {
 			r, _ := w.reservation("east-tonight")
 			return stepOf(r, observatory.StepActivation).State == observatory.StepRunning
 		})
+	})
+}
+
+// The telescope's job in the rain waits for the mount to park, and the
+// dome's park waits for the job. Another run of the telescope that can be
+// for closing does not end that wait.
+func TestAJobForTheRainKeepsWaitingForTheMount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		job := func(image string) map[string]any {
+			return map[string]any{"job": map[string]any{"image": image}}
+		}
+		layFlat := job("example/lay-flat")
+		layFlat["after"] = []any{map[string]any{"kind": "Mount"}}
+		w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) {
+			spec["triggers"] = []any{
+				map[string]any{"when": map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"}, "run": []any{layFlat}},
+				map[string]any{"when": map[string]any{"kind": "Observatory", "name": "lab", "type": "SetUp", "status": "False"}, "run": []any{job("example/tell")}},
+			}
+		})
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.indi.move(scope, mountPark)
+		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+		w.weather("Alert")
+		time.Sleep(time.Minute)
+		w.setUp(observatory.ObservatoryKind, "lab", false, time.Time{})
+		time.Sleep(time.Minute)
+		w.indi.setState("east-telescope", scope, mountPark, "Ok")
+		if run := w.runEnds(observatory.TelescopeKind, "east", "triggers[0]", time.Minute); run.State != observatory.StepDone {
+			t.Errorf("the job for the rain is %s %q, want Done", run.State, run.Summary)
+		}
 	})
 }

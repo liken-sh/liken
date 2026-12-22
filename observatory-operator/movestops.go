@@ -92,6 +92,14 @@ func (s *moveStops) clear(key, reason, message string) bool {
 	return was
 }
 
+// wasInterrupted reports whether nothing has judged yet where an
+// interrupted move of the property ended.
+func (s *moveStops) wasInterrupted(key, property string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.interrupted[key][property] != nil
+}
+
 // takeInterrupted returns the members that a property was going to when
 // an earlier operator process stopped, once.
 func (s *moveStops) takeInterrupted(key, property string) []string {

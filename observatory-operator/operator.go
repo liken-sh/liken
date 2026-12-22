@@ -96,6 +96,10 @@ type operator struct {
 	activity *activity
 	// stops records the moves that stopped short (movestops.go).
 	stops *moveStops
+	// read is true once the status writer wrote the statuses that it
+	// composed from the devices' own reports. Before that, a stored
+	// condition can say that the weather is safe when it no longer is.
+	read atomic.Bool
 	// parks has the last park state that each mount reported
 	// (silentmounts.go).
 	parks *parkReports

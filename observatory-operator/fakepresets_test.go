@@ -18,6 +18,14 @@ func (w *indiWorld) preset(device, property, member string) {
 	w.presets[device+"."+property] = member
 }
 
+// presetState makes each driver of a device define a property with a
+// state, such as a weather station that starts in the rain.
+func (w *indiWorld) presetState(device, property, state string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.states[device+"."+property] = state
+}
+
 // presetText sets the value of one member of a text property that each
 // driver of a device defines, in place of the transcript's value.
 func (w *indiWorld) presetText(device, property, member, value string) {
@@ -31,6 +39,9 @@ func (w *indiWorld) presetText(device, property, member, value string) {
 func (w *indiWorld) applyPreset(p *inditest.Property) {
 	if member, ok := w.presets[p.Device+"."+p.Name]; ok {
 		p.Switch(member)
+	}
+	if state, ok := w.states[p.Device+"."+p.Name]; ok {
+		p.State = state
 	}
 	for i, m := range p.Members {
 		if text, ok := w.texts[p.Device+"."+p.Name+"."+m.Name]; ok {

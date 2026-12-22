@@ -362,6 +362,15 @@ kubectl get dome lab -n observatory -o jsonpath='{.status.procedures}' | jq
 * **`Waiting for WeatherStation lab Safe=True`**, and then a timeout:
   the action's `requires` never became true. The procedure worked as
   written, and the night was not safe.
+* **`Waiting for WeatherStation lab Safe=False to end, because it closes
+  Dome lab`**, and then a timeout: a trigger that closes the dome holds,
+  so nothing opens. Wait for safe weather, and then retry. The summary
+  names a dome's `MoveStopped` in the same way.
+* **A closing trigger is `Failed`, and `attempts` in its run grows.** The
+  operator still tries to close the device, at least every 2 minutes. The
+  summary says why the last try did not start the move. When the summary
+  is about a move that started, or `attempts` no longer grows, look at
+  the device's `MoveStopped` condition.
 * **A park lock refused the move.** The device posts a `Warning`:
   `MountUnparkRefused` on a `Mount` that cannot unpark while the dome
   is parked, or `DomeParkRefused` on a `Dome` that cannot park while a

@@ -236,7 +236,10 @@ keeps them.
 `Safe` is the exception, because silence from a weather station is
 itself a reason to act. A `WeatherStation` has `Safe` for as long as a
 reservation uses the station. While its pod is not ready or its driver
-is not connected, `Safe` is `Unknown` with the reason `NotConnected`.
+is not connected, `Safe` is `Unknown` with the reason `NotConnected`. No
+trigger on `False` runs then. [Close the roof when the station is
+silent](/docs/guides/automate-the-equipment/#close-the-roof-when-the-station-is-silent)
+shows the trigger to add.
 
 ## Telescopes and observatories
 

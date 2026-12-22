@@ -206,10 +206,15 @@ These details make it work:
 * A run that has started finishes, even if the condition changes in
   the meantime. A brief `Unknown` from a station that reconnects does
   not stop a park halfway.
-* `Safe` is `Unknown`, not `False`, while the station is silent, such as
-  when its pod stops or its driver loses the station. Neither trigger
-  above runs then, so the roof stays as it is. The count of `for: 20m`
-  starts again when the station reports `Safe`.
+* A trigger that only parks or closes also works while the reservation
+  activates, while it ends, and after it failed. The operator tries it
+  again until the device starts to move, and nothing unparks or opens
+  while it holds. [Triggers that close the
+  equipment](https://liken.sh/observatory/docs/concepts/procedures/#triggers-that-close-the-equipment)
+  gives the rules.
+
+The mount stays parked when the weather clears, because its trigger only
+parks. You decide when to unpark it again.
 
 **No trigger runs while the operator or the API server is down.** The
 operator stops about 15 seconds after it loses the API server, so that
@@ -221,9 +226,48 @@ only a controller of a roof with its own rain sensor closes without the
 cluster. If your roof has such a controller, leave its rain rule on. The
 operator doesn't change it.
 
-If the weather is already unsafe when activation ends, the trigger
-runs then. The mount stays parked when the weather clears, because
-its trigger only parks. You decide when to unpark it again.
+### Close the roof when the station is silent
+
+**By default, nothing closes the roof when the weather station stops
+reporting.** `Safe` is then `Unknown`, not `False`, such as when the
+station's pod stops or its driver loses the station. The triggers above
+don't run, so an open roof stays open, also in the rain. The operator
+does not choose for you, because it can't know whether your roof has to
+close.
+
+If the equipment stands under a roof, add a trigger on `Unknown` to the
+dome:
+
+```yaml
+spec:
+  triggers:
+    - when: {kind: WeatherStation, name: backyard, type: Safe, status: Unknown, for: 5m}
+      run:
+        - state: Parked
+          after: [{kind: Mount}]
+```
+
+And to each mount:
+
+```yaml
+spec:
+  triggers:
+    - when: {kind: WeatherStation, name: backyard, type: Safe, status: Unknown, for: 5m}
+      run:
+        - state: Parked
+```
+
+`for: 5m` gives a station that restarts the time to come back. Choose a
+time for which you'd leave the roof open without knowing the weather.
+When the station reports `Safe` again, the dome opens after the 20
+minutes of its other trigger.
+
+To check it, delete the station's pod several times within five minutes,
+or unplug the station, and watch the dome:
+
+```sh
+kubectl get weatherstation,dome,mount -n observatory -w
+```
 
 A trigger can use the state conditions of the devices, such as
 `Parked` on a `Mount` or `Safe` on a `WeatherStation`. [Reading the

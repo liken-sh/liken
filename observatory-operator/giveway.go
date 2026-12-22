@@ -1,23 +1,30 @@
 package main
 
 // A run holds its resource from its start to its end (runs.go), also while
-// an action waits for its `requires` or its `after`. An unpark that waits
-// for a person or for sky can wait for hours, and the rain can come
-// meanwhile. The park of the same mount then waits for that run, and the
-// dome's park waits for the mount. So an action that waits gives up as soon
-// as a run that closes the equipment up waits for it.
+// an action waits. An unpark that waits for a person or for sky can wait
+// for hours, and the rain can come meanwhile. The park of the same mount
+// then waits for that run, and the dome's park waits for the mount. So a
+// run gives its resource up to a run that closes the equipment up:
 //
-// The run that gave up is Failed, as after a timeout. When its condition
-// has a new transition, such as good weather after the rain, it runs again.
-// When its condition has stayed the same through the rain, only the retry
+//   - A closing trigger (closingtriggers.go) ends every other run of its
+//     device, whatever the run does. A move that has started still goes to
+//     its end, because nothing may stop a mount or a roof halfway.
+//   - Any other run that closesUp ends only a wait: for a `requires`, for
+//     an `after`, or for a closing trigger to end. An action that has begun
+//     goes on, because the run can be a job that does not need the device.
+//
+// An activation that gave way runs again after the other run. Every other
+// run is Failed, as after a timeout. When its condition has a new
+// transition, such as good weather after the rain, it runs again. When its
+// condition has stayed the same through the rain, only the retry
 // annotation runs it again.
-//
-// Only a wait gives up. An action that has begun goes on to its end, because
-// nothing may stop a mount or a roof halfway.
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"sync/atomic"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -53,16 +60,56 @@ func (c procCall) keepsWaiting(a action) bool {
 	return a.leavesSafe() || (c.forClosing() && !a.opens())
 }
 
-// giveWay returns the error that ends the action's wait, or nil while no run
-// that closes the equipment up waits for this one. waiting is what the
-// action waits for, such as "waiting for Dome lab".
-func (o *operator) giveWay(c procCall, a action, waiting string) error {
-	if c.keepsWaiting(a) {
+// waits runs wait, a wait of the run's action. givesUp says that the run
+// gives the wait up for any run that closesUp.
+func (c procCall) waits(givesUp bool, wait func() error) error {
+	c.waiting.Store(givesUp)
+	defer c.waiting.Store(false)
+	return wait()
+}
+
+// claimOf returns the run's claim on its resource. end cancels the run's
+// turn.
+func claimOf(c procCall, end func(error)) claim {
+	mine := claim{label: c.label(), closing: c.closing, closesUp: c.closesUp()}
+	if !c.closing && c.trigger != observatory.TriggerDeactivation {
+		mine.yield = func(to claim) {
+			if to.closing || c.waiting.Load() {
+				end(gaveWay{to.label})
+			}
+		}
+	}
+	return mine
+}
+
+func newWaiting() *atomic.Bool { return &atomic.Bool{} }
+
+// gaveWay cancels the turn of a run whose resource another run needs.
+type gaveWay struct{ to string }
+
+func (g gaveWay) Error() string {
+	return "the run of " + g.to + " can park or close the equipment and waited for this one"
+}
+
+// goesOn reports whether the cause ends only this turn of the run, which is
+// so for an activation that gave way.
+func (c procCall) goesOn(cause error) bool {
+	return errors.As(cause, new(gaveWay)) && c.trigger == observatory.TriggerActivation
+}
+
+// gaveUp returns the failure of a run that gave way for good, or nil when
+// the cause is another one. doing is what its action reported last.
+func (c procCall) gaveUp(cause error, doing string) error {
+	if !errors.As(cause, new(gaveWay)) || c.goesOn(cause) {
 		return nil
 	}
-	other := o.runs.closingBehind(c.res.record())
-	if other == "" {
-		return nil
+	switch {
+	case doing == "":
+		doing = "not begun"
+	case strings.HasPrefix(doing, "waiting "):
+		doing = "stopped " + doing
+	default:
+		doing = "gave way while " + doing
 	}
-	return fmt.Errorf("stopped %s, because the run of %s can park or close the equipment and waited for this one", waiting, other)
+	return fmt.Errorf("%s, because %w", doing, cause)
 }

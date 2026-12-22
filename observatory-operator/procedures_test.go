@@ -237,6 +237,8 @@ func TestRequiresWaitsForItsCondition(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				w := startWorld(t)
+				w.ignoreTheWeather(observatory.DomeKind, "lab")
+				w.ignoreTheWeather(observatory.MountKind, "east")
 				w.amend(observatory.MountKind, "east", func(spec map[string]any) {
 					spec["activation"] = []any{map[string]any{"state": "Unparked",
 						"requires": []any{map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"}}}}

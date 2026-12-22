@@ -147,9 +147,11 @@ A device whose `MoveStopped` is `True` fails the retry too. Clear the
 condition first, with the same annotation on the device or by completing
 the move yourself.
 
-A procedure run of a trigger that failed, such as a dome park that the
-driver refused, does not run again for the same transition. After you
-fix the cause, put the same annotation on the resource:
+A trigger that only parks or closes is [tried again until its move
+starts](/docs/concepts/procedures/#triggers-that-close-the-equipment).
+Any other procedure run of a trigger that failed, such as a dome unpark
+that the driver refused, does not run again for the same transition.
+After you fix the cause, put the same annotation on the resource:
 
 ```sh
 kubectl annotate dome lab -n observatory observatory.liken.sh/retry=1

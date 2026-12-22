@@ -1277,6 +1277,15 @@ spec:
                           The transition time of the condition that
                           started the run: the `lastTransitionTime` of
                           `Active` for activation and deactivation.
+                      attempts:
+                        type: integer
+                        format: int32
+                        description: >-
+                          How often the operator has tried a trigger
+                          that only closes or parks since its condition
+                          took the trigger's status. Absent for every
+                          other run, and once the condition reports the
+                          opposite status.
                       state:
                         type: string
                         enum: [Pending, Running, Done, Failed, Skipped]

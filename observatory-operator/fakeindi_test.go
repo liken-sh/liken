@@ -151,6 +151,9 @@ type indiWorld struct {
 	// driver sets to On when it defines the property
 	// (fakepresets_test.go).
 	presets map[string]string
+	// states maps "<device>.<property>" to the state that a driver
+	// defines it with (fakepresets_test.go).
+	states map[string]string
 	// texts maps "<device>.<property>.<member>" to the text that a
 	// driver gives the member when it defines the property
 	// (fakepresets_test.go).
@@ -199,7 +202,7 @@ func libindiDefaults() map[string]string {
 }
 
 func startIndiWorld(t *testing.T, api *fakeAPI) *indiWorld {
-	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: libindiDefaults(), texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, lost: map[string]bool{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
+	w := &indiWorld{t: t, api: api, servers: map[string]*fakeServer{}, held: map[string]bool{}, refused: map[string]bool{}, moving: map[string]bool{}, lateDials: map[string]int{}, presets: libindiDefaults(), states: map[string]string{}, texts: map[string]string{}, withheld: map[string]bool{}, silent: map[string]bool{}, asked: map[string]int{}, lost: map[string]bool{}, late: map[string]bool{}, waiting: map[string][]*inditest.Conn{}}
 	go w.follow(t.Context())
 	return w
 }
