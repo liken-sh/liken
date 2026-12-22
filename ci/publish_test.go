@@ -325,9 +325,9 @@ func TestAPushWhoseLabelsDifferIsNeverSigned(t *testing.T) {
 }
 
 // The fake registry responds immediately, so the pause between reads of
-// a pushed digest is set to zero.
+// what it just pushed is set to zero.
 func init() {
-	pushedLabelPause = 0
+	pushedReadPause = 0
 }
 
 // A registry can return 404 for a digest that it accepted a moment
@@ -506,6 +506,48 @@ func TestAScanThatFailsDoesNotStopThePublish(t *testing.T) {
 	}
 	if last := runner.commands[len(runner.commands)-1]; last != "flux tag artifact oci://ghcr.io/liken-sh/operator-deploy:2026.10.02-001 --tag latest" {
 		t.Errorf("the last command is %q, want the deploy artifact tagged latest, so the failed scan did not stop the publish", last)
+	}
+}
+
+// lateTag records each command and fails the first `failures` moves of
+// the deploy artifact to latest, as ghcr.io does when it returns 404
+// for an artifact that it just accepted.
+type lateTag struct {
+	recorder
+	failures int
+}
+
+func (l *lateTag) run(dir, name string, args ...string) error {
+	l.recorder.run(dir, name, args...)
+	if name == "flux" && args[0] == "tag" && l.failures > 0 {
+		l.failures--
+		return errors.New("MANIFEST_UNKNOWN: manifest unknown")
+	}
+	return nil
+}
+
+func TestTheMoveOfADeployArtifactToLatestIsTriedAgain(t *testing.T) {
+	tests := map[string]struct {
+		failures, moves int
+		fails           bool
+	}{
+		"the registry serves the artifact late": {failures: 2, moves: 3},
+		"the registry never serves it":          {failures: 100, moves: 5, fails: true},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			p, rec, c := publishFixture(t, nil)
+			runner := &lateTag{recorder{registry: rec.registry}, test.failures}
+			p.Run = runner.run
+			if err := p.Publish(c, "2026.10.02-001", publishRelease); (err != nil) != test.fails {
+				t.Errorf("the publish returned %v, want an error: %t", err, test.fails)
+			}
+			move := "flux tag artifact oci://ghcr.io/liken-sh/operator-deploy:2026.10.02-001 --tag latest"
+			moves := slices.DeleteFunc(slices.Clone(runner.commands), func(command string) bool { return command != move })
+			if len(moves) != test.moves {
+				t.Errorf("the publish moved latest %d times, want %d", len(moves), test.moves)
+			}
+		})
 	}
 }
 

@@ -302,22 +302,22 @@ var errNoImage = errors.New("the registry has no image")
 
 // ghcr.io can return 404 for a digest for a few seconds after it
 // accepts the push, and it can answer 503 or send no answer before the
-// client's timeout. So the publish reads the labels of a digest it
-// just pushed up to pushedLabelTries times, and waits 3, 6, 9, and 12
-// seconds between the reads.
-const pushedLabelTries = 5
+// client's timeout. So the publish tries a read of what it just pushed
+// up to pushedReadTries times, and waits 3, 6, 9, and 12 seconds
+// between the tries.
+const pushedReadTries = 5
 
-var pushedLabelPause = 3 * time.Second
+var pushedReadPause = 3 * time.Second
 
 // checkPushedLabels runs checkLabels on a digest that this run just
 // pushed, and reads again only when readAgain says so.
 func (p Publisher) checkPushedLabels(image Image, digest string, want map[string]string) error {
 	for try := 1; ; try++ {
 		err := p.checkLabels(image, digest, want)
-		if err == nil || !readAgain(err) || try == pushedLabelTries {
+		if err == nil || !readAgain(err) || try == pushedReadTries {
 			return err
 		}
-		time.Sleep(time.Duration(try) * pushedLabelPause)
+		time.Sleep(time.Duration(try) * pushedReadPause)
 	}
 }
 

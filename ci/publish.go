@@ -311,7 +311,25 @@ func (p Publisher) deploy(c *Component, version, mode string) error {
 	if mode != publishRelease || version < NewestRelease(tags) {
 		return nil
 	}
-	return p.Run(p.Root, "flux", "tag", "artifact", artifact, "--tag", "latest")
+	return p.moveDeployToLatest(artifact)
+}
+
+// moveDeployToLatest tags the artifact latest. flux reads the artifact
+// from the registry first, and ghcr.io can return 404 for one that it
+// accepted a moment before. flux exits with the same status for every
+// failure, so the publish tries again after any of them. Setting the
+// same tag twice changes nothing.
+func (p Publisher) moveDeployToLatest(artifact string) error {
+	for try := 1; ; try++ {
+		err := p.Run(p.Root, "flux", "tag", "artifact", artifact, "--tag", "latest")
+		if err == nil {
+			return nil
+		}
+		if try == pushedReadTries {
+			return fmt.Errorf("tagging %s latest, after %d tries: %w", artifact, try, err)
+		}
+		time.Sleep(time.Duration(try) * pushedReadPause)
+	}
 }
 
 func orDefault(value, fallback string) string {
