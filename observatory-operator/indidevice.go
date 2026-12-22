@@ -140,7 +140,7 @@ func (h handle) setTexts(ctx context.Context, property string, values map[string
 	same := p.State != indi.Alert
 	for name, value := range values {
 		m, has := p.Member(name)
-		same = same && has && m.Text == value
+		same = same && has && m.Text == indi.TrimText(value)
 	}
 	if same {
 		return false, nil

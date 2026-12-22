@@ -49,6 +49,21 @@ func TestConfigureWritesEachSettingInItsPropertysShape(t *testing.T) {
 	}
 }
 
+// A driver stores a text without the spaces at its ends, so a text that
+// differs from the driver's only in those spaces needs no write.
+func TestATextThatDiffersOnlyInItsEndSpacesIsNotWritten(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.presetText("Simulator IO", "DIGITAL_OUTPUT_LABELS", "DIGITAL_OUTPUT_1", "Camera")
+		w.amend(observatory.SwitchKind, "east", func(spec map[string]any) { spec["outputLabels"] = []any{"Camera "} })
+		readyOf(w)
+		if n := w.indi.count("east-telescope", "Simulator IO.DIGITAL_OUTPUT_LABELS"); n != 0 {
+			t.Errorf("DIGITAL_OUTPUT_LABELS received %d changes, want none", n)
+		}
+	})
+}
+
 // A client that changes a setting after the Configure step, such as a
 // sequencer that sets the gain for one frame, keeps its change.
 func TestASettingIsWrittenOnceForAReservation(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // Sent identifies a change that the client sent, so that Settle,
@@ -60,7 +61,8 @@ func (c *Client) SetNumbers(device, property string, values map[string]float64) 
 }
 
 // SetTexts sends a newTextVector that sets the named members. Like
-// SetNumbers, it sends every member of the property.
+// SetNumbers, it sends every member of the property. It removes the
+// spaces at the ends of each value, as TrimText does.
 func (c *Client) SetTexts(device, property string, values map[string]string) (Sent, error) {
 	return c.send(device, property, TextType, func(p *Property) ([]string, error) {
 		var changed []string
@@ -69,12 +71,19 @@ func (c *Client) SetTexts(device, property string, values map[string]string) (Se
 			if i < 0 {
 				return nil, fmt.Errorf("%w: %s.%s has no member %q", ErrInvalid, device, property, name)
 			}
-			p.Members[i].Text = value
+			p.Members[i].Text = TrimText(value)
 			changed = append(changed, name)
 		}
 		return changed, nil
 	})
 }
+
+// TrimText returns a text as a driver stores it. libindi's parser
+// removes the whitespace at the ends of an element's text, and so does
+// this client when it reads one. A comparison of a wanted text with a
+// member's Text must trim the wanted text first, or a text with a space
+// at its end never matches.
+func TrimText(text string) string { return strings.TrimSpace(text) }
 
 // SetSwitches sends a newSwitchVector that turns the members in values
 // On or Off, and applies the property's rule. Under OneOfMany and

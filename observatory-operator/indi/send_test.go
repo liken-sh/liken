@@ -267,6 +267,24 @@ func TestSetTextsSendsEveryMember(t *testing.T) {
 	})
 }
 
+// libindi trims the text that it reads, so the driver stores and
+// returns the trimmed text, and that reply must end the wait.
+func TestSettleAcceptsATextWithSpacesAtItsEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server := connectedDevice(t, "ccd")
+		server.mute()
+		sent, err := c.SetTexts(server.device, "ACTIVE_DEVICES", map[string]string{"ACTIVE_TELESCOPE": " East Mount "})
+		if err != nil {
+			t.Fatalf("sending the change: %v", err)
+		}
+		server.await("ACTIVE_DEVICES")
+		server.send(`<setTextVector device="CCD Simulator" name="ACTIVE_DEVICES" state="Ok"><oneText name="ACTIVE_TELESCOPE">East Mount</oneText></setTextVector>`)
+		if _, err := settle(t, c, sent); err != nil {
+			t.Errorf("Settle = %v, want no error for the trimmed text", err)
+		}
+	})
+}
+
 func TestSetSwitchesFollowsTheRule(t *testing.T) {
 	cases := []struct {
 		name, simulator, property string

@@ -157,8 +157,8 @@ func typedSafety(s observatory.WeatherStationSafetyStatus) observatory.Safety {
 }
 
 // properties converts INDI properties to the form that status stores.
-// It formats each number with its member's format and leaves out BLOB
-// data.
+// It formats each number with its member's format, and leaves out BLOB
+// data and a limit that JSON cannot encode.
 func properties(list []indi.Property) []observatory.Property {
 	var out []observatory.Property
 	for _, p := range list {
@@ -171,9 +171,9 @@ func properties(list []indi.Property) []observatory.Property {
 			switch p.Type {
 			case indi.NumberType:
 				member.Value = strings.TrimSpace(indi.FormatNumber(m.Format, m.Number))
-				member.Min, member.Max = &m.Min, &m.Max
+				member.Min, member.Max = encodable(m.Min), encodable(m.Max)
 				if m.Step != 0 {
-					member.Step = &m.Step
+					member.Step = encodable(m.Step)
 				}
 			case indi.SwitchType:
 				member.Value = "Off"
@@ -190,4 +190,14 @@ func properties(list []indi.Property) []observatory.Property {
 		out = append(out, property)
 	}
 	return out
+}
+
+// encodable returns nil for a number that JSON cannot encode, such as an
+// infinite limit, because a status that fails to encode is never
+// written.
+func encodable(v float64) *float64 {
+	if !finite(v) {
+		return nil
+	}
+	return &v
 }

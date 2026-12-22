@@ -116,9 +116,12 @@ func (e element) updated(p Property, keepBLOBs bool) (Property, []BLOB, error) {
 	}
 	var blobs []BLOB
 	for _, m := range e.Members {
+		// libindi's client skips a member that the definition lacks and
+		// applies the rest of the update (for_property in
+		// basedevice.cpp), so a driver that sends one works with KStars.
 		i := memberIndex(p, m.Name)
 		if i < 0 {
-			return Property{}, nil, fmt.Errorf("the update for %s.%s names the member %q, which the property does not define", e.Device, e.Name, m.Name)
+			continue
 		}
 		if err := m.apply(p.Type, &p.Members[i]); err != nil {
 			return Property{}, nil, fmt.Errorf("reading the member %s.%s.%s: %w", e.Device, e.Name, m.Name, err)
@@ -212,7 +215,7 @@ func (m member) apply(t Type, to *Member) error {
 			return fmt.Errorf("the switch value %q is not On or Off", m.Value)
 		}
 	case TextType:
-		to.Text = strings.TrimSpace(m.Value)
+		to.Text = TrimText(m.Value)
 	case LightType:
 		state, err := parseState(m.Value)
 		if err != nil {

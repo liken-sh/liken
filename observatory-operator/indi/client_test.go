@@ -1,9 +1,12 @@
 package indi
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
+	"os"
 	"regexp"
 	"slices"
 	"testing"
@@ -212,6 +215,83 @@ func TestFirstMessageIsGetProperties(t *testing.T) {
 			t.Errorf("first message = %+v, want getProperties version 1.7 for every device", first)
 		}
 	})
+}
+
+// piped starts a client and returns the server's end of its connection,
+// for a test that decides when the server reads.
+func piped(t *testing.T) (*Client, net.Conn, <-chan error) {
+	t.Helper()
+	client, server := net.Pipe()
+	c := NewClient(replayAddress, WithDialer(DialerFunc(func(context.Context, string, string) (net.Conn, error) { return client, nil })))
+	done := run(t, c)
+	t.Cleanup(func() { server.Close() })
+	return c, server, done
+}
+
+// A subscriber can call EnableBLOB as soon as it receives Connected.
+// Its enableBLOB must not go out before getProperties, so the client is
+// not connected until the server has read getProperties.
+func TestTheClientConnectsAfterTheServerReadsGetProperties(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, _ := piped(t)
+		synctest.Wait()
+		if c.Connected() {
+			t.Error("the client is connected before the server read a message")
+		}
+		first, err := bufio.NewReader(server).ReadString('\n')
+		if err != nil || first != string(getProperties()) {
+			t.Errorf("the first message is %q, %v, want getProperties", first, err)
+		}
+		synctest.Wait()
+		if !c.Connected() {
+			t.Error("the client is not connected after the server read getProperties")
+		}
+	})
+}
+
+// A write that times out can leave part of a message on the wire, and
+// the next message would land inside it. Run and Disconnected give the
+// write's error, because the reader's own error says only that the
+// connection is closed.
+func TestAFailedWriteEndsTheConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, done := piped(t)
+		events := c.Subscribe(t.Context())
+		if _, err := bufio.NewReader(server).ReadString('\n'); err != nil {
+			t.Fatalf("reading getProperties: %v", err)
+		}
+		if _, err := io.WriteString(server, `<defNumberVector device="Focus" name="ABS_FOCUS_POSITION" state="Ok" perm="rw">`+
+			`<defNumber name="FOCUS_ABSOLUTE_POSITION">100</defNumber></defNumberVector>`); err != nil {
+			t.Fatalf("defining the property: %v", err)
+		}
+		waitFor(t, c, "the definition", defined("Focus", "ABS_FOCUS_POSITION"))
+		// The server reads the start of the change and then nothing.
+		go func() { _, _ = io.ReadFull(server, make([]byte, 20)) }()
+		_, err := c.SetNumbers("Focus", "ABS_FOCUS_POSITION", map[string]float64{"FOCUS_ABSOLUTE_POSITION": 200})
+		if !errors.Is(err, os.ErrDeadlineExceeded) || !errors.Is(err, ErrDisconnected) {
+			t.Errorf("SetNumbers = %v, want ErrDisconnected with the write's timeout", err)
+		}
+		synctest.Wait()
+		if c.Connected() {
+			t.Fatal("the connection is open after a write failed partway")
+		}
+		if err := <-done; !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("Run returned %v, want the write's timeout", err)
+		}
+		if err := disconnectedErr(events); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("Disconnected has the error %v, want the write's timeout", err)
+		}
+	})
+}
+
+// disconnectedErr reads events up to Disconnected and returns its error.
+func disconnectedErr(events <-chan Event) error {
+	for event := range events {
+		if event.Kind == Disconnected {
+			return event.Err
+		}
+	}
+	return nil
 }
 
 func TestReconnectReplacesTheStore(t *testing.T) {

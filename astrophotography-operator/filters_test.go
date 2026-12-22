@@ -63,6 +63,18 @@ func TestAFilterTheWheelDoesNotHaveFailsBeforeTheSlew(t *testing.T) {
 	}
 }
 
+// The INDI client trims the spaces around each filter name that the
+// wheel reports, so a Target can name a filter as the wheel's own
+// configuration spells it, with a space at the end.
+func TestSpacesAroundAFilterNameDoNotMatter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := imageBoth(t, func(x *astrophotography.Target) { x.Spec.Sequences[0].Filter = "Luminance " })
+		if got := w.imaging(t, "a-first"); got != "False "+astrophotography.ReasonSequencesDone {
+			t.Errorf("Imaging %q, want False %s", got, astrophotography.ReasonSequencesDone)
+		}
+	})
+}
+
 // A filter removed from the wheel after its sequence finished does not
 // fail the target.
 func TestADoneSequenceNeedsNoFilter(t *testing.T) {

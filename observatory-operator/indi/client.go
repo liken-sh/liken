@@ -18,7 +18,7 @@ const DialTimeout = 10 * time.Second
 
 // writeTimeout is the deadline of each write. A server that reads
 // nothing for this long is stuck, and the write fails so that it does
-// not block the caller.
+// not block the caller. A failed write closes the connection (writeTo).
 const writeTimeout = 10 * time.Second
 
 var (
@@ -28,7 +28,8 @@ var (
 	// ErrNotConnected is returned by a send when the client has no
 	// connection.
 	ErrNotConnected = errors.New("indi: no connection to the server")
-	// ErrDisconnected is returned by a wait when the connection ends.
+	// ErrDisconnected is returned by a wait when the connection ends,
+	// and by a send whose write fails, because that ends the connection.
 	ErrDisconnected = errors.New("indi: the connection ended")
 	// ErrNotDefined is returned by a send to a property that the
 	// device has not defined.
@@ -54,9 +55,13 @@ type Client struct {
 	// element and publishes its event while holding the mutex, so a
 	// caller that reads the store never sees half of an element
 	// applied.
-	mutex       sync.Mutex
-	store       Store
-	conn        net.Conn
+	mutex sync.Mutex
+	store Store
+	conn  net.Conn
+	// writeErr is the first error of a write to conn. That write closed
+	// conn, so Run returns writeErr in place of the reader's error,
+	// which says only that the connection is closed.
+	writeErr    error
 	running     bool
 	subscribers map[*subscriber]struct{}
 	// changed is closed and replaced on every change, which wakes each
@@ -142,14 +147,35 @@ func (c *Client) Run(ctx context.Context) error {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 
+	// getProperties must go first. When indiserver receives an
+	// enableBLOB that names a device before any getProperties, it
+	// treats the client as interested in that device alone and sends
+	// nothing from the other devices (ClInfo::crackBLOBHandling and
+	// ClInfo::findDevice). A subscriber can call EnableBLOB as soon as it
+	// receives Connected, so Run sends getProperties before it sets conn
+	// and publishes Connected.
+	if err := c.writeTo(conn, getProperties()); err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return err
+	}
+
 	c.mutex.Lock()
-	c.conn = conn
+	c.conn, c.writeErr = conn, nil
 	c.store.reset(true)
 	c.publish(Event{Kind: Connected})
 	blobs := append([]blobRequest(nil), c.blobs...)
 	c.mutex.Unlock()
 
 	err = c.read(conn, blobs)
+	c.mutex.Lock()
+	// Run reads writeErr before it closes conn, because its own close
+	// can make a write fail too, and that error is not the reason.
+	if c.writeErr != nil {
+		err = c.writeErr
+	}
+	c.mutex.Unlock()
 	conn.Close()
 	if ctx.Err() != nil {
 		err = ctx.Err()
@@ -163,23 +189,15 @@ func (c *Client) Run(ctx context.Context) error {
 	return err
 }
 
-// read sends the client's opening messages, then applies each element
-// that the server sends until the stream ends.
+// read sends the BLOB requests, then applies each element that the
+// server sends until the stream ends.
 func (c *Client) read(conn net.Conn, blobs []blobRequest) error {
-	// getProperties must go first. When indiserver receives an
-	// enableBLOB that names a device before any getProperties, it
-	// treats the client as interested in that device alone and sends
-	// nothing from the other devices (ClInfo::crackBLOBHandling and
-	// ClInfo::findDevice).
-	if err := c.writeTo(conn, getProperties()); err != nil {
-		return err
-	}
 	for _, r := range blobs {
 		if err := c.writeTo(conn, enableBLOB(r)); err != nil {
 			return err
 		}
 	}
-	decoder := xml.NewDecoder(&validUTF8{from: bufio.NewReaderSize(conn, 64*1024)})
+	decoder := xml.NewDecoder(&xmlText{from: bufio.NewReaderSize(conn, 64*1024)})
 	for {
 		token, err := decoder.Token()
 		if err != nil {
@@ -373,12 +391,31 @@ func (c *Client) write(message []byte) error {
 	return c.writeTo(conn, message)
 }
 
+// writeTo writes one message, and closes the connection when the write
+// fails. A write that times out can leave part of the message on the
+// wire, and the server would read the next message inside it. Closing
+// the connection ends Run, and the next Run starts from a new baseline.
+// The error wraps ErrDisconnected, so a caller can tell a server that
+// stopped reading from a device that refused the change. Run returns the
+// first such error of its connection. The caller must not hold mutex.
 func (c *Client) writeTo(conn net.Conn, message []byte) error {
 	c.writing.Lock()
 	defer c.writing.Unlock()
-	if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
-		return err
+	err := conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if err == nil {
+		_, err = conn.Write(message)
 	}
-	_, err := conn.Write(message)
+	if err == nil {
+		return nil
+	}
+	err = fmt.Errorf("%w: writing to the server: %w", ErrDisconnected, err)
+	// writeErr is set before the close, because the close ends the read
+	// after which Run looks at writeErr.
+	c.mutex.Lock()
+	if c.conn == conn && c.writeErr == nil {
+		c.writeErr = err
+	}
+	c.mutex.Unlock()
+	conn.Close()
 	return err
 }

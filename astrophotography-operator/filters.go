@@ -53,14 +53,16 @@ func (w *work) checkFilters() error {
 }
 
 // filterSlot returns the wheel's slot number for a filter, counting from
-// 1, or a NoFilter failure when FILTER_NAME has no such name.
+// 1, or a NoFilter failure when FILTER_NAME has no such name. The client
+// trims the names that the driver reports, so filterSlot trims the
+// Target's filter in the same way.
 func (w *work) filterSlot(filter string) (int, error) {
 	names, _ := w.r.client.Property(w.wheelDevice, "FILTER_NAME")
 	var known []string
 	for _, m := range names.Members {
 		known = append(known, m.Text)
 	}
-	if i := slices.Index(known, filter); i >= 0 {
+	if i := slices.Index(known, indi.TrimText(filter)); i >= 0 {
 		return i + 1, nil
 	}
 	return 0, fail(astrophotography.ReasonNoFilter, "filter wheel %s has no filter named %q, and its FILTER_NAME lists %q", w.wheelDevice, filter, known)

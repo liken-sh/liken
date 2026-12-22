@@ -85,6 +85,24 @@ func TestUpdateChangesOnlyTheMembersItHas(t *testing.T) {
 	})
 }
 
+// libindi's client skips a member that the definition lacks and applies
+// the rest (for_property in basedevice.cpp), so a driver with this
+// defect works in KStars, and must work here.
+func TestAnUpdateSkipsAMemberThePropertyLacks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, events, _ := subscribed(t)
+		server.send(`<setNumberVector device="Focuser Simulator" name="POLLING_PERIOD" state="Busy">` +
+			`<oneNumber name="PERIOD_S">1</oneNumber><oneNumber name="PERIOD_MS">750</oneNumber></setNumberVector>`)
+		if e := next(t, events, func(Event) bool { return true }); e.Kind != Updated {
+			t.Errorf("event = %+v, want Updated", e)
+		}
+		p, _ := c.Property(server.device, "POLLING_PERIOD")
+		if m, _ := p.Member("PERIOD_MS"); p.State != Busy || m.Number != 750 || len(p.Members) != 1 {
+			t.Errorf("POLLING_PERIOD = %+v, want Busy with PERIOD_MS 750 alone", p)
+		}
+	})
+}
+
 func TestDeviceWideDeletion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, server, events, _ := subscribed(t)
@@ -161,7 +179,6 @@ func TestInvalidVectorIsReportedAndSkipped(t *testing.T) {
 		{"a number that does not parse", `<setNumberVector device="Focuser Simulator" name="POLLING_PERIOD"><oneNumber name="PERIOD_MS">fast</oneNumber></setNumberVector>`},
 		{"a switch that is neither On nor Off", `<setSwitchVector device="Focuser Simulator" name="CONNECTION"><oneSwitch name="CONNECT">Maybe</oneSwitch></setSwitchVector>`},
 		{"an unknown state", `<setSwitchVector device="Focuser Simulator" name="CONNECTION" state="Fine"/>`},
-		{"a member the property lacks", `<setNumberVector device="Focuser Simulator" name="POLLING_PERIOD"><oneNumber name="PERIOD_S">1</oneNumber></setNumberVector>`},
 		{"a definition with no name", `<defTextVector device="Focuser Simulator" perm="ro"/>`},
 		{"a definition with an unknown permission", `<defTextVector device="Focuser Simulator" name="X" perm="rx"/>`},
 		{"a switch definition with an unknown rule", `<defSwitchVector device="Focuser Simulator" name="X" perm="rw" rule="SomeOfMany"/>`},
@@ -209,6 +226,23 @@ func TestInvalidUTF8IsReplaced(t *testing.T) {
 		got := next(t, events, kind(Message))
 		if got.Message != "25�C" {
 			t.Errorf("message = %q, want the invalid byte replaced", got.Message)
+		}
+	})
+}
+
+// A driver that copies a serial reply into a property can send a
+// control character, which XML 1.0 forbids and libindi accepts. One
+// such text must not end the connection to every device of the server.
+func TestAControlCharacterKeepsTheConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, events, _ := subscribed(t)
+		server.send(`<defTextVector device="Focuser Simulator" name="FIRMWARE" perm="ro"><defText name="VERSION">` + "\x02V1.2\x03" + `</defText></defTextVector>`)
+		if e := next(t, events, func(Event) bool { return true }); e.Kind != Defined {
+			t.Errorf("event = %+v, want Defined", e)
+		}
+		p, _ := c.Property(server.device, "FIRMWARE")
+		if m, _ := p.Member("VERSION"); m.Text != "�V1.2�" {
+			t.Errorf("VERSION = %q, want each control character replaced", m.Text)
 		}
 	})
 }
