@@ -15,7 +15,8 @@ import (
 
 // stepTimeouts sets each step's time limit. runStep measures it from
 // the step's StartTime in the status, so a step that an operator
-// restart interrupted keeps its original deadline. A step that passes
+// restart interrupted keeps its original deadline, but gets at least
+// resumeLimit from the restart. A step that passes
 // its deadline fails the reservation. Wait and Requires have no limit,
 // because they wait for spec.start and for requirements that a person
 // or the weather meets. A reservation still waiting in either step at
@@ -42,6 +43,13 @@ var stepTimeouts = map[observatory.StepName]time.Duration{
 	observatory.StepPowerOff:    5 * time.Minute,
 	observatory.StepStopSite:    5 * time.Minute,
 }
+
+// resumeLimit is the least time that a step has after an operator
+// restart. An operator can be down for longer than the step's limit.
+// Without this time the step would fail before the new operator had
+// read any device, and a failed StopDevices or PowerOff keeps the
+// reservation from its end.
+const resumeLimit = time.Minute
 
 // activate runs the activation steps that are not finished, in order,
 // until the telescope is Ready, a step fails, or the reservation ends.

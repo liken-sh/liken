@@ -304,9 +304,14 @@ func (r *runner) runStep(ctx context.Context, name observatory.StepName, fn step
 	r.o.logf("Reservation %s: %s %s", r.name, name, begins)
 
 	limit := stepTimeouts[name]
+	allowed := duration(limit)
 	stepCtx, cancel := ctx, context.CancelFunc(func() {})
 	if limit > 0 {
-		stepCtx, cancel = context.WithDeadline(ctx, s.StartTime.Add(limit))
+		deadline := s.StartTime.Add(limit)
+		if again := now.Add(resumeLimit); begins == "resumed" && again.After(deadline) {
+			deadline, allowed = again, duration(resumeLimit)+" from the operator's restart"
+		}
+		stepCtx, cancel = context.WithDeadline(ctx, deadline)
 	}
 	defer cancel()
 	work := &stepWork{r: r, name: name}
@@ -351,7 +356,7 @@ func (r *runner) runStep(ctx context.Context, name observatory.StepName, fn step
 		return ctx.Err()
 	case err != nil && errors.Is(stepCtx.Err(), context.DeadlineExceeded):
 		s.State = observatory.StepFailed
-		s.Summary = fmt.Sprintf("%s after %s: %s", timedOut, duration(limit), lowerFirst(firstNonEmpty(work.last, err.Error())))
+		s.Summary = fmt.Sprintf("%s after %s: %s", timedOut, allowed, lowerFirst(firstNonEmpty(work.last, err.Error())))
 		r.failure(ctx, s, reasonTimedOut)
 		return err
 	case err != nil:

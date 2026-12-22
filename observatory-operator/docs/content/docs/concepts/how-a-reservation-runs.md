@@ -52,6 +52,10 @@ resource](#deleting-a-running-resource) describes. The finalizer
 deactivation is done. A reservation that reaches `spec.end` stays in
 the cluster as `Released` until you delete it.
 
+A step keeps its deadline when the operator restarts, but it always has
+at least one minute from the restart. So an operator that was down for
+an hour goes on with the step instead of failing it.
+
 When a step passes its deadline, or a device sets a property to Alert
 after a change, the step fails and the reservation is `Failed`. The
 `Ready` condition names the step and the device. After a failed

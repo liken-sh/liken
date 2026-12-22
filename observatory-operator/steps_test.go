@@ -334,3 +334,47 @@ func TestAFailedDeactivationAfterItsEndWaitsForARetry(t *testing.T) {
 		w.phase("east-tonight", observatory.ReservationReleased, 10*time.Minute)
 	})
 }
+
+// downDuringConnect returns a world whose operator stopped for longer
+// than the limit of the Connect step, while a camera had not connected.
+func downDuringConnect(t *testing.T) *world {
+	w := startWorld(t)
+	w.indi.hold("CCD Simulator", "CONNECTION")
+	w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+	w.until(5*time.Minute, "Connect does not run", func() bool {
+		r, _ := w.reservation("east-tonight")
+		return stepOf(r, observatory.StepConnect).State == observatory.StepRunning
+	})
+	w.halt()
+	time.Sleep(stepTimeouts[observatory.StepConnect] + time.Minute)
+	return w
+}
+
+// An operator that was down for longer than a step's limit reads the
+// devices before it judges the step.
+func TestAStepGoesOnAfterALongOutage(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := downDuringConnect(t)
+		w.indi.release("CCD Simulator", "CONNECTION")
+		w.start()
+		w.phase("east-tonight", observatory.ReservationReady, 20*time.Minute)
+	})
+}
+
+func TestAStepThatStaysStuckAfterALongOutageFailsAMinuteLater(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := downDuringConnect(t)
+		w.start()
+		back := time.Now()
+		w.phase("east-tonight", observatory.ReservationFailed, 20*time.Minute)
+		if took := time.Since(back); took < time.Minute || took > 2*time.Minute {
+			t.Errorf("the step failed %s after the restart, want about a minute", took)
+		}
+		r, _ := w.reservation("east-tonight")
+		if got, want := stepOf(r, observatory.StepConnect).Summary, "Timed out after 1 min from the operator's restart: "; !strings.HasPrefix(got, want) {
+			t.Errorf("Connect = %q, want the start %q", got, want)
+		}
+	})
+}
