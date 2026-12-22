@@ -32,6 +32,13 @@ each driver the park states it needs to read:
   and the `state: Unparked` activation of `examples/simulators.yaml`
   opens the shutter.
 
+The operator treats a dome as connected only when its `MOUNT_POLICY` is
+`MOUNT_LOCKS`, and no action moves the dome before that. When a driver
+defines the property late, or another INDI client changes it, the
+operator writes the policy again. A driver that has no `MOUNT_POLICY`
+has no lock, so only the order of the procedures keeps such a dome off
+the mount.
+
 In an observatory with no dome, each mount's `DOME_POLICY` is
 `DOME_IGNORED`. INDI's mount starts locked and unlocks only when a
 dome reports that it is unparked, so a mount under `DOME_LOCKS` with no

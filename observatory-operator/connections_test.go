@@ -205,3 +205,96 @@ func TestADomePolicyThatTheMountRefusedIsWrittenOnce(t *testing.T) {
 		}
 	})
 }
+
+// A dome's driver restarts and defines its properties in pieces. The
+// operator writes MOUNT_POLICY when it appears, and until then nothing
+// treats the dome as set up. The fake dome obeys MOUNT_LOCKS as libindi's
+// does, so a park over the unparked mount shows a missing policy.
+func TestADomeThatDefinesItsPropertiesLateGetsItsPolicy(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		late  []string
+		after time.Duration
+	}{
+		{"the whole interface", append([]string{"MOUNT_POLICY", domePark}, observatory.Standards[observatory.DomeKind].Detect...), 5 * time.Second},
+		{"the policy", []string{"MOUNT_POLICY"}, 10 * time.Minute},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				for _, p := range c.late {
+					w.indi.withhold(dome, p)
+				}
+				w.api.deleteNamed(podsCollection, "lab-dome")
+				w.wantConnected(site, dome, time.Minute)
+				time.Sleep(c.after)
+				for _, p := range c.late {
+					w.indi.reveal(dome, p)
+				}
+				time.Sleep(3 * time.Minute)
+				w.indi.ask(site, dome, domePark, "PARK=On", "UNPARK=Off")
+				if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
+					t.Errorf("DOME_PARK is %q after a park over an unparked mount, want it refused", got)
+				}
+			})
+		})
+	}
+}
+
+// Another client, or a driver that restarted while the operator was
+// down, leaves the dome connected without its lock.
+func TestAConnectedDomeGetsItsPolicyBack(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		lose func(*world)
+	}{
+		{"another client changed it", func(w *world) { w.indi.ask(site, dome, "MOUNT_POLICY", "MOUNT_LOCKS=Off", "MOUNT_IGNORED=On") }},
+		{"the driver restarted while the operator was down", func(w *world) {
+			w.halt()
+			w.api.recreate("lab-dome")
+			time.Sleep(time.Minute)
+			w.indi.ask(site, dome, "CONNECTION", "CONNECT=On", "DISCONNECT=Off")
+			w.start()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				c.lose(w)
+				if got := w.indi.parked(site, dome, "MOUNT_POLICY"); got != "Ok MOUNT_IGNORED" && got != "Idle MOUNT_IGNORED" {
+					t.Fatalf("MOUNT_POLICY is %q, want the dome without its lock", got)
+				}
+				w.until(3*time.Minute, "the dome does not lock its mounts", func() bool { return w.indi.parked(site, dome, "MOUNT_POLICY") == "Ok MOUNT_LOCKS" })
+			})
+		})
+	}
+}
+
+// The dome's driver restarted while the operator was down, and defines
+// its interface late. The dome's park waits for it, and does not fail
+// while the driver still starts.
+func TestAParkWaitsForADomeThatDefinesItsInterfaceLate(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		late := append([]string{"MOUNT_POLICY", domePark}, observatory.Standards[observatory.DomeKind].Detect...)
+		for _, p := range late {
+			w.indi.withhold(dome, p)
+		}
+		w.halt()
+		w.api.recreate("lab-dome")
+		time.Sleep(time.Minute)
+		w.indi.ask(site, dome, "CONNECTION", "CONNECT=On", "DISCONNECT=Off")
+		w.start()
+		w.endIn("east-tonight", "east", 10*time.Second)
+		time.Sleep(8 * time.Minute)
+		for _, p := range late {
+			w.indi.reveal(dome, p)
+		}
+		w.phase("east-tonight", observatory.ReservationReleased, 10*time.Minute)
+	})
+}

@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -102,7 +103,20 @@ func (h handle) markReady() {
 func (h handle) ready() bool {
 	l := h.readLink()
 	driver, _ := h.client().DefinedAt(h.name, "CONNECTION")
-	return h.connected() && l.ready && l.driver == driver
+	return h.connected() && l.ready && l.driver == driver && h.locksMounts()
+}
+
+// locksMounts reports whether a dome's driver has the policy that keeps
+// it from closing on a mount, and true for every other device. ready asks
+// each time, because a driver can define MOUNT_POLICY after its other
+// properties, and another INDI client can change it. A driver that has no
+// MOUNT_POLICY at all has no lock, and `after` alone orders its moves.
+func (h handle) locksMounts() bool {
+	if h.d.kind != observatory.DomeKind {
+		return true
+	}
+	p, ok := h.client().Property(h.name, "MOUNT_POLICY")
+	return !ok || isOn(p, "MOUNT_LOCKS")
 }
 
 // restarted reports whether the driver process started after the last
@@ -245,7 +259,7 @@ func (k *connectionKeeper) consider(ctx context.Context, t *tree, ref serverRef,
 	if a != nil && a.cancel != nil {
 		return time.Time{}
 	}
-	if h.ready() {
+	if !slices.ContainsFunc(group, func(h handle) bool { return !h.ready() }) {
 		delete(k.attempts, id)
 		return time.Time{}
 	}
@@ -271,6 +285,12 @@ func (k *connectionKeeper) consider(ctx context.Context, t *tree, ref serverRef,
 	k.group.Go(func() {
 		defer cancel()
 		err := k.o.setUp(try, t, ref, group, all)
+		if err == nil && slices.ContainsFunc(group, func(h handle) bool { return !h.ready() }) {
+			// Another client changed the device behind the try. Without
+			// the wait, two clients that disagree would write in turn
+			// without a pause.
+			err = errors.New("the device changed while it was set up")
+		}
 		k.mu.Lock()
 		defer k.mu.Unlock()
 		a.cancel = nil
@@ -365,14 +385,21 @@ func (o *operator) setUpFailed(ctx context.Context, h handle, err error) error {
 	return err
 }
 
-// lockDomes writes the policies of each dome of the group.
+// lockDomes writes the policies of each dome of the group, also of one
+// that does not define its interface yet, because its driver can define
+// it a moment later and then move the dome. When the dome had its
+// interface earlier in the session, the connection is tried again until
+// it is back, so the dome's actions wait for it.
 func (o *operator) lockDomes(ctx context.Context, group []handle) error {
 	for _, h := range group {
-		if h.d.kind != observatory.DomeKind || !h.serving() {
+		if h.d.kind != observatory.DomeKind {
 			continue
 		}
 		if _, err := domePolicy(ctx, h); err != nil {
 			return err
+		}
+		if h.d.sessionServed() && !o.detect(ctx, h) {
+			return errors.New(firstNonEmpty(o.lackingOf(h.d), missingInterface(h).Error()))
 		}
 	}
 	return nil

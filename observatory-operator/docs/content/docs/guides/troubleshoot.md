@@ -332,7 +332,7 @@ to do when the `Mount` stays.
 
 At the end of a session, `Deactivation` fails with a summary such as
 `Mount east: state: Parked: not done: INDI device Telescope Simulator
-defines no TELESCOPE_PARK after it connects, so it serves no Mount`. The
+defines no EQUATORIAL_EOD_COORD after it connects, so it serves no Mount`. The
 driver served the device earlier in the session, and then restarted
 without its hardware. `SafeToPowerOff` stays `False`, because the mount
 can be unparked. Check the device's cable and power, and delete its pod
