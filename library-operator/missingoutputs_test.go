@@ -4,9 +4,11 @@ package main
 // output and read what the walk lifts and what the gaps count.
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -97,6 +99,101 @@ func TestAFoundAttemptWhoseFileIsGoneIsNotLifted(t *testing.T) {
 				t.Errorf("with the file there the read lifted %d attempts, want one", got)
 			}
 		})
+	}
+}
+
+// The trickplay fact makes tiles for a title's main video alone. A ledger can
+// hold a found attempt for a trailer from a build that tiled trailers too. No
+// gap asks for those tiles again, so the walk must not count them as missing.
+func TestATrailerWithNoTilesIsNoMissingOutput(t *testing.T) {
+	episode := seedEnrichedEpisode(t)
+	trailer := filepath.Join("trailers", "Quiet Harbor Trailer.mp4")
+	writeFile(t, filepath.Join(episode.series, trailer), "a trailer")
+	writeFactLedger(t, episode.series, factTrickplay, likenLedger{
+		Attempts: []likenAttempt{{Path: trailer, At: episode.made, Result: attemptFound}},
+	})
+
+	result := readFolder(episode.scan(), episode.series)
+
+	if result.reopened.missingTotal() != 0 {
+		t.Errorf("the read counted the missing outputs %v, want none", result.reopened.missing)
+	}
+}
+
+// Some release groups set a file's modified time to the Unix epoch, which the
+// catalog holds as zero. Zero is also what the probed column holds for a file
+// that needs a probe, and the gap is every file whose two columns differ. So
+// a file of the epoch needs another value there, or no probe ever reads it.
+func TestAFileModifiedAtTheEpochOpensTheProbeGap(t *testing.T) {
+	cases := []struct {
+		name  string
+		probe func(record *probedFile) []probedFile
+	}{
+		{name: "no probe has read it", probe: func(*probedFile) []probedFile { return nil }},
+		{name: "its record lacks a measurement", probe: func(record *probedFile) []probedFile {
+			record.ActiveAreaMeasurement = 0
+			return []probedFile{*record}
+		}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			episode := seedEnrichedEpisode(t)
+			setModified(t, episode.video, time.Unix(0, 0))
+			record := probedFile{Path: replacedEntry, At: episode.made, Size: int64(len("the first encode")),
+				Duration: 1500, Streams: []probedStream{{Kind: fileTypeVideo, Codec: "h264"}}}
+			ledger := likenLedger{Probes: test.probe(&record)}
+			if ledger.Probes != nil {
+				ledger.Attempts = []likenAttempt{{Path: replacedEntry, At: episode.made, Result: attemptFound}}
+			}
+			writeFactLedger(t, episode.season, factProbe, ledger)
+			catalog, _ := newSQLiteCatalog(t)
+
+			episode.rescan(t, catalog)
+
+			if got := gapsOf(t, catalog)[factProbe]; got != 1 {
+				t.Errorf("the probe gap holds %d files, want 1", got)
+			}
+		})
+	}
+}
+
+func TestAFileModifiedAtTheEpochWithACurrentRecordIsNoGap(t *testing.T) {
+	episode := seedEnrichedEpisode(t)
+	setModified(t, episode.video, time.Unix(0, 0))
+	writeFactLedger(t, episode.season, factProbe, likenLedger{
+		Probes: []probedFile{{Path: replacedEntry, At: episode.made, Size: int64(len("the first encode")),
+			Duration: 1500, ActiveAreaMeasurement: activeAreaMeasurement,
+			Streams: []probedStream{{Kind: fileTypeVideo, Codec: "h264"}}}},
+	})
+	catalog, _ := newSQLiteCatalog(t)
+
+	episode.rescan(t, catalog)
+
+	if got := gapsOf(t, catalog)[factProbe]; got != 0 {
+		t.Errorf("the probe gap holds %d files, want none", got)
+	}
+}
+
+// The line of counts names each fact, so a person can tell which outputs a
+// walk keeps reporting.
+func TestARescanLogsWhichFactsLostTheirOutputs(t *testing.T) {
+	episode := seedEnrichedEpisode(t)
+	for _, output := range []string{episode.thumb, episode.tiles} {
+		if err := os.RemoveAll(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catalog, _ := newSQLiteCatalog(t)
+	log := &bytes.Buffer{}
+	scan := &scanner{root: episode.root, library: replacedLibrary, kind: libraryKindSeries,
+		catalog: catalog, log: log}
+
+	if err := scan.rescan(t.Context(), episode.series); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "2 missing outputs (1 episode-thumb, 1 trickplay), and"; !strings.Contains(log.String(), want) {
+		t.Errorf("log = %q, want %q", log.String(), want)
 	}
 }
 

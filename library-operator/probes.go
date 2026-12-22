@@ -58,7 +58,7 @@ func (l *probeLedgers) of(dir string) (folderProbes, error) {
 // A record whose size is not the file's own describes an earlier file. The
 // row takes nothing from it, and nothing from the .nfo stream details, which
 // the probe or another tool wrote for that file. So the probed column is
-// zero, which opens the probe gap whatever the modified time says, and the
+// unread, which opens the probe gap whatever the modified time says, and the
 // length is zero until the probe measures the new file, which holds the
 // phases that need the length until then.
 //
@@ -67,7 +67,7 @@ func (l *probeLedgers) of(dir string) (folderProbes, error) {
 // of the file. Such a record holds a subtitle track and predates the event
 // counts, holds an image subtitle stream and predates the current
 // measurement, or holds a video stream and predates the measurement of its
-// active area. Its probed column is zero, which opens the probe gap, and
+// active area. Its probed column is unread, which opens the probe gap, and
 // settleFacts drops its found attempt, so the next probe run reads the file
 // again and records the missing fact. The image blocks that an earlier
 // measurement wrote are the exception: they can be wrong, so the stream rows
@@ -76,6 +76,7 @@ func (l *probeLedgers) of(dir string) (folderProbes, error) {
 func (p folderProbes) fill(row *fileRow, entry, absolute string, identities fileIdentities) []streamRow {
 	record, held := p[entry]
 	if !held {
+		row.Probed = unread(row.Modified)
 		return nil
 	}
 	identity := identityOf(record, row.SizeBytes, row.Modified, lazyChangeTime(absolute))
@@ -83,7 +84,7 @@ func (p folderProbes) fill(row *fileRow, entry, absolute string, identities file
 		identities[row.Path] = identity
 	}
 	if identity.sizeChanged {
-		row.Probed, row.Bitrate = 0, 0
+		row.Probed, row.Bitrate = unread(row.Modified), 0
 		row.Container, row.VideoCodec, row.AudioCodec, row.Width, row.Height, row.DurationMs =
 			fileAttributes(filepath.Base(absolute), nil)
 		return nil
@@ -93,7 +94,7 @@ func (p folderProbes) fill(row *fileRow, entry, absolute string, identities file
 		return nil
 	}
 	if identity.incomplete {
-		row.Probed = 0
+		row.Probed = unread(row.Modified)
 	}
 	row.Bitrate = record.Bitrate
 	row.DurationMs = probeMilliseconds(record.Duration)
@@ -116,6 +117,18 @@ func (p folderProbes) fill(row *fileRow, entry, absolute string, identities file
 		rows[ordinal] = stream.row(row.Library, row.Path, ordinal)
 	}
 	return rows
+}
+
+// The probed column of a file that needs a probe. The probe gap is every file
+// whose probed column differs from its modified time, so the value has to
+// differ from the file's own. It is zero, except for a file whose modified
+// time is the Unix epoch, which some release groups set. With zero there, the
+// two columns would agree and no probe would ever read the file.
+func unread(modified int64) int64 {
+	if modified == 0 {
+		return -1
+	}
+	return 0
 }
 
 // The first stream of one kind, or an empty stream when the record holds

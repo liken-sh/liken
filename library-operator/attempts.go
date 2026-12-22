@@ -228,8 +228,9 @@ type likenRows struct {
 	// The art files a fact wrote under a season mapping that is no longer the
 	// season's, relative to the root.
 	reshown []string
-	// The attempts left out because the .nfo file lost what they wrote.
-	lost int
+	// The facts of the attempts left out because the .nfo file lost what they
+	// wrote.
+	lost []string
 	// The rating ledgers' entries, for the rows the .nfo files lack a score in.
 	keptRatings []keptRating
 }
@@ -294,7 +295,7 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 				continue
 			}
 			if s.lostAttempt(fact, ledger, attempt) {
-				held.lost++
+				held.lost = append(held.lost, fact)
 				continue
 			}
 			held.attempts = append(held.attempts, attemptRow{
@@ -342,7 +343,9 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.noteReadError(err)
 	result.stalePartials = append(result.stalePartials, held.stale...)
 	result.attempts = append(result.attempts, held.attempts...)
-	result.reopened.missing += held.lost
+	for _, fact := range held.lost {
+		result.reopened.noteMissing(fact, 1)
+	}
 	result.keptRatings = append(result.keptRatings, held.keptRatings...)
 	result.credits = append(result.credits, held.credits...)
 	result.trailers = append(result.trailers, held.trailers...)

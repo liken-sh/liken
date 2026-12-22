@@ -94,7 +94,7 @@ func TestAnAttemptStopsCountingWhenTheNFOFileLostItsAnswer(t *testing.T) {
 			if got := liftedFacts(result, c.item); !slices.Equal(got, c.want) {
 				t.Errorf("the attempts that count = %v, want %v", got, c.want)
 			}
-			if got, want := result.reopened.missing, len(all)-len(c.want); got != want {
+			if got, want := result.reopened.missingTotal(), len(all)-len(c.want); got != want {
 				t.Errorf("the walk counted %d missing outputs, want %d", got, want)
 			}
 		})

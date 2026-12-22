@@ -236,8 +236,9 @@ CREATE TABLE files (
     arrived INTEGER NOT NULL DEFAULT 0,
     -- bitrate is the container's bit rate in bits per second, from the
     -- probe ledger. probed is the modified value the file carried when a
-    -- probe last read it, and 0 where no probe has read it. The probe gap
-    -- is every media file where probed differs from modified.
+    -- probe last read it. Where no probe has read it, probed is 0, or -1 for
+    -- a file whose modified is itself 0. The probe gap is every media file
+    -- where probed differs from modified.
     bitrate INTEGER NOT NULL DEFAULT 0,
     probed INTEGER NOT NULL DEFAULT 0,
     -- The clues the marks estimate reads, from the probe ledger. On a

@@ -44,7 +44,8 @@ func namesAMediaFile(fact string) bool {
 // found attempts whose output the read did not find.
 type reopenedFacts struct {
 	replaced []replacedFile
-	missing  int
+	// The missing outputs of each fact.
+	missing map[string]int
 	// The attempts that name a media file the read did not find.
 	gone int
 	// The art files a fact wrote under another season mapping.
@@ -56,11 +57,28 @@ type reopenedFacts struct {
 // The sum of two reads, for a walk that reads many folders.
 func (r reopenedFacts) add(other reopenedFacts) reopenedFacts {
 	r.replaced = append(r.replaced, other.replaced...)
-	r.missing += other.missing
+	for fact, count := range other.missing {
+		r.noteMissing(fact, count)
+	}
 	r.gone += other.gone
 	r.reshown += other.reshown
 	r.skippedShows = append(r.skippedShows, other.skippedShows...)
 	return r
+}
+
+func (r *reopenedFacts) noteMissing(fact string, count int) {
+	if r.missing == nil {
+		r.missing = map[string]int{}
+	}
+	r.missing[fact] += count
+}
+
+func (r reopenedFacts) missingTotal() int {
+	total := 0
+	for _, count := range r.missing {
+		total += count
+	}
+	return total
 }
 
 // One file whose size is not the size its probe record holds.
@@ -96,13 +114,13 @@ func (r *walkResult) settleFacts() {
 		}
 		if attempt.Result == attemptFound && (!outputs.hold(attempt) || incompleteProbe(attempt, identities) ||
 			(attempt.Fact == factAppearances && unread[attempt.Item])) {
-			r.reopened.missing++
+			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}
 		// A fight counts too, because no writer holds a rating that is gone.
 		if (attempt.Result == attemptFound || attempt.Result == attemptFight) &&
 			ratingsGone[attemptKey{Item: attempt.Item, Fact: attempt.Fact}] {
-			r.reopened.missing++
+			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}
 		kept = append(kept, attempt)
@@ -228,7 +246,11 @@ func (r *walkResult) outputsOnVolume() folderOutputs {
 	}
 	for _, row := range r.files {
 		outputs.files[row.Path] = true
-		if row.Type == fileTypeVideo {
+		// Only a title's main video gets tiles, so an attempt at a trailer or
+		// another extra has no output to lose. The gap query asks for the same
+		// role, so an attempt dropped here for another role would never be
+		// made again, and every walk would count it as missing.
+		if row.Type == fileTypeVideo && row.Role == fileRolePrimary {
 			outputs.tiles[row.Path] = row.Trickplay
 		}
 		if isStill(row) {

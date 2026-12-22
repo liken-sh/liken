@@ -189,9 +189,10 @@ type fileRow struct {
 	Arrived int64
 	// The container's bit rate in bits per second, from the probe ledger.
 	Bitrate int64
-	// The modified value the file carried when a probe last read it, and zero
-	// where no probe has read it. The probe gap is every media file where
-	// this differs from Modified.
+	// The modified value the file carried when a probe last read it. Where no
+	// probe has read it, this is zero, or -1 for a file whose Modified is
+	// itself zero. The probe gap is every media file where this differs from
+	// Modified.
 	Probed int64
 	// The clues of the marks estimate that the probe ledger holds: a
 	// video's chapters that name the credits and the intro, and a text

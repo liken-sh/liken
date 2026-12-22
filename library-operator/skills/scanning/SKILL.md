@@ -286,10 +286,11 @@ those facts next writes a ledger of that folder. That write lists the
 folder and drops the entries of each file that is not there.
 
 The walk logs each replaced file with both sizes, and one count of what
-it opened and what it left out:
+it opened and what it left out. The missing outputs are also counted for
+each fact:
 
     replaced file path:6f1c2a90d3b4: 3345988372 bytes in the probe record, 3362396196 on the volume
-    reopened the facts of 16 replaced files, 32 missing outputs, and 0 art files of another show, and left out 5 attempts of files that are gone
+    reopened the facts of 16 replaced files, 32 missing outputs (12 poster, 20 trickplay), and 0 art files of another show, and left out 5 attempts of files that are gone
 
 ## When a scan runs
 
