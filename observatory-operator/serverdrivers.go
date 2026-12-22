@@ -189,16 +189,7 @@ func (o *operator) stopping(ctx context.Context, t *tree, ref serverRef, left []
 // definedBy returns the INDI device whose DRIVER_INFO.DRIVER_EXEC is
 // the driver program, or "" when the driver has defined none yet.
 func definedBy(c *indi.Client, driver string) string {
-	for _, name := range c.Devices() {
-		info, ok := c.Property(name, "DRIVER_INFO")
-		if !ok {
-			continue
-		}
-		if exec, ok := info.Member("DRIVER_EXEC"); ok && exec.Text == driver {
-			return name
-		}
-	}
-	return ""
+	return c.DeviceWithText("DRIVER_INFO", "DRIVER_EXEC", driver)
 }
 
 // podDriver returns the driver program from the EXEC address of a

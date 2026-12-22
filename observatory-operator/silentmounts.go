@@ -255,7 +255,7 @@ func deactivationEnded(res *observatory.Reservation) bool {
 
 // asksToPark reports whether the mount's deactivation parks it.
 func asksToPark(d *device) bool {
-	return slices.ContainsFunc(d.object.Spec.Deactivation, func(a action) bool { return a.String() == parkAction })
+	return slices.ContainsFunc(d.object.Spec.Deactivation, func(a action) bool { return a.State == string(observatory.StateParked) })
 }
 
 // silentMounts returns the mounts of a telescope whose driver does not

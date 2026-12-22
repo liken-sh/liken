@@ -189,10 +189,6 @@ type DeviceStatus struct {
 	// Procedures has the last run of each trigger of the device's
 	// procedures.
 	Procedures []ProcedureRun `json:"procedures,omitempty"`
-	// LastPark is the last park state that a Mount's driver reported:
-	// StateParked, or StateUnparked for every other report, such as a
-	// move. It stays after the driver stops. Only a Mount has it.
-	LastPark ParkState `json:"lastPark,omitempty"`
 	// SetUpUntil is when a person's SetUp expires, in place of when the
 	// night ends. A person sets it with SetUp, and the operator keeps
 	// it.

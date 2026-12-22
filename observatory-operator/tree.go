@@ -61,6 +61,8 @@ type deviceStatus struct {
 	Standard any `json:"-"`
 	Readings any `json:"readings,omitempty"`
 	Display  any `json:"display,omitempty"`
+	// LastPark is a Mount's alone (observatory.MountStatus).
+	LastPark observatory.ParkState `json:"lastPark,omitempty"`
 }
 
 // MarshalJSON writes the fields of Standard at the top level of the

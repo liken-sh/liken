@@ -122,6 +122,21 @@ func TestBaselineOfEverySimulator(t *testing.T) {
 	}
 }
 
+func TestDeviceWithTextFindsTheFirstDevice(t *testing.T) {
+	driver := func(device, exec string) Property {
+		return Property{Device: device, Name: "DRIVER_INFO", Type: TextType, Members: []Member{{Name: "DRIVER_NAME", Text: "any"}, {Name: "DRIVER_EXEC", Text: exec}}}
+	}
+	var s Store
+	for _, p := range []Property{driver("C", "indi_dome"), driver("B", "indi_dome"), driver("A", "indi_mount"), {Device: "D", Name: "CONNECTION"}} {
+		s.define(p)
+	}
+	for exec, want := range map[string]string{"indi_dome": "B", "indi_mount": "A", "indi_camera": "", "any": ""} {
+		if got := s.DeviceWithText("DRIVER_INFO", "DRIVER_EXEC", exec); got != want {
+			t.Errorf("the device of %s = %q, want %q", exec, got, want)
+		}
+	}
+}
+
 func TestBaselineKeepsEachDefinition(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, _ := connectedBaseline(t, "telescope")

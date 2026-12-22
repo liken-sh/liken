@@ -84,6 +84,25 @@ func (s *Store) Property(device, name string) (Property, bool) {
 	return e.property.clone(), true
 }
 
+// DeviceWithText returns the first device by name whose text property
+// has the value in the named member, or "". It copies no property,
+// because the park locks look up each driver's device again on every
+// reading.
+func (s *Store) DeviceWithText(property, member, value string) string {
+	found := ""
+	for name := range s.devices {
+		if found != "" && name > found {
+			continue
+		}
+		if e := s.entry(name, property); e != nil {
+			if m, ok := e.property.Member(member); ok && m.Text == value {
+				found = name
+			}
+		}
+	}
+	return found
+}
+
 func (s *Store) entry(device, name string) *entry {
 	if d := s.devices[device]; d != nil {
 		return d.properties[name]

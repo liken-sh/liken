@@ -349,6 +349,14 @@ func (c *Client) Devices() []string {
 	return c.store.Devices()
 }
 
+// DeviceWithText returns the first device by name whose text property
+// has the value in the named member, or "".
+func (c *Client) DeviceWithText(property, member, value string) string {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.store.DeviceWithText(property, member, value)
+}
+
 // Properties returns a device's properties in the order its driver
 // first defined them.
 func (c *Client) Properties(device string) []Property {

@@ -24,6 +24,10 @@ type MountStatus struct {
 	MountStandard
 	Readings MountReadings `json:"readings,omitzero"`
 	Display  MountDisplay  `json:"display,omitzero"`
+	// LastPark is the last park state that the driver reported:
+	// StateParked, or StateUnparked for every other report, such as a
+	// move. It stays after the driver stops.
+	LastPark ParkState `json:"lastPark,omitempty"`
 }
 
 // MountDisplay holds the coordinates formatted for the printer
