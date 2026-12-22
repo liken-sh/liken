@@ -232,33 +232,80 @@ func (r *runner) stopGuider(ctx context.Context, w *stepWork) (outcome, error) {
 // through the Guider, because a Guider has no finalizer: a person can
 // delete the Guider together with the reservation while PHD2 still
 // guides.
+//
+// The operator can have no connection to PHD2 at that moment: it has just
+// restarted, or the connection just ended. PHD2 guides on without it, and
+// its pulses would reach a mount that parks. So stopCapture waits for the
+// connection until ctx ends, and again when it ends before PHD2 stopped.
 func (r *runner) stopCapture(ctx context.Context, w *stepWork) (string, error) {
 	ref := serverRef{observatory.TelescopeKind, r.res.Spec.Telescope}
 	var stopped []string
 	for _, name := range r.o.snapshot().podNames(func(l map[string]string) bool {
 		return l[labelServer] == ref.String() && l[labelRole] == roleGuider
 	}) {
-		conn, ok := r.o.guiderConns.get(name)
-		if !ok {
-			continue
-		}
-		state := conn.client.State()
-		if !state.Open || !capturing(state) {
-			continue
-		}
-		w.report("stopping PHD2, which is " + state.AppState)
-		if err := conn.client.StopCapture(ctx); err != nil {
-			if errors.Is(err, phd2.ErrNotConnected) || errors.Is(err, phd2.ErrDisconnected) {
+		was := ""
+		for {
+			conn, err := r.guidingPHD2(ctx, w, name)
+			if err != nil {
+				return "", err
+			}
+			if conn == nil {
+				break
+			}
+			state := conn.client.State()
+			if !state.Open || !capturing(state) {
 				continue
 			}
-			return "", fmt.Errorf("stopping PHD2: %w", err)
+			was = state.AppState
+			w.report("stopping PHD2, which is " + was)
+			err = conn.client.StopCapture(ctx)
+			switch {
+			case errors.Is(err, phd2.ErrNotConnected), errors.Is(err, phd2.ErrDisconnected):
+				continue
+			case err != nil:
+				return "", fmt.Errorf("stopping PHD2: %w", err)
+			}
+			if err := conn.client.WaitFor(ctx, func(s phd2.State) bool { return !s.Open || !capturing(s) }); err != nil {
+				return "", fmt.Errorf("waiting for PHD2 to stop %s: %w", was, err)
+			}
 		}
-		if err := conn.client.WaitFor(ctx, func(s phd2.State) bool { return !s.Open || !capturing(s) }); err != nil {
-			return "", fmt.Errorf("waiting for PHD2 to stop %s: %w", conn.client.State().AppState, err)
+		if was != "" {
+			stopped = append(stopped, "stopped PHD2, which was "+was)
 		}
-		stopped = append(stopped, "stopped PHD2, which was "+state.AppState)
 	}
 	return strings.Join(stopped, "; "), nil
+}
+
+// guidingPHD2 returns the connection to a guider's PHD2 that captures, or
+// nil when it doesn't. It waits until PHD2 has said what it does, as long
+// as the guider can be guiding (canGuide).
+func (r *runner) guidingPHD2(ctx context.Context, w *stepWork, name string) (*guiderConn, error) {
+	var guiding *guiderConn
+	err := r.o.waitFor(ctx, w.report, func(t *tree) (bool, string, error) {
+		if c, ok := r.o.guiderConns.get(name); ok {
+			if state := c.client.State(); state.Open && state.AppState != "" {
+				if capturing(state) {
+					guiding = c
+				}
+				return true, "", nil
+			}
+		}
+		return !r.canGuide(t.pods[name]), "waiting for PHD2 on " + name, nil
+	})
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("timed out after %s: PHD2 in pod %s did not answer, so it can still be guiding: delete the pod and retry", duration(abortLimit), name)
+	}
+	return guiding, err
+}
+
+// canGuide reports whether the PHD2 of a guider's pod can be guiding while
+// the operator has no connection to it. A pod that is not Ready counts,
+// because Kubernetes also marks the pods of a node that it can't reach, and
+// PHD2 runs on there. Nothing guides before StartGuider is done, because
+// PHD2 has no camera and no mount until then.
+func (r *runner) canGuide(p *pod) bool {
+	started := r.step(observatory.StepStartGuider)
+	return p != nil && p.Status.Phase == "Running" && started != nil && started.State == observatory.StepDone
 }
 
 // capturing reports whether PHD2 is looping, calibrating, or guiding.

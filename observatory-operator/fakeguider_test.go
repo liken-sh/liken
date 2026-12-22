@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/phd2/phd2test"
 )
@@ -31,6 +32,10 @@ type guiderWorld struct {
 	prepare func(*phd2test.Server)
 	// stopped runs when a guider's PHD2 stops, under no lock.
 	stopped func(name string)
+	// conns are the operator's ends of the connections, and each dial
+	// before refuseUntil is refused (disconnect).
+	conns       []net.Conn
+	refuseUntil time.Time
 }
 
 type fakeGuider struct {
@@ -137,8 +142,15 @@ func (w *guiderWorld) starts(name string) int {
 // it refuses the dial, as a closed port does.
 func (w *guiderWorld) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	name, _, _ := strings.Cut(address, ".")
-	if s := w.phd2(name); s != nil {
-		return s.DialContext(ctx, network, address)
+	s := w.phd2(name)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if s != nil && !time.Now().Before(w.refuseUntil) {
+		c, err := s.DialContext(ctx, network, address)
+		if err == nil {
+			w.conns = append(w.conns, c)
+		}
+		return c, err
 	}
 	return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 }

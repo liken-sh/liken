@@ -36,7 +36,7 @@ on.
 | `Configure` | Writes each setting in a device's spec, such as a camera's gain and offset and the filter names. It also writes the observatory's location and `DOME_POLICY` to the mount, the location to the GPS, each camera's `ACTIVE_DEVICES` from its train, the tube's focal length and aperture, the upload settings of each camera that mounts the [outbox](#the-outbox), and the [FITS keywords](/docs/concepts/fits-keywords/) of each imaging camera. Then it copies the dome's park state to the mount, before a procedure unparks it. | 2 min |
 | `Activation` | Runs the activation procedures from the top down: those of the `Observatory` and its devices, unless another reservation in the observatory already ran them, then those of the `Telescope` and its devices, then those of the devices of its trains. [Procedures](/docs/concepts/procedures/) describes them. | none, but each action has a timeout |
 | `StartGuider` | Starts the guider's pod, waits for PHD2's event server, sends `set_connected`, and waits until PHD2 reports its camera and mount connected. `Skipped` for a telescope with no `Guider`. | 10 min |
-| `StopWork` | Stops whatever the equipment is still doing: PHD2's exposures and guiding with `stop_capture`, then the exposures and the mount's motion, all at the same time. Each device has 30 seconds to stop. `Skipped` when nothing runs. | 2 min |
+| `StopWork` | Stops whatever the equipment is still doing: PHD2's exposures and guiding with `stop_capture`, then the exposures and the mount's motion, all at the same time. PHD2 and each device have 30 seconds to stop. `Skipped` when nothing runs. | 2 min |
 | `Deactivation` | Runs the deactivation procedures from the bottom up: those of the devices of the telescope's trains, then those of the `Telescope`'s own devices and the `Telescope`. When the last active telescope in the observatory ends, it then runs those of the observatory's devices and the `Observatory`. Every device is still connected. | none, but each action has a timeout |
 | `StopGuider` | Deletes the guider's pod, `Service`, and `ConfigMap`, while its camera and mount are still connected. | 2 min |
 | `Disconnect` | Disconnects the devices in the reverse order of `Connect`. Fails while a mount that its `deactivation` parks is not parked. | 2 min |
@@ -79,6 +79,15 @@ and its summary names each failure. `Deactivation` also runs after a
 `Activation` step, because a mount can be unparked when it connects.
 When `Deactivation` fails, the steps after it don't run, so the devices
 keep their connection and their power while you look at them.
+
+PHD2 goes on guiding when the operator has no connection to it, for
+example right after the operator restarted. `StopWork` then waits up to
+30 seconds for the connection, because a guide pulse would move a mount
+that parks. If PHD2 doesn't answer in that time, `StopWork` fails with
+`PHD2 in pod <pod> did not answer`, and `Deactivation` still parks the
+mount. The reservation is `Failed` after that. Delete the guider's pod,
+which ends its PHD2, and [run the failed step
+again](/docs/guides/troubleshoot/#run-a-failed-step-again).
 
 `Disconnect` reads each mount that its `deactivation` parks, because
 someone can unpark a mount in KStars after it parked. When the mount is
