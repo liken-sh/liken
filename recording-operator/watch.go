@@ -23,7 +23,12 @@ var (
 	sourcesResource    = schema.GroupVersionResource{Group: "audio.liken.sh", Version: "v1alpha1", Resource: "sources"}
 	podsResource       = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
 	jobsResource       = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
+	recordersResource  = schema.GroupVersionResource{Group: recording.APIGroup, Version: "v1alpha1", Resource: "recorders"}
 	claimsResource     = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"}
+
+	deploymentsResource     = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	serviceAccountsResource = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
+	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
 )
 
 // retryAfterError is the wait before the pass that follows a failed one,
@@ -33,11 +38,12 @@ const retryAfterError = 30 * time.Second
 
 // watched has the watch of each kind that a pass reads.
 type watched struct {
-	recordings, studios, sources, pods, jobs, claims *informer.Collection
+	recordings, studios, sources, pods, jobs, claims      *informer.Collection
+	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
 }
 
 func (w watched) all() []*informer.Collection {
-	return []*informer.Collection{w.recordings, w.studios, w.sources, w.pods, w.jobs, w.claims}
+	return []*informer.Collection{w.recordings, w.studios, w.sources, w.pods, w.jobs, w.claims, w.recorders, w.deployments, w.serviceAccounts, w.roleBindings}
 }
 
 // synced reports whether every store is complete. A pass before that would
@@ -46,18 +52,24 @@ func (w watched) synced() bool {
 	return !slices.ContainsFunc(w.all(), func(c *informer.Collection) bool { return !c.Synced() })
 }
 
-// run watches the cluster and the recorders, and runs a pass for each
-// change until ctx ends. When it returns, no pass is running and every
-// watch and connection is closed, so the caller can release the Lease. The
-// recorders' pods keep recording.
-func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
+// wakeups returns a channel and a function that puts one value in it.
+// Several calls before the next receive count as one.
+func wakeups() (<-chan struct{}, func()) {
 	wake := make(chan struct{}, 1)
-	signal := func() {
+	return wake, func() {
 		select {
 		case wake <- struct{}{}:
 		default:
 		}
 	}
+}
+
+// run watches the cluster and the recorders, and runs a pass for each
+// change until ctx ends. When it returns, no pass is running and every
+// watch and connection is closed, so the caller can release the Lease. The
+// recorders' pods keep recording.
+func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
+	wake, signal := wakeups()
 	// A watch that recovers starts a pass, because passes stop while the
 	// API server forbids a watch.
 	follow := func(source informer.Source, handler cache.ResourceEventHandler, absent func(error) bool) *informer.Collection {
@@ -68,8 +80,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		return informer.Source{Resource: resource, LabelSelector: labelManagedBy + "=" + componentName}
 	}
 	// The Studio and Source kinds are absent until someone installs their
-	// operators. Their informers then list again every few minutes, because
-	// the API server sends no event to these watches when a CRD appears.
+	// operators. The Recorder kind is absent when somebody updates the
+	// operator before the CRDs, and sessions go on without it. Their
+	// informers then list again every few minutes, because the API server
+	// sends no event to these watches when a CRD appears.
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -77,10 +91,18 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		pods:       follow(own(podsResource), anyChange(signal), nil),
 		jobs:       follow(own(jobsResource), anyChange(signal), nil),
 		claims:     follow(own(claimsResource), anyChange(signal), nil),
+
+		recorders:       follow(all(recordersResource), markHandler(signal, recorderMark), apierrors.IsNotFound),
+		deployments:     follow(own(deploymentsResource), anyChange(signal), nil),
+		serviceAccounts: follow(own(serviceAccountsResource), anyChange(signal), nil),
+		roleBindings:    follow(own(roleBindingsResource), anyChange(signal), nil),
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}
 	o.claims = children[resourceClaim, *resourceClaim]{client: o.client, kind: "ResourceClaim", watch: o.watched.claims, versions: memo.New(), collection: claimsPath}
+	o.deployments = children[deployment, *deployment]{client: o.client, kind: "Deployment", watch: o.watched.deployments, versions: memo.New(), collection: deploymentsPath}
+	o.serviceAccounts = children[serviceAccount, *serviceAccount]{client: o.client, kind: "ServiceAccount", watch: o.watched.serviceAccounts, versions: memo.New(), collection: serviceAccountsPath}
+	o.roleBindings = children[roleBinding, *roleBinding]{client: o.client, kind: "RoleBinding", watch: o.watched.roleBindings, versions: memo.New(), collection: roleBindingsPath}
 	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
 	defer func() {
 		o.readers.keepOnly(nil)
@@ -122,6 +144,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 // an update.
 func recordingMark(r recording.Recording) string {
 	return fmt.Sprint(r.Metadata.UID, r.Metadata.Generation, deleting(&r), r.Metadata.Finalizers, r.Metadata.Annotations)
+}
+
+func recorderMark(r recording.Recorder) string {
+	return fmt.Sprint(r.Metadata.UID, r.Metadata.Generation, r.Metadata.DeletionTimestamp != nil)
 }
 
 func sourceMark(s audioSource) string {

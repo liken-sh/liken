@@ -1,0 +1,223 @@
+---
+name: start-and-stop-with-a-keyboard
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, or when the space bar does nothing."
+---
+
+This skill is the guide at https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Start and stop with a keyboard
+
+When you finish this guide, a monitor in your studio shows whether a
+session is being recorded, and the space bar starts and stops one. A
+laptop beside the mixer is enough, and so is any `liken` machine with a
+monitor and a keyboard.
+
+You need:
+
+- the operator [installed](https://liken.sh/recording/docs/guides/install/), with an outbox and an
+  archive in the namespace of your `Studio`, and one
+  [session](https://liken.sh/recording/docs/guides/record-a-session/) that you recorded by hand;
+- a [`liken`](https://liken.sh/docs/) machine that has the monitor and the
+  keyboard. It can be another one than the machine with the audio
+  interface;
+- [`display-operator`](https://liken.sh/display/docs/guides/install/),
+  which publishes the monitor as a device.
+
+**Anyone who can reach the keyboard can record the room and end a
+session.** There is no password.
+
+## 1. Find the keyboard
+
+`liken` publishes a laptop's own keyboard as the device
+`platform-i8042`, which is named after its controller. Look for it in the
+devices of your machine:
+
+```sh
+kubectl get resourceslice <node>-liken.sh -o yaml
+```
+
+Create a `DeviceClass` that selects it. A class is for the whole cluster,
+and the claim in the next step picks the machine:
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: built-in-keyboard
+spec:
+  selectors:
+    - cel:
+        expression: |
+          device.driver == "liken.sh" &&
+          has(device.attributes["liken.sh"].driver) &&
+          device.attributes["liken.sh"].driver == "i8042"
+```
+
+For a USB keyboard, compare the attributes `vendor` and `product` of its
+device instead.
+[Devices](https://liken.sh/docs/reference/devices/#attributes) lists the
+attributes, and says why a selector checks each one with `has()` first.
+
+While the claim has the keyboard, no other pod can claim it. The machine
+itself doesn't need it.
+
+## 2. Describe the hardware
+
+The operator runs one pod for the screen and the key. The pod gets its
+hardware from a `ResourceClaimTemplate` that you write, in the namespace
+of your `Studio`. It needs three requests with exactly these names:
+
+| Request | Device |
+| --- | --- |
+| `display` | The monitor |
+| `render` | The GPU, which draws the picture |
+| `keyboard` | The keyboard |
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: practice-screen
+  namespace: music
+spec:
+  spec:
+    devices:
+      requests:
+        - name: display
+          exactly:
+            deviceClassName: display-output
+            selectors:
+              - cel:
+                  expression: |
+                    device.attributes["display.liken.sh"].connector == "eDP-1"
+            tolerations:
+              - key: display.liken.sh/disconnected
+                operator: Exists
+                effect: NoExecute
+                tolerationSeconds: 30
+        - name: render
+          exactly:
+            deviceClassName: display-render
+        - name: keyboard
+          exactly:
+            deviceClassName: built-in-keyboard
+```
+
+`display-operator` installs the class `display-render`. You create
+`display-output` yourself, as
+[its install guide](https://liken.sh/display/docs/guides/install/#2-the-device-classes)
+shows. `eDP-1` is usually the panel of a laptop.
+[Pick the screen](https://liken.sh/display/docs/guides/claim/#1-pick-the-screen)
+shows how to select another monitor. All three devices have to be on one
+machine, and the scheduler finds a machine that has them.
+
+`display-operator` taints every monitor of the machine while it restarts
+the compositor. With the toleration, the pod keeps running for 30 seconds
+after that, so the space bar keeps working during a short restart. A
+running session goes on in any case, because the recorder has a pod of its
+own.
+
+## 3. Let the screen reach the recorder
+
+The pod reads the state and the levels from the recorder's pod, on TCP
+port 8080. If a `NetworkPolicy` in the namespace denies incoming traffic,
+allow it as
+[Let the operator reach the recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
+shows. Without the connection, the screen shows Unknown during a session.
+
+## 4. Create the `Recorder`
+
+A `Recorder` has the settings that every session repeats. They mean the
+same as in a `Recording`:
+
+```yaml
+apiVersion: recording.liken.sh/v1alpha1
+kind: Recorder
+metadata:
+  name: practice
+  namespace: music
+spec:
+  studio: practice-room
+  channels:
+    include: [drums, vocal]
+    exclude: [snare]
+  outbox: { claimName: recording-outbox }
+  archive: { claimName: recordings }
+  timeZone: America/New_York
+  maxDuration: 12h
+  screen:
+    resourceClaimTemplateName: practice-screen
+```
+
+`maxDuration` is for the day when nobody presses the key again. When a
+session has lasted that long, the operator ends it and archives it.
+Choose more than your longest session. Without the field, the limit is
+`12h`, and `0s` means no limit.
+
+You can edit every field but `studio`. An edit applies to the next
+session, and only another `screen` restarts the pod. For another `Studio`,
+create another `Recorder`.
+
+Check that the screen runs:
+
+```sh
+kubectl -n music wait recorder/practice --for=condition=ScreenReady --timeout=2m
+kubectl -n music get recorder practice
+```
+
+```
+NAME       STUDIO          SCREEN   REASON   AGE
+practice   practice-room   True     Ready    40s
+```
+
+If `SCREEN` isn't `True`, see
+[The screen isn't ready](https://liken.sh/recording/docs/guides/troubleshoot/#the-screen-isnt-ready).
+
+## 5. Record
+
+The monitor shows Ready and the names of the tracks. Press the space bar.
+The screen changes to Starting, and then to Recording with a thick red
+border. **Wait for the red border before you play.** Then press the space
+bar again to stop.
+
+The press creates a `Recording` named after the `Recorder` and the time,
+which is like any other `Recording`:
+
+```sh
+kubectl -n music get recordings
+```
+
+```
+NAME                         STUDIO          PHASE      CAPTURING   REASON     GAPS   STARTED   ARCHIVED
+practice-2026-12-21-191502   practice-room   Finished   False       Disarmed   0      9m        True
+```
+
+The screen shows any session of the `Studio`, whoever started it, and the
+space bar ends it. If you start one with `kubectl`, the people in the room
+see it too.
+
+| The screen shows | Meaning |
+| --- | --- |
+| Ready | No session is active, and nothing listens. |
+| Starting | A session is active, and no audio has been saved yet. |
+| Recording | Audio is being saved. Each track has a level meter. |
+| Interrupted | The session goes on, but nothing is being saved now. The screen says why. |
+| Stopping | The session has ended, and the recorder finishes its files. The space bar does nothing until the screen shows Ready. |
+| Unknown | The screen can't find out whether a session is running, so act as if one is. |
+
+The screen changes when the cluster does, and not when you press the key.
+So if a press has no effect, you see that, and the screen says why when it
+knows. A press is never sent later: after a failure, press again.
+
+After a press, the key does nothing for a second, and then until the
+screen has the result. So a double press doesn't start a session and end
+it.
+
+**Use the meters to check the microphones.** A track that shows no level
+while somebody plays has an unplugged cable or a muted input.
+
+## Remove the screen
+
+Delete `spec.screen` to keep the settings without a pod, or delete the
+`Recorder`. Neither one ends a session. The `Recording`s and their files
+stay.

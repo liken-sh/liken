@@ -769,6 +769,10 @@ impl Tap {
             producer.drop_frames(frames_in(buffer.datas_mut()) as u64);
             buffer = newer;
         }
+        // After the loss of a link and before this changes, blocks of zeros can
+        // get through. They aren't held back until it's known whether the
+        // link is gone. That would drop audio of the other tracks, or real
+        // silence, when only the format changes.
         if !self.shared.linked.load(Ordering::Acquire) {
             return;
         }

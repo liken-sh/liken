@@ -12,16 +12,17 @@ One session of a studio. While it is armed, every channel that it selects is rec
 
 ## spec
 
-What to record and where to keep it. After you create the object, you can change only `armed` and `markers`.
+What to record and where to keep it. After you create the object, you can change only `armed`, `markers`, and `maxDuration`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="spec--studio"></span>`studio` | string | yes | The name of a [`Studio`](https://liken.sh/studio/docs/reference/studios/) in the same namespace. The operator copies its wiring once, into `status.snapshot`, so you can edit the `Studio` during the session. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
-| <span id="spec--armed"></span>`armed` | boolean | no | Whether the session lasts. Set it to `false` to end the session and archive it. It can't go back to `true`. A deletion ends the session too. Default: `true`. |
+| <span id="spec--armed"></span>`armed` | boolean | no | Whether the session lasts. Set it to `false` to end the session and archive it. It can't go back to `true`. A deletion ends the session too, and so does `maxDuration`, which leaves `armed` as it is. Default: `true`. |
 | <span id="spec--channels"></span>`channels` | [object](#specchannels) | no | The channels to record. If you leave it out, the session records every channel that the `Studio` names. All of the channels must be on one audio interface. |
 | <span id="spec--outbox"></span>`outbox` | [object](#specoutbox) | yes | Where the recorder writes during the session. Use a disk of the machine that has the audio interface, so that a network failure doesn't interrupt the recording, and a filesystem that the kubelet doesn't use. The guide [Install the operator](/docs/guides/install/#2-create-the-outbox-and-the-archive) explains why. If you delete this claim, you lose the audio that isn't archived yet. |
 | <span id="spec--archive"></span>`archive` | [object](#specarchive) | yes | Where the finished files go. It can be the same claim as `outbox`. |
 | <span id="spec--timezone"></span>`timeZone` | string | no | The IANA name of the time zone for the date and time in the archive directory, such as `America/New_York`. If you leave it out, the operator uses UTC. |
+| <span id="spec--maxduration"></span>`maxDuration` | string | no | How long the session can last, such as `12h` or `1h30m`. It counts from the first sample. When the time has passed, the operator ends the session as if you had disarmed it, and `Capturing` has the reason `TimeLimitReached`. You can change it until then. If you leave it out, or set it to `0s`, the session lasts until you end it. Pattern: `^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$`. |
 | <span id="spec--markers"></span>`markers` | [\[\]object](#specmarkers) | no | Names for moments of the session. You can add, change, and remove them at any time, and also after the session. The archive's `session.yaml` has each one with its position in the audio. |
 
 ### spec.channels
@@ -66,11 +67,12 @@ How the session is going. The operator writes it.
 | --- | --- | --- | --- |
 | <span id="status--phase"></span>`phase` | string | no | A summary of the session. `Pending` means that no audio has been recorded yet. `Recording` means that the session has audio and hasn't ended, even while `Capturing` is `False`. `Archiving` means that the session has ended, and that the archive doesn't have everything yet. `Finished` means that it does. One of: `Pending`, `Recording`, `Archiving`, `Finished`. |
 | <span id="status--startedat"></span>`startedAt` | string | no | The time of the first sample. It stays the same when the recorder loses the first part of the session. Absent until there is audio. |
-| <span id="status--endedat"></span>`endedAt` | string | no | When the operator ended the session, after you disarmed or deleted the `Recording`. Absent while the session lasts, and for one that ended before the operator chose an audio interface. |
+| <span id="status--endedat"></span>`endedAt` | string | no | When the operator ended the session, after you disarmed or deleted the `Recording`, or at its `maxDuration`. Absent while the session lasts, and for one that ended before the operator chose an audio interface. |
 | <span id="status--gaps"></span>`gaps` | integer | no | How many times audio was lost. The tracks have silence of the same length there. Absent until there is audio. |
 | <span id="status--length"></span>`length` | string | no | How long each track is, such as `2h3m11s`. Compare it with how long you played, because `Continuous` doesn't cover audio that is missing at the end. Absent until the session is archived. |
 | <span id="status--snapshot"></span>`snapshot` | [object](#statussnapshot) | no | The wiring of the `Studio` when the operator chose the session's audio interface. The whole session uses it. |
 | <span id="status--recorder"></span>`recorder` | string | no | How far the recorder's pod got. `Created` means that the operator created the pod, or is about to, and hasn't seen it run. `Started` means that it ran, so the outbox can have audio. Absent when no pod exists and none ever ran. One of: `Created`, `Started`. |
+| <span id="status--recorderaddress"></span>`recorderAddress` | string | no | Where the recorder serves its state and its levels, such as `10.42.0.17:8080`. Absent while no pod of the recorder runs. |
 | <span id="status--archive"></span>`archive` | [object](#statusarchive) | no | The progress of the archive. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
 

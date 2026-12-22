@@ -36,6 +36,8 @@ type fakeRecorders struct {
 
 	mu      sync.Mutex
 	current string
+	// levels is the last line of GET /levels.
+	levels  string
 	changed chan struct{}
 	// down refuses every connection, silent keeps an open one without any
 	// line, and opened counts the requests that got an answer.
@@ -45,7 +47,7 @@ type fakeRecorders struct {
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
-	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{})}
+	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{}), levels: `{"peaks":[]}`}
 	f.current = f.lines[lineConnecting]
 	f.server = apiservertest.Start(t, f)
 	return f
@@ -64,6 +66,10 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/levels" {
+		f.serveLevels(w, r)
+		return
+	}
 	if r.URL.Path != "/state" {
 		http.NotFound(w, r)
 		return
@@ -88,6 +94,29 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-changed:
 		case <-time.After(10 * time.Second):
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+// serveLevels repeats the line each second and not every 50 ms, so that a
+// test of a long session doesn't take long.
+func (f *fakeRecorders) serveLevels(w http.ResponseWriter, r *http.Request) {
+	for {
+		f.mu.Lock()
+		line, changed, down, silent := f.levels, f.changed, f.down, f.silent
+		f.mu.Unlock()
+		if down {
+			panic(http.ErrAbortHandler)
+		}
+		if !silent {
+			_, _ = fmt.Fprintln(w, line)
+		}
+		w.(http.Flusher).Flush()
+		select {
+		case <-changed:
+		case <-time.After(time.Second):
 		case <-r.Context().Done():
 			return
 		}

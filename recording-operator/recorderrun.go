@@ -11,7 +11,10 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -54,6 +57,28 @@ func (o *operator) noteEndedPod(r *recording.Recording, ended *pod) error {
 		return o.setRecorder(r, "")
 	}
 	return nil
+}
+
+// recorderAddress returns where the recorder of a pod listens, or an empty
+// string when none does.
+func recorderAddress(p *pod) string {
+	if p.Status.Phase != corev1.PodRunning || p.Status.PodIP == "" {
+		return ""
+	}
+	return net.JoinHostPort(p.Status.PodIP, strconv.Itoa(statePort))
+}
+
+// noteAddress writes the address of the recorder's pod, or removes it when
+// the pod is gone.
+func (o *operator) noteAddress(r *recording.Recording, p *pod) error {
+	address := ""
+	if p != nil && belongs(p.ObjectMeta, r) {
+		address = recorderAddress(p)
+	}
+	if r.Status.RecorderAddress == address {
+		return nil
+	}
+	return o.update(r, func(s *recording.Status) { s.RecorderAddress = address })
 }
 
 // ran reports whether the recorder's container has started in a pod.

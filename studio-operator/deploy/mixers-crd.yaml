@@ -12,7 +12,6 @@ spec:
     listKind: MixerList
     plural: mixers
     singular: mixer
-    categories: [studio]
   # A mixer is a piece of equipment, and Studios in several namespaces
   # can share it.
   scope: Cluster

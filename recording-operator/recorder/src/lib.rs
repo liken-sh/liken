@@ -15,6 +15,7 @@ pub mod discard;
 pub mod gaps;
 pub mod graph;
 pub mod http;
+pub mod levels;
 pub mod links;
 pub mod lock;
 pub mod outbox;

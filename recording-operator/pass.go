@@ -1,6 +1,6 @@
 package main
 
-// A pass takes every Recording one step further. It reads the cluster
+// A pass takes every Recording and every Recorder one step further. It reads the cluster
 // from the stores of the watches, so a pass that changes nothing sends no
 // request. Each step is safe to repeat, and what the next step needs is in
 // the cluster, so another copy of the operator can continue at any point.
@@ -30,17 +30,22 @@ type operator struct {
 	client *apiclient.Client
 	// recorder posts the Events.
 	recorder *events.Recorder
-	// image is the recorder's image.
-	image string
+	images   images
 	// transport carries the requests to the recorders' pods.
 	transport http.RoundTripper
 
 	watched    watched
 	recordings *memo.Versions
+	recorders  *memo.Versions
 	pods       children[pod, *pod]
 	jobs       children[job, *job]
 	claims     children[resourceClaim, *resourceClaim]
 	readers    *stateReaders
+
+	// These are the objects of a Recorder's screen.
+	deployments     children[deployment, *deployment]
+	serviceAccounts children[serviceAccount, *serviceAccount]
+	roleBindings    children[roleBinding, *roleBinding]
 
 	// replaced is what each session keeps from its last pod, by the UID of
 	// the Recording.
@@ -55,7 +60,7 @@ type operator struct {
 	warned     map[string]outboxWarnings
 
 	// refusals has the creates that the API server refused, by the UID of
-	// the Recording.
+	// the Recording or the Recorder.
 	refusals map[string]refusal
 
 	// next is when the pass that runs now wants the next one, or zero when
@@ -63,10 +68,10 @@ type operator struct {
 	next time.Time
 }
 
-func newOperator(client *apiclient.Client, recorder *events.Recorder, transport http.RoundTripper, image string) *operator {
+func newOperator(client *apiclient.Client, recorder *events.Recorder, transport http.RoundTripper, found images) *operator {
 	return &operator{
-		client: client, recorder: recorder, transport: transport, image: image,
-		recordings: memo.New(), replaced: map[string]replacement{},
+		client: client, recorder: recorder, transport: transport, images: found,
+		recordings: memo.New(), recorders: memo.New(), replaced: map[string]replacement{},
 		unreadable: map[string]string{}, warned: map[string]outboxWarnings{}, refusals: map[string]refusal{},
 	}
 }
@@ -108,6 +113,10 @@ func (o *operator) pass(ctx context.Context) error {
 	forget(o.replaced, existing)
 	forget(o.unreadable, existing)
 	forget(o.warned, existing)
+	recorders := o.listRecorders()
+	for _, each := range recorders {
+		existing[each.Metadata.UID] = true
+	}
 	forget(o.refusals, existing)
 
 	var problems []error
@@ -121,6 +130,15 @@ func (o *operator) pass(ctx context.Context) error {
 		// see its new snapshot and directory.
 		if err := o.settle(&recordings[index], c); err != nil {
 			problems = append(problems, fmt.Errorf("the Recording %s/%s: %w", recordings[index].Metadata.Namespace, recordings[index].Metadata.Name, err))
+		}
+	}
+	for index := range recorders {
+		if ctx.Err() != nil {
+			break
+		}
+		each := &recorders[index]
+		if err := o.settleScreen(each); err != nil {
+			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}
 	return errors.Join(problems...)
@@ -138,8 +156,25 @@ func (o *operator) settle(r *recording.Recording, c *cluster) error {
 		// nothing left to do for it.
 		return nil
 	}
-	if r.Active() {
-		return o.capture(r, c)
+	if !r.Active() {
+		return o.finish(r, c)
 	}
-	return o.finish(r, c)
+	if o.overLimit(r) {
+		if err := o.readAgain(r); err != nil {
+			// The recorder keeps running, and the next pass tries again.
+			return errors.Join(err, o.capture(r, c))
+		}
+		if !r.Active() || o.overLimit(r) {
+			return o.finish(r, c)
+		}
+	}
+	if err := o.capture(r, c); err != nil {
+		return err
+	}
+	// The first sample can have arrived in this pass, and the operator's
+	// own status write starts no other one.
+	if o.overLimit(r) {
+		o.wakeAt(time.Now())
+	}
+	return nil
 }

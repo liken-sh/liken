@@ -1,0 +1,79 @@
+---
+title: Recorder
+weight: 20
+toc: true
+---
+
+<!-- Generated from deploy/recorders-crd.yaml by crdref. Do not edit. -->
+
+# `Recorder`
+
+The settings that every session of a studio repeats, with a screen that shows what the studio is doing and a key that starts and stops a session. A press of the space bar creates a [`Recording`](/docs/reference/recordings/) with these settings, and the next press ends it. The `Recording`s stay when you delete the `Recorder`. The guide [Start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/) sets one up.
+
+## spec
+
+What the next session records, and the screen. A new `Recording` copies every field but `screen`, so an edit doesn't change a session that has started.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--studio"></span>`studio` | string | yes | The name of a [`Studio`](https://liken.sh/studio/docs/reference/studios/) in the same namespace. The screen shows any session of this `Studio`, and the key ends it, also when somebody else created the `Recording`. You can't change this field. For another `Studio`, create another `Recorder`. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+| <span id="spec--channels"></span>`channels` | [object](#specchannels) | no | The channels to record. If you leave it out, a session records every channel that the `Studio` names. All of the channels must be on one audio interface. |
+| <span id="spec--outbox"></span>`outbox` | [object](#specoutbox) | yes | Where the recorder writes during a session. The [`outbox` of a `Recording`](/docs/reference/recordings/#spec--outbox) says which kind of disk to use. |
+| <span id="spec--archive"></span>`archive` | [object](#specarchive) | yes | Where the finished files go. It can be the same claim as `outbox`. |
+| <span id="spec--timezone"></span>`timeZone` | string | no | The IANA name of the time zone for the date and time in the names of the `Recording`s and in the archive, such as `America/New_York`. If you leave it out, the operator uses UTC. |
+| <span id="spec--maxduration"></span>`maxDuration` | string | no | How long a session can last if nobody presses the key again, such as `12h` or `1h30m`. It counts from the first sample. Choose more time than your longest session needs. `0s` means no limit. Default: `12h`. Pattern: `^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$`. |
+| <span id="spec--screen"></span>`screen` | [object](#specscreen) | no | The screen that shows the state of the studio, and the keyboard whose space bar starts and stops a session. The operator runs one pod for both. If you leave it out, no pod runs. |
+
+### spec.channels
+
+The channels to record. If you leave it out, a session records every channel that the `Studio` names. All of the channels must be on one audio interface.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specchannels--include"></span>`include` | []string | no | Names of channels and groups of the `Studio`. A group selects all of its channels. If you leave it out, it selects every channel. |
+| <span id="specchannels--exclude"></span>`exclude` | []string | no | Names of channels and groups to leave out. It applies after `include`. |
+
+### spec.outbox
+
+Where the recorder writes during a session. The [`outbox` of a `Recording`](/docs/reference/recordings/#spec--outbox) says which kind of disk to use.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specoutbox--claimname"></span>`claimName` | string | yes | The name of a `PersistentVolumeClaim` in the same namespace. |
+
+### spec.archive
+
+Where the finished files go. It can be the same claim as `outbox`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specarchive--claimname"></span>`claimName` | string | yes | The name of a `PersistentVolumeClaim` in the same namespace. It must accept writes from user and group 1000. |
+
+### spec.screen
+
+The screen that shows the state of the studio, and the keyboard whose space bar starts and stops a session. The operator runs one pod for both. If you leave it out, no pod runs.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specscreen--resourceclaimtemplatename"></span>`resourceClaimTemplateName` | string | yes | The name of a `ResourceClaimTemplate` in the same namespace, with three requests: `display` for the monitor, `render` for the GPU, and `keyboard`. All three have to be on one machine. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+
+## status
+
+How the screen is doing. The operator writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+
+### status.conditions[]
+
+`ScreenReady` is `True` while the pod of the screen is ready. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes | The name of the condition. Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$`. |
+| <span id="statusconditions--status"></span>`status` | string | yes | Whether the condition holds. One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no | The `metadata.generation` that the condition is about. |
+| <span id="statusconditions--reason"></span>`reason` | string | no | One word for why the condition has this status. |
+| <span id="statusconditions--message"></span>`message` | string | no | The explanation, with the names and values involved. |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | yes | When `status` last changed. |

@@ -1,15 +1,18 @@
 # The Recording resource, one session of a studio, and the operator that
-# runs a recorder for it and archives the files. The recorder in
-# recorder/ is a Rust program with an image of its own.
+# runs a recorder for it and archives the files. The Recorder resource
+# puts the state of a studio on a monitor. The recorder in recorder/ and
+# the screen in screen/ are Rust programs with images of their own.
 [package]
 name = "recording-operator"
 license = "MIT"
 
 # The recorder's image installs PipeWire's client library from the Debian
 # snapshot, so it takes the vulkan directory as the context builder, for
-# snapshot.sh, and vulkan's version as the snapshot date.
+# snapshot.sh, and vulkan's version as the snapshot date. The screen's
+# image runs on the vulkan base, and the screen draws with brand's
+# liken-iced crate and its fonts.
 [depends]
-components = ["kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
+components = ["brand", "kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
 
 [docs]
 prefix = "recording"
@@ -23,7 +26,7 @@ run = "make test-go"
 timeout = 15
 coverage = ["coverage.out"]
 
-# The links, the generated reference page and skills, and the site build.
+# The links, the generated reference pages and skills, and the site build.
 [[jobs]]
 name = "docs"
 toolchain = "hugo"
@@ -42,12 +45,25 @@ timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-recorder.xml"]
 
+# cargo fmt, clippy, and the screen's tests with their coverage floor.
+# The tests open the window under cage, a Wayland compositor, on its
+# headless backend with Mesa's software Vulkan driver.
+[[jobs]]
+name = "rust-screen"
+toolchain = "rust"
+dir = "screen"
+run = "make test"
+timeout = 45
+env = { WLR_RENDERER = "pixman" }
+apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
+coverage = ["coverage-screen.xml"]
+
 # The hooks in .pre-commit-config.yaml.
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go and rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt"]
+# The go job and the two rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-screen"]
 
 [outputs]
 deploy = "deploy"
@@ -74,3 +90,12 @@ file = "recorder/Dockerfile"
 target = "recorder"
 contexts = { builder = "vulkan", notices = "notices", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
+
+# The container screen in the pod of a Recorder runs this image. The build
+# of the image runs the program once, with --help.
+[[outputs.images]]
+name = "recording-operator-screen"
+description = "studio-screen, which shows on a monitor whether a studio is being recorded, with a level meter for each track."
+context = "screen"
+file = "screen/Dockerfile"
+contexts = { brand = "brand", notices = "notices", toolchains = "toolchains" }

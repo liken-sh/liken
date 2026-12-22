@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install recording-operator and the Recording resource definition from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator to reach the recorders through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording objects, when kubectl reports no resource type recordings, or when Capturing is Unknown with RecorderUnreachable on every session."
+description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
 ---
 
 # Install the operator
@@ -38,8 +38,8 @@ images:
     newTag: <version>
 ```
 
-The recorder runs at the same version as the operator, so this entry pins
-both images. Don't leave it out. The base names the tag `:latest`, and a
+The recorder and the screen run at the same version as the operator, so
+this entry pins all three images. Don't leave it out. The base names the tag `:latest`, and a
 machine that already has a `:latest` of the recorder's image keeps using
 that one. After an upgrade, an old recorder could then get a session file
 that it doesn't understand.
@@ -47,14 +47,24 @@ that it doesn't understand.
 Apply it with `kubectl apply -k` and the directory of your
 kustomization. The base puts these in the cluster:
 
-- the `Recording` resource definition, which is namespaced;
+- the `Recording` and `Recorder` resource definitions, which are both
+  namespaced;
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,
   `Studio`, and `Source`, write the status, the annotations, and the
   finalizer of a `Recording`, post `Event`s, create, read, and delete
   `Pod`s, `Job`s, and `ResourceClaim`s, create and delete `ConfigMap`s,
-  and check whether a `PersistentVolumeClaim` exists, in every namespace;
+  and check whether a `PersistentVolumeClaim` exists, in every namespace.
+  For the screen of a `Recorder`, it also lets the operator write the
+  status of a `Recorder`, and create, read, replace, and delete
+  `Deployment`s, `ServiceAccount`s, and `RoleBinding`s;
+- the `ClusterRole` `recorder-control`, which the operator binds to the
+  `ServiceAccount` of a screen, in the namespace of its `Recorder`. It is
+  the only role that the operator can bind. It allows a screen to read the
+  `Recorder`s, `Studio`s, and `Recording`s there, and to create and change
+  `Recording`s. Whoever takes over a screen's token can therefore also
+  destroy audio that isn't archived yet;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -250,28 +260,60 @@ spec:
         - { protocol: TCP, port: 8080 }
 ```
 
+A [screen](/docs/guides/start-and-stop-with-a-keyboard/) reads the state
+and the levels from the same port. Its pod is in the namespace of the
+`Studio`, so it needs a rule of its own:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-screen-reads-recorders
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: recorder
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: recording-operator
+              app.kubernetes.io/component: screen
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
 A policy that denies outgoing traffic from `liken-system` needs a rule
-for the same port. Without the connection, a session still records, but
+for the same port. One that denies outgoing traffic from the namespace of
+your studio needs a rule for the screen's pod, to that port and to the API
+server. Without the connection, a session still records, but
 `Capturing` is `Unknown` and the operator can't tell you about gaps
-until the session is archived.
+until the session is archived. The screen shows Unknown during the
+session.
 
 The recorder's state has no password. Anyone who can reach the port can
-read it: whether the session records, its length and its gaps, and the
-free space of the outbox. Nobody can hear the audio or change the
+read it: whether the session records, its length and its gaps, the free
+space of the outbox, and the level of each track. Nobody can hear the audio or change the
 session through it.
 
 Continue with [Record a session](/docs/guides/record-a-session/).
 
 ## Choose the images yourself
 
-The operator runs the recorder's image from its own registry, at its own
-tag. So if you change the operator's tag, the recorder's changes too. For
-example, `ghcr.io/liken-sh/recording-operator:<tag>` runs
-`ghcr.io/liken-sh/recording-operator-recorder:<tag>`.
+The operator runs the images of the recorder and the screen from its own
+registry, at its own tag. So if you change the operator's tag, theirs
+change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>` runs
+`ghcr.io/liken-sh/recording-operator-recorder:<tag>` and
+`ghcr.io/liken-sh/recording-operator-screen:<tag>`.
 
 If you set the operator's image by digest, it has no tag to copy. Set
 the variable `RECORDER_IMAGE` too, or the operator exits with an error
-that names the variable:
+that names the variable. Set `SCREEN_IMAGE` if you use a screen. Without
+it, sessions still work, and `ScreenReady` is `False` with the reason
+`ScreenImageUnknown`:
 
 ```yaml
 images:
@@ -287,10 +329,15 @@ patches:
         value:
           name: RECORDER_IMAGE
           value: ghcr.io/liken-sh/recording-operator-recorder@sha256:<digest>
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SCREEN_IMAGE
+          value: ghcr.io/liken-sh/recording-operator-screen@sha256:<digest>
 ```
 
 Every push to `main` that changes the operator publishes a development
-build of both images. It has no git tag, so pin the manifests to the full
+build of all three images. It has no git tag, so pin the manifests to the full
 sha of the commit, and the image to the build's version. The summary of
 the CI run for that commit shows the version:
 
@@ -306,24 +353,28 @@ images:
 
 An upgrade of the operator doesn't interrupt a session. A recorder's pod
 keeps its image until the session ends, and the archive's `Job` runs the
-new one.
+new one. A screen restarts with its new image at once. The space bar
+doesn't work and the monitor shows nothing during that restart, so upgrade
+between sessions.
 
 You can run more than one replica. Only the copy that holds the `Lease`
 acts, and the others wait to take it over.
 
 ## Remove the operator
 
-Delete every `Recording` while the operator still runs. It archives the
+Delete every `Recorder` first, so that nobody starts a session meanwhile,
+and then every `Recording`, while the operator still runs. It archives the
 ones that aren't archived yet, and the command returns when all of them
 are gone:
 
 ```sh
+kubectl delete recorders --all --all-namespaces
 kubectl delete recordings --all --all-namespaces
 ```
 
-Then delete the base, which removes the operator and the definition. If
+Then delete the base, which removes the operator and the definitions. If
 you delete the base first, nothing is left to archive a session or to
-remove a `Recording`'s finalizer, and the definition stays in the
+remove a `Recording`'s finalizer, and the definition of `Recording` stays in the
 cluster until you do that yourself.
 
 The archived files and both volume claims stay. The operator creates its

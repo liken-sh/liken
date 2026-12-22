@@ -1,0 +1,151 @@
+//! The screen that the harness runs: it hears the stream, and draws the
+//! page when the page changes.
+
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Instant;
+
+use iced_wgpu::Renderer;
+use iced_widget::canvas::{Cache, Canvas};
+use iced_winit::core::{Color, Element, Length, Theme};
+
+use crate::harness::{Screen, Waker};
+use crate::look;
+use crate::page::{Page, Picture};
+use crate::stream::{self, Event, Heard};
+use crate::studio::Studio;
+
+pub struct Client {
+    /// Where `control` serves the stream.
+    url: String,
+    heard: Option<Receiver<Event>>,
+    studio: Studio,
+    page: Page,
+    still: Cache<Renderer>,
+}
+
+impl Client {
+    pub fn new(url: String) -> Self {
+        let studio = Studio::default();
+        Self {
+            url,
+            heard: None,
+            page: Page::of(&studio, 0.0),
+            studio,
+            still: Cache::new(),
+        }
+    }
+
+    /// Takes one event of the stream at second `at`. The page follows on the
+    /// next [`Screen::tick`].
+    pub fn hear(&mut self, heard: &Heard, at: f64) {
+        self.studio.hear(heard, at);
+    }
+
+    /// Brings the page up to second `at`, and returns whether it changed.
+    fn turn(&mut self, at: f64) -> bool {
+        let page = Page::of(&self.studio, at);
+        if page == self.page {
+            return false;
+        }
+        if page.words != self.page.words {
+            self.still.clear();
+        }
+        self.page = page;
+        true
+    }
+}
+
+impl Screen for Client {
+    fn background(&self) -> Color {
+        look::background(self.page.words.status)
+    }
+
+    fn wake_by(&mut self, wake: Waker) {
+        let (sender, receiver) = channel();
+        stream::follow(self.url.clone(), sender, wake);
+        self.heard = Some(receiver);
+    }
+
+    fn pump(&mut self, at: f64) -> bool {
+        let events: Vec<Event> = self.heard.iter().flat_map(Receiver::try_iter).collect();
+        let now = Instant::now();
+        for event in &events {
+            let age = now.saturating_duration_since(event.at);
+            self.studio.hear(&event.heard, at - age.as_secs_f64());
+        }
+        !events.is_empty() && self.turn(at)
+    }
+
+    fn tick(&mut self, at: f64) {
+        self.turn(at);
+    }
+
+    fn view(&self) -> Element<'_, (), Theme, Renderer> {
+        Canvas::new(Picture {
+            page: &self.page,
+            still: &self.still,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+    }
+
+    fn next_frame(&self, at: f64) -> Option<f64> {
+        self.studio.next_change(at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::studio::{Doubt, Status};
+
+    fn line(text: &str) -> Heard {
+        Heard::Line(text.into())
+    }
+
+    fn event(age: u64, text: &str) -> Event {
+        Event {
+            at: Instant::now() - std::time::Duration::from_secs(age),
+            heard: line(text),
+        }
+    }
+
+    /// The loop can hang for a while, and the lines wait for it.
+    #[test]
+    fn a_line_that_waited_is_as_old_as_its_arrival() {
+        let mut client = Client::new(String::new());
+        let (sender, receiver) = channel();
+        client.heard = Some(receiver);
+
+        sender.send(event(6, r#"{"state":"ready"}"#)).unwrap();
+        client.pump(20.0);
+        assert_eq!(client.studio.status(20.0), Status::Unknown(Doubt::Silent));
+
+        sender.send(event(1, r#"{"state":"ready"}"#)).unwrap();
+        client.pump(20.0);
+        assert_eq!(client.studio.status(20.0), Status::Ready);
+    }
+
+    #[test]
+    fn a_repeated_line_changes_nothing() {
+        let mut client = Client::new(String::new());
+        let (sender, receiver) = channel();
+        client.heard = Some(receiver);
+
+        sender.send(event(0, r#"{"state":"ready"}"#)).unwrap();
+        assert!(client.pump(0.0), "the first line changed nothing");
+        sender.send(event(0, r#"{"state":"ready"}"#)).unwrap();
+        assert!(!client.pump(1.0), "a repeated line drew the page again");
+        assert!(!client.pump(1.5), "an empty stream drew the page again");
+    }
+
+    #[test]
+    fn the_background_follows_the_state() {
+        let mut client = Client::new(String::new());
+        let unknown = client.background();
+        client.hear(&line(r#"{"state":"ready"}"#), 0.0);
+        client.tick(0.0);
+        assert_ne!(client.background(), unknown);
+    }
+}

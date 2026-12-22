@@ -1,0 +1,663 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+// sessionStart is the time of the first press, which gives the Recording
+// the name of the examples in screen/testdata.
+var sessionStart = time.Date(2026, 12, 22, 0, 15, 2, 0, time.UTC)
+
+const (
+	pressedName = "practice-2026-12-21-191502"
+	pressedKey  = namespace + "/" + pressedName
+	testLevels  = `{"peaks":[-12.5,-31.2,-30.8,-144.5]}`
+)
+
+func wait(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+// room is a world whose Recorder has a screen, with control running in its
+// pod.
+type room struct {
+	*world
+	*fakeKeyboard
+	// network carries what control sends to the API server.
+	network *fakeNetwork
+
+	mu    sync.Mutex
+	lines []string
+}
+
+// newRoom starts the operator and control at five seconds before
+// sessionStart.
+func newRoom(t *testing.T, changes ...func(*world)) *room {
+	t.Helper()
+	time.Sleep(time.Until(sessionStart.Add(-5 * second)))
+	r := &room{world: newWorld(t), fakeKeyboard: &fakeKeyboard{}}
+	r.network = &fakeNetwork{server: r.api.server}
+	r.api.put(recordersKind, practice(func(p *recording.Recorder) { p.Spec.Screen = nil }))
+	for _, change := range changes {
+		change(r.world)
+	}
+	r.run(t)
+	r.startControl(t)
+	wait(time.Until(sessionStart))
+	return r
+}
+
+func (r *room) startControl(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	config := r.api.server.Config()
+	config.Transport = r.network
+	watcher, err := informer.ForConfig(config)
+	if err != nil {
+		t.Fatalf("building the watch client: %v", err)
+	}
+	c := newControl(apiclient.New(apiservertest.Host, &http.Client{Transport: r.network}, ""), r.recorders, r.open, namespace, recorderName, func(string) {})
+	listener := newPipeListener()
+	var running sync.WaitGroup
+	running.Go(func() { c.run(ctx, watcher) })
+	running.Go(func() { _ = c.serve(ctx, listener) })
+	client := &http.Client{Transport: &http.Transport{DialContext: listener.dial, DisableKeepAlives: true}}
+	running.Go(func() { r.watchScreen(ctx, client) })
+	t.Cleanup(func() {
+		cancel()
+		running.Wait()
+	})
+	synctest.Wait()
+}
+
+func (r *room) watchScreen(ctx context.Context, client *http.Client) {
+	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://screen/screen", nil)
+	response, err := client.Do(request)
+	if err != nil {
+		return
+	}
+	defer func() { _ = response.Body.Close() }()
+	lines := bufio.NewScanner(response.Body)
+	for lines.Scan() {
+		r.mu.Lock()
+		r.lines = append(r.lines, lines.Text())
+		r.mu.Unlock()
+	}
+}
+
+// line returns the last line of GET /screen.
+func (r *room) line(t *testing.T) string {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.lines) == 0 {
+		t.Fatal("GET /screen sent nothing")
+	}
+	return r.lines[len(r.lines)-1]
+}
+
+func (r *room) picture(t *testing.T) picture {
+	t.Helper()
+	var p picture
+	if err := json.Unmarshal([]byte(r.line(t)), &p); err != nil {
+		t.Fatalf("decoding the picture: %v", err)
+	}
+	return p
+}
+
+func (r *room) expectPicture(t *testing.T, state string, words ...string) {
+	t.Helper()
+	got := r.picture(t)
+	if got.State != state {
+		t.Errorf("the screen shows %s with the message %q, want %s", got.State, got.Message, state)
+	}
+	for _, word := range words {
+		if !strings.Contains(got.Message, word) {
+			t.Errorf("the message is %q, want it to contain %q", got.Message, word)
+		}
+	}
+}
+
+// startSession presses the key and lets the recorder save audio.
+func (r *room) startSession() {
+	r.tap()
+	wait(second)
+	r.saves(83.4)
+}
+
+// saves makes the recorder say that it has saved some seconds of audio.
+func (r *room) saves(seconds float64) {
+	r.recorders.change(func() {
+		r.recorders.levels = testLevels
+		r.recorders.current = stateLine(map[string]any{"capturing": true, "frames": int(seconds * 48000)})
+	})
+	wait(second / 2)
+}
+
+// stateLine returns a line of GET /state of a session that has audio.
+func stateLine(changes map[string]any) string {
+	line := map[string]any{"capturing": false, "startedAt": sessionStart, "frames": 4003200, "sampleRate": 48000, "gaps": 0, "gapFrames": 0}
+	for field, value := range changes {
+		line[field] = value
+	}
+	body, _ := json.Marshal(line)
+	return string(body)
+}
+
+// recordings returns how many Recordings were created, and how many of
+// them are armed.
+func (r *room) recordings() (created, armed int) {
+	r.api.mu.Lock()
+	defer r.api.mu.Unlock()
+	for _, each := range r.api.objects[recordingsKind] {
+		created++
+		if on, _ := each["spec"].(object)["armed"].(bool); on {
+			armed++
+		}
+	}
+	return created, armed
+}
+
+func (r *room) expectRecordings(t *testing.T, created, armed int) {
+	t.Helper()
+	gotCreated, gotArmed := r.recordings()
+	if gotCreated != created || gotArmed != armed {
+		t.Errorf("there are %d Recordings and %d are armed, want %d and %d", gotCreated, gotArmed, created, armed)
+	}
+}
+
+func TestAPressStartsASession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.expectPicture(t, stateReady)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		got := stored[recording.Recording](t, r.api, recordingsKind, pressedKey).Spec
+		wanted := practice()
+		want := wanted.NewRecording("").Spec
+		if clone(got)["maxDuration"] != "12h" || got.Studio != want.Studio || got.Outbox != want.Outbox || got.Archive != want.Archive || got.TimeZone != want.TimeZone {
+			t.Errorf("the Recording is %+v, want the settings of the Recorder", got)
+		}
+		r.expectPicture(t, stateStarting)
+	})
+}
+
+// A session belongs to whoever is in the room, so the press ends the one on
+// the screen, whoever created it.
+func TestAPressInEachState(t *testing.T) {
+	cases := []struct {
+		name, state string
+		before      func(*room)
+		created     int
+		armed       int
+	}{
+		{"starting", stateStarting, func(r *room) { r.tap(); wait(2 * second) }, 1, 0},
+		{"recording", stateRecording, (*room).startSession, 1, 0},
+		{"interrupted", stateInterrupted, func(r *room) {
+			r.startSession()
+			r.recorders.sayText(stateLine(map[string]any{"reason": "SignalLost", "message": "No audio has arrived"}))
+			wait(second)
+		}, 1, 0},
+		{"a session that somebody else created", stateRecording, func(r *room) {
+			r.api.put(recordingsKind, tuesdayPractice())
+			wait(second)
+			r.saves(1)
+		}, 1, 0},
+		{"stopping", stateStopping, func(r *room) {
+			r.cluster.lingers[pressedKey+"-recorder"] = true
+			r.startSession()
+			r.tap()
+			wait(2 * second)
+		}, 1, 0},
+		{"unknown, because the recorder is away", stateUnknown, func(r *room) {
+			r.startSession()
+			r.recorders.setDown(true)
+			wait(capturingContact + second)
+		}, 1, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t)
+				c.before(r)
+				r.expectPicture(t, c.state)
+				r.tap()
+				wait(second)
+				r.expectRecordings(t, c.created, c.armed)
+			})
+		})
+	}
+}
+
+// Nobody wants a session that starts and ends with one movement of the
+// hand, or two sessions.
+func TestADoublePressIsOnePress(t *testing.T) {
+	cases := []struct {
+		name string
+		gap  time.Duration
+		// armed is how many Recordings are active after the second press.
+		armed int
+	}{
+		{"at once", 0, 1},
+		{"a double press", 200 * time.Millisecond, 1},
+		{"two decisions", 3 * second, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t)
+				r.tap()
+				wait(c.gap)
+				r.tap()
+				wait(second)
+				r.expectRecordings(t, 1, c.armed)
+			})
+		})
+	}
+}
+
+// While the watch hasn't shown the result of a press, a second press can't
+// know what it would do.
+func TestAPressWaitsForTheResultOfTheLast(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.freeze(true)
+		r.tap()
+		wait(pressLimit / 2)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		wait(pressLimit)
+		r.expectPicture(t, stateUnknown)
+		r.api.freeze(false)
+		wait(2 * second)
+		r.expectPicture(t, stateStarting)
+	})
+}
+
+// A person who sees the red border stay presses again, and must not start
+// another session with that.
+func TestASecondPressToStopStartsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.startSession()
+		r.api.freeze(true)
+		r.tap()
+		wait(2 * second)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 0)
+	})
+}
+
+// A watch that never delivers must not lock the key. The next press reads
+// the API server itself, and the session that the screen never showed is
+// what that press wanted.
+func TestTheKeyWorksAgainWithoutTheWatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.freeze(true)
+		r.tap()
+		wait(pressLimit + second)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		r.api.freeze(false)
+		wait(2 * second)
+		r.expectPicture(t, stateStarting)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 0)
+	})
+}
+
+func TestAPressWhileTheAPIServerIsAwayIsNeverSentLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.server.SetDown(true)
+		wait(2 * second)
+		r.expectPicture(t, stateUnknown, messageNoAPIServer)
+		r.tap()
+		wait(pressTimeout)
+		r.expectPicture(t, stateUnknown, "had no effect", "Press it again")
+		r.api.server.SetDown(false)
+		wait(2 * time.Minute)
+		r.expectRecordings(t, 0, 0)
+		r.expectPicture(t, stateReady)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+	})
+}
+
+// The API server can carry out a request whose answer gets lost.
+func TestALostAnswerDoesntStartASecondSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.change(func(a *fakeAPI) { a.mute, a.frozen = true, true })
+		r.tap()
+		wait(pressTimeout + second)
+		r.expectPicture(t, stateReady, "had no effect")
+		r.api.change(func(a *fakeAPI) { a.mute = false })
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		r.api.freeze(false)
+		wait(2 * second)
+		r.expectPicture(t, stateStarting)
+		if got := r.picture(t).Message; got != "" {
+			t.Errorf("the message is %q, want none once the session is there", got)
+		}
+	})
+}
+
+// The session ended although the answer got lost, and the watch shows that.
+// Somebody who is still told to press again would start a new session.
+func TestAStopWhoseAnswerGotLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.startSession()
+		r.network.loseAnswers(true)
+		r.tap()
+		wait(pressTimeout + second)
+		r.expectRecordings(t, 1, 0)
+		r.expectPicture(t, stateReady)
+		if got := r.picture(t).Message; got != "" {
+			t.Errorf("the message is %q, want none once the session has ended", got)
+		}
+	})
+}
+
+// Here the watch is behind too, so the person sees the session go on and is
+// told to press again. That press wants the end that has happened already.
+func TestASecondPressAfterALostStopStartsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.startSession()
+		r.network.loseAnswers(true)
+		r.api.freeze(true)
+		r.tap()
+		wait(pressTimeout + second)
+		if got := r.picture(t).Message; !strings.Contains(got, "Press it again") {
+			t.Errorf("the message is %q, want it to ask for another press", got)
+		}
+		r.network.loseAnswers(false)
+		// The freeze stops the operator of this test too, so the test ends the
+		// session in its place.
+		r.api.edit(recordingsKind, pressedKey, func(o object) {
+			status := o["status"].(object)
+			status["endedAt"] = time.Now().UTC().Format(time.RFC3339)
+			delete(status, "recorderAddress")
+		})
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 0)
+		r.api.freeze(false)
+		wait(10 * second)
+		r.expectPicture(t, stateReady)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 2, 1)
+	})
+}
+
+// A request that never arrived leaves the session as it is, and the next
+// press ends it.
+func TestAStopThatNeverArrivedCanBeRepeated(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.startSession()
+		r.network.fail(context.DeadlineExceeded)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		r.network.fail(nil)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 0)
+	})
+}
+
+// The watch can be behind although it looks healthy. The key must not
+// create a session that waits for the one that nobody sees here, because it
+// would start by itself when the other one ends.
+func TestAPressWhileASessionIsUnseenStartsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.freeze(true)
+		r.api.put(recordingsKind, tuesdayPractice())
+		wait(second)
+		r.expectPicture(t, stateReady)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 1, 1)
+		r.expectPicture(t, stateUnknown)
+		r.api.freeze(false)
+		wait(2 * second)
+		r.expectPicture(t, stateStarting)
+	})
+}
+
+// Without the operator, nothing records and nothing reports why.
+func TestASessionThatNobodyPicksUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.stop()
+		r.tap()
+		wait(second)
+		if got := r.picture(t).Message; got != "" {
+			t.Errorf("the message is %q, want none at first", got)
+		}
+		wait(patience)
+		r.expectPicture(t, stateStarting, "The operator hasn't picked up the session yet")
+	})
+}
+
+func TestARefusedPressIsExplained(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.change(func(a *fakeAPI) { a.overQuota[recordingsKind] = true })
+		r.tap()
+		wait(second)
+		r.expectPicture(t, stateReady, "had no effect", "exceeded quota")
+		wait(complaintTime)
+		if got := r.picture(t).Message; got != "" {
+			t.Errorf("the message is %q, want it gone after %s", got, complaintTime)
+		}
+	})
+}
+
+// A Recording without a Studio would wait, and start by itself when
+// somebody fixes the Studio.
+func TestAPressThatCantStartASessionCreatesNothing(t *testing.T) {
+	cases := []struct {
+		name  string
+		act   func(*world)
+		words string
+	}{
+		{"no Studio", func(w *world) { w.api.remove(studiosKind, namespace+"/"+studioName) }, "no Studio named practice-room"},
+		{"no Studio kind", func(w *world) { w.api.change(func(a *fakeAPI) { a.missing[studiosKind] = true }) }, "no Studio kind"},
+		{"a channel that the Studio doesn't have", func(w *world) {
+			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["channels"] = object{"include": []any{"cowbell"}} })
+		}, "cowbell"},
+		{"a time zone that doesn't exist", func(w *world) {
+			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["timeZone"] = "Mars/Olympus" })
+		}, "Mars/Olympus"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, c.act)
+				r.expectPicture(t, stateReady, messageNoStart, c.words)
+				if got := r.picture(t).Tracks; len(got) != 0 {
+					t.Errorf("the tracks are %+v, want none", got)
+				}
+				r.tap()
+				wait(second)
+				r.expectRecordings(t, 0, 0)
+			})
+		})
+	}
+}
+
+// The mixer can be off while somebody presses the key. The session then
+// waits for it, and the screen says so before and after.
+func TestAStudioThatIsntReady(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t, func(w *world) {
+			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
+				s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SourceMissing", "The mixer is off"
+			}))
+		})
+		r.expectPicture(t, stateReady, "The mixer is off")
+		if len(r.picture(t).Tracks) != 4 {
+			t.Errorf("the tracks are %+v, want the selected channels", r.picture(t).Tracks)
+		}
+		r.tap()
+		wait(second)
+		r.expectPicture(t, stateStarting, "The mixer is off")
+	})
+}
+
+func TestAKeyboardThatIsGoneIsReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.setAbsent(true)
+		wait(reopenDelay + second)
+		r.expectPicture(t, stateReady, "keyboard")
+	})
+}
+
+// The screen shows Unknown after 5 seconds without a line.
+func TestThePictureIsRepeated(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.mu.Lock()
+		before := len(r.lines)
+		r.mu.Unlock()
+		wait(10 * second)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if got := len(r.lines) - before; got != 10 {
+			t.Errorf("%d lines came in 10 seconds, want one each second", got)
+		}
+	})
+}
+
+// Each example is what a room shows, so the program that draws is tested
+// with the lines that it will get.
+func TestTheExamplesOfTheScreen(t *testing.T) {
+	saved := func(w *world) { w.addEnded(lastSaved, "practice-room/2026-12-21-1740") }
+	ended := func(state string) func(*world) {
+		return func(w *world) { w.addEnded(state, "practice-room/2026-12-21-1915") }
+	}
+	nothing := func(*room) {}
+	recording := (*room).startSession
+	cases := []struct {
+		file   string
+		before func(*world)
+		act    func(*room)
+	}{
+		{"ready", saved, nothing},
+		{"ready-first-use", func(*world) {}, nothing},
+		{"ready-saving", ended(lastSaving), nothing},
+		{"ready-failed", ended(lastFailed), nothing},
+		{"ready-no-studio", func(w *world) {
+			saved(w)
+			w.api.remove(studiosKind, namespace+"/"+studioName)
+		}, nothing},
+		{"ready-key-failed", saved, func(r *room) {
+			r.api.change(func(a *fakeAPI) { a.refusals = 1 })
+			r.tap()
+		}},
+		{"starting", saved, func(r *room) {
+			r.tap()
+			wait(second)
+		}},
+		{"recording", saved, recording},
+		{"recording-warning", saved, func(r *room) {
+			recording(r)
+			r.recorders.sayText(stateLine(map[string]any{"capturing": true, "frames": 348552000, "gaps": 1, "gapFrames": 480, "outboxFreeBytes": 1 << 30}))
+		}},
+		{"interrupted", saved, func(r *room) {
+			recording(r)
+			r.recorders.sayText(stateLine(map[string]any{"reason": "SignalLost", "message": "The mixer's audio interface is unplugged", "gaps": 1}))
+		}},
+		{"stopping", saved, func(r *room) {
+			r.cluster.lingers[pressedKey+"-recorder"] = true
+			recording(r)
+			r.tap()
+		}},
+		{"unknown-idle", saved, func(r *room) {
+			r.api.server.SetDown(true)
+			wait(2 * second)
+		}},
+		{"unknown-during-session", saved, func(r *room) {
+			recording(r)
+			r.recorders.setDown(true)
+			wait(capturingContact + second)
+		}},
+	}
+	files, err := os.ReadDir("screen/testdata")
+	if err != nil {
+		t.Fatalf("listing the examples: %v", err)
+	}
+	if len(files) != len(cases) {
+		t.Errorf("there are %d examples and %d cases", len(files), len(cases))
+	}
+	for _, c := range cases {
+		t.Run(c.file, func(t *testing.T) {
+			want, err := os.ReadFile("screen/testdata/" + c.file + ".json")
+			if err != nil {
+				t.Fatalf("reading the example: %v", err)
+			}
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, c.before)
+				c.act(r)
+				wait(second / 4)
+				if got := r.line(t); got != strings.TrimSpace(string(want)) {
+					t.Errorf("the line is\n%s\nwant\n%s", got, want)
+				}
+			})
+		})
+	}
+}
+
+// addEnded stores a Recording that ended an hour before the session.
+func (w *world) addEnded(state, directory string) {
+	taken := sessionStart.Add(-2 * time.Hour)
+	ended := taken.Add(time.Hour)
+	r := tuesdayPractice(func(r *recording.Recording) {
+		off := false
+		r.Metadata.Name, r.Metadata.UID, r.Spec.Armed = "earlier-practice", "", &off
+		r.Status = recording.Status{
+			StartedAt: &taken, EndedAt: &ended, Snapshot: &recording.Snapshot{TakenAt: taken, Source: sourceName, Tracks: []recording.Channel{}, Channels: []recording.Channel{}},
+			Recorder: recording.RecorderStarted, Archive: recording.Archive{Directory: directory},
+		}
+	})
+	switch state {
+	case lastSaved:
+		r.Status.Archive.Markers = markersHash(nil)
+		r.Status.Conditions = append(r.Status.Conditions, archived("True", waiting{reasonFilesVerified, ""}))
+	case lastFailed:
+		r.Status.Archive.Failure = &recording.Failure{Command: "archive", Reason: "Conflict", Attempts: 1}
+	}
+	w.api.put(recordingsKind, r)
+}

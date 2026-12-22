@@ -46,22 +46,11 @@ func (c *cluster) takeSnapshot(r *recording.Recording) (*recording.Snapshot, *wa
 	if _, err := zone(r.Spec.TimeZone); err != nil {
 		return nil, &waiting{reasonTimeZoneUnknown, fmt.Sprintf("spec.timeZone is %q, which isn't an IANA time zone such as America/New_York, and it can't change: create a new Recording", r.Spec.TimeZone)}
 	}
-	if c.studioKindMissing {
-		return nil, &waiting{reasonStudioKindMissing, "The cluster has no Studio kind. Install studio-operator"}
-	}
-	from, found := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
-	if !found {
-		return nil, &waiting{reasonStudioNotFound, fmt.Sprintf("The namespace %s has no Studio named %s", r.Metadata.Namespace, r.Spec.Studio)}
-	}
-	tracks, err := studio.Select(from.Spec, r.Spec.Channels.Include, r.Spec.Channels.Exclude)
-	if err != nil {
-		return nil, unselected(err)
+	from, tracks, why := c.selectTracks(r.Metadata.Namespace, r.Spec.Studio, r.Spec.Channels)
+	if why != nil {
+		return nil, why
 	}
 	entry := tracks[0].Source
-	if other := slices.IndexFunc(tracks, func(t studio.WiredChannel) bool { return t.Source != entry }); other >= 0 {
-		return nil, &waiting{reasonSeveralSources, fmt.Sprintf("The channel %s is on %s and %s is on %s, and one Recording records from one interface. Select the channels of one, and create another Recording for the other",
-			tracks[0].Name, entry, tracks[other].Name, tracks[other].Source)}
-	}
 	resolved, err := from.ReadySource(entry)
 	if err != nil {
 		return nil, &waiting{reasonStudioNotReady, sentence(err.Error())}
@@ -88,6 +77,28 @@ func (c *cluster) takeSnapshot(r *recording.Recording) (*recording.Snapshot, *wa
 		taken.Groups = append(taken.Groups, recording.Group(group))
 	}
 	return taken, nil
+}
+
+// selectTracks returns a Studio and the channels that a session of it
+// records, or why there can't be such a session. All of the channels are
+// on one interface.
+func (c *cluster) selectTracks(namespace, name string, channels recording.Channels) (studio.Studio, []studio.WiredChannel, *waiting) {
+	if c.studioKindMissing {
+		return studio.Studio{}, nil, &waiting{reasonStudioKindMissing, "The cluster has no Studio kind. Install studio-operator"}
+	}
+	from, found := c.studios[namespace+"/"+name]
+	if !found {
+		return studio.Studio{}, nil, &waiting{reasonStudioNotFound, fmt.Sprintf("The namespace %s has no Studio named %s", namespace, name)}
+	}
+	tracks, err := studio.Select(from.Spec, channels.Include, channels.Exclude)
+	if err != nil {
+		return studio.Studio{}, nil, unselected(err)
+	}
+	if other := slices.IndexFunc(tracks, func(t studio.WiredChannel) bool { return t.Source != tracks[0].Source }); other >= 0 {
+		return studio.Studio{}, nil, &waiting{reasonSeveralSources, fmt.Sprintf("The channel %s is on %s and %s is on %s, and one Recording records from one interface. Select the channels of one, and create another Recording for the other",
+			tracks[0].Name, tracks[0].Source, tracks[other].Name, tracks[other].Source)}
+	}
+	return from, tracks, nil
 }
 
 // unselected returns the reason for an error of studio.Select. A fault in

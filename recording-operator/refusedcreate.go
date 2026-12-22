@@ -30,17 +30,21 @@ func (e *refusedCreate) Error() string {
 
 func (e *refusedCreate) Unwrap() error { return e.err }
 
+// refuses reports whether an answer proves that a write changed nothing.
+// Only a status of 4xx does. After a timeout or a 5xx, the API server can
+// have carried out the write.
+func refuses(status int) bool { return status >= 400 && status <= 499 }
+
 // createObject sends a create, and decodes the answer into created unless
 // that is nil.
 //
-// Only a status of 4xx proves that nothing was created. After a timeout or
-// a 5xx, the object can exist. A 409 stays apiclient.ErrConflict, because
+// A 409 stays apiclient.ErrConflict, because
 // it says that the object exists already.
 func createObject(client *apiclient.Client, collection, object string, body []byte, created any) error {
 	status := 0
 	err := client.WithObserver(func(outcome apiclient.Outcome) { status = outcome.Status }).
 		RequestJSON(http.MethodPost, collection, body, created)
-	if err == nil || errors.Is(err, apiclient.ErrConflict) || status < 400 || status > 499 {
+	if err == nil || errors.Is(err, apiclient.ErrConflict) || !refuses(status) {
 		return err
 	}
 	return &refusedCreate{object: object, err: err}
@@ -82,8 +86,8 @@ type refusal struct {
 }
 
 // refusedLately reports whether the next create has to wait.
-func (o *operator) refusedLately(r *recording.Recording, condition string) bool {
-	last := o.refusals[r.Metadata.UID]
+func (o *operator) refusedLately(uid, condition string) bool {
+	last := o.refusals[uid]
 	if last.condition != condition || !time.Now().Before(last.until) {
 		return false
 	}
@@ -91,30 +95,39 @@ func (o *operator) refusedLately(r *recording.Recording, condition string) bool 
 	return true
 }
 
-func (o *operator) backOff(r *recording.Recording, condition string) {
-	last := o.refusals[r.Metadata.UID]
+func (o *operator) backOff(uid, condition string) {
+	last := o.refusals[uid]
 	delay := firstRefusalDelay
 	if last.condition == condition {
 		delay = min(2*last.delay, maxRefusalDelay)
 	}
-	o.refusals[r.Metadata.UID] = refusal{condition, delay, time.Now().Add(delay)}
+	o.refusals[uid] = refusal{condition, delay, time.Now().Add(delay)}
 	o.wakeAt(time.Now().Add(delay))
+}
+
+// refusalIn returns what to tell people about a refused create, and nil
+// for any other error.
+func refusalIn(err error) *waiting {
+	var refused *refusedCreate
+	if !errors.As(err, &refused) || errors.Is(err, apiclient.ErrNamespaceTerminating) {
+		return nil
+	}
+	return &waiting{reasonCreateRefused, fmt.Sprintf("%s. The operator tries again, at first after %s and later every %s", sentence(refused.Error()), firstRefusalDelay, maxRefusalDelay)}
 }
 
 // reportRefusal writes the refusal in err to a condition, and any other
 // error is returned.
 func (o *operator) reportRefusal(r *recording.Recording, condition string, err error) error {
-	var refused *refusedCreate
-	if !errors.As(err, &refused) || errors.Is(err, apiclient.ErrNamespaceTerminating) {
+	why := refusalIn(err)
+	if why == nil {
 		return err
 	}
-	o.backOff(r, condition)
+	o.backOff(r.Metadata.UID, condition)
 	o.log("the Recording %s/%s: %v", r.Metadata.Namespace, r.Metadata.Name, err)
-	why := waiting{reasonCreateRefused, fmt.Sprintf("%s. The operator tries again, at first after %s and later every %s", sentence(refused.Error()), firstRefusalDelay, maxRefusalDelay)}
 	if condition == conditionCapturing {
-		return o.waitToCapture(r, &why)
+		return o.waitToCapture(r, why)
 	}
-	return o.update(r, nil, archived(conditions.False, why))
+	return o.update(r, nil, archived(conditions.False, *why))
 }
 
 // createRecorder creates the recorder's pod, and returns false when

@@ -22,10 +22,9 @@ const startLimit = 2 * time.Minute
 // normally.
 var startingReasons = map[string]bool{"": true, "ContainerCreating": true, "PodInitializing": true}
 
-// cantStart returns why the container of a pending pod doesn't start, or
-// nil while it can still start by itself.
-func (o *operator) cantStart(p *pod) *waiting {
-	status := recorderStatus(p)
+// cantStart returns why a container of a pod doesn't start, or nil while
+// it can still start by itself.
+func (o *operator) cantStart(p *pod, status corev1.ContainerStatus) *waiting {
 	if status.State.Running != nil {
 		return nil
 	}

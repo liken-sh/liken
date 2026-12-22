@@ -317,6 +317,7 @@ mod tests {
     use super::*;
     use crate::clock::{Arrival, Reading};
     use crate::gaps::Cause;
+    use crate::levels::Levels;
     use crate::outbox::Outbox;
     use crate::ring::{Producer, ring};
     use crate::volume::limited::LimitedDisk;
@@ -355,7 +356,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let outbox = Outbox::open(volume, directory.path(), &["kick.wav".into()]).unwrap();
         let writer = Writer::new(outbox, 1).unwrap();
-        let (producer, consumer) = ring(ring_samples, 1).unwrap();
+        let (producer, consumer) = ring(ring_samples, Levels::new(1).meter()).unwrap();
         let board = Board::new(State::not_capturing(Reason::Connecting, "Starting"));
         let clock = {
             let nanoseconds = Rc::clone(&nanoseconds);

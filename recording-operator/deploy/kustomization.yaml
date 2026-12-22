@@ -1,5 +1,6 @@
-# The kustomize base for recording-operator: the Recording resource
-# definition, and the operator that runs the recorders.
+# The kustomize base for recording-operator: the Recording and Recorder
+# resource definitions, and the operator that runs the recorders and the
+# screens.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own
@@ -21,6 +22,7 @@ transformers:
 
 resources:
   - recordings-crd.yaml
+  - recorders-crd.yaml
   - rbac.yaml
   - operator.yaml
 
@@ -30,8 +32,8 @@ labels:
       app.kubernetes.io/name: recording-operator
       app.kubernetes.io/part-of: liken
 
-# The operator gives this tag to the recorder's image too, so the two are
-# always of one release (recorderimage.go).
+# The operator gives this tag to the images of the recorder and the screen
+# too, so all of them are always of one release (images.go).
 images:
   - name: ghcr.io/liken-sh/recording-operator
     newTag: latest

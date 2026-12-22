@@ -76,7 +76,7 @@ func (o *operator) ensureClaim(r *recording.Recording) (*resourceClaim, *waiting
 }
 
 func nameTaken(kind, name string) *waiting {
-	return &waiting{reasonNameTaken, fmt.Sprintf("The %s %s belongs to something else, and this Recording needs the name. Delete it if nothing uses it", kind, name)}
+	return &waiting{reasonNameTaken, fmt.Sprintf("The %s %s belongs to something else, and the operator needs the name. Delete it if nothing uses it", kind, name)}
 }
 
 // allocated returns the device that the scheduler gave the claim, as

@@ -1,7 +1,8 @@
 # `make test` runs the checks that CI runs for the operator and its
 # manual. The Go checks are in this Makefile, and the docs checks are in
 # docs/Makefile. `make -C recorder test` runs the recorder's, which need
-# PipeWire's headers. The coverage threshold is in .testcoverage.yml,
+# PipeWire's headers, and `make -C screen test` the screen's, which need
+# cage and a Vulkan device. The coverage threshold is in .testcoverage.yml,
 # which CI reads too.
 
 # A recipe that fails can leave a half-written target that is newer
@@ -48,16 +49,16 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# The report shows the coverage that the tests of both programs measured,
-# as one page of the site. It reads the files that test-go and
-# `make -C recorder test` wrote, and it runs no test, so a failure to
+# The report shows the coverage that the tests of every program measured,
+# as one page of the site. It reads the files that test-go,
+# `make -C recorder test`, and `make -C screen test` wrote, and it runs no test, so a failure to
 # render the report fails no test. coverage is a tool of the docs module,
 # so the command runs from docs/.
-COVERAGE_INPUTS := coverage.out coverage-recorder.xml
+COVERAGE_INPUTS := coverage.out coverage-recorder.xml coverage-screen.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title recording-operator -root .. \
-		-label Go -label "Rust (recorder)" \
+		-label Go -label "Rust (recorder)" -label "Rust (screen)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))

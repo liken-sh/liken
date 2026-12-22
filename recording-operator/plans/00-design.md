@@ -1,7 +1,12 @@
 # The recording-operator design
 
-Proposed on 2026-12-21, and built on 2026-12-21. The drills in "How we'll
-prove it" that need a cluster and a mixer haven't been run.
+Proposed on 2026-12-21, and built on 2026-12-21. On that day a `liken`
+cluster recorded short sessions from an XR18 connected by USB and archived
+them to an NFS share. They had no gaps, every file in the archive had the
+SHA-256 hash from `session.yaml`, and tones played in the room were on the
+channels of the microphones that heard them. The two-hour drill, the drills
+that interrupt a session, and the one that disconnects the archive haven't
+been run.
 
 ## The problem
 

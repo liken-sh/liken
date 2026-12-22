@@ -12,4 +12,5 @@
 # never belong to the tree.
 /coverage.out
 /coverage-recorder.xml
+/coverage-screen.xml
 /coverage.html

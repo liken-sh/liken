@@ -11,7 +11,7 @@ exactly those files, and the operator's tests can use the same ones.
 
 | Command | What it does |
 | --- | --- |
-| `recorder record` | Records until `SIGTERM`, and serves `GET /state` |
+| `recorder record` | Records until `SIGTERM`, and serves `GET /state` and `GET /levels` |
 | `recorder archive` | Moves a finished session to the archive and reports each file |
 | `recorder discard` | Deletes a session from the outbox, and never touches the archive |
 
@@ -128,6 +128,13 @@ The files have silence there, so audio after a gap keeps its time. The
 gaps are in the order in which the recorder found them, which can differ
 from the order of their offsets.
 
+When a link to the source goes away, or PipeWire changes its rate, the
+files can have a short digital silence right before the gap that the log
+has. It's usually no longer than one of PipeWire's cycles, and it isn't
+part of the gap. PipeWire delivers zeros until the recorder hears of the
+change, and nothing in the buffer tells them from silence that the source
+sent.
+
 A gap of exactly one of PipeWire's cycles isn't `exact`, because a late
 reading of PipeWire's clock can look the same. When many losses follow one
 another in a full outbox, the log may not have space for each of them. One
@@ -200,6 +207,45 @@ comes to that loss only after it has written everything in memory, so
 `capturing` is true only when each channel of the source is linked to
 the same channel of the recorder. After `Stopped`, the server ends the
 stream with an empty chunk. A stream that ends without one was cut off.
+
+At most 16 clients can read the state at one time. Another one gets the
+status 503.
+
+## `GET /levels`
+
+The answer is a stream of JSON lines like that of `GET /state`, with a
+line every 50 ms. Each line of
+[`testdata/levels.jsonl`](testdata/levels.jsonl) is an example of one.
+
+`peaks` has the highest absolute sample of each track since the previous
+line, so a short drum hit between two lines still shows. The tracks are in
+the order of the session file. The unit is dBFS with one decimal, where 0.0
+is the full scale of the files. PipeWire's floats can go above that. A level
+above 0.0 is reported as it is, and the files have the highest or lowest
+24-bit sample there. The lowest level is -144.5, for digital silence and for
+anything below it.
+
+While no audio arrives, `peaks` is empty. That starts 250 ms after the last
+audio, because PipeWire's longest cycles leave a few lines without any new
+audio. Until then, a line repeats the last peaks.
+
+The levels come from PipeWire's callback, before the audio goes to memory
+and to the outbox. So they keep moving while the outbox is slow, and even
+while audio is being lost. Only `GET /state` says whether the audio is being
+saved. Without a client, the callback measures nothing.
+
+Each client gets every peak. A client that stops reading gets the old lines
+first when it goes on, because they wait in the buffers of the connection,
+mostly on the client's own machine. A client that shows the levels live
+should therefore read all the time, and skip to the newest line when it's
+behind. When the buffers are full, each new line has the highest peaks of all
+the time since the last one.
+
+At most 16 clients can read the levels at one time. They have their own
+limit, so they can't keep the operator from reading the state. The server
+closes the connection of a client that stopped reading 10 seconds after the
+buffers are full. That can take minutes, and the client keeps its place until
+then. The stream ends with an empty chunk when the recorder stops capturing.
 
 ## The archive
 

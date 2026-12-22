@@ -1,0 +1,324 @@
+package main
+
+// recording-operator control is the part of a Recorder's screen that reads
+// the keyboard and the cluster. It runs in the container control of the
+// screen's pod (screenpod.go) and serves what the other container draws.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+const (
+	controlCommand       = "control"
+	recorderNameVariable = "RECORDER_NAME"
+
+	// heartbeat is how often the screen gets a picture when nothing
+	// changes. It takes a silence of 5 seconds for a control that hangs.
+	// The loop also has to look at the time and at the watches then: a watch
+	// that fails calls no handler.
+	heartbeat = time.Second
+)
+
+// objects are the objects of one namespace that the screen depends on.
+type objects struct {
+	recorders         []recording.Recorder
+	recordings        []recording.Recording
+	studios           []studio.Studio
+	studioKindMissing bool
+}
+
+// readObjects reads them from the API server.
+func readObjects(client *apiclient.Client, namespace string) (objects, error) {
+	var recorders struct {
+		Items []recording.Recorder `json:"items"`
+	}
+	var recordings struct {
+		Items []recording.Recording `json:"items"`
+	}
+	var studios struct {
+		Items []studio.Studio `json:"items"`
+	}
+	if err := client.RequestJSON(http.MethodGet, recording.RecordersIn(namespace), nil, &recorders); err != nil {
+		return objects{}, err
+	}
+	if err := client.RequestJSON(http.MethodGet, recording.RecordingsIn(namespace), nil, &recordings); err != nil {
+		return objects{}, err
+	}
+	err := client.RequestJSON(http.MethodGet, "/apis/"+studio.APIVersion+"/namespaces/"+namespace+"/studios", nil, &studios)
+	missing := errors.Is(err, apiclient.ErrNotFound)
+	if err != nil && !missing {
+		return objects{}, err
+	}
+	return objects{recorders: recorders.Items, recordings: recordings.Items, studios: studios.Items, studioKindMissing: missing}, nil
+}
+
+// control follows one Recorder. Only the loop of run reads and writes the
+// fields after keys.
+type control struct {
+	namespace, recorder string
+
+	presser   presser
+	transport http.RoundTripper
+	keyboard  func() []io.ReadCloser
+	screen    *screenServer
+	log       func(string)
+
+	keys         chan struct{}
+	answers      chan answer
+	keyboardLost atomic.Bool
+	requests     sync.WaitGroup
+
+	// The rest is what the picture is made of.
+	recorders, recordings, studios *informer.Collection
+
+	seen      sight
+	held      objects
+	reachable bool
+	feed      *recorderFeed
+	heard     hearing
+
+	// about is the UID of the shown session and whether it is active, since
+	// is when that began, and seconds and gaps are its last known length and
+	// gaps.
+	about   string
+	uid     string
+	since   time.Time
+	seconds float64
+	gaps    int
+
+	pressed        *press
+	lastPress      time.Time
+	complaint      string
+	complaintUntil time.Time
+	published      []byte
+}
+
+func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard func() []io.ReadCloser, namespace, recorder string, log func(string)) *control {
+	return &control{
+		namespace: namespace, recorder: recorder, transport: transport, keyboard: keyboard, log: log,
+		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
+		screen:  newScreenServer(), keys: make(chan struct{}), answers: make(chan answer, 1),
+	}
+}
+
+// serve answers GET /screen until ctx ends.
+func (c *control) serve(ctx context.Context, listener net.Listener) error {
+	server := &http.Server{Handler: c.screen, ReadHeaderTimeout: stuckReader}
+	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
+	defer stop()
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// run follows the cluster and the keyboard until ctx ends.
+func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
+	wake, signal := wakeups()
+	news, tell := wakeups()
+	// A press must not act on a watch that has fallen behind, so a watch
+	// that fails is not ready until it works again.
+	follow := func(resource schema.GroupVersionResource, absent func(error) bool) *informer.Collection {
+		return informer.Start(ctx, watcher, informer.Source{Resource: resource, Namespace: c.namespace},
+			informer.Options{Handler: anyChange(signal), Synced: signal, Recovered: signal, Absent: absent, UnreadyOnWatchError: true})
+	}
+	c.recorders, c.recordings = follow(recordersResource, nil), follow(recordingsResource, nil)
+	c.studios = follow(studiosResource, apierrors.IsNotFound)
+
+	var reading sync.WaitGroup
+	reading.Go(func() {
+		keyboard{
+			open: c.keyboard, log: c.log,
+			press: func() {
+				select {
+				case c.keys <- struct{}{}:
+				case <-ctx.Done():
+				}
+			},
+			found: func(found bool) {
+				if c.keyboardLost.Swap(!found) == found {
+					signal()
+				}
+			},
+		}.run(ctx)
+	})
+	defer func() {
+		if c.feed != nil {
+			c.feed.stop()
+		}
+		c.requests.Wait()
+		reading.Wait()
+		for _, each := range []*informer.Collection{c.recorders, c.recordings, c.studios} {
+			<-each.Done()
+		}
+	}()
+
+	beat := time.NewTicker(heartbeat)
+	defer beat.Stop()
+	for {
+		repeat := false
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+			c.look(ctx, tell)
+		case <-news:
+			c.hear()
+		case <-beat.C:
+			c.look(ctx, tell)
+			repeat = true
+		case <-c.keys:
+			c.press(ctx)
+		case result := <-c.answers:
+			c.receive(result)
+		}
+		c.show(repeat)
+	}
+}
+
+// look reads the watches. While one of them is behind, the last sight
+// stays, so that a session doesn't vanish from the screen. A watch that
+// doesn't show the result of a press in time is behind too, although it
+// looks healthy.
+func (c *control) look(ctx context.Context, news func()) {
+	c.reachable = c.recorders.Synced() && c.recordings.Synced() && c.studios.Synced()
+	if c.reachable {
+		c.held = objects{
+			recorders:         informer.CachedList[recording.Recorder](c.recorders.View()),
+			recordings:        informer.CachedList[recording.Recording](c.recordings.View()),
+			studios:           informer.CachedList[studio.Studio](c.studios.View()),
+			studioKindMissing: c.studios.View().Absent,
+		}
+		c.seen = see(c.namespace, c.recorder, c.held)
+	}
+	c.settlePress()
+	c.listen(ctx, news)
+}
+
+// listen follows the recorder of the shown session.
+func (c *control) listen(ctx context.Context, news func()) {
+	about, uid, address, tracks := "", "", "", 0
+	if r := c.seen.shown; r != nil {
+		uid, address = r.Metadata.UID, r.Status.RecorderAddress
+		about = uid
+		if r.Active() {
+			about += " active"
+		}
+		if held := r.Status.Snapshot; held != nil {
+			tracks = len(held.Tracks)
+		}
+	}
+	if about != c.about {
+		c.about, c.since = about, time.Now()
+	}
+	if uid != c.uid {
+		c.uid, c.seconds, c.gaps = uid, 0, 0
+	}
+	if r := c.seen.shown; r != nil && r.Status.Gaps != nil {
+		c.gaps = max(c.gaps, *r.Status.Gaps)
+	}
+	if c.feed != nil && c.feed.address != address {
+		c.feed.stop()
+		c.feed = nil
+	}
+	if c.feed == nil && address != "" {
+		c.feed = startFeed(ctx, c.transport, address, tracks, news)
+	}
+	c.hear()
+}
+
+// hear takes what the recorder said last.
+func (c *control) hear() {
+	c.heard = hearing{}
+	if c.feed != nil {
+		c.heard = c.feed.hearing()
+	}
+	if state := c.heard.state; state != nil {
+		c.seconds, c.gaps = lengthOf(*state), state.Gaps
+	}
+}
+
+// show sends the picture when it is a new one, and when repeat is true.
+func (c *control) show(repeat bool) {
+	now := time.Now()
+	if now.After(c.complaintUntil) {
+		c.complaint = ""
+	}
+	line, err := json.Marshal(draw(c.seen, c.heard, moment{
+		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
+		complaint: c.complaint, keyboardLost: c.keyboardLost.Load(),
+	}))
+	if err != nil {
+		c.log("encoding the picture: " + err.Error())
+		return
+	}
+	if repeat || !bytes.Equal(line, c.published) {
+		c.published = line
+		c.screen.publish(bytes.Clone(line))
+	}
+}
+
+// press starts the requests of a press, unless it comes right after another
+// one or the result of the last one isn't there yet.
+func (c *control) press(ctx context.Context) {
+	now := time.Now()
+	if c.pressed != nil && c.pressed.waits() || !c.lastPress.IsZero() && now.Sub(c.lastPress) < bounce {
+		return
+	}
+	var last answer
+	if c.pressed != nil {
+		last = *c.pressed.answer
+	}
+	var seen *sight
+	if c.reachable && c.pressed == nil {
+		// The loop replaces c.seen while act reads.
+		now := c.seen
+		seen = &now
+	}
+	c.pressed, c.lastPress = &press{at: now}, now
+	c.requests.Go(func() { c.answers <- c.presser.act(ctx, now, seen, last) })
+}
+
+func (c *control) receive(result answer) {
+	c.pressed.answer = &result
+	c.complaint, c.complaintUntil = result.complaint, time.Now().Add(complaintTime)
+	c.settlePress()
+}
+
+// settlePress forgets a press once the watch shows its result. A watch that
+// doesn't show it is behind, although it looks healthy.
+func (c *control) settlePress() {
+	if c.pressed == nil || c.pressed.answer == nil {
+		return
+	}
+	result := *c.pressed.answer
+	if result.asked() && !(c.reachable && result.visible(c.held.recordings)) {
+		if c.pressed.lost() {
+			c.reachable = false
+		}
+		return
+	}
+	if result.asked() {
+		// The press worked although its answer got lost.
+		c.complaint = ""
+	}
+	c.pressed = nil
+}

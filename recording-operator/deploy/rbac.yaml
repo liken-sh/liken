@@ -1,5 +1,7 @@
 # The operator reads every Recording and what it depends on, and creates
-# the pods, Jobs, claims, and ConfigMaps of each session beside it.
+# the pods, Jobs, claims, and ConfigMaps of each session beside it. For the
+# screen of a Recorder, it creates a Deployment and the access that its pod
+# needs.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -28,6 +30,33 @@ rules:
   - apiGroups: [recording.liken.sh]
     resources: [recordings/status]
     verbs: [update]
+  # The operator writes only the status of a Recorder.
+  - apiGroups: [recording.liken.sh]
+    resources: [recorders]
+    verbs: [get, list, watch]
+  - apiGroups: [recording.liken.sh]
+    resources: [recorders/status]
+    verbs: [update]
+  # The Deployment of a Recorder's screen. A changed Recorder replaces its
+  # spec with a PUT.
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, delete]
+  # The screen's pod reads and creates Recordings with a ServiceAccount of
+  # its own, which a RoleBinding lets into the namespace of the Recorder.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [get, list, watch, create, delete]
+  # RBAC refuses a RoleBinding to a role with permissions that its creator
+  # doesn't have, unless the creator may bind that role. This rule names
+  # one role, so the operator can't grant anything else.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    resourceNames: [recorder-control]
+    verbs: [bind]
   # The wiring of a session comes from its Studio.
   - apiGroups: [studio.liken.sh]
     resources: [studios]
@@ -77,6 +106,30 @@ subjects:
   - kind: ServiceAccount
     name: recording-operator
     namespace: liken-system
+---
+# What the container `control` of a Recorder's screen can do in the
+# namespace of the Recorder. The operator binds it there, and never in the
+# whole cluster.
+#
+# RBAC can't limit a patch to one field. Someone who takes over that
+# container can create a Recording in the namespace and end one. They can
+# also destroy audio that isn't archived yet: a patch can set the annotation
+# that discards the audio, and an ownerReference to an object that doesn't
+# exist, so that Kubernetes deletes the Recording. They can't read the audio.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recorder-control
+rules:
+  - apiGroups: [recording.liken.sh]
+    resources: [recorders]
+    verbs: [list, watch]
+  - apiGroups: [recording.liken.sh]
+    resources: [recordings]
+    verbs: [list, watch, create, patch]
+  - apiGroups: [studio.liken.sh]
+    resources: [studios]
+    verbs: [list, watch]
 ---
 # Only the copy of the operator that holds this Lease acts. client-go's
 # leader election reads the Lease with get, and acquires, renews, and

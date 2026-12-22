@@ -94,7 +94,11 @@ func claimOf(pod object) string {
 	if len(claims) == 0 {
 		return ""
 	}
-	return meta(pod)["namespace"].(string) + "/" + claims[0].(object)["resourceClaimName"].(string)
+	name, given := claims[0].(object)["resourceClaimName"].(string)
+	if !given {
+		return ""
+	}
+	return meta(pod)["namespace"].(string) + "/" + name
 }
 
 // release takes the device from each claim that no pod uses.

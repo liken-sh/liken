@@ -35,7 +35,7 @@ func (o *operator) update(r *recording.Recording, change func(*recording.Status)
 			change(&next)
 		}
 		posts = setConditions(&next.Conditions, wanted, generation)
-		next.Phase = phase(active, next)
+		next.Phase = phase(active && next.EndedAt == nil, next)
 		if reflect.DeepEqual(held.Status, next) {
 			return false
 		}
@@ -58,6 +58,10 @@ func (o *operator) update(r *recording.Recording, change func(*recording.Status)
 
 // announce posts the Event of a condition's transition.
 func (o *operator) announce(r *recording.Recording, transition conditions.Condition) {
+	o.announceTo(reference(r), transition)
+}
+
+func (o *operator) announceTo(object events.ObjectReference, transition conditions.Condition) {
 	if unannounced[transition.Reason] {
 		return
 	}
@@ -65,7 +69,7 @@ func (o *operator) announce(r *recording.Recording, transition conditions.Condit
 	if ordinary[transition.Reason] {
 		bad = ""
 	}
-	o.recorder.Transition(reference(r), transition, bad)
+	o.recorder.Transition(object, transition, bad)
 }
 
 func reference(r *recording.Recording) events.ObjectReference {

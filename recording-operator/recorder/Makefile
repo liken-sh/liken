@@ -16,7 +16,7 @@ build:
 # report leaves out the program that plays the smoke check's signal. Keep
 # this about a point under the total in the report, so that a new
 # platform's small differences don't fail the build.
-COVERAGE_FLOOR ?= 83
+COVERAGE_FLOOR ?= 85
 COVERAGE_FLAGS := --ignore-filename-regex 'smoke/'
 
 test:

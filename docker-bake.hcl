@@ -171,6 +171,7 @@ group "default" {
     "studio-operator",
     "recording-operator",
     "recording-operator-recorder",
+    "recording-operator-screen",
     "theater-operator",
   ]
 }
@@ -1473,6 +1474,26 @@ target "recording-operator-recorder" {
   tags       = ["ghcr.io/liken-sh/recording-operator-recorder:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache"]
   cache-to   = CACHE_WRITE == "recording-operator-recorder" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "recording-operator-screen" {
+  description = "studio-screen, which shows on a monitor whether a studio is being recorded, with a level meter for each track."
+  context    = "recording-operator/screen"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "brand" = "brand"
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "toolchains" = "toolchains"
+    "vulkan" = PUBLISHED_VULKAN != "" ? "docker-image://${PUBLISHED_VULKAN}" : "target:vulkan"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/recording-operator-screen:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache"]
+  cache-to   = CACHE_WRITE == "recording-operator-screen" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "theater-operator" {

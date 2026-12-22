@@ -1,0 +1,106 @@
+package main
+
+// The recorder of the session on the screen. control reads its state and
+// its levels as long as the session is shown.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+)
+
+const (
+	// The wait before control connects again. It is shorter than the
+	// operator's, because a person is watching. Nothing tells a client when
+	// a server listens again.
+	firstRelisten = 250 * time.Millisecond
+	maxRelisten   = 2 * time.Second
+
+	// levelsSilence is long enough for a machine under load.
+	levelsSilence = 3 * time.Second
+)
+
+// recorderFeed follows one recorder until it is stopped.
+type recorderFeed struct {
+	address string
+	tracks  int
+	changed func()
+	cancel  context.CancelFunc
+	running sync.WaitGroup
+
+	mu    sync.Mutex
+	heard hearing
+}
+
+func startFeed(ctx context.Context, transport http.RoundTripper, address string, tracks int, changed func()) *recorderFeed {
+	ctx, cancel := context.WithCancel(ctx)
+	f := &recorderFeed{address: address, tracks: tracks, changed: changed, cancel: cancel, heard: hearing{since: time.Now()}}
+	f.running.Go(func() {
+		keepFollowing(ctx, lineStream{transport: transport, address: address, path: "/state", silence: idleContact}, f.hearState)
+	})
+	f.running.Go(func() {
+		keepFollowing(ctx, lineStream{transport: transport, address: address, path: "/levels", silence: levelsSilence}, f.hearLevels)
+	})
+	return f
+}
+
+// stop returns when both connections are closed.
+func (f *recorderFeed) stop() {
+	f.cancel()
+	f.running.Wait()
+}
+
+func (f *recorderFeed) hearing() hearing {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.heard
+}
+
+// keepFollowing connects again whenever a stream ends.
+func keepFollowing(ctx context.Context, stream lineStream, receive func(line []byte) error) {
+	delay := firstRelisten
+	for ctx.Err() == nil {
+		_ = stream.follow(ctx, func(line []byte) error {
+			delay = firstRelisten
+			return receive(line)
+		})
+		select {
+		case <-ctx.Done():
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, maxRelisten)
+	}
+}
+
+func (f *recorderFeed) hearState(line []byte) error {
+	var state recorderState
+	if err := json.Unmarshal(line, &state); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	f.heard.state, f.heard.stateAt = &state, time.Now()
+	f.heard.warnings = f.heard.warnings.after(state, f.tracks, time.Now())
+	f.mu.Unlock()
+	f.changed()
+	return nil
+}
+
+func (f *recorderFeed) hearLevels(line []byte) error {
+	var levels struct {
+		Peaks []float64 `json:"peaks"`
+	}
+	if err := json.Unmarshal(line, &levels); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	news := !slices.Equal(f.heard.peaks, levels.Peaks)
+	f.heard.peaks, f.heard.peaksAt = levels.Peaks, time.Now()
+	f.mu.Unlock()
+	if news {
+		f.changed()
+	}
+	return nil
+}

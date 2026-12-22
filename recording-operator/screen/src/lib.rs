@@ -1,0 +1,14 @@
+//! `studio-screen` shows whether a studio is being recorded. The library
+//! has everything but the process setup, so the tests can draw a picture
+//! without a window.
+
+pub mod client;
+pub mod contract;
+pub mod elapsed;
+pub mod harness;
+pub mod look;
+pub mod meter;
+pub mod page;
+pub mod stream;
+pub mod studio;
+pub mod words;

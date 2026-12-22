@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -21,9 +22,9 @@ func TestTheRecordersImage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv(recorderImageVariable, c.variable)
 			synctest.Test(t, func(t *testing.T) {
-				got, err := recorderImage(operatorPodWith(t, operatorContainer, c.own), operatorNS, operatorPodName)
-				if got != c.want {
-					t.Errorf("got %q, want %q", got, c.want)
+				got, err := findImages(operatorPodWith(t, operatorContainer, c.own), operatorNS, operatorPodName)
+				if got.recorder != c.want {
+					t.Errorf("got %q, want %q", got.recorder, c.want)
 				}
 				if c.err == "" && err != nil || c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
 					t.Errorf("got the error %v, want one that contains %q", err, c.err)
@@ -33,12 +34,41 @@ func TestTheRecordersImage(t *testing.T) {
 	}
 }
 
+// A cluster that set RECORDER_IMAGE before there was a screen has to keep
+// recording after the upgrade.
+func TestTheScreensImage(t *testing.T) {
+	const digest = "ghcr.io/liken-sh/recording-operator@sha256:0a1b"
+	cases := []struct{ name, variable, own, want, problem string }{
+		{"the operator's tag", "", "ghcr.io/liken-sh/recording-operator:2026.12.21", "ghcr.io/liken-sh/recording-operator-screen:2026.12.21", ""},
+		{"a digest", "", digest, "", screenImageVariable},
+		{"the variable", "example.com/screen@sha256:0a1b", digest, "example.com/screen@sha256:0a1b", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(recorderImageVariable, "example.com/recorder@sha256:0a1b")
+			t.Setenv(screenImageVariable, c.variable)
+			synctest.Test(t, func(t *testing.T) {
+				got, err := findImages(operatorPodWith(t, operatorContainer, c.own), operatorNS, operatorPodName)
+				if err != nil {
+					t.Fatalf("finding the images: %v", err)
+				}
+				if got.screen != c.want || got.own != c.own {
+					t.Errorf("got the screen %q and the operator's image %q, want %q and %q", got.screen, got.own, c.want, c.own)
+				}
+				if problem := fmt.Sprint(got.screenProblem); c.problem != "" && !strings.Contains(problem, c.problem) || c.problem == "" && got.screenProblem != nil {
+					t.Errorf("the problem is %v, want one with %q", got.screenProblem, c.problem)
+				}
+			})
+		})
+	}
+}
+
 func TestThePodHasNoOperatorContainer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		if _, err := recorderImage(operatorPodWith(t, "sidecar", "example.com/sidecar:1"), operatorNS, operatorPodName); err == nil {
+		if _, err := findImages(operatorPodWith(t, "sidecar", "example.com/sidecar:1"), operatorNS, operatorPodName); err == nil {
 			t.Error("got no error for a pod without the operator's container")
 		}
-		if _, err := recorderImage(operatorPodWith(t, operatorContainer, "example.com/x:1"), operatorNS, "gone"); err == nil {
+		if _, err := findImages(operatorPodWith(t, operatorContainer, "example.com/x:1"), operatorNS, "gone"); err == nil {
 			t.Error("got no error for a pod that doesn't exist")
 		}
 	})

@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived, and of ScreenReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the screen of a Recorder is dark, shows Unknown, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -230,7 +230,7 @@ These need you first:
 | `OutboxMissing` | The outbox claim doesn't exist. See [The outbox claim is gone](#the-outbox-claim-is-gone). |
 | `Missing` | One or more files of the session are in neither place, or the outbox has no directory of the session at all, or the `Job` can't confirm that they are in the archive. Did somebody replace the outbox claim or delete files? Compare the archive's directory with `status.snapshot.tracks`. |
 | `UnknownFile` | The session's directory in the outbox has a file that the recorder didn't write. Move it away. |
-| `SessionRefused` | The recorder's image doesn't understand the operator's session file. Use the same version of both images. |
+| `SessionRefused` | The recorder's image doesn't understand the operator's session file. Use the same version of the operator and the recorder. |
 
 Then ask for another `Job`:
 
@@ -245,7 +245,8 @@ it with the other failures too, if you don't want to wait.
 means that it has all the audio, and that a `Job` is still writing your
 new markers. `NothingRecorded` means that the session ended before any
 audio arrived, so there is nothing to archive. `Capturing` is `False`
-with the reason `Disarmed` for every session that has ended.
+with the reason `Disarmed` for every session that a person ended, and with
+`TimeLimitReached` for one that [ended by itself](#the-session-ended-by-itself).
 
 ### The archive has only a part of the session
 
@@ -301,6 +302,96 @@ its machine is off, the discard waits. The audio could still be there.
 **If you delete a whole namespace, the audio in its outbox is lost.** The
 operator can't archive it, because Kubernetes creates no `Job` in a
 namespace that is being deleted. So it lets the `Recording`s go.
+
+## The session ended by itself
+
+`Capturing` is `False` with the reason `TimeLimitReached` when a session
+has lasted for its `spec.maxDuration`, counted from the first sample. The
+operator archives it like any other. It leaves `spec.armed` as it is, and a
+session that has ended can't go on, so create another `Recording`, or press
+the space bar.
+
+A `Recording` that you write yourself has no limit unless you set one. One
+that the space bar created has the limit of the `Recorder`, which is `12h`
+unless you set another. To give a running session more time, change its
+limit before it is reached:
+
+```sh
+kubectl -n music patch recording <name> --type=merge -p '{"spec":{"maxDuration":"16h"}}'
+```
+
+## The screen isn't ready
+
+`ScreenReady` of a `Recorder` says whether the pod of its screen runs:
+
+```sh
+kubectl -n music describe recorder practice
+```
+
+| Reason | What to do |
+| --- | --- |
+| `Ready` | The pod runs. If the monitor is dark, see [The screen is dark or shows Unknown](#the-screen-is-dark-or-shows-unknown). |
+| `NoScreen` | The `Recorder` has no `spec.screen`. That is fine if you only want its settings. |
+| `ScreenStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting`. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. Most often, no single machine has all three devices of the `ResourceClaimTemplate`, or another pod has the monitor or the keyboard. |
+| `ContainerWaiting` | The kubelet can't start a container. The message has its reason, such as an image that it can't pull. If it has none, look at the `Event`s of the pod. A `ResourceClaimTemplate` without a request named `display`, `render`, or `keyboard` is a common cause. |
+| `CreateRefused` | The API server refused an object of the screen, and the message has its answer. A `ResourceQuota` or an admission policy of the namespace is the usual cause. |
+| `NameTaken` | An object that isn't the operator's has the name that the message gives. Delete it if nothing uses it, or give the `Recorder` another name. |
+| `ScreenImageUnknown` | The operator's image is set by digest, so [set `SCREEN_IMAGE` too](https://liken.sh/recording/docs/guides/install/#choose-the-images-yourself). |
+
+If the message of `ScreenStarting` says that the pod waits for a claim,
+check that the `ResourceClaimTemplate` exists. The `Event`s of the pod have
+the name that is missing:
+
+```sh
+kubectl -n music describe pod -l app.kubernetes.io/component=screen
+```
+
+### The screen is dark or shows Unknown
+
+The pod has two containers, and each one has a log. `control` reads the
+keyboard and the cluster, and `screen` draws:
+
+```sh
+kubectl -n music logs deployment/practice-screen -c control
+kubectl -n music logs deployment/practice-screen -c screen
+```
+
+- **Unknown, and the API server doesn't answer.** The machine has no
+  connection to the API server. A session that is running goes on without
+  it. When the connection is back, the screen can take up to a minute.
+- **Unknown, and the recorder doesn't answer.** During a session, that is
+  usually a `NetworkPolicy`.
+  [Let the operator reach the recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
+  has the rule for the screen.
+- **Dark.** Look at the log of `screen`, and check that the
+  `ResourceClaimTemplate` selects the monitor that you mean.
+- **Dark, and `screen` ended with exit code 8.** The window showed an old
+  picture, because the GPU device was lost or its driver hung. The program
+  ends then, so that the screen can't say Ready while a session runs. The
+  monitor stays dark until the container runs again. `kubectl describe pod`
+  shows the exit code under `Last State`.
+
+### The screen stays on Starting
+
+Below the state, the screen shows what the session waits for. If the
+message says that the operator hasn't picked up the session yet, check that
+`recording-operator` runs, and read its log:
+
+```sh
+kubectl -n liken-system rollout status deployment/recording-operator
+kubectl -n liken-system logs deployment/recording-operator
+```
+
+### The space bar does nothing
+
+The screen says why when it knows. If it says nothing:
+
+- **Is it the right keyboard?** Only the one in the claim works.
+- **Did you press twice?** The key does nothing for a second after a press.
+- **Does the screen show Stopping?** The key works again when it shows Ready.
+- **Does the log of `control` have the press?** Each press that counted has
+  a line there with the `Recording` that it created or ended.
 
 ## The operator ignores a `Recording`
 

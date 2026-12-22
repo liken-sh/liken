@@ -10,7 +10,8 @@ use jiff::Timestamp;
 use rustix::time::{ClockId, clock_gettime};
 
 use recorder::capture::{Capture, Link, Status, Target};
-use recorder::http::{self, Readers};
+use recorder::http::{self, Server};
+use recorder::levels::Levels;
 use recorder::lock::Lock;
 use recorder::outbox::Outbox;
 use recorder::record::{Recording, Stop};
@@ -36,7 +37,8 @@ Flags:
   --outbox PATH   The directory with a directory for each session
                   (default /outbox)
   --archive PATH  archive: the root of the archive (default /archive)
-  --port NUMBER   record: the port of GET /state (default 8080)
+  --port NUMBER   record: the port of GET /state and GET /levels
+                  (default 8080)
   --report PATH   Where the report of archive or discard, or the reason of a failure,
                   goes (default /dev/termination-log)
   --help          Show this text
@@ -180,8 +182,9 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
     let failed =
         |doing: &'static str| move |error: io::Error| Failure(1, format!("{doing}: {error}"));
 
+    let levels = Levels::new(session.tracks.len());
     let (producer, consumer) =
-        ring::ring(ring::SAMPLES, session.tracks.len()).map_err(failed("creating the ring"))?;
+        ring::ring(ring::SAMPLES, levels.meter()).map_err(failed("creating the ring"))?;
     let stop = Stop::default();
     thread::spawn({
         let (stop, waker) = (stop.clone(), consumer.waker());
@@ -197,11 +200,15 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         Reason::Connecting,
         "The recorder is starting",
     ));
-    let listener = http::listen(flags.port).map_err(failed("listening for GET /state"))?;
-    let readers = Readers::default();
+    let listener = http::listen(flags.port).map_err(failed("listening for HTTP requests"))?;
+    let server = Server::new(board.clone(), levels.clone());
     thread::spawn({
-        let (board, readers) = (board.clone(), readers.clone());
-        move || http::serve(&listener, &board, &readers)
+        let server = server.clone();
+        move || server.serve(&listener)
+    });
+    thread::spawn({
+        let levels = levels.clone();
+        move || levels.run()
     });
 
     let directory = flags.outbox.join(&session.uid);
@@ -228,10 +235,11 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         recording.wait();
     };
     capture.stop();
+    levels.close();
     recording
         .finish(missing.as_deref().unwrap_or("The recorder was stopped"))
         .map_err(failed("finishing the files"))?;
-    readers.wait(LAST_STATE_LIMIT);
+    server.wait(LAST_STATE_LIMIT);
     match missing {
         Some(message) => Err(Failure(1, message)),
         None => Ok(()),

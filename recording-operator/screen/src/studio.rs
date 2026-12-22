@@ -1,0 +1,329 @@
+//! What the screen knows about the studio: the last line, when it arrived,
+//! and what the lines before it said.
+
+use crate::contract::{self, Line, State};
+use crate::elapsed::Elapsed;
+use crate::meter::{Meter, Reading};
+use crate::stream::Heard;
+
+/// How long the last line counts, in seconds. `control` repeats its line
+/// every second when nothing changes, so a longer silence means that it
+/// hangs.
+pub const SILENCE: f64 = 5.0;
+
+/// Why the screen shows Unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doubt {
+    /// `control` itself said that it doesn't know.
+    Told,
+    /// The screen has had no line since it started.
+    NothingYet,
+    /// The stream ended.
+    Lost,
+    /// The stream is open, and no line has arrived for [`SILENCE`] seconds.
+    Silent,
+    /// The last line made no sense.
+    Unreadable,
+}
+
+/// What the studio is doing, as far as the screen can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Ready,
+    Starting,
+    Recording,
+    Interrupted,
+    Stopping,
+    Unknown(Doubt),
+}
+
+#[derive(Debug)]
+pub struct Studio {
+    /// The last line that made sense. It stays after the stream ends,
+    /// because a session that was running then may be running still.
+    line: Line,
+    heard_at: f64,
+    /// Set while the last thing that the stream did wasn't a good line.
+    doubt: Option<Doubt>,
+    /// The count of the active session. It exists only during Recording,
+    /// so the time stands still in every other state.
+    elapsed: Option<Elapsed>,
+    meters: Vec<Meter>,
+}
+
+impl Default for Studio {
+    fn default() -> Self {
+        Self {
+            line: Line::default(),
+            heard_at: 0.0,
+            doubt: Some(Doubt::NothingYet),
+            elapsed: None,
+            meters: Vec::new(),
+        }
+    }
+}
+
+impl Studio {
+    /// Takes what the stream did at second `at`.
+    pub fn hear(&mut self, heard: &Heard, at: f64) {
+        match heard {
+            Heard::Line(text) => match contract::read(text) {
+                Ok(line) => self.take(line, at),
+                Err(error) => {
+                    // `control` repeats its line every second, so only the
+                    // first one goes to the log.
+                    if self.doubt != Some(Doubt::Unreadable) {
+                        eprintln!("studio-screen: reading a line of the stream: {error}: {text:?}");
+                    }
+                    self.doubt = Some(Doubt::Unreadable);
+                }
+            },
+            // The first reason stays until the next good line. The reader
+            // tries to connect all the time, and how that fails says nothing
+            // about why the lines stopped.
+            Heard::End | Heard::Silence if self.doubt.is_some() => {}
+            // The reader and this clock both wait 5 seconds, and either can
+            // be first.
+            Heard::End if at < self.heard_at + SILENCE => self.doubt = Some(Doubt::Lost),
+            Heard::End | Heard::Silence => self.doubt = Some(Doubt::Silent),
+        }
+    }
+
+    fn take(&mut self, line: Line, at: f64) {
+        let name = |line: &Line| line.session.as_ref().map(|session| session.name.clone());
+        let names = |line: &Line| -> Vec<String> {
+            line.tracks.iter().map(|track| track.name.clone()).collect()
+        };
+        if name(&line) != name(&self.line) || names(&line) != names(&self.line) {
+            self.meters = vec![Meter::default(); line.tracks.len()];
+        }
+        for (meter, track) in self.meters.iter_mut().zip(&line.tracks) {
+            meter.hear(track.peak, at);
+        }
+
+        self.elapsed = match (line.state, &line.session, self.elapsed) {
+            (State::Recording, Some(session), Some(mut elapsed))
+                if name(&line) == name(&self.line) =>
+            {
+                elapsed.hear(session.seconds, at);
+                Some(elapsed)
+            }
+            (State::Recording, Some(session), _) => Some(Elapsed::new(session.seconds, at)),
+            _ => None,
+        };
+
+        self.line = line;
+        self.heard_at = at;
+        self.doubt = None;
+    }
+
+    pub fn status(&self, at: f64) -> Status {
+        if let Some(doubt) = self.doubt {
+            return Status::Unknown(doubt);
+        }
+        if at >= self.heard_at + SILENCE {
+            return Status::Unknown(Doubt::Silent);
+        }
+        match self.line.state {
+            State::Ready => Status::Ready,
+            State::Starting => Status::Starting,
+            State::Recording => Status::Recording,
+            State::Interrupted => Status::Interrupted,
+            State::Stopping => Status::Stopping,
+            State::Unknown => Status::Unknown(Doubt::Told),
+        }
+    }
+
+    /// The last line that made sense.
+    pub fn line(&self) -> &Line {
+        &self.line
+    }
+
+    /// The length of the active session at second `at`, or `None` without
+    /// one. When the screen has lost track, it is the length at the last
+    /// line.
+    pub fn elapsed(&self, at: f64) -> Option<f64> {
+        let session = self.line.session.as_ref()?;
+        let until = match self.status(at) {
+            Status::Recording => at,
+            _ => self.heard_at,
+        };
+        Some(
+            self.elapsed
+                .map_or(session.seconds, |elapsed| elapsed.at(until)),
+        )
+    }
+
+    /// One reading for each track of the line.
+    pub fn readings(&self, at: f64) -> Vec<Reading> {
+        self.meters.iter().map(|meter| meter.read(at)).collect()
+    }
+
+    /// The next second at which the picture changes if the stream stays
+    /// quiet.
+    pub fn next_change(&self, at: f64) -> Option<f64> {
+        if let Status::Unknown(doubt) = self.status(at)
+            && doubt != Doubt::Told
+        {
+            return None;
+        }
+        let silence = Some(self.heard_at + SILENCE);
+        let moving = self.elapsed.into_iter().flat_map(|elapsed| {
+            let meters = self.meters.iter().filter_map(|meter| meter.next_change(at));
+            meters.chain(elapsed.next_change(at))
+        });
+        moving.chain(silence).min_by(f64::total_cmp)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::meter::Mark;
+
+    const READY: &str = r#"{"state":"ready"}"#;
+
+    fn recording(seconds: f64, peak: f64) -> String {
+        format!(
+            r#"{{"state":"recording","session":{{"name":"a","seconds":{seconds}}},
+                "tracks":[{{"name":"kick","peak":{peak}}}]}}"#
+        )
+    }
+
+    /// A studio that heard each text as a line at its second.
+    fn studio(lines: &[(f64, &str)]) -> Studio {
+        let mut studio = Studio::default();
+        for (at, text) in lines {
+            studio.hear(&Heard::Line(text.to_string()), *at);
+        }
+        studio
+    }
+
+    #[test]
+    fn a_screen_without_a_line_is_unknown() {
+        let mut studio = Studio::default();
+        assert_eq!(studio.status(0.0), Status::Unknown(Doubt::NothingYet));
+        studio.hear(&Heard::End, 1.0);
+        assert_eq!(studio.status(1.0), Status::Unknown(Doubt::NothingYet));
+        assert_eq!(studio.next_change(1.0), None);
+    }
+
+    #[test]
+    fn a_line_sets_the_status() {
+        let cases = [
+            ("ready", Status::Ready),
+            ("starting", Status::Starting),
+            ("recording", Status::Recording),
+            ("interrupted", Status::Interrupted),
+            ("stopping", Status::Stopping),
+            ("unknown", Status::Unknown(Doubt::Told)),
+            ("rehearsing", Status::Unknown(Doubt::Told)),
+        ];
+        for (word, want) in cases {
+            let session = if word == "recording" {
+                r#","session":{"name":"a"}"#
+            } else {
+                ""
+            };
+            let studio = studio(&[(0.0, &format!(r#"{{"state":"{word}"{session}}}"#))]);
+            assert_eq!(studio.status(1.0), want, "{word}");
+        }
+    }
+
+    #[test]
+    fn five_seconds_of_silence_are_unknown() {
+        let studio = studio(&[(10.0, READY)]);
+        assert_eq!(studio.status(14.9), Status::Ready);
+        assert_eq!(studio.next_change(10.0), Some(15.0));
+        assert_eq!(studio.status(15.0), Status::Unknown(Doubt::Silent));
+        assert_eq!(studio.next_change(15.0), None);
+    }
+
+    #[test]
+    fn the_end_of_the_stream_is_unknown_until_the_next_line() {
+        let mut studio = studio(&[(0.0, READY)]);
+        studio.hear(&Heard::End, 1.0);
+        assert_eq!(studio.status(1.0), Status::Unknown(Doubt::Lost));
+        studio.hear(&Heard::Line(READY.into()), 1.5);
+        assert_eq!(studio.status(1.5), Status::Ready);
+    }
+
+    #[test]
+    fn the_first_reason_for_a_doubt_stays() {
+        let cases = [
+            ([(5.1, Heard::End), (5.6, Heard::End)], Doubt::Silent),
+            ([(4.9, Heard::Silence), (5.4, Heard::End)], Doubt::Silent),
+            ([(1.0, Heard::End), (6.5, Heard::Silence)], Doubt::Lost),
+            (
+                [(1.0, Heard::Line("ready".into())), (1.1, Heard::End)],
+                Doubt::Unreadable,
+            ),
+        ];
+        for (events, want) in cases {
+            let mut studio = studio(&[(0.0, READY)]);
+            for (at, heard) in &events {
+                studio.hear(heard, *at);
+            }
+            assert_eq!(studio.status(7.0), Status::Unknown(want), "{events:?}");
+        }
+    }
+
+    /// A recorder that hangs leaves `control` with an old length.
+    #[test]
+    fn a_length_that_never_changes_stops_the_time() {
+        let mut studio = Studio::default();
+        for second in 0..60 {
+            let line = Heard::Line(recording(83.0, -10.0));
+            studio.hear(&line, f64::from(second));
+        }
+        assert_eq!(studio.elapsed(59.5), Some(88.0));
+    }
+
+    #[test]
+    fn a_line_that_makes_no_sense_is_unknown_and_keeps_the_session() {
+        let studio = studio(&[(0.0, &recording(83.0, -10.0)), (1.0, "ready")]);
+        assert_eq!(studio.status(1.0), Status::Unknown(Doubt::Unreadable));
+        assert_eq!(studio.elapsed(60.0), Some(83.0));
+    }
+
+    #[test]
+    fn the_time_counts_while_recording_and_stops_when_the_stream_does() {
+        let mut studio = studio(&[
+            (0.0, &recording(83.0, -10.0)),
+            (2.0, &recording(85.0, -10.0)),
+        ]);
+        assert_eq!(studio.elapsed(3.0), Some(86.0));
+        studio.hear(&Heard::End, 3.0);
+        assert_eq!(studio.elapsed(60.0), Some(85.0));
+    }
+
+    #[test]
+    fn the_time_stands_still_in_a_session_that_is_not_recording() {
+        let line = r#"{"state":"stopping","session":{"name":"a","seconds":83.4}}"#;
+        assert_eq!(studio(&[(0.0, line)]).elapsed(2.0), Some(83.4));
+        assert_eq!(studio(&[(0.0, READY)]).elapsed(2.0), None);
+    }
+
+    #[test]
+    fn a_new_session_starts_its_time_and_its_meters_again() {
+        let next = recording(0.5, -30.0).replace(r#""a""#, r#""b""#);
+        let studio = studio(&[(0.0, &recording(83.0, 0.0)), (0.5, &next)]);
+
+        assert_eq!(studio.elapsed(0.5), Some(0.5));
+        let reading = studio.readings(0.5)[0];
+        assert_eq!((reading.mark, reading.clipped), (Mark::Peak(-30), false));
+    }
+
+    #[test]
+    fn the_meters_go_on_across_lines() {
+        let studio = studio(&[(0.0, &recording(1.0, -10.0)), (0.5, &recording(1.5, -60.0))]);
+        assert_eq!(studio.readings(0.5)[0].mark, Mark::Peak(-10));
+        assert_eq!(studio.next_change(0.5), Some(0.5), "the bar falls");
+    }
+
+    #[test]
+    fn a_steady_recording_changes_with_the_digits() {
+        let studio = studio(&[(0.0, &recording(83.25, -10.0))]);
+        assert_eq!(studio.next_change(0.0), Some(0.75));
+    }
+}

@@ -1,0 +1,134 @@
+//! Text on a canvas: measuring it, cutting it to a width, and drawing it.
+
+use iced_wgpu::Renderer;
+use iced_widget::canvas::{Frame, Text};
+use iced_widget::graphics::text::Paragraph;
+use iced_winit::core::alignment::Vertical;
+use iced_winit::core::text::{self, Alignment, LineHeight, Paragraph as _, Shaping, Wrapping};
+use iced_winit::core::{Color, Pixels, Point, Size};
+use liken_iced::font;
+
+use crate::look;
+
+/// The size of `content` when it is broken into lines of at most `width`.
+pub fn measure(content: &str, size: f32, width: f32) -> Size {
+    Paragraph::with_text(text::Text {
+        content,
+        bounds: Size::new(width, f32::INFINITY),
+        size: Pixels(size),
+        line_height: LineHeight::Absolute(Pixels(look::line_box(size))),
+        font: font::REGULAR,
+        align_x: Alignment::Left,
+        align_y: Vertical::Top,
+        shaping: Shaping::Advanced,
+        wrapping: Wrapping::Word,
+    })
+    .min_bounds()
+}
+
+/// The largest of these sizes at which `content` fits into `room`, or the
+/// smallest when none does.
+pub fn fit(content: &str, sizes: &[f32], room: Size) -> f32 {
+    let fits = |size: &&f32| {
+        let needed = measure(content, **size, room.width);
+        needed.height <= room.height && needed.width <= room.width
+    };
+    let smallest = sizes.last().copied().unwrap_or_default();
+    sizes.iter().find(fits).copied().unwrap_or(smallest)
+}
+
+/// `content` on one line of at most `width`, with an ellipsis in place of
+/// what doesn't fit. It cuts the middle, because the names of tracks and
+/// directories often differ only at the end.
+pub fn cut(content: &str, size: f32, width: f32) -> String {
+    let fits = |text: &str| measure(text, size, f32::INFINITY).width <= width;
+    if fits(content) {
+        return content.into();
+    }
+    let letters: Vec<char> = content.chars().collect();
+    (1..letters.len())
+        .rev()
+        .map(|kept| {
+            let start: String = letters[..kept.div_ceil(2)].iter().collect();
+            let end: String = letters[letters.len() - kept / 2..].iter().collect();
+            format!("{start}…{end}")
+        })
+        .find(|text| fits(text))
+        .unwrap_or_default()
+}
+
+/// The edge of the text that its position gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Draws text with its top at `at.y`, broken into lines of at most `width`.
+pub fn write(
+    frame: &mut Frame<Renderer>,
+    content: impl Into<String>,
+    at: Point,
+    side: Side,
+    size: f32,
+    width: f32,
+    color: Color,
+) {
+    frame.fill_text(Text {
+        content: content.into(),
+        position: at,
+        max_width: width,
+        color,
+        size: Pixels(size),
+        line_height: LineHeight::Absolute(Pixels(look::line_box(size))),
+        font: font::REGULAR,
+        align_x: match side {
+            Side::Left => Alignment::Left,
+            Side::Right => Alignment::Right,
+        },
+        align_y: Vertical::Top,
+        shaping: Shaping::Advanced,
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn width(text: &str) -> f32 {
+        measure(text, 20.0, f32::INFINITY).width
+    }
+
+    #[test]
+    fn a_text_that_fits_is_not_cut() {
+        font::load();
+        assert_eq!(cut("overhead-left", 20.0, 400.0), "overhead-left");
+    }
+
+    #[test]
+    fn a_long_name_keeps_its_start_and_its_end() {
+        font::load();
+        let name = "second-guitar-amplifier-microphone-left";
+        let short = cut(name, 20.0, 150.0);
+
+        assert!(width(&short) <= 150.0, "{short:?} is wider than its room");
+        assert!(short.starts_with("second"), "{short:?}");
+        assert!(short.ends_with("left"), "{short:?}");
+    }
+
+    #[test]
+    fn a_text_with_no_room_is_empty() {
+        font::load();
+        assert_eq!(cut("vocal", 20.0, 1.0), "");
+    }
+
+    #[test]
+    fn a_text_takes_the_largest_size_that_fits() {
+        font::load();
+        let room = Size::new(400.0, 60.0);
+        assert_eq!(fit("Short", &[40.0, 20.0], room), 40.0);
+        let long = "A message that needs more than one line at the larger size";
+        assert_eq!(fit(long, &[40.0, 20.0], room), 20.0);
+        assert_eq!(fit(&long.repeat(9), &[40.0, 20.0], room), 20.0);
+    }
+}

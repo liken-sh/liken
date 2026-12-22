@@ -12,7 +12,6 @@ spec:
     listKind: StudioList
     plural: studios
     singular: studio
-    categories: [studio]
   # A workload that records from a studio needs volume claims in its own
   # namespace, so the wiring belongs beside them.
   scope: Namespaced

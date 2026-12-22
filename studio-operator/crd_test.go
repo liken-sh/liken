@@ -7,6 +7,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -194,4 +195,29 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 			}
 		}
 	})
+}
+
+// kubectl takes a word such as studio for a category before it looks for
+// a kind. With a category that is also the name of a kind,
+// `kubectl get studio practice-room` fails, because it asks for one object
+// of several kinds.
+func TestNoCategoryIsTheNameOfAKind(t *testing.T) {
+	paths, _ := filepath.Glob("deploy/*-crd.yaml")
+	names := map[string]string{}
+	for _, path := range paths {
+		crd := loadCRD(t, path).Spec.Names
+		for _, name := range append([]string{crd.Singular, crd.Plural, strings.ToLower(crd.Kind)}, crd.ShortNames...) {
+			names[name] = crd.Kind
+		}
+	}
+	if len(names) == 0 {
+		t.Fatal("deploy/ has no CRD")
+	}
+	for _, path := range paths {
+		for _, category := range loadCRD(t, path).Spec.Names.Categories {
+			if kind, taken := names[category]; taken {
+				t.Errorf("%s has the category %s, which is also the name of the kind %s", path, category, kind)
+			}
+		}
+	}
 }

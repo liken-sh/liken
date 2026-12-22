@@ -28,7 +28,7 @@ func TestAnAnswerThatIsNoStateIsAFailure(t *testing.T) {
 		{"another status", answers{http.StatusNotFound, ""}, "Not Found"},
 		{"no JSON", answers{http.StatusOK, "<html>\n"}, "decoding"},
 		{"an end", answers{http.StatusOK, ""}, "ended the stream"},
-		{"a line without an end", answers{http.StatusOK, strings.Repeat("x", 2*maxStateLine)}, "too long"},
+		{"a line without an end", answers{http.StatusOK, strings.Repeat("x", 2*maxLine)}, "too long"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

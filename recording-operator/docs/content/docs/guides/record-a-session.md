@@ -19,7 +19,8 @@ kubectl -n music get studio practice-room
 
 ## 1. Arm
 
-Create a `Recording`. It starts at once:
+Create a `Recording`. It starts at once. To start one with a key instead,
+see [Start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/).
 
 ```yaml
 apiVersion: recording.liken.sh/v1alpha1
@@ -44,7 +45,12 @@ session must be on one audio interface.
 `timeZone` sets the date and time in the name of the archive's
 directory. Without it, the operator uses UTC.
 
-You can't change these fields later, so to correct one, end the session
+To end the session by itself after some time, for example because you could
+forget it, set `maxDuration`, such as `4h`. It counts from the first
+sample, and you can change it during the session. Without it, the session
+lasts until you end it.
+
+You can't change the other fields later, so to correct one, end the session
 and create another `Recording`. The operator copies the wiring of the
 `Studio` when the session starts, so you can edit the `Studio` during a
 session. The change applies to the next one.

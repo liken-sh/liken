@@ -316,6 +316,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  rust-screen:
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'rust-screen') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: recording-operator/screen
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      WLR_RENDERER: pixman
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install cage, wlr-randr, mesa-vulkan-drivers, libvulkan1, libwayland-client0, libxkbcommon0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cage wlr-randr mesa-vulkan-drivers libvulkan1 libwayland-client0 libxkbcommon0
+
+      # rustup reads the toolchain pin from rust-toolchain.toml.
+      - name: install the toolchain
+        run: rustup show
+
+      # The key holds the component, so a workspace never restores
+      # another component's target directory. Only a push to main
+      # saves, so a branch never writes an entry that pushes one of
+      # main's out of the repository's 10 GB.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: recording-operator/screen
+          key: recording-operator
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-llvm-cov
+
+      - run: make test
+
+      # The site renders the coverage report from these files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-recording-operator-rust-screen
+          path: |
+            recording-operator/coverage-screen.xml
+          if-no-files-found: error
+          retention-days: 7
+
   prek:
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'prek') }}
     runs-on: ubuntu-26.04
@@ -334,7 +382,7 @@ jobs:
       # that another job of this workflow runs.
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         env:
-          SKIP: gofmt,go-vet,go-mod-tidy,cargo-fmt
+          SKIP: gofmt,go-vet,go-mod-tidy,cargo-fmt,cargo-fmt-screen
         with:
           prek-version: 0.6.1
           sha256: 4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5
@@ -454,6 +502,45 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: codeql/recording-operator/rust
+
+  codeql-rust-screen:
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-rust-screen') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: recording-operator/screen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # CodeQL analyzes every file of the checkout unless its
+      # configuration names paths, so the configuration limits the
+      # analysis to this job's directory. A crate of another component
+      # that this crate takes by path is analyzed in that component's own
+      # job. The analysis reads the sources without a build.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: rust
+          build-mode: none
+          config: |
+            paths:
+              - recording-operator/screen
+
+      # The category keeps this job's alerts apart from every other
+      # analysis: code scanning closes an alert only when a later upload
+      # in the same category no longer reports it.
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: codeql/recording-operator/rust-screen
 
   codeql-c-cpp:
     # ci/codeql.go derives this job. It runs on main alone, so a pull
@@ -830,6 +917,23 @@ jobs:
         with:
           sarif_file: trivy/recording-operator-recorder.sarif
           category: trivy/recording-operator-recorder
+          # Code scanning keeps each upload under the ref that the upload
+          # names, and its view of the default branch reads only the
+          # uploads on main. A release runs on a tag, and its commit is
+          # one that CI proved on main, so the upload of a tag's run
+          # names main with that commit. Without the ref, the Security
+          # tab would show a release's findings only after the next
+          # scheduled scan in scan.yaml. The action takes the ref only
+          # with the sha.
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && 'refs/heads/main' || github.ref }}
+          sha: ${{ github.sha }}
+
+      - if: ${{ !cancelled() && !inputs.dryrun && hashFiles('trivy/recording-operator-screen.sarif') != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy/recording-operator-screen.sarif
+          category: trivy/recording-operator-screen
           # Code scanning keeps each upload under the ref that the upload
           # names, and its view of the default branch reads only the
           # uploads on main. A release runs on a tag, and its commit is

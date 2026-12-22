@@ -1,0 +1,218 @@
+# A `Recorder` has the settings that every session of a studio repeats, and
+# the screen and the key that start one. The Go types are in
+# recording/recorder.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: recorders.recording.liken.sh
+spec:
+  group: recording.liken.sh
+  names:
+    kind: Recorder
+    listKind: RecorderList
+    plural: recorders
+    singular: recorder
+  # The Recordings that it starts need volume claims of their own
+  # namespace, and its pod needs a claim template of the same one.
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      # People write the spec, and only the operator writes status.
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Studio
+          type: string
+          jsonPath: .spec.studio
+        - name: Screen
+          type: string
+          jsonPath: .status.conditions[?(@.type=="ScreenReady")].status
+        - name: Reason
+          type: string
+          jsonPath: .status.conditions[?(@.type=="ScreenReady")].reason
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="ScreenReady")].message
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            The settings that every session of a studio repeats, with a screen
+            that shows what the studio is doing and a key that starts and stops a
+            session. A press of the space bar creates a
+            [`Recording`](/docs/reference/recordings/) with these settings, and
+            the next press ends it. The `Recording`s stay when you delete the
+            `Recorder`. The guide
+            [Start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/)
+            sets one up.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                What the next session records, and the screen. A new `Recording`
+                copies every field but `screen`, so an edit doesn't change a
+                session that has started.
+              required: [studio, outbox, archive]
+              # The screen shows the sessions of this Studio. With another
+              # one, a session that is running would have no screen and no key.
+              x-kubernetes-validations:
+                - rule: "self.studio == oldSelf.studio"
+                  message: "studio can't change: create a new Recorder"
+              properties:
+                studio:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                  description: >-
+                    The name of a [`Studio`](https://liken.sh/studio/docs/reference/studios/)
+                    in the same namespace. The screen shows any session of this
+                    `Studio`, and the key ends it, also when somebody else
+                    created the `Recording`. You can't change this field. For
+                    another `Studio`, create another `Recorder`.
+                channels:
+                  type: object
+                  description: >-
+                    The channels to record. If you leave it out, a session
+                    records every channel that the `Studio` names. All of the
+                    channels must be on one audio interface.
+                  properties:
+                    include:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      description: >-
+                        Names of channels and groups of the `Studio`. A group
+                        selects all of its channels. If you leave it out, it
+                        selects every channel.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                    exclude:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      description: >-
+                        Names of channels and groups to leave out. It applies
+                        after `include`.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                outbox:
+                  type: object
+                  required: [claimName]
+                  description: >-
+                    Where the recorder writes during a session. The
+                    [`outbox` of a `Recording`](/docs/reference/recordings/#spec--outbox)
+                    says which kind of disk to use.
+                  properties:
+                    claimName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: "The name of a `PersistentVolumeClaim` in the same namespace."
+                archive:
+                  type: object
+                  required: [claimName]
+                  description: "Where the finished files go. It can be the same claim as `outbox`."
+                  properties:
+                    claimName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      description: >-
+                        The name of a `PersistentVolumeClaim` in the same
+                        namespace. It must accept writes from user and group
+                        1000.
+                timeZone:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  description: >-
+                    The IANA name of the time zone for the date and time in the
+                    names of the `Recording`s and in the archive, such as
+                    `America/New_York`. If you leave it out, the operator uses
+                    UTC.
+                maxDuration:
+                  type: string
+                  minLength: 2
+                  # Go reads every value that this accepts.
+                  pattern: '^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$'
+                  default: 12h
+                  description: >-
+                    How long a session can last if nobody presses the key again,
+                    such as `12h` or `1h30m`. It counts from the first sample.
+                    Choose more time than your longest session needs. `0s` means
+                    no limit.
+                screen:
+                  type: object
+                  required: [resourceClaimTemplateName]
+                  description: >-
+                    The screen that shows the state of the studio, and the
+                    keyboard whose space bar starts and stops a session. The
+                    operator runs one pod for both. If you leave it out, no pod
+                    runs.
+                  properties:
+                    resourceClaimTemplateName:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                      description: >-
+                        The name of a `ResourceClaimTemplate` in the same
+                        namespace, with three requests: `display` for the
+                        monitor, `render` for the GPU, and `keyboard`. All three
+                        have to be on one machine.
+            status:
+              type: object
+              description: "How the screen is doing. The operator writes it."
+              properties:
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  description: >-
+                    `ScreenReady` is `True` while the pod of the screen is ready.
+                    The guide
+                    [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
+                    explains the reasons.
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: "The name of the condition."
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: "Whether the condition holds."
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: "The `metadata.generation` that the condition is about."
+                      reason:
+                        type: string
+                        minLength: 1
+                        maxLength: 1024
+                        description: "One word for why the condition has this status."
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: "The explanation, with the names and values involved."
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: "When `status` last changed."

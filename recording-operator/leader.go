@@ -87,13 +87,13 @@ func (p process) operate(stop context.Context) error {
 		return err
 	}
 	client := p.client.WithWriteGuard(lead.MayWrite)
-	image, err := recorderImage(client, p.namespace, p.pod)
+	found, err := findImages(client, p.namespace, p.pod)
 	if err != nil {
 		lead.StepDown()
-		return fmt.Errorf("finding the recorder's image: %w", err)
+		return fmt.Errorf("finding the images: %w", err)
 	}
 	recorder := events.New(context.Background(), client, componentName, events.Options{Instance: p.pod, Log: p.eventLog})
-	newOperator(client, recorder, p.transport, image).run(stop, p.watcher)
+	newOperator(client, recorder, p.transport, found).run(stop, p.watcher)
 	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
 	defer cancel()
 	if err := recorder.Shutdown(ctx); err != nil {

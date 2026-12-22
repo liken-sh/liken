@@ -1,10 +1,15 @@
 # Working on recording-operator
 
 `recording-operator` is a Go Kubernetes operator, and `recorder/` is the
-Rust program that its pods and `Job`s run. `README.md` says what they are
-for. `recorder/README.md` is the contract between the two, and its
-`testdata/` has an example of every file that passes between them. The
-tests of both sides read those examples, so change them together.
+Rust program that its pods and `Job`s run. `screen/` is the Rust program
+that draws a studio's state on a monitor. `README.md` says what they are
+for.
+
+`recorder/README.md` is the contract between the operator and the
+recorder, and `screen/README.md` is the one between `control` and the
+screen. The `testdata/` of each has an example of everything that passes
+between the two programs. The tests of both sides read those examples, so
+change them together.
 
 ## How it runs
 
@@ -18,10 +23,22 @@ An armed session has one `ResourceClaim` and one pod with a fixed name.
 The operator reads the pod's `GET /state` as a stream. A session that
 ended has a `Job` that archives it.
 
+A `Recorder` with a screen has a `Deployment` with one pod and two
+containers. `control` is the operator's own binary with the argument
+`control`. It reads the space bar, creates and disarms `Recording`s, and
+serves `GET /screen` on the pod's loopback address. `screen` only draws
+what `control` serves. It has no token for the API server, because it
+needs none.
+
 ## Rules that protect the audio
 
 A session can't be repeated, so check a change against these:
 
+- **Only a person or a time limit ends a session.** `deadline` in
+  `timelimit.go` is the only thing that ends one without a person. It has
+  no answer for a limit that is absent, zero, or unreadable, or before the
+  first sample, and the session then goes on. `status.endedAt` is set once,
+  and a session that has it never starts again.
 - **Only one process writes to a session's directory.** The archive
   starts after the recorder's pod is gone, and a discard after the pods
   of the archive are gone.
@@ -47,15 +64,40 @@ A session can't be repeated, so check a change against these:
   the claim doesn't protect the interface while a pod is replaced. The
   operator does (`interfaceholder.go`).
 
+## Rules for the screen and the key
+
+People play or stop playing because of what the screen says:
+
+- **The screen says Ready only when `control` knows it.** When a watch or
+  the recorder doesn't answer, the state is `unknown` (`picture.go`).
+- **The state comes from the cluster, never from the key.** A press that
+  was lost is then visible.
+- **A press acts at once or never.** A press that `control` kept and sent
+  minutes later would record a room that nobody expects to be recorded
+  (`keypress.go`).
+- **One press never does two things.** The key does nothing until the
+  watch shows the result of the last press. The deadline of that wait is
+  there because the answer can be lost (`control.go`). A press that would
+  create a `Recording` reads the API server first, because a second
+  session would wait for the first one and then start by itself
+  (`keypress.go`).
+
 ## Finding things
 
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.
 - `sessionjob.go` starts the `Job`s and decides when to try again.
+- `screen.go` creates the objects of a `Recorder`'s screen, and
+  `screenpod.go` is its pod.
+- `control.go` is the loop of `control`, `picture.go` turns the objects
+  and the recorder's state into a line for the screen, and `keyboard.go`
+  reads the space bar.
+- `images.go` chooses the images of the recorder and the screen.
 - `reasons.go` has the reasons of the conditions. The recorder's own
   reasons pass through. The guide `troubleshoot.md` explains all of them,
   and a test fails when one is missing there.
 - `session.go` writes the session file. The recorder refuses a field that
   it doesn't know, so add it there first.
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
-  controller, and `fakerecorder_test.go` as the recorders.
+  controller, and `fakerecorder_test.go` as the recorders. The tests of the
+  key write the kernel's records to a pipe.

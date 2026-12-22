@@ -1,0 +1,5 @@
+# The Rust build tree.
+/target/
+
+# The coverage data that `make test` writes.
+*.profraw

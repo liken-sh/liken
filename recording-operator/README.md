@@ -19,12 +19,20 @@ audio interface as a device that a pod can
 [`studio-operator`](../studio-operator/), whose `Studio` has the names of
 the channels. It mixes nothing and plays nothing back.
 
-## The kind
+A [`Recorder`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/)
+can show the state of the studio on a monitor, with a level meter for each
+track. The space bar then starts and stops a session.
+
+## The kinds
 
 A `Recording` is one session, namespaced. It names a `Studio`, the
 channels to record, and two volume claims. The condition `Capturing` says
 whether audio is being saved now, `Continuous` whether any was lost, and
 `Archived` whether the archive has every file.
+
+A `Recorder` has the settings that every session of a studio repeats, also
+namespaced. It can run a screen and a keyboard on any `liken` machine. The
+condition `ScreenReady` says whether its pod runs.
 
 ## A session
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +31,11 @@ const (
 	claimsKind     = "resourceclaims"
 	configMapsKind = "configmaps"
 	volumesKind    = "persistentvolumeclaims"
+
+	recordersKind    = "recorders"
+	deploymentsKind  = "deployments"
+	accountsKind     = "serviceaccounts"
+	roleBindingsKind = "rolebindings"
 )
 
 // kinds has the apiVersion and kind of the objects of each resource.
@@ -42,6 +48,11 @@ var kinds = map[string][2]string{
 	claimsKind:     {"resource.k8s.io/v1", "ResourceClaim"},
 	configMapsKind: {"v1", "ConfigMap"},
 	volumesKind:    {"v1", "PersistentVolumeClaim"},
+
+	recordersKind:    {recording.APIVersion, recording.RecorderKind},
+	deploymentsKind:  {"apps/v1", "Deployment"},
+	accountsKind:     {"v1", "ServiceAccount"},
+	roleBindingsKind: {"rbac.authorization.k8s.io/v1", "RoleBinding"},
 }
 
 type object = map[string]any
@@ -81,6 +92,15 @@ type fakeAPI struct {
 	// refusals is the number of next writes to reject with a 503, as an
 	// API server does while it restarts.
 	refusals int
+
+	// unreadable refuses each read of one object with a 503.
+	unreadable bool
+
+	// mute carries out each create and never answers it. frozen keeps every
+	// watch open and sends no change, like a connection that lost its
+	// network.
+	mute   bool
+	frozen bool
 
 	// statusDelay delays each status write, and afterStatusWrite runs when
 	// the write is stored.
@@ -226,9 +246,26 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.list(w, resource, namespace, matches)
 	case r.Method == http.MethodGet:
 		a.get(w, resource, key)
+	case r.Method == http.MethodPost && a.isMute():
+		a.write(httptest.NewRecorder(), r, resource, namespace, key, status)
+		<-r.Context().Done()
 	default:
 		a.write(w, r, resource, namespace, key, status)
 	}
+}
+
+func (a *fakeAPI) isMute() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.mute
+}
+
+func (a *fakeAPI) freeze(frozen bool) {
+	a.change(func(a *fakeAPI) {
+		a.frozen = frozen
+		close(a.changed)
+		a.changed = make(chan struct{})
+	})
 }
 
 func (a *fakeAPI) isMissing(resource string) bool {
@@ -308,7 +345,7 @@ func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, resource string,
 		a.mu.Lock()
 		changed := a.changed
 		for _, event := range a.events {
-			if event.resource == resource && event.version > from && matches(event.object) {
+			if !a.frozen && event.resource == resource && event.version > from && matches(event.object) {
 				writeEvent(w, event.kind, event.object)
 				from = event.version
 			}
@@ -331,6 +368,10 @@ func writeEvent(w http.ResponseWriter, kind string, value object) {
 func (a *fakeAPI) get(w http.ResponseWriter, resource, key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.unreadable {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	held, found := a.objects[resource][key]
 	if !found {
 		w.WriteHeader(http.StatusNotFound)
@@ -339,8 +380,8 @@ func (a *fakeAPI) get(w http.ResponseWriter, resource, key string) {
 	_ = json.NewEncoder(w).Encode(held)
 }
 
-// write serves a create, a delete, a merge patch of the metadata, or a
-// replacement of the status.
+// write serves a create, a delete, a merge patch of the metadata and the
+// spec, or a replacement of the object or its status.
 func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namespace, key string, status bool) {
 	body, _ := io.ReadAll(r.Body)
 	var sent object
@@ -403,6 +444,16 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		if a.afterStatusWrite != nil {
 			a.afterStatusWrite()
 		}
+	case r.Method == http.MethodPut:
+		if version, given := meta(sent)["resourceVersion"]; given && version != meta(held)["resourceVersion"] {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		next := clone(held)
+		next["spec"] = sent["spec"]
+		merge(meta(next), object{"annotations": meta(sent)["annotations"], "labels": meta(sent)["labels"]})
+		held = a.store(resource, key, next, "MODIFIED")
+		a.requests = append(a.requests, "replace "+resource+" "+key)
 	case r.Method == http.MethodPatch:
 		patch := meta(sent)
 		if version, given := patch["resourceVersion"]; given && version != meta(held)["resourceVersion"] {
@@ -411,6 +462,10 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		}
 		next := clone(held)
 		merge(meta(next), patch)
+		if spec, given := sent["spec"].(object); given {
+			merge(next["spec"].(object), spec)
+			meta(next)["generation"] = meta(next)["generation"].(float64) + 1
+		}
 		a.requests = append(a.requests, "patch "+resource+" "+key)
 		held = a.store(resource, key, next, "MODIFIED")
 		if finalizers, _ := meta(next)["finalizers"].([]any); meta(next)["deletionTimestamp"] != nil && len(finalizers) == 0 {

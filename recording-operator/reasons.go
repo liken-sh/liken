@@ -8,6 +8,9 @@ const (
 	conditionCapturing  = "Capturing"
 	conditionContinuous = "Continuous"
 	conditionArchived   = "Archived"
+
+	// conditionScreenReady is the condition of a Recorder.
+	conditionScreenReady = "ScreenReady"
 )
 
 // The reasons of Capturing. The recorder's own reasons, such as
@@ -15,6 +18,8 @@ const (
 const (
 	reasonSavingAudio = "SavingAudio"
 	reasonDisarmed    = "Disarmed"
+
+	reasonTimeLimitReached = "TimeLimitReached"
 
 	// The session waits, and nothing has been created for it.
 	reasonTimeZoneUnknown       = "TimeZoneUnknown"
@@ -70,6 +75,15 @@ const (
 	reasonEarlierAudioMissing = "EarlierAudioMissing"
 )
 
+// The reasons of ScreenReady, the condition of a Recorder, beside
+// Unschedulable, ContainerWaiting, CreateRefused, and NameTaken.
+const (
+	reasonNoScreen           = "NoScreen"
+	reasonScreenReady        = "Ready"
+	reasonScreenStarting     = "ScreenStarting"
+	reasonScreenImageUnknown = "ScreenImageUnknown"
+)
+
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"
@@ -82,9 +96,10 @@ const (
 // waits its turn. The Event of a condition that is False for one of them
 // is Normal and not a Warning.
 var ordinary = map[string]bool{
-	reasonDisarmed: true, reasonSourceHeldByRecording: true, reasonRecorderStarting: true,
+	reasonDisarmed: true, reasonTimeLimitReached: true, reasonSourceHeldByRecording: true, reasonRecorderStarting: true,
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
+	reasonNoScreen: true, reasonScreenStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

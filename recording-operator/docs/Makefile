@@ -1,6 +1,6 @@
 # This Makefile builds the manual served at liken.sh/recording. crdref,
-# from brand/, generates the reference page from the resource definition
-# in deploy/. Do not edit that page by hand.
+# from brand/, generates a reference page from each resource definition
+# in deploy/. Do not edit those pages by hand.
 HUGO := go tool hugo
 CRDREF := go tool crdref
 
@@ -18,7 +18,7 @@ CRDREF_SOURCES := go.mod $(BRAND)/go.mod \
 
 REFERENCE := content/docs/reference
 
-GENERATED := $(REFERENCE)/recordings.md
+GENERATED := $(REFERENCE)/recordings.md $(REFERENCE)/recorders.md
 
 SKILLS := go tool skills
 BASE := https://liken.sh/recording/
@@ -41,6 +41,9 @@ test: $(GENERATED)
 
 $(REFERENCE)/recordings.md: ../deploy/recordings-crd.yaml $(CRDREF_SOURCES)
 	$(CRDREF) -title Recording -weight 10 $< $@
+
+$(REFERENCE)/recorders.md: ../deploy/recorders-crd.yaml $(CRDREF_SOURCES)
+	$(CRDREF) -title Recorder -weight 20 $< $@
 
 # skills writes each guide as an Agent Skill, one SKILL.md per guide,
 # into ../skills. The generator is in brand/skills, and its main.go

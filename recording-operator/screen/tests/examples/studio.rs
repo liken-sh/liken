@@ -1,0 +1,173 @@
+//! A studio whose screen is drawn into a picture.
+
+use std::path::Path;
+
+use iced_wgpu::Renderer;
+use iced_winit::core::renderer::{self, Headless};
+use iced_winit::core::{Font, Pixels, Rectangle, Size, Theme, mouse};
+use iced_winit::runtime::user_interface::{Cache, UserInterface};
+
+use studio_screen::client::Client;
+use studio_screen::harness::Screen;
+use studio_screen::stream::Heard;
+
+/// The panel of a laptop.
+pub const LAPTOP: (u32, u32) = (1920, 1080);
+
+/// A long, low touchscreen, such as one in a rack.
+pub const RACK: (u32, u32) = (1280, 400);
+
+pub struct Studio {
+    client: Client,
+    renderer: Renderer,
+    surface: (u32, u32),
+    now: f64,
+}
+
+impl Studio {
+    pub fn new(surface: (u32, u32)) -> Self {
+        liken_iced::font::load();
+        let renderer = block_on(<Renderer as Headless>::new(
+            Font::default(),
+            Pixels(16.0),
+            Some("wgpu"),
+        ))
+        .expect("a Vulkan device, such as lavapipe");
+        Self {
+            client: Client::new(String::new()),
+            renderer,
+            surface,
+            now: 0.0,
+        }
+    }
+
+    /// Hears `line` now, and again every second for `seconds` seconds, as
+    /// `control` repeats it.
+    pub fn hear_until(&mut self, line: &str, seconds: u32) {
+        self.client.hear(&Heard::Line(line.into()), self.now);
+        for _ in 0..seconds {
+            self.wait(1);
+            self.client.hear(&Heard::Line(line.into()), self.now);
+        }
+    }
+
+    /// Lets time pass without a line.
+    pub fn wait(&mut self, seconds: u32) {
+        self.now += f64::from(seconds);
+    }
+
+    /// Draws the screen as it is now.
+    pub fn draw(&mut self, name: &str) -> image::RgbImage {
+        let (width, height) = self.surface;
+        let size = Size::new(width as f32, height as f32);
+        self.client.tick(self.now);
+        renderer::Renderer::reset(&mut self.renderer, Rectangle::with_size(size));
+        let mut interface =
+            UserInterface::build(self.client.view(), size, Cache::new(), &mut self.renderer);
+        interface.draw(
+            &mut self.renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            mouse::Cursor::Unavailable,
+        );
+        drop(interface);
+        let pixels = Headless::screenshot(
+            &mut self.renderer,
+            Size::new(width, height),
+            1.0,
+            self.client.background(),
+        );
+        let picture = image::RgbaImage::from_raw(width, height, pixels).expect("a full picture");
+        if let Ok(directory) = std::env::var("STUDIO_SCREEN_PICTURES") {
+            let path = Path::new(&directory).join(format!("{name}.png"));
+            picture.save(path).expect("saving the picture");
+        }
+        image::DynamicImage::from(picture).to_rgb8()
+    }
+}
+
+fn testdata() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata")
+}
+
+/// The names of the examples in `testdata/`.
+pub fn examples() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(testdata())
+        .expect("reading testdata")
+        .map(|entry| entry.expect("reading an entry").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+pub fn example(name: &str) -> String {
+    let path = testdata().join(format!("{name}.json"));
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("reading {}: {error}", path.display()))
+}
+
+/// The names of a studio with many microphones.
+const NAMES: [&str; 18] = [
+    "kick",
+    "kick-out",
+    "snare-top",
+    "snare-bottom",
+    "hi-hat",
+    "tom-1",
+    "tom-2",
+    "floor-tom",
+    "overhead-left",
+    "overhead-right",
+    "room-left",
+    "room-right",
+    "bass",
+    "guitar-left",
+    "guitar-right",
+    "keys",
+    "backing-vocal",
+    "vocal",
+];
+
+/// A line with this many tracks, each at the peak that `peak` gives it.
+pub fn tracks(state: &str, count: usize, peak: impl Fn(usize) -> f64) -> String {
+    let tracks: Vec<String> = (0..count)
+        .map(|track| {
+            let name = NAMES
+                .get(track)
+                .map_or(format!("line-{}", track + 1), |name| name.to_string());
+            format!(r#"{{"name":"{name}","peak":{:?}}}"#, peak(track))
+        })
+        .collect();
+    format!(
+        r#"{{"state":"{state}","studio":"practice-room",
+            "session":{{"name":"practice-1","seconds":2527.0,"gaps":0}},
+            "tracks":[{}]}}"#,
+        tracks.join(",")
+    )
+}
+
+/// Runs a future on this thread. Only the setup of wgpu is asynchronous.
+fn block_on<F: Future>(future: F) -> F::Output {
+    struct Unpark(std::thread::Thread);
+
+    impl std::task::Wake for Unpark {
+        fn wake(self: std::sync::Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    let waker = std::sync::Arc::new(Unpark(std::thread::current())).into();
+    let mut context = std::task::Context::from_waker(&waker);
+    let mut future = std::pin::pin!(future);
+    loop {
+        match future.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(output) => return output,
+            std::task::Poll::Pending => std::thread::park(),
+        }
+    }
+}

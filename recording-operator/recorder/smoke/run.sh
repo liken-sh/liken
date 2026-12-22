@@ -21,6 +21,7 @@
 # Each session records 18 channels:
 #
 #   steady        60 seconds without a gap.
+#   metered       GET /levels has readers, and the source goes away.
 #   replugged     the source is destroyed and made again.
 #   killed        the recorder is killed and started again.
 #   disconnected  PipeWire closes the recorder's connection.
@@ -45,8 +46,10 @@ run="recorder-smoke-$$"
 runtime=/var/run/audio.liken.sh
 source_name="smoke-interface"
 work=$(mktemp -d)
+stuck=
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
+  if [ -n "$stuck" ]; then kill -KILL "$stuck" 2> /dev/null || true; fi
   docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" > /dev/null 2>&1 || true
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
@@ -127,6 +130,25 @@ wait_for() {
   [ -s "$work/state" ] || fail "the recorder never reported $1"
 }
 
+# wait_for_levels FILTER follows GET /levels until a line matches.
+# wait_for comes first, because it sets the address.
+wait_for_levels() {
+  { curl -sN --max-time 60 "http://$address/levels" || true; } \
+    | jq -cn --unbuffered "first(inputs | select($1))" > "$work/levels" || true
+  [ -s "$work/levels" ] || fail "no levels matched $1"
+}
+
+# take_levels FILE saves the next lines of GET /levels.
+take_levels() {
+  { curl -sN --max-time 60 "http://$address/levels" || true; } | head -n 160 > "$work/$1"
+}
+
+# check_levels FILE compares the lines with the levels that were played.
+check_levels() {
+  docker run --rm --user "$(id -u):$(id -g)" --network none -v "$work:/work" "$smoke" \
+    levels "/work/$1" || fail "the levels are wrong"
+}
+
 # Ends the session and archives it, and checks what is in the archive.
 # The argument is the gaps that the recording should have.
 finish() {
@@ -185,6 +207,31 @@ start_recorder
 wait_for '.capturing and .frames >= 48000 * 60'
 usage
 finish ""
+
+session metered
+start_recorder
+wait_for '.capturing and .frames >= 48000 * 2'
+# A client that never reads must not slow the others down.
+curl -sN "http://$address/levels" > /dev/null &
+stuck=$!
+kill -STOP "$stuck"
+take_levels levels-1 &
+other=$!
+take_levels levels-2
+wait "$other"
+check_levels levels-1
+check_levels levels-2
+usage
+stop source
+wait_for_levels '.peaks == []'
+start_source
+wait_for_levels '.peaks | length == 18'
+wait_for '.capturing and .gaps == 1'
+wait_for '.frames >= 48000 * 25'
+kill -KILL "$stuck"
+wait "$stuck" 2> /dev/null || true
+stuck=
+finish signalLost
 
 session replugged
 start_recorder
@@ -264,6 +311,9 @@ session slow
 start_recorder -e LD_PRELOAD=/work/slow_disk.so -e SLOW_WRITE_US=3000
 wait_for '.capturing and (.message // "" | contains("falling behind"))'
 wait_for '.reason == "OutboxStalled" and .gaps == 0'
+# The writer is many seconds behind, and the levels aren't.
+take_levels levels-1
+check_levels levels-1
 finish recorderBehind+
 
 session gone

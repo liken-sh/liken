@@ -1,8 +1,11 @@
 # 98, Recording a practice session
 
 Proposed on 2026-12-19. [The first build](#the-first-build) was built on
-2026-12-21, as `studio-operator` and `recording-operator`. Nothing else
-in this plan is built.
+2026-12-21, as `studio-operator` and `recording-operator`. A screen for a
+computer with a keyboard was built on the same day, as
+[`recording-operator` plan 01](../recording-operator/plans/completed/01-a-screen-with-a-space-bar.md).
+Its space bar starts and stops a session, and it shows the levels. Nothing
+else in this plan is built.
 
 On 2026-12-19 we added the proposed studio screens, their MQTT
 bus, and a use for `input-operator` on a rack with two touchscreens.

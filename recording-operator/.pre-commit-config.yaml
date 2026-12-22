@@ -50,3 +50,9 @@ repos:
         language: system
         files: ^recorder/.*\.rs$|^recorder/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-screen
+        name: cargo fmt (screen)
+        entry: bash -c 'cd screen && cargo fmt --check'
+        language: system
+        files: ^screen/.*\.rs$|^screen/rust-toolchain\.toml$
+        pass_filenames: false

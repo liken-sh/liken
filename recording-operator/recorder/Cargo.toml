@@ -34,7 +34,7 @@ pipewire = "=0.10.1"
 # The ring between PipeWire's realtime thread and the thread that writes
 # files. Its producer never allocates, locks, or makes a system call.
 rtrb = "=0.4.1"
-rustix = { version = "=1.1.6", default-features = false, features = ["event", "fs", "process", "std", "time"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["event", "fs", "net", "process", "std", "time"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 serde_yaml_ng = "=0.10.0"

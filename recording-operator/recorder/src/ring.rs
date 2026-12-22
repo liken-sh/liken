@@ -17,6 +17,7 @@ use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 
 use crate::backlog::Fill;
 use crate::clock::Arrival;
+use crate::levels::Meter;
 
 /// The samples that the ring holds: 10 seconds of 32 tracks at 48 kHz.
 /// Fewer tracks get more time.
@@ -34,9 +35,10 @@ pub struct Block {
     pub sample_rate: u32,
 }
 
-/// Creates a ring for `tracks` tracks. Its memory is written once here,
+/// Creates a ring for the tracks that `meter` measures. Its memory is written once here,
 /// so the realtime thread never waits for the kernel to supply a page.
-pub fn ring(samples: usize, tracks: usize) -> io::Result<(Producer, Consumer)> {
+pub fn ring(samples: usize, meter: Meter) -> io::Result<(Producer, Consumer)> {
+    let tracks = meter.tracks();
     let (mut sample_producer, mut sample_consumer) = rtrb::RingBuffer::new(samples);
     if let Ok(chunk) = sample_producer.write_chunk(samples) {
         chunk.commit_all();
@@ -54,6 +56,7 @@ pub fn ring(samples: usize, tracks: usize) -> io::Result<(Producer, Consumer)> {
             tracks,
             dropped: Arc::clone(&dropped),
             dropped_before: 0,
+            meter,
             wake: Arc::clone(&wake),
         },
         Consumer {
@@ -76,6 +79,7 @@ pub struct Producer {
     dropped: Arc<AtomicU64>,
     /// The part of `dropped` that no block has reported yet.
     dropped_before: u64,
+    meter: Meter,
     wake: Arc<OwnedFd>,
 }
 
@@ -89,6 +93,9 @@ impl Producer {
         sample_rate: u32,
         mut track: impl FnMut(usize) -> &'a [f32],
     ) {
+        // This comes before the check for space, so the levels keep moving
+        // while a slow disk makes the ring drop audio.
+        self.meter.measure(&mut track);
         let frames = arrival.frames as usize;
         if self.samples.slots() < frames * self.tracks || self.blocks.is_full() {
             self.drop_frames(u64::from(arrival.frames));
@@ -193,6 +200,7 @@ mod tests {
     use super::*;
     use crate::clock::Reading;
     use crate::gaps::Cause;
+    use crate::levels::{Levels, Line};
     use std::time::Instant;
 
     fn arrival(position: u64) -> Arrival {
@@ -231,7 +239,7 @@ mod tests {
     #[test]
     fn blocks_come_out_whole_and_in_order_across_the_end_of_the_buffer() {
         // Two blocks fit, and a third wraps around the end.
-        let (mut producer, mut consumer) = ring(15, 2).unwrap();
+        let (mut producer, mut consumer) = ring(15, Levels::new(2).meter()).unwrap();
         for position in 1..20 {
             push(&mut producer, position);
             let p = position as f32;
@@ -243,7 +251,7 @@ mod tests {
 
     #[test]
     fn the_block_after_a_full_ring_says_how_many_frames_were_dropped() {
-        let (mut producer, mut consumer) = ring(12, 2).unwrap();
+        let (mut producer, mut consumer) = ring(12, Levels::new(2).meter()).unwrap();
         for position in 1..=5 {
             push(&mut producer, position);
         }
@@ -256,8 +264,28 @@ mod tests {
     }
 
     #[test]
+    fn the_levels_show_a_block_that_does_not_fit() {
+        let levels = Levels::new(2);
+        let (mut producer, _consumer) = ring(6, levels.meter()).unwrap();
+        push(&mut producer, 1);
+        let reader = levels.join();
+        push(&mut producer, 2);
+        let running = std::thread::spawn({
+            let levels = levels.clone();
+            move || levels.run()
+        });
+        // Twice the full scale is 6 dB above it.
+        let want = Line {
+            peaks: vec![6.0, 6.0],
+        };
+        assert_eq!(reader.next(), Some(want));
+        levels.close();
+        running.join().unwrap();
+    }
+
+    #[test]
     fn frames_dropped_after_the_last_block_are_counted() {
-        let (mut producer, mut consumer) = ring(6, 2).unwrap();
+        let (mut producer, mut consumer) = ring(6, Levels::new(2).meter()).unwrap();
         push(&mut producer, 1);
         push(&mut producer, 2);
         push(&mut producer, 3);
@@ -267,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_block_or_a_waker_ends_the_wait() {
-        let (mut producer, consumer) = ring(12, 2).unwrap();
+        let (mut producer, consumer) = ring(12, Levels::new(2).meter()).unwrap();
         let limit = Duration::from_secs(60);
         let started = Instant::now();
         push(&mut producer, 1);

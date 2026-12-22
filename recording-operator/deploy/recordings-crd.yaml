@@ -12,7 +12,6 @@ spec:
     listKind: RecordingList
     plural: recordings
     singular: recording
-    categories: [studio]
   # The recorder mounts two volume claims, and a pod can only mount a claim
   # of its own namespace.
   scope: Namespaced
@@ -71,7 +70,7 @@ spec:
               type: object
               description: >-
                 What to record and where to keep it. After you create the
-                object, you can change only `armed` and `markers`.
+                object, you can change only `armed`, `markers`, and `maxDuration`.
               required: [studio, outbox, archive]
               # Each rule compares a field at this level and not in the
               # field's own schema. The API server skips a transition rule
@@ -108,7 +107,8 @@ spec:
                   description: >-
                     Whether the session lasts. Set it to `false` to end the
                     session and archive it. It can't go back to `true`. A
-                    deletion ends the session too.
+                    deletion ends the session too, and so does `maxDuration`,
+                    which leaves `armed` as it is.
                 channels:
                   type: object
                   description: >-
@@ -182,6 +182,18 @@ spec:
                     The IANA name of the time zone for the date and time in the
                     archive directory, such as `America/New_York`. If you leave
                     it out, the operator uses UTC.
+                maxDuration:
+                  type: string
+                  minLength: 2
+                  # Go reads every value that this accepts.
+                  pattern: '^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$'
+                  description: >-
+                    How long the session can last, such as `12h` or `1h30m`. It
+                    counts from the first sample. When the time has passed, the
+                    operator ends the session as if you had disarmed it, and
+                    `Capturing` has the reason `TimeLimitReached`. You can change
+                    it until then. If you leave it out, or set it to `0s`, the
+                    session lasts until you end it.
                 markers:
                   type: array
                   maxItems: 1024
@@ -236,7 +248,7 @@ spec:
                   format: date-time
                   description: >-
                     When the operator ended the session, after you disarmed or
-                    deleted the `Recording`. Absent while the session lasts, and
+                    deleted the `Recording`, or at its `maxDuration`. Absent while the session lasts, and
                     for one that ended before the operator chose an audio
                     interface.
                 gaps:
@@ -329,6 +341,11 @@ spec:
                     run. `Started` means that it ran,
                     so the outbox can have audio. Absent when no pod exists and
                     none ever ran.
+                recorderAddress:
+                  type: string
+                  description: >-
+                    Where the recorder serves its state and its levels, such as
+                    `10.42.0.17:8080`. Absent while no pod of the recorder runs.
                 archive:
                   type: object
                   description: "The progress of the archive."

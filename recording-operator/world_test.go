@@ -28,6 +28,9 @@ const (
 	operatorNS      = "liken-system"
 	testImage       = "ghcr.io/liken-sh/recording-operator-recorder:2026.12.21"
 
+	testOwnImage    = "ghcr.io/liken-sh/recording-operator:2026.12.21"
+	testScreenImage = "ghcr.io/liken-sh/recording-operator-screen:2026.12.21"
+
 	// These are the values of recorder/testdata/session.json.
 	namespace     = "music"
 	recordingName = "tuesday-practice"
@@ -45,16 +48,19 @@ const (
 	outboxKey   = namespace + "/" + outboxClaim
 )
 
+var testImages = images{own: testOwnImage, recorder: testImage, screen: testScreenImage}
+
 type world struct {
 	api       *fakeAPI
 	cluster   *fakeCluster
 	recorders *fakeRecorders
+	images    images
 	stop      func()
 }
 
 // newWorld returns a cluster with a Studio that is Ready and its Source.
 func newWorld(t *testing.T) *world {
-	w := &world{api: startFakeAPI(t), recorders: startFakeRecorders(t)}
+	w := &world{images: testImages, api: startFakeAPI(t), recorders: startFakeRecorders(t)}
 	w.cluster = newFakeCluster(w.api)
 	w.api.put(sourcesKind, readySource())
 	w.api.put(studiosKind, practiceRoom())
@@ -75,7 +81,7 @@ func (w *world) run(t *testing.T) {
 		t.Fatalf("building the dynamic client: %v", err)
 	}
 	recorder := events.New(ctx, client, componentName, events.Options{Instance: operatorPodName, Log: io.Discard})
-	operator := newOperator(client, recorder, w.recorders, testImage)
+	operator := newOperator(client, recorder, w.recorders, w.images)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

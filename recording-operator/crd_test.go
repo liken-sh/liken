@@ -8,6 +8,8 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -30,7 +32,13 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-const recordingsCRD = "deploy/recordings-crd.yaml"
+const (
+	recordingsCRD = "deploy/recordings-crd.yaml"
+	recordersCRD  = "deploy/recorders-crd.yaml"
+)
+
+// crdOf has the CRD of each kind.
+var crdOf = map[string]string{recording.Kind: recordingsCRD, recording.RecorderKind: recordersCRD}
 
 func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
 	t.Helper()
@@ -53,22 +61,30 @@ func crdScheme() *runtime.Scheme {
 
 // The API server refuses a CRD that has a mistake in its own schema,
 // such as a CEL rule whose worst case costs too much.
-func TestTheAPIServerAcceptsTheCRD(t *testing.T) {
-	crd := loadCRD(t, recordingsCRD)
-	names := crd.Spec.Names
-	if crd.Spec.Group != recording.APIGroup || names.Kind != recording.Kind || names.Plural != "recordings" || crd.Spec.Scope != apiextensionsv1.NamespaceScoped {
-		t.Errorf("the CRD is %s %s %s in %s", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group)
+func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
+	cases := []struct{ path, kind, plural string }{
+		{recordingsCRD, recording.Kind, recordingsResource.Resource},
+		{recordersCRD, recording.RecorderKind, recordersResource.Resource},
 	}
-	scheme := crdScheme()
-	scheme.Default(crd)
-	internal := &apiextensions.CustomResourceDefinition{}
-	if err := scheme.Convert(crd, internal, nil); err != nil {
-		t.Fatalf("converting the CRD: %v", err)
-	}
-	// The API server fills in storedVersions when it stores the CRD.
-	internal.Status.StoredVersions = []string{"v1alpha1"}
-	if errs := crdvalidation.ValidateCustomResourceDefinition(t.Context(), internal); len(errs) > 0 {
-		t.Errorf("the API server would refuse %s: %v", recordingsCRD, errs)
+	for _, c := range cases {
+		t.Run(c.kind, func(t *testing.T) {
+			crd := loadCRD(t, c.path)
+			names := crd.Spec.Names
+			if crd.Spec.Group != recording.APIGroup || names.Kind != c.kind || names.Plural != c.plural || crd.Spec.Scope != apiextensionsv1.NamespaceScoped {
+				t.Errorf("the CRD is %s %s %s in %s", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group)
+			}
+			scheme := crdScheme()
+			scheme.Default(crd)
+			internal := &apiextensions.CustomResourceDefinition{}
+			if err := scheme.Convert(crd, internal, nil); err != nil {
+				t.Fatalf("converting the CRD: %v", err)
+			}
+			// The API server fills in storedVersions when it stores the CRD.
+			internal.Status.StoredVersions = []string{"v1alpha1"}
+			if errs := crdvalidation.ValidateCustomResourceDefinition(t.Context(), internal); len(errs) > 0 {
+				t.Errorf("the API server would refuse %s: %v", c.path, errs)
+			}
+		})
 	}
 }
 
@@ -90,16 +106,17 @@ func structuralSchema(t *testing.T, path string) *structuralschema.Structural {
 	return structural
 }
 
-// validateObject checks an object as the API server does, with the
-// defaults filled in. old is the object before an update, or nil for a
+// validateObject checks a Recording or a Recorder as the API server does,
+// with the defaults filled in. old is the object before an update, or nil for a
 // create.
 func validateObject(t *testing.T, next, old map[string]any) field.ErrorList {
 	t.Helper()
-	validator, _, err := validation.NewSchemaValidator(internalSchema(t, recordingsCRD))
+	path := crdOf[next["kind"].(string)]
+	validator, _, err := validation.NewSchemaValidator(internalSchema(t, path))
 	if err != nil {
 		t.Fatalf("building the schema validator: %v", err)
 	}
-	structural := structuralSchema(t, recordingsCRD)
+	structural := structuralSchema(t, path)
 	defaulting.Default(next, structural)
 	errs := validation.ValidateCustomResource(field.NewPath(""), next, validator)
 	// The validator takes an untyped nil for a create.
@@ -146,6 +163,12 @@ func TestTheSchemaOfANewRecording(t *testing.T) {
 		{"a studio that is a path", "studio: ../etc, outbox: {claimName: a}, archive: {claimName: b}", "studio"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"an empty include", minimalSpec + ", channels: {include: []}", "include"},
+		{"a limit", minimalSpec + ", maxDuration: 1h30m", ""},
+		{"no limit", minimalSpec + ", maxDuration: 0s", ""},
+		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
+		{"a negative limit", minimalSpec + ", maxDuration: -1h", "maxDuration"},
+		{"an empty limit", minimalSpec + `, maxDuration: ""`, "maxDuration"},
+		{"a limit in days", minimalSpec + ", maxDuration: 1d", "maxDuration"},
 		{"a marker without a label", minimalSpec + `, markers: [{time: "2026-12-21T19:42:10Z"}]`, "label"},
 		{"a marker without a time", minimalSpec + ", markers: [{time: later, label: intro}]", "time"},
 	}
@@ -166,6 +189,8 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 		{"stay disarmed", minimalSpec + ", armed: false", minimalSpec + ", armed: false", ""},
 		{"add a marker", full, full + `, markers: [{time: "2026-12-21T19:42:10Z", label: intro}]`, ""},
 		{"add a marker after the end", full + ", armed: false", full + `, armed: false, markers: [{time: "2026-12-21T19:42:10Z", label: intro}]`, ""},
+		{"add a limit", minimalSpec, minimalSpec + ", maxDuration: 1h", ""},
+		{"another limit", minimalSpec + ", maxDuration: 1h", minimalSpec + ", maxDuration: 2h", ""},
 		{"another studio", minimalSpec, strings.Replace(minimalSpec, "practice-room", "garage", 1), "studio can't change"},
 		{"another outbox", minimalSpec, strings.Replace(minimalSpec, "claimName: outbox", "claimName: other", 1), "outbox can't change"},
 		{"another archive", minimalSpec, strings.Replace(minimalSpec, "claimName: recordings", "claimName: other", 1), "archive can't change"},
@@ -181,6 +206,86 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 			expectErrors(t, validateObject(t, withSpecYAML(t, "{"+c.after+"}"), withSpecYAML(t, "{"+c.before+"}")), c.want)
 		})
 	}
+}
+
+func TestTheSchemaOfARecorder(t *testing.T) {
+	cases := []struct{ name, spec, want string }{
+		{"minimal", minimalSpec, ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen}", ""},
+		{"a screen without a claim template", minimalSpec + ", screen: {}", "resourceClaimTemplateName"},
+		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
+		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			next := withSpecYAML(t, "{"+c.spec+"}")
+			next["kind"] = recording.RecorderKind
+			expectErrors(t, validateObject(t, next, nil), c.want)
+		})
+	}
+}
+
+// A session of another Studio would stay on without a screen, and the key
+// would start a second one.
+func TestWhatCanChangeInARecorder(t *testing.T) {
+	cases := []struct{ name, after, want string }{
+		{"another studio", strings.Replace(minimalSpec, "practice-room", "garage", 1), "studio can't change"},
+		{"everything else", "studio: practice-room, outbox: {claimName: b}, archive: {claimName: c}, channels: {include: [drums]}, timeZone: UTC, maxDuration: 1h, screen: {resourceClaimTemplateName: x}", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			before, after := withSpecYAML(t, "{"+minimalSpec+"}"), withSpecYAML(t, "{"+c.after+"}")
+			before["kind"], after["kind"] = recording.RecorderKind, recording.RecorderKind
+			expectErrors(t, validateObject(t, after, before), c.want)
+		})
+	}
+}
+
+// A person can forget to press the key again, so a Recorder has a limit
+// unless somebody chose none. A Recording has none unless somebody set one.
+func TestTheDefaultOfTheTimeLimit(t *testing.T) {
+	for kind, want := range map[string]any{recording.Kind: nil, recording.RecorderKind: "12h"} {
+		t.Run(kind, func(t *testing.T) {
+			next := withSpecYAML(t, "{"+minimalSpec+"}")
+			defaulting.Default(next, structuralSchema(t, crdOf[kind]))
+			if got := next["spec"].(map[string]any)["maxDuration"]; got != want {
+				t.Errorf("the default is %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Go has to read every limit that the API server accepts. Otherwise the
+// session would have no limit, and nobody would know.
+func TestGoReadsTheLongestTimeLimit(t *testing.T) {
+	const limit = "99999h99999m99999s"
+	expectErrors(t, validateObject(t, withSpecYAML(t, "{"+minimalSpec+", maxDuration: "+limit+"}"), nil), "")
+	if _, limited := (recording.Spec{MaxDuration: limit}).TimeLimit(); !limited {
+		t.Errorf("Go can't read %s", limit)
+	}
+}
+
+// A field of a Recorder's session that a Recording doesn't have would get
+// lost at the key press.
+func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
+	created := practice()
+	next := clone(created.NewRecording("practice-2026-12-21-191502"))
+	expectErrors(t, validateObject(t, next, nil), "")
+	settings := clone(created)["spec"].(object)
+	delete(settings, "screen")
+	for field, want := range settings {
+		if got := next["spec"].(object)[field]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s is %v in the Recording, want %v", field, got, want)
+		}
+	}
+}
+
+func TestTheSchemaKeepsTheStatusOfARecorder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.offerScreen(t)
+		expectNothingPruned(t, clone(w.recorder(t)))
+	})
 }
 
 // Together, these two objects have every field that the operator writes.
@@ -199,15 +304,32 @@ func TestTheSchemaKeepsWhatTheOperatorWrites(t *testing.T) {
 				w.record(t, func(r *recording.Recording) { r.Spec.Markers = secondChorus() })
 				w.cluster.runs = []jobRun{c.run(t)}
 				w.disarm()
-				written := clone(w.recording(t))
-				expectErrors(t, validateObject(t, written, nil), "")
-				options := structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true}
-				if pruned := pruning.PruneWithOptions(written, structuralSchema(t, recordingsCRD), true, options); len(pruned) > 0 {
-					t.Errorf("the API server prunes %v, which %s doesn't define", pruned, recordingsCRD)
-				}
+				expectNothingPruned(t, clone(w.recording(t)))
 			})
 		})
 	}
+}
+
+// expectNothingPruned checks that the API server stores every field of an
+// object that the operator wrote.
+func expectNothingPruned(t *testing.T, written object) {
+	t.Helper()
+	path := crdOf[written["kind"].(string)]
+	expectErrors(t, validateObject(t, written, nil), "")
+	options := structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true}
+	if pruned := pruning.PruneWithOptions(written, structuralSchema(t, path), true, options); len(pruned) > 0 {
+		t.Errorf("the API server prunes %v, which %s doesn't define", pruned, path)
+	}
+}
+
+// The address is there only while the recorder runs, so the objects above
+// don't have it.
+func TestTheSchemaKeepsTheRecordersAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.record(t)
+		expectNothingPruned(t, clone(w.recording(t)))
+	})
 }
 
 // The operator reads and writes a marker's time with Go's time.Time. That
@@ -256,5 +378,31 @@ func TestTheSchemaRefusesATimeThatGoCantUse(t *testing.T) {
 				t.Errorf("Go can't write it: %v", err)
 			}
 		})
+	}
+}
+
+// kubectl takes a word such as studio for a category before it looks for
+// a kind. With a category that is also the name of a kind,
+// `kubectl get studio practice-room` fails, because it asks for one object
+// of several kinds. The kinds of studio-operator are in the same cluster.
+func TestNoCategoryIsTheNameOfAKind(t *testing.T) {
+	own, _ := filepath.Glob("deploy/*-crd.yaml")
+	studios, _ := filepath.Glob("../studio-operator/deploy/*-crd.yaml")
+	if len(own) == 0 || len(studios) == 0 {
+		t.Fatal("the CRDs of one of the operators are missing")
+	}
+	names := map[string]string{}
+	for _, path := range append(studios, own...) {
+		crd := loadCRD(t, path).Spec.Names
+		for _, name := range append([]string{crd.Singular, crd.Plural, strings.ToLower(crd.Kind)}, crd.ShortNames...) {
+			names[name] = crd.Kind
+		}
+	}
+	for _, path := range own {
+		for _, category := range loadCRD(t, path).Spec.Names.Categories {
+			if kind, taken := names[category]; taken {
+				t.Errorf("%s has the category %s, which is also the name of the kind %s", path, category, kind)
+			}
+		}
 	}
 }

@@ -1,0 +1,206 @@
+//! One line of `GET /screen`, the full picture of a studio.
+//!
+//! `control` and this program are in one pod but can be of different
+//! versions during an update. So a field that this program doesn't know is
+//! ignored, a missing field means that there is nothing to say, and a state
+//! that it doesn't know is [`State::Unknown`]. No line that is hard to read
+//! can look like Ready.
+
+use serde::{Deserialize, Deserializer};
+
+/// What the studio is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum State {
+    Ready,
+    Starting,
+    Recording,
+    Interrupted,
+    Stopping,
+    #[default]
+    Unknown,
+}
+
+impl<'de> Deserialize<'de> for State {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(from)?.as_str() {
+            "ready" => Self::Ready,
+            "starting" => Self::Starting,
+            "recording" => Self::Recording,
+            "interrupted" => Self::Interrupted,
+            "stopping" => Self::Stopping,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+/// One line of the stream.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Line {
+    pub state: State,
+    pub studio: String,
+    /// Why the state is what it is, or a warning. It can come with any
+    /// state.
+    pub message: Option<String>,
+    /// The active session.
+    pub session: Option<Session>,
+    pub tracks: Vec<Track>,
+    /// The session before the active one, or the last one.
+    pub last: Option<Last>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    /// The name of the `Recording`.
+    pub name: String,
+    /// The length of the session so far.
+    pub seconds: f64,
+    /// How many times audio was lost.
+    pub gaps: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Track {
+    pub name: String,
+    /// The highest level since the line before, in dBFS. A track has none
+    /// when nothing is being measured.
+    pub peak: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Last {
+    pub state: LastState,
+    /// The session's directory in the archive.
+    pub directory: Option<String>,
+    pub message: Option<String>,
+}
+
+/// What happened to the audio of the last session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LastState {
+    Saving,
+    Saved,
+    Failed,
+    /// A state that this program doesn't know. The screen then says
+    /// nothing about the last session.
+    #[default]
+    Other,
+}
+
+impl<'de> Deserialize<'de> for LastState {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(from)?.as_str() {
+            "saving" => Self::Saving,
+            "saved" => Self::Saved,
+            "failed" => Self::Failed,
+            _ => Self::Other,
+        })
+    }
+}
+
+/// Reads one line. A line that isn't a JSON object of this shape, or that
+/// contradicts itself, is an error, and the caller shows Unknown.
+pub fn read(line: &str) -> Result<Line, String> {
+    // serde also reads an array as a struct, by the order of the fields.
+    if !line.trim_start().starts_with('{') {
+        return Err("the line isn't a JSON object".into());
+    }
+    let line: Line = serde_json::from_str(line).map_err(|error| error.to_string())?;
+    match (line.state, &line.session) {
+        (State::Ready, Some(_)) => Err("a ready line has a session".into()),
+        (State::Recording, None) => Err("a recording line has no session".into()),
+        _ => Ok(line),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str) -> Line {
+        read(text).expect("the line parses")
+    }
+
+    #[test]
+    fn every_state_has_its_word() {
+        let cases = [
+            ("ready", State::Ready),
+            ("starting", State::Starting),
+            ("interrupted", State::Interrupted),
+            ("stopping", State::Stopping),
+            ("unknown", State::Unknown),
+            ("rehearsing", State::Unknown),
+        ];
+        for (word, state) in cases {
+            assert_eq!(line(&format!(r#"{{"state":"{word}"}}"#)).state, state);
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_state_is_unknown() {
+        assert_eq!(line("{}").state, State::Unknown);
+    }
+
+    #[test]
+    fn a_recording_line_has_the_session_and_the_levels() {
+        let read = line(
+            r#"{"state":"recording","studio":"practice-room",
+                "session":{"name":"practice-1","seconds":83.4,"gaps":2},
+                "tracks":[{"name":"kick","peak":-12.5},{"name":"vocal"}]}"#,
+        );
+
+        assert_eq!(read.studio, "practice-room");
+        assert_eq!(
+            read.session,
+            Some(Session {
+                name: "practice-1".into(),
+                seconds: 83.4,
+                gaps: 2
+            })
+        );
+        assert_eq!(read.tracks[0].peak, Some(-12.5));
+        assert_eq!(read.tracks[1].peak, None);
+    }
+
+    #[test]
+    fn fields_of_a_newer_control_are_ignored() {
+        let read = line(
+            r#"{"state":"stopping","tempo":120,
+                "session":{"name":"a","seconds":7,"markers":[1]},
+                "tracks":[{"name":"kick","color":"blue"}],
+                "last":{"state":"saved","files":4}}"#,
+        );
+
+        assert_eq!(read.state, State::Stopping);
+        assert_eq!(read.session.unwrap().seconds, 7.0);
+        assert_eq!(read.last.unwrap().state, LastState::Saved);
+    }
+
+    #[test]
+    fn a_null_is_the_same_as_an_absent_field() {
+        let read = line(r#"{"state":"ready","message":null,"session":null,"last":null}"#);
+        assert_eq!((read.message, read.session, read.last), (None, None, None));
+    }
+
+    #[test]
+    fn a_state_of_the_last_session_that_is_not_known_is_other() {
+        let read = line(r#"{"state":"ready","last":{"state":"mixing"}}"#);
+        assert_eq!(read.last.unwrap().state, LastState::Other);
+    }
+
+    #[test]
+    fn a_line_that_is_not_an_object_is_an_error() {
+        assert!(read("ready").is_err());
+        assert!(read(r#"["ready","practice-room",null,null,[],null]"#).is_err());
+        assert!(read(r#"{"state":"recording","tracks":"#).is_err());
+    }
+
+    #[test]
+    fn a_line_that_contradicts_itself_is_an_error() {
+        assert!(read(r#"{"state":"ready","session":{"name":"a","seconds":83}}"#).is_err());
+        assert!(read(r#"{"state":"recording"}"#).is_err());
+    }
+}

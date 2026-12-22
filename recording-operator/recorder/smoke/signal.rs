@@ -3,7 +3,8 @@
 //! `signal play` is a virtual audio interface: a PipeWire source whose
 //! every sample says which channel and which frame it is. `signal check`
 //! reads the archived tracks, and compares each sample with the one that
-//! was played.
+//! was played. `signal levels` compares the lines of `GET /levels`
+//! with the levels that the channels had.
 
 use std::cell::Cell;
 use std::error::Error;
@@ -25,26 +26,45 @@ use pw::stream::{Stream, StreamBox, StreamFlags};
 
 use recorder::copy;
 use recorder::gaps::{Cause, Gap};
+use recorder::levels::Line;
 use recorder::session::Session;
 use recorder::summary::{self, Earlier, Sum};
 
 const CHANNELS: u64 = 18;
 const SAMPLE_RATE: u32 = 48_000;
 
+/// The most zeros that a track may have right before a `signalLost` or
+/// `clockChanged` gap:
+/// two of PipeWire's cycles, which have 1024 frames here.
+const MOST_ZEROS: usize = 2 * 1024;
+
+/// Whether PipeWire can deliver zeros before the recorder hears why the gap
+/// begins.
+fn can_follow_zeros(cause: Cause) -> bool {
+    matches!(cause, Cause::SignalLost | Cause::ClockChanged)
+}
+
 /// The frames after which the signal repeats: as many as 24 bits can
 /// number for every channel. That's 19 seconds, so a mistake would have
 /// to be a whole multiple of 19 seconds to go unseen.
 const PERIOD: u64 = (1 << 24) / CHANNELS;
 
-/// The 24-bit sample that a channel, from 0, plays in a frame.
-fn signal(channel: u64, frame: u64) -> i32 {
-    (frame % PERIOD * CHANNELS + channel) as i32 - (1 << 23)
+/// Where a channel is in the period of the signal. In one period, the
+/// signal rises from the lowest sample to the highest. Each channel starts
+/// at another point, so the channels differ in level at any moment.
+fn phase(channel: u64, frame: u64) -> u64 {
+    (frame + channel * PERIOD / CHANNELS) % PERIOD
 }
 
-/// The channel and the frame of a sample.
-fn origin(sample: i32) -> (u64, u64) {
-    let number = (sample + (1 << 23)) as u64;
-    (number % CHANNELS, number / CHANNELS)
+/// The 24-bit sample that a channel, from 0, plays in a frame.
+fn signal(channel: u64, frame: u64) -> i32 {
+    (phase(channel, frame) * CHANNELS + channel) as i32 - (1 << 23)
+}
+
+/// The frame, from 0 to the period, in which a channel plays a sample.
+fn frame_of(channel: u64, sample: i32) -> u64 {
+    let phase = (sample + (1 << 23)) as u64 / CHANNELS;
+    (phase + PERIOD - channel * PERIOD / CHANNELS) % PERIOD
 }
 
 fn main() -> ExitCode {
@@ -53,8 +73,10 @@ fn main() -> ExitCode {
     let result = match words[..] {
         ["play", node] => play(node),
         ["check", session, archive, causes] => check(session.as_ref(), archive.as_ref(), causes),
+        ["levels", lines] => check_levels(lines.as_ref()),
         _ => Err(
-            "usage: signal play <node> | signal check <session.json> <archive> <gap causes>".into(),
+            "usage: signal play <node> | signal check <session.json> <archive> <gap causes> | signal levels <lines>"
+                .into(),
         ),
     };
     match result {
@@ -170,6 +192,9 @@ fn check(session: &Path, archive: &Path, causes: &str) -> Result<(), Box<dyn Err
 
     let stretches = stretches(audio.frames, &gaps);
     let mut compared = 0;
+    // The most zeros that a track has right before each gap, and how many
+    // tracks have some.
+    let mut zeros = vec![(0, 0); gaps.len()];
     // The first frame of each stretch, which every track must share.
     let mut starts: Vec<Option<u64>> = vec![None; stretches.len()];
     for track in &session.tracks {
@@ -208,14 +233,38 @@ fn check(session: &Path, archive: &Path, causes: &str) -> Result<(), Box<dyn Err
             let wrong = if converted {
                 find_wrong_converted(&samples[*from..*to], channel)
             } else {
-                let start = *start.get_or_insert(origin(samples[*from]).1);
+                let start = *start.get_or_insert(frame_of(channel, samples[*from]));
                 find_wrong(&samples[*from..*to], channel, start)
             };
+            // When a link goes away or the rate changes, PipeWire delivers
+            // zeros until the recorder hears of it. The gap log doesn't
+            // have them.
+            if let Some((first, _)) = wrong
+                && gaps
+                    .get(index)
+                    .is_some_and(|gap| can_follow_zeros(gap.cause))
+                && samples[from + first..*to].iter().all(|sample| *sample == 0)
+                && to - from - first <= MOST_ZEROS
+            {
+                let (most, tracks) = &mut zeros[index];
+                *most = (*most).max(to - from - first);
+                *tracks += 1;
+                compared += first;
+                continue;
+            }
             if let Some((index, want)) = wrong {
                 let (place, got) = (at(from + index), samples[from + index]);
                 return Err(format!("{place}: got sample {got}, want {want}").into());
             }
             compared += to - from;
+        }
+    }
+    for (gap, (most, tracks)) in gaps.iter().zip(&zeros) {
+        if can_follow_zeros(gap.cause) {
+            println!(
+                "{most} zeros right before the gap at frame {}, in {tracks} tracks",
+                gap.offset
+            );
         }
     }
     // The clock counts an exact gap, so the signal must continue where
@@ -258,15 +307,70 @@ fn find_wrong_converted(samples: &[i32], channel: u64) -> Option<(usize, i32)> {
     // back from its highest value to its lowest.
     const SETTLED: usize = 1000;
     const MOST_FRAMES_OFF: i32 = 4;
-    let start = origin(*samples.get(SETTLED)?).1 + PERIOD - SETTLED as u64;
+    let start = frame_of(channel, *samples.get(SETTLED)?) + PERIOD - SETTLED as u64;
     (start..)
-        .map(|frame| (frame % PERIOD, signal(channel, frame)))
+        .map(|frame| (phase(channel, frame), signal(channel, frame)))
         .enumerate()
         .zip(samples)
         .skip(SETTLED)
         .filter(|((_, (phase, _)), _)| (SETTLED as u64..PERIOD - SETTLED as u64).contains(phase))
         .find(|((_, (_, want)), got)| (want - *got).abs() > MOST_FRAMES_OFF * CHANNELS as i32)
         .map(|((index, (_, want)), _)| (index, want))
+}
+
+/// Compares consecutive lines of `GET /levels`, from track 1 on channel 1 to
+/// track 18 on channel 18, with the signal.
+///
+/// The first line says where in its period the signal is. From there, every
+/// line must be 50 ms further. That also shows that the levels keep up with
+/// the source.
+fn check_levels(path: &Path) -> Result<(), Box<dyn Error>> {
+    let lines: Vec<Line> = fs::read_to_string(path)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let first = lines.first().and_then(|line| line.peaks.first());
+    let first = from_dbfs(*first.ok_or("the first line has no peaks")?);
+    // The signal has each absolute value twice in a period.
+    let wrong = [1.0 - first, 1.0 + first]
+        .map(|position| find_wrong_level(&lines, position / 2.0))
+        .into_iter()
+        .collect::<Option<Vec<String>>>();
+    if let Some(wrong) = wrong {
+        return Err(wrong.join(", or ").into());
+    }
+    println!(
+        "{} lines: each of the {CHANNELS} tracks has the level of its own channel",
+        lines.len()
+    );
+    Ok(())
+}
+
+/// Finds the first level that isn't the one of its channel, when the first
+/// channel starts at this part of the period.
+fn find_wrong_level(lines: &[Line], start: f64) -> Option<String> {
+    // The signal passes through this much of the full scale in 285 ms.
+    // Neighbors differ by 0.11.
+    const TOLERANCE: f64 = 0.03;
+    let step = 0.05 * f64::from(SAMPLE_RATE) / PERIOD as f64;
+    lines.iter().enumerate().find_map(|(index, line)| {
+        if line.peaks.len() as u64 != CHANNELS {
+            let got = line.peaks.len();
+            return Some(format!("line {index}: got {got} peaks, want {CHANNELS}"));
+        }
+        line.peaks.iter().enumerate().find_map(|(channel, peak)| {
+            let offset = channel as f64 / CHANNELS as f64;
+            let position = (start + index as f64 * step + offset) % 1.0;
+            let (got, want) = (from_dbfs(*peak), (position * 2.0 - 1.0).abs());
+            ((got - want).abs() > TOLERANCE).then(|| {
+                format!("line {index}, channel {channel}: got a peak of {got:.3}, want {want:.3}")
+            })
+        })
+    })
+}
+
+fn from_dbfs(level: f64) -> f64 {
+    10f64.powf(level / 20.0)
 }
 
 /// The parts of the recording between its gaps, as frames.

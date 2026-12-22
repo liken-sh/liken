@@ -27,6 +27,11 @@ func Path(namespace, name string) string {
 	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recordings/" + name
 }
 
+// RecordingsIn returns the API path of the Recordings of one namespace.
+func RecordingsIn(namespace string) string {
+	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recordings"
+}
+
 // Metadata is the part of a Recording's metadata that the operator reads.
 type Metadata struct {
 	Name              string            `json:"name"`
@@ -63,15 +68,19 @@ type Recording struct {
 
 func (r *Recording) GetObjectMeta() objectMeta { return &r.Metadata }
 
-// Active reports whether the session should be recording. Deleting a
+// Armed reports whether a person wants the session to go on. Deleting a
 // Recording ends its session as setting armed to false does.
-func (r *Recording) Active() bool {
-	armed := r.Spec.Armed == nil || *r.Spec.Armed
-	return armed && r.Metadata.DeletionTimestamp == nil
+func (r *Recording) Armed() bool {
+	return (r.Spec.Armed == nil || *r.Spec.Armed) && r.Metadata.DeletionTimestamp == nil
 }
 
-// Spec is what a person asks for. The CRD's CEL rules let only Armed and
-// Markers change after the Recording is created.
+// Active reports whether the session should be recording. The operator
+// ends one that reached its maxDuration, and such a Recording stays armed.
+// A session that has an end never starts again.
+func (r *Recording) Active() bool { return r.Armed() && r.Status.EndedAt == nil }
+
+// Spec is what a person asks for. The CRD's CEL rules let only Armed,
+// Markers, and MaxDuration change after the Recording is created.
 type Spec struct {
 	Studio string `json:"studio"`
 
@@ -87,7 +96,19 @@ type Spec struct {
 	// TimeZone is an IANA name. Empty means UTC.
 	TimeZone string `json:"timeZone,omitempty"`
 
+	// MaxDuration is a Go duration, such as 12h. TimeLimit reads it. It is
+	// a string, so that a Recording with a value that Go can't read is
+	// still a Recording.
+	MaxDuration string `json:"maxDuration,omitempty"`
+
 	Markers []Marker `json:"markers,omitempty"`
+}
+
+// TimeLimit returns how long after its first sample the session ends by
+// itself, and false when it doesn't.
+func (s Spec) TimeLimit() (time.Duration, bool) {
+	limit, err := time.ParseDuration(s.MaxDuration)
+	return limit, err == nil && limit > 0
 }
 
 // Channels selects channels and groups of the Studio by name.
@@ -139,7 +160,12 @@ type Status struct {
 
 	Snapshot *Snapshot   `json:"snapshot,omitempty"`
 	Recorder RecorderRun `json:"recorder,omitempty"`
-	Archive  Archive     `json:"archive,omitzero"`
+
+	// RecorderAddress is where the recorder serves its state and its
+	// levels, as ip:port. It is empty while no recorder's pod runs.
+	RecorderAddress string `json:"recorderAddress,omitempty"`
+
+	Archive Archive `json:"archive,omitzero"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }

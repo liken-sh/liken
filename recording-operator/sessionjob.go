@@ -186,7 +186,7 @@ func (o *operator) runJob(r *recording.Recording, command string, file sessionFi
 		// the new one.
 		return nil, o.removeJob(held)
 	}
-	if o.refusedLately(r, conditionArchived) {
+	if o.refusedLately(r.Metadata.UID, conditionArchived) {
 		return nil, nil
 	}
 	return nil, o.reportRefusal(r, conditionArchived, o.startJob(r, command, file))
@@ -197,7 +197,7 @@ func (o *operator) startJob(r *recording.Recording, command string, file session
 	if err != nil {
 		return fmt.Errorf("creating the ConfigMap of the session: %w", err)
 	}
-	wanted := newSessionJob(r, o.image, session, command)
+	wanted := newSessionJob(r, o.images.recorder, session, command)
 	created, err := o.jobs.create(wanted)
 	if err != nil {
 		return fmt.Errorf("creating the Job %s: %w", wanted.Name, err)
@@ -306,7 +306,7 @@ func (o *operator) stuckPodOf(r *recording.Recording, j *job) (*waiting, error) 
 			return &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place a pod of the Job %s: %s", j.Name, message)}, nil
 		}
 		if each.Status.Phase == corev1.PodPending {
-			if stuck := o.cantStart(&each); stuck != nil {
+			if stuck := o.cantStart(&each, recorderStatus(&each)); stuck != nil {
 				return stuck, nil
 			}
 		}

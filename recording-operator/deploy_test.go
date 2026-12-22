@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 // readManifest decodes the document of a manifest whose text contains a
@@ -70,22 +71,53 @@ func TestTheOperatorRunsUnprivileged(t *testing.T) {
 // The cluster role has every request that the operator sends, and lets it
 // write only the objects of a session.
 func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
-	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\n")
 	needs := [][3]string{
 		{"", "events", "create"}, {"", "events", "patch"},
 		{"", "configmaps", "create"}, {"", "configmaps", "delete"},
 		{"", "persistentvolumeclaims", "get"},
 		{recording.APIGroup, "recordings", "get"}, {recording.APIGroup, "recordings", "patch"},
 		{recording.APIGroup, "recordings/status", "update"},
+		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders/status", "update"},
+		{"apps", "deployments", "update"},
+		{"rbac.authorization.k8s.io", "clusterroles", "bind"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
-	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource} {
+	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource} {
 		for _, verb := range []string{"get", "create", "delete"} {
 			needs = append(needs, [3]string{created.Group, created.Resource, verb})
 		}
 	}
+	expectGrants(t, "recording-operator", needs)
+}
+
+// Whoever takes over the pod of a screen has these permissions.
+func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
+	expectGrants(t, controlRole, [][3]string{
+		{recording.APIGroup, "recorders", "list"}, {recording.APIGroup, "recorders", "watch"},
+		{recording.APIGroup, "recordings", "list"}, {recording.APIGroup, "recordings", "watch"},
+		{recording.APIGroup, "recordings", "create"}, {recording.APIGroup, "recordings", "patch"},
+		{studio.APIGroup, "studios", "list"}, {studio.APIGroup, "studios", "watch"},
+	})
+}
+
+// The bind verb without a name would let the operator grant any role,
+// and so cluster-admin.
+func TestTheOperatorCanBindOneRole(t *testing.T) {
+	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: recording-operator\n")
+	for _, rule := range role.Rules {
+		if slices.Contains(rule.Verbs, "bind") && !slices.Equal(rule.ResourceNames, []string{controlRole}) {
+			t.Errorf("the operator can bind %q, want only %s", rule.ResourceNames, controlRole)
+		}
+	}
+}
+
+// expectGrants checks that a ClusterRole has these permissions and no
+// others. Each one is a group, a resource, and a verb.
+func expectGrants(t *testing.T, name string, needs [][3]string) {
+	t.Helper()
+	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+name+"\n")
 	var allowed [][3]string
 	for _, rule := range role.Rules {
 		for _, resource := range rule.Resources {
@@ -96,12 +128,12 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 	}
 	for _, need := range needs {
 		if !slices.Contains(allowed, need) {
-			t.Errorf("the ClusterRole doesn't allow %s on %s/%s", need[2], need[0], need[1])
+			t.Errorf("the ClusterRole %s doesn't allow %s on %s/%s", name, need[2], need[0], need[1])
 		}
 	}
 	for _, grant := range allowed {
 		if !slices.Contains(needs, grant) {
-			t.Errorf("the ClusterRole allows %s on %s/%s, which the operator never sends", grant[2], grant[0], grant[1])
+			t.Errorf("the ClusterRole %s allows %s on %s/%s, which nothing sends", name, grant[2], grant[0], grant[1])
 		}
 	}
 }

@@ -1,9 +1,11 @@
 package main
 
-// The objects that the operator creates for a session: a ResourceClaim, a
-// ConfigMap for each version of the session file, the recorder's pod, and
-// the archive's Jobs. All of them are in the Recording's namespace and
-// have an owner reference to it, so Kubernetes deletes them with it.
+// The objects that the operator creates. For a session, they are a
+// ResourceClaim, a ConfigMap for each version of the session file, the
+// recorder's pod, and the archive's Jobs. For the screen of a Recorder,
+// they are a Deployment, a ServiceAccount, and a RoleBinding. All of them
+// are in the namespace of the Recording or the Recorder and have an owner
+// reference to it, so Kubernetes deletes them with it.
 
 import (
 	"encoding/json"
@@ -12,8 +14,10 @@ import (
 	"slices"
 	"strings"
 
+	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	resourceapi "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -33,6 +37,7 @@ const (
 	componentRecorder = "recorder"
 	componentArchive  = "archive"
 	componentSession  = "session"
+	componentScreen   = "screen"
 )
 
 // pod, job, and resourceClaim are the types of the Kubernetes API with
@@ -41,7 +46,15 @@ type (
 	pod           struct{ corev1.Pod }
 	job           struct{ batchv1.Job }
 	resourceClaim struct{ resourceapi.ResourceClaim }
+
+	deployment     struct{ appsv1.Deployment }
+	serviceAccount struct{ corev1.ServiceAccount }
+	roleBinding    struct{ rbacv1.RoleBinding }
 )
+
+func (d *deployment) GetObjectMeta() memo.Meta     { return &d.ObjectMeta }
+func (a *serviceAccount) GetObjectMeta() memo.Meta { return &a.ObjectMeta }
+func (b *roleBinding) GetObjectMeta() memo.Meta    { return &b.ObjectMeta }
 
 func (p *pod) GetObjectMeta() memo.Meta           { return &p.ObjectMeta }
 func (j *job) GetObjectMeta() memo.Meta           { return &j.ObjectMeta }
@@ -89,9 +102,12 @@ func childMeta(r *recording.Recording, suffix, component string) metav1.ObjectMe
 // else, or to an earlier Recording of the same name, and the operator
 // deletes neither.
 func belongs(meta metav1.ObjectMeta, r *recording.Recording) bool {
-	return slices.ContainsFunc(meta.OwnerReferences, func(owner metav1.OwnerReference) bool {
-		return string(owner.UID) == r.Metadata.UID
-	})
+	return ownedBy(&meta, r.Metadata.UID)
+}
+
+// ownedBy reports the same for the owner with this UID.
+func ownedBy(object metav1.Object, uid string) bool {
+	return slices.ContainsFunc(object.GetOwnerReferences(), func(owner metav1.OwnerReference) bool { return string(owner.UID) == uid })
 }
 
 // children reads one kind from the operator's watch of it, and writes the
@@ -139,6 +155,21 @@ func (c children[T, P]) create(object P) (bool, error) {
 	return err == nil, err
 }
 
+// replace sends the whole object. The API server refuses it when somebody
+// changed the object since the operator read the version in its metadata.
+func (c children[T, P]) replace(object P) error {
+	meta := object.GetObjectMeta()
+	body, err := json.Marshal(object)
+	if err != nil {
+		return err
+	}
+	_, err = memo.Written[T, P](c.versions, memo.Key(meta), func() (*T, error) {
+		replaced := new(T)
+		return replaced, c.client.RequestJSON(http.MethodPut, c.collection(meta.GetNamespace())+"/"+meta.GetName(), body, replaced)
+	})
+	return err
+}
+
 // remove deletes the object with this UID, and nothing when another
 // object has its name by now. It doesn't wait until the object is gone.
 func (c children[T, P]) remove(meta metav1.ObjectMeta, propagation metav1.DeletionPropagation) error {
@@ -173,6 +204,15 @@ func podsPath(namespace string) string { return "/api/v1/namespaces/" + namespac
 func jobsPath(namespace string) string { return "/apis/batch/v1/namespaces/" + namespace + "/jobs" }
 func claimsPath(namespace string) string {
 	return "/apis/resource.k8s.io/v1/namespaces/" + namespace + "/resourceclaims"
+}
+func deploymentsPath(namespace string) string {
+	return "/apis/apps/v1/namespaces/" + namespace + "/deployments"
+}
+func serviceAccountsPath(namespace string) string {
+	return "/api/v1/namespaces/" + namespace + "/serviceaccounts"
+}
+func roleBindingsPath(namespace string) string {
+	return "/apis/rbac.authorization.k8s.io/v1/namespaces/" + namespace + "/rolebindings"
 }
 func configMapsPath(namespace string) string {
 	return "/api/v1/namespaces/" + namespace + "/configmaps"

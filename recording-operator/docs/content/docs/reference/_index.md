@@ -5,5 +5,9 @@ weight: 20
 
 # Reference
 
-[`Recording`](/docs/reference/recordings/) lists the fields of the kind,
-generated from the resource definition in the repository.
+Each page lists the fields of a kind, generated from the resource
+definition in the repository:
+
+- [`Recording`](/docs/reference/recordings/) is one session.
+- [`Recorder`](/docs/reference/recorders/) has the settings that every
+  session repeats, and the screen with the key that starts one.

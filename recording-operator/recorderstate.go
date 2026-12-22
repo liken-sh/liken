@@ -5,12 +5,8 @@ package main
 // recorder/testdata/state.jsonl has examples of the lines.
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -40,8 +36,6 @@ const (
 	// more gaps. A sound card that drops samples can add many gaps each
 	// second, and each report is a write of the Recording's status.
 	gapInterval = 10 * time.Second
-
-	maxStateLine = 64 * 1024
 )
 
 // recorderState is one line of the stream.
@@ -152,9 +146,15 @@ func (r *stateReader) run(ctx context.Context) {
 	defer close(r.done)
 	contact, delay := time.Now(), firstReconnect
 	for {
-		err := r.follow(ctx, func(state recorderState) {
+		stream := lineStream{transport: r.transport, address: r.address, path: "/state", silence: silenceLimit}
+		err := stream.follow(ctx, func(line []byte) error {
+			var state recorderState
+			if err := json.Unmarshal(line, &state); err != nil {
+				return err
+			}
 			contact, delay = time.Now(), firstReconnect
 			r.receive(state)
+			return nil
 		})
 		if ctx.Err() == nil && time.Since(contact) >= unreachableAfter {
 			r.lose(err)
@@ -166,55 +166,6 @@ func (r *stateReader) run(ctx context.Context) {
 		}
 		delay = min(2*delay, maxReconnect)
 	}
-}
-
-// follow reads one connection's lines until it ends, and returns why it
-// ended.
-func (r *stateReader) follow(ctx context.Context, receive func(recorderState)) error {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	silent := fmt.Errorf("the recorder sent nothing for %s", silenceLimit)
-	watchdog := time.AfterFunc(silenceLimit, func() { cancel(silent) })
-	defer watchdog.Stop()
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s/state", r.address), nil)
-	if err != nil {
-		return err
-	}
-	response, err := r.transport.RoundTrip(request)
-	if err != nil {
-		return cause(ctx, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("the recorder answered GET /state with %s", response.Status)
-	}
-	lines := bufio.NewScanner(response.Body)
-	lines.Buffer(nil, maxStateLine)
-	for lines.Scan() {
-		var state recorderState
-		if err := json.Unmarshal(lines.Bytes(), &state); err != nil {
-			return fmt.Errorf("decoding a line of the recorder's state: %w", err)
-		}
-		watchdog.Reset(silenceLimit)
-		receive(state)
-	}
-	if err := lines.Err(); err != nil {
-		return cause(ctx, err)
-	}
-	return errors.New("the recorder ended the stream")
-}
-
-// cause returns why a request failed: the watchdog's reason when it ended
-// the request, and otherwise the error.
-func cause(ctx context.Context, err error) error {
-	if reason := context.Cause(ctx); reason != nil && !errors.Is(reason, context.Canceled) {
-		return reason
-	}
-	if errors.Is(err, io.ErrUnexpectedEOF) {
-		return errors.New("the connection was cut")
-	}
-	return err
 }
 
 // stateReaders has one reader for each recorder's pod that runs.

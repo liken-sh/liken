@@ -6,8 +6,6 @@ package main
 
 import (
 	"fmt"
-	"net"
-	"strconv"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -54,12 +52,15 @@ func (o *operator) capture(r *recording.Recording, c *cluster) error {
 	if err != nil {
 		return fmt.Errorf("reading the recorder's pod: %w", err)
 	}
+	if err := o.noteAddress(r, running); err != nil {
+		return err
+	}
 	switch {
 	case running == nil:
 		if err := o.noteLostPod(r); err != nil {
 			return err
 		}
-		if o.refusedLately(r, conditionCapturing) {
+		if o.refusedLately(r.Metadata.UID, conditionCapturing) {
 			return nil
 		}
 		return o.reportRefusal(r, conditionCapturing, o.startRecorder(r, c))
@@ -135,7 +136,7 @@ func (o *operator) startRecorder(r *recording.Recording, c *cluster) error {
 	if err != nil {
 		return fmt.Errorf("creating the ConfigMap of the session: %w", err)
 	}
-	wanted := newRecorderPod(r, o.image, session)
+	wanted := newRecorderPod(r, o.images.recorder, session)
 	if last.tries > 0 {
 		wanted.Annotations = map[string]string{}
 		endedpods.SetTries(wanted.Annotations, annotationTries, last.tries)
@@ -145,7 +146,7 @@ func (o *operator) startRecorder(r *recording.Recording, c *cluster) error {
 		return fmt.Errorf("creating the recorder's pod: %w", err)
 	}
 	if !created {
-		o.backOff(r, conditionCapturing)
+		o.backOff(r.Metadata.UID, conditionCapturing)
 		return o.waitToCapture(r, nameTaken("Pod", wanted.Name))
 	}
 	delete(o.replaced, r.Metadata.UID)
@@ -220,8 +221,7 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		o.readers.stop(r.Metadata.UID)
 		return o.waitToCapture(r, o.notRunning(running, status))
 	}
-	address := net.JoinHostPort(running.Status.PodIP, strconv.Itoa(statePort))
-	heard := o.readers.read(r.Metadata.UID, string(running.UID), address, len(r.Status.Snapshot.Tracks))
+	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), len(r.Status.Snapshot.Tracks))
 	switch {
 	case heard.failure != nil:
 		why := waiting{reasonRecorderUnreachable, fmt.Sprintf("The operator can't read the state of the recorder in the pod %s: %v. The recorder may still be recording", running.Name, heard.failure)}
@@ -253,7 +253,7 @@ func (o *operator) notRunning(p *pod, status corev1.ContainerStatus) *waiting {
 	if ended != nil {
 		return &waiting{reasonRecorderRestarting, fmt.Sprintf("The recorder in the pod %s ended with exit status %d, and the kubelet starts it again: %s", p.Name, ended.ExitCode, ended.Message)}
 	}
-	if stuck := o.cantStart(p); stuck != nil {
+	if stuck := o.cantStart(p, status); stuck != nil {
 		return stuck
 	}
 	return &waiting{reasonRecorderStarting, fmt.Sprintf("The pod %s is starting", p.Name)}

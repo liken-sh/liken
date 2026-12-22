@@ -1,0 +1,7 @@
+# The build reads only these files, so a change to a test, an example, or
+# the README doesn't build the image again.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!src/

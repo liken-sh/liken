@@ -1,0 +1,75 @@
+# The screen of recording-operator. `studio-screen` shows whether a
+# studio is being recorded. It draws what the `control` container of the
+# same pod serves, and has no input, no Kubernetes access, and no audio.
+[package]
+name = "studio-screen"
+version = "0.1.0"
+edition = "2024"
+
+# The library has everything except the process setup, so the tests can
+# draw a picture without a window.
+[lib]
+name = "studio_screen"
+path = "src/lib.rs"
+
+[[bin]]
+name = "studio-screen"
+path = "src/main.rs"
+
+# Both tests read or write pictures, which needs the `capture` feature.
+[[test]]
+name = "examples"
+path = "tests/examples/main.rs"
+required-features = ["capture"]
+
+[[test]]
+name = "window"
+path = "tests/window.rs"
+required-features = ["capture"]
+
+# The `capture` feature adds `--capture`, `--capture-at`, `--fault`, and
+# a PNG encoder. The image builds without it, because the operator passes
+# no flags.
+[features]
+default = ["capture"]
+capture = ["dep:image"]
+
+# The program depends on the iced crates and not on the `iced` facade,
+# because it runs its own winit event loop, as the idle screen of
+# media-operator does. It runs only under a Wayland compositor, so the
+# crates leave out X11 and the software renderer.
+[dependencies]
+iced_winit = { version = "=0.14.1", default-features = false, features = [
+    "wayland",
+] }
+# Without `web-colors`, iced_wgpu blends in linear light, and the brand's
+# muted colors come out too bright.
+iced_wgpu = { version = "=0.14.0", features = ["geometry", "web-colors"] }
+iced_widget = { version = "=0.14.2", default-features = false, features = [
+    "canvas",
+    "wgpu",
+] }
+image = { version = "=0.25.10", default-features = false, features = [
+    "png",
+], optional = true }
+# harness/respawn.rs forwards the kubelet's stop signal to a child process.
+libc = "=0.2.191"
+# The brand's fonts and palette. The image build copies brand/ to /brand,
+# so this path also resolves there.
+liken-iced = { path = "../../brand/iced" }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+# ureq reads the stream from the loopback address, so it needs no TLS and
+# no compression.
+ureq = { version = "=3.6.0", default-features = false }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The profile sets no `strip`, so the release binary keeps its symbol
+# table and its cargo-auditable record.
+[profile.release]
+opt-level = 3
+lto = "thin"

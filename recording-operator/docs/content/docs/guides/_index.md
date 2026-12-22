@@ -7,6 +7,8 @@ weight: 10
 
 [Install the operator](/docs/guides/install/) first, and then
 [record a short session](/docs/guides/record-a-session/) before you
-depend on it. If something is wrong,
+depend on it. After that,
+[start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/)
+if the people in the room should do it without `kubectl`. If something is wrong,
 [Troubleshoot a session](/docs/guides/troubleshoot/) starts from the
-reason in the `Recording`'s status.
+reason in the status of the `Recording` or the `Recorder`.

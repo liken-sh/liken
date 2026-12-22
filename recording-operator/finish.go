@@ -1,7 +1,7 @@
 package main
 
 // A session that has ended, because a person disarmed the Recording or
-// deleted it. The recorder stops first, and then a Job moves the files to
+// deleted it, or because it reached its limit (timelimit.go). The recorder stops first, and then a Job moves the files to
 // the archive.
 
 import (
@@ -27,7 +27,7 @@ func (o *operator) finish(r *recording.Recording, c *cluster) error {
 		if deleting(r) {
 			return o.removeFinalizer(r)
 		}
-		return o.update(r, nil, nothingRecorded()...)
+		return o.update(r, nil, nothingRecorded(r)...)
 	}
 	if deleting(r) && r.Metadata.Annotations[annotationDiscardAudio] == "true" {
 		return o.namespaceGone(r, o.discard(r))
@@ -47,6 +47,9 @@ func (o *operator) stopRecorder(r *recording.Recording) (bool, error) {
 	if err := o.noteEnd(r, exists); err != nil {
 		return false, err
 	}
+	if err := o.noteAddress(r, running); err != nil {
+		return false, err
+	}
 	if exists {
 		if running.DeletionTimestamp == nil {
 			if err := o.removeRecorder(r, running); err != nil {
@@ -54,7 +57,7 @@ func (o *operator) stopRecorder(r *recording.Recording) (bool, error) {
 			}
 		}
 		message := fmt.Sprintf("The archive waits until the recorder's pod %s on the node %s has stopped", running.Name, running.Spec.NodeName)
-		return false, o.update(r, nil, disarmed(), archived(conditions.False, waiting{reasonRecorderStopping, message}))
+		return false, o.update(r, nil, ended(r), archived(conditions.False, waiting{reasonRecorderStopping, message}))
 	}
 	o.readers.stop(r.Metadata.UID)
 	held, err := o.claims.get(r.Metadata.Namespace, childName(r, claimSuffix))
@@ -85,10 +88,6 @@ func (o *operator) noteEnd(r *recording.Recording, exists bool) error {
 	})
 }
 
-func disarmed() conditions.Condition {
-	return capturing(conditions.False, waiting{reasonDisarmed, "The session has ended"})
-}
-
 // mayHaveAudio reports whether the outbox can have files of the session.
 func mayHaveAudio(r *recording.Recording) bool {
 	return r.Status.Snapshot != nil && (r.Status.Recorder != "" || hasAudio(r))
@@ -98,9 +97,9 @@ func mayHaveAudio(r *recording.Recording) bool {
 // audio.
 func hasAudio(r *recording.Recording) bool { return r.Status.StartedAt != nil || r.Status.Gaps != nil }
 
-func nothingRecorded() []conditions.Condition {
+func nothingRecorded(r *recording.Recording) []conditions.Condition {
 	return []conditions.Condition{
-		disarmed(),
+		ended(r),
 		{Type: conditionContinuous, Status: conditions.Unknown, Reason: reasonNothingRecorded, Message: "Nothing was recorded"},
 		archived(conditions.True, waiting{reasonNothingRecorded, "Nothing was recorded, so there are no files to archive"}),
 	}
@@ -114,7 +113,7 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 		// A session without audio has no session.yaml, and its directory in
 		// the outbox is gone. Another Job would find nothing and report
 		// Missing.
-		if err := o.update(r, func(s *recording.Status) { s.Archive.Markers = markersHash(r.Spec.Markers) }, nothingRecorded()...); err != nil {
+		if err := o.update(r, func(s *recording.Status) { s.Archive.Markers = markersHash(r.Spec.Markers) }, nothingRecorded(r)...); err != nil {
 			return err
 		}
 		written = true
@@ -137,7 +136,7 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 		if err != nil {
 			return err
 		}
-		if err := o.update(r, func(s *recording.Status) { s.Archive.Directory = directory }, disarmed()); err != nil {
+		if err := o.update(r, func(s *recording.Status) { s.Archive.Directory = directory }, ended(r)); err != nil {
 			return err
 		}
 	}
@@ -172,9 +171,9 @@ func (o *operator) recordArchived(r *recording.Recording, done *job, report *arc
 		s.StartedAt, s.Gaps, s.Length = earliest(s.StartedAt, report.StartedAt), &report.Gaps, length(report.Frames, report.SampleRate, time.Second)
 	}
 	if empty {
-		return o.update(r, change, nothingRecorded()...)
+		return o.update(r, change, nothingRecorded(r)...)
 	}
-	wanted := []conditions.Condition{disarmed(), archived(conditions.True, waiting{reasonFilesVerified, fmt.Sprintf(
+	wanted := []conditions.Condition{ended(r), archived(conditions.True, waiting{reasonFilesVerified, fmt.Sprintf(
 		"%s and session.yaml are in %s in the claim %s", count(len(r.Status.Snapshot.Tracks), "track"), r.Status.Archive.Directory, r.Spec.Archive.ClaimName)})}
 	return o.update(r, change, append(wanted, lasting(r, continuous(report.Gaps, report.GapFrames, report.SampleRate, upTo(r, report))))...)
 }
