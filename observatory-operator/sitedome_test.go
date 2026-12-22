@@ -206,13 +206,67 @@ func TestANewOperatorGoesOnWithStopSite(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := poweredDome(t)
+		w.holdPod("lab-observatory")
 		w.endIn("east-tonight", "east", time.Minute)
 		w.until(20*time.Minute, "the dome keeps its power", func() bool {
 			return w.indi.sentBefore(labOutput("1", "ON"), labOutput("1", "OFF"))
 		})
+		w.settle()
 		w.halt()
+		if r, _ := w.reservation("east-tonight"); stepOf(r, observatory.StepStopSite).State != observatory.StepRunning {
+			t.Fatalf("StopSite is %+v at the restart, want it Running", stepOf(r, observatory.StepStopSite))
+		}
 		w.indi.hold(dome, "CONNECTION")
 		w.start()
+		time.Sleep(time.Minute)
+		w.releasePod("lab-observatory")
 		w.phase("east-tonight", observatory.ReservationReleased, 2*time.Minute)
+	})
+}
+
+// StopSite switched the dome's output off and failed after that. The
+// retry looks at the dome again, so it switches the output on first. A
+// dome without power does not connect.
+func TestStopSiteTriedAgainGivesTheDomeItsPowerBack(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		// Telescope west has no Switch of its own, so the fake's refusal
+		// reaches only the observatory's.
+		w := startWorld(t)
+		w.put(observatory.SwitchKind, "lab", map[string]any{"observatory": "lab", "driver": map[string]any{"name": "indi_simulator_io"}})
+		w.powerFrom(observatory.DomeKind, "lab", "lab", 1)
+		w.powerFrom(observatory.WeatherStationKind, "lab", "lab", 2)
+		w.readyTogether("west-tonight")
+		w.indi.refuse("Simulator IO", "DIGITAL_OUTPUT_2")
+		w.endIn("west-tonight", "west", time.Minute)
+		w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
+		w.wantFailed("west-tonight", observatory.StepStopSite, "DIGITAL_OUTPUT_2")
+		if !w.indi.sentBefore(labOutput("1", "ON"), labOutput("1", "OFF")) {
+			t.Fatal("the dome still has its power, want StopSite to fail after it switched the dome off")
+		}
+
+		w.indi.refuse(dome, "CONNECTION")
+		w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_2")
+		w.retry("west-tonight")
+		w.until(5*time.Minute, "the dome does not get its power back", func() bool {
+			return w.lastSent(site, "Simulator IO", "DIGITAL_OUTPUT_1") == " OFF=Off ON=On"
+		})
+		w.indi.accept(dome, "CONNECTION")
+		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// The Switch does not answer after its outputs are off. Its driver stops
+// anyway.
+func TestStopSiteEndsWithoutASwitchThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.put(observatory.SwitchKind, "lab", map[string]any{"observatory": "lab", "driver": map[string]any{"name": "indi_simulator_io"}})
+		w.powerFrom(observatory.DomeKind, "lab", "lab", 1)
+		w.readyTogether("west-tonight")
+		w.indi.hold("Simulator IO", "CONNECTION")
+		w.endIn("west-tonight", "west", time.Minute)
+		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
 	})
 }

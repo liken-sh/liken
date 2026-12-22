@@ -412,8 +412,18 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 	liveSwitches, missing := r.o.connectedHandles(ctx, report, t, ref, switches)
 	did = append(did, missing...)
 	for _, h := range owners(liveSwitches) {
-		if err := h.disconnect(ctx); err != nil {
-			return outcome{}, err
+		// The outputs are off, and the Switch's driver stops next. A
+		// Switch that does not answer must not fail the step here: every
+		// retry would switch the dome's power on, and off again, and then
+		// wait for the same Switch.
+		wait, cancel := context.WithTimeout(ctx, settleWait)
+		err := h.disconnect(wait)
+		cancel()
+		if ctx.Err() != nil {
+			return outcome{}, context.Cause(ctx)
+		}
+		if err != nil {
+			did = append(did, fmt.Sprintf("stopped %s without a disconnect: %v", h, err))
 		}
 	}
 	stopped, err := r.o.stopServer(ctx, report, ref)

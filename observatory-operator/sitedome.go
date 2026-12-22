@@ -47,11 +47,15 @@ type openDome struct {
 // connected is left out, because nothing can move it.
 func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []openDome {
 	t := r.o.snapshot()
-	var out []openDome
+	var domes []*device
 	for _, d := range t.deactivatedOn(ref) {
-		if d.kind != observatory.DomeKind || !d.sessionConnected() || !parks(t.ofDevice(d)) {
-			continue
+		if d.kind == observatory.DomeKind && d.sessionConnected() && parks(t.ofDevice(d)) {
+			domes = append(domes, d)
 		}
+	}
+	r.powerDomes(ctx, w, t, ref, domes)
+	var out []openDome
+	for _, d := range domes {
 		for _, h := range r.o.handlesOf(t, ref, []*device{d}) {
 			// An earlier try of this step can have disconnected the dome.
 			h.changeLink(func(l *link) { l.released = false })
@@ -77,6 +81,32 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 		}
 	}
 	return out
+}
+
+// powerDomes switches on the outputs of the domes. An earlier try of the
+// step can have switched them off and failed after that, and a dome
+// without power does not answer. A Switch that does not answer is not an
+// error here, because the dome's own answer decides.
+func (r *runner) powerDomes(ctx context.Context, w *stepWork, t *tree, ref serverRef, domes []*device) {
+	for _, name := range sortedKeys(outputs(domes)) {
+		d, ok := t.device(observatory.SwitchKind, name)
+		if !ok {
+			continue
+		}
+		for _, h := range r.o.handlesOf(t, ref, []*device{d}) {
+			h.changeLink(func(l *link) { l.released = false })
+		}
+		r.o.structure.notify()
+		wait, cancel := context.WithTimeout(ctx, settleWait)
+		_, err := r.o.awaitSetUp(wait, w.report, ref, d, handle{})
+		cancel()
+		if err != nil {
+			r.o.logf("Reservation %s: StopSite: %v", r.name, err)
+		}
+	}
+	if _, err := r.o.setOutputs(ctx, r.o.snapshot(), domes, true); err != nil {
+		r.o.logf("Reservation %s: StopSite: the power of the domes: %v", r.name, err)
+	}
 }
 
 func parks(r resource) bool {
