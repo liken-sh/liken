@@ -165,6 +165,12 @@ type identityItem struct {
 // The item table follows the id's own scope, movie or series. A row that left
 // between the gap read and this one is skipped and not an error, because a
 // folder may move while a Job runs.
+//
+// A row whose path is empty is skipped too. The path is the folder a fact
+// writes to, and a path that has not reached this copy yet reads as empty.
+// Joined to the library's root, it would name the root itself, and the fact
+// would write one title's movie.nfo there. The gap stays open for the next
+// Job.
 func (c *Catalog) identityItem(ctx context.Context, library, id string) (identityItem, bool, error) {
 	table := "movies"
 	if !isMovieID(id) {
@@ -177,8 +183,8 @@ func (c *Catalog) identityItem(ctx context.Context, library, id string) (identit
 			if held || len(cells) < 4 {
 				return nil
 			}
-			held = true
 			item.path, _ = cells[0].(string)
+			held = item.path != ""
 			item.title, _ = cells[1].(string)
 			released, _ := cells[2].(string)
 			item.year = leadingYear(released)

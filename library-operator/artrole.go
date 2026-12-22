@@ -219,6 +219,10 @@ func (e *enricher) recordArt(folder, fact string, gap artGap, provider, result s
 // same query the reporter counts the gap with. Every row names the file to
 // write, the TMDb id to ask for, and the season and episode where the fact
 // needs them.
+//
+// A key that starts with a slash is a title whose path is empty, as
+// identityItem describes. Its file would land in the library's root, so the
+// list leaves it out.
 func (c *Catalog) artGaps(ctx context.Context, library, fact string,
 	now time.Time, reopen reopenTime) ([]artGap, error) {
 	var gaps []artGap
@@ -228,7 +232,7 @@ func (c *Catalog) artGaps(ctx context.Context, library, fact string,
 		}
 		key, _ := cells[0].(string)
 		id, _ := cells[1].(string)
-		if key == "" || id == "" {
+		if key == "" || id == "" || filepath.IsAbs(key) {
 			return nil
 		}
 		gaps = append(gaps, artGap{
