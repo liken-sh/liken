@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -67,6 +68,10 @@ type demandWatch struct {
 	// ends. Before the first sync, an empty store does not mean that a
 	// PersistentVolume was deleted.
 	listed atomic.Bool
+
+	// reclaims counts the reclaims that delete events started, so that
+	// none outlives the watch.
+	reclaims sync.WaitGroup
 }
 
 // handleIndex indexes the store by volume handle, because the kubelet
@@ -83,17 +88,25 @@ func volumeHandle(object any) ([]string, error) {
 	return []string{pv.Spec.CSI.VolumeHandle}, nil
 }
 
+// cachedVolumes returns the PersistentVolumes of this driver with the
+// handle that the watch has reported. ByIndex fails only for an index
+// that the store does not have.
+func (d *demandWatch) cachedVolumes(handle string) []any {
+	store := d.store.Load()
+	if store == nil {
+		return nil
+	}
+	found, _ := (*store).ByIndex(handleIndex, handle)
+	return found
+}
+
 // cachedVolume returns the cached PersistentVolume with the handle. It
 // returns false when there is none, and also when two PersistentVolumes
 // of this driver have the same handle, because then neither is the
 // right one.
 func (d *demandWatch) cachedVolume(handle string) (*corev1.PersistentVolume, bool) {
-	store := d.store.Load()
-	if store == nil {
-		return nil, false
-	}
-	found, err := (*store).ByIndex(handleIndex, handle)
-	if err != nil || len(found) != 1 {
+	found := d.cachedVolumes(handle)
+	if len(found) != 1 {
 		return nil, false
 	}
 	pv, isVolume := found[0].(*corev1.PersistentVolume)
@@ -110,6 +123,47 @@ func (d *demandWatch) hasVolume(handle string) bool {
 	}
 	found, err := (*store).ByIndex(handleIndex, handle)
 	return err != nil || len(found) > 0
+}
+
+// sharedHandle reports whether the watch has more than one
+// PersistentVolume of this driver with the handle.
+func (d *demandWatch) sharedHandle(handle string) bool {
+	return len(d.cachedVolumes(handle)) > 1
+}
+
+// currentListTimeout limits the list that a reclaim waits for. A
+// request on a dead connection gets no error of its own until client-go
+// closes the connection, and the reclaim keeps the volume's directory
+// reserved while it waits.
+const currentListTimeout = 30 * time.Second
+
+// currentVolumes asks the API server for the PersistentVolumes of this
+// driver with the handle. The store that hasVolume reads can be old:
+// after a dropped connection, it misses a new PersistentVolume until
+// client-go notices the drop. The list sets no resourceVersion, so the
+// answer is the newest state. With resourceVersion=0, the API server
+// could answer from an old cache.
+func (d *demandWatch) currentVolumes(ctx context.Context, handle string) ([]*corev1.PersistentVolume, error) {
+	if d.client == nil {
+		return nil, errors.New("the driver has no Kubernetes client")
+	}
+	ctx, cancel := context.WithTimeout(ctx, currentListTimeout)
+	defer cancel()
+	volumes, err := d.client.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if volumes.Continue != "" {
+		return nil, errors.New("the API server returned only part of the PersistentVolumes")
+	}
+	var found []*corev1.PersistentVolume
+	for i := range volumes.Items {
+		pv := &volumes.Items[i]
+		if source := pv.Spec.CSI; source != nil && source.Driver == driverName && source.VolumeHandle == handle {
+			found = append(found, pv)
+		}
+	}
+	return found, nil
 }
 
 func newDemandWatch(n *node, client kubernetes.Interface, logger *slog.Logger) *demandWatch {
@@ -164,6 +218,7 @@ func (d *demandWatch) run(ctx context.Context) {
 	}()
 	informer.RunWithContext(ctx)
 	<-first
+	d.reclaims.Wait()
 	d.listed.Store(false)
 }
 
@@ -189,12 +244,15 @@ func (d *demandWatch) deleted(ctx context.Context, object any) {
 	if pv.Spec.CSI == nil || pv.Spec.CSI.Driver != driverName {
 		return
 	}
-	// While another PersistentVolume has the same handle, the work tree
-	// and its recorded reclaim policy stay.
-	if d.hasVolume(pv.Spec.CSI.VolumeHandle) {
-		return
+	// A reclaim lists the PersistentVolumes, which can take as long as
+	// currentListTimeout. The informer calls this handler on the
+	// goroutine that also reports every other volume, so the reclaim
+	// runs on its own. The volume is reserved first, which keeps the
+	// deletes of one handle in order.
+	handle := pv.Spec.CSI.VolumeHandle
+	if d.node.queueReclaim(handle, pv) {
+		d.reclaims.Go(func() { d.node.releaseVolume(ctx, handle) })
 	}
-	d.node.requestReclaim(ctx, pv.Spec.CSI.VolumeHandle, pv)
 }
 
 // read handles one add or update of a PersistentVolume of this driver.

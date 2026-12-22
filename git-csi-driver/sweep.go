@@ -19,18 +19,22 @@ import (
 // defaultSweepEvery is the interval between sweeps. reclaim sweeps as
 // soon as it removes a work tree, but the removal of a read-only volume
 // runs no sweep, so its unused repository and refs take disk space until
-// the next sweep. Each sweep also runs `git gc --auto` and measures the
-// store.
+// the next sweep. Each sweep also tries again to remove each work tree
+// that reclaim could not confirm, deletes the files that a removal left,
+// runs `git gc --auto`, and measures the store.
 const defaultSweepEvery = time.Hour
 
 func (n *node) sweepPeriodically(ctx context.Context) {
 	ticker := time.NewTicker(n.sweepEvery)
 	defer ticker.Stop()
+	n.deleteRemovals(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			n.deleteRemovals(ctx)
+			n.reclaimAll(ctx)
 			n.sweepStore(ctx)
 		}
 	}

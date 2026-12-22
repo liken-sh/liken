@@ -26,6 +26,8 @@ rules:
   # The kubelet sends the volumeHandle and not the PersistentVolume's
   # name, so the driver also lists PersistentVolumes to find a volume's
   # claim, then watches the claim and reads its VolumeAttributesClass.
+  # It lists them again when it stages a volume and before it removes a
+  # work tree, because the watch can be behind.
   - apiGroups: [""]
     resources: [persistentvolumes, persistentvolumeclaims]
     verbs: [get, list, watch]

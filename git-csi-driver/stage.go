@@ -82,13 +82,15 @@ func (n *node) NodeStageVolume(
 		kind:        writeableVolume,
 		context:     request.GetVolumeContext(),
 	}
-	if err := n.stageTree(ctx, staged, repo); err != nil {
+	policy := n.askStagePolicy(ctx, id)
+	err = n.stageTree(ctx, staged, repo)
+	n.recordStagePolicy(ctx, id, policy, err == nil)
+	if err != nil {
 		return nil, err
 	}
 	// stageTree can record a deleted ref or a fault, so the health is
 	// read after it returns.
 	n.recordHealth(ctx, staged)
-	n.recordReclaimPolicyOf(ctx, id)
 
 	n.mu.Lock()
 	n.staged[id] = staged
@@ -299,6 +301,11 @@ func (n *node) NodeUnstageVolume(
 	}
 	defer n.releaseVolume(ctx, id)
 
+	// This is the last time the node can tell whose tree it is. After the
+	// unstage, a PersistentVolume with the handle can be another one.
+	if volume := n.stagedVolume(id); volume != nil && volume.writeable() && n.store.recordedPolicy(id) == "" {
+		n.askPolicyAgain(ctx, id)
+	}
 	n.mu.Lock()
 	staged, found := n.staged[id]
 	if found {
@@ -317,7 +324,7 @@ func (n *node) NodeUnstageVolume(
 	// reclaim skips a staged volume, so a PersistentVolume with the
 	// Delete reclaim policy that was deleted during the stage is
 	// reclaimed here.
-	n.requestReclaim(ctx, id, nil)
+	n.requestReclaim(ctx, id)
 	n.logger.InfoContext(ctx, "Unstaged the volume", "volume", id)
 	return &csi.NodeUnstageVolumeResponse{}, nil
 }

@@ -5,6 +5,21 @@ build `2026.10.10-001-dev-007-7a36a680`. The last section gives what
 the drill measured. This plan closes the open problem "A kept work tree
 with no volume".
 
+Since 2026-12-21, the watch's store is no longer enough evidence to
+remove a tree. After a dropped connection, the store can miss a new
+`PersistentVolume` with the same handle, and a test showed that the
+node then removed that volume's unpushed commit. The node now lists the
+`PersistentVolume`s from the API server first, keeps the tree when the
+list fails, and tries again at the hourly walk.
+
+The policy file now also names the `PersistentVolume` that its policy
+came from, and a stage writes it from a new list instead of the
+watch's store. Before, a `Delete` from one `PersistentVolume` could
+replace the `Retain` of another with the same handle. The node also
+renames a tree out of `volumes/` before it deletes the files. When a
+deletion stopped partway, the next stage of the handle took the missing
+files for a pod's deletions.
+
 ## The problem
 
 A writeable volume keeps its work tree on each node that staged it.

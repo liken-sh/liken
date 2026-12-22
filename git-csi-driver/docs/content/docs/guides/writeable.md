@@ -337,8 +337,9 @@ policy.
   `volumeHandle` stages from the tree on the same node, and its next
   push sends any commit that the last unstage could not push.
   [Restore](#restore) and [the credential](#the-credential) depend on
-  this. Before removing a tree, the driver checks again for a volume
-  with the same handle and for a change from `Delete` to `Retain`.
+  this. Before removing a tree, the driver asks the API server for a
+  volume with the same handle, and checks again for a change from
+  `Delete` to `Retain`.
 - **`Delete`** removes each tree, including any commit in it that no
   push sent. When you delete the claim, the `external-provisioner`
   deletes the released `PersistentVolume`, and the node plugin on each
@@ -346,7 +347,35 @@ policy.
   the driver waits for the stage to fail or for the volume to unstage
   and finish its final push. You can also delete the `PersistentVolume`
   first. A node plugin that is down at that time removes its tree when
-  it starts again.
+  it starts again. A node plugin that cannot confirm with the API server
+  that the `PersistentVolume` is gone keeps its tree, logs a warning,
+  and tries again within an hour.
+
+To keep the trees of a volume that has `Delete`, change its policy to
+`Retain`, and wait until every node that staged the volume has recorded
+the change before you delete anything. A node that has not seen `Retain`
+when the `PersistentVolume` goes away still removes its tree. That can
+happen while its node plugin is down or has lost its connection to the
+API server. Each node plugin logs a line when it records a policy:
+
+```sh
+kubectl --namespace liken-system logs --prefix --tail=-1 \
+  --selector app=git-csi-driver-node --container driver \
+  | grep "Recorded the reclaim policy"
+```
+
+On each of those nodes, the last line with the volume's handle has to
+say `policy=Retain`. A node plugin also logs the policies that it has
+recorded each time it starts, so the pod of a plugin that restarted or
+was replaced has a line too.
+
+A node keeps a tree when it cannot tell that `Delete` belongs to the
+volume that wrote it. This can happen when two `PersistentVolume`s have
+the same `volumeHandle`, or when the API server doesn't answer from the
+stage of a volume to its unstage. The tree then stays after the volumes
+with that handle are deleted. To remove such a tree,
+stage a `PersistentVolume` with that handle and `Delete` on the node,
+and delete it again.
 
 The driver never deletes the remote repository, under either policy.
 The pod's unstage pushes before the volume leaves the node, so `Delete`
@@ -356,7 +385,8 @@ or a side branch.
 
 So that the node's store does not grow with every ref a volume once
 used, the driver cleans it once an hour and after each tree that it
-removes. A volume counts as using its repository and ref as soon
+removes. It also deletes any files that an earlier removal left behind.
+A volume counts as using its repository and ref as soon
 as staging or an inline mount starts. The driver deletes the refs
 under `refs/git-csi/` that no volume uses,
 removes each bare repository that no volume and no work tree uses, and

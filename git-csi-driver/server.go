@@ -88,6 +88,7 @@ func newServer(ctx context.Context, cfg *config, logger *slog.Logger) (*server, 
 		// Mounts survive a driver restart, so the new driver resumes
 		// each volume the store still records.
 		plugin.resume(ctx)
+		plugin.logPolicies(ctx)
 		registry.registerNodeFacts(plugin.volumesByRepo)
 		// Measuring the store at start makes git_csi_store_bytes show
 		// the resumed store instead of zero until the first sweep. It

@@ -56,6 +56,10 @@ type node struct {
 	// an inotify instance does.
 	inotify func(int) (int, error)
 
+	// policyMu makes a read of a policy file and the write that depends
+	// on it one step. The watch, a stage, and a reclaim all write it.
+	policyMu sync.Mutex
+
 	mu        sync.Mutex
 	volumes   map[string]*volume
 	pending   map[string]*volumeOperation

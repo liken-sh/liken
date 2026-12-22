@@ -19,7 +19,11 @@ pushes. It watches each writeable work tree with inotify, and runs
 `PersistentVolume`s and claims of its volumes, and reads from them
 each claim's class and each request for a pull. When a
 `PersistentVolume` with the `Delete` reclaim policy is deleted, the
-plugin removes its work tree.
+plugin removes its work tree. The watch can miss a new volume with the
+same handle after a dropped connection, so the plugin asks the API
+server for a new list when it stages a volume and before it removes a
+tree. `reclaim_policy.go` explains which policy it records, and
+`removal.go` why it renames a tree before it deletes the files.
 
 The controller plugin validates the parameters of a
 `VolumeAttributesClass`. It does not implement `CreateVolume`. The
