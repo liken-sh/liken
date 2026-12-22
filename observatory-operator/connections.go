@@ -61,10 +61,6 @@ type link struct {
 	// before that step began, and without the mark it would connect the
 	// device again behind the step.
 	released bool
-	// restored is true once the loop connected the device after it was
-	// disconnected, and false for a device that this operator process
-	// has only seen connected.
-	restored bool
 }
 
 // link returns the record of the handle's INDI device.
@@ -325,7 +321,7 @@ func (o *operator) setUp(ctx context.Context, t *tree, ref serverRef, group, all
 		o.relayLocks(o.snapshot())
 		return nil
 	}
-	h.changeLink(func(l *link) { l.ready, l.restored = false, true })
+	h.changeLink(func(l *link) { l.ready = false })
 	wait, stop := context.WithTimeout(ctx, connectWait)
 	err := h.client().ConnectDevice(wait, h.name)
 	stop()

@@ -92,6 +92,11 @@ type operator struct {
 	// (activity.go).
 	runs     *runRecords
 	activity *activity
+	// stops records the moves that stopped short (movestops.go).
+	stops *moveStops
+	// life ends when the operator stops. A move that started is watched
+	// for as long as it, and not only for as long as its run (moves.go).
+	life context.Context
 	// loaded is set once claims, runs, and activity are loaded from the
 	// stored statuses. The status writer and the trigger controller
 	// wait for it, so the status writer never overwrites a stored
@@ -142,6 +147,8 @@ func newOperator(namespace string, client *apiclient.Client, dialer indi.Dialer)
 	// to activity notifies structure.
 	o.runs = newRunRecords(o.structure)
 	o.activity = newActivity(o.structure)
+	o.stops = newMoveStops(o.structure)
+	o.life = context.Background()
 	o.servers = newServers(o)
 	o.guiderConns = newGuiderConns(o)
 	return o
@@ -195,7 +202,7 @@ func (o *operator) faultOf(d *device) string {
 // namespaces.go owns the stores and notifies structure on each store
 // change.
 func (o *operator) run(ctx context.Context, s *stores) {
-	o.stores = s
+	o.stores, o.life = s, ctx
 	var group sync.WaitGroup
 	group.Go(func() { o.writeStatuses(ctx) })
 	group.Go(func() { o.keepLocks(ctx) })
@@ -220,6 +227,7 @@ func (o *operator) run(ctx context.Context, s *stores) {
 				// runner or trigger runs.
 				o.claims.load(t)
 				o.runs.load(t)
+				o.stops.load(t)
 				o.activity.load(t, o.claims)
 				loaded = true
 				o.loaded.Store(true)
@@ -251,6 +259,7 @@ func (o *operator) supervise(ctx context.Context, t *tree) error {
 	o.claims.forgetGone(t)
 	o.activity.forgetUnheld(t, o.claims)
 	o.runs.forget(o.snapshot)
+	o.stops.forget(o.snapshot)
 	o.servers.sync(ctx, t)
 	o.guiderConns.sync(ctx, t)
 	held := o.heldServers(t)

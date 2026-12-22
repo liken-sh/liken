@@ -44,6 +44,9 @@ spec:
         - name: Message
           type: string
           jsonPath: '.status.conditions[?(@.type=="Ready")].message'
+        - name: Move Stopped
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="MoveStopped")].status'
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
@@ -385,6 +388,11 @@ spec:
                                 The action's progress: `Pending`,
                                 `Running`, `Done`, `Failed`, or
                                 `Skipped` when it had nothing to do.
+                            moved:
+                              type: boolean
+                              description: >-
+                                `true` once the operator may have
+                                sent the device a move.
                             startTime:
                               type: string
                               format: date-time
@@ -720,7 +728,11 @@ spec:
                     `True` with the reason `EditPending` while an edit
                     of `spec.outbox` or of a `spec.fitsKeywords` waits
                     for the next session, and its message names each
-                    change.
+                    change. `MoveStopped` is `True` while a device of
+                    the telescope or of its observatory stopped before
+                    the end of a move, so a roof can be open, and its
+                    message names each such device. It is absent until
+                    a device stops.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

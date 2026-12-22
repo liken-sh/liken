@@ -121,6 +121,9 @@ func (o *operator) evaluateTriggers(ctx context.Context, t *tree, k *control) ti
 		times.start(r.kind)
 		live[r.record()] = true
 		retry := k.hasRetryAnnotation(r)
+		if retry {
+			o.stops.clear(r.record(), observatory.ReasonRetried, "A person set the retry annotation on "+r.String())
+		}
 		o.lateActivation(ctx, t, r, k, retry)
 		period, active := o.activePeriod(r)
 		for i, trigger := range r.procedures.Triggers {

@@ -46,6 +46,9 @@ spec:
         - name: Park
           type: string
           jsonPath: '.status.conditions[?(@.type=="Parked")].reason'
+        - name: Move Stopped
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="MoveStopped")].status'
         - name: Set Up Until
           type: string
           jsonPath: .status.setUpExpiryTime

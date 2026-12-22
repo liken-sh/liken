@@ -74,7 +74,7 @@ func badStatus(c observatory.Condition) observatory.ConditionStatus {
 		return conditions.False
 	case c.Type == observatory.ConditionSafe, c.Type == observatory.ConditionHorizonFound:
 		return conditions.False
-	case c.Type == observatory.ConditionAttentionNeeded:
+	case c.Type == observatory.ConditionAttentionNeeded, c.Type == observatory.ConditionMoveStopped:
 		return conditions.True
 	}
 	return ""

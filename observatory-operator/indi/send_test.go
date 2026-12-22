@@ -389,3 +389,70 @@ func TestAnsweredAcceptsAnActionThatTurnsItsSwitchOff(t *testing.T) {
 		}
 	})
 }
+
+// Worked tells a refusal from a move that stopped halfway. Both end in
+// Alert, and only the move was Busy before.
+func TestWorkedTellsARefusalFromAMoveThatStopped(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		states        []string
+		worked, known bool
+	}{
+		{"no reply", nil, false, false},
+		{"a refusal", []string{"Alert"}, false, true},
+		{"a move that stopped", []string{"Busy", "Alert"}, true, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, server := connectedDevice(t, "telescope")
+				server.mute()
+				sent, err := c.SetSwitches(server.device, "TELESCOPE_TRACK_STATE", map[string]bool{"TRACK_ON": true})
+				if err != nil {
+					t.Fatalf("sending the change: %v", err)
+				}
+				for _, state := range test.states {
+					server.send(`<setSwitchVector device="Telescope Simulator" name="TELESCOPE_TRACK_STATE" state="` + state + `"/>`)
+				}
+				synctest.Wait()
+				if worked, known := c.Worked(sent); worked != test.worked || known != test.known {
+					t.Errorf("Worked = %t, %t, want %t, %t", worked, known, test.worked, test.known)
+				}
+			})
+		})
+	}
+}
+
+// CompletedAt changes when a move ends well, whoever sent it, and not
+// when it starts, fails, or is only reported again.
+func TestCompletedAt(t *testing.T) {
+	update := func(state, on, off string) string {
+		return `<setSwitchVector device="Telescope Simulator" name="TELESCOPE_TRACK_STATE" state="` + state +
+			`"><oneSwitch name="TRACK_ON">` + on + `</oneSwitch><oneSwitch name="TRACK_OFF">` + off + `</oneSwitch></setSwitchVector>`
+	}
+	for _, test := range []struct {
+		name      string
+		updates   []string
+		completed bool
+	}{
+		{"a move that is still running", []string{update("Busy", "On", "Off")}, false},
+		{"a move that ended well", []string{update("Busy", "On", "Off"), update("Ok", "On", "Off")}, true},
+		{"a move with no Busy", []string{update("Ok", "On", "Off")}, true},
+		{"a move that stopped", []string{update("Busy", "On", "Off"), update("Alert", "Off", "Off")}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, server := connectedDevice(t, "telescope")
+				server.send(update("Idle", "Off", "On"))
+				synctest.Wait()
+				before := c.Sequence()
+				for _, u := range test.updates {
+					server.send(u)
+				}
+				synctest.Wait()
+				if got := c.CompletedAt(server.device, "TELESCOPE_TRACK_STATE") > before; got != test.completed {
+					t.Errorf("completed after the updates = %t, want %t", got, test.completed)
+				}
+			})
+		})
+	}
+}

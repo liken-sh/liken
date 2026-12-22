@@ -5,6 +5,7 @@ package main
 // weather, the dome unparks.
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -82,6 +83,17 @@ func TestUnsafeWeatherParksTheMountsAndThenTheDome(t *testing.T) {
 	})
 }
 
+// untimed replaces the seconds in Event messages. A run waits for the
+// status writer, whose passes are a second apart, so the same run can
+// take a second more.
+func untimed(messages []string) []string {
+	var out []string
+	for _, m := range messages {
+		out = append(out, regexp.MustCompile(`\d+ s\b`).ReplaceAllString(m, "N s"))
+	}
+	return out
+}
+
 // A trigger's run names its condition in its record and its Events, so
 // a person can see what started it. The record uses the trigger's name
 // as its key.
@@ -94,12 +106,12 @@ func TestATriggersRunNamesItsCondition(t *testing.T) {
 		if run.Trigger != "triggers[0]" || run.Summary != "When WeatherStation lab Safe=False: parked Dome lab" {
 			t.Errorf("the dome's run is trigger %q with summary %q, want triggers[0] and \"When WeatherStation lab Safe=False: parked Dome lab\"", run.Trigger, run.Summary)
 		}
-		got := w.eventsWith(observatory.DomeKind, "lab", reasonProcedureStarted, reasonProcedureDone)
+		got := untimed(w.eventsWith(observatory.DomeKind, "lab", reasonProcedureStarted, reasonProcedureDone))
 		want := []string{
 			"Normal ProcedureStarted: Procedure activation started: state: Unparked x1",
-			"Normal ProcedureDone: Procedure activation done in 1 s: found Dome lab unparked and opened its shutter x1",
+			"Normal ProcedureDone: Procedure activation done in N s: found Dome lab unparked and opened its shutter x1",
 			"Normal ProcedureStarted: Procedure triggers[0] (WeatherStation lab Safe=False) started: state: Parked x1",
-			"Normal ProcedureDone: Procedure triggers[0] (WeatherStation lab Safe=False) done in 0 s: parked Dome lab x1",
+			"Normal ProcedureDone: Procedure triggers[0] (WeatherStation lab Safe=False) done in N s: parked Dome lab x1",
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("the dome's Events =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -228,23 +240,26 @@ func TestARunThatStartedRunsToItsEnd(t *testing.T) {
 	})
 }
 
-// A run that is in progress when its resource's deactivation begins is
-// canceled, and the deactivation's own procedure runs.
+// A run that waits when its resource's deactivation begins is canceled,
+// and the deactivation's own procedure runs.
 func TestDeactivationStopsATriggersRun(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		w := readyWorld(t)
-		w.indi.hold("Telescope Simulator", "TELESCOPE_PARK")
+		w := startWorld(t)
+		safe := map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe"}
+		w.amend(observatory.MountKind, "east", func(spec map[string]any) {
+			spec["triggers"] = []any{map[string]any{
+				"when": map[string]any{"kind": "WeatherStation", "name": "lab", "type": "Safe", "status": "False"},
+				"run":  []any{map[string]any{"state": "Unparked", "requires": []any{safe}, "timeout": "1h"}},
+			}}
+		})
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
 		w.weather("Alert")
-		w.until(time.Minute, "the mount does not park", func() bool {
+		w.until(time.Minute, "the mount's run does not wait", func() bool {
 			return lastRun(t, w, observatory.MountKind, "east", "triggers[0]").State == observatory.StepRunning
 		})
-		// The fake driver answers no park until here. Releasing the hold
-		// now lets the deactivation's own park finish, and the trigger's
-		// run is still in progress when the deactivation begins.
-		w.indi.release("Telescope Simulator", "TELESCOPE_PARK")
-		at := time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
-		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop", "end": at})
+		w.endIn("east-tonight", "east", time.Minute)
 		run := w.runEnds(observatory.MountKind, "east", "triggers[0]", 5*time.Minute)
 		if run.State != observatory.StepSkipped || run.Summary != "When WeatherStation lab Safe=False: the activity of Mount east ended" {
 			t.Errorf("the mount's trigger run is %s %q, want Skipped with the summary \"When WeatherStation lab Safe=False: the activity of Mount east ended\"", run.State, run.Summary)
@@ -262,21 +277,19 @@ func TestANewOperatorResumesATriggersRun(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := readyWorld(t)
-		w.indi.hold("Telescope Simulator", "TELESCOPE_PARK")
+		w.indi.move(scope, mountPark)
 		w.weather("Alert")
-		w.until(time.Minute, "the mount's run is not recorded", func() bool {
-			return lastRun(t, w, observatory.MountKind, "east", "triggers[0]").State == observatory.StepRunning
+		w.until(time.Minute, "the mount does not start to park", func() bool {
+			return w.indi.parked("east-telescope", scope, mountPark) == "Busy PARK"
 		})
 		w.restart()
-		w.indi.release("Telescope Simulator", "TELESCOPE_PARK")
+		w.settle()
+		w.indi.setState("east-telescope", scope, mountPark, "Ok")
 		if run := w.runEnds(observatory.MountKind, "east", "triggers[0]", 15*time.Minute); run.State != observatory.StepDone {
 			t.Errorf("after the restart, the mount's run is %s %q, want Done", run.State, run.Summary)
 		}
 		if n := startedRuns(w.api, observatory.MountKind, "east", "triggers[0]"); n != 1 {
 			t.Errorf("the mount's run started %d times, want once", n)
-		}
-		if n := w.indi.count("east-telescope", "Telescope Simulator.TELESCOPE_PARK"); n != 2 {
-			t.Errorf("after the restart, the mount received %d parks, want 2: the held one and one from the new operator", n)
 		}
 	})
 }

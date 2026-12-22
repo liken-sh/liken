@@ -179,12 +179,15 @@ started it, so a trigger runs once for each transition.
 
 A resource's `status.procedures` records the last run of each
 trigger: its `trigger`, `since`, `state`, start and stop times,
-`summary`, and each action with its state, times, and summary. The reservation's
+`summary`, and each action with its state, times, and summary. An action
+that moves a device also has `moved`, which [Moves that stop
+short](#moves-that-stop-short) explains. The reservation's
 `Activation` and `Deactivation` steps copy the actions they waited on
 into `status.steps[].actions`, each with its resource, so
 `kubectl describe reservation` shows the whole activation. When an
 operator restart interrupts a run, the run resumes from its record and
-runs each action that is not `Done` again. A failed action fails its
+runs each action that is not `Done` again. It never sends a move again
+that may have started. A failed action fails its
 run and the step, and the later actions of that run don't start. The retry annotation runs a failed run again, and a
 run that is `Done` stays `Done`. Each run posts an Event on its
 resource when it starts and when it ends: `ProcedureStarted`,
@@ -195,6 +198,53 @@ kubectl get dome lab -n observatory -o jsonpath='{.status.procedures}'
 kubectl get rsv east-tonight -n observatory \
   -o jsonpath='{.status.steps[?(@.name=="Activation")].actions}'
 ```
+
+## Moves that stop short
+
+The operator sends each move of a dome, a mount, or a dust cap once. A
+move that started and did not reach its target may have been stopped by
+a person who saw something in its way, so the operator never sends it
+again by itself. The action fails, and the device's condition
+`MoveStopped` turns `True` with the reason `StoppedShort`. While it is
+`True`, nothing in the operator moves that device: no activation,
+trigger, or deactivation, in this session or in the next. The roof can
+be open.
+
+A move also counts as stopped short when the action's timeout ends
+before the device reports that it arrived, and when the driver loses
+its state during the move and comes back somewhere else.
+
+These clear the condition:
+
+- You set the annotation `observatory.liken.sh/retry=1` on the device.
+  The reason is then `Retried`, and the operator may move the device
+  again. It runs the device's failed trigger again if its condition
+  still holds.
+- The device completes a move that the operator did not send, such as
+  one that you start in KStars. The reason is then `MoveCompleted`.
+
+The `MOVE STOPPED` column of `kubectl get` shows the condition for each
+`Dome`, `Mount`, and `DustCap`. A `Reservation` has the same column and
+condition, and its message names the devices of its telescope and its
+observatory that stopped. A device that never stopped short has no
+`MoveStopped`. [A device stopped in the middle of a
+move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)
+says what to do.
+
+A driver that refuses a move, such as one that a park lock is
+blocking, never started it, so nothing stopped.
+
+Before the operator sends a move, it writes `moved: true` to the
+action's record and waits until the API server has it. So when the
+operator restarts between the two, the next copy knows that the move
+may have started. It then reads the device. If the device is still
+moving, the operator waits for it. If it is at its target, the action is
+`Done`. Otherwise the action fails, and the device counts as stopped
+short.
+
+A run that is canceled while its device moves watches the move to its
+end. The next run of that device waits for it, because a second change
+during a move makes many drivers stop where they are.
 
 ## Triggers
 
@@ -226,11 +276,7 @@ does meanwhile. A weather station that flaps, or that reconnects and
 reports `Safe` as `Unknown` for a moment, does not stop a park
 halfway. Only the resource's deactivation or the operator's stop ends
 a run. Deactivation ends it as `Skipped` with the reason, and a new
-copy of the operator resumes a run that the stop interrupted. When the
-driver of a moving device restarted too, the new operator can't tell
-whether the move had started, so it doesn't send a deactivation's park
-or close again, and the action fails. Check that nobody is working on
-the equipment, and then retry the reservation.
+copy of the operator resumes a run that the stop interrupted.
 
 After a restart, the operator writes no status until it has read
 each device whose phase is `Connected` from its INDI server, or until

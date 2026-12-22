@@ -215,6 +215,21 @@ func (c *Client) Accepted(ctx context.Context, sent Sent) (Property, error) {
 	return accepted, err
 }
 
+// Worked reports whether the device set the property to Busy after a
+// change. known is false when the client can't tell, because the
+// connection ended, the device deleted the property, or no update came.
+// A driver that refuses a change replies with Alert and no Busy before
+// it.
+func (c *Client) Worked(sent Sent) (worked, known bool) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	e := c.store.entry(sent.Device, sent.Property)
+	if !c.store.connected || c.store.connection != sent.connection || e == nil || e.defined != sent.defined || e.updated <= sent.sequence {
+		return false, false
+	}
+	return e.busy > sent.sequence, true
+}
+
 func (c *Client) settle(ctx context.Context, sent Sent, matchValues bool) (Property, error) {
 	var settled Property
 	err := c.waitFor(ctx, func(s *Store) (bool, error) {

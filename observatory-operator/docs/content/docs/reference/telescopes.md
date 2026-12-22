@@ -264,6 +264,7 @@ One action.
 | --- | --- | --- | --- |
 | <span id="statusproceduresactions--action"></span>`action` | string | yes | The action as its YAML reads, such as `state: Parked` or `cool: -10 °C within 0.5 °C`. |
 | <span id="statusproceduresactions--state"></span>`state` | string | yes | The action's progress: `Pending`, `Running`, `Done`, `Failed`, or `Skipped` when it had nothing to do. One of: `Pending`, `Running`, `Done`, `Failed`, `Skipped`. |
+| <span id="statusproceduresactions--moved"></span>`moved` | boolean | no | `true` once the operator may have sent the device a move. The operator writes it before it sends the change, so an operator that restarts never sends a move twice. When the driver refuses the change, the operator removes it. |
 | <span id="statusproceduresactions--starttime"></span>`startTime` | string | no | When the action began to run. |
 | <span id="statusproceduresactions--stoptime"></span>`stopTime` | string | no | When the action ended. |
 | <span id="statusproceduresactions--summary"></span>`summary` | string | no | What the action waits for or did. |

@@ -245,8 +245,13 @@ type ProcedureRun struct {
 type ActionRun struct {
 	// Action is the action written as in its YAML, such as
 	// "state: Parked".
-	Action    string     `json:"action"`
-	State     StepState  `json:"state"`
+	Action string    `json:"action"`
+	State  StepState `json:"state"`
+	// Moved is true once the operator may have sent the device a move.
+	// The API server has it before the driver has the change. A driver
+	// that refuses the change makes it false again. An action that is
+	// Failed with Moved set stopped short, and sets MoveStopped.
+	Moved     bool       `json:"moved,omitempty"`
 	StartTime *time.Time `json:"startTime,omitempty"`
 	StopTime  *time.Time `json:"stopTime,omitempty"`
 	Summary   string     `json:"summary,omitempty"`

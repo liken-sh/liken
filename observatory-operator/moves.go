@@ -1,0 +1,291 @@
+package main
+
+// A move of a dome, a mount, or a dust cap. The operator sends a move
+// once. A move that stops short may have been stopped by a person, with a
+// hand or a ladder in the roof, so nothing sends that device another
+// move until a person says so (movestops.go).
+//
+// The rule must hold across a restart of the operator. So before the
+// operator sends the change, it records `moved` in the action's record
+// and waits until the API server has it. An operator that stops between
+// the two leaves a record that says that the move may have started, and
+// the next operator reads the device and never sends the change again.
+// Only a refusal takes `moved` back: the driver replied with Alert and
+// was never Busy, as it does when a park lock is in force.
+//
+// A lost connection is not the end of a move. The operator waits for the
+// driver to return, and reads whether the device is still on its way, at
+// its target, or neither.
+//
+// The operator never sends a change while the device moves. libindi's
+// telescope aborts a park that receives another TELESCOPE_PARK, and
+// leaves the mount where it is.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/liken-sh/liken/observatory-operator/indi"
+	"github.com/liken-sh/liken/observatory-operator/observatory"
+)
+
+// moves reports whether the action moves the device. A flat panel's
+// state is a light.
+func (a action) moves(kind observatory.Kind) bool {
+	return a.State != "" && kind != observatory.FlatPanelKind
+}
+
+// moveLog connects a move to the record of its action.
+type moveLog struct {
+	// sent is true while the change may have reached the driver and the
+	// device is not known to be at the target.
+	sent bool
+	// resumed is true when the record of an earlier operator process says
+	// that the move may have started.
+	resumed bool
+	// stored is true once the API server has `moved` for this action.
+	stored bool
+	// changed is true once the operator watched the device move.
+	changed bool
+	// store records `moved`, and returns when the API server has it.
+	store func(context.Context) error
+	// watch has the action's deadline and ends when the operator stops.
+	// It does not end with the run: a canceled run watches a move that
+	// started to its end, because only then does anybody know whether
+	// the device stopped short.
+	watch context.Context
+	// run is the run's own context. When it is canceled during a move,
+	// left closes, and the run's caller goes on without it.
+	run  context.Context
+	left *leaving
+}
+
+// leaving tells the caller of a run that the run was canceled while its
+// device moves. The run keeps the resource until the move ends, so the
+// next run of the resource waits for that, and other resources do not.
+type leaving struct {
+	once sync.Once
+	c    chan struct{}
+}
+
+func newLeaving() *leaving { return &leaving{c: make(chan struct{})} }
+
+// flying makes a canceled run leave its caller. The returned function
+// ends that.
+func (m *moveLog) flying() (landed func() bool) {
+	return context.AfterFunc(m.run, func() { m.left.once.Do(func() { close(m.left.c) }) })
+}
+
+// stoppedShort is the error of a move that started and ended anywhere
+// but at its target, or whose end nobody saw.
+type stoppedShort struct{ why string }
+
+func (e stoppedShort) Error() string { return e.why }
+
+// moveTo carries out the state action of a device that moves.
+func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
+	target := interfaces[h.d.kind].states[a.State]
+	h, err := o.move(ctx, c, h, target, report)
+	if err != nil {
+		return "", err
+	}
+	summary := "found " + h.String() + " " + target.found
+	if c.move.changed {
+		summary = target.did + " " + h.String()
+	}
+	if h.d.kind != observatory.DomeKind {
+		return summary, nil
+	}
+	// The driver applies DOME_SHUTTER_PARK_POLICY only when the park
+	// state changes, so a dome that starts unparked with its shutter
+	// closed stays closed after an unpark. A dome with no DOME_SHUTTER,
+	// such as a roll-off roof, has no shutter to move.
+	shutter := shutterTargets[a.State]
+	if _, ok := h.client().Property(h.name, shutter.property); !ok {
+		return summary, nil
+	}
+	before := c.move.changed
+	c.move.changed = false
+	// The record does not say which of the two moves was sent. Only a
+	// park that this process watched to its end shows that the shutter's
+	// turn had not come.
+	c.move.sent = c.move.resumed && !before
+	_, err = o.move(ctx, c, h, shutter, report)
+	followed := c.move.changed
+	c.move.changed = before || followed
+	if err != nil || !followed {
+		return summary, err
+	}
+	return summary + " and " + shutter.did, nil
+}
+
+// shutterTargets maps a dome's park state to the shutter switch:
+// Parked closes the shutter, and Unparked opens it.
+var shutterTargets = map[string]switchTarget{
+	"Parked":   {"DOME_SHUTTER", "SHUTTER_CLOSE", "closing the shutter of", "closed its shutter", "closed"},
+	"Unparked": {"DOME_SHUTTER", "SHUTTER_OPEN", "opening the shutter of", "opened its shutter", "open"},
+}
+
+// move brings one switch property of a device to its target, and returns
+// the device's handle, which is a new one when the connection was lost on
+// the way. Each pass of the loop reads the property and does one thing,
+// so a change that arrives during a wait is never missed.
+func (o *operator) move(ctx context.Context, c procCall, h handle, target switchTarget, report func(string)) (handle, error) {
+	m := c.move
+	key := c.res.record()
+	// before is where a move that this action did not start was going.
+	before := o.stops.takeInterrupted(key, target.property)
+	if m.sent {
+		landed := m.flying()
+		defer func() { landed() }()
+	}
+	for {
+		now := ctx
+		if m.sent {
+			now = m.watch
+		}
+		if now.Err() != nil {
+			return h, o.endOfWait(now, m, h, target)
+		}
+		p, ok := h.property(now, target.property)
+		on := ok && p.State != indi.Alert && isOn(p, target.member)
+		switch {
+		case !ok && !m.sent:
+			return h, fmt.Errorf("no %s on %s", target.property, h)
+		case !ok && h.ready():
+			return h, stoppedShort{h.String() + " came back without " + target.property + " after the move started"}
+		case !ok:
+			next, err := o.returned(now, c, h, report)
+			if err != nil {
+				if now.Err() != nil {
+					err = o.endOfWait(now, m, h, target)
+				}
+				return h, err
+			}
+			h = next
+			continue
+		case p.State == indi.Busy:
+			// Whoever started this move, a person can stop it.
+			before = p.On()
+			if isOn(p, target.member) {
+				report(target.doing + " " + h.String())
+			} else {
+				report("waiting for " + h.String() + " to end the move to " + movingTo(h.d.kind, p))
+			}
+			_ = h.client().WaitFor(now, func(s *indi.Store) bool {
+				p, ok := s.Property(h.name, target.property)
+				return !ok || p.State != indi.Busy
+			})
+			m.changed = m.changed || isOn(p, target.member)
+			continue
+		case on:
+			m.sent = false
+			return h, nil
+		case m.sent || (before != nil && (p.State == indi.Alert || !slices.Equal(p.On(), before))):
+			m.sent = true
+			why := " stopped before it was " + target.found
+			if m.resumed && !m.changed {
+				why = " is not " + target.found + ", and it may have started to move before the operator restarted"
+			}
+			return h, stoppedShort{h.String() + why}
+		}
+		if err := o.mayMove(h.d); err != nil {
+			return h, err
+		}
+		if !m.stored {
+			if err := m.store(ctx); err != nil {
+				return h, fmt.Errorf("the API server did not store that %s starts to move: %w", h, err)
+			}
+			m.stored = true
+			// The device can have moved during the write, so read again.
+			continue
+		}
+		if interfaces[h.d.kind].locks {
+			// Park locks can refuse this move, so send each driver the
+			// current park states first (locks.go).
+			o.relayLocks(o.snapshot())
+		}
+		report(target.doing + " " + h.String())
+		sent, err := h.client().SetSwitches(h.name, target.property, map[string]bool{target.member: true})
+		if errors.Is(err, indi.ErrNotConnected) || errors.Is(err, indi.ErrNotDefined) || errors.Is(err, indi.ErrInvalid) {
+			// The client wrote nothing.
+			return h, fmt.Errorf("%s: %w", h, err)
+		}
+		m.sent = true
+		landed := m.flying()
+		defer func() { landed() }()
+		if err != nil {
+			continue
+		}
+		_, err = h.client().Settle(m.watch, sent)
+		var alert *indi.AlertError
+		if errors.As(err, &alert) {
+			if worked, known := h.client().Worked(sent); known && !worked {
+				m.sent = false
+				return h, fmt.Errorf("%s: %w", h, err)
+			}
+		}
+		m.changed = true
+	}
+}
+
+// endOfWait returns the error of a wait that its context ended. A move
+// that is not known to have ended counts as one that stopped short.
+func (o *operator) endOfWait(ctx context.Context, m *moveLog, h handle, target switchTarget) error {
+	cause := context.Cause(ctx)
+	if m.sent && errors.Is(cause, context.DeadlineExceeded) {
+		return stoppedShort{h.String() + " did not report that it was " + target.found + " in time"}
+	}
+	return cause
+}
+
+// movingTo names the state that a moving device is on its way to.
+func movingTo(kind observatory.Kind, p indi.Property) string {
+	for state, target := range interfaces[kind].states {
+		if target.property == p.Name && isOn(p, target.member) {
+			return state
+		}
+	}
+	for state, target := range shutterTargets {
+		if target.property == p.Name && isOn(p, target.member) {
+			return "the shutter's " + state + " position"
+		}
+	}
+	return "its last target"
+}
+
+// returned waits until a device whose connection was lost during a move
+// is connected again.
+func (o *operator) returned(ctx context.Context, c procCall, h handle, report func(string)) (handle, error) {
+	t := o.snapshot()
+	ref, placed := o.actsThrough(t, c, h.d)
+	if !placed {
+		return h, stoppedShort{h.String() + " lost its server during the move"}
+	}
+	next, err := o.awaitSetUp(ctx, report, ref, h.d, handle{})
+	if err == nil && next.server == nil {
+		err = stoppedShort{h.String() + " was disconnected during the move"}
+	}
+	if err != nil {
+		return h, err
+	}
+	return next, nil
+}
+
+// storedMove reports whether the API server has `moved` for action i of
+// the run. An object that is gone keeps no record.
+func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
+	d, ok := t.device(c.res.kind, c.res.name())
+	if !ok || d.object.Metadata.UID != c.res.meta.UID {
+		return true
+	}
+	return slices.ContainsFunc(d.object.Status.Procedures, func(s observatory.ProcedureRun) bool {
+		return s.Trigger == run.Trigger && isRunFor(s, *run.Since, time.Time{}) && len(s.Actions) == len(run.Actions) &&
+			s.Actions[i].Moved && s.Actions[i].State == observatory.StepRunning &&
+			s.Actions[i].StartTime != nil && s.Actions[i].StartTime.Equal(*run.Actions[i].StartTime)
+	})
+}

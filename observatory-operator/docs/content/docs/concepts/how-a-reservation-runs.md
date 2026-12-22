@@ -82,9 +82,10 @@ runs the observatory's `deactivation`. That happens after someone opens
 the dome again at the end of the night, or removes the finalizer of the
 reservation that was about to park it. When the dome still isn't closed,
 the step fails and the observatory's outputs stay on. The step also
-fails when an earlier park of the dome stopped short, because a person
-may have stopped it. Check the dome, and then retry the reservation to
-send the park again.
+fails while the dome's condition `MoveStopped` is `True`, because a
+person may have stopped the dome. [A device stopped in the middle of a
+move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)
+says how to clear it.
 
 When a step passes its deadline, or a device sets a property to Alert
 after a change, the step fails and the reservation is `Failed`. The
@@ -123,6 +124,10 @@ from the first step that reads a part of the record that changed:
 The `Retry` Event names the first step that runs again. A retry of a
 failed deactivation step records nothing new, because deactivation
 stops only what the session started.
+
+A device whose `MoveStopped` is `True` fails the retry too. Clear the
+condition first, with the same annotation on the device or by completing
+the move yourself.
 
 A procedure run of a trigger that failed, such as a dome park that the
 driver refused, does not run again for the same transition. After you

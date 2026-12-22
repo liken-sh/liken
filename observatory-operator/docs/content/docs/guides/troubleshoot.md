@@ -279,6 +279,36 @@ kubectl get dome lab -n observatory -o jsonpath='{.status.procedures}' | jq
   kubectl logs -n observatory job/<name>
   ```
 
+## A device stopped in the middle of a move
+
+The condition `MoveStopped` of a `Dome`, a `Mount`, or a `DustCap` is
+`True` when the operator moved the device and it did not arrive. The
+reservation has the condition too, and both show it in `kubectl get`:
+
+```sh
+kubectl get dome,mount,dustcap -n observatory
+kubectl get dome lab -n observatory \
+  -o jsonpath='{.status.conditions[?(@.type=="MoveStopped")].message}'
+```
+
+The operator does not move the device again by itself, not even when it
+rains, because a person may have stopped it for a reason. **The roof
+can be open.** Go and look, or use a camera that shows the equipment.
+When nothing is in the way, do one of these:
+
+* Let the operator move it again:
+
+  ```sh
+  kubectl annotate dome lab -n observatory observatory.liken.sh/retry=1
+  ```
+
+  This runs the device's failed trigger again if its condition still
+  holds. When the reservation's `Deactivation` step failed, retry the
+  reservation too, as [Run a failed step
+  again](#run-a-failed-step-again) shows.
+* Complete the move yourself, for example in KStars. The condition
+  turns `False` when the device arrives.
+
 ## Run a failed step again
 
 After a failed activation step, the telescope stays as the steps left

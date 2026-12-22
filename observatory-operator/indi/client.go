@@ -396,6 +396,28 @@ func (c *Client) DefinedAt(device, name string) (defined, connection uint64) {
 	return 0, c.store.connection
 }
 
+// Sequence returns the number of changes that the store has seen, for a
+// comparison with CompletedAt.
+func (c *Client) Sequence() uint64 {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.store.sequence
+}
+
+// CompletedAt returns the sequence number of the last update that
+// completed a change of a switch property, whoever sent the change: an
+// update to Ok after Busy, or to Ok with other switches On. A definition
+// completes nothing, because a driver that starts also defines its
+// property. It returns 0 when no update did.
+func (c *Client) CompletedAt(device, name string) uint64 {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if e := c.store.entry(device, name); e != nil {
+		return e.completed
+	}
+	return 0
+}
+
 // write sends one message on the current connection, or returns
 // ErrNotConnected.
 func (c *Client) write(message []byte) error {

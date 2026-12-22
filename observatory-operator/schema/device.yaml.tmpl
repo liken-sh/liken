@@ -175,6 +175,14 @@ conditions:
     `False` with the reason `Expired`.
     `AttentionNeeded` is `True` while a `notify` action
     asks a person to do something.
+    `MoveStopped` is `True` when the operator moved a
+    dome, a mount, or a dust cap and the move did not
+    reach its target. A person may have stopped it, so
+    the operator does not move the device again until
+    someone sets the annotation
+    `observatory.liken.sh/retry` on it, or completes a
+    move from another INDI client. A device that never
+    stopped short has no such condition.
   x-kubernetes-list-type: map
   x-kubernetes-list-map-keys: [type]
   items:

@@ -1095,6 +1095,15 @@ spec:
                                 The action's progress: `Pending`,
                                 `Running`, `Done`, `Failed`, or
                                 `Skipped` when it had nothing to do.
+                            moved:
+                              type: boolean
+                              description: >-
+                                `true` once the operator may have sent
+                                the device a move. The operator writes
+                                it before it sends the change, so an
+                                operator that restarts never sends a
+                                move twice. When the driver refuses the
+                                change, the operator removes it.
                             startTime:
                               type: string
                               format: date-time

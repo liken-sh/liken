@@ -1,0 +1,417 @@
+package main
+
+// A move is sent once. What happens to one that stops short, or whose
+// end nobody saw.
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/liken-sh/liken/observatory-operator/observatory"
+)
+
+// stopHalfway ends a move in progress as a person's abort does.
+func (w *world) stopHalfway(server, device, property string) {
+	w.t.Helper()
+	w.indi.halfway(device, property)
+	w.indi.setState(server, device, property, "Alert")
+}
+
+// halfway turns every switch of a property Off, because a roof that
+// stopped halfway is neither parked nor unparked.
+func (w *indiWorld) halfway(device, property string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, s := range w.servers {
+		for _, d := range s.drivers {
+			if p := d.find(property); d.device == device && p != nil {
+				for i := range p.Members {
+					p.Members[i].Value = "Off"
+				}
+			}
+		}
+	}
+}
+
+// domeStopsInTheRain is a Ready reservation whose dome started to close
+// for the rain and was stopped halfway.
+func domeStopsInTheRain(t *testing.T) *world {
+	t.Helper()
+	w := readyWorld(t)
+	w.indi.move(dome, domePark)
+	w.weather("Alert")
+	w.until(5*time.Minute, "the dome does not start to park", func() bool { return w.indi.parked(site, dome, domePark) == "Busy PARK" })
+	w.stopHalfway(site, dome, domePark)
+	w.settle()
+	return w
+}
+
+func (w *world) moveStopped(kind observatory.Kind, name string) string {
+	w.t.Helper()
+	c := w.conditionOn(kind, name, observatory.ConditionMoveStopped)
+	return strings.TrimSpace(string(c.Status) + " " + c.Reason)
+}
+
+func (w *world) wantMoveStopped(kind observatory.Kind, name, want string) {
+	w.t.Helper()
+	w.settle()
+	if got := w.moveStopped(kind, name); got != want {
+		w.t.Errorf("MoveStopped of %s %s = %q, want %q", kind.Name, name, got, want)
+	}
+}
+
+// Somebody stops the dome halfway. Neither the trigger, nor the end of
+// the reservation, nor a retry of the reservation, nor a new operator
+// moves it again.
+func TestADomeThatStoppedShortIsNeverMovedAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := domeStopsInTheRain(t)
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		parks := w.indi.count(site, dome+"."+domePark)
+
+		w.endIn("east-tonight", "east", time.Minute)
+		time.Sleep(time.Hour)
+		w.wantFailed("east-tonight", observatory.StepDeactivation, "Dome lab", "MoveStopped")
+		w.restart()
+		w.settle()
+		w.retry("east-tonight")
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		w.wantFailed("east-tonight", observatory.StepDeactivation, "Dome lab", "MoveStopped")
+		if n := w.indi.count(site, dome+"."+domePark); n != parks {
+			t.Errorf("the dome was sent %d moves after it stopped short, want none", n-parks)
+		}
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+
+		w.annotateRetry(observatory.DomeKind, "lab")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "False Retried")
+		w.indi.still(dome, domePark)
+		w.retry("east-tonight")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// still undoes move.
+func (w *indiWorld) still(device, property string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.moving, device+"."+property)
+}
+
+// The condition says what happened and what clears it, and each change
+// posts one Event.
+func TestMoveStoppedSaysHowToClearIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := domeStopsInTheRain(t)
+		time.Sleep(10 * time.Minute)
+		w.settle()
+		w.annotateRetry(observatory.DomeKind, "lab")
+		w.settle()
+		want := []string{
+			"Warning StoppedShort: Dome lab stopped before it was parked. Look at the equipment first. " +
+				"Then set the annotation observatory.liken.sh/retry=1 on Dome lab, or complete a move from another INDI client. " +
+				"Until then, the operator does not move it x1",
+			"Normal Retried: A person set the retry annotation on Dome lab x1",
+		}
+		if got := w.eventsWith(observatory.DomeKind, "lab", observatory.ReasonStoppedShort, observatory.ReasonRetried); !slices.Equal(got, want) {
+			t.Errorf("the dome's Events =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+}
+
+// A person moves the stopped dome from KStars. The stop ends when that
+// move completes, and not before.
+func TestAMoveThatAPersonCompletesEndsTheStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := domeStopsInTheRain(t)
+		w.indi.ask(site, dome, domePark, "PARK=Off", "UNPARK=On")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		w.indi.setState(site, dome, domePark, "Ok")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "False MoveCompleted")
+	})
+}
+
+// A driver that refuses a move never started it, so nothing stopped.
+func TestARefusedMoveIsNotAStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.refuse(scope, mountPark)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+		w.wantMoveStopped(observatory.MountKind, "east", "")
+		if run := lastRun(t, w, observatory.MountKind, "east", observatory.TriggerDeactivation); run.Actions[0].Moved {
+			t.Errorf("the refused park is %+v, want no moved", run.Actions[0])
+		}
+	})
+}
+
+// The operator stops after it sent a park and before the driver answers.
+// Nobody knows whether the mount started to move, so the next operator
+// does not send the park again.
+func TestANewOperatorDoesNotSendAMoveAgain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		then func(*world)
+		want string
+	}{
+		{"the driver never answered", func(*world) {}, "True StoppedShort"},
+		{"the mount is on its way", func(w *world) {
+			w.indi.setState("east-telescope", scope, mountPark, "Busy")
+			w.indi.report(scope, mountPark, "PARK", "On")
+			w.indi.report(scope, mountPark, "UNPARK", "Off")
+			w.start()
+			time.Sleep(time.Minute)
+			w.indi.setState("east-telescope", scope, mountPark, "Ok")
+		}, ""},
+		{"the mount arrived", func(w *world) {
+			w.indi.report(scope, mountPark, "PARK", "On")
+			w.indi.report(scope, mountPark, "UNPARK", "Off")
+		}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				w.indi.hold(scope, mountPark)
+				w.endIn("east-tonight", "east", time.Minute)
+				w.until(20*time.Minute, "the park is not sent", func() bool { return strings.Contains(w.lastSent("east-telescope", scope, mountPark), "PARK=On") })
+				w.halt()
+				w.indi.release(scope, mountPark)
+				parks := w.indi.count("east-telescope", scope+"."+mountPark)
+				c.then(w)
+				if w.stop == nil {
+					w.start()
+				}
+				time.Sleep(20 * time.Minute)
+				w.wantMoveStopped(observatory.MountKind, "east", c.want)
+				if n := w.indi.count("east-telescope", scope+"."+mountPark); n != parks {
+					t.Errorf("the park was sent %d times after the restart, want none", n-parks)
+				}
+			})
+		})
+	}
+}
+
+// lastSent returns the last change of a property that anybody sent.
+func (w *world) lastSent(server, device, property string) string {
+	last := ""
+	for _, change := range w.indi.changes() {
+		if strings.HasPrefix(change, server+" "+device+"."+property+" ") {
+			last = " " + strings.TrimPrefix(change, server+" "+device+"."+property+" ")
+		}
+	}
+	return last
+}
+
+// The connection to the server is lost during a park. The dome goes on,
+// and so does the action.
+func TestAMoveOutlastsItsConnection(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(dome, domePark)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(20*time.Minute, "the dome does not start to park", func() bool { return w.indi.parked(site, dome, domePark) == "Busy PARK" })
+		w.indi.cut(site)
+		time.Sleep(2 * time.Minute)
+		w.indi.setState(site, dome, domePark, "Ok")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+		w.settle()
+		w.ranItsDeactivation(observatory.DomeKind, "lab")
+	})
+}
+
+// The dome's driver restarts during a park, and comes back with the dome
+// open.
+func TestAMoveThatItsDriverLostIsAStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(dome, domePark)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(20*time.Minute, "the dome does not start to park", func() bool { return w.indi.parked(site, dome, domePark) == "Busy PARK" })
+		w.settle()
+		w.api.deleteNamed(podsCollection, "lab-dome")
+		time.Sleep(time.Hour)
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		w.wantFailed("east-tonight", observatory.StepDeactivation, "Dome lab")
+	})
+}
+
+// The reservation ends while its mount unparks. The mount's park waits
+// for the end of that move, because a change that arrives during a move
+// stops it.
+func TestADeactivationWaitsForTheMoveInProgress(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, want string
+		end        func(*world)
+	}{
+		{"the mount arrives", "", func(w *world) { w.indi.setState("east-telescope", scope, mountPark, "Ok") }},
+		{"somebody stops the mount", "True StoppedShort", func(w *world) { w.stopHalfway("east-telescope", scope, mountPark) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.move(scope, mountPark)
+				w.endIn("east-tonight", "east", 5*time.Minute)
+				w.until(20*time.Minute, "the mount does not start to unpark", func() bool {
+					return w.indi.parked("east-telescope", scope, mountPark) == "Busy UNPARK"
+				})
+				time.Sleep(8 * time.Minute)
+				synctest.Wait()
+				if got := w.indi.parked("east-telescope", scope, mountPark); got != "Busy UNPARK" {
+					t.Errorf("TELESCOPE_PARK = %q during the mount's move, want %q", got, "Busy UNPARK")
+				}
+				w.indi.still(scope, mountPark)
+				c.end(w)
+				time.Sleep(20 * time.Minute)
+				w.wantMoveStopped(observatory.MountKind, "east", c.want)
+			})
+		})
+	}
+}
+
+// libindi reports the mount's coordinates Busy during a park, as during
+// a slew. StopWork leaves such a mount alone.
+func TestStopWorkLeavesAMountThatParks(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(scope, mountPark)
+		w.weather("Alert")
+		w.until(5*time.Minute, "the mount does not start to park", func() bool {
+			return w.indi.parked("east-telescope", scope, mountPark) == "Busy PARK"
+		})
+		w.indi.setState("east-telescope", scope, "EQUATORIAL_EOD_COORD", "Busy")
+		w.endIn("east-tonight", "east", time.Minute)
+		time.Sleep(3 * time.Minute)
+		synctest.Wait()
+		if n := w.indi.count("east-telescope", scope+".TELESCOPE_ABORT_MOTION"); n != 0 {
+			t.Errorf("the mount was aborted %d times during its park, want none", n)
+		}
+	})
+}
+
+// A person who watches only the reservation sees there that the dome can
+// be open, and sees it in kubectl get. The columns of the dome show it
+// too.
+func TestAReservationReportsADeviceThatStoppedShort(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := domeStopsInTheRain(t)
+		w.settle()
+		c := w.conditionOn(observatory.ReservationKind, "east-tonight", observatory.ConditionMoveStopped)
+		want := "Stopped before the end of a move: Dome lab. The MoveStopped condition of each device says what to do"
+		if c.Status != observatory.ConditionTrue || c.Message != want {
+			t.Errorf("the reservation's MoveStopped is %+v, want True with %q", c, want)
+		}
+		reservation, _ := w.api.object(kindCollection(observatory.ReservationKind), "east-tonight")
+		lab, _ := w.api.object(kindCollection(observatory.DomeKind), "lab")
+		for _, row := range []map[string]string{printerRow(t, "deploy/reservations-crd.yaml", reservation), printerRow(t, "deploy/domes-crd.yaml", lab)} {
+			if row["Move Stopped"] != "True" {
+				t.Errorf("the printer row is %v, want Move Stopped True", row)
+			}
+		}
+
+		w.annotateRetry(observatory.DomeKind, "lab")
+		w.settle()
+		w.settle()
+		if got := w.moveStopped(observatory.ReservationKind, "east-tonight"); got != "False NoneStopped" {
+			t.Errorf("the reservation's MoveStopped = %q after the retry, want %q", got, "False NoneStopped")
+		}
+	})
+}
+
+// A mount that is still on its way at the action's timeout counts as
+// stopped short, because nobody knows whether it will arrive. When it
+// arrives after all, the condition clears.
+func TestAMoveThatOutlastsItsTimeoutIsAStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(scope, mountPark)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+		w.wantMoveStopped(observatory.MountKind, "east", "True StoppedShort")
+		w.wantFailed("east-tonight", observatory.StepDeactivation, "Mount east did not report that it was parked in time")
+		w.indi.setState("east-telescope", scope, mountPark, "Ok")
+		w.wantMoveStopped(observatory.MountKind, "east", "False MoveCompleted")
+	})
+}
+
+// A person stops a move while no operator runs. The new operator finds
+// the device stopped on the way, and sends nothing.
+func TestAMoveThatAPersonStoppedWhileNoOperatorRanIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, server, device, property string
+		kind                           observatory.Kind
+		object                         string
+		before                         func(*world)
+	}{
+		{"a mount", "east-telescope", scope, mountPark, observatory.MountKind, "east", func(*world) {}},
+		{"a dome", site, dome, domePark, observatory.DomeKind, "lab", func(*world) {}},
+		{"a shutter", site, dome, "DOME_SHUTTER", observatory.DomeKind, "lab", func(w *world) {
+			w.indi.ask(site, dome, "DOME_SHUTTER_PARK_POLICY", "SHUTTER_CLOSE_ON_PARK=Off", "SHUTTER_OPEN_ON_UNPARK=Off")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				c.before(w)
+				w.indi.move(c.device, c.property)
+				w.endIn("east-tonight", "east", time.Minute)
+				w.until(20*time.Minute, "the move does not start", func() bool { return w.indi.state(c.server, c.device, c.property) == "Busy" })
+				w.settle()
+				sent := w.indi.count(c.server, c.device+"."+c.property)
+				w.halt()
+				w.stopHalfway(c.server, c.device, c.property)
+				w.start()
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if n := w.indi.count(c.server, c.device+"."+c.property) - sent; n != 0 {
+					t.Errorf("%s was sent %d times after a person stopped the move, want none", c.property, n)
+				}
+				if got := w.moveStopped(c.kind, c.object); !strings.HasPrefix(got, "True StoppedShort") {
+					t.Errorf("MoveStopped = %q, want it True", got)
+				}
+			})
+		})
+	}
+}
+
+// A person deletes the dust cap, and its deactivation closes it. The
+// reservation ends meanwhile, so the closing passes to the Deactivation
+// step, and somebody stops the cap before that step begins.
+func TestAMoveStoppedBetweenTwoRunsIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(dustCap, "CAP_PARK")
+		w.indi.setState("east-telescope", camera, "CCD_EXPOSURE", "Busy")
+		w.indi.hold(camera, "CCD_ABORT_EXPOSURE")
+		before := w.indi.count("east-telescope", dustCap+".CAP_PARK")
+		w.api.deleteNamed(kindCollection(observatory.DustCapKind), "east")
+		w.until(time.Minute, "the dust cap does not close", func() bool { return w.indi.parked("east-telescope", dustCap, "CAP_PARK") == "Busy PARK" })
+		w.endIn("east-tonight", "east", 10*time.Second)
+		time.Sleep(20 * time.Second)
+		w.stopHalfway("east-telescope", dustCap, "CAP_PARK")
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if n := w.indi.count("east-telescope", dustCap+".CAP_PARK") - before; n != 1 {
+			t.Errorf("CAP_PARK was sent %d times, want 1", n)
+		}
+	})
+}

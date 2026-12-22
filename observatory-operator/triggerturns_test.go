@@ -89,21 +89,17 @@ func TestARunWhoseConditionChangedWhileItWaitedDoesNotBegin(t *testing.T) {
 	})
 }
 
-// Deactivation skips the run in progress and the run that waits, and
-// then the dome's own deactivation procedure runs.
+// Deactivation skips the run that waits. The run whose move is in
+// progress watches it to its end, and then the dome's own deactivation
+// procedure runs.
 func TestDeactivationEndsARunThatWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := parkingDome(t)
-		at := time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
-		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop", "end": at})
-		for _, c := range []struct{ trigger, summary string }{
-			{"triggers[0]", "When WeatherStation lab Safe=False: the activity of Dome lab ended"},
-			{"triggers[1]", "When WeatherStation lab Safe=True for 20m: the activity of Dome lab ended, so the run did not begin"},
-		} {
-			if run := w.runEnds(observatory.DomeKind, "lab", c.trigger, 5*time.Minute); run.State != observatory.StepSkipped || run.Summary != c.summary {
-				t.Errorf("%s is %s %q, want Skipped %q", c.trigger, run.State, run.Summary, c.summary)
-			}
+		w.endIn("east-tonight", "east", time.Minute)
+		waits := w.runEnds(observatory.DomeKind, "lab", "triggers[1]", 5*time.Minute)
+		if want := "When WeatherStation lab Safe=True for 20m: the activity of Dome lab ended, so the run did not begin"; waits.State != observatory.StepSkipped || waits.Summary != want {
+			t.Errorf("the run that waits is %s %q, want Skipped %q", waits.State, waits.Summary, want)
 		}
 		w.indi.setState("lab-observatory", "Dome Simulator", "DOME_PARK", "Ok")
 		if run := w.runEnds(observatory.DomeKind, "lab", observatory.TriggerDeactivation, 15*time.Minute); run.State != observatory.StepDone {

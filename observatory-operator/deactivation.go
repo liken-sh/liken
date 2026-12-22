@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -203,7 +204,7 @@ func (r *runner) stopWork(ctx context.Context, w *stepWork) (outcome, error) {
 	}
 	handles = slices.DeleteFunc(handles, func(h handle) bool {
 		of := interfaces[h.d.kind]
-		return of.abort == "" || !h.serving() || !busy(h, of.watched)
+		return of.abort == "" || !h.serving() || !busy(h, of.watched) || parking(h)
 	})
 	if len(handles) > 0 {
 		var names []string
@@ -232,6 +233,17 @@ func (r *runner) stopWork(ctx context.Context, w *stepWork) (outcome, error) {
 		return skipped("%s", strings.Join(slices.Concat(why, []string{"found no exposure or slew to abort"}, notes), "; "))
 	}
 	return done("%s", strings.Join(slices.Concat(why, did, notes), "; "))
+}
+
+// parking reports whether a mount is on its way to its park. libindi
+// reports EQUATORIAL_EOD_COORD Busy during a park too, and an abort would
+// leave the mount short of the park that the Deactivation step asks for.
+func parking(h handle) bool {
+	if h.d.kind != observatory.MountKind {
+		return false
+	}
+	p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
+	return ok && p.State == indi.Busy && isOn(p, "PARK")
 }
 
 // abortLimit limits the stop of one device, and of PHD2. The devices

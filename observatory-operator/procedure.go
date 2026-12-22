@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -86,16 +85,17 @@ type procCall struct {
 	// session connected, the action waits until the device is connected
 	// again, and fails if it is not.
 	ending bool
-	// mayHaveMoved is true for an action that a restart of the operator
-	// interrupted, unless the action was still waiting. The change can
-	// be on its way to the device, or a person can have stopped the
-	// move (deviceHandle).
-	mayHaveMoved bool
 	// on is the server to act through when the device has left it but
 	// its driver still runs there (leaves.go). When on is zero, the run
 	// acts through the device's own server.
 	on    serverRef
 	event event
+	// move connects the action that runs now to its record (moves.go).
+	// runAction sets it.
+	move *moveLog
+	// left is closed when the run is canceled while its device moves.
+	// runProcedure sets it.
+	left *leaving
 }
 
 // leftBehind reports whether cause ends a run that another runner must
@@ -162,6 +162,11 @@ func (o *operator) settled(c procCall) (bool, error) {
 // that names the resource when an action fails. A run that has begun
 // does not stop when its event ends. Only its context stops it, when
 // the resource's deactivation begins or the operator stops.
+//
+// When the context ends while the device moves, runProcedure returns, and
+// the run watches the move to its end in the background. It keeps the
+// resource until then, so the resource's next run waits for the end of
+// the move, and nothing else does.
 func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 	if len(c.actions) == 0 {
 		return nil
@@ -169,6 +174,20 @@ func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 	if done, err := o.settled(c); done {
 		return err
 	}
+	c.left = newLeaving()
+	ended := make(chan error, 1)
+	// The caller is counted in running or is waited for before it, so
+	// the count can't start from zero while a stop waits for it.
+	o.running.Go(func() { ended <- o.runToEnd(ctx, c) })
+	select {
+	case err := <-ended:
+		return err
+	case <-c.left.c:
+		return context.Cause(ctx)
+	}
+}
+
+func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	key := c.res.record()
 	pending := false
 	err := o.runs.acquire(ctx, key, c.label(), func(holder string) {
@@ -288,16 +307,12 @@ func (o *operator) procedureStarted(c procCall) {
 		fmt.Sprintf("Procedure %s started: %s", c.label(), strings.Join(described, ", ")))
 }
 
-// waitingFor starts the summary of an action that has not sent its
-// change yet.
-const waitingFor = "Waiting for "
-
 // runAction runs action i of a run, and writes the action's progress
 // into run's record.
 func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.ProcedureRun, i int) error {
 	key, a := c.res.record(), c.actions[i]
 	record := &run.Actions[i]
-	c.mayHaveMoved = record.State == observatory.StepRunning && !strings.HasPrefix(record.Summary, waitingFor)
+	mayHaveMoved := record.State == observatory.StepRunning && record.Moved
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)
@@ -311,10 +326,22 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 	}
 	limit, err := a.timeout()
 	summary := ""
+	var short stoppedShort
+	stopped := false
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, run: ctx, left: c.left}
+	c.move.store = func(ctx context.Context) error {
+		record.Moved = true
+		o.runs.put(key, *run)
+		return o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedMove(t, c, *run, i), "", nil })
+	}
 	if err == nil {
 		wait, cancel := context.WithTimeout(ctx, limit)
+		watch, stop := context.WithTimeout(o.life, limit)
+		defer stop()
+		c.move.watch = watch
 		summary, err = o.perform(ctx, wait, c, a, place{index: i, start: *run.StartTime, limit: limit}, report)
-		if err != nil && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
+		stopped = errors.As(err, &short)
+		if err != nil && !stopped && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), lowerFirst(firstNonEmpty(last, err.Error())))
 		}
 		cancel()
@@ -322,15 +349,26 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 	stop := stamp()
 	record.StopTime = &stop
 	switch {
+	case o.life.Err() != nil && err != nil:
+		// The operator is stopping. The run stays Running, and the next
+		// operator process resumes it. A move that was sent keeps
+		// `moved`.
+		return o.life.Err()
+	case stopped:
+		o.stops.stop(key, short.why)
+	default:
+		record.Moved = err == nil && c.move.changed
+	}
+	switch {
 	case err == nil:
 		record.State, record.Summary = observatory.StepDone, sentence(summary)
 	case isSkip(err):
 		record.State, record.Summary = observatory.StepSkipped, sentence(err.Error())
-	case ctx.Err() != nil && errors.Is(context.Cause(ctx), context.Canceled):
+	case !stopped && ctx.Err() != nil && errors.Is(context.Cause(ctx), context.Canceled):
 		// The operator is stopping. The run stays Running, and the
 		// next operator process resumes it.
 		return ctx.Err()
-	case ctx.Err() != nil:
+	case !stopped && ctx.Err() != nil:
 		// The run's context ended for a reason that is not a failure,
 		// such as a reservation that ended during its Activation step,
 		// or the resource's deactivation starting during a trigger's
@@ -379,10 +417,13 @@ type place struct {
 // perform waits for the action's `requires` and `after`, and then
 // performs the action. wait is ctx with the action's deadline.
 func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at place, report func(string)) (string, error) {
-	if err := o.requirements(wait, c, a, report); err != nil {
+	if c.move.sent {
+		// The move may have started before the operator restarted, so
+		// its waits are over.
+		wait = c.move.watch
+	} else if err := o.requirements(wait, c, a, report); err != nil {
 		return "", err
-	}
-	if err := o.predecessors(wait, c, a, report); err != nil {
+	} else if err := o.predecessors(wait, c, a, report); err != nil {
 		return "", err
 	}
 	if a.Job != nil {
@@ -402,7 +443,7 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 	if err != nil {
 		return "", err
 	}
-	summary, err := o.act(ctx, wait, h, a, report)
+	summary, err := o.act(ctx, wait, c, h, a, report)
 	return summary, o.explainRefusal(c, h, a, err)
 }
 
@@ -494,25 +535,26 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 	})
 }
 
-// moves reports whether the action moves the device. A flat panel's
-// state is a light.
-func (a action) moves(kind observatory.Kind) bool {
-	return a.State != "" && kind != observatory.FlatPanelKind
-}
-
-// atOrMovingTo reports whether the device is at the action's target or
-// on its way to it, so the action sends nothing.
-func (o *operator) atOrMovingTo(h handle, a action) bool {
-	target := interfaces[h.d.kind].states[a.State]
-	p, ok := h.client().Property(h.name, target.property)
-	return ok && p.State != indi.Alert && isOn(p, target.member)
-}
-
 // podReady reports whether the pod that runs the device's driver is
 // ready.
 func (t *tree) podReady(d *device) bool {
 	_, p, ok := t.podOf(d)
 	return ok && p.ready()
+}
+
+// actsThrough returns the server that a run reaches its device through.
+func (o *operator) actsThrough(t *tree, c procCall, d *device) (serverRef, bool) {
+	if c.on != (serverRef{}) {
+		return c.on, true
+	}
+	ref, placed := t.server(d)
+	if !placed && c.ending {
+		// A device that a person deleted, or whose OpticalTrain a
+		// person deleted, has no server, but its driver still runs on
+		// the server it left, and deactivation acts through it.
+		return t.runningOn(d)
+	}
+	return ref, placed
 }
 
 // deviceHandle returns the connected INDI device that serves the
@@ -530,23 +572,17 @@ func (o *operator) deviceHandle(ctx context.Context, c procCall, a action, repor
 	if !ok {
 		return handle{}, fmt.Errorf("%s is gone", c.res)
 	}
-	ref, placed := t.server(d)
-	if c.on != (serverRef{}) {
-		ref, placed = c.on, true
-	} else if refusal := t.ownershipOf(d).refusal; refusal != "" {
+	if refusal := t.ownershipOf(d).refusal; refusal != "" && c.on == (serverRef{}) {
 		return handle{}, skip(fmt.Sprintf("%s is not served: %s", c.res, refusal))
 	}
-	if !placed && c.ending {
-		// A device that a person deleted, or whose OpticalTrain a
-		// person deleted, has no server, but its driver still runs on
-		// the server it left, and deactivation acts through it.
-		ref, placed = t.runningOn(d)
-	}
+	ref, placed := o.actsThrough(t, c, d)
 	if !placed {
 		return handle{}, skip(fmt.Sprintf("%s is not installed", c.res))
 	}
 	var h handle
-	if c.ending {
+	// A move that may have started is not over because the connection
+	// is, so its action waits for the device too.
+	if c.ending || c.move.sent {
 		live, _ := o.connectedHandles(ctx, report, t, ref, []*device{d})
 		switch {
 		case len(live) > 0:
@@ -576,13 +612,6 @@ func (o *operator) deviceHandle(ctx context.Context, c procCall, a action, repor
 	}
 	if h.server == nil {
 		return handle{}, fmt.Errorf("%s is not connected", c.res)
-	}
-	if c.mayHaveMoved && a.moves(d.kind) && h.readLink().restored && !o.atOrMovingTo(h, a) {
-		// The driver restarted too, so it can't say whether the move
-		// started before. A move that stopped short may have been
-		// stopped by a person who is still there, so it is never sent
-		// again without one.
-		return handle{}, fmt.Errorf("the operator and the driver of %s restarted during this action, and the move may have started before", c.res)
 	}
 	// After an operator restart, the server sends each device's
 	// definitions again, and an interface's properties can arrive after

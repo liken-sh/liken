@@ -410,6 +410,11 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	}
 	next.Conditions = append(next.Conditions, state...)
 	next.Conditions = withAttention(next.Conditions, next.Procedures, d.object.Status.Conditions, o.activeSince(t.ofDevice(d)))
+	// The runs were read above, and a run that stops short records the
+	// stop first, so no status has the Failed run without the condition.
+	if c, ok := o.moveStopped(t, d); ok {
+		next.Conditions = append(next.Conditions, c)
+	}
 	for i := range next.Conditions {
 		next.Conditions[i].ObservedGeneration = next.ObservedGeneration
 	}

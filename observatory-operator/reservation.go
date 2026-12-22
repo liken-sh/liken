@@ -43,6 +43,9 @@ type runner struct {
 	// session is the EditsPending condition that updateEditsPending last set,
 	// or nil when there is none.
 	session *observatory.Condition
+	// stopped is the MoveStopped condition that observe last set, or nil
+	// when no device of the session has stopped short (movestops.go).
+	stopped *observatory.Condition
 	// guiderLink has the UIDs of the guider's pod and the INDI server's
 	// pod when the runner last saw PHD2 with its equipment connected.
 	// When either pod changes, the runner checks PHD2's equipment again
@@ -84,7 +87,7 @@ func (r *runner) run(ctx context.Context) {
 		if first {
 			r.status, r.logged, first = r.res.Status, r.res.Status.Phase, false
 			r.status.Steps = renameStoredSteps(r.res.Status.Steps)
-			r.session = storedSession(r.res.Status)
+			r.session, r.stopped = storedSession(r.res.Status), storedStop(r.res.Status)
 			if finished(r.res) {
 				// A finished reservation has no step to run, but a person
 				// can still edit it, so observe updates
@@ -498,9 +501,10 @@ func (r *runner) save(ctx context.Context) error {
 		// phase changes, and the runner posts an Event for each of
 		// those (events.go). EditsPending changes when a person edits
 		// a spec, so save posts its Event.
+		// MoveStopped follows the devices.
 		for _, c := range transitions {
-			if c.Type == observatory.ConditionEditsPending {
-				r.o.recorder.Transition(reference(observatory.ReservationKind, r.res.Metadata), c, "")
+			if c.Type == observatory.ConditionEditsPending || c.Type == observatory.ConditionMoveStopped {
+				r.o.recorder.Transition(reference(observatory.ReservationKind, r.res.Metadata), c, badStatus(c))
 			}
 		}
 	}
@@ -526,11 +530,17 @@ func (r *runner) edited() bool {
 
 // observe writes the status when the spec changed since the last write
 // (see edited), or when updateEditsPending changed the EditsPending
-// condition. An edit of an Observatory, a Telescope, or a Camera does
+// condition, or when a device stopped short of its target or no longer
+// does (movestops.go). An edit of an Observatory, a Telescope, or a Camera does
 // not change the reservation's generation, so the runner's waits call
 // observe each time o.structure notifies, which every watch event does.
 func (r *runner) observe(ctx context.Context) {
-	if judged := r.updateEditsPending(r.o.snapshot()); judged || r.edited() {
+	t := r.o.snapshot()
+	judged := r.updateEditsPending(t)
+	if next := r.stoppedDevices(t); !sameState(next, r.stopped) {
+		r.stopped, judged = next, true
+	}
+	if judged || r.edited() {
 		r.save(ctx)
 	}
 }
@@ -577,6 +587,9 @@ func (r *runner) compose() {
 	s.Conditions = []observatory.Condition{ready, safe}
 	if r.session != nil && s.Phase != observatory.ReservationReleased {
 		s.Conditions = append(s.Conditions, *r.session)
+	}
+	if r.stopped != nil && s.Phase != observatory.ReservationReleased {
+		s.Conditions = append(s.Conditions, *r.stopped)
 	}
 	for i := range s.Conditions {
 		s.Conditions[i].ObservedGeneration = s.ObservedGeneration

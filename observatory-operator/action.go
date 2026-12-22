@@ -112,7 +112,7 @@ type switchTarget struct {
 // action's deadline. ctx has no deadline, because the cooler's switch-off
 // after a warm-up must finish even when the action's deadline has
 // passed.
-func (o *operator) act(ctx, wait context.Context, h handle, a action, report func(string)) (string, error) {
+func (o *operator) act(ctx, wait context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
 	of := interfaces[h.d.kind]
 	switch {
 	case a.Cool != nil && of.cooler:
@@ -124,54 +124,18 @@ func (o *operator) act(ctx, wait context.Context, h handle, a action, report fun
 		if !ok {
 			return "", fmt.Errorf("a %s has no state %s", h.d.kind.Name, a.State)
 		}
-		if of.locks {
-			// Park locks can refuse this move, so send each driver
-			// the current park states first (locks.go).
-			o.relayLocks(o.snapshot())
+		if a.moves(h.d.kind) {
+			return o.moveTo(wait, c, h, a, report)
 		}
 		report(target.doing + " " + h.String())
 		changed, err := h.switchOn(wait, target.property, target.member)
 		if err != nil {
 			return "", err
 		}
-		summary := "found " + h.String() + " " + target.found
 		if changed {
-			summary = target.did + " " + h.String()
+			return target.did + " " + h.String(), nil
 		}
-		if h.d.kind != observatory.DomeKind {
-			return summary, nil
-		}
-		moved, err := shutterFollows(wait, h, a.State, report)
-		if err != nil || moved == "" {
-			return summary, err
-		}
-		return summary + " and " + moved, nil
+		return "found " + h.String() + " " + target.found, nil
 	}
 	return "", fmt.Errorf("a %s cannot run %s", h.d.kind.Name, a)
-}
-
-// shutterTargets maps a dome's park state to the shutter switch:
-// Parked closes the shutter, and Unparked opens it.
-var shutterTargets = map[string]switchTarget{
-	"Parked":   {"DOME_SHUTTER", "SHUTTER_CLOSE", "closing the shutter of", "closed its shutter", ""},
-	"Unparked": {"DOME_SHUTTER", "SHUTTER_OPEN", "opening the shutter of", "opened its shutter", ""},
-}
-
-// shutterFollows moves a dome's shutter to match its park state and
-// returns what it did, or "" when the shutter was already there. The
-// driver applies DOME_SHUTTER_PARK_POLICY only when the park state
-// changes, so a dome that starts unparked with its shutter closed stays
-// closed after an unpark. A dome with no DOME_SHUTTER property, such as
-// a roll-off roof, has no shutter to move.
-func shutterFollows(ctx context.Context, h handle, state string, report func(string)) (string, error) {
-	target := shutterTargets[state]
-	if _, ok := h.client().Property(h.name, target.property); !ok {
-		return "", nil
-	}
-	report(target.doing + " " + h.String())
-	changed, err := h.switchOn(ctx, target.property, target.member)
-	if err != nil || !changed {
-		return "", err
-	}
-	return target.did, nil
 }

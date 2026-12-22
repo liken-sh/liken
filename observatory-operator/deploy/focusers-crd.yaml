@@ -1088,6 +1088,14 @@ spec:
                     keeps it until it expires and turns `False` with the
                     reason `Expired`. `AttentionNeeded` is `True` while
                     a `notify` action asks a person to do something.
+                    `MoveStopped` is `True` when the operator moved a
+                    dome, a mount, or a dust cap and the move did not
+                    reach its target. A person may have stopped it, so
+                    the operator does not move the device again until
+                    someone sets the annotation
+                    `observatory.liken.sh/retry` on it, or completes a
+                    move from another INDI client. A device that never
+                    stopped short has no such condition.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:
@@ -1230,6 +1238,15 @@ spec:
                                 The action's progress: `Pending`,
                                 `Running`, `Done`, `Failed`, or
                                 `Skipped` when it had nothing to do.
+                            moved:
+                              type: boolean
+                              description: >-
+                                `true` once the operator may have sent
+                                the device a move. The operator writes
+                                it before it sends the change, so an
+                                operator that restarts never sends a
+                                move twice. When the driver refuses the
+                                change, the operator removes it.
                             startTime:
                               type: string
                               format: date-time

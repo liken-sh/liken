@@ -128,23 +128,23 @@ func TestANewOperatorContinuesDeactivation(t *testing.T) {
 		w := startWorld(t)
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
 		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
-		w.indi.hold("Telescope Simulator", "TELESCOPE_PARK")
+		w.indi.hold(camera, "CCD_TEMPERATURE")
+		const setpoint = camera + ".CCD_TEMPERATURE"
+		sent := w.indi.count("east-telescope", setpoint)
 		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
-		w.until(time.Minute, "the park does not run", func() bool {
-			r, _ := w.reservation("east-tonight")
-			return strings.Contains(stepText(stepOf(r, observatory.StepDeactivation)), "Mount east state: Parked Running")
-		})
+		w.until(time.Minute, "the camera does not warm", func() bool { return w.indi.count("east-telescope", setpoint) == sent+1 })
+		w.settle()
 		w.restart()
-		w.indi.release("Telescope Simulator", "TELESCOPE_PARK")
-		// The driver never answered the first park, so the restarted
-		// operator sends it again. The simulator starts unparked, so
-		// activation sent no TELESCOPE_PARK of its own.
+		w.indi.release(camera, "CCD_TEMPERATURE")
+		// The driver never answered the first setpoint, so the restarted
+		// operator sends it again. A park is never sent again
+		// (moves_test.go).
 		w.until(25*time.Minute, "the reservation is not deleted", func() bool {
 			_, ok := w.reservation("east-tonight")
 			return !ok
 		})
-		if n := w.indi.count("east-telescope", "Telescope Simulator.TELESCOPE_PARK"); n != 2 {
-			t.Errorf("the mount received TELESCOPE_PARK %d times, want the park and the park again", n)
+		if n := w.indi.count("east-telescope", setpoint) - sent; n != 2 {
+			t.Errorf("the camera received its setpoint %d times, want the setpoint and the setpoint again", n)
 		}
 		if pods := w.api.names(podsCollection); len(pods) != 0 {
 			t.Errorf("pods after the release: %v, want none", pods)

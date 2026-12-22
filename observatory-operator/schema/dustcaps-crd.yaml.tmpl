@@ -39,6 +39,9 @@ spec:
         - name: Cover
           type: string
           jsonPath: '.status.conditions[?(@.type=="Open")].reason'
+        - name: Move Stopped
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="MoveStopped")].status'
         - name: Set Up Until
           type: string
           jsonPath: .status.setUpExpiryTime

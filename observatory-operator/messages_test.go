@@ -83,16 +83,12 @@ func TestAFinishedReservationShowsNoStep(t *testing.T) {
 		if r.Status.Step != "" || safe.Message != "Safe to power off" {
 			t.Errorf("a Released reservation has step %q and SafeToPowerOff %+v, want no step and \"Safe to power off\"", r.Status.Step, safe)
 		}
-		// The simulators respond at once, so a step takes 0 s on the
-		// bubble's clock. Activation takes 1 s because the dome waits
-		// for the weather station's Safe condition, which the status
-		// writer writes within a second.
-		events := eventMessages(w.api)
+		events := untimed(eventMessages(w.api))
 		for _, want := range []string{
-			"Wait: Done in 0 s: took Telescope east",
-			"Ready: Ready in 1 s at east-telescope.observatory.svc:7624",
+			"Wait: Done in N s: took Telescope east",
+			"Ready: Ready in N s at east-telescope.observatory.svc:7624",
 			"Deactivating: Deactivating Telescope east",
-			"Released: Released in 0 s: Telescope east is safe to power off",
+			"Released: Released in N s: Telescope east is safe to power off",
 		} {
 			if !slices.Contains(events, want) {
 				t.Errorf("the Events are %q, want one to be %q", events, want)

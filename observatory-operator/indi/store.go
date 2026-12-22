@@ -33,9 +33,10 @@ type device struct {
 }
 
 // An entry is one property with the store's sequence number at its
-// first definition, its last definition, its last change, and its last
-// change to Busy. Settle and Sync compare these numbers with the
-// sequence at the time of a send, because several changes can arrive
+// first definition, its last definition, its last change, its last
+// change to Busy, and the last update that completed a change. Settle,
+// Sync, and the callers of CompletedAt compare these numbers with the
+// sequence at an earlier time, because several changes can arrive
 // between two of their checks.
 type entry struct {
 	property  Property
@@ -43,6 +44,7 @@ type entry struct {
 	redefined uint64
 	updated   uint64
 	busy      uint64
+	completed uint64
 }
 
 // Connected reports whether the client has a connection to the server.
@@ -122,6 +124,9 @@ func (s *Store) define(p Property) {
 
 func (s *Store) update(e *entry, p Property) {
 	s.sequence++
+	if p.State == Ok && (e.property.State == Busy || !slices.Equal(e.property.On(), p.On())) {
+		e.completed = s.sequence
+	}
 	e.set(p, s.sequence)
 }
 

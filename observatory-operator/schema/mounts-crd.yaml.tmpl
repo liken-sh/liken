@@ -45,6 +45,9 @@ spec:
         - name: State
           type: string
           jsonPath: .status.readings.state
+        - name: Move Stopped
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="MoveStopped")].status'
         - name: Set Up Until
           type: string
           jsonPath: .status.setUpExpiryTime

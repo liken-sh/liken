@@ -9,9 +9,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -112,10 +110,7 @@ func (r *runner) closeSite(ctx context.Context, w *stepWork, site *observatory.O
 		return ctx.Err()
 	}
 	r.o.logf("Reservation %s: StopSite: %s", r.name, whyOpen(open))
-	since, err := r.closesSince(open, site.Metadata.Name)
-	if err != nil {
-		return fmt.Errorf("%s: %w", whyOpen(open), err)
-	}
+	since := r.closesSince(open, site.Metadata.Name)
 	t := r.o.snapshot()
 	plan := &stepPlan{trigger: observatory.TriggerDeactivation}
 	plan.tiers = reversed(siteTiers(t, site, t.deactivatedOn(ref), since))
@@ -123,7 +118,7 @@ func (r *runner) closeSite(ctx context.Context, w *stepWork, site *observatory.O
 	stop := r.keepPodsToDeactivate(ctx, ref, site.Metadata)
 	defer stop()
 	runs.runTiers(ctx, 0, len(plan.tiers))
-	err = runs.finish()
+	err := runs.finish()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -145,20 +140,14 @@ func whyOpen(open []openDome) string {
 }
 
 // closesSince returns the time of the transition that the observatory's
-// deactivation runs for. It returns an error, and leaves the domes as
-// they are, when a park of an open dome started before this step and did
-// not end well. A person may have stopped it, and may still be beside
-// the dome, so only a person's retry sends that park again.
-//
-// The step's own record keeps what stopped it, because the record
-// outlasts an operator restart. A failed action in the record of a step
-// that starts now tells that a person retried it.
-func (r *runner) closesSince(open []openDome, site string) (time.Time, error) {
+// deactivation runs for. A run of this session that is not Done keeps its
+// time, so its actions that are Done stay Done. A dome whose earlier park
+// stopped short is safe here: its MoveStopped condition fails the action
+// (movestops.go).
+func (r *runner) closesSince(open []openDome, site string) time.Time {
 	step := r.step(observatory.StepStopSite)
-	retried := slices.ContainsFunc(step.Actions, func(a observatory.StepAction) bool { return a.State == observatory.StepFailed })
 	state := r.o.activity.get(observatoryKey(site))
 	since, again := state.since, state.since.IsZero()
-	var stopped []string
 	for _, dome := range open {
 		run, ok := r.o.runs.get(recordKey(dome.d.kind, dome.d.object.Metadata), observatory.TriggerDeactivation)
 		if !ok || run.Since == nil || run.StartTime == nil {
@@ -166,51 +155,24 @@ func (r *runner) closesSince(open []openDome, site string) (time.Time, error) {
 		}
 		if !run.StartTime.Before(*step.StartTime) {
 			// This step started the run before an operator restart.
-			return *run.Since, nil
+			return *run.Since
 		}
 		// A run of an earlier night says nothing about this one.
 		if state.active || (!run.Since.Equal(state.since) && run.StartTime.Before(r.tookAt())) {
 			continue
 		}
-		if !retried && r.o.parkStoppedShort(dome, run) {
-			why := "an earlier park did not finish: " + lowerFirst(firstNonEmpty(run.Summary, "interrupted"))
-			stopped = append(stopped, why)
-			now := stamp()
-			step.Actions = append(step.Actions, observatory.StepAction{Kind: dome.d.kind.Name, Name: dome.d.name(),
-				ActionRun: observatory.ActionRun{Action: parkAction, State: observatory.StepFailed, StopTime: &now, Summary: sentence(why)}})
-		}
 		since, again = *run.Since, again || ended(run.State)
 	}
 	switch {
-	case len(stopped) > 0:
-		return time.Time{}, errors.New(strings.Join(stopped, "; "))
 	case state.active:
-		return r.o.activity.end(observatoryKey(site), r.tookAt(), stamp(), r.name), nil
+		return r.o.activity.end(observatoryKey(site), r.tookAt(), stamp(), r.name)
 	case again:
 		// The run for the recorded time is Done, so only a later time
 		// runs the actions again.
 		if now := stamp(); now.After(since) {
-			return now, nil
+			return now
 		}
-		return since.Add(time.Second), nil
+		return since.Add(time.Second)
 	}
-	return since, nil
-}
-
-// parkStoppedShort reports whether a run that is not Done may have sent
-// the dome its park. A dome that still moves to its park has not stopped.
-func (o *operator) parkStoppedShort(dome openDome, run observatory.ProcedureRun) bool {
-	if run.State == observatory.StepFailed {
-		return true
-	}
-	if run.State != observatory.StepRunning || dome.h.server == nil {
-		// deviceHandle judges an interrupted run once the dome answers.
-		return false
-	}
-	for _, a := range run.Actions {
-		if a.Action == parkAction && a.State == observatory.StepRunning && !strings.HasPrefix(a.Summary, waitingFor) {
-			return !o.atOrMovingTo(dome.h, action{State: string(observatory.StateParked)})
-		}
-	}
-	return false
+	return since
 }

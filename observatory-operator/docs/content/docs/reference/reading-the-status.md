@@ -56,6 +56,19 @@ with the reason `Acknowledged` when a person's `SetUp` answers it. The
 telescope](/docs/guides/set-up-a-portable-telescope/) uses both
 conditions.
 
+`MoveStopped` is `True` with the reason `StoppedShort` on a `Dome`, a
+`Mount`, or a `DustCap` whose move started and did not reach its target.
+The operator does not move the device while it is `True`. It becomes
+`False` with the reason `Retried` when you set the annotation
+`observatory.liken.sh/retry` on the device, or with the reason
+`MoveCompleted` when the device completes a move that another INDI
+client sent. A `Reservation` has the condition too, and its message
+names the devices of its session that stopped. It becomes `False` with
+the reason `NoneStopped`. An object on which nothing stopped has no
+`MoveStopped`. [Moves that stop
+short](/docs/concepts/procedures/#moves-that-stop-short) explains the
+rule.
+
 ## Devices
 
 Every device kind has the same status fields, plus a typed field for
@@ -296,6 +309,10 @@ Until then it is `False`, and its message gives the reason, such as `In
 use by desktop` while the reservation is `Ready`. When the mount or a
 cooled camera was disconnected and didn't return, `Deactivation` fails
 and `SafeToPowerOff` stays `False`.
+
+`MoveStopped` is `True` while a device of the telescope or of its
+observatory is stopped in the middle of a move, and its message names
+each one. The roof can be open then. See [Conditions](#conditions).
 
 `EditsPending` is `True` while an edit of the outbox or of a FITS
 keyword waits for the next session. The reservation has this condition from the
