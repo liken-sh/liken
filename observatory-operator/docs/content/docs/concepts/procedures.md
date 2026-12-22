@@ -228,7 +228,8 @@ These clear the condition:
   reason is then `MoveCompleted`. Another move of the same device does
   not clear the condition. When a dome's shutter stopped, the reason is
   `ShutterStoppedShort`, and only a move of the shutter clears it. A
-  driver that restarts clears nothing.
+  driver that restarts, or that connects to its hardware again, clears
+  nothing.
 
 The `MOVE STOPPED` column of `kubectl get` shows the condition for each
 `Dome`, `Mount`, and `DustCap`. A `Reservation` has the same column and
@@ -309,6 +310,26 @@ still has the same status and transition time. Otherwise its record is
 `When WeatherStation lab Safe=True for 20m: WeatherStation lab Safe is no longer True, so the run did not begin`.
 A waiting run does not begin either when its resource's deactivation
 has begun.
+
+A run that is only waiting doesn't hold up a park. Suppose a mount's
+trigger on `Safe` `True` waits for a `SetUp` before it unparks the mount,
+and then it rains. The mount's trigger on `Safe` `False` can't start
+before the first run ends, and the dome's park waits for the mount. So an
+action that waits for its `requires` or its `after` gives up as soon as
+one of these waits for its run:
+
+- A run that parks or closes something.
+- Any run of a trigger whose condition can be a reason to close, such as
+  `Safe` `False`. A park of another resource can come `after` that run.
+
+The run that gave up is `Failed`, with a summary such as
+`When WeatherStation lab Safe=True for 20m: state: Unparked: stopped waiting for Observatory lab SetUp=True, because the run of triggers[0] (WeatherStation lab Safe=False) can park or close the equipment and waited for this one`.
+When the weather is `Safe` again after the rain, that is a new
+transition, and the trigger runs again. A trigger whose own condition
+didn't change during the rain, such as one on a `SetUp`, doesn't run
+again by itself. Set the retry annotation on its resource to run it. An
+action that parks, closes, or warms something keeps waiting, and so does
+a `job` in a run that closes the equipment up.
 
 The tiers do not order triggers. To order the runs for one
 transition, give a trigger's action an `after`. It waits for the runs

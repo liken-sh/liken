@@ -132,10 +132,7 @@ func (o *operator) readParks(t *tree) {
 		}
 		key := recordKey(d.kind, d.object.Metadata)
 		last := o.parks.get(key)
-		// The Telescope can be gone already while the driver still runs.
-		if site := t.siteOfServer(on); site != "" {
-			last.observatory = site
-		}
+		last.observatory = t.startedAt(d, on, last.observatory)
 		for _, h := range o.handlesOf(t, on, []*device{d}) {
 			p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
 			if !ok {
@@ -150,6 +147,19 @@ func (o *operator) readParks(t *tree) {
 		o.parks.last[key] = last
 		o.parks.mu.Unlock()
 	}
+}
+
+// startedAt returns the observatory where a mount's driver started. The
+// driver's pod says it. The Telescope can't: a person can edit or delete it
+// while the driver runs, and once the reservation is gone, no record holds
+// the old spec. before is the answer so far, for a pod from an operator that
+// did not write annotationObservatory.
+func (t *tree) startedAt(d *device, on serverRef, before string) string {
+	site := ""
+	if _, p, ok := t.podOf(d); ok {
+		site = p.Metadata.Annotations[annotationObservatory]
+	}
+	return firstNonEmpty(site, before, t.siteOfServer(on))
 }
 
 // storeParks waits until the API server has the last park state of each
@@ -276,22 +286,36 @@ func asksToPark(d *device) bool {
 	return slices.ContainsFunc(d.object.Spec.Deactivation, func(a action) bool { return a.State == string(observatory.StateParked) })
 }
 
-// silentMounts returns the mounts whose driver does not run, which last
-// ran in the observatory, and which still count for the lock: each one
-// that a person deleted and that its finalizer keeps, and each one that
-// was left unparked. The mount's spec and its Telescope do not count,
-// because an edit or a delete moves no mount out from under the dome.
+// silentMounts returns the mounts that last ran in the observatory, that no
+// session runs there now, and that still count for the lock: each one that
+// a person deleted and that its finalizer keeps, and each one that was left
+// unparked. The mount's spec and its Telescope do not count, because an
+// edit or a delete moves no mount out from under the dome. A driver without
+// a session does not count either: its pod can take long to stop, such as
+// on a node that was lost, and the operator no longer reads the mount.
 func (o *operator) silentMounts(t *tree, site string) []*device {
 	var out []*device
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind || !(deleting(d.object.Metadata) || o.leftUnparked(d)) {
 			continue
 		}
-		if _, running := t.runningOn(d); !running && o.parks.get(recordKey(d.kind, d.object.Metadata)).observatory == site {
+		if !o.runsAt(t, d, site) && o.parks.get(recordKey(d.kind, d.object.Metadata)).observatory == site {
 			out = append(out, d)
 		}
 	}
 	return out
+}
+
+// runsAt reports whether a reservation that holds a telescope of the
+// observatory runs the mount's driver. planLocks reads such a mount from its
+// driver.
+func (o *operator) runsAt(t *tree, d *device, site string) bool {
+	on, running := t.runningOn(d)
+	if !running || on.kind != observatory.TelescopeKind || observatoryOf(t.telescopes[on.name]) != site {
+		return false
+	}
+	_, held := o.claims.holderOf(on.name)
+	return held
 }
 
 // keepsFinalizer reports whether a mount must keep its finalizer,

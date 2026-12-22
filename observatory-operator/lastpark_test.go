@@ -339,6 +339,87 @@ func TestAMountThatWasLeftUnparkedKeepsTheDomeWhereItLastRan(t *testing.T) {
 	}
 }
 
+// putBarn creates a second Observatory with the place of lab.
+func (w *world) putBarn() {
+	w.t.Helper()
+	lab, _ := w.api.object(kindCollection(observatory.ObservatoryKind), "lab")
+	barn := clone(lab)
+	barn["metadata"] = map[string]any{"name": "barn"}
+	delete(barn, "status")
+	w.api.put(kindCollection(observatory.ObservatoryKind), barn)
+}
+
+func (w *world) lastObservatory() string {
+	w.t.Helper()
+	d, _ := decode[deviceObject](w.t, w.api, kindCollection(observatory.MountKind), "east")
+	return string(d.Status.LastPark) + " at " + d.Status.LastObservatory
+}
+
+// A person edits the Telescope while its mount runs, and then the
+// reservation goes away. The mount still stands where its driver started,
+// also while its pod takes long to stop.
+func TestAnEditDuringTheSessionDoesNotMoveTheMount(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		loses func(*world)
+	}{
+		{"the driver stops", func(w *world) { w.losesReservation() }},
+		{"the driver's node is lost", func(w *world) {
+			w.holdPod("east-mount")
+			w.vanish("east-tonight")
+			time.Sleep(time.Minute)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := bothReady(t)
+				w.putBarn()
+				w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) { spec["observatory"] = "barn" })
+				time.Sleep(time.Minute)
+				c.loses(w)
+				w.settle()
+				if got := w.lastObservatory(); got != "Unparked at lab" {
+					t.Errorf("the mount's last report is %q, want Unparked at lab", got)
+				}
+				w.endIn("west-tonight", "west", time.Minute)
+				w.phase("west-tonight", observatory.ReservationFailed, time.Hour)
+				if got := w.indi.parked(site, dome, domePark); !strings.Contains(got, "UNPARK") {
+					t.Errorf("DOME_PARK = %q over an unparked mount, want it unparked", got)
+				}
+			})
+		})
+	}
+}
+
+// A person carries the telescope to another observatory and reserves it
+// there. The mount counts there from the start of its driver.
+func TestAMountCountsWhereItsDriverStartsNext(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.losesReservation()
+		w.putBarn()
+		w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) { spec["observatory"] = "barn" })
+		w.settle()
+		if got := w.siteLocks(); !strings.Contains(got, "Mount east") {
+			t.Errorf("LocksRelayed = %q before the driver starts at barn, want it to name the mount", got)
+		}
+		w.reserve("east-again", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-again", observatory.ReservationReady, 10*time.Minute)
+		w.settle()
+		if got := w.lastObservatory(); got != "Unparked at barn" {
+			t.Errorf("the mount's last report is %q, want Unparked at barn", got)
+		}
+		if got := w.siteLocks(); strings.Contains(got, "Mount east") {
+			t.Errorf("LocksRelayed of lab = %q, want it without the mount", got)
+		}
+		w.endIn("west-tonight", "west", time.Minute)
+		w.phase("west-tonight", observatory.ReservationReleased, time.Hour)
+	})
+}
+
 // A person removes the Telescope with its finalizer, so it is gone while
 // the mount's driver still runs.
 func TestAMountOfADeletedTelescopeKeepsTheDomeOpen(t *testing.T) {

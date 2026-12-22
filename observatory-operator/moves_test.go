@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/liken-sh/liken/observatory-operator/indi/inditest"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -550,7 +551,6 @@ func TestAPersonsParkOnANewServerClearsTheStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := domeStopsInTheRain(t)
-		w.indi.still(dome, domePark)
 		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
 		for range 500 {
 			w.indi.setState(site, dome, "DOME_SHUTTER", "Ok")
@@ -560,8 +560,68 @@ func TestAPersonsParkOnANewServerClearsTheStop(t *testing.T) {
 		w.wantConnected(site, dome, 10*time.Minute)
 		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
 		w.indi.ask(site, dome, domePark, "PARK=On", "UNPARK=Off")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		w.indi.setState(site, dome, domePark, "Ok")
 		w.wantMoveStopped(observatory.DomeKind, "lab", "False MoveCompleted")
 	})
+}
+
+// connectsAgain plays a driver process that loses its hardware and
+// connects to it again. libindi's updateProperties deletes the park
+// property and defines it as the driver last had it. InitPark then sets it
+// from the park file, which still says UNPARK after a park that stopped.
+func (w *indiWorld) connectsAgain(server, device, property string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s := w.servers[server]
+	for _, d := range s.drivers {
+		if p := d.find(property); d.device == device && p != nil {
+			s.broadcast(`<delProperty device="` + inditest.Escape(device) + `" name="` + property + `"/>`)
+			s.broadcast(p.Def())
+			p.Switch("UNPARK")
+			p.State = "Ok"
+			s.broadcast(p.Set())
+		}
+	}
+}
+
+// A person stopped the park of a mount or a dome, and then its driver lost
+// the connection for a moment. The device has not moved since, so the
+// operator still does not move it.
+func TestAStopOutlastsANewConnectionOfTheDriver(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		kind                           observatory.Kind
+		name, server, device, property string
+		// stop leaves the switches as libindi does after an Abort.
+		stop func(w *world)
+	}{
+		{observatory.MountKind, "east", "east-telescope", scope, mountPark, func(w *world) { w.stopHalfway("east-telescope", scope, mountPark) }},
+		{observatory.DomeKind, "lab", site, dome, domePark, func(w *world) { w.indi.reports(site, dome, domePark, "UNPARK", "Alert") }},
+	} {
+		t.Run(c.kind.Name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				w.indi.move(c.device, c.property)
+				w.weather("Alert")
+				w.until(5*time.Minute, "the device does not start to park", func() bool {
+					return w.indi.parked(c.server, c.device, c.property) == "Busy PARK"
+				})
+				c.stop(w)
+				w.wantMoveStopped(c.kind, c.name, "True StoppedShort")
+				parks := w.indi.count(c.server, c.device+"."+c.property)
+				w.indi.connectsAgain(c.server, c.device, c.property)
+				w.wantMoveStopped(c.kind, c.name, "True StoppedShort")
+				w.endIn("east-tonight", "east", time.Minute)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if n := w.indi.count(c.server, c.device+"."+c.property) - parks; n != 0 {
+					t.Errorf("the device was sent %d moves after a person stopped it, want none", n)
+				}
+			})
+		})
+	}
 }
 
 // A person deletes the dust cap, and its deactivation closes it. The
@@ -627,6 +687,44 @@ func TestTheRoofClosesWhileTheAPIServerIsAway(t *testing.T) {
 			run := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]")
 			return len(run.Actions) == 1 && run.Actions[0].Moved
 		})
+	})
+}
+
+// The dome's park went out while the API server was away, so `moved` is
+// stored late. A person stops the roof, and the operator ends before it can
+// record that. The next operator knows from `moved` that the park was sent.
+func TestAMoveThatWasStoredLateIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(scope, mountPark)
+		w.indi.move(dome, domePark)
+		w.weather("Alert")
+		w.until(5*time.Minute, "the mount does not start to park", func() bool {
+			return w.indi.parked("east-telescope", scope, mountPark) == "Busy PARK"
+		})
+		w.settle()
+		w.api.server.SetDown(true)
+		w.indi.setState("east-telescope", scope, mountPark, "Ok")
+		w.until(10*time.Second, "the dome does not start to park", func() bool {
+			return w.indi.parked(site, dome, domePark) == "Busy PARK"
+		})
+		w.api.server.SetDown(false)
+		w.until(2*time.Minute, "the record does not say that the dome moved", func() bool {
+			run := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]")
+			return len(run.Actions) == 1 && run.Actions[0].Moved
+		})
+		w.halt()
+		w.stopHalfway(site, dome, domePark)
+		parks := w.indi.count(site, dome+"."+domePark)
+		w.start()
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+		w.endIn("east-tonight", "east", time.Minute)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if n := w.indi.count(site, dome+"."+domePark) - parks; n != 0 {
+			t.Errorf("the dome was sent %d moves after a person stopped it, want none", n)
+		}
 	})
 }
 
@@ -733,8 +831,10 @@ func TestAStoppedShutterIsClearedByTheShutter(t *testing.T) {
 		time.Sleep(time.Second)
 		w.indi.setState(site, dome, domePark, "Ok")
 		w.wantMoveStopped(observatory.DomeKind, "lab", "True ShutterStoppedShort")
-		w.indi.still(dome, "DOME_SHUTTER")
+		// libindi's ControlShutter reports Busy until the shutter arrives.
 		w.indi.ask(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE=On", "SHUTTER_OPEN=Off")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True ShutterStoppedShort")
+		w.indi.setState(site, dome, "DOME_SHUTTER", "Ok")
 		w.wantMoveStopped(observatory.DomeKind, "lab", "False MoveCompleted")
 	})
 }

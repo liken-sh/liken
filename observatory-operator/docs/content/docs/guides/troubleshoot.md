@@ -103,8 +103,9 @@ asks again every 30 seconds.
 
 Weather triggers, parking, and the end of a reservation still work. A
 running session keeps running. A `SetUp` with no `--until` doesn't
-expire, and a reservation that needs that `SetUp`, or that has waited
-for a requirement, doesn't start. A dome that rain closed stays closed
+expire. A reservation doesn't start when it has waited for a requirement,
+or when it needs that `SetUp`, in `spec.requires` or in the `requires` of
+an activation's action. A dome that rain closed stays closed
 when the action that opens it again requires that `SetUp`, and a
 trigger's `job` that requires it waits too when the trigger is on a
 condition such as `Safe` `True`. A `job` on `Safe` `False` runs at once.

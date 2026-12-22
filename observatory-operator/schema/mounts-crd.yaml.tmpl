@@ -137,9 +137,11 @@ spec:
                   description: >-
                     The `Observatory` where the mount's driver last
                     ran. It stays after the driver stops, and it
-                    doesn't change when you delete the `Telescope` or
-                    edit `spec.telescope`, because neither moves the
-                    mount out from under the dome.
+                    doesn't change when you delete or edit the
+                    `Telescope`, or edit `spec.telescope`, because
+                    none of these moves the mount out from under the
+                    dome. It changes when a session starts the driver
+                    in another `Observatory`.
                 display:
                   type: object
                   description: >-

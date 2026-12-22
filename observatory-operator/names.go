@@ -45,6 +45,10 @@ const (
 	// line, such as east-mount:7625. The server's pod mounts it as a
 	// file, and its shim starts and stops drivers to match the list.
 	annotationDrivers = Group + "/drivers"
+	// annotationObservatory names the Observatory that a device pod was
+	// created for. A Telescope can name another one while the pod still
+	// runs, and the edit moves no mount (silentmounts.go).
+	annotationObservatory = Group + "/observatory"
 )
 
 const Group = observatory.Group

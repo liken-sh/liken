@@ -87,8 +87,13 @@ A mount's driver stops with its session, and then reports nothing. So the
 operator keeps the driver's last report in the `Mount`'s
 `status.lastPark`, and the `Observatory` where the driver ran in
 `status.lastObservatory`. While `lastPark` is `Unparked`, the mount keeps
-that observatory's domes open, also after you delete its `Telescope` or
-give the `Mount` another `spec.telescope`, unless its `deactivation` has no `state: Parked`. This happens
+that observatory's domes open, also after you delete its `Telescope`,
+give the `Telescope` another `spec.observatory`, or give the `Mount`
+another `spec.telescope`, unless its `deactivation` has no `state: Parked`.
+The mount counts in the other observatory from when a session starts its
+driver there, and no longer in the first one. The operator can't see
+whether you carried the telescope, so park the mount before you reserve it
+under another `Observatory`. An unparked mount without a session happens
 when somebody removed the reservation's finalizer before the mount
 parked. To free the dome, reserve the telescope again and end the
 reservation, so that the mount parks. The `LocksRelayed` condition names

@@ -244,7 +244,7 @@ func (k *podKeeper) keepDevice(ctx context.Context, report func(string), t *tree
 		return false, "", nil
 	}
 	return k.keep(ctx, report, t, reference(d.kind, d.object.Metadata), name, func() (*pod, error) {
-		built, _, _, err := devicePod(t.namespace, ref, d, t.guides(ref, d), t.outbox(ref, d))
+		built, _, _, err := t.driverPod(ref, d)
 		return built, err
 	})
 }

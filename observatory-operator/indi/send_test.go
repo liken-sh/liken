@@ -429,6 +429,10 @@ func TestCompletedAt(t *testing.T) {
 		return `<setSwitchVector device="Telescope Simulator" name="TELESCOPE_TRACK_STATE" state="` + state +
 			`"><oneSwitch name="TRACK_ON">` + on + `</oneSwitch><oneSwitch name="TRACK_OFF">` + off + `</oneSwitch></setSwitchVector>`
 	}
+	define := func(state, on, off string) string {
+		return `<defSwitchVector device="Telescope Simulator" name="TELESCOPE_TRACK_STATE" state="` + state +
+			`" perm="rw" rule="AtMostOne"><defSwitch name="TRACK_ON">` + on + `</defSwitch><defSwitch name="TRACK_OFF">` + off + `</defSwitch></defSwitchVector>`
+	}
 	for _, test := range []struct {
 		name      string
 		updates   []string
@@ -441,6 +445,12 @@ func TestCompletedAt(t *testing.T) {
 		{"a stopped move that a person finished by hand", []string{update("Alert", "Off", "Off"), update("Ok", "On", "Off")}, true},
 		{"an error that the driver took back", []string{update("Alert", "Off", "On"), update("Ok", "Off", "On")}, false},
 		{"a move that stopped", []string{update("Busy", "On", "Off"), update("Alert", "Off", "Off")}, false},
+		{"a mount that connects again after an abort", []string{define("Alert", "Off", "Off"), update("Ok", "Off", "On")}, false},
+		{"a dome that connects again after a failed park", []string{define("Alert", "On", "Off"), update("Ok", "Off", "On")}, false},
+		{"a mount that connects again after it lost its connection in a park", []string{define("Busy", "On", "Off"), update("Ok", "Off", "On")}, false},
+		{"a move that ends after a second definition", []string{define("Busy", "On", "Off"), update("Ok", "On", "Off")}, true},
+		{"a move that begins after a second definition", []string{define("Alert", "Off", "Off"), update("Busy", "On", "Off"), update("Ok", "On", "Off")}, true},
+		{"a move with no Busy, after a driver has connected again", []string{define("Alert", "Off", "Off"), update("Ok", "Off", "On"), update("Ok", "On", "Off")}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

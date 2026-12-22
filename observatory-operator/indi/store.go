@@ -143,13 +143,18 @@ func (s *Store) define(p Property) {
 
 func (s *Store) update(e *entry, p Property) {
 	s.sequence++
-	// A driver that starts can define a switch with no member On and set it
-	// right after, as libindi's InitPark does. That update is no move. A
-	// driver can also end a move at once and never report Busy, and then
-	// another member is On than before.
+	// A driver that ends a move at once never reports Busy, and then another
+	// member is On than before.
 	from := e.property.On()
-	changed := !slices.Equal(from, p.On()) && (len(from) > 0 || e.property.State == Alert)
-	arrived := e.property.State == Busy || changed
+	changed := !slices.Equal(from, p.On())
+	arrived := e.property.State == Busy || (changed && (len(from) > 0 || e.property.State == Alert))
+	// A driver that connects defines a switch as it last had it, and then
+	// sets it to what it reads from its files or its hardware. libindi's
+	// InitPark does this, so a mount that stopped halfway is Ok and unparked
+	// after it connects again, and it has not moved.
+	if changed && e.updated == e.redefined {
+		arrived = false
+	}
 	if p.State == Ok && arrived {
 		e.completed = s.sequence
 	}

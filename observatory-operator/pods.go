@@ -145,6 +145,17 @@ func devicePod(namespace string, server serverRef, d *device, guides bool, outbo
 	return stamped(p), serviceFor(namespace, name, podLabels, owners, "driver", devicePort), template, nil
 }
 
+// driverPod returns what devicePod builds for a device of the tree, and
+// names the server's observatory on the pod. While a session holds the
+// telescope, that is the observatory that the session recorded.
+func (t *tree) driverPod(ref serverRef, d *device) (*pod, *service, *claimTemplate, error) {
+	p, svc, template, err := devicePod(t.namespace, ref, d, t.guides(ref, d), t.outbox(ref, d))
+	if site := t.siteOfServer(ref); err == nil && site != "" {
+		p.Metadata.Annotations[annotationObservatory] = site
+	}
+	return p, svc, template, err
+}
+
 // serverPod returns the pod and the Service of one INDI server.
 func serverPod(namespace string, server serverRef, ownerUID string, devices []*device) (*pod, *service, error) {
 	name, err := objectName(server.kind, server.name)
@@ -266,7 +277,16 @@ func stampedWith(p *pod, file string) *pod {
 // was created for another server, as can happen when a person removes a
 // reservation's finalizer. Such a pod is replaced, because the other
 // server's cleanup of its stray device pods would delete it later.
+//
+// A pod that was created for another observatory is replaced for a similar
+// reason: a person carried the telescope, and the pod says where the mount
+// stands. A pod with no annotationObservatory can be from an operator that
+// did not write one, and it stays, because a new pod would end a session's
+// exposure.
 func current(running, built *pod) bool {
+	if from := running.Metadata.Annotations[annotationObservatory]; from != "" && from != built.Metadata.Annotations[annotationObservatory] {
+		return false
+	}
 	return running.Metadata.Annotations[annotationSpec] == built.Metadata.Annotations[annotationSpec] &&
 		running.Metadata.Labels[labelServer] == built.Metadata.Labels[labelServer]
 }

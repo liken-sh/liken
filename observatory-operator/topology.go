@@ -102,7 +102,7 @@ func (o *operator) startDevices(ctx context.Context, report func(string), carrie
 	var started []*device
 	var later error
 	for _, d := range driverDevices(devices) {
-		built, svc, template, err := devicePod(o.namespace, ref, d, t.guides(ref, d), t.outbox(ref, d))
+		built, svc, template, err := t.driverPod(ref, d)
 		if err != nil {
 			o.fault(d, err)
 			return started, fmt.Errorf("%s %s: %w", d.kind.Name, d.name(), err)

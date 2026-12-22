@@ -361,7 +361,10 @@ requires:
   description: >-
     The conditions that must hold before the
     action runs. The operator waits for each one
-    until the action's timeout. While the operator
+    until the action's timeout. An action that opens,
+    unparks, or starts something stops waiting, and
+    fails, as soon as a run that can park or close the
+    equipment waits for this one. While the operator
     doesn't know when the night ends, a `SetUp` with no
     `setUpUntil` doesn't count for an action that opens
     or unparks, for any action of an activation except
@@ -369,7 +372,10 @@ requires:
     whose `when` names the status `True`. A `job` runs
     without that wait when `when` names `MoveStopped`,
     `AttentionNeeded`, or `Parked`, because these can be
-    a reason to close a roof. They bind only the
+    a reason to close a roof. A `Reservation` waits in
+    `Wait` or `Requires`, before it moves anything,
+    while an activation's action requires such a
+    `SetUp`. The conditions bind only the
     actions that the operator runs: a move that a
     person makes in KStars is stopped only by the
     drivers' park locks.
@@ -400,7 +406,10 @@ after:
     same condition. A resource with no such run is
     not waited for. A resource in a later tier of
     the tree is waited for until the action's
-    timeout, and the action then fails.
+    timeout, and the action then fails. An action that
+    opens, unparks, or starts something gives up this
+    wait too when a run that can park or close the
+    equipment waits for its run.
   items:
     type: object
     required: [kind]

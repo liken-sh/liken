@@ -95,8 +95,10 @@ the dome again at the end of the night, or removes the finalizer of the
 reservation that was about to park it. When the dome still isn't closed,
 the step fails and the observatory's outputs stay on. When the step
 failed after it switched them off, the retry switches them on again
-before it reads the dome. An output that someone else switched off stays
-off. When a dome without power doesn't answer, the step fails, and you
+before it reads the dome. An output that was already off when the step
+switched the others off stays off. When someone switches an output on and
+off again between the two tries, the retry still switches it on, so
+disconnect the dome's power before you work on it. When a dome without power doesn't answer, the step fails, and you
 switch the dome's power on before you retry. The step also fails while the dome's
 condition `MoveStopped` is `True`, because a person may have stopped the
 dome, and while a mount of the observatory was left unparked. [A device stopped in the middle of a
@@ -346,8 +348,11 @@ night ends:
 
 * A `SetUp` with no `--until` stays `True`, because it may still count.
   It doesn't start anything, because it may also have expired. A
-  requirement of that `SetUp` waits, in `spec.requires` and in the
-  `requires` of an activation's action.
+  reservation waits in `Wait` or `Requires` when `spec.requires` names
+  that `SetUp`, and also when an action of an activation requires it. So
+  no mount is unparked by an activation that can't end yet. A `SetUp` that
+  is `False` holds up the session only in `spec.requires`. In an
+  activation, the action waits for it until the action's timeout.
 * A reservation whose requirements were met when the step began, or
   within a minute, starts as usual. One that waited longer keeps
   waiting, because the night may be over.

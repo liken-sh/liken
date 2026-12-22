@@ -193,7 +193,7 @@ func (o *operator) runProcedure(ctx context.Context, c procCall) error {
 func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	key := c.res.record()
 	pending := false
-	err := o.runs.acquire(ctx, key, c.label(), func(holder string) {
+	err := o.runs.acquire(ctx, key, c.label(), c.closesUp(), func(holder string) {
 		if run, found := o.runs.get(key, c.trigger); found && isRunFor(run, c.since, c.period) && run.State == observatory.StepRunning {
 			// An operator restart interrupted this run. Its record stays
 			// Running while it waits, so it resumes.
@@ -504,6 +504,8 @@ func conditionStatus(s observatory.ConditionStatus) observatory.ConditionStatus 
 	return s
 }
 
+// requirements waits until each condition in the action's `requires` holds,
+// or until a run that closes the equipment up needs the resource (giveWay).
 func (o *operator) requirements(ctx context.Context, c procCall, a action, report func(string)) error {
 	if len(a.Requires) == 0 {
 		return nil
@@ -520,10 +522,11 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 			held := conditionOf(conditions, req.Type)
 			ended, why := false, ""
 			if c.needsTonight(a) {
-				ended, why = o.setUpEnded(t, targets[0], held)
+				ended, _, why = o.setUpEnded(t, targets[0], held)
 			}
 			if held.Status != want || ended {
-				return false, fmt.Sprintf("waiting for %s %s=%s%s", targets[0], req.Type, want, why), nil
+				waiting := fmt.Sprintf("waiting for %s %s=%s%s", targets[0], req.Type, want, why)
+				return false, waiting, o.giveWay(c, a, waiting)
 			}
 		}
 		return true, "", nil
@@ -533,7 +536,8 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 // predecessors waits until the run of each resource in the action's
 // `after` has ended, for the same event. It skips the resource itself
 // and each resource with no run for the event, and fails the action
-// when one of those runs failed, except in a deactivation.
+// when one of those runs failed, except in a deactivation. The wait gives way
+// as that of requirements does.
 func (o *operator) predecessors(ctx context.Context, c procCall, a action, report func(string)) error {
 	if len(a.After) == 0 || c.event.member == nil {
 		return nil
@@ -567,7 +571,8 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 					// so that run never begins.
 					continue
 				}
-				return false, "waiting for " + g.String(), nil
+				waiting := "waiting for " + g.String()
+				return false, waiting, o.giveWay(c, a, waiting)
 			}
 		}
 		return true, "", nil

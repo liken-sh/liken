@@ -15,6 +15,15 @@ package main
 // StartSite connects it. The same requirement on the Observatory would
 // never be met.
 //
+// The `requires` of an activation action is not a requirement of the
+// session: the action waits for it once the equipment runs. The exception is
+// a SetUp that is True while the operator doesn't know its night. An
+// activation could unpark the mount and then wait for that SetUp until it
+// fails, and a resource's triggers don't run before its activation has ended
+// well, so rain could not park the mount. The session therefore waits for sky
+// before anything moves. A SetUp that is False doesn't hold up the session,
+// because a person can write it at any moment.
+//
 // Requirements are checked only before the session starts. When a
 // condition turns False while the equipment runs, a trigger in
 // spec.triggers must handle it.
@@ -34,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,6 +58,41 @@ func (t *tree) gateOf(owner resource, ref serverRef) []resource {
 		resources = append(resources, t.ofDevice(d))
 	}
 	return resources
+}
+
+// setUpsOf returns the SetUps that the activation actions of the resources
+// require and that are True. unknown are those whose night the operator
+// doesn't know, and known are the others. An action whose requirement names
+// nothing is left out, because it fails with a better message.
+func (o *operator) setUpsOf(t *tree, resources []resource) (unknown, known []string) {
+	for _, r := range resources {
+		for i, a := range r.procedures.Activation {
+			if !(procCall{trigger: observatory.TriggerActivation}).needsTonight(a) {
+				continue
+			}
+			for j, req := range a.Requires {
+				if req.Type != observatory.ConditionSetUp || conditionStatus(req.Status) != observatory.ConditionTrue {
+					continue
+				}
+				targets, err := t.resolve(r, fmt.Sprintf("spec.activation[%d].requires[%d] of %s", i, j, r), req.Kind, req.Name, false)
+				if err != nil {
+					continue
+				}
+				conditions, _ := t.conditionsOf(targets[0].kind, targets[0].name)
+				c := conditionOf(conditions, req.Type)
+				if c.Status != observatory.ConditionTrue {
+					continue
+				}
+				text := fmt.Sprintf("%s %s=%s", targets[0], req.Type, observatory.ConditionTrue)
+				if _, nightKnown, why := o.setUpEnded(t, targets[0], c); !nightKnown {
+					unknown = append(unknown, text+why)
+				} else {
+					known = append(known, text)
+				}
+			}
+		}
+	}
+	return unknown, known
 }
 
 // unmet returns the requirements that are not met as waiting and those
@@ -66,7 +111,7 @@ func (o *operator) unmet(t *tree, resources []resource) (waiting, held []string)
 			text := fmt.Sprintf("%s %s=%s", targets[0], req.Type, want)
 			conditions, _ := t.conditionsOf(targets[0].kind, targets[0].name)
 			c := conditionOf(conditions, req.Type)
-			ended, why := o.setUpEnded(t, targets[0], c)
+			ended, _, why := o.setUpEnded(t, targets[0], c)
 			if c.Status != want || ended {
 				waiting = append(waiting, text+why)
 			} else {
@@ -134,12 +179,17 @@ const startsAtOnce = time.Minute
 func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.Telescope, began time.Time, waited bool) (gate, error) {
 	waiting, held := o.unmet(t, resources)
 	g := gate{held: held}
+	unknown, known := o.setUpsOf(t, resources)
+	waiting = append(waiting, without(unknown, waiting)...)
+	// A step that waited for sky looks at the dawn when sky has answered,
+	// because the night can be over.
+	held = append(slices.Clone(held), without(known, held)...)
 	if len(waiting) == 0 && (!waited || len(held) == 0 || time.Since(began) < startsAtOnce) {
 		return g, nil
 	}
-	known, refused := true, ""
+	nightKnown, refused := true, ""
 	if site, ok := t.observatories[telescope.Spec.Observatory]; ok {
-		if g.dawn, known = o.nights.dawnAfter(began, site); !known {
+		if g.dawn, nightKnown = o.nights.dawnAfter(began, site); !nightKnown {
 			refused = o.nights.refusalOf(endAfter(began, site))
 		}
 	}
@@ -147,14 +197,14 @@ func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.
 	switch {
 	case len(waiting) > 0:
 		g.waiting = "waiting for " + list
-	case known:
+	case nightKnown:
 		list = strings.Join(held, ", ")
 	default:
 		g.waiting = "waiting for sky to say when this night ends"
 	}
 	if refused != "" {
 		g.waiting += ". The container sky of observatory-operator's pod refused to say when this night ends, and this reservation doesn't start until it does: " + refused
-	} else if problem := o.nights.trouble(); problem != "" && !known {
+	} else if problem := o.nights.trouble(); problem != "" && !nightKnown {
 		g.waiting += ". The container sky of observatory-operator's pod doesn't answer, and this reservation doesn't start until it does: " + problem
 	}
 	if !g.dawn.IsZero() && !time.Now().Before(g.dawn) {
@@ -162,6 +212,17 @@ func (o *operator) gateOn(t *tree, resources []resource, telescope *observatory.
 			g.dawn.UTC().Format(time.RFC3339), list)}
 	}
 	return g, nil
+}
+
+// without returns the texts of list that are not in others, each once.
+func without(list, others []string) []string {
+	var out []string
+	for _, text := range list {
+		if !slices.Contains(others, text) && !slices.Contains(out, text) {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 // waitedForRequirement returns whether a step that an operator restart

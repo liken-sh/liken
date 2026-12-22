@@ -159,26 +159,27 @@ func (t *tree) setUpUntil(kind observatory.Kind, name string) *time.Time {
 // doesn't know its expiry, which can then have passed too. A telescope
 // that was set up last night can be covered or put away now. why follows
 // the name of the condition in a message, and is "" when the condition's
-// own status says enough.
+// own status says enough. known is false when the operator doesn't know the
+// expiry.
 //
 // Ask it only for something that starts or opens (needsTonight). A close
 // or a park that waited here would leave the equipment in the rain.
-func (o *operator) setUpEnded(t *tree, g target, c observatory.Condition) (ended bool, why string) {
+func (o *operator) setUpEnded(t *tree, g target, c observatory.Condition) (ended, known bool, why string) {
 	if c.Type != observatory.ConditionSetUp || c.Status != observatory.ConditionTrue {
-		return false, ""
+		return false, true, ""
 	}
 	at := o.homeOf(t, g.kind, g.name)
 	expiry, known := setUpExpiry(c, t.setUpUntil(g.kind, g.name), at)
 	if known {
-		return !expiry.IsZero() && !time.Now().Before(expiry), ""
+		return !expiry.IsZero() && !time.Now().Before(expiry), true, ""
 	}
 	if reason := o.nights.refusalOf(endAfter(c.LastTransitionTime, at.site)); reason != "" {
-		return true, ", which is True, but sky refused to say when it expires: " + reason
+		return true, false, ", which is True, but sky refused to say when it expires: " + reason
 	}
 	if o.nights.trouble() != "" {
-		return true, ", which is True, but sky doesn't answer when it expires"
+		return true, false, ", which is True, but sky doesn't answer when it expires"
 	}
-	return true, ""
+	return true, false, ""
 }
 
 // needsTonight returns whether an action of the run that requires a SetUp

@@ -309,6 +309,41 @@ func TestStopSiteLeavesADomeOffThatAPersonSwitchedOff(t *testing.T) {
 	})
 }
 
+// A person uses the dome's output between two tries of StopSite, which
+// switched it off itself. The step ends with the dome closed and its output
+// off, whatever the person left it at.
+func TestStopSiteTriedAgainAfterAPersonUsedTheOutput(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		members [][]string
+	}{
+		{"switched on", [][]string{{"OFF=Off", "ON=On"}}},
+		{"switched on and off again", [][]string{{"OFF=Off", "ON=On"}, {"OFF=On", "ON=Off"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := stopSiteFailsAfterThePower(t, func(*world) {})
+				w.wantDomePower(false)
+				for _, members := range c.members {
+					w.indi.ask(site, "Simulator IO", "DIGITAL_OUTPUT_1", members...)
+					w.settle()
+				}
+				w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_2")
+				w.retry("west-tonight")
+				w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+				if got := w.lastSent(site, "Simulator IO", "DIGITAL_OUTPUT_1"); got != " OFF=On ON=Off" {
+					t.Errorf("the last change of the dome's output is %q, want it off", got)
+				}
+				if got := w.lastDomePark(); !strings.Contains(got+" ", " PARK=On ") {
+					t.Errorf("the last change of the dome's park = %q, want PARK=On", got)
+				}
+			})
+		})
+	}
+}
+
 // domeSwitchedOn returns how often anybody switched the dome's output on.
 func (w *world) domeSwitchedOn() int {
 	n := 0
