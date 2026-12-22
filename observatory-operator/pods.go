@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -341,12 +342,43 @@ func (p *pod) from(source any) *pod {
 // A pod for another server, observatory, or source is still replaced. The
 // retry of a failed activation step records the specs again, and the pod
 // must then run the driver that the person fixed. An operator that did not
-// write annotationSource leaves no way to tell the two cases apart, and
-// its pod stays.
+// write annotationSource leaves only the pod itself to compare (runsOf).
 func outdated(running, built *pod, inSession bool) bool {
 	if current(running, built) {
 		return false
 	}
-	source := running.Metadata.Annotations[annotationSource]
-	return !inSession || !samePlace(running, built) || (source != "" && source != built.Metadata.Annotations[annotationSource])
+	if !inSession || !samePlace(running, built) {
+		return true
+	}
+	if source := running.Metadata.Annotations[annotationSource]; source != "" {
+		return source != built.Metadata.Annotations[annotationSource]
+	}
+	return runsOf(running) != runsOf(built)
+}
+
+// podRuns is the part of a pod's source that its spec shows. It leaves out
+// the image, because the image of a driver changes with the operator's
+// version when spec.driver names none.
+type podRuns struct {
+	driver, outbox string
+	claimed        bool
+}
+
+func runsOf(p *pod) podRuns {
+	var out podRuns
+	for _, c := range p.Spec.Containers {
+		for _, arg := range c.Args {
+			if command, ok := strings.CutPrefix(arg, "EXEC:"); ok {
+				// socat's own options follow the driver's name.
+				out.driver, _, _ = strings.Cut(command, ",")
+			}
+		}
+	}
+	for _, v := range p.Spec.Volumes {
+		if v.Name == outboxVolume && v.PersistentVolumeClaim != nil {
+			out.outbox = v.PersistentVolumeClaim.ClaimName
+		}
+	}
+	out.claimed = slices.ContainsFunc(p.Spec.ResourceClaims, func(c podClaim) bool { return c.Name == claimName })
+	return out
 }

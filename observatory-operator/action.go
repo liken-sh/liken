@@ -123,7 +123,7 @@ func (o *operator) act(ctx, wait context.Context, c procCall, h handle, a action
 	switch {
 	case a.Cool != nil && of.cooler:
 		return o.throughLosses(wait, c, h, report, func(h handle) (string, error) {
-			return cool(wait, h, *a.Cool, func() { c.move.cooling = true }, report)
+			return cool(wait, h, *a.Cool, c.move.cools, report)
 		})
 	case a.Warm != nil && of.cooler:
 		return o.warmUp(ctx, wait, c, h, a, report)

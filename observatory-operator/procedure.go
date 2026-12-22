@@ -452,10 +452,16 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	// run has judged. Kept, it would look like a stop to the next operator.
 	record.Moved = record.Moved && (mayHaveMoved || o.stops.anyInterrupted(key))
 	record.State, record.StopTime, record.Summary = observatory.StepRunning, nil, ""
+	if a.Cool != nil && !mayHaveCooled {
+		record.Summary = sentence(unsentSetpoint)
+	}
 	o.runs.put(key, *run)
 	last := ""
 	report := func(message string) {
 		last = message
+		if a.Cool != nil && !c.move.cooling {
+			message = unsent(message)
+		}
 		if record.Summary != sentence(message) {
 			record.Summary = sentence(message)
 			o.runs.put(key, *run)
@@ -471,6 +477,16 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 		o.runs.put(key, *run)
 		return o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedMove(t, c, *run, i), "", nil })
 	}
+	c.move.cools = func(ctx context.Context) error {
+		if c.move.cooling {
+			return nil
+		}
+		c.move.cooling = true
+		report(last)
+		err := o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedCool(t, c, *run, i), "", nil })
+		c.move.cooling = err == nil
+		return err
+	}
 	c.move.takeBack = func() {
 		record.Moved = false
 		o.runs.put(key, *run)
@@ -482,7 +498,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 		c.move.watch = watch
 		summary, err = o.perform(ctx, wait, c, a, place{index: i, start: *run.StartTime, limit: limit}, report)
 		stopped = errors.As(err, &short)
-		if err != nil && !stopped && !ownTimeout(err) && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
+		if err != nil && !stopped && !saysWhy(err) && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), lowerFirst(firstNonEmpty(last, err.Error())))
 		}
 		cancel()

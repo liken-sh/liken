@@ -161,10 +161,38 @@ func (o *operator) startGuiderPod(ctx context.Context, report func(string), carr
 	if err != nil {
 		return false, err
 	}
+	if err := o.dropOtherGear(ctx, report, built, files); err != nil {
+		return false, err
+	}
 	if err := o.ensureFiles(ctx, report, o.snapshot(), files); err != nil {
 		return false, err
 	}
 	return o.ensure(ctx, report, carried, built, svc, nil)
+}
+
+// dropOtherGear deletes the pod of a guider that runs with other equipment
+// than the session asks for, when the pod is from an operator that did not
+// write annotationSource. Only the profile in the ConfigMap shows what such
+// a pod runs, so this comes before ensureFiles writes the new profile.
+func (o *operator) dropOtherGear(ctx context.Context, report func(string), built *pod, files *configMap) error {
+	name := built.Metadata.Name
+	t := o.snapshot()
+	running, ok := t.pods[name]
+	held, kept := t.configMaps[name]
+	if !ok || !kept || running.Metadata.Annotations[annotationSource] != "" {
+		return nil
+	}
+	had := profileGear(held.Data[profileKey])
+	if had == "" || had == profileGear(files.Data[profileKey]) {
+		return nil
+	}
+	if err := o.send(ctx, report, fmt.Sprintf("replacing pod %s: its equipment changed", name), func() error { return o.deleteObject(podPath(o.namespace, name)) }); err != nil {
+		return err
+	}
+	return o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
+		p, ok := t.pods[name]
+		return !ok || p.Metadata.UID != running.Metadata.UID, "waiting for the earlier pod " + name + " to stop", nil
+	})
 }
 
 // waitGuider waits until the guider's pod is Ready and the operator's

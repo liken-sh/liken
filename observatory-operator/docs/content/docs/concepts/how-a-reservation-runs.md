@@ -570,6 +570,12 @@ version builds it. So when a pod from before the upgrade doesn't get
 `Ready` again, delete it with `kubectl delete pod`. That ends its
 driver, so first make sure that the device isn't moving.
 
+When you correct a device's driver, its claim, or the outbox and retry a
+failed activation, the operator replaces the pod also after an upgrade.
+A pod from an operator that didn't write the annotation
+`observatory.liken.sh/source` doesn't show a change to
+`spec.driver.image` alone. Delete such a pod yourself before you retry.
+
 The reservations of several telescopes in one observatory share the
 observatory's server. Each reservation records the observatory's
 devices when its `StartSite` begins, and a reservation that starts

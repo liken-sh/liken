@@ -73,6 +73,9 @@ type moveLog struct {
 	// cooling is true once the camera can have got a setpoint from this
 	// action, or from the same action in an earlier operator process.
 	cooling bool
+	// cools records that the camera is about to get a setpoint, and
+	// returns when the API server has it. The caller sends nothing before.
+	cools func(ctx context.Context) error
 	// changed is true once the operator watched the device move.
 	changed bool
 	// store records `moved` and what the device does, and returns when
@@ -508,13 +511,21 @@ func (o *operator) returned(ctx context.Context, c procCall, m *moveLog, h handl
 // storedMove reports whether the API server has `moved` for action i of
 // the run, and what the device does. An object that is gone keeps no record.
 func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
+	return storedAction(t, c, run, i, func(a observatory.ActionRun) bool {
+		return a.Moved && a.Summary == run.Actions[i].Summary
+	})
+}
+
+// storedAction reports whether the API server has action i of the run as
+// Running, with a record that is accepts.
+func storedAction(t *tree, c procCall, run observatory.ProcedureRun, i int, is func(observatory.ActionRun) bool) bool {
 	d, ok := t.device(c.res.kind, c.res.name())
 	if !ok || d.object.Metadata.UID != c.res.meta.UID {
 		return true
 	}
 	return slices.ContainsFunc(d.object.Status.Procedures, func(s observatory.ProcedureRun) bool {
 		return s.Trigger == run.Trigger && isRunFor(s, *run.Since, time.Time{}) && len(s.Actions) == len(run.Actions) &&
-			s.Actions[i].Moved && s.Actions[i].Summary == run.Actions[i].Summary && s.Actions[i].State == observatory.StepRunning &&
+			is(s.Actions[i]) && s.Actions[i].State == observatory.StepRunning &&
 			s.Actions[i].StartTime != nil && s.Actions[i].StartTime.Equal(*run.Actions[i].StartTime)
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,10 +34,30 @@ func noCooler(ctx context.Context, h handle) string {
 	return ""
 }
 
-// unsentSetpoint ends the summary of a cool that ended before it sent the
-// camera a setpoint, such as one that waited for its requires until the
-// session ended. cooled looks for it.
-const unsentSetpoint = "; sent no setpoint"
+// unsentSetpoint ends the summary of a cool that has sent the camera no
+// setpoint, while it runs and after it ended, such as one that waits for
+// its requires. cooled looks for it. The operator removes it from the
+// stored record before it sends the setpoint (moveLog.cools), so an operator
+// that restarts knows whether the camera can be cold.
+const unsentSetpoint = "sent no setpoint"
+
+// unsent adds unsentSetpoint to the text of a cool.
+func unsent(message string) string {
+	if message == "" {
+		return unsentSetpoint
+	}
+	return message + "; " + unsentSetpoint
+}
+
+// noSwitch is in the summary of a cool on a camera whose driver defines no
+// CCD_COOLER. warm looks for it (neverHadSwitch).
+const noSwitch = "which has no CCD_COOLER"
+
+// storedCool reports whether the API server has the record of a cool that
+// is about to send its setpoint.
+func storedCool(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
+	return storedAction(t, c, run, i, sentSetpoint)
+}
 
 // notCooled adds unsentSetpoint to the error of a cool that certainly sent
 // nothing. The text about a camera with no cooler says so already.
@@ -44,7 +65,7 @@ func (c procCall) notCooled(a action, err error) error {
 	if err == nil || a.Cool == nil || c.move.cooling || strings.HasPrefix(err.Error(), noCoolerOn) {
 		return err
 	}
-	return fmt.Errorf("%w%s", err, unsentSetpoint)
+	return fmt.Errorf("%w; %s", err, unsentSetpoint)
 }
 
 // mayBeCold reports whether the session that has the camera cooled it and
@@ -52,6 +73,18 @@ func (c procCall) notCooled(a action, err error) error {
 // that restarted knows it too, because it loads the runs.
 func (o *operator) mayBeCold(d *device) bool {
 	return cooled(o.runs.of(recordKey(d.kind, d.object.Metadata)), o.snapshot().sessionStart(d))
+}
+
+// neverHadSwitch reports whether a cool of the session found a camera with
+// no CCD_COOLER. The records are what a restarted operator still has, and
+// the driver itself can't tell: one that lost the switch looks the same.
+func (o *operator) neverHadSwitch(d *device) bool {
+	since := o.snapshot().sessionStart(d)
+	return slices.ContainsFunc(o.runs.of(recordKey(d.kind, d.object.Metadata)), func(run observatory.ProcedureRun) bool {
+		return slices.ContainsFunc(run.Actions, func(a observatory.ActionRun) bool {
+			return isCool(a) && a.StartTime != nil && !a.StartTime.Before(since) && strings.Contains(a.Summary, noSwitch)
+		})
+	})
 }
 
 // cooled reports whether a cool action after since can have sent a
@@ -95,7 +128,7 @@ func isCool(a observatory.ActionRun) bool { return strings.HasPrefix(a.Action, "
 
 // sentSetpoint reports whether a cool can have sent a setpoint.
 func sentSetpoint(a observatory.ActionRun) bool {
-	return a.StartTime != nil && !strings.HasSuffix(a.Summary, unsentSetpoint)
+	return a.StartTime != nil && !strings.HasSuffix(strings.ToLower(a.Summary), unsentSetpoint)
 }
 
 // coolStart returns when a cool action of the run started that can have
@@ -211,17 +244,20 @@ const warmUps = 3
 // errCutShort ends a warm-up that had less than its full timeout.
 var errCutShort = errors.New("the warm-up was cut short")
 
-// timeoutError is an error whose text already says what timed out, so
-// runAction adds nothing to it.
-type timeoutError struct{ error }
+// warmError is an error of a warm whose text already says what happened, so
+// runAction doesn't call it a timeout when the action's deadline has
+// passed.
+type warmError struct{ error }
+
+func (e warmError) Unwrap() error { return e.error }
 
 func timedOutAfter(limit time.Duration, why string) error {
-	return timeoutError{fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), why)}
+	return warmError{fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), why)}
 }
 
-// ownTimeout reports whether err came from timedOutAfter.
-func ownTimeout(err error) bool {
-	var own timeoutError
+// saysWhy reports whether err is a warmError.
+func saysWhy(err error) bool {
+	var own warmError
 	return errors.As(err, &own)
 }
 
@@ -257,7 +293,7 @@ func (o *operator) warmUp(ctx, wait context.Context, c procCall, h handle, a act
 	failed := func(try context.Context, err error) error {
 		c.move.unreachable = c.ending
 		switch {
-		case ctx.Err() != nil || try.Err() == nil:
+		case ctx.Err() != nil || try.Err() == nil || saysWhy(err):
 			return err
 		case errors.Is(context.Cause(try), errCutShort):
 			return timedOutAfter(warmUps*limit, fmt.Sprintf("%s went away during its warm-ups, and none of them had the full %s, so the operator left its cooler on", h, duration(limit)))
@@ -273,11 +309,15 @@ func (o *operator) warmUp(ctx, wait context.Context, c procCall, h handle, a act
 		}
 		return context.WithDeadline(ctx, full)
 	}
+	hadSwitch := false
 	for {
 		try, cancel := next()
-		summary, err := warm(ctx, try, h, *a.Warm, o.mayBeCold(h.d), tell)
+		_, has := h.client().Property(h.name, "CCD_COOLER")
+		hadSwitch = hadSwitch || has
+		cold := o.mayBeCold(h.d)
+		summary, err := warm(ctx, try, h, *a.Warm, cold, hadSwitch || (cold && !o.neverHadSwitch(h.d)), tell)
 		if err != nil && (!lostCamera(err) || try.Err() != nil) {
-			if try.Err() != nil {
+			if try.Err() != nil || saysWhy(err) {
 				err = failed(try, err)
 			}
 			cancel()
@@ -368,17 +408,31 @@ func setTemperature(ctx context.Context, h handle, target, tolerance float64, re
 }
 
 // cool skips a camera whose cooler the operator cannot set.
-// sending is called before the camera can get a setpoint.
-func cool(ctx context.Context, h handle, t observatory.Temperature, sending func(), report func(string)) (string, error) {
+// sending is called before the camera can get a setpoint, and an error of
+// it keeps the setpoint from being sent.
+//
+// The summary says when the driver defines no CCD_COOLER. cool reads that
+// at its end, because a driver can define the switch after the temperature.
+func cool(ctx context.Context, h handle, t observatory.Temperature, sending func(context.Context) error, report func(string)) (string, error) {
 	if why := noCooler(ctx, h); why != "" {
 		return "", skip(why)
 	}
 	report(fmt.Sprintf("cooling %s to %s", h, quantity(t.Celsius, 1, "°C")))
-	sending()
-	if err := setTemperature(ctx, h, t.Celsius, within(t), report); err != nil {
+	if err := sending(ctx); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("cooled %s to %s", h, quantity(t.Celsius, 1, "°C")), nil
+	err := setTemperature(ctx, h, t.Celsius, within(t), report)
+	name := h.String()
+	_, readable := sensorTemperature(h.client(), h.name)
+	if _, has := h.client().Property(h.name, "CCD_COOLER"); readable && !has {
+		name += ", " + noSwitch + ","
+	}
+	if err != nil {
+		// The last report is in the summary of a cool that timed out.
+		report(fmt.Sprintf("cooling %s to %s", name, quantity(t.Celsius, 1, "°C")))
+		return "", err
+	}
+	return fmt.Sprintf("cooled %s to %s", name, quantity(t.Celsius, 1, "°C")), nil
 }
 
 // warm raises the setpoint to t.Celsius and then switches the cooler
@@ -393,7 +447,13 @@ func cool(ctx context.Context, h handle, t observatory.Temperature, sending func
 // cold is true when the session cooled the camera. Its driver can come
 // back without CCD_TEMPERATURE, such as when it can't read the sensor,
 // and that must not pass for a camera with no cooler.
-func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold bool, report func(string)) (string, error) {
+//
+// coolerOn is true when the cooler can be on although the driver defines no
+// CCD_COOLER now. When such a camera doesn't reach the setpoint, warm
+// fails, because nothing switches the cooler off. A camera that never had
+// the switch is then only as cold as the night, and its warm is Done.
+func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold, coolerOn bool, report func(string)) (string, error) {
+	began := time.Now()
 	why := noCooler(wait, h)
 	now, ok := sensorTemperature(h.client(), h.name)
 	if why != "" && (ok || !cold) {
@@ -426,12 +486,19 @@ func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold b
 			return "", err
 		}
 	}
-	if _, ok := h.client().Property(h.name, "CCD_COOLER"); ok {
+	_, has := h.client().Property(h.name, "CCD_COOLER")
+	if now, ok := sensorTemperature(h.client(), h.name); !has && coolerOn && ok && now < t.Celsius-within(t) {
+		return "", warmError{fmt.Errorf("%s is at %s after %s, and its driver defines no CCD_COOLER, so its cooler can still be on", h, quantity(now, 1, "°C"), duration(time.Since(began)))}
+	}
+	if has {
 		off, cancel := context.WithTimeout(ctx, coolerOffLimit)
 		defer cancel()
 		changed, err := h.switchOn(off, "CCD_COOLER", "COOLER_OFF")
 		if err != nil {
-			return "", err
+			if ctx.Err() == nil && off.Err() != nil {
+				err = fmt.Errorf("no answer within %s", duration(coolerOffLimit))
+			}
+			return "", warmError{fmt.Errorf("%s, but its cooler did not switch off: %w", note, err)}
 		}
 		if changed {
 			note += "; switched off the cooler of " + h.String()

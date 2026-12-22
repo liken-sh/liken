@@ -71,12 +71,26 @@ night a `warm` can reach its timeout before the sensor reaches the
 setpoint. The action then still switches the cooler off and does not
 fail, and its summary gives the sensor's temperature at the timeout,
 such as `warmed Camera east-main to 2.5 °C by the timeout`. On a camera
-with no cooler, `warm` has nothing to do and is `Done`. If the session
-cooled the camera and its driver no longer reports a temperature, the
-sensor can still be cold. `warm` then waits for a temperature until its
-timeout, and fails if none comes. When a `cool` of `spec.triggers` ran
-several times, the operator knows only its last run, so it treats the
-camera as cooled even when that run sent no setpoint.
+with no cooler, `warm` has nothing to do and is `Done`.
+
+Some drivers define no `CCD_COOLER`, so the operator can't switch the
+cooler off. On such a camera, a `warm` that doesn't reach the setpoint is
+still `Done` when the session's `cool` found no `CCD_COOLER` either, and
+the summary of that `cool` says `which has no CCD_COOLER`. It is `Done`
+too when the session never cooled the camera. If the session cooled it
+and no `cool` says so, or if the driver had `CCD_COOLER` earlier during
+the `warm`, the cooler can still be on over a cold sensor. The `warm` then
+fails, and `SafeToPowerOff` stays `False`.
+
+If the session cooled the camera and its driver no longer reports a
+temperature, the sensor can still be cold. `warm` then waits for a
+temperature until its timeout, and fails if none comes. When a `cool` of
+`spec.triggers` ran several times, the operator knows only its last run,
+so it treats the camera as cooled even when that run sent no setpoint.
+
+While a `cool` waits, for example for its `requires`, its summary ends
+with `sent no setpoint`. A `cool` that ends that way left the camera as
+it was.
 
 A camera can go away while it cools or warms, such as when its driver
 restarts or its machine loses power. The action then waits until the

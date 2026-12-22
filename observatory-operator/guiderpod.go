@@ -13,6 +13,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/liken-sh/liken/observatory-operator/drivers"
@@ -106,6 +107,30 @@ func guiderProfile(guider string, pulses observatory.PulseTarget, server string,
 	}
 	fmt.Fprintf(&b, "[profile/1/stepguider]\nLastMenuChoice=None\n[profile/1/rotator]\nLastMenuChoice=None\n")
 	return b.String()
+}
+
+// profileGear returns the settings of a profile that say which equipment
+// PHD2 uses: the camera, the mount, where the guide pulses go, and the
+// focal length. It returns "" for a profile that names no camera.
+func profileGear(profile string) string {
+	var gear []string
+	section := ""
+	for line := range strings.Lines(profile) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			section = line
+			continue
+		}
+		key, _, _ := strings.Cut(line, "=")
+		if key == "INDIcam" || key == "INDImount" || key == "focalLength" || (key == "LastMenuChoice" && section == "[profile/1/scope]") {
+			gear = append(gear, line)
+		}
+	}
+	if !strings.Contains(profile, "INDIcam=") {
+		return ""
+	}
+	slices.Sort(gear)
+	return strings.Join(gear, "\n")
 }
 
 // guiderPod returns the ConfigMap, the pod, and the Service of one

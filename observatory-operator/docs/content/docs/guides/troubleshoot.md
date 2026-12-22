@@ -487,6 +487,13 @@ after 30 min: Camera east-main went away during its warm-ups` means that
 the camera came back each time but didn't stay. Its cooler was left on.
 Find out why its driver restarts before you retry.
 
+Two other summaries mean that the cooler can still be on. `but its cooler
+did not switch off` means that the driver refused the change or didn't
+answer. `its driver defines no CCD_COOLER` means that the operator has no
+way to switch the cooler off, for example because the driver came back
+without part of its properties. Leave the camera's power on, delete the
+camera's pod to start the driver again, and retry the reservation.
+
 When the device can't work again tonight, the message also says how to
 end the session without it. Close a dome or a dust cap by hand, or let a
 camera warm by itself, then remove `spec.deactivation` from the resource

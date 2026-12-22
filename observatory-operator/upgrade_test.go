@@ -171,6 +171,76 @@ func TestADeletedPodGetsTheSpecOfTheNewVersion(t *testing.T) {
 	})
 }
 
+// The activation failed, and the operator was upgraded before the person
+// corrected the spec and retried. The pods of the older operator don't
+// record their source, so the new one reads what they run.
+func TestARetryAfterAnUpgradeRunsTheCorrectedDriver(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.hold("Focuser Simulator", "CONNECTION")
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationFailed, 40*time.Minute)
+		w.upgrade()
+		before := w.podUIDs()
+		w.amend(observatory.FocuserKind, "east", func(spec map[string]any) {
+			spec["driver"] = map[string]any{"name": "indi_simulator_wheel"}
+		})
+		w.settle()
+		w.retry("east-tonight")
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		p, _ := w.api.object(podsCollection, "east-focuser")
+		if got := mustJSON(p["spec"]); !strings.Contains(got, "EXEC:indi_simulator_wheel") {
+			t.Errorf("the focuser's pod is %s, want one that runs indi_simulator_wheel", got)
+		}
+		after := w.podUIDs()
+		delete(before, "east-focuser")
+		for name, uid := range before {
+			if after[name] != uid {
+				t.Errorf("pod %s was replaced", name)
+			}
+		}
+	})
+}
+
+// PHD2 reads its camera and its mount from the profile in the ConfigMap,
+// so the profile says what an older operator's guider pod runs.
+func TestARetryAfterAnUpgradeStartsPHD2WithTheCorrectedGear(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		change   func(profile string) string
+		replaced bool
+	}{
+		{"another guide camera", func(p string) string { return strings.ReplaceAll(p, "INDIcam=Guide Simulator", "INDIcam=Old Camera") }, true},
+		{"only another version's settings", func(p string) string { return strings.ReplaceAll(p, "AutoLoadDarks=0", "AutoLoadDarks=1") }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyGuider(t)
+				w.settle()
+				w.halt()
+				w.api.builtByAnotherVersion()
+				w.api.mu.Lock()
+				files := clone(w.api.objects[configMapsCollection]["east-guider"])
+				data := files["data"].(map[string]any)
+				data[profileKey] = c.change(data[profileKey].(string))
+				w.api.store(configMapsCollection, "east-guider", files, "MODIFIED")
+				w.api.mu.Unlock()
+				before := w.podUIDs()["east-guider"]
+				w.start()
+				time.Sleep(3 * time.Minute)
+				synctest.Wait()
+				if after := w.podUIDs()["east-guider"]; (after != before) != c.replaced || after == "" {
+					t.Errorf("the guider's pod was %q and is %q, want it replaced: %t", before, after, c.replaced)
+				}
+			})
+		})
+	}
+}
+
 // The next session starts with the pods of the new version.
 func TestTheSessionAfterAnUpgradeGetsNewPods(t *testing.T) {
 	t.Parallel()
@@ -219,6 +289,20 @@ func TestWhichPodsAreReplaced(t *testing.T) {
 		delete(old(p).Metadata.Annotations, annotationSource)
 		return p
 	}
+	storing := func(claim string) *pod {
+		p, _, _, err := devicePod(testNamespace, east, simulator(observatory.CameraKind, "east-main", "indi_simulator_ccd"), false, claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	claimed := simulator(observatory.MountKind, "east", "indi_simulator_telescope")
+	claimed.object.Spec.Claim = []byte(`{"devices":{}}`)
+	foreign := func(p *pod) *pod {
+		c := &p.Spec.Containers[0]
+		c.Image, c.Args = "registry.test/indi:old", []string{"TCP-LISTEN:7625,reuseaddr", "EXEC:indi_simulator_telescope,pipes,setsid"}
+		return p
+	}
 	built := build(east, mount)
 	cases := []struct {
 		name            string
@@ -228,6 +312,10 @@ func TestWhichPodsAreReplaced(t *testing.T) {
 		{"the same pod", build(east, mount), built, false, false},
 		{"another version's spec", old(build(east, mount)), built, true, false},
 		{"the spec of a version that recorded no source", older(build(east, mount)), built, true, false},
+		{"another driver, from a version that recorded no source", older(build(east, simulator(observatory.MountKind, "east", "indi_lx200generic"))), built, true, true},
+		{"another outbox, from a version that recorded no source", older(storing("frames")), storing("other-frames"), true, true},
+		{"no claim, from a version that recorded no source", older(build(east, mount)), build(east, claimed), true, true},
+		{"another image and other arguments, from a version that recorded no source", foreign(older(build(east, mount))), built, true, false},
 		{"another driver", build(east, simulator(observatory.MountKind, "east", "indi_lx200generic")), built, true, true},
 		{"another server", build(west, mount), built, true, true},
 		{"another version's PHD2", old(guiding(200)), guiding(200), true, false},

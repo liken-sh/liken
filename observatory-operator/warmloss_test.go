@@ -290,6 +290,145 @@ func TestARetriedCoolThatWaitsLeavesTheCameraCold(t *testing.T) {
 	})
 }
 
+// The operator can restart while the cool of a camera with no cooler still
+// waits. The record says that no setpoint was sent, so there is nothing to
+// warm.
+func TestAWaitingCoolOfACameraWithNoCoolerSurvivesARestart(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.withhold(camera, sensor)
+		w.amend(observatory.CameraKind, "east-main", func(spec map[string]any) {
+			spec["activation"].([]any)[0].(map[string]any)["requires"] = []any{map[string]any{"kind": "Observatory", "name": "lab", "type": "SetUp"}}
+		})
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationActivating, time.Minute)
+		time.Sleep(3 * time.Minute)
+		w.restart()
+		time.Sleep(time.Minute)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationReleased, 5*time.Minute)
+		if got := w.safeToPowerOff("east-tonight"); got != observatory.ConditionTrue {
+			t.Errorf("SafeToPowerOff = %s, want True", got)
+		}
+	})
+}
+
+// The API server has the record of a setpoint before the camera has the
+// setpoint, so an operator that ends between the two leaves a camera that
+// counts as cold.
+func TestTheRecordOfASetpointIsStoredBeforeItIsSent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		var stored string
+		w.indi.mu.Lock()
+		w.indi.onSent = func(change string) {
+			if strings.Contains(change, camera+"."+sensor) && stored == "" {
+				object, _ := w.api.object(kindCollection(observatory.CameraKind), "east-main")
+				stored = mustJSON(object["status"].(map[string]any)["procedures"])
+			}
+		}
+		w.indi.mu.Unlock()
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+		if !strings.Contains(stored, "Cooling Camera east-main") || strings.Contains(stored, unsentSetpoint) {
+			t.Errorf("when the camera got the setpoint, the API server had %s, want a cool that sent one", stored)
+		}
+	})
+}
+
+// Without CCD_COOLER, the operator can't switch the cooler off. When the
+// sensor is still cold then, a camera that had the switch before can have
+// its cooler on. A camera that never had it is only as cold as the night.
+func TestAWarmWithoutTheCoolersSwitch(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		start func(t *testing.T) *world
+		warms int
+		phase observatory.ReservationPhase
+		safe  observatory.ConditionStatus
+		want  string
+	}{
+		{"on a camera that had it", func(t *testing.T) *world {
+			w := warmingWorld(t)
+			w.indi.move(camera, sensor)
+			w.indi.withhold(camera, "CCD_COOLER")
+			w.indi.presetText(camera, sensor, "CCD_TEMPERATURE_VALUE", "-9")
+			w.api.recreate("east-main-camera")
+			return w
+		}, 2, observatory.ReservationFailed, observatory.ConditionFalse, "-9 °C after 10 min, and its driver defines no CCD_COOLER, so its cooler can still be on"},
+		{"on a camera that lost it before the session ended", func(t *testing.T) *world {
+			w := readyWorld(t)
+			w.indi.withhold(camera, "CCD_COOLER")
+			w.api.recreate("east-main-camera")
+			w.wantConnected("east-telescope", camera, 2*time.Minute)
+			w.settle()
+			w.indi.move(camera, sensor)
+			w.endIn("east-tonight", "east", time.Minute)
+			return w
+		}, 1, observatory.ReservationFailed, observatory.ConditionFalse, "its driver defines no CCD_COOLER"},
+		{"on a camera that never had it", func(t *testing.T) *world {
+			w := startWorld(t)
+			w.indi.withhold(camera, "CCD_COOLER")
+			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+			w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+			w.indi.move(camera, sensor)
+			w.endIn("east-tonight", "east", time.Minute)
+			return w
+		}, 1, observatory.ReservationReleased, observatory.ConditionTrue, "by the timeout"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := c.start(t)
+				w.until(5*time.Minute, "the camera does not warm", func() bool { return w.warms() == c.warms })
+				w.indi.report(camera, sensor, "CCD_TEMPERATURE_VALUE", "-9")
+				w.phase("east-tonight", c.phase, 40*time.Minute)
+				w.settle()
+				got := lastRun(t, w, observatory.CameraKind, "east-main", observatory.TriggerDeactivation).Actions[0].Summary
+				if safe := w.safeToPowerOff("east-tonight"); safe != c.safe || !strings.Contains(got, c.want) {
+					t.Errorf("SafeToPowerOff = %s and the warm says %q, want %s and %q", safe, got, c.safe, c.want)
+				}
+			})
+		})
+	}
+}
+
+// A cooler that doesn't switch off is not a warm-up that timed out.
+func TestAWarmSaysThatTheCoolerDidNotSwitchOff(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		stop func(w *indiWorld)
+		want string
+	}{
+		{"its driver ignores the change", func(w *indiWorld) { w.hold(camera, "CCD_COOLER") }, "but its cooler did not switch off: no answer within 30 s"},
+		{"its driver refuses the change", func(w *indiWorld) { w.refuse(camera, "CCD_COOLER") }, "but its cooler did not switch off: "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := warmingWorld(t)
+				w.indi.move(camera, sensor)
+				w.indi.preset(camera, "CCD_COOLER", "COOLER_ON")
+				w.indi.presetText(camera, sensor, "CCD_TEMPERATURE_VALUE", "-9")
+				c.stop(w.indi)
+				w.api.recreate("east-main-camera")
+				w.phase("east-tonight", observatory.ReservationFailed, 40*time.Minute)
+				w.settle()
+				got := lastRun(t, w, observatory.CameraKind, "east-main", observatory.TriggerDeactivation).Actions[0].Summary
+				if !strings.Contains(got, "by the timeout, "+c.want) || strings.HasPrefix(got, "Timed out") {
+					t.Errorf("the warm says %q, want %q and not that it timed out", got, c.want)
+				}
+			})
+		})
+	}
+}
+
 // A trigger can cool a camera too, and a camera that was warmed after it
 // was cooled is not cold.
 func TestCooled(t *testing.T) {

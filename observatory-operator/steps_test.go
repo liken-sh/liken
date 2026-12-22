@@ -98,7 +98,8 @@ func TestANewOperatorContinuesTheStepThatRan(t *testing.T) {
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
 		w.until(time.Minute, "the cool action does not run", func() bool {
 			r, _ := w.reservation("east-tonight")
-			return strings.Contains(stepText(stepOf(r, observatory.StepActivation)), "Camera east-main cool: -10 °C within 0.5 °C Running")
+			return strings.Contains(stepText(stepOf(r, observatory.StepActivation)), "Camera east-main cool: -10 °C within 0.5 °C Running") &&
+				w.indi.count("east-telescope", "CCD Simulator.CCD_TEMPERATURE") == 1
 		})
 		before, _ := w.reservation("east-tonight")
 		connects := w.indi.count("east-telescope", "Telescope Simulator.CONNECTION")
