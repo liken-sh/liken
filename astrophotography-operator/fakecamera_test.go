@@ -37,20 +37,21 @@ const (
 )
 
 // playCamera ends every exposure of the CCD as play describes, until
-// the test ends.
+// the test ends. It reads each update from a subscription, because the
+// next exposure can start at once after one ends, and a wait on the
+// client's store can then see Busy both times and miss the Ok between
+// them. An event does not carry the state, so each one makes the fake
+// read the server's own.
 func (w *runnerWorld) playCamera(t *testing.T, play cameraPlay) {
 	w.indi.Move(ccdINDI, "CCD_EXPOSURE")
 	ctx := t.Context()
 	client := indi.NewClient("indiserver", indi.WithDialer(w.indi))
+	events := client.Subscribe(ctx)
 	go keepConnected(ctx, client)
 	go func() {
-		for ctx.Err() == nil {
-			if err := client.WaitFor(ctx, exposureState(indi.Busy, true)); err != nil {
-				return
-			}
-			w.finishExposure(ctx, play)
-			if err := client.WaitFor(ctx, exposureState(indi.Busy, false)); err != nil {
-				return
+		for e := range events {
+			if e.Device == ccdINDI && e.Property == "CCD_EXPOSURE" && w.indi.Property(ccdINDI, "CCD_EXPOSURE").State == "Busy" {
+				w.finishExposure(ctx, play)
 			}
 		}
 	}()
@@ -65,15 +66,6 @@ func keepConnected(ctx context.Context, client *indi.Client) {
 		case <-time.After(time.Second):
 		case <-ctx.Done():
 		}
-	}
-}
-
-// exposureState returns a condition that is true when CCD_EXPOSURE's
-// state equals state, or, when is is false, when it differs.
-func exposureState(state indi.State, is bool) func(*indi.Store) bool {
-	return func(s *indi.Store) bool {
-		p, ok := s.Property(ccdINDI, "CCD_EXPOSURE")
-		return ok && (p.State == state) == is
 	}
 }
 
