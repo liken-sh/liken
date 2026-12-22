@@ -54,8 +54,8 @@ Our readers are Kubernetes experts who are new to the hardware, and people
 who know the hardware well and are new to Kubernetes. Write for both.
 
 Read [Messages](brand/messages.md) before you write an error, a log line, a
-condition, or an `Event`, and [Names](brand/names.md) before you name
-anything public.
+condition, an `Event`, or a field's description, and
+[Names](brand/names.md) before you name anything public.
 
 ## Privacy
 

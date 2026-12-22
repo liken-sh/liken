@@ -324,11 +324,12 @@ CI runs on the push. A check that you skip here fails on CI instead.
    each consumer's image.
 8. **Public text**: the repository is public, so check the tree for
    details of a home cluster, as the section "Privacy" of the root
-   `AGENTS.md` describes. Check errors, logs, conditions, and names
-   against `brand/messages.md` and `brand/names.md`. A comment or a page never contains a
-   measurement from one run, such as how many seconds a device took to
-   leave the slice in a lab run. Put the measurement in the plan that
-   made it, with the conditions of the run.
+   `AGENTS.md` describes. Check errors, logs, conditions, field
+   descriptions, and names against `brand/messages.md` and
+   `brand/names.md`. A comment or a page never contains a measurement
+   from one run, such as how many seconds a device took to leave the
+   slice in a lab run. Put the measurement in the plan that made it,
+   with the conditions of the run.
 
 Then commit the component and the generated files together, with the
 `commit-messages` skill.

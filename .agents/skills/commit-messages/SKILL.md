@@ -5,17 +5,18 @@ description: Writes a commit message or the description of a pull request for th
 
 # Commit messages
 
-The reader has the diff, so the message gives what the diff can't show:
-why the change was made and how we learned it was needed. The history is
-public, so the privacy rule of the root `AGENTS.md` applies.
+The reader has the diff, so the message gives what the diff can't show: why
+the change was made and, if you know, how we learned it was needed. The
+history is public, so the privacy rule of the root `AGENTS.md` applies.
 
 ## The first line
 
 Say what changed in the behavior of the system, as a command, in at most 72
-characters with no period: "Read a pushed image's labels again when the
-registry answers 404". A commit that only bumps a pin starts with "Move"
-and gives the version, and the reason if it fixes a known fault: "Move the
-kernel to <version> to fix <CVE id>".
+characters with no period, because release notes publish it as written:
+"Read a pushed image's labels again when the registry answers 404". A
+commit that only bumps a pin starts with "Move" and gives the version, and
+the reason if it fixes a known fault: "Move the kernel to <version> to fix
+<CVE id>".
 
 ## The body
 
@@ -31,8 +32,8 @@ ragged lines. Leave out file lists and test checklists.
 
 ## Make the commit
 
-- Stage every changed file with `git add .`, so that the hooks check the
-  same tree that the commit contains.
+- In a worktree of your own, stage every changed file with `git add .`, so
+  that the hooks check the same tree that the commit contains.
 - Pass the message from a file or a heredoc, as in
   `git commit -F - <<'EOF'`, so that a backtick reaches git unchanged.
 - Trailers such as `Co-Authored-By` go last, after a blank line.

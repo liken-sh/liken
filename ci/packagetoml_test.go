@@ -114,7 +114,7 @@ func TestAnEditToTheJobsOnMainPublishesNoDevelopmentBuild(t *testing.T) {
 func TestAnOutputsTableThatHoldsOnlyExcludedPathsReleasesNothing(t *testing.T) {
 	r := planFixture(t)
 	r.write("brand/names.md", "the rules\n")
-	r.commit("the voice rules")
+	r.commit("the name rules")
 	r.run("tag", "-f", "2026.09.28-001")
 	r.write("brand/package.toml", "[package]\nname = \"brand\"\n[outputs]\nexclude = [\"names.md\"]\n"+
 		"[[jobs]]\nname = \"check\"\ntoolchain = \"go\"\nrun = \"make test\"\n")

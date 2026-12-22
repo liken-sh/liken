@@ -51,9 +51,9 @@ each of these cases:
 - an entry or a member with no description
 - a description that does not name its unit
 
-The descriptions are the project's own text, because `kubectl explain`
-and the manual publish them. The standard properties page of `indilib/docs` is only a
-cross-check. The generator never reads it, because its text is not
+The descriptions are the project's own text, because `kubectl explain` and
+the manual publish them. The standard properties page of `indilib/docs` is
+only a cross-check. The generator never reads it, because its text is not
 the project's to publish.
 
 ## Add or change a field or a kind

@@ -13,8 +13,8 @@ There's no separate image or release for `brand`.
 
 ## Writing for the project
 
-- [Messages](messages.md) covers errors, logs, conditions, and
-  `Event`s.
+- [Messages](messages.md) covers errors, logs, conditions, `Event`s, and
+  field descriptions.
 - [Names](names.md) covers names in public APIs.
 
 ## The parts
