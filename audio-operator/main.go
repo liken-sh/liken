@@ -271,9 +271,10 @@ func operate() {
 	// NoExecute taint evicts the pods on claims that the previous
 	// operator prepared.
 	//
-	// The wait covers only the playback endpoints. A capture node that
-	// PipeWire could not create affects a recorder only when it claims
-	// the source, and no running pod holds one at startup.
+	// The wait covers only the playback endpoints. A recorder can hold a
+	// source across a restart of this pod too, so a first pass that runs
+	// before PipeWire creates the capture node can evict the recorder. See
+	// plans/open-problems/a-restart-can-taint-a-source-that-a-recorder-holds.md.
 	named, _ := nameEndpoints(nodeName, outputs)
 	// The inventory is filled before the plugin serves, so a prepare
 	// call that the kubelet sends before the first pass finds its device.

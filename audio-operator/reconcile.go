@@ -224,8 +224,8 @@ func (r *reconciler) awaitPipeWire(ctx context.Context, timeout time.Duration) e
 // would taint every device and evict every pod that uses one.
 func (r *reconciler) reconcile(ctx context.Context) error {
 	// The control-event readers start before the card read, so a change
-	// during the read wakes another pass. follow also starts a reader
-	// for a card that appeared, and for a card whose reader stopped.
+	// during the read wakes another pass. follow also starts a new
+	// reader for a card whose reader stopped.
 	r.cards.follow(controlCards())
 	outputs, err := r.readCard()
 	if err != nil {

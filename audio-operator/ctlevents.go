@@ -166,13 +166,16 @@ func readControlEvents(ctx context.Context, card int, device *os.File) <-chan co
 // node the claim gives the pod, and merges their events onto one channel.
 //
 // Each pass starts the readers before it reads a card, so a change made
-// during the read arrives as an event and is not lost. Each pass also
-// starts a reader for a control node that appeared since the last pass,
-// because a USB card can be plugged in between two passes, and only its
-// own control device reports the knob on it. When a card is unplugged,
-// its device node goes away, and its reader logs one error and stops. A
-// reader that stops on its own calls wake, so the next pass starts a new
-// reader before it reads the card.
+// during the read arrives as an event and is not lost. A reader that stops
+// on its own calls wake, so the next pass starts a new reader before it
+// reads the card.
+//
+// The container runtime creates the device nodes of the claimed cards when
+// it starts the container, and it adds and removes none afterwards. So a
+// USB card that is plugged in later has no control node here, and no pass
+// finds it until the pod is replaced. The node of an unplugged card stays.
+// Its reader logs one error and stops, and the next pass can't open the
+// node to start another.
 type cardWatchers struct {
 	ctx    context.Context
 	events chan controlEvent

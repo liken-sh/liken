@@ -366,9 +366,13 @@ The init container declares every PCM device, whether or not a monitor
 is connected. PipeWire reads the declarations once, so the set of
 nodes cannot change while the daemon runs. Because every PCM device
 is declared, moving a cable needs no restart, and a card's PCM
-devices do not change after its driver binds. A PCM device that
-appears or leaves after the pod starts has the `no-sink` taint until
-the pod is replaced.
+devices do not change after its driver binds.
+
+The pod gets the device nodes of its cards when it starts. A card that
+you plug in later is not in the slice until the pod is replaced. When
+you unplug a USB card, its endpoints leave the slice, and the pod keeps
+running. The operator never publishes an empty slice, so when no other
+endpoint is left, the devices of the unplugged card stay in it.
 
 Card profile switching is a job of WirePlumber's ALSA monitor, so
 the pod does not switch card profiles. Each sink's channel layout comes

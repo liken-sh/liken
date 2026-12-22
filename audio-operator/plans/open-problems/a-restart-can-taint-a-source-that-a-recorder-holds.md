@@ -17,11 +17,11 @@ whose effect is `NoExecute`, and the taint evicts the pods on claims
 that the previous operator prepared.
 
 The wait covers only the playback endpoints, through `sinkEndpoints`.
-The comment beside it gives the reason: a capture node that PipeWire
-could not create affects a recorder only when it claims the source,
-and no running pod holds one at startup. That is not true when the
-operator's pod is replaced while a recorder holds a `Source` claim.
-The recorder's claim stays prepared across the replacement, as a
+Until 2026-12-21, the comment beside it gave the reason: a capture node
+that PipeWire could not create affects a recorder only when it claims
+the source, and no running pod holds one at startup. That is not true
+when the operator's pod is replaced while a recorder holds a `Source`
+claim. The recorder's claim stays prepared across the replacement, as a
 speaker's claim does. `sliceDevices` in `devices.go` gives a capture
 endpoint with no node the same `NoExecute` taint as a playback
 endpoint, so a first pass that runs before PipeWire creates the
@@ -35,8 +35,8 @@ a restart of the operator's pod, and the recorder's pod events.
 
 ## What a fix has to decide
 
-Whether the wait covers every endpoint. The comment does not say why
-the capture endpoints were left out, other than the claim above, so a
+Whether the wait covers every endpoint. The comment gave no reason to
+leave out the capture endpoints other than the claim above, so a
 fix has to find out whether a capture node can take longer to appear
 than a playback node, which would make the wait longer at every
 start.
