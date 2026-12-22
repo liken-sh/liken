@@ -18,6 +18,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/election"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/informer"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 )
@@ -138,7 +139,7 @@ func readSettings() (processSettings, error) {
 // receives the election's lines.
 func startProcess(s processSettings, client *apiclient.Client, config *rest.Config,
 	exit func(int), log io.Writer) (*operator, *leadership, dynamic.Interface, error) {
-	watching, err := dynamic.NewForConfig(config)
+	watching, err := informer.ForConfig(config)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("the client for the watches: %w", err)
 	}

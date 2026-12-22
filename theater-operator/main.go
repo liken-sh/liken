@@ -12,7 +12,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/election"
 	"github.com/liken-sh/liken/kubernetes/events"
-	"k8s.io/client-go/dynamic"
+	"github.com/liken-sh/liken/kubernetes/informer"
 	"k8s.io/client-go/rest"
 )
 
@@ -42,7 +42,7 @@ func operate(ctx context.Context) error {
 }
 
 func run(ctx context.Context, client *apiclient.Client, config *rest.Config, namespace, pod string) error {
-	watches, err := dynamic.NewForConfig(config)
+	watches, err := informer.ForConfig(config)
 	if err != nil {
 		return err
 	}

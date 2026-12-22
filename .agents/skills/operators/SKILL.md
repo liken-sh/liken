@@ -81,6 +81,19 @@ first. The guards cover those decisions, in that order.
    and it grows to its cap. A watch that ran for a second or longer
    resets the backoff, even when it ended with an error.
 
+4. **An unanswered watch is not an open watch.** client-go hides some
+   failures. When each connection times out or ends without an answer,
+   it returns a watch with no events and no error. When the API server
+   accepts the request and never answers, nothing returns at all. The
+   store then looks current for as long as the API server is silent.
+   `informer.Start` counts both as a failed watch, and
+   `Options.UnreadyOnWatchError` makes `Synced` false for them. Build the
+   client with `informer.InCluster` or `informer.ForConfig` and not with
+   `dynamic.NewForConfig`, because their HTTP/2 pings find a dead
+   connection within seconds. An operator whose pass or screen must never
+   act on an old store sets `UnreadyOnWatchError`, and wakes on
+   `Recovered`.
+
 ## Scenarios every watch loop must pass
 
 Each row gives a scenario and the correct result for a watch loop.
@@ -104,6 +117,8 @@ slowly, and cut a connection.
 | A connection reset after a watch that ran | Resume from the last version, with no list |
 | A `403`, then the permission is granted | Back off while the server refuses, then watch normally |
 | A dead server (the dial fails) | The backoff grows to its cap |
+| The API server accepts the request and never answers | Counts as a failed watch, and a new request follows |
+| Every connection times out or ends without an answer | Counts as a failed watch, also when client-go returns no error |
 | A slow `200`, then a normal stream for minutes | Every event delivered |
 | A slow refusal or a slow `410` | The backoff still grows |
 

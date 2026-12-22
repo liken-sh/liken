@@ -26,13 +26,6 @@ import (
 
 const thingsPath = "/apis/test.liken.sh/v1/things"
 
-func TestInClusterFailsWithoutThePodsEnvironment(t *testing.T) {
-	t.Setenv("KUBERNETES_SERVICE_HOST", "")
-	if _, err := InCluster(); err == nil {
-		t.Error("InCluster returned no error with KUBERNETES_SERVICE_HOST empty, want one")
-	}
-}
-
 func TestASourceStringIncludesItsSelection(t *testing.T) {
 	cases := []struct {
 		source Source

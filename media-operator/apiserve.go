@@ -22,6 +22,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/podcertificates"
 	"github.com/liken-sh/liken/kubernetes/podtls"
 	"k8s.io/client-go/dynamic"
@@ -260,7 +261,7 @@ func runAPI() {
 		fmt.Fprintf(os.Stderr, "reading the in-cluster configuration for the watches: %v\n", err)
 		os.Exit(1)
 	}
-	watcher, err := dynamic.NewForConfig(config)
+	watcher, err := informer.ForConfig(config)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "building the watch client: %v\n", err)
 		os.Exit(1)

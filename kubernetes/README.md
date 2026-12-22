@@ -30,7 +30,9 @@ Kubernetes project maintains.
   from the API server.
 - **`informer`** uses client-go's reflector to keep an operator's store
   of a collection up to date, and a pass reads from that store.
-  `WatchOne` watches one object by name.
+  `WatchOne` watches one object by name. `InCluster` and `ForConfig`
+  build the client for the watches, which finds a dead connection within
+  seconds.
 - **`resourceslice`** watches and publishes one `ResourceSlice` per
   driver and node. Each driver defines its devices and how to compare
   them with the published devices.

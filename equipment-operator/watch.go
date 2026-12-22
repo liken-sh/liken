@@ -48,7 +48,7 @@ func (c *Client) restConfig() *rest.Config {
 // once, so the watches share its connection pool.
 func (c *Client) watcher() (dynamic.Interface, error) {
 	c.watchOnce.Do(func() {
-		c.watchClient, c.watchErr = dynamic.NewForConfig(c.restConfig())
+		c.watchClient, c.watchErr = informer.ForConfig(c.restConfig())
 	})
 	return c.watchClient, c.watchErr
 }

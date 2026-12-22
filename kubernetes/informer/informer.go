@@ -21,6 +21,7 @@ package informer
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,29 +33,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 )
-
-// InCluster builds the dynamic client for the watches from the pod's
-// ServiceAccount, the same credentials apiclient.InCluster reads.
-func InCluster() (dynamic.Interface, error) {
-	return InClusterAt("")
-}
-
-// InClusterAt is InCluster with an explicit API server address, for the
-// reason given at apiclient.InClusterOptions.Server. An empty server
-// uses the address from the pod's environment.
-func InClusterAt(server string) (dynamic.Interface, error) {
-	config, err := rest.InClusterConfig()
-	if err != nil {
-		return nil, err
-	}
-	if server != "" {
-		config.Host = server
-	}
-	return dynamic.NewForConfig(config)
-}
 
 // Source is the collection to watch. The API server applies the
 // selectors, so it never sends an object that they exclude. An empty
@@ -169,7 +149,8 @@ type Options struct {
 
 	// UnreadyOnWatchError, when it is true, makes Synced return
 	// false after any failed watch, not only after a 401 or a 403,
-	// until the API server accepts a watch again. While the API
+	// until the API server accepts a watch again. A watch request
+	// that gets no answer is a failed watch (open.go). While the API
 	// server restarts, the reflector backs off for up to a minute,
 	// and a write made in that time is missing from the store. Set
 	// it when a pass must never act on such a store, so the pass
@@ -300,7 +281,20 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				failed.Store(true)
 				return quiet, nil
 			}
-			stream, err := collection.Watch(ctx, list)
+			stream, err := open(ctx,
+				func(ctx context.Context) (watch.Interface, error) { return collection.Watch(ctx, list) },
+				func() {
+					// Synced becomes false here only with
+					// UnreadyOnWatchError. Then the answer has to
+					// run Recovered, because the caller can have
+					// put off work until Synced is true again.
+					if c.Synced() {
+						c.noteWatch(errUnanswered)
+						if !c.Synced() {
+							failed.Store(true)
+						}
+					}
+				})
 			c.noteWatch(err)
 			if err == nil || list.SendInitialEvents == nil {
 				c.noteAnswer()
@@ -325,6 +319,11 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 			// watch is a reopen.
 			if err == nil && opened.Add(1) > 1 && options.Reopened != nil {
 				options.Reopened()
+			}
+			if errors.Is(err, errUnanswered) {
+				// The reflector asks again from its last version,
+				// as with client-go's own empty watch (open.go).
+				return stream, nil
 			}
 			return stream, err
 		},

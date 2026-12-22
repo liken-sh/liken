@@ -28,6 +28,12 @@ client-go, so such a program stays small. `make test` fails when a small
 package links a `k8s.io` package outside its limit. The comments in
 `Makefile` give each limit and its reason.
 
+client-go can report a watch that the API server never answered as an
+accepted one. `open.go` in `informer` tells them apart, so every watch
+request goes through its `open`. A watch client comes from
+`informer.InCluster` or `informer.ForConfig`, which also set the times of
+the HTTP/2 pings.
+
 Load the `operators` skill before you change a watch, the store that
 a reconcile pass reads, or `memo`. A reconcile pass is one run of an
 operator's loop that compares the declared state with the cluster.

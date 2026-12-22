@@ -79,6 +79,12 @@ func asObject(t *testing.T, item thing) *unstructured.Unstructured {
 // restarting.
 const serverDown = -1
 
+// serverSilent, passed to watchServer.failing, makes the server accept
+// each new watch request and never answer it, like an API server that
+// hangs. A request that arrived in that time stays unanswered after the
+// server has recovered.
+const serverSilent = -2
+
 // holdOpen, as the last line of a script, keeps the stream open until
 // the client ends the request. Without it, the stream ends after the
 // last line, as the API server ends a watch at timeoutSeconds.
@@ -108,6 +114,9 @@ type watchServer struct {
 
 	// testWatcher sets server.
 	server *apiservertest.Server
+
+	// network carries the client's requests to the server.
+	network network
 
 	// noStreaming makes the server refuse each streaming list with a
 	// 400, as an API server without the WatchList feature does, so the
@@ -179,6 +188,11 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"metadata": map[string]string{"resourceVersion": version},
 			"items":    items,
 		})
+		return
+	}
+	if failure == serverSilent {
+		s.countFailure()
+		<-r.Context().Done()
 		return
 	}
 	if failure > 0 {
@@ -268,12 +282,48 @@ func testWatcher(t *testing.T, fake *watchServer) dynamic.Interface {
 	fake.server = apiservertest.Start(t, fake)
 	t.Cleanup(func() { time.Sleep(time.Minute) })
 	config := fake.server.Config()
-	config.Transport = countRefusals{fake}
+	config.Transport = &fake.network
+	fake.network.next = countRefusals{fake}
 	client, err := dynamic.NewForConfig(config)
 	if err != nil {
 		t.Fatalf("converting the item to an unstructured object: %v", err)
 	}
 	return client
+}
+
+// network carries requests, or fails each one with an error, as a network
+// does that drops or resets connections.
+type network struct {
+	next http.RoundTripper
+
+	mu    sync.Mutex
+	err   error
+	fails int
+}
+
+func (n *network) failing(err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.err = err
+}
+
+func (n *network) failed() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.fails
+}
+
+func (n *network) RoundTrip(req *http.Request) (*http.Response, error) {
+	n.mu.Lock()
+	err := n.err
+	if err != nil {
+		n.fails++
+	}
+	n.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return n.next.RoundTrip(req)
 }
 
 // countRefusals counts each request that fails to connect, while the
