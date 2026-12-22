@@ -78,8 +78,8 @@ component's paths from that tag to the tagged commit:
 A component's paths are its own directory and the directory of every
 component that its `package.toml` lists in `[depends]`, through the
 whole dependency graph. Some paths at the top of a component are not
-part of any output, such as `docs/`, `plans/`, `README.md`, and
-`smoke/`. `notOutputs` in `ci/graph.go` lists them. Go tests and
+part of any output, such as `docs/`, `plans/`, `README.md`,
+`latest.sh`, and `smoke/`. `notOutputs` in `ci/graph.go` lists them. Go tests and
 `testdata/` are not part of an output either. A change to them does
 not release the component. A `.dockerignore` is an input, because it
 decides which files an image's build receives.

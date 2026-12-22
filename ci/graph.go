@@ -51,10 +51,14 @@ const plansDir = "plans/"
 // the generator, and only the builds of the manuals run it. smoke/ holds
 // checks that test an image and are not copied into it. The hooks, the
 // coverage floor, and .gitignore configure the checks and git, and no
-// build reads them. .dockerignore is not in the list, because it sets
-// which files an image's build context sends.
+// build reads them. latest.sh finds newer releases for a person who bumps
+// a pin, and keys/ holds the public keys that those scripts verify
+// signatures with. Every component depends on trust, which has both, so a
+// release would otherwise include all of them after a change to either.
+// .dockerignore is not in the list, because it sets which files an
+// image's build context sends.
 var notOutputs = []string{"docs/", plansDir, "AGENTS.md", "README.md", "skills/", "smoke/",
-	".pre-commit-config.yaml", ".testcoverage.yml", ".gitignore"}
+	"latest.sh", "keys/", ".pre-commit-config.yaml", ".testcoverage.yml", ".gitignore"}
 
 // isNotOutput is true for a path, relative to the component, that no
 // output is built from: a path in notOutputs or in the component's
