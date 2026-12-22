@@ -225,9 +225,19 @@ const TOLERANCE: i128 = SECOND / 10;
 /// `TOLERANCE` that add up to less than this, about 3 seconds in an hour,
 /// look like drift. They would also have to leave no other sign.
 ///
+/// After a jump of the position, the drift of the whole jump arrives at once.
+/// So a loss during the jump that leaves no other sign can be longer than
+/// `TOLERANCE` by this rate, about 1.4 seconds for half an hour, and still
+/// look like drift.
+///
 /// The offsets of the markers use the same limit. A session whose real
 /// rate is further from the nominal one had its clock changed.
 pub const DRIFT_PPM: i128 = 800;
+
+/// How far the two clocks can drift apart in a time.
+fn drift(nanoseconds: i128) -> i128 {
+    nanoseconds * DRIFT_PPM / 1_000_000
+}
 
 #[derive(Debug)]
 struct Previous {
@@ -310,8 +320,9 @@ impl Detector {
 
         // A position that went backward, or further than the time that
         // passed, says nothing about how much audio is missing. Believing
-        // it could add hours of silence.
-        let possible = losses.frames(*losses.lead + tolerance);
+        // it could add hours of silence. The sound card can run faster than
+        // the time, by the drift of all the time that passed.
+        let possible = losses.frames(*losses.lead + tolerance + drift(*losses.lead).max(0));
         if reading.discontinuity || jump < 0 || jump > possible {
             let missing = losses.frames(*losses.lead).max(0);
             losses.add(Cause::RecorderBehind, dropped.min(missing), false);
@@ -335,17 +346,20 @@ impl Detector {
             jump - dropped,
             same_rate && !(one_cycle && dropped == 0),
         );
+        // The clocks also drift apart during a jump, which can be hours long
+        // when the disk stalls and the ring drops the audio.
+        let jump_nanoseconds = jump * SECOND / i128::from(sample_rate);
         // The driver's own estimate leaves out the audio that the card's
         // buffer still had when the driver threw it away, which can be
         // most of the loss.
         if overran {
             losses.add_lead(Cause::Overrun);
-        } else if *losses.lead > tolerance {
+        } else if *losses.lead > tolerance + drift(jump_nanoseconds) {
             losses.add_lead(Cause::SignalLost);
         }
 
         let found = losses.found;
-        let forgiven = block_nanoseconds * DRIFT_PPM / 1_000_000;
+        let forgiven = drift(jump_nanoseconds + block_nanoseconds);
         self.lead -= self.lead.clamp(-forgiven, forgiven);
         found
     }
@@ -651,6 +665,47 @@ mod tests {
             after_a_first_block(second),
             [exact(Cause::ClockJumped, minute)]
         );
+    }
+
+    #[test]
+    fn the_drift_of_the_clocks_during_a_long_jump_is_not_a_loss() {
+        // The disk stalled for 30 minutes, and the ring dropped the audio.
+        let dropped = 1800 * u64::from(RATE);
+        for ppm in [-700, -150, 150, 700] {
+            let drift = nanoseconds(dropped) as i64 / 1_000_000 * ppm;
+            let time = (NEXT_NANOSECONDS + nanoseconds(dropped)).strict_add_signed(drift);
+            let mut second = block(NEXT + dropped, time);
+            second.dropped = dropped;
+            assert_eq!(
+                after_a_first_block(second),
+                [exact(Cause::RecorderBehind, dropped)],
+                "with a drift of {ppm} ppm"
+            );
+        }
+    }
+
+    #[test]
+    fn a_loss_after_a_long_jump_has_its_own_length() {
+        let jump = 300 * u64::from(RATE);
+        for drift in [-45_000_000, 45_000_000] {
+            let mut detector = Detector::default();
+            detector.observe(&block(1_000_000, 5_000_000_000), RATE);
+            let time = (NEXT_NANOSECONDS + nanoseconds(jump)).strict_add_signed(drift);
+            detector.observe(&block(NEXT + jump, time), RATE);
+            let mut third = block(
+                NEXT + jump + u64::from(FRAMES),
+                time + nanoseconds(u64::from(FRAMES) + 9600),
+            );
+            third.reading.overrun += 1;
+            let [loss] = detector.observe(&third, RATE)[..] else {
+                panic!("want one loss");
+            };
+            assert!(
+                loss.frames.abs_diff(9600) < 10,
+                "lost 9600 frames, counted {} after a drift of {drift} ns",
+                loss.frames
+            );
+        }
     }
 
     #[test]
