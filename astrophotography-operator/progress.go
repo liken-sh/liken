@@ -14,9 +14,8 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 )
 
-// sequenceSettings are the settings of one sequence that the runner
-// writes to the camera before an exposure. A nil pointer leaves the
-// camera's current value.
+// sequenceSettings are the settings of one sequence. A nil pointer is a
+// setting that the sequence omits, and cameraSettings chooses its value.
 type sequenceSettings struct {
 	filter                string
 	exposure              time.Duration

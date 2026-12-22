@@ -126,19 +126,29 @@ points of the `Horizon`'s profile, the horizon's altitude is
 interpolated linearly in azimuth, and the last point connects to the
 first across 360°, the same way N.I.N.A. reads the file.
 
-The runner checks the horizon at two times:
+The runner checks the horizon at two times. Each check computes where
+the target is now, and where it will be at the end of the next frame,
+because a long exposure can start above the horizon and end behind it.
+The next frame is a frame of the first sequence that has frames left.
+A target passes when it is above the horizon at both times.
 
 * **Before it claims a target.** The runner does not claim a target
-  below the horizon, and the mount does not move. The target's
+  that fails the check, and the mount does not move. The target's
   `Imaging` turns `False` with the reason `BelowHorizon`. The message
   gives the target's altitude and azimuth, the horizon's altitude at
   that azimuth, and when the target rises, such as `rises above it at
-  2026-10-14T03:12:00Z`. The runner leaves the condition alone on a
-  target that another `Ready` reservation images.
-* **Before each frame.** When a target sets during its sequences, the
-  runner releases it with `BelowHorizon` before the next frame. The
-  frames already taken still count, and the runner chooses the next
-  target right away.
+  2026-10-14T03:12:00Z`. When only the end of the frame is below the
+  horizon, the message gives the position at that time, such as `will be
+  at 19.2° altitude and 236.4° azimuth when a frame of 20m0s ends`.
+  A target that is up for less time than its frame takes never passes
+  the check, so shorten its exposure.
+  The runner leaves the condition alone on a target that another
+  `Ready` reservation images.
+* **Before each frame.** The runner checks again before each frame,
+  and once more after the guiding starts, because calibration can take
+  minutes. When the target fails the check, the runner releases it with
+  `BelowHorizon` and does not start the frame. The frames already taken
+  still count, and the runner chooses the next target right away.
 
 When no target is eligible, the runner waits for a change in the
 cluster or until the first target below the horizon rises, whichever
@@ -155,7 +165,7 @@ both when it claims the target and when you edit the coordinates
 during the night. Each round of centering goes like this:
 
 1. The runner takes a centering frame with the binning, gain, and
-   offset of the first sequence. The filter is `centering.filter`, or
+   offset that a frame of the first sequence gets ([One frame](#one-frame)). The filter is `centering.filter`, or
    the first sequence's filter when the target sets none. The exposure
    is `centering.exposure`, 5 seconds by default. The frame is written
    to `/outbox/<Camera>/<Reservation>/_centering/<FRAMEID>.fits`. It
@@ -248,7 +258,11 @@ order, and waits for the driver to accept each one:
 1. `UPLOAD_MODE` to `UPLOAD_LOCAL`, and `UPLOAD_SETTINGS` to the
    frame's directory and name in the outbox,
 2. `CCD_FRAME_TYPE` to a light frame, and `CCD_BINNING`, `CCD_GAIN`,
-   and `CCD_OFFSET` where the sequence sets them,
+   and `CCD_OFFSET` to the sequence's values. For a value that the
+   sequence leaves out, the runner writes a binning of 1, and the gain
+   and the offset in the `Camera`'s `spec`. It leaves out a gain or an
+   offset that the `Camera` does not set either, and a property that the
+   driver does not define and the sequence does not set,
 3. `FILTER_SLOT` to the slot whose name in `FILTER_NAME` is the
    sequence's filter,
 4. the FITS keywords, one write each: `INDI_CLEAR`, then the session's

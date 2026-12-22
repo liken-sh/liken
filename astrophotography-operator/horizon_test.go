@@ -5,6 +5,7 @@ package main
 // east-southeast at about 14° altitude.
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -186,4 +187,92 @@ func TestATargetThatSetsIsReleasedBeforeTheNextFrame(t *testing.T) {
 			t.Errorf("the Event reasons are %q, want %q", got, want)
 		}
 	})
+}
+
+// After the rise, the target still cannot be imaged, because its frame
+// is longer than the time that it is up. The message must give that
+// reason, and not the altitude from before the rise.
+func TestATargetWhoseFrameIsLongerThanItsTimeUpSaysSo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.put(targetsPath, onTheEquatorAt("rising", -120, astrophotography.Sequence{Filter: "Luminance", Exposure: "13h", Count: 1}))
+		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+		w.start(t)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		before := w.imagingMessage(t, "rising")
+
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+
+		after := w.imagingMessage(t, "rising")
+		if !strings.Contains(before, "RISING is at") || !strings.Contains(after, "RISING will be at") || !strings.Contains(after, "when a frame of 13h0m0s ends") {
+			t.Errorf("the Imaging message is %q before the rise and %q after it, want the position now and then the position when a frame of 13h0m0s ends", before, after)
+		}
+		if got := w.eventReasons("Target", "rising"); !slices.Equal(got, []string{astrophotography.ReasonBelowHorizon}) {
+			t.Errorf("the Event reasons are %q, want one BelowHorizon", got)
+		}
+		requests := w.api.requestCount()
+		time.Sleep(72 * time.Hour)
+		synctest.Wait()
+		if more := w.api.requestCount() - requests; more > 20 {
+			t.Errorf("the operator sent %d requests in the next 72 hours, want at most 20", more)
+		}
+	})
+}
+
+// slews returns how many times the runner slewed the mount.
+func (w *runnerWorld) slews() int {
+	return len(slices.DeleteFunc(w.indi.Changes(), func(c string) bool {
+		return !strings.HasPrefix(c, mountINDI+".EQUATORIAL_EOD_COORD")
+	}))
+}
+
+// slowGuiding guides after a delay, as PHD2 does when it calibrates.
+type slowGuiding struct {
+	steps
+	delay time.Duration
+}
+
+func (s *slowGuiding) start(ctx context.Context, w *work) (string, error) {
+	sleep(ctx, s.delay, nil)
+	return s.steps.start(ctx, w)
+}
+
+// A frame that would end after the target sets is not started, because
+// its last minutes would show the horizon. An hour angle of 1° is 4
+// minutes.
+func TestAFrameThatWouldEndBelowTheHorizonIsNotStarted(t *testing.T) {
+	long := astrophotography.Sequence{Filter: "Luminance", Exposure: "20m", Count: 3}
+	cases := []struct {
+		name          string
+		minutes       float64
+		guiding       time.Duration
+		frames, slews int
+	}{
+		{"the first frame does not fit, so the mount does not move", 10, 0, 0, 0},
+		{"the second frame does not fit", 30, 0, 1, 1},
+		{"the first frame no longer fits when the guiding starts", 24, 10 * time.Minute, 0, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.configure = func(o *operator) { o.guiding = &slowGuiding{delay: c.guiding} }
+				w.put(targetsPath, onTheEquatorAt("setting", 90-c.minutes/4, long))
+				w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+				w.playCamera(t, saves)
+				w.start(t)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if got, slews := w.imaging(t, "setting"), w.slews(); got != "False BelowHorizon" || len(w.worker.outboxFrames()) != c.frames || slews != c.slews {
+					t.Errorf("Imaging is %q after %d frames and %d slews, want False BelowHorizon after %d and %d",
+						got, len(w.worker.outboxFrames()), slews, c.frames, c.slews)
+				}
+				if message := w.imagingMessage(t, "setting"); !strings.Contains(message, "SETTING will be at -") || !strings.Contains(message, "when a frame of 20m0s ends, below the horizon of telescope east") {
+					t.Errorf("the Imaging message is %q, want it to give the position at the end of a frame of 20m0s", message)
+				}
+			})
+		})
+	}
 }

@@ -82,8 +82,8 @@ func (w *work) expose(ctx context.Context, index int) error {
 
 // writeFrame sends the camera's settings for one frame in this order:
 // the upload location, the frame type, the binning, gain, and offset
-// that the sequence sets, the filter, and the FITS keywords. The
-// keywords start with INDI_CLEAR and end with FRAMEID.
+// (camerasettings.go), the filter, and the FITS keywords. The keywords
+// start with INDI_CLEAR and end with FRAMEID.
 func (w *work) writeFrame(ctx context.Context, s sequenceSettings, file outbox.Frame, frameID string) error {
 	c, cam := w.r.client, w.cameraDevice
 	dir, prefix := file.Upload()
@@ -98,20 +98,12 @@ func (w *work) writeFrame(ctx context.Context, s sequenceSettings, file outbox.F
 			return c.SetSwitches(cam, "CCD_FRAME_TYPE", map[string]bool{"FRAME_LIGHT": true})
 		},
 	}
-	if s.binning != nil {
-		writes = append(writes, func() (indi.Sent, error) {
-			return c.SetNumbers(cam, "CCD_BINNING", map[string]float64{"HOR_BIN": float64(*s.binning), "VER_BIN": float64(*s.binning)})
-		})
+	settings, err := w.cameraSettings(s)
+	if err != nil {
+		return err
 	}
-	if s.gain != nil {
-		writes = append(writes, func() (indi.Sent, error) {
-			return c.SetNumbers(cam, "CCD_GAIN", map[string]float64{"GAIN": float64(*s.gain)})
-		})
-	}
-	if s.offset != nil {
-		writes = append(writes, func() (indi.Sent, error) {
-			return c.SetNumbers(cam, "CCD_OFFSET", map[string]float64{"OFFSET": float64(*s.offset)})
-		})
+	for _, setting := range settings {
+		writes = append(writes, func() (indi.Sent, error) { return c.SetNumbers(cam, setting.property, setting.values) })
 	}
 	for _, write := range writes {
 		if _, err := w.r.settle(ctx, settingTimeout, write); err != nil {

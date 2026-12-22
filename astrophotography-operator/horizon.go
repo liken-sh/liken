@@ -4,8 +4,9 @@ package main
 // horizon of the reservation's telescope. That horizon is the Horizon
 // named by the Telescope's spec.horizon, or 0° at every azimuth when
 // spec.horizon is empty. The runner checks before it claims a target and
-// before each frame, so a target that sets is released before its next
-// frame.
+// before each frame. Each check covers the start and the end of the next
+// frame, so a target that would set during a long exposure is released
+// before that frame.
 //
 // When no target can be imaged, the runner waits until the earliest
 // rise among the targets below the horizon, or until a watched object
@@ -13,6 +14,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
@@ -80,28 +82,55 @@ func (r *runner) skyLimit() skyLimit {
 
 // below is the result of a check that finds a target at or below the
 // horizon. message is for the Imaging condition. rises is when the
-// target next rises above the horizon, and is zero when it does not
-// rise within a day.
+// target next rises above the horizon after the time that the check
+// found it below, and is zero when it does not rise within a day of it.
+// frame is the part of message that gives the exposure, and is empty
+// when the target is below the horizon now.
 type below struct {
 	message string
+	frame   string
 	rises   time.Time
 }
 
-// check returns nil when the target is above the horizon at now. A
-// target whose coordinates do not parse passes, so that its slew fails
-// and reports the parse error.
+// check returns nil when the target is above the horizon at now, and
+// still is at the end of its next frame if that frame starts now. When
+// the frame's exposure does not parse, the target passes, and expose
+// reports the parse error.
 func (l skyLimit) check(t *astrophotography.Target, now time.Time) *below {
+	if b := l.checkAfter(t, now, 0); b != nil {
+		return b
+	}
+	index, left := nextSequence(aligned(t))
+	if !left {
+		return nil
+	}
+	exposure, err := t.Spec.Sequences[index].ExposureDuration()
+	if err != nil {
+		return nil
+	}
+	return l.checkAfter(t, now, exposure)
+}
+
+// checkAfter returns nil when the target is above the horizon after an
+// exposure that starts at start. A target whose coordinates do not parse
+// passes, so that its slew fails and reports the parse error.
+func (l skyLimit) checkAfter(t *astrophotography.Target, start time.Time, exposure time.Duration) *below {
 	position, err := targetPosition(t)
 	if !l.known || err != nil {
 		return nil
 	}
+	now := start.Add(exposure)
 	at := sky.ToHorizontal(sky.ToDate(position, now), l.site, now)
 	limit := l.profile.Altitude(at.Azimuth)
 	if at.Altitude > limit {
 		return nil
 	}
-	b := &below{message: fmt.Sprintf("%s is at %.1f° altitude and %.1f° azimuth, below %s, which is at %.1f° there",
-		t.Spec.Object, at.Altitude, at.Azimuth, l.about, limit)}
+	is, when := "is", ""
+	if exposure > 0 {
+		is, when = "will be", fmt.Sprintf(" when a frame of %s ends", exposure)
+	}
+	b := &below{frame: when, message: fmt.Sprintf("%s %s at %.1f° altitude and %.1f° azimuth%s, below %s, which is at %.1f° there",
+		t.Spec.Object, is, at.Altitude, at.Azimuth, when, l.about, limit)}
 	rises, ok := sky.NextAbove(position, l.site, now, l.profile.Altitude)
 	if ok {
 		b.rises = rises
@@ -119,11 +148,15 @@ func (l skyLimit) check(t *astrophotography.Target, now time.Time) *below {
 // that no other reservation has claimed, and releases the target when
 // this reservation claimed it. It skips a target whose reason is already
 // BelowHorizon, so the runner writes once each time a target goes below
-// the horizon, and the message keeps the altitude from that moment.
+// the horizon, and the message keeps the altitude from that moment. It
+// writes again when the message does not say yet that the next frame is
+// longer than the target stays up, because a person must then shorten
+// the exposure.
 func (r *runner) markBelow(t *astrophotography.Target, b *below) error {
 	_, err := r.o.writeTarget(t, func(fresh *astrophotography.Target, change *statusChange) bool {
 		c, _ := conditions.Find(fresh.Status.Conditions, astrophotography.ConditionImaging)
-		if c.Reason == astrophotography.ReasonBelowHorizon || (fresh.Status.Reservation != "" && fresh.Status.Reservation != r.name) {
+		told := c.Reason == astrophotography.ReasonBelowHorizon && strings.Contains(c.Message, b.frame)
+		if told || (fresh.Status.Reservation != "" && fresh.Status.Reservation != r.name) {
 			return false
 		}
 		fresh.Status.Reservation, fresh.Status.Exposure = "", nil

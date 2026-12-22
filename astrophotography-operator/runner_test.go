@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"net"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -57,6 +58,59 @@ func TestARunnerExposesEverySequenceOfATarget(t *testing.T) {
 		if got := w.eventReasons("Reservation", tonight); !slices.Equal(got, []string{reasonIdle}) {
 			t.Errorf("Events on the reservation %q, want %q", got, reasonIdle)
 		}
+	})
+}
+
+// L, Red, L spreads one filter over a night. The two sequences of the
+// same settings each get their own frames.
+func TestARepeatedSequenceGetsItsOwnFrames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		red := lights(1)
+		red.Filter = "Red"
+		w.put(targetsPath, target("m42", lights(1), red, lights(1)))
+		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+		w.playCamera(t, saves)
+		w.start(t)
+		w.done(t, "m42")
+
+		var filters []string
+		for _, frame := range w.worker.outboxFrames() {
+			filters = append(filters, path.Base(path.Dir(frame)))
+		}
+		if want := []string{"Luminance", "Red", "Luminance"}; !slices.Equal(filters, want) {
+			t.Errorf("the runner took frames with the filters %q, want %q", filters, want)
+		}
+		if got := pendingOf(w.targetNow(t, "m42").Status); !slices.Equal(got, []int32{1, 1, 1}) {
+			t.Errorf("pending %v, want [1 1 1]", got)
+		}
+	})
+}
+
+// A Camera of the session that is deleted before the claim can come
+// back, so the runner waits between its tries and then images the
+// target.
+func TestATargetWaitsForADeletedCamera(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		camera, _ := objectOf[observatory.Camera](t, w.api, camerasPath, ns, "east-main")
+		w.api.remove(camerasPath, ns, "east-main")
+		w.put(targetsPath, target("m42", lights(1)))
+		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+		w.playCamera(t, saves)
+		w.start(t)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		requests := w.api.requestCount()
+		time.Sleep(10 * retryWait)
+		synctest.Wait()
+		if more := w.api.requestCount() - requests; more > 20 {
+			t.Errorf("the operator sent %d requests during 10 tries, want at most 20", more)
+		}
+
+		w.put(camerasPath, &camera)
+		w.done(t, "m42")
 	})
 }
 

@@ -74,7 +74,7 @@ func newWorld(t *testing.T) *runnerWorld {
 	for _, claim := range []string{"frames", "archive"} {
 		w.api.put(claimsPath, object(ns, claim, nil, map[string]any{}))
 	}
-	connectSimulators(t, w.indi)
+	connectSimulators(t, w.indi, mountINDI, ccdINDI, wheelINDI)
 	return w
 }
 
@@ -90,12 +90,12 @@ func (w *runnerWorld) put(path string, object any) {
 	w.api.put(path, out)
 }
 
-func connectSimulators(t *testing.T, server *inditest.Server) {
+func connectSimulators(t *testing.T, server *inditest.Server, devices ...string) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	client := indi.NewClient("indiserver", indi.WithDialer(server))
 	go func() { _ = client.Run(ctx) }()
-	for _, device := range []string{mountINDI, ccdINDI, wheelINDI} {
+	for _, device := range devices {
 		if err := client.ConnectDevice(ctx, device); err != nil {
 			t.Fatalf("connecting the INDI device %s: %v", device, err)
 		}

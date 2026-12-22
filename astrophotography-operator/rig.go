@@ -5,8 +5,11 @@ package main
 // telescope's INDI server, its status.session lists the devices of the
 // session and marks the guide camera, and each device's
 // status.indiDevice is the device's name on the INDI server. The
-// session does not change while the Reservation is Ready, so an edit of
-// a device during the night takes effect in the next session.
+// session does not change while the Reservation is Ready, so an edit
+// that changes it, such as a device's optical train, takes effect in the
+// next session. The gain and the offset are not in the session. The
+// runner reads them from the Camera's spec before each frame, so an edit
+// of them takes effect at the next frame.
 
 import (
 	"errors"
@@ -98,19 +101,27 @@ func indiAddress(r *observatory.Reservation) (string, error) {
 	return net.JoinHostPort(e.Host, strconv.Itoa(int(e.Port))), nil
 }
 
+// device reads a device's object, such as a Camera.
+func device[T any, P informer.Object[T]](o *operator, kind observatory.Kind, namespace, name string) (*T, error) {
+	view := o.stores.collections[kind.Name].View()
+	object, err := informer.ReadOne[T, P](o.client, informer.Held{View: view}, namespace+"/"+name, kind.Path(namespace)+"/"+name)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s %s: %w", kind.Name, name, err)
+	}
+	return object, nil
+}
+
 // indiDevice reads a device's name on the INDI server from the status
 // of the device's object. served selects the status field.
 func indiDevice[T any, P informer.Object[T]](o *operator, kind observatory.Kind, namespace, name string, served func(*T) string) (string, error) {
-	key := namespace + "/" + name
-	view := o.stores.collections[kind.Name].View()
-	device, err := informer.ReadOne[T, P](o.client, informer.Held{View: view}, key, kind.Path(namespace)+"/"+name)
+	object, err := device[T, P](o, kind, namespace, name)
 	if err != nil {
-		return "", fmt.Errorf("reading %s %s: %w", kind.Name, name, err)
+		return "", err
 	}
-	if served(device) == "" {
+	if served(object) == "" {
 		return "", fmt.Errorf("%s %s is %w", kind.Name, name, errNotServed)
 	}
-	return served(device), nil
+	return served(object), nil
 }
 
 func cameraDevice(o *operator, namespace, name string) (string, error) {

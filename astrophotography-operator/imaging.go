@@ -74,7 +74,10 @@ func (r *runner) image(ctx context.Context, t *astrophotography.Target) error {
 		r.logf("target %s: %v", targetName(t), err)
 		failed := &astrophotography.Failure{Reservation: r.name, ObservedGeneration: t.Metadata.Generation}
 		return r.releaseAs(t, failed, failure.reason, fmt.Sprintf("Reservation %s released the target: %v", r.name, failure.err))
-	case errors.Is(err, apiclient.ErrNotFound):
+	case w != nil && errors.Is(err, apiclient.ErrNotFound):
+		// The target was deleted. When prepare finds a device missing, w
+		// is nil and the error goes to run, which waits. Without the wait,
+		// the runner would claim the target again at once, without end.
 		return nil
 	}
 	return err
@@ -187,6 +190,11 @@ func (w *work) next(ctx context.Context) (bool, error) {
 	guided, err := w.r.guiding.start(ctx, w)
 	if err != nil {
 		return false, w.guidingFailed(ctx, err)
+	}
+	// Centering, dithering, and guiding can take many minutes, so the
+	// frame can now end later than the check above assumed.
+	if b := w.r.skyLimit().check(t, time.Now()); b != nil {
+		return true, w.r.markBelow(t, b)
 	}
 	w.how = guided + ", " + w.centered
 	err = w.expose(ctx, index)
