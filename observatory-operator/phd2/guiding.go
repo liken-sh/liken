@@ -90,32 +90,57 @@ func (c *Client) Dither(ctx context.Context, amount float64, raOnly bool, settle
 // settling sends a request that starts a settle. It creates the
 // request's Settling before it sends the request, because PHD2 can send
 // SettleBegin before its response, and the settle events must update
-// this Settling. When PHD2 refuses the request, settling removes the
-// Settling again, so WaitSettled does not wait for a SettleDone that
-// never comes.
+// this Settling.
+//
+// When the request fails, no SettleDone may ever come for it, so
+// settling removes the new Settling again:
+//
+//   - When a settle event arrived in the meantime, the new Settling
+//     stays. PHD2 refuses a dither while another settles, and the event
+//     then belongs to the settle that runs. Putting the old Settling
+//     back could lose a SettleDone, and WaitSettled would never return.
+//   - Otherwise the Settling from before comes back, because a settle
+//     that runs is still the one to wait for.
+//   - A Settling that is Done comes back only when PHD2 refused the
+//     request. A request that got no response can still move the star,
+//     and WaitSettled would report the earlier success for it.
+//
+// Only one such request is in flight at a time. With two, the Settling
+// from before could be the one of the other request, which can fail too.
 func (c *Client) settling(ctx context.Context, method string, params map[string]any) error {
+	select {
+	case c.settleRequest <- struct{}{}:
+		defer func() { <-c.settleRequest }()
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
 	c.mu.Lock()
-	settle := &Settling{}
+	before, settle := c.state.Settling, &Settling{}
 	c.state.Settling = settle
 	c.changeLocked()
 	c.mu.Unlock()
 	_, err := c.callResult(ctx, method, params)
-	if err != nil {
-		c.mu.Lock()
-		if c.state.Settling == settle {
-			c.state.Settling = nil
-			c.changeLocked()
+	if err == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.state.Settling == settle && !settle.Began {
+		if before != nil && before.Done && !errors.Is(err, errMethod) {
+			before = nil
 		}
-		c.mu.Unlock()
+		c.state.Settling = before
+		c.changeLocked()
 	}
 	return err
 }
 
 // WaitSettled waits for the SettleDone of the current settle, which
-// another client can also have started. It returns nil when the star settled, an error that
-// wraps ErrSettleFailed with PHD2's reason when the settle failed,
-// ErrDisconnected when the connection ends first, and ErrNotSettling
-// when no settle has started on this connection.
+// another client can also have started. It returns nil when the star
+// settled, an error that wraps ErrSettleFailed with PHD2's reason when
+// the settle failed, ErrDisconnected when the connection ends first, and
+// ErrNotSettling when there is no settle to wait for: none has started
+// on this connection, or the last guide or dither got no response.
 func (c *Client) WaitSettled(ctx context.Context) error {
 	var last State
 	err := c.WaitFor(ctx, func(s State) bool {

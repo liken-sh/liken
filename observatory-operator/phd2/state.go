@@ -253,8 +253,9 @@ func (c *Client) applyRead(method string, result json.RawMessage) {
 // connection opens, so event sets AppState from each event that
 // implies one. After GuidingStopped, LoopingExposuresStopped, or
 // LockPositionLost the next state is unknown, because PHD2 can stop
-// guiding and keep looping, so event reads the state again. The caller
-// holds mu.
+// guiding and keep looping, so event reads the state again. It does the
+// same after Resumed, because PHD2 returns to the state that it paused
+// in. The caller holds mu.
 func (c *Client) event(m message) {
 	at := time.UnixMilli(int64(math.Round(m.Timestamp * 1000))).UTC()
 	s := &c.state
@@ -298,7 +299,7 @@ func (c *Client) event(m message) {
 		}
 	case "Paused":
 		s.AppState = "Paused"
-	case "GuidingStopped", "LoopingExposuresStopped", "LockPositionLost":
+	case "Resumed", "GuidingStopped", "LoopingExposuresStopped", "LockPositionLost":
 		c.rereadLocked(methodAppState)
 	case "Alert":
 		// PHD2 raises an alert for most equipment failures, such as an

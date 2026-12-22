@@ -1,9 +1,13 @@
 package phd2
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"math"
+	"net"
+	"os"
 	"testing"
 	"testing/synctest"
 
@@ -121,6 +125,28 @@ func TestAStopReadsTheAppStateAgain(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Resumed does not say which state PHD2 resumes in, so the client reads
+// it. A PHD2 that loops with a star selected stays Selected at its next
+// frame.
+func TestAResumeReadsTheAppStateAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := phd2test.New()
+		c := running(t, f)
+		settled(c)
+		f.Broadcast(phd2test.Event("Paused", nil))
+		settled(c)
+		f.Set(func(f *phd2test.Server) { f.AppState = "Selected" })
+		f.Broadcast(phd2test.Event("Resumed", nil))
+		if s := settled(c); s.AppState != "Selected" {
+			t.Errorf("app state after Resumed = %q, want Selected", s.AppState)
+		}
+		f.Broadcast(phd2test.Event("LoopingExposures", nil))
+		if s := settled(c); s.AppState != "Selected" {
+			t.Errorf("app state after the next frame = %q, want Selected", s.AppState)
+		}
+	})
 }
 
 func TestCalibrationEventsMoveCalibrated(t *testing.T) {
@@ -310,6 +336,68 @@ func TestACallInFlightFailsWhenTheConnectionEnds(t *testing.T) {
 		f.Cut()
 		if err := <-failed; !errors.Is(err, ErrDisconnected) {
 			t.Errorf("StopCapture returned %v, want ErrDisconnected", err)
+		}
+	})
+}
+
+// piped starts a client and returns the server's end of its connection
+// after the server has read the baseline requests, for a test that
+// decides when PHD2 reads. The channel receives the error of Run.
+func piped(t *testing.T) (*Client, net.Conn, *bufio.Reader, <-chan error) {
+	t.Helper()
+	client, server := net.Pipe()
+	t.Cleanup(func() { server.Close() })
+	c := NewClient("east-guider.observatory.svc:4400", WithDialer(dialerFunc(func() net.Conn { return client })))
+	ended := make(chan error, 1)
+	go func() { ended <- c.Run(t.Context()) }()
+	requests := bufio.NewReader(server)
+	for range 4 {
+		if _, err := requests.ReadString('\n'); err != nil {
+			t.Fatalf("reading the client's baseline requests: %v", err)
+		}
+	}
+	return c, server, requests, ended
+}
+
+// A write that times out can leave part of a request on the wire, and
+// PHD2 would read the next request joined to it. Run returns the
+// write's error, because the reader's own error says only that the
+// connection is closed.
+func TestAFailedWriteEndsTheConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, _, ended := piped(t)
+		// PHD2 reads the start of the request and then nothing.
+		go func() { _, _ = server.Read(make([]byte, 20)) }()
+		if err := c.StopCapture(t.Context()); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("StopCapture = %v, want the write's timeout", err)
+		}
+		if s := settled(c); s.Open {
+			t.Error("the connection is open after a write failed partway")
+		}
+		if err := <-ended; !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("Run returned %v, want the write's timeout", err)
+		}
+	})
+}
+
+// PHD2 has read a stop and not answered it when another request of the
+// client times out. PHD2 can still be guiding, so the stop does not
+// fail with ErrDisconnected, which would mean that PHD2 exited.
+func TestARequestInFlightFailsWithTheErrorOfAnotherWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, requests, _ := piped(t)
+		stopped := make(chan error, 1)
+		go func() { stopped <- c.StopCapture(t.Context()) }()
+		if _, err := requests.ReadString('\n'); err != nil {
+			t.Fatalf("reading stop_capture: %v", err)
+		}
+		// The event makes the client read the state again, and PHD2 does
+		// not read that request.
+		if _, err := io.WriteString(server, `{"Event":"ConfigurationChange"}`+"\r\n"); err != nil {
+			t.Fatalf("sending the event: %v", err)
+		}
+		if err := <-stopped; !errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, ErrDisconnected) {
+			t.Errorf("StopCapture = %v, want the write's timeout without ErrDisconnected", err)
 		}
 	})
 }

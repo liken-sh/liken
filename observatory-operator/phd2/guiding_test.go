@@ -1,7 +1,12 @@
 package phd2
 
 import (
+	"bufio"
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -106,6 +111,112 @@ func TestARefusedDitherStartsNoSettle(t *testing.T) {
 		err := c.Dither(t.Context(), 5, false, aSettle)
 		if err == nil || err.Error() != "phd2: dither: Dither error" {
 			t.Errorf("Dither returned %v, want PHD2's refusal", err)
+		}
+		if err := c.WaitSettled(t.Context()); !errors.Is(err, ErrNotSettling) {
+			t.Errorf("WaitSettled returned %v, want ErrNotSettling", err)
+		}
+	})
+}
+
+// PHD2 refuses a dither while another settles. The settle that runs is
+// still the one to wait for, whether or not its events arrive while the
+// refused request is in flight.
+func TestARefusedDitherKeepsTheRunningSettle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, _ := guiding(t, func(f *phd2test.Server) { f.AppState, f.HoldSettle = "Guiding", true })
+		if err := c.Dither(t.Context(), 5, false, aSettle); err != nil {
+			t.Fatalf("starting the dither: %v", err)
+		}
+		running := settled(c).Settling
+		if err := c.Dither(t.Context(), 5, false, aSettle); err == nil {
+			t.Error("the dither during a settle returned no error")
+		}
+		if s := settled(c); s.Settling == nil || *s.Settling != *running {
+			t.Errorf("settling after the refused dither is %+v, want %+v", s.Settling, running)
+		}
+	})
+}
+
+func TestASettleThatEndsDuringAFailedDitherIsDone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, f := guiding(t, func(f *phd2test.Server) { f.AppState, f.HoldSettle = "Guiding", true })
+		if err := c.Dither(t.Context(), 5, false, aSettle); err != nil {
+			t.Fatalf("starting the dither: %v", err)
+		}
+		f.Set(func(f *phd2test.Server) { f.Hold = "dither" })
+		ctx, cancel := context.WithCancel(t.Context())
+		failed := make(chan error, 1)
+		go func() { failed <- c.Dither(ctx, 5, false, aSettle) }()
+		synctest.Wait()
+		f.Settle("")
+		synctest.Wait()
+		cancel()
+		if err := <-failed; !errors.Is(err, context.Canceled) {
+			t.Errorf("the second dither returned %v, want context.Canceled", err)
+		}
+		waiting, stop := context.WithTimeout(t.Context(), time.Minute)
+		defer stop()
+		if err := c.WaitSettled(waiting); err != nil {
+			t.Errorf("WaitSettled returned %v, want nil for the settle that ended", err)
+		}
+	})
+}
+
+// PHD2 refuses both of two dithers that are sent at almost the same
+// time, so no settle is left to wait for.
+func TestTwoRefusedDithersStartNoSettle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, server, requests, _ := piped(t)
+		go refuseAfter(time.Second, server, requests)
+		refused := make(chan error, 2)
+		for range 2 {
+			go func() { refused <- c.Dither(t.Context(), 5, false, aSettle) }()
+			time.Sleep(time.Millisecond)
+		}
+		if first, second := <-refused, <-refused; !errors.Is(first, errMethod) || !errors.Is(second, errMethod) {
+			t.Errorf("the dithers returned %v and %v, want PHD2's refusals", first, second)
+		}
+		waiting, stop := context.WithTimeout(t.Context(), time.Minute)
+		defer stop()
+		if err := c.WaitSettled(waiting); !errors.Is(err, ErrNotSettling) {
+			t.Errorf("WaitSettled returned %v, want ErrNotSettling", err)
+		}
+	})
+}
+
+// refuseAfter reads requests until the connection ends, and refuses
+// each one after a delay.
+func refuseAfter(delay time.Duration, server io.Writer, requests *bufio.Reader) {
+	for {
+		line, err := requests.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var request struct{ ID int }
+		_ = json.Unmarshal(line, &request)
+		time.AfterFunc(delay, func() {
+			fmt.Fprintf(server, `{"jsonrpc":"2.0","error":{"code":1,"message":"not guiding"},"id":%d}`+"\r\n", request.ID)
+		})
+	}
+}
+
+// A dither whose context ends first can still move the lock position,
+// so the settle that finished before it says nothing about the star
+// now.
+func TestAnUnansweredDitherDoesNotRepeatAnEarlierSettle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, f := guiding(t, func(f *phd2test.Server) { f.AppState = "Guiding" })
+		if err := c.Dither(t.Context(), 5, false, aSettle); err != nil {
+			t.Fatalf("the first dither: %v", err)
+		}
+		if err := c.WaitSettled(t.Context()); err != nil {
+			t.Fatalf("settling the first dither: %v", err)
+		}
+		f.Set(func(f *phd2test.Server) { f.Hold = "dither" })
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := c.Dither(ctx, 5, false, aSettle); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("the second dither returned %v, want its context's error", err)
 		}
 		if err := c.WaitSettled(t.Context()); !errors.Is(err, ErrNotSettling) {
 			t.Errorf("WaitSettled returned %v, want ErrNotSettling", err)

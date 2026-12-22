@@ -36,7 +36,7 @@ const DialTimeout = 10 * time.Second
 
 // writeTimeout is the longest that one write waits. A PHD2 that accepts
 // no data for this long is stuck, and the write fails instead of
-// blocking the caller.
+// blocking the caller. A failed write closes the connection (write).
 const writeTimeout = 10 * time.Second
 
 // maxLine is the longest message that the client reads. The largest
@@ -87,13 +87,17 @@ type Client struct {
 	// mu guards every field from conn to reread. The reader goroutine
 	// applies each message while it holds mu, so State never returns a
 	// state that is half updated by a message.
-	mu      sync.Mutex
-	conn    net.Conn
-	running bool
-	state   State
-	rms     window
-	nextID  int
-	pending map[int]*request
+	mu   sync.Mutex
+	conn net.Conn
+	// writeErr is the first error of a write to conn. That write closed
+	// conn, so writeErr is the reason that the connection ended, and the
+	// reader's error says only that conn is closed.
+	writeErr error
+	running  bool
+	state    State
+	rms      window
+	nextID   int
+	pending  map[int]*request
 	// changed is closed and replaced on every change, which wakes each
 	// WaitFor so that it checks its condition again.
 	changed chan struct{}
@@ -105,6 +109,9 @@ type Client struct {
 	// writing makes writes to the connection one at a time, so two
 	// messages never interleave.
 	writing sync.Mutex
+	// settleRequest holds a value while a request that starts a settle
+	// waits for its response, so there is one such request at a time.
+	settleRequest chan struct{}
 }
 
 // request is a request that PHD2 has not responded to yet. done is nil
@@ -125,12 +132,13 @@ type reply struct {
 // call Run.
 func NewClient(address string, options ...Option) *Client {
 	c := &Client{
-		address: address,
-		dialer:  &net.Dialer{Timeout: DialTimeout},
-		notify:  func(State) {},
-		changed: make(chan struct{}),
-		reread:  map[string]bool{},
-		wake:    make(chan struct{}, 1),
+		address:       address,
+		dialer:        &net.Dialer{Timeout: DialTimeout},
+		notify:        func(State) {},
+		changed:       make(chan struct{}),
+		reread:        map[string]bool{},
+		wake:          make(chan struct{}, 1),
+		settleRequest: make(chan struct{}, 1),
 	}
 	for _, option := range options {
 		option(c)
@@ -165,7 +173,7 @@ func (c *Client) Run(ctx context.Context) error {
 	defer stop()
 
 	c.mu.Lock()
-	c.conn = conn
+	c.conn, c.writeErr = conn, nil
 	c.state, c.rms = State{Open: true}, window{}
 	c.pending = map[int]*request{}
 	c.reread = map[string]bool{methodAppState: true, methodCalibrated: true, methodConnected: true, methodPixelScale: true}
@@ -175,9 +183,21 @@ func (c *Client) Run(ctx context.Context) error {
 	var refresher sync.WaitGroup
 	refresher.Go(func() { c.refresh(runCtx) })
 	err = c.read(conn)
+	// Run reads writeErr before it closes conn, because its own close can
+	// make a write fail too, and that error is not the reason.
+	c.mu.Lock()
+	writeErr := c.writeErr
+	c.mu.Unlock()
 	cancel()
 	refresher.Wait()
 	conn.Close()
+	// The requests that wait for a response fail with ErrDisconnected,
+	// which a caller takes for a PHD2 that exited. After a failed write
+	// they get the write's error instead, because PHD2 can still run.
+	unanswered := ErrDisconnected
+	if writeErr != nil {
+		err, unanswered = writeErr, writeErr
+	}
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -187,7 +207,7 @@ func (c *Client) Run(ctx context.Context) error {
 	c.state, c.rms = State{}, window{}
 	for _, r := range c.pending {
 		if r.done != nil {
-			r.done <- reply{err: ErrDisconnected}
+			r.done <- reply{err: unanswered}
 		}
 	}
 	c.pending = nil
@@ -290,12 +310,38 @@ func (c *Client) send(method string, params any, done chan reply) error {
 	if err != nil {
 		return err
 	}
+	return c.write(conn, append(body, '\r', '\n'))
+}
+
+// write writes one line, and closes the connection when the write
+// fails. A write that times out can leave part of the line on the wire,
+// and PHD2 would read the next request joined to it. Closing the
+// connection ends Run, which returns the first such error and gives it
+// to each request that waits for a response. The next Run reads the
+// whole state again.
+//
+// The error does not wrap ErrDisconnected: a PHD2 that stopped reading
+// can still be guiding, so a caller must not take it for one that
+// exited.
+func (c *Client) write(conn net.Conn, line []byte) error {
 	c.writing.Lock()
 	defer c.writing.Unlock()
-	if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
-		return err
+	err := conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if err == nil {
+		_, err = conn.Write(line)
 	}
-	_, err = conn.Write(append(body, '\r', '\n'))
+	if err == nil {
+		return nil
+	}
+	err = fmt.Errorf("phd2: writing to PHD2: %w", err)
+	// writeErr is set before the close, because the close ends the read
+	// after which Run looks at writeErr.
+	c.mu.Lock()
+	if c.conn == conn && c.writeErr == nil {
+		c.writeErr = err
+	}
+	c.mu.Unlock()
+	conn.Close()
 	return err
 }
 
