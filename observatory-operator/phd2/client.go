@@ -25,6 +25,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/liken-sh/liken/observatory-operator/deadpeer"
 )
 
 // Port is the event server's port for PHD2's first instance. Instance
@@ -133,7 +135,7 @@ type reply struct {
 func NewClient(address string, options ...Option) *Client {
 	c := &Client{
 		address:       address,
-		dialer:        &net.Dialer{Timeout: DialTimeout},
+		dialer:        deadpeer.Dialer(DialTimeout),
 		notify:        func(State) {},
 		changed:       make(chan struct{}),
 		reread:        map[string]bool{},

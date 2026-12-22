@@ -10,6 +10,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/liken-sh/liken/observatory-operator/deadpeer"
 )
 
 // DialTimeout is the longest a Run waits for its TCP dial. Canceling
@@ -77,13 +79,9 @@ type Client struct {
 // NewClient returns a client of the server at address, such as
 // "indiserver.observatory:7624". It opens no connection until Run.
 func NewClient(address string, options ...Option) *Client {
-	// net.Dialer enables TCP keep-alive by default. That ends the
-	// connection to a server that disappeared without closing it, so
-	// Run cannot block forever on a silent socket. INDI has no
-	// heartbeat of its own.
 	c := &Client{
 		address:     address,
-		dialer:      &net.Dialer{Timeout: DialTimeout},
+		dialer:      deadpeer.Dialer(DialTimeout),
 		subscribers: map[*subscriber]struct{}{},
 		changed:     make(chan struct{}),
 	}

@@ -3,7 +3,8 @@
 The package doc comment in `doc.go` describes the client.
 `astrophotography-operator` imports this package too, so a change to
 an exported name or a behavior also runs that component's tests. The
-package imports only the standard library.
+package imports only the standard library and `deadpeer`, which dials
+its connections.
 
 ## How the server and the simulators behave
 

@@ -4,7 +4,7 @@ The package doc comment in `client.go` describes the client and names
 the protocol reference. `astrophotography-operator` imports this
 package too, so a change to an exported name or a behavior also runs
 that component's tests. The package imports only the standard
-library.
+library and `deadpeer`, which dials its connections.
 
 ## How PHD2 behaves
 

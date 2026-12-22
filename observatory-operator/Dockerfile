@@ -26,8 +26,10 @@ RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY --from=sky client/*.go /celestial/sky/client/
 # The operator's package and the packages it imports: the INDI client,
-# the PHD2 client, the resource types, and the map of driver images.
+# the PHD2 client, the dialer of both, the resource types, and the map
+# of driver images.
 COPY *.go ./
+COPY deadpeer/*.go ./deadpeer/
 COPY indi/*.go ./indi/
 COPY phd2/*.go ./phd2/
 COPY observatory/*.go ./observatory/

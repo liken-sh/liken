@@ -229,6 +229,14 @@ would close on a mount that isn't parked. No procedure moves a device
 until this is done. When a driver refuses one of the settings, the
 device is `Error`, and its procedures still run.
 
+A machine that loses its power or its network closes no connection. The
+operator ends its connection to an INDI server or to PHD2 when that
+machine hasn't answered for about 25 seconds. When the operator sends a
+command to the silent machine during that time, it waits about 25
+seconds from the command. The devices on that server are then
+`Starting`, and the operator connects to the server again once the
+server's pod is ready.
+
 ## A pod that the kubelet ended
 
 The kubelet can end a pod for an eviction, a rejection at admission,

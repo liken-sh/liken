@@ -2,9 +2,9 @@ module github.com/liken-sh/liken/astrophotography-operator
 
 go 1.27.5
 
-// The operator imports three packages of observatory-operator: the INDI
-// client, the PHD2 client, and the Go types of the observatory.liken.sh
-// resources (plan 08). Both modules are in this repository, and the
+// The operator imports these packages of observatory-operator: the INDI
+// client, the PHD2 client, the dialer of both, and the Go types of the
+// observatory.liken.sh resources (plan 08). Both modules are in this repository, and the
 // replaces build against the copies in the tree, so no version of
 // either is published. Both operators import the client of sky, the
 // server that computes where a target is and when a night ends. A module

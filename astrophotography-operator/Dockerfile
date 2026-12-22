@@ -27,8 +27,10 @@ COPY --from=plate-solver go.mod go.sum /celestial/plate-solver/
 COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
-# The three packages of observatory-operator that this operator
-# imports: the INDI client, the PHD2 client, and the resource types.
+# The packages of observatory-operator that this operator imports: the
+# dialer of the two clients, the INDI client, the PHD2 client, and the
+# resource types.
+COPY --from=observatory deadpeer/*.go /observatory-operator/deadpeer/
 COPY --from=observatory indi/*.go /observatory-operator/indi/
 COPY --from=observatory phd2/*.go /observatory-operator/phd2/
 COPY --from=observatory observatory/*.go /observatory-operator/observatory/

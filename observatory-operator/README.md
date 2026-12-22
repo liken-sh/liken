@@ -74,6 +74,8 @@ import them, as `astrophotography-operator` does.
   PHD2's state and guide steps. It sends the requests that connect,
   loop, guide, dither, and stop. `phd2/phd2test` is a fake event
   server for tests.
+- [`deadpeer/`](deadpeer/) is the dialer of both clients. It ends a
+  connection soon after the server's machine dies.
 - [`drivers/`](drivers/) maps each INDI driver to the `indi` image
   that contains it.
 

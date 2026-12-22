@@ -73,6 +73,13 @@ fail, and its summary gives the sensor's temperature at the timeout,
 such as `warmed Camera east-main to 2.5 °C by the timeout`. On a camera
 with no cooler, `warm` has nothing to do and is `Done`.
 
+A camera can go away while it cools or warms, such as when its driver
+restarts or its machine loses power. The action then waits, within its
+timeout, until the camera is connected and reports a temperature. It
+sends the setpoint again and goes on. If the camera reports no
+temperature before the timeout, the action fails, because the sensor may
+still be cold.
+
 When a camera's driver restarts, the operator sends it the setpoint
 of the camera's first `cool` action again. The `Setpoint` column of
 `kubectl get cam` shows that value. The `Activation` step's summary

@@ -41,10 +41,12 @@ still needed. While a reservation's session uses a server, the server
 runs only the devices that the session started. So a device moves
 from one telescope to another only between sessions.
 
-`astrophotography-operator` imports the `observatory`, `indi`, and
-`phd2` packages without depending on the rest of this operator. Keep
-those packages' imports limited to the standard library,
-`kubernetes/conditions`, and each other. Changes to an exported name
+`astrophotography-operator` imports the `observatory`, `indi`, `phd2`,
+and `deadpeer` packages without depending on the rest of this operator.
+Keep those packages' imports limited to the standard library,
+`kubernetes/conditions`, and each other. `deadpeer` also imports
+`golang.org/x/sys/unix`, because `syscall` has no `TCP_USER_TIMEOUT` on
+amd64. Changes to an exported name
 or behavior in these packages also run `astrophotography-operator`'s
 tests.
 

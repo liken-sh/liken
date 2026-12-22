@@ -12,7 +12,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -24,6 +23,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/memo"
+	"github.com/liken-sh/liken/observatory-operator/deadpeer"
 	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 	"github.com/liken-sh/liken/observatory-operator/phd2"
@@ -81,11 +81,11 @@ func newOperator(client *apiclient.Client, recorder *events.Recorder, m *metrics
 		targetVersions:     memo.New(),
 		deploymentVersions: memo.New(),
 		serviceVersions:    memo.New(),
-		indiDialer:         &net.Dialer{Timeout: indi.DialTimeout},
+		indiDialer:         deadpeer.Dialer(indi.DialTimeout),
 		peerClient:         &http.Client{},
 		centering:          plateCentering{},
 		guiding:            newPHD2Guiding(),
-		phd2Dialer:         &net.Dialer{Timeout: phd2.DialTimeout},
+		phd2Dialer:         deadpeer.Dialer(phd2.DialTimeout),
 		sky:                sky.New(sky.Socket(skySocket)),
 	}
 }

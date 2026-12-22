@@ -467,6 +467,14 @@ can be unparked. Check the device's cable and power, and delete its pod
 to start the driver again. When the device's `Ready` is `True`, retry
 the reservation as described below.
 
+A `warm` fails with a summary such as `Camera east-main: warm: 5 °C
+within 0.5 °C: timed out after 10 min: no temperature from Camera
+east-main: waiting for its driver to report one` when the camera went
+away and didn't come back with a readable sensor. The sensor may still be
+cold, so leave the camera's power on. Check its cable and its driver's
+pod in the same way. When `kubectl describe camera east-main` shows a
+temperature again, retry the reservation.
+
 When the device can't work again tonight, the message also says how to
 end the session without it. Close a dome or a dust cap by hand, or let a
 camera warm by itself, then remove `spec.deactivation` from the resource
