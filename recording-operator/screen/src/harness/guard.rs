@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
 
 /// The exit code of a client whose window shows an old picture. It isn't
@@ -19,6 +20,10 @@ pub const OLD_PICTURE: i32 = 8;
 /// guard counts checks and not time, so a process that was paused as a whole
 /// has this many checks to draw again.
 const CHECKS: u32 = 15;
+
+/// How long the exit waits for its message. A busy machine can take a moment
+/// to run the thread that prints it.
+const MESSAGE_LIMIT: Duration = Duration::from_secs(2);
 
 /// The moments at which the window was up to date.
 #[derive(Debug, Clone, Default)]
@@ -60,12 +65,17 @@ pub fn end(reason: &str) -> ! {
     let text = format!(
         "studio-screen: {reason}, so the client exits with code {OLD_PICTURE} to start again"
     );
-    // The thread that hangs can hold the lock of stderr, so the message gets
-    // a thread and a moment, and the exit doesn't wait for it. A pod at its
-    // limit of processes starts no thread. `thread::spawn` would panic then
+    // The thread that hangs can hold the lock of stderr, so another thread
+    // prints the message, and the exit waits for it only for a while. A pod at
+    // its limit of processes starts no thread. `thread::spawn` would panic then
     // and end only the guard, so the error is ignored and the message is lost.
-    let _ = std::thread::Builder::new().spawn(move || eprintln!("{text}"));
-    std::thread::sleep(Duration::from_millis(100));
+    // The channel closes when the thread has printed, or never started.
+    let (printing, printed) = mpsc::channel::<()>();
+    let _ = std::thread::Builder::new().spawn(move || {
+        eprintln!("{text}");
+        drop(printing);
+    });
+    let _ = printed.recv_timeout(MESSAGE_LIMIT);
     // SAFETY: _exit has no preconditions. `std::process::exit` would run the
     // exit handlers of the GPU driver, and they can wait for the thread that
     // hangs.

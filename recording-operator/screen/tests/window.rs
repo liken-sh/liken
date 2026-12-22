@@ -330,11 +330,11 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
     let cases = [
         (
             "output-off",
-            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 9; wlr-randr --output HEADLESS-1 --on",
         ),
         (
             "covered",
-            r#"sleep 1; "$1" --url http://127.0.0.1:1/screen --quit-after 6"#,
+            r#"sleep 1; "$1" --url http://127.0.0.1:1/screen --quit-after 9"#,
         ),
     ];
     for (name, script) in cases {
@@ -344,8 +344,8 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
         let run = run_beside(
             script,
             &workspace,
-            &["--url", &url, "--quit-after", "9"],
-            &[("IDLE_WINDOW_GRACE_SECONDS", "2")],
+            &["--url", &url, "--quit-after", "14"],
+            &[("IDLE_WINDOW_GRACE_SECONDS", "5")],
         );
 
         assert_eq!(run.exit, "0", "{name}: {}", workspace.read("log"));

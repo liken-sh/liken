@@ -44,8 +44,9 @@ fn a_browser_that_can_draw_no_more_ends_and_takes_its_picture_away() {
 
 // The keys move focus every half second, so the browser has frames to draw
 // the whole time.
-const KEYS: &str = "1:down,1.5:up,2:down,2.5:up,3:down,3.5:up,4:down,4.5:up,5:down,\
-                    5.5:up,6:down,6.5:up,7:down,7.5:up,8:down";
+const KEYS: &str = "1:down,1.5:up,2:down,2.5:up,3:down,3.5:up,4:down,4.5:up,5:down,5.5:up,\
+                    6:down,6.5:up,7:down,7.5:up,8:down,8.5:up,9:down,9.5:up,10:down,10.5:up,\
+                    11:down,11.5:up,12:down,12.5:up,13:down";
 
 // A new window could cover the film that somebody watches, so the browser must
 // not end under it.
@@ -54,9 +55,9 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
     let cases = [
         (
             "output-off",
-            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 9; wlr-randr --output HEADLESS-1 --on",
         ),
-        ("window-covered", r#"sleep 1; "$BROWSER" --quit-after 6"#),
+        ("window-covered", r#"sleep 1; "$BROWSER" --quit-after 9"#),
     ];
     for (name, script) in cases {
         let dir = workspace(name);
@@ -64,8 +65,15 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
         let run = headless_beside(
             script,
             &dir,
-            &[("WINDOW_GRACE_SECONDS", "2")],
-            &["--script", KEYS, "--size", "1920x1080", "--quit-after", "9"],
+            &[("WINDOW_GRACE_SECONDS", "5")],
+            &[
+                "--script",
+                KEYS,
+                "--size",
+                "1920x1080",
+                "--quit-after",
+                "14",
+            ],
         );
 
         assert_eq!(run.exit, "0", "{name}: {}", run.log);
@@ -82,12 +90,19 @@ fn a_browser_under_a_film_stays_for_longer_than_the_grace() {
     let run = headless_with(
         &dir,
         &[
-            ("WINDOW_GRACE_SECONDS", "2"),
+            ("WINDOW_GRACE_SECONDS", "5"),
             ("MEDIA_BUS_ADDRESS", &broker.address),
             ("MEDIA_PLAYER_NAME", "den"),
             ("MEDIA_PLAYER_STATUS_TOPIC", STATUS_TOPIC),
         ],
-        &["--script", KEYS, "--size", "1920x1080", "--quit-after", "9"],
+        &[
+            "--script",
+            KEYS,
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "14",
+        ],
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
@@ -102,14 +117,14 @@ fn a_browser_that_loses_its_device_under_a_film_ends_after_the_film() {
         STATUS_TOPIC,
         &[
             (0, r#"{"activity":"Playing"}"#),
-            (6, r#"{"activity":"Idle"}"#),
+            (9, r#"{"activity":"Idle"}"#),
         ],
     );
 
     let run = headless_with(
         &dir,
         &[
-            ("WINDOW_GRACE_SECONDS", "2"),
+            ("WINDOW_GRACE_SECONDS", "5"),
             ("MEDIA_BUS_ADDRESS", &broker.address),
             ("MEDIA_PLAYER_NAME", "den"),
             ("MEDIA_PLAYER_STATUS_TOPIC", STATUS_TOPIC),
@@ -120,13 +135,13 @@ fn a_browser_that_loses_its_device_under_a_film_ends_after_the_film() {
             "--size",
             "1920x1080",
             "--quit-after",
-            "20",
+            "25",
         ],
     );
 
     assert_eq!(run.exit, "8", "{}", run.log);
     assert!(
-        run.seconds > 6.0,
+        run.seconds > 9.0,
         "the browser ended after {} s, before the film did\n{}",
         run.seconds,
         run.log
@@ -142,16 +157,16 @@ fn a_compositor_that_stalls_for_longer_than_the_grace_keeps_its_browser() {
     let dir = workspace("stalled");
 
     let run = headless_beside(
-        "sleep 4; kill -STOP $PPID; sleep 6; kill -CONT $PPID",
+        "sleep 4; kill -STOP $PPID; sleep 9; kill -CONT $PPID",
         &dir,
-        &[("WINDOW_GRACE_SECONDS", "2")],
+        &[("WINDOW_GRACE_SECONDS", "5")],
         &[
             "--script",
             KEYS,
             "--size",
             "1920x1080",
             "--quit-after",
-            "12",
+            "16",
         ],
     );
 
@@ -165,10 +180,17 @@ fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
     let dir = workspace("gl");
 
     let run = headless_beside(
-        "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+        "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 9; wlr-randr --output HEADLESS-1 --on",
         &dir,
-        &[("WINDOW_GRACE_SECONDS", "2"), ("WGPU_BACKEND", "gl")],
-        &["--script", KEYS, "--size", "1920x1080", "--quit-after", "9"],
+        &[("WINDOW_GRACE_SECONDS", "5"), ("WGPU_BACKEND", "gl")],
+        &[
+            "--script",
+            KEYS,
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "14",
+        ],
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
@@ -243,7 +265,7 @@ fn a_biography_that_never_arrives_doesnt_stop_the_browser() {
 
     let run = headless_with(
         &dir,
-        &[("WINDOW_GRACE_SECONDS", "2")],
+        &[("WINDOW_GRACE_SECONDS", "5")],
         &[
             "--catalog",
             &text(&database),
@@ -256,7 +278,7 @@ fn a_biography_that_never_arrives_doesnt_stop_the_browser() {
             "--size",
             "1920x1080",
             "--quit-after",
-            "8",
+            "12",
         ],
     );
 

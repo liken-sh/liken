@@ -532,9 +532,9 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
     let cases = [
         (
             "output-off",
-            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 9; wlr-randr --output HEADLESS-1 --on",
         ),
-        ("covered", r#"sleep 1; "$1" --quit-after 6"#),
+        ("covered", r#"sleep 1; "$1" --quit-after 9"#),
     ];
     for (name, script) in cases {
         let dir = workspace(name);
@@ -548,10 +548,10 @@ fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
                 "--size",
                 "1920x1080",
                 "--quit-after",
-                "9",
+                "14",
             ],
             &[
-                ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+                ("IDLE_WINDOW_GRACE_SECONDS", "5".into()),
                 ("IDLE_PREVIEW", "1".into()),
             ],
         );
@@ -573,7 +573,7 @@ fn a_compositor_that_stalls_for_longer_than_the_grace_keeps_its_client() {
     let dir = workspace("stalled");
 
     let run = beside(
-        "sleep 4; kill -STOP $PPID; sleep 6; kill -CONT $PPID",
+        "sleep 4; kill -STOP $PPID; sleep 9; kill -CONT $PPID",
         &dir,
         &[
             "--script",
@@ -581,10 +581,10 @@ fn a_compositor_that_stalls_for_longer_than_the_grace_keeps_its_client() {
             "--size",
             "1920x1080",
             "--quit-after",
-            "12",
+            "16",
         ],
         &[
-            ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+            ("IDLE_WINDOW_GRACE_SECONDS", "5".into()),
             ("IDLE_PREVIEW", "1".into()),
         ],
     );
@@ -603,7 +603,7 @@ fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
     let dir = workspace("gl");
 
     let run = beside(
-        "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+        "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 9; wlr-randr --output HEADLESS-1 --on",
         &dir,
         &[
             "--script",
@@ -611,10 +611,10 @@ fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
             "--size",
             "1920x1080",
             "--quit-after",
-            "9",
+            "14",
         ],
         &[
-            ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+            ("IDLE_WINDOW_GRACE_SECONDS", "5".into()),
             ("IDLE_PREVIEW", "1".into()),
             ("WGPU_BACKEND", "gl".into()),
         ],
