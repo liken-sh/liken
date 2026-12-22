@@ -35,6 +35,11 @@ package main
 // that reports where a device belongs (tree.declared), and for a tube's
 // status.
 //
+// The record also marks each device that the session has connected
+// (recordConnected). The deactivation and the park locks read the mark,
+// because a device that lost its connection must still be parked, and a
+// device that never connected has nothing to undo.
+//
 // The record identifies each object by its UID. An object that a person
 // deletes and creates again with the same name has a new UID, so it
 // waits for the next session, as a Guider that the record does not have
@@ -64,7 +69,7 @@ func (t *tree) recordOf(ref serverRef, devices []*device) map[string]observatory
 	for _, d := range devices {
 		s := d.object.Spec
 		out[d.key()] = observatory.SessionDevice{UID: d.object.Metadata.UID, Telescope: s.Telescope, OpticalTrain: s.OpticalTrain,
-			Observatory: s.Observatory, DeviceSpec: s.DeviceSpec, Guides: t.guides(ref, d)}
+			Observatory: s.Observatory, DeviceSpec: s.DeviceSpec, Guides: t.guides(ref, d), Connected: d.sessionConnected()}
 	}
 	return out
 }
@@ -136,7 +141,7 @@ func (t *tree) applyRecords() {
 		}
 		scope := serverRef{observatory.TelescopeKind, res.Spec.Telescope}
 		if len(s.Devices) > 0 {
-			t.records[scope] = observatory.Session{Devices: s.Devices, Trains: s.Trains, Tubes: s.Tubes, Guiders: s.Guiders, Outbox: s.Outbox, FITSKeywords: s.FITSKeywords}
+			t.records[scope] = observatory.Session{Devices: connectedBy(res, observatory.StepConnect, s.Devices), Trains: s.Trains, Tubes: s.Tubes, Guiders: s.Guiders, Outbox: s.Outbox, FITSKeywords: s.FITSKeywords}
 			t.freezeOptics(*s)
 		}
 		if telescope, ok := t.telescopes[scope.name]; ok && s.Observatory != "" && s.Observatory != telescope.Spec.Observatory {
@@ -150,10 +155,12 @@ func (t *tree) applyRecords() {
 			if union.Devices == nil {
 				union.Devices = map[string]observatory.SessionDevice{}
 			}
-			for key, d := range s.Site {
-				if _, ok := union.Devices[key]; !ok {
-					union.Devices[key] = d
+			for key, d := range connectedBy(res, observatory.StepStartSite, s.Site) {
+				if first, ok := union.Devices[key]; ok {
+					first.Connected = first.Connected || (d.Connected && d.UID == first.UID)
+					d = first
 				}
+				union.Devices[key] = d
 			}
 			t.records[site] = union
 		}
@@ -176,6 +183,51 @@ func (t *tree) applyRecords() {
 		frozen.object.Spec.Telescope, frozen.object.Spec.OpticalTrain, frozen.object.Spec.Observatory = r.Telescope, r.OpticalTrain, r.Observatory
 		frozen.object.Spec.DeviceSpec = r.DeviceSpec
 		t.devices[i] = &frozen
+	}
+}
+
+// connectedBy returns the devices of a record, each marked connected when
+// the step that connects them is Done, because that step ends well only
+// after every device connected. An operator that did not write the field
+// yet can have stored such a record.
+func connectedBy(res *observatory.Reservation, step observatory.StepName, devices map[string]observatory.SessionDevice) map[string]observatory.SessionDevice {
+	if s := findStep(res.Status.Steps, step); s == nil || s.State != observatory.StepDone {
+		return devices
+	}
+	out := make(map[string]observatory.SessionDevice, len(devices))
+	for key, d := range devices {
+		d.Connected = true
+		out[key] = d
+	}
+	return out
+}
+
+// sessionConnected reports whether the session that has the device in
+// its record connected it at least once.
+func (d *device) sessionConnected() bool { return d.record != nil && d.record.Connected }
+
+// recordConnected marks the devices of the handles as connected in the
+// session's record. The step's next status write stores the mark, so the
+// mark costs no write that prints the same line again in
+// `kubectl get -w`. The maps are copied first, because the status that the runner read
+// shares them with the watch cache, and a change in place would look as
+// if it were stored already.
+func (r *runner) recordConnected(handles []handle) {
+	if r.status.Session == nil {
+		return
+	}
+	next, changed := *r.status.Session, false
+	for _, part := range []*map[string]observatory.SessionDevice{&next.Site, &next.Devices} {
+		*part = maps.Clone(*part)
+		for _, h := range handles {
+			if d, ok := (*part)[h.d.key()]; ok && !d.Connected {
+				d.Connected = true
+				(*part)[h.d.key()], changed = d, true
+			}
+		}
+	}
+	if changed {
+		r.status.Session = &next
 	}
 }
 

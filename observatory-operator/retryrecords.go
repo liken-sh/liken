@@ -60,6 +60,9 @@ func (r *runner) recordAgain(ctx context.Context) (notes []string, err error) {
 		next.Outbox = r.res.Spec.Outbox
 		next.FITSKeywords = t.fitsKeywordsOf(ref, next.Observatory, t.devicesOn(ref), r.res.Spec.FITSKeywords)
 	}
+	keepConnected(old.Site, next.Site)
+	keepConnected(old.Devices, next.Devices)
+	keepDeletedMounts(before, old.Devices, next.Devices)
 	r.status.Session = next
 	r.updateEditsPending(r.o.snapshot())
 	r.rerunFrom(old, next)
@@ -73,6 +76,30 @@ func (r *runner) recordAgain(ctx context.Context) (notes []string, err error) {
 		return nil, err
 	}
 	return r.undoOld(ctx, before, old, next)
+}
+
+// keepConnected copies to the new record the mark of each device that the
+// session already connected. The retry can start its driver again with
+// another spec, but the device stays where the session left it.
+func keepConnected(old, next map[string]observatory.SessionDevice) {
+	for key, d := range next {
+		if was := old[key]; was.Connected && was.UID == d.UID {
+			d.Connected = true
+			next[key] = d
+		}
+	}
+}
+
+// keepDeletedMounts keeps the record of each mount that the session
+// connected and a person deleted. The retry stops its driver, and the
+// record is then the only sign that the dome can close on it
+// (silentmounts.go).
+func keepDeletedMounts(t *tree, old, next map[string]observatory.SessionDevice) {
+	for key, was := range old {
+		if d, ok := t.deviceByKey(key); ok && d.kind == observatory.MountKind && deleting(d.object.Metadata) && was.Connected {
+			next[key] = was
+		}
+	}
 }
 
 // undoOld releases each device that the old record ran on a server and

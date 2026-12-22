@@ -213,6 +213,12 @@ type SessionDevice struct {
 	// Guides is true for a camera that a Guider of the telescope uses
 	// to guide.
 	Guides bool `json:"guides,omitempty"`
+	// Connected is true once the session has connected the device, and
+	// it stays true when the device loses its connection. A device that
+	// the session never connected was never moved by it, so its
+	// deactivation is skipped, and a silent mount does not keep the
+	// dome open.
+	Connected bool `json:"connected,omitempty"`
 }
 
 // Step is the record of one step. An operator that restarts resumes

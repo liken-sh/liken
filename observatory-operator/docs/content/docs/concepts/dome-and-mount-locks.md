@@ -59,13 +59,28 @@ the servers:
   device name in its `ACTIVE_DEVICES.ACTIVE_TELESCOPE`. The state is
   unparked while any mount is unparked, moving, or not reporting.
 
-A mount that does not report its park state counts as unparked until
-the `Deactivation` step of its reservation has ended. A dome that does
-not report counts as parked. A person can delete a `Mount` or a `Dome`
-during a session, alone or together with its reservation, or edit it
-so that it belongs to another INDI server. Its state still counts on
-the first server while its driver's pod runs there, because the device can move until its
+A dome that does not report its park state counts as parked. A mount
+that does not report counts as unparked, because it can be in any
+position, until one of these is true:
+
+- The session never connected the mount, for example because its
+  reservation still waits in `Requires`, or because the mount's pod
+  never started.
+- The mount's own `deactivation` ran, and its `state: Parked` is `Done`.
+- The `Deactivation` step has ended, and the mount's `deactivation` has
+  no `state: Parked`.
+
+A person can delete a `Mount` or a `Dome` during a session, alone or
+together with its reservation, or edit it so that it belongs to another
+INDI server. Its state still counts on the first server while its
+driver's pod runs there, because the device can move until its
 `deactivation` parks it.
+
+A deleted `Mount` whose park didn't end `Done` keeps the dome open after
+its driver has stopped, also when its reservation is gone. The operator
+keeps the finalizer on the `Mount`, and the dome refuses to park.
+[A delete does not finish](/docs/guides/troubleshoot/#a-delete-does-not-finish)
+says what to do.
 
 The `Observatory`'s `LocksRelayed` condition reports the relay. It is
 `True` with the reason `Relayed` while the operator relays each state,

@@ -18,7 +18,9 @@ package main
 // cap deleted before the Activation step reached it was never opened.
 // A device with no activation always runs its deactivation, because a
 // person may have changed it by hand during the session, such as
-// turning on a flat panel.
+// turning on a flat panel. A mount always runs its deactivation too,
+// because after its driver stops, only a park that is Done lets the dome
+// close (silentmounts.go).
 //
 // When a person deletes a device together with its reservation, as
 // `kubectl delete -f` on a whole observatory does, the reservation's
@@ -88,7 +90,7 @@ func (o *operator) deactivateLeft(ctx context.Context, ref serverRef, left []res
 	}
 	var group sync.WaitGroup
 	for _, r := range left {
-		if len(r.procedures.Deactivation) == 0 || (deleting(r.meta) && len(r.procedures.Activation) > 0 && !o.activated(r, state.since)) {
+		if len(r.procedures.Deactivation) == 0 || (deleting(r.meta) && r.kind != observatory.MountKind && len(r.procedures.Activation) > 0 && !o.activated(r, state.since)) {
 			continue
 		}
 		group.Go(func() {

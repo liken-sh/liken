@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -314,9 +315,11 @@ func (r *runner) connectAll(ctx context.Context, w *stepWork, handles []handle) 
 		err := h.connect(ctx)
 		r.o.fault(h.d, err)
 		if err != nil {
+			r.recordConnected(connectedOf(handles))
 			return nil, nil, err
 		}
 	}
+	r.recordConnected(handles)
 	served := map[string][]string{}
 	for _, h := range handles {
 		switch {
@@ -334,6 +337,11 @@ func (r *runner) connectAll(ctx context.Context, w *stepWork, handles []handle) 
 		connected = append(connected, text)
 	}
 	return connected, lacking, nil
+}
+
+// connectedOf returns the handles whose device is connected now.
+func connectedOf(handles []handle) []handle {
+	return slices.DeleteFunc(slices.Clone(handles), func(h handle) bool { return !h.connected() })
 }
 
 // telescope returns the reservation's telescope server, the Telescope,

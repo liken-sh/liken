@@ -411,7 +411,9 @@ the device's `Telescope` or `Observatory` is `Active` and the device
 ran its `activation`, the operator first runs the device's
 `deactivation`, so a dust cap closes and a dome parks. A `deactivation`
 that fails or times out posts a `ProcedureFailed` Warning, and the
-delete goes on. A device that is not connected skips its actions. Then
+delete goes on. A device that is not connected skips its actions. A
+`Mount` that did not park keeps its finalizer and
+[keeps the dome open](/docs/concepts/dome-and-mount-locks/). Then
 the operator stops the device's driver on the running server and posts
 a `DriverStopped` Event on the `Telescope` or the `Observatory`. It
 deletes the device's pod, `Service`, and `ResourceClaimTemplate`, and
@@ -421,7 +423,8 @@ device says whether the output was switched off. Then the operator
 removes the finalizer. A device deleted while the reservation is
 activating or `Failed` is removed at a retry, when the reservation
 becomes `Ready`, or when it is released. A device deleted before the
-`Activation` step ran its `activation` is removed with no procedure.
+`Activation` step ran its `activation` is removed with no procedure. A
+`Mount` still parks, because the dome waits for it.
 
 When you delete a reservation together with its devices or the
 resources that place them, as `kubectl delete -f` of a whole inventory

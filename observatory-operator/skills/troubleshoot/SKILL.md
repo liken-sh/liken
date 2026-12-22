@@ -330,6 +330,17 @@ To let a resource go at once, remove the finalizer by hand:
 kubectl patch dustcap east -n observatory --type=merge -p '{"metadata":{"finalizers":null}}'
 ```
 
-That skips the device's deactivation, so its equipment stays as it is.
+A deleted `Mount` whose park failed waits for you. Its driver has
+stopped, so the operator can't tell where the mount points, and it keeps
+the observatory's dome from closing on it. The `LocksRelayed` condition
+of the `Observatory` then says `Waiting for Mount east to report
+TELESCOPE_PARK`. Park the mount by hand, or check that the dome clears
+it, and then remove the finalizer:
+
+```sh
+kubectl patch mount east -n observatory --type=merge -p '{"metadata":{"finalizers":null}}'
+```
+
+Removing the finalizer skips the device's deactivation, so its equipment stays as it is.
 [Deleting a running resource](https://liken.sh/observatory/docs/concepts/how-a-reservation-runs/#deleting-a-running-resource)
 explains what happens to each kind.

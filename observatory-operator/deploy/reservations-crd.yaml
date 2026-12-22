@@ -514,6 +514,12 @@ spec:
                               `true` for a camera that a `Guider` of the
                               telescope guides with, whose pod runs on the
                               node of the telescope's server.
+                          connected:
+                            type: boolean
+                            description: >-
+                              `true` once the session has connected the
+                              device. It stays `true` when the device loses
+                              its connection.
                     devices:
                       type: object
                       description: >-
@@ -584,6 +590,12 @@ spec:
                               `true` for a camera that a `Guider` of the
                               telescope guides with, whose pod runs on the
                               node of the telescope's server.
+                          connected:
+                            type: boolean
+                            description: >-
+                              `true` once the session has connected the
+                              device. It stays `true` when the device loses
+                              its connection.
                     trains:
                       type: object
                       description: "The spec of each `OpticalTrain` of the telescope, by name."

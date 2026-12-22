@@ -137,7 +137,10 @@ func (o *operator) addDeviceFinalizer(ctx context.Context, report func(string), 
 // server's PowerOff switches the output off after StopDevices deleted
 // the pod. A served device's pod is the pod of the driver that serves
 // it, so it keeps the finalizer while that driver runs, and leaveServed
-// removes it after the served device's deactivation.
+// removes it after the served device's deactivation. A deleted mount
+// that did not park keeps the finalizer until a person removes it,
+// because without the object nothing would keep the dome from closing on
+// the mount (silentmounts.go).
 func (o *operator) releaseDevices(t *tree, held map[string]bool) error {
 	var problems []error
 	for _, d := range t.devices {
@@ -151,7 +154,7 @@ func (o *operator) releaseDevices(t *tree, held map[string]bool) error {
 		if !placed && !deleting(d.object.Metadata) {
 			ref, placed = d.recordedOn, d.record != nil
 		}
-		if placed && held[ref.String()] {
+		if (placed && held[ref.String()]) || o.leftUnparked(t, d) {
 			continue
 		}
 		problems = append(problems, o.setFinalizerOf(d.kind, d.name(), false))

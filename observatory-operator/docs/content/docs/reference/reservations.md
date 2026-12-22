@@ -122,6 +122,7 @@ One device as the session started it.
 | <span id="statussessionsite--power"></span>`power` | [object](#statussessionsitepower) | no | The device's `spec.power`: the output that activation switched on, and that `PowerOff` switches off. |
 | <span id="statussessionsite--claim"></span>`claim` | object | no | The device's `spec.claim`, the `ResourceClaimSpec` of its pod's claim. |
 | <span id="statussessionsite--guides"></span>`guides` | boolean | no | `true` for a camera that a `Guider` of the telescope guides with, whose pod runs on the node of the telescope's server. |
+| <span id="statussessionsite--connected"></span>`connected` | boolean | no | `true` once the session has connected the device. It stays `true` when the device loses its connection. |
 
 #### status.session.site.*.driver
 
@@ -165,6 +166,7 @@ One device as the session started it.
 | <span id="statussessiondevices--power"></span>`power` | [object](#statussessiondevicespower) | no | The device's `spec.power`: the output that activation switched on, and that `PowerOff` switches off. |
 | <span id="statussessiondevices--claim"></span>`claim` | object | no | The device's `spec.claim`, the `ResourceClaimSpec` of its pod's claim. |
 | <span id="statussessiondevices--guides"></span>`guides` | boolean | no | `true` for a camera that a `Guider` of the telescope guides with, whose pod runs on the node of the telescope's server. |
+| <span id="statussessiondevices--connected"></span>`connected` | boolean | no | `true` once the session has connected the device. It stays `true` when the device loses its connection. |
 
 #### status.session.devices.*.driver
 

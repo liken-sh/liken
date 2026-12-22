@@ -33,8 +33,8 @@ package main
 // not unparked. A device that is moving counts as neither parked nor
 // unparked, so it keeps the lock in force. A device that reports no
 // park state also keeps it in force, because it may be in any position.
-// The exception is a mount whose reservation's Deactivation step ended
-// before its driver stopped, because that step parks the mount.
+// silentmounts.go has the exceptions, for a mount that cannot be
+// unparked.
 //
 // A driver keeps the last report it received. While the operator is
 // down, each lock keeps the state that the operator relayed last, and
@@ -268,24 +268,28 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	}
 	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
 	domeHandles := o.handlesOf(t, siteRef, domeDevices)
-	// Only the mounts of reserved telescopes count. A telescope that no
-	// reservation holds has no server, and the Deactivation step of its
-	// last reservation already parked its mount.
+	// The mounts of reserved telescopes count, and each deleted mount
+	// that its finalizer still keeps. Any other telescope that no
+	// reservation holds has no server, and its last session ended.
 	var mountDevices []*device
 	var mountHandles []handle
-	deactivated := map[string]bool{}
+	silentLocks := map[string]bool{}
 	for _, name := range sortedNames(t.telescopes) {
-		holder, held := o.claims.holderOf(name)
-		if t.telescopes[name].Spec.Observatory != site.Metadata.Name || !held {
+		if t.telescopes[name].Spec.Observatory != site.Metadata.Name {
 			continue
 		}
-		ref := serverRef{observatory.TelescopeKind, name}
-		devices := lockDevices(t, ref, observatory.MountKind)
-		mountDevices = append(mountDevices, devices...)
-		mountHandles = append(mountHandles, o.handlesOf(t, ref, devices)...)
-		for _, d := range devices {
-			deactivated[d.key()] = parkedByDeactivation(t.reservations[holder])
+		devices := t.deletedMounts(name)
+		holder, held := o.claims.holderOf(name)
+		if held {
+			ref := serverRef{observatory.TelescopeKind, name}
+			running := lockDevices(t, ref, observatory.MountKind)
+			mountHandles = append(mountHandles, o.handlesOf(t, ref, running)...)
+			devices = append(running, devices...)
 		}
+		for _, d := range devices {
+			silentLocks[d.key()] = o.silentMountLocks(t, t.reservations[holder], d)
+		}
+		mountDevices = append(mountDevices, devices...)
 	}
 	var plan sitePlan
 	if len(domeHandles) == 0 && len(mountHandles) == 0 {
@@ -293,7 +297,7 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 		return plan
 	}
 	domes := parkStates(domeHandles, domeDevices, "DOME_PARK", "UNPARK", func(*device) bool { return true })
-	mounts := parkStates(mountHandles, mountDevices, "TELESCOPE_PARK", "PARK", func(d *device) bool { return !deactivated[d.key()] })
+	mounts := parkStates(mountHandles, mountDevices, "TELESCOPE_PARK", "PARK", func(d *device) bool { return silentLocks[d.key()] })
 	done, waiting := plan.domeLocksMount(site, domes, mountHandles)
 	d, w := plan.mountLocksDome(site, domeHandles, mounts)
 	done, waiting = append(done, d...), append(waiting, w...)
@@ -304,17 +308,6 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	message := sentence(strings.Join(done, "; ")) + ". While observatory-operator is down, each driver keeps the last state that the operator relayed"
 	plan.condition = locksCondition(observatory.ConditionTrue, reasonLocksRelayed, message)
 	return plan
-}
-
-// parkedByDeactivation reports whether the Deactivation step of a
-// reservation ended. That step parks the telescope's mount, so a mount
-// that reports no park state afterward is parked.
-func parkedByDeactivation(r *observatory.Reservation) bool {
-	if r == nil {
-		return false
-	}
-	s := findStep(r.Status.Steps, observatory.StepDeactivation)
-	return s != nil && (s.State == observatory.StepDone || s.State == observatory.StepSkipped)
 }
 
 // domeLocksMount adds to plan the relay of the domes' park state to
