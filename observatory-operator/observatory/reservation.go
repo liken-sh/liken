@@ -243,6 +243,13 @@ type Step struct {
 	// Activation or Deactivation step waited on, each with the kind
 	// and name of the resource that it belongs to.
 	Actions []StepAction `json:"actions,omitempty"`
+	// SwitchedOff lists the outputs that the StopSite step was about to
+	// switch off, and that were on until then. When the step runs again,
+	// it switches on only these, because a person can have switched any
+	// other output off to work on the equipment. An empty list says that
+	// none was on. It is nil until the step is about to switch the
+	// outputs off, and again once a retry switched them on.
+	SwitchedOff *[]Power `json:"switchedOff,omitempty"`
 }
 
 // StepAction is one action of a procedure that a step waited on.

@@ -415,7 +415,11 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 			return outcome{}, err
 		}
 	}
-	notes, err := r.o.setOutputs(ctx, t, t.unpowered(devices, ref), false)
+	off := t.unpowered(devices, ref)
+	if err := r.recordOutputs(ctx, w, t, ref, off); err != nil {
+		return outcome{}, err
+	}
+	notes, err := r.o.setOutputs(ctx, t, off, false)
 	if err != nil {
 		return outcome{}, err
 	}

@@ -94,8 +94,10 @@ runs the observatory's `deactivation`. That happens after someone opens
 the dome again at the end of the night, or removes the finalizer of the
 reservation that was about to park it. When the dome still isn't closed,
 the step fails and the observatory's outputs stay on. When the step
-failed after it switched them off, the retry switches the dome's output
-on again before it reads the dome. The step also fails while the dome's
+failed after it switched them off, the retry switches them on again
+before it reads the dome. An output that someone else switched off stays
+off. When a dome without power doesn't answer, the step fails, and you
+switch the dome's power on before you retry. The step also fails while the dome's
 condition `MoveStopped` is `True`, because a person may have stopped the
 dome, and while a mount of the observatory was left unparked. [A device stopped in the middle of a
 move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)

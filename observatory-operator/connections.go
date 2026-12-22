@@ -412,7 +412,12 @@ func (o *operator) lockDomes(ctx context.Context, group []handle) error {
 // that its activation cooled.
 func (o *operator) restore(ctx context.Context, t *tree, ref serverRef, group, all []handle) error {
 	if t.powers(group[0].d) {
-		_, err := o.setOutputs(ctx, o.snapshot(), poweredThrough(t, group), true)
+		now := o.snapshot()
+		devices := poweredThrough(t, group)
+		if on, stopping := now.switchedOffBy(ref); stopping {
+			devices = poweredBy(on, devices)
+		}
+		_, err := o.setOutputs(ctx, now, devices, true)
 		return err
 	}
 	site, ok := t.observatories[t.siteOfServer(ref)]

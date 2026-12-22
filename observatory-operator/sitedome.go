@@ -10,6 +10,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,7 +55,7 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 			domes = append(domes, d)
 		}
 	}
-	r.powerDomes(ctx, w, t, ref, domes)
+	r.restorePower(ctx, w, t, ref)
 	var out []openDome
 	for _, d := range domes {
 		for _, h := range r.o.handlesOf(t, ref, []*device{d}) {
@@ -65,7 +67,7 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 		h, err := r.o.awaitSetUp(wait, w.report, ref, d, handle{})
 		cancel()
 		if err != nil || h.server == nil {
-			out = append(out, openDome{d: d, why: d.kind.Name + " " + d.name() + " does not answer"})
+			out = append(out, openDome{d: d, why: d.kind.Name + " " + d.name() + " does not answer: check its driver, and switch its power on if it is off"})
 			continue
 		}
 		why := notClosed(h)
@@ -83,12 +85,21 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 	return out
 }
 
-// powerDomes switches on the outputs of the domes. An earlier try of the
-// step can have switched them off and failed after that, and a dome
-// without power does not answer. A Switch that does not answer is not an
-// error here, because the dome's own answer decides.
-func (r *runner) powerDomes(ctx context.Context, w *stepWork, t *tree, ref serverRef, domes []*device) {
-	for _, name := range sortedKeys(outputs(domes)) {
+// restorePower switches on the outputs that an earlier try of the step
+// switched off before it failed, because a dome without power does not
+// answer. It leaves every other output as it is: a person can have
+// switched off a dome to work on it. A Switch that does not answer is not
+// an error here, because the dome's own answer decides.
+func (r *runner) restorePower(ctx context.Context, w *stepWork, t *tree, ref serverRef) {
+	step := r.step(observatory.StepStopSite)
+	if step.SwitchedOff == nil {
+		return
+	}
+	devices := poweredBy(*step.SwitchedOff, t.releasedOn(ref))
+	if len(devices) == 0 {
+		return
+	}
+	for _, name := range sortedKeys(outputs(devices)) {
 		d, ok := t.device(observatory.SwitchKind, name)
 		if !ok {
 			continue
@@ -104,9 +115,80 @@ func (r *runner) powerDomes(ctx context.Context, w *stepWork, t *tree, ref serve
 			r.o.logf("Reservation %s: StopSite: %v", r.name, err)
 		}
 	}
-	if _, err := r.o.setOutputs(ctx, r.o.snapshot(), domes, true); err != nil {
-		r.o.logf("Reservation %s: StopSite: the power of the domes: %v", r.name, err)
+	// An output that is on again leaves the list, also when the next one
+	// fails. A person can switch it off before the step is tried again.
+	var left []observatory.Power
+	for _, power := range *step.SwitchedOff {
+		_, err := r.o.setOutputs(ctx, r.o.snapshot(), poweredBy([]observatory.Power{power}, devices), true)
+		if err != nil {
+			r.o.logf("Reservation %s: StopSite: switching the outputs on again: %v", r.name, err)
+			left = append(left, power)
+		}
 	}
+	step.SwitchedOff = nil
+	if len(left) > 0 {
+		step.SwitchedOff = &left
+	}
+	r.save(ctx)
+}
+
+// poweredBy returns the devices that one of the outputs powers.
+func poweredBy(on []observatory.Power, devices []*device) []*device {
+	var out []*device
+	for _, d := range devices {
+		if p := d.object.Spec.Power; p != nil && slices.Contains(on, *p) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// switchedOffBy returns the outputs that a running StopSite step of the
+// server's observatory switched off in an earlier try, and false when
+// there is no such step. A Switch that connects again during the step
+// switches on only these (restore).
+func (t *tree) switchedOffBy(ref serverRef) ([]observatory.Power, bool) {
+	for _, res := range t.reservations {
+		telescope, ok := t.telescopes[res.Spec.Telescope]
+		if !ok || ref != (serverRef{observatory.ObservatoryKind, telescope.Spec.Observatory}) {
+			continue
+		}
+		step := findStep(res.Status.Steps, observatory.StepStopSite)
+		if step != nil && step.State == observatory.StepRunning && step.SwitchedOff != nil {
+			return *step.SwitchedOff, true
+		}
+	}
+	return nil, false
+}
+
+// recordOutputs stores the outputs of the devices that are on now, before
+// the step switches them off. The API server has the list first, so an
+// operator that starts between the two still gives the dome its power
+// back.
+func (r *runner) recordOutputs(ctx context.Context, w *stepWork, t *tree, ref serverRef, devices []*device) error {
+	byswitch := outputs(devices)
+	if len(byswitch) == 0 {
+		return nil
+	}
+	list := []observatory.Power{}
+	for _, name := range sortedKeys(byswitch) {
+		d, ok := t.device(observatory.SwitchKind, name)
+		if !ok {
+			continue
+		}
+		for _, h := range r.o.handlesOf(t, ref, []*device{d}) {
+			for _, output := range byswitch[name] {
+				if p, ok := h.client().Property(h.name, "DIGITAL_OUTPUT_"+strconv.Itoa(int(output))); ok && isOn(p, "ON") {
+					list = append(list, observatory.Power{Switch: name, Output: output})
+				}
+			}
+		}
+	}
+	r.step(observatory.StepStopSite).SwitchedOff = &list
+	// The new summary goes into the same write as the list, so
+	// `kubectl get -w` prints no line twice.
+	w.report(siteStopping(ref.name) + ": switching the outputs off")
+	return r.o.send(ctx, w.report, "recording the outputs in the status of the Reservation "+r.name, func() error { return r.save(ctx) })
 }
 
 func parks(r resource) bool {
@@ -143,6 +225,15 @@ func notClosed(h handle) string {
 // caller holds the site's lock.
 func (r *runner) closeSite(ctx context.Context, w *stepWork, site *observatory.Observatory) error {
 	ref := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
+	// A Switch that connects again reads from the store that this step
+	// runs (switchedOffBy). The limit is there because an open dome must
+	// not wait for a store that is late.
+	wait, cancel := context.WithTimeout(ctx, settleWait)
+	r.awaitStore(wait, func(res *observatory.Reservation) bool {
+		step := findStep(res.Status.Steps, observatory.StepStopSite)
+		return step != nil && step.State == observatory.StepRunning
+	})
+	cancel()
 	open := r.openDomes(ctx, w, ref)
 	if len(open) == 0 || ctx.Err() != nil {
 		return ctx.Err()

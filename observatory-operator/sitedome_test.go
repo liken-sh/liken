@@ -224,36 +224,100 @@ func TestANewOperatorGoesOnWithStopSite(t *testing.T) {
 	})
 }
 
+// stopSiteFailsAfterThePower ends a session whose StopSite step fails on
+// output 2 of the Switch, after it was done with the dome's output 1.
+// before runs once the Deactivation step has parked the dome.
+func stopSiteFailsAfterThePower(t *testing.T, before func(*world)) *world {
+	t.Helper()
+	// Telescope west has no Switch of its own, so the fake's refusal
+	// reaches only the observatory's.
+	w := startWorld(t)
+	w.put(observatory.SwitchKind, "lab", map[string]any{"observatory": "lab", "driver": map[string]any{"name": "indi_simulator_io"}})
+	w.powerFrom(observatory.DomeKind, "lab", "lab", 1)
+	w.powerFrom(observatory.WeatherStationKind, "lab", "lab", 2)
+	w.readyTogether("west-tonight")
+	w.indi.refuse("Simulator IO", "DIGITAL_OUTPUT_2")
+	w.indi.slowShim(10 * time.Second)
+	w.endIn("west-tonight", "west", time.Minute)
+	w.until(20*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
+	before(w)
+	w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
+	w.wantFailed("west-tonight", observatory.StepStopSite, "DIGITAL_OUTPUT_2")
+	return w
+}
+
 // StopSite switched the dome's output off and failed after that. The
 // retry looks at the dome again, so it switches the output on first. A
 // dome without power does not connect.
 func TestStopSiteTriedAgainGivesTheDomeItsPowerBack(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		// Telescope west has no Switch of its own, so the fake's refusal
-		// reaches only the observatory's.
-		w := startWorld(t)
-		w.put(observatory.SwitchKind, "lab", map[string]any{"observatory": "lab", "driver": map[string]any{"name": "indi_simulator_io"}})
-		w.powerFrom(observatory.DomeKind, "lab", "lab", 1)
-		w.powerFrom(observatory.WeatherStationKind, "lab", "lab", 2)
-		w.readyTogether("west-tonight")
-		w.indi.refuse("Simulator IO", "DIGITAL_OUTPUT_2")
-		w.endIn("west-tonight", "west", time.Minute)
-		w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
-		w.wantFailed("west-tonight", observatory.StepStopSite, "DIGITAL_OUTPUT_2")
-		if !w.indi.sentBefore(labOutput("1", "ON"), labOutput("1", "OFF")) {
-			t.Fatal("the dome still has its power, want StopSite to fail after it switched the dome off")
-		}
+	for _, c := range []struct {
+		name    string
+		between func(*world)
+	}{
+		{"the same operator", func(*world) {}},
+		{"a new operator", func(w *world) { w.restart() }},
+		{"a retry that could not switch it on", func(w *world) {
+			w.indi.refuse("Simulator IO", "DIGITAL_OUTPUT_1")
+			w.indi.refuse(dome, "CONNECTION")
+			w.retry("west-tonight")
+			time.Sleep(30 * time.Minute)
+			w.wantFailed("west-tonight", observatory.StepStopSite, "Dome lab")
+			w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_1")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := stopSiteFailsAfterThePower(t, func(*world) {})
+				w.wantDomePower(false)
+				c.between(w)
+				on := w.domeSwitchedOn()
+				w.indi.refuse(dome, "CONNECTION")
+				w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_2")
+				w.retry("west-tonight")
+				w.until(5*time.Minute, "the dome does not get its power back", func() bool { return w.domeSwitchedOn() > on })
+				w.indi.accept(dome, "CONNECTION")
+				w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+				if got := w.lastSent(site, "Simulator IO", "DIGITAL_OUTPUT_1"); got != " OFF=On ON=Off" {
+					t.Errorf("the last change of the dome's output is %q, want it off", got)
+				}
+			})
+		})
+	}
+}
 
-		w.indi.refuse(dome, "CONNECTION")
+// A person switched the dome off, perhaps to work on it. Neither the
+// first try of StopSite nor a retry switches it on.
+func TestStopSiteLeavesADomeOffThatAPersonSwitchedOff(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		on := 0
+		w := stopSiteFailsAfterThePower(t, func(w *world) {
+			w.indi.ask(site, "Simulator IO", "DIGITAL_OUTPUT_1", "OFF=On", "ON=Off")
+			on = w.domeSwitchedOn()
+		})
+		if n := w.domeSwitchedOn() - on; n != 0 {
+			t.Errorf("the first try switched the dome on %d times, want none", n)
+		}
 		w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_2")
 		w.retry("west-tonight")
-		w.until(5*time.Minute, "the dome does not get its power back", func() bool {
-			return w.lastSent(site, "Simulator IO", "DIGITAL_OUTPUT_1") == " OFF=Off ON=On"
-		})
-		w.indi.accept(dome, "CONNECTION")
 		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+		if n := w.domeSwitchedOn() - on; n != 0 {
+			t.Errorf("the retry switched the dome on %d times, want none", n)
+		}
 	})
+}
+
+// domeSwitchedOn returns how often anybody switched the dome's output on.
+func (w *world) domeSwitchedOn() int {
+	n := 0
+	for _, change := range w.indi.changes() {
+		if change == labOutput("1", "ON") {
+			n++
+		}
+	}
+	return n
 }
 
 // The Switch does not answer after its outputs are off. Its driver stops
@@ -268,5 +332,55 @@ func TestStopSiteEndsWithoutASwitchThatDoesNotAnswer(t *testing.T) {
 		w.indi.hold("Simulator IO", "CONNECTION")
 		w.endIn("west-tonight", "west", time.Minute)
 		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// The server's pod does not stop in time, so StopSite fails after the
+// Switch was disconnected. The retry connects the Switch again, and that
+// alone switches nothing on that a person switched off.
+func TestStopSiteTriedAgainAfterTheSwitchWasDisconnected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := poweredDome(t)
+		w.holdPod("lab-observatory")
+		on := 0
+		w.afterDeactivation(func() {
+			w.indi.ask(site, "Simulator IO", "DIGITAL_OUTPUT_1", "OFF=On", "ON=Off")
+			on = w.domeSwitchedOn()
+		})
+		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+		w.releasePod("lab-observatory")
+		w.settle()
+		w.retry("east-tonight")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+		if n := w.domeSwitchedOn() - on; n != 0 {
+			t.Errorf("the dome was switched on %d times, want none", n)
+		}
+	})
+}
+
+// A retry gave the dome its power back and then failed, because the dome
+// refused to close. A person switches the dome off after that, and the
+// next retry leaves it off.
+func TestStopSiteForgetsTheOutputsThatARetrySwitchedOn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := stopSiteFailsAfterThePower(t, func(*world) {})
+		// StopSite disconnected the dome, so the dome is open when the
+		// retry connects it.
+		w.indi.preset(dome, domePark, "UNPARK")
+		w.indi.refuse(dome, domePark)
+		w.retry("west-tonight")
+		time.Sleep(30 * time.Minute)
+		w.wantFailed("west-tonight", observatory.StepStopSite, "Dome lab is unparked")
+		w.indi.ask(site, "Simulator IO", "DIGITAL_OUTPUT_1", "OFF=On", "ON=Off")
+		on := w.domeSwitchedOn()
+		w.indi.accept("Simulator IO", "DIGITAL_OUTPUT_2")
+		w.indi.accept(dome, domePark)
+		w.retry("west-tonight")
+		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+		if n := w.domeSwitchedOn() - on; n != 0 {
+			t.Errorf("the dome was switched on %d times, want none", n)
+		}
 	})
 }

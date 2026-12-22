@@ -66,7 +66,17 @@ One step.
 | <span id="statussteps--starttime"></span>`startTime` | string | no | When the step began to run. |
 | <span id="statussteps--stoptime"></span>`stopTime` | string | no | When the step ended. |
 | <span id="statussteps--summary"></span>`summary` | string | no | What the step is waiting for, or what it did. When one device is delaying the step, the summary names it. |
+| <span id="statussteps--switchedoff"></span>`switchedOff` | [\[\]object](#statusstepsswitchedoff) | no | The outputs that `StopSite` switched off. When the step fails after that and you retry it, it switches these outputs on again to read the dome. It leaves an output off that someone else switched off. The list is empty when no output was on. The step has no list before it switches the outputs off, and none after a retry switched them on again. |
 | <span id="statussteps--actions"></span>`actions` | [\[\]object](#statusstepsactions) | no | The actions of the procedures that the `Activation`, `Deactivation`, or `StopSite` step waited for, each with the resource it belongs to. `StopSite` has actions only when it found a dome that was not closed. The resource's `status.procedures` has the same record. |
+
+#### status.steps[].switchedOff[]
+
+One output of a `Switch`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstepsswitchedoff--switch"></span>`switch` | string | yes | The name of the `Switch`. |
+| <span id="statusstepsswitchedoff--output"></span>`output` | integer | yes | The number of the output. |
 
 #### status.steps[].actions[]
 

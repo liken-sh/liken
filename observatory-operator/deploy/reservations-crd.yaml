@@ -351,6 +351,29 @@ spec:
                           What the step is waiting for, or what it did.
                           When one device is delaying the step, the
                           summary names it.
+                      switchedOff:
+                        type: array
+                        description: >-
+                          The outputs that `StopSite` switched off. When
+                          the step fails after that and you retry it, it
+                          switches these outputs on again to read the
+                          dome. It leaves an output off that someone else
+                          switched off. The list is empty when no output
+                          was on. The step has no list before it switches
+                          the outputs off, and none after a retry
+                          switched them on again.
+                        items:
+                          type: object
+                          required: [switch, output]
+                          description: "One output of a `Switch`."
+                          properties:
+                            switch:
+                              type: string
+                              description: "The name of the `Switch`."
+                            output:
+                              type: integer
+                              format: int32
+                              description: "The number of the output."
                       actions:
                         type: array
                         description: >-
