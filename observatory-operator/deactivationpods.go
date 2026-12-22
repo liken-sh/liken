@@ -29,7 +29,8 @@ func (r *runner) keepPodsToDeactivate(ctx context.Context, ref serverRef, owner 
 	group.Go(func() {
 		for ctx.Err() == nil {
 			wake := r.o.structure.wait()
-			if err := r.createMissingPods(ctx, kept, ref, owner); err != nil && ctx.Err() == nil && !errors.Is(err, errReplaceLater) {
+			t := r.o.snapshot()
+			if err := r.createMissingPods(ctx, kept, ref, owner, t.sessionDevices(ref), observatory.ReservationDeactivating); err != nil && ctx.Err() == nil && !errors.Is(err, errReplaceLater) {
 				r.o.logf("Reservation %s: creating the pods of %s again: %v", r.name, ref, err)
 			}
 			select {
@@ -44,25 +45,40 @@ func (r *runner) keepPodsToDeactivate(ctx context.Context, ref serverRef, owner 
 	}
 }
 
-func (r *runner) createMissingPods(ctx context.Context, kept *replacements, ref serverRef, owner observatory.ObjectMeta) error {
-	t := r.o.snapshot()
-	devices := t.devicesOn(ref)
-	var missing []*device
+// sessionDevices returns the devices on ref that the session connected.
+func (t *tree) sessionDevices(ref serverRef) []*device {
+	var out []*device
+	for _, d := range t.devicesOn(ref) {
+		if d.sessionConnected() {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// missingPods returns those of the devices whose driver has no running
+// pod, and whether some pod is missing, the server's own included.
+func (t *tree) missingPods(ref serverRef, devices []*device) (missing []*device, some bool) {
 	for _, d := range driverDevices(devices) {
-		if _, p, running := t.podOf(d); d.sessionConnected() && !deleting(d.object.Metadata) && (!running || p.ended()) {
+		if _, p, running := t.podOf(d); !deleting(d.object.Metadata) && (!running || p.ended()) {
 			missing = append(missing, d)
 		}
 	}
 	server, running := t.pods[ref.String()]
-	if len(missing) == 0 && (running && !server.ended()) {
+	return missing, len(devices) > 0 && (len(missing) > 0 || !running || server.ended())
+}
+
+// createMissingPods creates the pods of the server and of those devices
+// that have none. phase is the reservation's, for the Events.
+func (r *runner) createMissingPods(ctx context.Context, kept *replacements, ref serverRef, owner observatory.ObjectMeta, devices []*device, phase observatory.ReservationPhase) error {
+	t := r.o.snapshot()
+	missing, some := t.missingPods(ref, devices)
+	if !some {
 		return nil
 	}
-	if !anyConnected(devices) {
-		return nil
-	}
-	created, later := r.o.ensureServer(ctx, nil, kept, ref, owner.UID, devices)
+	created, later := r.o.ensureServer(ctx, nil, kept, ref, owner.UID, t.devicesOn(ref))
 	if created {
-		r.podCreatedToDeactivate(reference(ref.kind, owner), ref.String())
+		r.podCreatedAgain(reference(ref.kind, owner), ref.String(), phase)
 	}
 	if later != nil && !errors.Is(later, errReplaceLater) {
 		return later
@@ -70,21 +86,12 @@ func (r *runner) createMissingPods(ctx context.Context, kept *replacements, ref 
 	started, err := r.o.startDevices(ctx, nil, kept, ref, missing)
 	for _, d := range started {
 		name, _ := objectName(d.kind, d.name())
-		r.podCreatedToDeactivate(reference(d.kind, d.object.Metadata), name)
+		r.podCreatedAgain(reference(d.kind, d.object.Metadata), name, phase)
 	}
 	return errors.Join(later, err)
 }
 
-func anyConnected(devices []*device) bool {
-	for _, d := range devices {
-		if d.sessionConnected() {
-			return true
-		}
-	}
-	return false
-}
-
-func (r *runner) podCreatedToDeactivate(about events.ObjectReference, pod string) {
-	r.o.recorder.Normal(about, reasonPodCreated, fmt.Sprintf("Created pod %s while Reservation %s is Deactivating", pod, r.name))
-	r.o.logf("Reservation %s: created pod %s for %s %s to deactivate it", r.name, pod, about.Kind, about.Name)
+func (r *runner) podCreatedAgain(about events.ObjectReference, pod string, phase observatory.ReservationPhase) {
+	r.o.recorder.Normal(about, reasonPodCreated, fmt.Sprintf("Created pod %s while Reservation %s is %s", pod, r.name, phase))
+	r.o.logf("Reservation %s: created pod %s for %s %s, because its session still needs it", r.name, pod, about.Kind, about.Name)
 }

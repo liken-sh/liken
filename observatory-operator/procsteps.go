@@ -317,7 +317,7 @@ func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error)
 	// as the session connected one of the telescope's devices, also when
 	// the session failed before its Activation step.
 	activated := r.step(observatory.StepActivation)
-	if (activated != nil && activated.StartTime != nil) || anyConnected(t.deactivatedOn(ref)) {
+	if (activated != nil && activated.StartTime != nil) || slices.ContainsFunc(t.deactivatedOn(ref), (*device).sessionConnected) {
 		since := r.o.activity.end(telescopeKey(telescope.Metadata.Name), r.tookAt(), start, r.name)
 		plan.tiers = reversed(telescopeTiers(t, telescope, t.deactivatedOn(ref), since))
 		stop := r.keepPodsToDeactivate(ctx, ref, telescope.Metadata)

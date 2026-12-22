@@ -247,8 +247,10 @@ type Step struct {
 	// switch off, and that were on until then. When the step runs again,
 	// it switches on only these, because a person can have switched any
 	// other output off to work on the equipment. An empty list says that
-	// none was on. It is nil until the step is about to switch the
-	// outputs off, and again once a retry switched them on.
+	// none was on, or that the step did not get as far as to read them. It
+	// is nil until the step has found the domes closed and begins to stop
+	// the observatory, and again once a retry switched the outputs on or
+	// failed on an open dome.
 	SwitchedOff *[]Power `json:"switchedOff,omitempty"`
 }
 

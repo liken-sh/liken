@@ -262,7 +262,13 @@ when its containers exit zero at a shutdown, and its restart policy
 does not start it again. The operator deletes such a pod and creates
 it again, while the reservation is `Ready` and while an activation
 step waits for the pod. A step that waits for a pod that is gone
-creates it again too. The reservation stays in its phase meanwhile.
+creates it again too. While the devices deactivate, and while the
+reservation is `Failed`, the operator creates each pod that is gone or
+ended for the devices that the session connected, so that a mount can
+still park and a dome can still close when it rains. It creates none
+for a device that a step of the deactivation has disconnected, such as
+the devices of the observatory once `StopSite` has begun to stop it.
+The reservation stays in its phase meanwhile.
 While a device's pod has ended, its driver is gone, so the device is
 `Starting` and its message reads `Waiting for pod <name> to be ready
 (Failed)`.

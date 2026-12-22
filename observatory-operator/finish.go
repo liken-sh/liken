@@ -18,25 +18,20 @@ import (
 // Pending, records the session again from the current specs, and
 // returns.
 func (r *runner) failed(ctx context.Context) {
-	if r.status.Step == observatory.StepDisconnect {
-		// Disconnect fails when a mount still has to park (mountsParked).
-		// Only Deactivation creates a missing pod again, and it is Done,
-		// so without this an evicted pod would leave the mount unparked
-		// for good.
-		if ref, telescope, _, err := r.telescope(r.o.snapshot()); err == nil {
-			defer r.keepPodsToDeactivate(ctx, ref, telescope.Metadata)()
-		}
-	}
+	stop := r.keepPodsWhileFailed(ctx)
+	defer func() { stop() }()
 	for ctx.Err() == nil {
 		wake := r.o.structure.wait()
 		if !r.refresh() {
 			return
 		}
 		if _, retry := r.res.Metadata.Annotations[annotationRetry]; retry {
+			stop()
 			if err := r.o.send(ctx, nil, "removing the retry annotation of the Reservation "+r.name, func() error {
 				r.refresh()
 				return r.o.clearRetry(r.res)
 			}); err != nil {
+				stop = r.keepPodsWhileFailed(ctx)
 				continue
 			}
 			for i := range r.status.Steps {

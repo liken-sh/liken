@@ -29,10 +29,21 @@ const siteStopLimit = 5 * time.Minute
 // power because of this step.
 func siteStopping(site string) string { return "Stopping Observatory " + site }
 
-// stopsSite reports whether a StopSite step is past the look at the
+// stopsSite reports whether a StopSite step got past the look at the
 // domes, so nothing connects the observatory's devices again.
 func stopsSite(s *observatory.Step, site string) bool {
-	return s != nil && (ended(s.State) || (s.State == observatory.StepRunning && strings.HasPrefix(s.Summary, siteStopping(site))))
+	if s == nil {
+		return false
+	}
+	switch s.State {
+	case observatory.StepRunning:
+		return strings.HasPrefix(s.Summary, siteStopping(site))
+	case observatory.StepFailed:
+		// The devices are disconnected by then, and some have no power. A
+		// retry that finds a dome open removes an empty list (stopSite).
+		return s.SwitchedOff != nil
+	}
+	return ended(s.State)
 }
 
 // openDome is a dome that is not closed, or that does not say so.

@@ -393,6 +393,12 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 	}
 	if object, ok := t.observatories[site]; ok && !stopsSite(r.step(observatory.StepStopSite), site) {
 		if err := r.closeSite(ctx, w, object); err != nil {
+			if step := r.step(observatory.StepStopSite); ctx.Err() == nil && step.SwitchedOff != nil && len(*step.SwitchedOff) == 0 {
+				// The list is from an earlier try that stopped the
+				// observatory. Now a dome may be open, so its closing
+				// triggers are in force again (stopsSite).
+				step.SwitchedOff = nil
+			}
 			return outcome{}, err
 		}
 		t = r.o.snapshot()
@@ -400,6 +406,12 @@ func (r *runner) stopSite(ctx context.Context, w *stepWork) (outcome, error) {
 	ref := serverRef{observatory.ObservatoryKind, site}
 	if _, running := t.pods[ref.String()]; !running {
 		return skipped("no server running for Observatory %s", site)
+	}
+	if step := r.step(observatory.StepStopSite); step.SwitchedOff == nil {
+		// An empty list says that the step has begun to stop the
+		// observatory, also when it fails before it switches an output off
+		// (stopsSite).
+		step.SwitchedOff = &[]observatory.Power{}
 	}
 	w.report(siteStopping(site))
 	ctx, cancel := w.limited(ctx, siteStopLimit)
