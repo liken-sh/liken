@@ -44,6 +44,10 @@ func TestAPendingFrameStartsAPromotionJob(t *testing.T) {
 			!c[0].SecurityContext.ReadOnlyRootFilesystem {
 			t.Errorf("the Job runs as %+v and %+v", security, c[0].SecurityContext)
 		}
+		// promote moves files and calls no API, so its pod gets no token.
+		if token := job.Spec.Template.Spec.AutomountServiceAccountToken; token == nil || *token {
+			t.Errorf("automountServiceAccountToken = %v, want false", token)
+		}
 		if job.Spec.BackoffLimit != 2 || job.Spec.ActiveDeadlineSeconds != 3600 || job.Spec.TTLSecondsAfterFinished != 3600 {
 			t.Errorf("the Job's limits are %+v", job.Spec)
 		}

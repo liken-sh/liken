@@ -109,6 +109,10 @@ func promotionJob(t *astrophotography.Target, claim string, number, pending int3
 			}}},
 			Template: podTemplate{Metadata: podMeta, Spec: podSpec{
 				RestartPolicy: "Never",
+				// promote moves files and calls no API. Without this, the
+				// pod gets a token of the namespace's default
+				// ServiceAccount.
+				AutomountServiceAccountToken: boolPointer(false),
 				// The INDI driver pods of observatory-operator run as user
 				// and group 1000 and write the frames, so the Job runs as
 				// 1000 too. fsGroup makes a new archive claim writable.
