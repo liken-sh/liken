@@ -134,6 +134,11 @@ status of the `FilterWheel` and not of the `Camera`.
   the typed fields, by INDI property and member, such as
   `status.limits.CCD_TEMPERATURE.CCD_TEMPERATURE_VALUE` with its `min`
   and `max`.
+- `lastReported`: the state conditions, such as `Open`, that left
+  `conditions` because the operator can't read the driver now, each with
+  its last `status` and `lastTransitionTime`. An entry [says nothing about
+  the device now](/docs/concepts/how-a-reservation-runs/#a-device-that-disconnects),
+  and nothing acts on it until the condition is back.
 - `lastPark`: on a `Mount` only, `Parked` or `Unparked`, as its driver
   reported last. It is also `Unparked` from when the operator sends an
   unpark until the driver reports where the mount is. It stays after the

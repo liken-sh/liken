@@ -331,7 +331,11 @@ during a move makes many drivers stop where they are.
 ## Triggers
 
 A trigger runs its actions once each time its condition changes to
-the status it names, while its resource is active. A trigger that only
+the status it names, while its resource is active. A condition that is
+gone while a device is silent, and that comes back with the status it
+had, didn't change. While it is gone, a run of the trigger that opens or
+unparks waits, with a summary such as `Waiting for Dome lab to report
+Open`. A trigger that only
 closes the equipment follows [other
 rules](#triggers-that-close-the-equipment). A resource is
 active from the end of its activation run until its deactivation

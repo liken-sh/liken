@@ -408,7 +408,7 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 		if err := o.mayMove(h.d); err != nil {
 			return h, err
 		}
-		if m.opens && o.heldClosed(o.snapshot(), asNow(o.snapshot(), c)) != "" {
+		if m.opens && o.holdsBack(o.snapshot(), c) != "" {
 			// The rain can start while `moved` is stored.
 			if m.stored {
 				m.takeBack()

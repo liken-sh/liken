@@ -1200,6 +1200,43 @@ spec:
                         description: >-
                           When `status` last changed. A write with the
                           same status keeps this time.
+                lastReported:
+                  type: array
+                  description: >-
+                    The state conditions, such as a `Dome`'s `Open`,
+                    that left `conditions` because the operator can't
+                    read the device's driver now. When a condition comes
+                    back with the same status, it keeps the
+                    `lastTransitionTime` from here, so a trigger that
+                    already ran for it does not run again. Nothing acts
+                    on an entry while the condition is absent, because
+                    nobody knows whether it still holds. An entry goes
+                    away when its condition is back, or when the session
+                    no longer uses the device.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    description: "The last report of one condition."
+                    properties:
+                      type:
+                        type: string
+                        minLength: 1
+                        maxLength: 316
+                        description: "The condition's name, such as `Open`."
+                      status:
+                        type: string
+                        enum: ["True", "False", Unknown]
+                        description: >-
+                          The status that the condition had when it left
+                          `conditions`.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the condition's status last changed
+                          before it left `conditions`.
                 setUpUntil:
                   type: string
                   format: date-time

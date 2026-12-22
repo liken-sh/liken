@@ -201,7 +201,8 @@ func (o *operator) evaluateClosing(ctx context.Context, t *tree, k *control, c c
 //
 // The wait doubles from closingRetryFirst. It ends early when what the
 // run waited for can have changed: the device is Ready again, or a mount
-// has parked.
+// has parked. A mount whose driver was silent and that comes back parked
+// keeps its old transition of Parked, so its Ready counts too.
 func (o *operator) nextTry(t *tree, r resource, run observatory.ProcedureRun, actions []action) (time.Time, bool) {
 	left := false
 	for i, a := range run.Actions {
@@ -216,13 +217,15 @@ func (o *operator) nextTry(t *tree, r resource, run observatory.ProcedureRun, ac
 	if !left || run.StopTime == nil || o.mayMove(r.device) != nil {
 		return time.Time{}, false
 	}
-	turned := func(d *device, conditionType string) bool {
-		c := conditionOf(d.object.Status.Conditions, conditionType)
+	turned := func(c observatory.Condition) bool {
 		return c.Status == observatory.ConditionTrue && c.LastTransitionTime.After(*run.StopTime)
 	}
 	for _, d := range t.devices {
-		if (d.key() == r.key() && turned(d, observatory.ConditionReady)) ||
-			(d.kind == observatory.MountKind && t.observatoryOf(d.kind, d.name()) == r.observatory && turned(d, observatory.ConditionParked)) {
+		ready := conditionOf(d.object.Status.Conditions, observatory.ConditionReady)
+		parked := conditionOf(d.object.Status.Conditions, observatory.ConditionParked)
+		if (d.key() == r.key() && turned(ready)) ||
+			(d.kind == observatory.MountKind && t.observatoryOf(d.kind, d.name()) == r.observatory &&
+				(turned(parked) || (parked.Status == observatory.ConditionTrue && turned(ready)))) {
 			return time.Now(), true
 		}
 	}
@@ -342,13 +345,24 @@ func (o *operator) closingHolds(t *tree, c closingTrigger) bool {
 	return false
 }
 
-// awaitOpening waits until nothing holds the device closed, and then
+// holdsBack returns why the run's move, which opens or unparks, must not
+// be sent now, or "". Beside what holds the device closed, that is the
+// condition of the run's own trigger while nobody can read it: a mount
+// must not unpark for a dome that nobody sees.
+func (o *operator) holdsBack(t *tree, c procCall) string {
+	if why := o.heldClosed(t, asNow(t, c)); why != "" || c.event.unread == nil {
+		return why
+	}
+	return c.event.unread(t)
+}
+
+// awaitOpening waits until nothing holds the run's move back, and then
 // until the action's `requires` hold again. They held before that wait, but
 // the dome that a mount requires to be open can have closed since.
 func (o *operator) awaitOpening(ctx context.Context, c procCall, report func(string)) error {
 	return c.waits(true, func() error {
 		err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
-			why := o.heldClosed(t, asNow(t, c))
+			why := o.holdsBack(t, c)
 			return why == "", "waiting for " + why, nil
 		})
 		if err != nil {

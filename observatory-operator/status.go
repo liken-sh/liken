@@ -115,7 +115,7 @@ func (o *operator) writeAll(ctx context.Context, t *tree, seen *statusMemo) time
 			func(current *deviceObject) (any, []observatory.Condition) {
 				composed := next
 				var transitions []observatory.Condition
-				composed.Conditions, transitions = mergeConditions(current.Status.Conditions, next.Conditions)
+				composed.Conditions, transitions, composed.LastReported = o.mergeReported(t, d, current.Status.DeviceStatus, next.Conditions)
 				composed.SetUpUntil = current.Status.SetUpUntil
 				if expired := expireSetUp(&composed.Conditions, composed.SetUpUntil, at); expired != nil {
 					transitions = append(transitions, *expired)

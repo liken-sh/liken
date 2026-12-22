@@ -3,10 +3,10 @@ package main
 // After a restart, the operator learns a device's state only when its
 // INDI client has read the device from the server. A status written
 // before that read shows the device as Starting without its state
-// conditions, such as a weather station's Safe, and the read then sets
-// them again with a new transition time. A trigger runs once for each
-// transition of its condition (triggers.go), so a park on Safe=False
-// would run again after every restart in bad weather.
+// conditions, such as a dome's Open, although the device never stopped
+// reporting them. A `requires` on one would wait, and every restart would
+// show the devices as gone. A trigger doesn't run again after such a gap,
+// because status.lastReported keeps the transition times (lastreported.go).
 //
 // So the status writer writes no status until it has read each device
 // whose stored phase is Connected, and each other device whose stored

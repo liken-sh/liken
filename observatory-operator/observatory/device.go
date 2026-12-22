@@ -144,6 +144,14 @@ const (
 	DeviceError DevicePhase = "Error"
 )
 
+// LastReported is the last report of a condition that the status does not
+// have now.
+type LastReported struct {
+	Type               string          `json:"type"`
+	Status             ConditionStatus `json:"status"`
+	LastTransitionTime time.Time       `json:"lastTransitionTime"`
+}
+
 // DeviceStatus holds the status fields that every device kind shares.
 // Each kind's status embeds it beside the kind's generated Standard
 // type, which has the standard INDI properties of that kind. Some kinds
@@ -153,6 +161,11 @@ type DeviceStatus struct {
 	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
 	Phase              DevicePhase `json:"phase,omitempty"`
 	Conditions         []Condition `json:"conditions,omitempty"`
+	// LastReported has the state conditions, such as a dome's Open, that
+	// left Conditions because nobody can read the driver. The operator
+	// uses it only to give a condition that comes back with the same
+	// status its old lastTransitionTime.
+	LastReported []LastReported `json:"lastReported,omitempty"`
 	// IndiDevice is the name of the device on the INDI server, such as
 	// "CCD Simulator". A device that another resource serves has the
 	// name of the INDI device that serves it. It is set only while the

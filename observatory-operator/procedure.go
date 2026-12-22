@@ -52,6 +52,10 @@ type event struct {
 	// lifecycle step. A run that has not begun when its event ends
 	// never begins, so `after` does not wait for it.
 	over func(t *tree) error
+	// unread returns what the event waits to read again, such as "Dome lab
+	// to report Open", and "" while its condition is in the status. It is
+	// nil for a lifecycle step.
+	unread func(t *tree) string
 }
 
 // procCall is one run of one trigger of one resource.

@@ -7,7 +7,8 @@ package main
 // resource's activity changes.
 //
 // The controller detects a transition by the condition's
-// lastTransitionTime, which changes only when the status changes. A run
+// lastTransitionTime, which changes only when the status changes, and
+// not when the condition was gone for a while (lastreported.go). A run
 // records that time in its Since, so a trigger does not run twice for
 // one transition.
 //
@@ -293,16 +294,21 @@ func (o *operator) activePeriod(r resource) (time.Time, bool) {
 // event's members: the runs of every active resource that has a
 // trigger on the same condition and status. The event is over when the
 // condition's status or transition time changes, or when r stops
-// being active. r stops being active before the controller cancels its
-// runs one at a time, so a run that waited behind a canceled run does
-// not start.
+// being active. A condition that left the status, because nobody can read
+// its device, ends nothing: when it comes back with the same status, it
+// has the same transition time (lastreported.go).
+//
+// r stops being active before the controller cancels its runs one at a
+// time, so a run that waited behind a canceled run does not start.
 func (o *operator) conditionEvent(r resource, g target, conditionType string, status observatory.ConditionStatus, since time.Time) event {
 	over := func(t *tree) error {
 		if _, active := o.activePeriod(r); !active {
 			return fmt.Errorf("the activity of %s ended", r)
 		}
-		conditions, _ := t.conditionsOf(g.kind, g.name)
+		conditions, exists := t.conditionsOf(g.kind, g.name)
 		switch c := conditionOf(conditions, conditionType); {
+		case exists && c.Type == "" && stateTypes[conditionType]:
+			return nil
 		case c.Status != status:
 			return fmt.Errorf("%s %s is no longer %s", g, conditionType, status)
 		case !c.LastTransitionTime.Equal(since):
@@ -310,7 +316,13 @@ func (o *operator) conditionEvent(r resource, g target, conditionType string, st
 		}
 		return nil
 	}
-	return event{over: over, member: func(t *tree, key string) (membership, bool) {
+	unread := func(t *tree) string {
+		if conditions, _ := t.conditionsOf(g.kind, g.name); !stateTypes[conditionType] || conditionOf(conditions, conditionType).Type != "" {
+			return ""
+		}
+		return fmt.Sprintf("%s to report %s", g, conditionType)
+	}
+	return event{over: over, unread: unread, member: func(t *tree, key string) (membership, bool) {
 		kindName, name, _ := strings.Cut(key, "/")
 		kind, _ := observatory.KindNamed(kindName)
 		x, ok := t.resource(kind, name)

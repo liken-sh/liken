@@ -6,7 +6,8 @@ package main
 // property that the status also shows as a typed field
 // (devicesplit.go). The status writer sets them only while the device
 // is connected, because a disconnected driver deletes its properties,
-// and a condition kept from before could report a stale state. A device
+// and a condition kept from before could report a stale state. What they
+// said last goes to status.lastReported (lastreported.go). A device
 // in Error that is still connected keeps them.
 //
 // Safe is the exception. A weather station has it for as long as a

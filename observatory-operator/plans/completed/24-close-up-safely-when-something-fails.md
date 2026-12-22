@@ -159,6 +159,18 @@ This applies to every `state` action on a `Dome`, a `Mount`, a
 The retries post one `Event` when the first run fails and one when a
 later run succeeds. The attempts between them go to the log.
 
+### A condition that comes back unchanged is no change
+
+Decided on 2026-12-22. While nobody can read a device, its state
+conditions leave its status, and `status.lastReported` keeps the type, the
+status, and the transition time of each one. A condition that comes back
+with the same status gets its old transition time, so a trigger that
+already ran for it doesn't run again: a mount that a person parked would
+otherwise unpark because a dome was silent for 20 seconds. Nothing else
+reads the entries. An operator that finds a silent device with no entry,
+after an upgrade in the gap, doesn't open or unpark for the condition
+again.
+
 ### A silent weather station is `Unknown`
 
 While a session has a `WeatherStation` placed on its server, the
