@@ -89,6 +89,16 @@ over the risk to a person.
   exits about 15 seconds after it loses the API server, and nothing would
   close the roof then. When the driver refuses the change, nothing moved,
   and the operator removes `moved` again.
+- **A move that the driver never answered hasn't started.** The
+  maintainer decided this on 2026-12-22, after a drill in which a mount
+  lost its power in the rain and the roof stayed open for a stop that
+  nobody had made. The operator sends the change again only when the
+  driver sent no update at all after it, the connection or the driver
+  that got it has ended, and the driver comes back with no fault and the
+  same position as before. Everything else counts as started, and so does
+  a move that an operator restart interrupted. One risk remains: a mount
+  that did begin to move, that someone stopped by hand, and whose driver
+  then reports the old position, moves once more.
 - **A started move that ends anywhere but at its target sets the
   device's `MoveStopped` condition to `True`**, with a Warning `Event`
   that says how to clear it. While it is `True`, no activation,

@@ -227,6 +227,15 @@ A move also counts as stopped short when the action's timeout ends
 before the device reports that it arrived, and when the driver loses
 its state during the move and comes back somewhere else.
 
+A move that the driver never answered doesn't count as started, for
+example because its machine lost its power just before the operator sent
+the move. The operator sends such a move again only when the old
+connection or driver has ended, and the driver comes back with no fault
+and in the same position as before. A mount that did begin to move, that
+you stopped by hand, and whose driver then reports the old position
+therefore moves once more, so switch off its motor's power before you
+work on it.
+
 These clear the condition:
 
 - You set the annotation `observatory.liken.sh/retry=1` on the device.

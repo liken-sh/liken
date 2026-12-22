@@ -24,6 +24,9 @@ type Sent struct {
 	// the members whose values the change sets.
 	sent    Property
 	changed []string
+	// entry is the property that the change was sent to. It stays the
+	// same after the device deletes the property or the connection ends.
+	entry *entry
 }
 
 // matches reports whether p has the value of each member that the
@@ -139,7 +142,7 @@ func (c *Client) send(device, property string, t Type, change func(*Property) ([
 	p := e.property.clone()
 	sent := Sent{
 		Device: device, Property: property,
-		connection: c.store.connection, defined: e.defined, sequence: c.store.sequence,
+		connection: c.store.connection, defined: e.defined, sequence: c.store.sequence, entry: e,
 	}
 	c.mutex.Unlock()
 
@@ -228,6 +231,17 @@ func (c *Client) Worked(sent Sent) (worked, known bool) {
 		return false, false
 	}
 	return e.busy > sent.sequence, true
+}
+
+// Unanswered reports whether the device sent no update of the property
+// after a change. waiting is true while an answer can still come: the
+// connection and the property are the ones that the change went to. When
+// waiting is false, the driver or the server ended without an answer.
+func (c *Client) Unanswered(sent Sent) (unanswered, waiting bool) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	unanswered = sent.entry.updated <= sent.sequence
+	return unanswered, unanswered && c.store.connected && c.store.connection == sent.connection && c.store.entry(sent.Device, sent.Property) == sent.entry
 }
 
 func (c *Client) settle(ctx context.Context, sent Sent, matchValues bool) (Property, error) {

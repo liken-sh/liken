@@ -49,11 +49,16 @@ type moveStops struct {
 	// sent it may not resume, such as when the reservation ended while no
 	// operator ran.
 	interrupted map[string]map[string][]string
-	changed     *changeNotifier
+	// unanswered has the changes that no driver has answered, by
+	// recordKey and property, from a run that gave up waiting. It is only
+	// a cache: a new operator has new connections, and reads where each
+	// device is.
+	unanswered map[string]map[string]*sentChange
+	changed    *changeNotifier
 }
 
 func newMoveStops(changed *changeNotifier) *moveStops {
-	return &moveStops{stops: map[string]moveStop{}, interrupted: map[string]map[string][]string{}, changed: changed}
+	return &moveStops{stops: map[string]moveStop{}, interrupted: map[string]map[string][]string{}, unanswered: map[string]map[string]*sentChange{}, changed: changed}
 }
 
 // property returns the property whose move stopped.
@@ -81,6 +86,7 @@ func (s *moveStops) stop(key, property, why string) {
 func (s *moveStops) clear(key, reason, message string) bool {
 	s.mu.Lock()
 	delete(s.interrupted, key)
+	delete(s.unanswered, key)
 	was := s.stops[key].stopped
 	if was {
 		s.stops[key] = moveStop{reason: reason, message: message}
@@ -108,6 +114,23 @@ func (s *moveStops) takeInterrupted(key, property string) []string {
 	to := s.interrupted[key][property]
 	delete(s.interrupted[key], property)
 	return to
+}
+
+func (s *moveStops) leaveUnanswered(key, property string, change *sentChange) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.unanswered[key] == nil {
+		s.unanswered[key] = map[string]*sentChange{}
+	}
+	s.unanswered[key][property] = change
+}
+
+func (s *moveStops) takeUnanswered(key, property string) *sentChange {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change := s.unanswered[key][property]
+	delete(s.unanswered[key], property)
+	return change
 }
 
 // load reads the stored conditions and the moves that the stored runs
@@ -153,6 +176,7 @@ func (s *moveStops) forget(snapshot func() *tree) {
 	gone := func(key string) bool { return !live[key] }
 	maps.DeleteFunc(s.stops, func(key string, _ moveStop) bool { return gone(key) })
 	maps.DeleteFunc(s.interrupted, func(key string, _ map[string][]string) bool { return gone(key) })
+	maps.DeleteFunc(s.unanswered, func(key string, _ map[string]*sentChange) bool { return gone(key) })
 }
 
 // moveProperty returns the switch property that every state of a kind

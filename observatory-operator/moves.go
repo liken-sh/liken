@@ -92,6 +92,40 @@ type moveLog struct {
 	// left closes, and the run's caller goes on without it.
 	run  context.Context
 	left *leaving
+	// change is the last change that was sent, or nil.
+	change *sentChange
+}
+
+// sentChange is a change that moves a device to a member, and was is the
+// position that the device reported before it.
+type sentChange struct {
+	client *indi.Client
+	sent   indi.Sent
+	to     string
+	was    []string
+}
+
+// unanswered reports whether the driver never answered the change. The
+// machine of a mount can lose its power just before the rain, and TCP
+// shows that only minutes later. libindi's drivers answer a move with Busy
+// as soon as it starts, so a move without an answer has not started as far
+// as anybody can tell. The answer can also be lost with the machine, so a
+// mount that did begin to move, and that somebody stopped by hand, can
+// move once more when its driver reports the old position (plan 24).
+func (m *moveLog) unanswered() (unanswered, waiting bool) {
+	if !m.sent || m.change == nil {
+		return false, false
+	}
+	return m.change.client.Unanswered(m.change.sent)
+}
+
+// short returns the error of a move that ended out of sight: a
+// stoppedShort, unless the driver never answered the change.
+func (m *moveLog) short(why string) error {
+	if unanswered, _ := m.unanswered(); unanswered {
+		return errors.New(why + ", and its driver never answered, so the move did not start")
+	}
+	return stoppedShort{why}
 }
 
 // leaving tells the caller of a run that the run was canceled while its
@@ -115,6 +149,20 @@ func (m *moveLog) flying() (landed func() bool) {
 type stoppedShort struct{ why string }
 
 func (e stoppedShort) Error() string { return e.why }
+
+// waitsForAnswer reports whether the driver can still answer the change.
+func (m *moveLog) waitsForAnswer() bool {
+	_, waiting := m.unanswered()
+	return waiting
+}
+
+// neverBegan reports whether the driver ended before it answered the
+// change, and the device now reports the position that it had before, and
+// no fault. The change can then be sent again.
+func (m *moveLog) neverBegan(p indi.Property) bool {
+	unanswered, waiting := m.unanswered()
+	return unanswered && !waiting && p.State != indi.Alert && slices.Equal(p.On(), m.change.was)
+}
 
 // moveTo carries out the state action of a device that moves.
 func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
@@ -212,10 +260,26 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 	key := c.res.record()
 	// before is where a move that this action did not start was going.
 	before := o.stops.takeInterrupted(key, target.property)
+	// An earlier run can have given up waiting for the answer to its
+	// change. The driver can still get that change, and a second one could
+	// stop the move that the first one starts. other is such a change to
+	// another position, as when an unpark had no answer and it rains.
+	other := o.stops.takeUnanswered(key, target.property)
+	if other != nil && other.to == target.member && !m.sent {
+		m.change, m.sent, other = other, true, nil
+	}
+	defer func() {
+		if unanswered, _ := m.unanswered(); unanswered {
+			o.stops.leaveUnanswered(key, target.property, m.change)
+		} else if other != nil {
+			o.stops.leaveUnanswered(key, target.property, other)
+		}
+	}()
 	if m.sent {
 		landed := m.flying()
 		defer func() { landed() }()
 	}
+	looked := false
 	for {
 		now := ctx
 		if m.sent {
@@ -224,15 +288,30 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 		if now.Err() != nil {
 			return h, o.endOfWait(now, m, h, target)
 		}
+		if other != nil {
+			unanswered, waiting := other.client.Unanswered(other.sent)
+			if waiting {
+				report("waiting for " + h.String() + " to answer an earlier change")
+				_, _ = other.client.Answered(now, other.sent)
+				continue
+			}
+			// Without an answer, that move began only if the device is not
+			// where it was.
+			before = []string{other.to}
+			if unanswered {
+				before = other.was
+			}
+			other = nil
+		}
 		p, ok := h.property(now, target.property)
 		on := ok && p.State != indi.Alert && isOn(p, target.member)
 		switch {
 		case !ok && !m.sent:
 			return h, fmt.Errorf("no %s on %s", target.property, h)
 		case !ok && h.ready():
-			return h, stoppedShort{h.String() + " came back without " + target.property + " after the move started"}
+			return h, m.short(h.String() + " came back without " + target.property + " after the move started")
 		case !ok:
-			next, err := o.returned(now, c, h, report)
+			next, err := o.returned(now, c, m, h, report)
 			if err != nil {
 				if now.Err() != nil {
 					err = o.endOfWait(now, m, h, target)
@@ -258,6 +337,23 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 		case on:
 			m.sent = false
 			return h, nil
+		case (m.sent || before != nil) && !looked && p.State != indi.Alert && len(p.On()) == 0:
+			// A driver that starts defines its park property with no
+			// member On, and says where the device is right after that.
+			looked = true
+			wait, cancel := context.WithTimeout(now, propertyWait)
+			_ = h.client().WaitFor(wait, func(s *indi.Store) bool {
+				p, ok := s.Property(h.name, target.property)
+				return !ok || p.State == indi.Alert || len(p.On()) > 0
+			})
+			cancel()
+			continue
+		case m.waitsForAnswer():
+			_, _ = m.change.client.Settle(now, m.change.sent)
+			continue
+		case m.neverBegan(p):
+			m.sent, m.change = false, nil
+			continue
 		case m.sent || (before != nil && (p.State == indi.Alert || !slices.Equal(p.On(), before))):
 			m.sent = true
 			why := " stopped before it was " + target.found
@@ -299,7 +395,7 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 			// The client wrote nothing.
 			return h, fmt.Errorf("%s: %w", h, err)
 		}
-		m.sent = true
+		m.sent, m.change = true, &sentChange{client: h.client(), sent: sent, to: target.member, was: p.On()}
 		landed := m.flying()
 		defer func() { landed() }()
 		if err != nil {
@@ -337,7 +433,7 @@ func (o *operator) storeMoved(ctx context.Context, m *moveLog, doing string) err
 func (o *operator) endOfWait(ctx context.Context, m *moveLog, h handle, target switchTarget) error {
 	cause := context.Cause(ctx)
 	if m.sent && errors.Is(cause, context.DeadlineExceeded) {
-		return stoppedShort{h.String() + " did not report that it was " + target.found + " in time"}
+		return m.short(h.String() + " did not report that it was " + target.found + " in time")
 	}
 	return cause
 }
@@ -359,15 +455,15 @@ func movingTo(kind observatory.Kind, p indi.Property) string {
 
 // returned waits until a device whose connection was lost during a move
 // is connected again.
-func (o *operator) returned(ctx context.Context, c procCall, h handle, report func(string)) (handle, error) {
+func (o *operator) returned(ctx context.Context, c procCall, m *moveLog, h handle, report func(string)) (handle, error) {
 	t := o.snapshot()
 	ref, placed := o.actsThrough(t, c, h.d)
 	if !placed {
-		return h, stoppedShort{h.String() + " lost its server during the move"}
+		return h, m.short(h.String() + " lost its server during the move")
 	}
 	next, err := o.awaitSetUp(ctx, report, ref, h.d, handle{})
 	if err == nil && next.server == nil {
-		err = stoppedShort{h.String() + " was disconnected during the move"}
+		err = m.short(h.String() + " was disconnected during the move")
 	}
 	if err != nil {
 		return h, err

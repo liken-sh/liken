@@ -467,7 +467,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 			err = fmt.Errorf("%w: %s", err, repairOrGiveUp(c.res.kind, c.res.name()))
 		}
 	}
-	gaveUp := error(nil)
+	var gaveUp error
 	if err != nil && !stopped && !isSkip(err) && o.life.Err() == nil {
 		gaveUp = c.gaveUp(context.Cause(ctx), last)
 	}
