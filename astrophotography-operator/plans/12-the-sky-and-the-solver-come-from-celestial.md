@@ -39,18 +39,20 @@ against a catalog of Gaia stars.
 ### Three components
 
 The calculations are small and the solver needs gigabytes of stars, so
-they are separate components, and the stars are a third:
+they are separate components, and the stars are a third. The three are
+in one directory, `celestial/`, because all of them wrap the same
+crates and move to a new release together:
 
-- **`sky/`** is a Rust server that answers questions about positions
-  and time. It has no data beyond the tables of its crates. In a trial
-  on a laptop on 2026-12-22, a server like it answered its first
-  question 11 to 13 ms after it started, answered each later one in 0.2
-  ms, and used 12 MB of memory.
-- **`plate-solver/`** is a Rust server that finds the stars of a frame,
-  and solves a list of stars against a catalog that it maps into
-  memory.
-- **`star-catalog/`** builds images that contain a catalog and no
-  program.
+- **`celestial/sky/`** is a Rust server that answers questions about
+  positions and time. It has no data beyond the tables of its crates.
+  In a trial on a laptop on 2026-12-22, a server like it answered its
+  first question 11 to 13 ms after it started, answered each later one
+  in 0.2 ms, and used 12 MB of memory.
+- **`celestial/plate-solver/`** is a Rust server that finds the stars of
+  a frame, and solves a list of stars against a catalog that it maps
+  into memory.
+- **`celestial/star-catalog/`** builds images that contain a catalog and
+  no program.
 
 Both servers speak HTTP with JSON on a Unix socket, and on nothing
 else. A pod that has a question runs the server as a native sidecar, an
@@ -117,15 +119,15 @@ closes anything for that reason alone.
 ### The catalog is a data-only image
 
 `celestial-solver` matches stars against a memory-mapped catalog. The
-component `star-catalog/` publishes that catalog as images that contain
-the catalog file and its license, and no program. They are a separate
-distribution from the software, with their own versions:
+component `celestial/star-catalog/` publishes that catalog as images
+that contain the catalog file and its license, and no program. They are
+a separate distribution from the software, with their own versions:
 
-| Tag | Size on 2026-12-22 | For |
+| Image | Size on 2026-12-22 | For |
 |---|---|---|
-| `small` | 276 MB | A field of a degree or more |
-| `standard` | 2.2 GB | A field of 20 arcminutes |
-| `full` | 6.2 GB | Deeper than `standard`; it solved no more of the test fields |
+| `star-catalog-small` | 276 MB | A field of a degree or more |
+| `star-catalog-standard` | 2.2 GB | A field of 20 arcminutes or more |
+| `star-catalog-full` | 6.2 GB | Upstream recommends it for narrower and crowded fields. It solved no more of the test fields, which had few of those |
 
 - A `Solver` names one in `spec.catalog.image`, and the solver's pod
   mounts it as an image volume. The kubelet pulls it once for each node
