@@ -155,3 +155,21 @@ func TestAnotherRunnerFinishesTheParkOfADeletedDome(t *testing.T) {
 		})
 	}
 }
+
+// A camera refuses to connect, so the session fails before its Activation
+// step. The simulated mount and dome start unparked, as real ones do when
+// somebody left them so. The end of the reservation still parks them.
+func TestASessionThatFailsBeforeItsActivationParksAtTheEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.refuse(camera, "CONNECTION")
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+		w.endIn("east-tonight", "east", time.Minute)
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+		w.settle()
+		w.ranItsDeactivation(observatory.MountKind, "east")
+		w.ranItsDeactivation(observatory.DomeKind, "lab")
+	})
+}

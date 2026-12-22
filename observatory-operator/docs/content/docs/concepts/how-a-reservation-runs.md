@@ -75,7 +75,8 @@ when the mount didn't park. A camera's `warm` holds up neither the mount
 nor the dome, and `Deactivation` waits for it at the end, while the
 camera is still connected. When something failed, the step is `Failed`
 and its summary names each failure. `Deactivation` also runs after a
-`StopWork` that failed. The steps after `Deactivation` then don't run, so
+`StopWork` that failed, and after an activation that failed before its
+`Activation` step, because a mount can be unparked when it connects. The steps after `Deactivation` then don't run, so
 the devices keep their connection and their power while you look at them.
 
 A dome that loses its power while it is open can't be closed, so

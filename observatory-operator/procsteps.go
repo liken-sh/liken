@@ -312,9 +312,13 @@ func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error)
 	plan := &stepPlan{trigger: observatory.TriggerDeactivation}
 	runs := &closingRuns{r: r, w: w, plan: plan, ended: map[string]bool{}}
 	var notes []string
-	if activated := r.step(observatory.StepActivation); activated != nil && activated.StartTime != nil {
+	ref := serverRef{observatory.TelescopeKind, telescope.Metadata.Name}
+	// A mount can be unparked when it connects, so its park runs as soon
+	// as the session connected one of the telescope's devices, also when
+	// the session failed before its Activation step.
+	activated := r.step(observatory.StepActivation)
+	if (activated != nil && activated.StartTime != nil) || anyConnected(t.deactivatedOn(ref)) {
 		since := r.o.activity.end(telescopeKey(telescope.Metadata.Name), r.tookAt(), start, r.name)
-		ref := serverRef{observatory.TelescopeKind, telescope.Metadata.Name}
 		plan.tiers = reversed(telescopeTiers(t, telescope, t.deactivatedOn(ref), since))
 		stop := r.keepPodsToDeactivate(ctx, ref, telescope.Metadata)
 		defer stop()
