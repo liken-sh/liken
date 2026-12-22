@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,6 +45,10 @@ func TestTheDeployArtifactRunsTheNewestVersionOfASibling(t *testing.T) {
 		{"a development build after one of the sibling", "2026.10.01-001-dev-012-abcdef03", publishDev, published, "2026.10.01-001-dev-004-abcdef01"},
 		{"a development build of the commit of the sibling's", "2026.10.01-001-dev-020-abcdef02", publishDev, published, "2026.10.01-001-dev-020-abcdef02"},
 		{"a development build before any of the sibling since the release", "2026.10.01-001-dev-002-abcdef04", publishDev, published, "2026.10.01-001"},
+		{"a development build after the thousandth", "2026.10.01-001-dev-1001-abcdef03", publishDev,
+			[]string{"2026.10.01-001-dev-998-abcdef01", "2026.10.01-001-dev-999-abcdef02"}, "2026.10.01-001-dev-999-abcdef02"},
+		{"a development build before the thousandth", "2026.10.01-001-dev-999-abcdef03", publishDev,
+			[]string{"2026.10.01-001", "2026.10.01-001-dev-1000-abcdef02"}, "2026.10.01-001"},
 		{"a dry run before the sibling's first publish", "2026.10.02-001", publishDry, nil, "2026.10.02-001"},
 	}
 	for _, c := range cases {
@@ -78,6 +86,66 @@ func TestADeployThatRunsASiblingDependsOnIt(t *testing.T) {
 	}
 	if _, err := siblingImages(root, components, components["operator"]); err == nil || !strings.Contains(err.Error(), "does not list helper") {
 		t.Errorf("siblingImages = %v, want an error that names helper", err)
+	}
+}
+
+// kustomize gives a version only to an image that the images field lists.
+// An image that is only in a manifest would keep the tag latest in the
+// deploy artifact.
+func TestADeployListsEachSiblingThatItRuns(t *testing.T) {
+	const manifest = "kind: Deployment\nspec:\n  containers:\n    - image: ghcr.io/liken-sh/operator:latest\n---\nkind: DaemonSet\nspec:\n  containers:\n    - image: %s\n"
+	const pinned = "[package]\nname = \"helper\"\nversion = \"1.2.3\"\nrevision = 1\n[[outputs.images]]\nname = \"helper\"\ndescription = \"The helper image.\"\n"
+	cases := []struct {
+		name, image, helper string
+		want                string
+	}{
+		{"a sibling with a tag", "ghcr.io/liken-sh/helper:latest", "", "helper"},
+		{"a sibling with no tag", "ghcr.io/liken-sh/helper", "", "helper"},
+		{"a sibling with a digest", "ghcr.io/liken-sh/helper@sha256:abcd", "", "helper"},
+		{"a pinned sibling, whose tag the manifest has", "ghcr.io/liken-sh/helper:1.2.3-1", pinned, ""},
+		{"an image of nobody in the repository", "ghcr.io/liken-sh/helper-of-another:latest", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := sidecarTree(t, `"helper"`, fixtureBuildKitImages)
+			rewrite(t, root, "operator/deploy/kustomization.yaml", "images:\n  - name: ghcr.io/liken-sh/operator\n    newTag: latest\n")
+			rewrite(t, root, "operator/deploy/operator.yaml", fmt.Sprintf(manifest, c.image))
+			if c.helper != "" {
+				rewrite(t, root, "helper/package.toml", c.helper)
+			}
+			components, err := LoadComponents(root)
+			if err != nil {
+				t.Fatalf("loading the components: %v", err)
+			}
+			_, err = Workflows(root, components)
+			if c.want == "" && err != nil {
+				t.Errorf("Workflows = %v, want no error", err)
+			}
+			if want := "operator/deploy names the image " + c.want; c.want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+				t.Errorf("Workflows = %v, want an error with %q", err, want)
+			}
+		})
+	}
+}
+
+// A pinned component's version is in its package.toml, and the images of
+// the operator's own version would not have that tag.
+func TestAPinnedSiblingKeepsItsOwnTag(t *testing.T) {
+	root := sidecarTree(t, "", fixtureImages)
+	rewrite(t, root, "helper/package.toml", "[package]\nname = \"helper\"\nversion = \"1.2.3\"\nrevision = 1\n[[outputs.images]]\nname = \"helper\"\ndescription = \"The helper image.\"\n")
+	p, _, components := fixturePublisher(t, root, nil)
+	tags, err := p.deployTags(components["operator"], "2026.10.02-001", publishRelease)
+	want := map[string]string{"ghcr.io/liken-sh/operator": "2026.10.02-001", "ghcr.io/liken-sh/operator-deploy": "2026.10.02-001"}
+	if err != nil || !maps.Equal(tags, want) {
+		t.Errorf("deployTags = %v, %v, want %v", tags, err, want)
+	}
+}
+
+// rewrite replaces a file of a tree that writeTree made.
+func rewrite(t *testing.T, root, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+		t.Fatalf("writing %s: %v", name, err)
 	}
 }
 

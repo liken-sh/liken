@@ -8,9 +8,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -48,6 +50,46 @@ func kustomizedImages(dir string) ([]string, error) {
 	return slices.Compact(names), err
 }
 
+// manifestImages lists the names of the repository's images in the
+// manifests under dir, with no tag and no digest. An image is a whole
+// value, whatever its field is, so the text of a description that mentions
+// one doesn't count.
+func manifestImages(dir string) (map[string]bool, error) {
+	images := map[string]bool{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".yaml" || d.Name() == "kustomization.yaml" {
+			return err
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		for documents := yaml.NewDecoder(file); ; {
+			var document yaml.Node
+			switch err := documents.Decode(&document); {
+			case errors.Is(err, io.EOF):
+				return nil
+			case err != nil:
+				return fmt.Errorf("parsing %s: %w", path, err)
+			}
+			collectImages(&document, images)
+		}
+	})
+	return images, err
+}
+
+var imageValue = regexp.MustCompile(`^` + regexp.QuoteMeta(imagePrefix) + `([a-z0-9._-]+)(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$`)
+
+func collectImages(node *yaml.Node, images map[string]bool) {
+	if m := imageValue.FindStringSubmatch(node.Value); m != nil {
+		images[imagePrefix+m[1]] = true
+	}
+	for _, child := range node.Content {
+		collectImages(child, images)
+	}
+}
+
 // siblingImages maps each image in the images fields of the component's
 // deploy/ that another component publishes to that component. A pinned
 // component's image isn't one, because the manifest that runs it names the
@@ -55,15 +97,22 @@ func kustomizedImages(dir string) ([]string, error) {
 //
 // It fails when the component does not list the other one in [depends].
 // Without that, a new version of the image would publish no new deploy
-// artifact, and no cluster would run it.
+// artifact, and no cluster would run it. It also fails when a manifest runs
+// an image that no images field lists, because kustomize would then leave
+// the tag of the manifest, latest, in the artifact.
 func siblingImages(root string, components map[string]*Component, c *Component) (map[string]*Component, error) {
 	siblings := map[string]*Component{}
 	if c.Outputs.Deploy == "" {
 		return siblings, nil
 	}
-	names, err := kustomizedImages(filepath.Join(root, c.Dir, c.Outputs.Deploy))
+	dir := filepath.Join(root, c.Dir, c.Outputs.Deploy)
+	names, err := kustomizedImages(dir)
 	// A deploy/ that doesn't exist runs no image, and its publish fails when
 	// it copies the directory.
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	inManifests, err := manifestImages(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -73,6 +122,9 @@ func siblingImages(root string, components map[string]*Component, c *Component) 
 		}
 		for _, name := range sibling.Packages() {
 			if !slices.Contains(names, imagePrefix+name) {
+				if inManifests[imagePrefix+name] {
+					return nil, fmt.Errorf("%s names the image %s, and the images field of its kustomization.yaml does not list %s, so the deploy artifact would run the manifest's tag", filepath.Join(c.Dir, c.Outputs.Deploy), name, imagePrefix+name)
+				}
 				continue
 			}
 			if !slices.Contains(c.Depends.Components, sibling.Name()) {
@@ -119,15 +171,17 @@ func (p Publisher) deployTags(c *Component, version, mode string) (map[string]st
 // newestForDeploy returns the newest version among a sibling's tags that is
 // not newer than the version of the deploy artifact. A release runs only
 // releases. A development build also runs a development build of the
-// sibling. A development version sorts as text after its release and before
-// the next one.
+// sibling.
 func newestForDeploy(tags []string, version string) string {
 	if releaseVersion.MatchString(version) {
 		return NewestReleaseAtOrBefore(tags, version)
 	}
 	newest := ""
 	for _, tag := range tags {
-		if (releaseVersion.MatchString(tag) || devVersion.MatchString(tag)) && tag <= version && tag > newest {
+		if !releaseVersion.MatchString(tag) && !devVersion.MatchString(tag) {
+			continue
+		}
+		if compareVersions(tag, version) <= 0 && (newest == "" || compareVersions(tag, newest) > 0) {
 			newest = tag
 		}
 	}

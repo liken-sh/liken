@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"regexp"
 	"strconv"
 )
@@ -132,21 +133,32 @@ func (p Planner) readDiffs(list []comparison, head string) (Diff, error) {
 var devVersionParts = regexp.MustCompile(`^([0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{3})-dev-([0-9]{3,})-([0-9a-f]{8})$`)
 
 // NewestDev returns the newest development version among tags, or "".
-// The count has no fixed width, so it compares as a number: dev-1000
-// is newer than dev-999.
 func NewestDev(tags []string) string {
-	newest, newestTag, newestCount := "", "", -1
+	newest := ""
 	for _, tag := range tags {
-		m := devVersionParts.FindStringSubmatch(tag)
-		if m == nil {
-			continue
-		}
-		count, _ := strconv.Atoi(m[2])
-		if m[1] > newestTag || m[1] == newestTag && count > newestCount {
-			newest, newestTag, newestCount = tag, m[1], count
+		if devVersion.MatchString(tag) && (newest == "" || compareVersions(tag, newest) > 0) {
+			newest = tag
 		}
 	}
 	return newest
+}
+
+// compareVersions orders two versions, each a release or a development
+// build. A development build comes after its release and before the next
+// one. Its count has no fixed width, so it compares as a number: dev-1000
+// is newer than dev-999.
+func compareVersions(a, b string) int {
+	order := func(version string) (release string, count int) {
+		m := devVersionParts.FindStringSubmatch(version)
+		if m == nil {
+			return version, -1
+		}
+		count, _ = strconv.Atoi(m[2])
+		return m[1], count
+	}
+	releaseA, countA := order(a)
+	releaseB, countB := order(b)
+	return cmp.Or(cmp.Compare(releaseA, releaseB), cmp.Compare(countA, countB))
 }
 
 // sincePublished sets d.Changed and d.Why: whether the component's

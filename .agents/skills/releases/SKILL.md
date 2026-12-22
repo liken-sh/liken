@@ -450,7 +450,10 @@ The operator's publish job waits for the other component's, so both can
 be new in one run. The publish fails when the other component has no
 such version, and pushes no deploy artifact. The operator must list the
 other component in `[depends]`, so that a new version of the image also
-publishes a new artifact. `ci generate` fails when it doesn't.
+publishes a new artifact. `ci generate` fails when it doesn't. It also
+fails when a manifest names an image of another CalVer component that the
+`images` field of `kustomization.yaml` doesn't list, because the artifact
+would then run the tag `latest`.
 
 A person who applies the base from git, and not from the artifact, sets
 both tags in their own `kustomization.yaml`, as the install guide of the
