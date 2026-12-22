@@ -291,6 +291,8 @@ the run's commit. `ci/templates/sarif.tmpl` sets these two inputs.
 * **Each image.** The publish job of a component runs Trivy, pinned in
   `ci/trivy.go`, on each image that it pushes. It uploads the findings
   that have a fixed version under the category `trivy/<image>`.
+  An image with a `license` of its own in `package.toml` contains only
+  data, such as a star catalog, so no scan pulls it.
 * **The OS.** The OS publishes no image, and no package database
   records some of the files that it ships, such as the kernel and k3s.
   So each `pin.toml` entry of such a file sets the CPE that NVD lists

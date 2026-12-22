@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -60,6 +62,34 @@ func TestTheScheduledScanListsEveryPublishedImageAndTheNewestRelease(t *testing.
 				t.Errorf("the output is\n%s\nwant\n%s", got, c.output)
 			}
 		})
+	}
+}
+
+// An image with a license of its own contains only data, so a scan would
+// pull gigabytes and find no program.
+func TestNoScanPullsAnImageOfData(t *testing.T) {
+	c := &Component{}
+	c.Package.Name = "stars"
+	c.Outputs.Images = []Image{{Name: "stars", License: "CC-BY-NC-3.0-IGO"}, {Name: "stars-tool"}}
+	components := map[string]*Component{"stars": c}
+	planner := Planner{Components: components, Versions: func(*Component) ([]string, error) { return []string{"2026.09.27-001"}, nil }}
+	runs, err := planner.PublishedImages(func(*Component) (bool, error) { return true, nil })
+	if err != nil {
+		t.Fatalf("listing the published images: %v", err)
+	}
+	if want := []ScanRun{{Image: "stars-tool", Version: "2026.09.27-001"}}; !slices.Equal(runs, want) {
+		t.Errorf("the scan lists %v, want %v", runs, want)
+	}
+	var scanned []string
+	publisher := Publisher{SARIF: t.TempDir(), Run: func(_, _ string, args ...string) error {
+		scanned = append(scanned, args[len(args)-1])
+		return nil
+	}}
+	for _, image := range c.Outputs.Images {
+		publisher.scan(image, "2026.09.27-001")
+	}
+	if got := strings.Join(scanned, " "); strings.Contains(got, "/stars:") || !strings.Contains(got, "/stars-tool:") {
+		t.Errorf("the publish scans %q, want only stars-tool", got)
 	}
 }
 

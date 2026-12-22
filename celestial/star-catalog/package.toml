@@ -30,7 +30,7 @@ name = "prek"
 toolchain = "prek"
 
 [outputs]
-# The publish job compresses, scans, and uploads up to 8.7 GB of
+# The publish job compresses and uploads up to 8.7 GB of
 # catalogs when the build cache does not have them.
 timeout = 90
 

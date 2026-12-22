@@ -79,7 +79,9 @@ func (p Planner) Rescan(e Event, decisions map[string]Decision) ([]ScanRun, stri
 // release or a development build, because a cluster that follows the
 // newest version pulls that one. A pinned component's images are at its
 // pinned tag. A tracked component with nothing published is skipped,
-// and the OS publishes no image.
+// and the OS publishes no image. An image of data has no program that a
+// vulnerability could be in, and a star catalog is gigabytes to pull, so
+// it is skipped too.
 func (p Planner) PublishedImages(include func(*Component) (bool, error)) ([]ScanRun, error) {
 	var runs []ScanRun
 	for _, c := range sortedComponents(p.Components) {
@@ -104,7 +106,9 @@ func (p Planner) PublishedImages(include func(*Component) (bool, error)) ([]Scan
 			}
 		}
 		for _, image := range c.Outputs.Images {
-			runs = append(runs, ScanRun{Image: image.Name, Version: version})
+			if !image.dataOnly() {
+				runs = append(runs, ScanRun{Image: image.Name, Version: version})
+			}
 		}
 	}
 	return runs, nil

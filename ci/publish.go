@@ -261,10 +261,11 @@ func (p Publisher) image(c *Component, image Image, version, mode, recipe string
 }
 
 // scan runs Trivy on an image that this run pushed. An image that was
-// already published is not pushed again, so it is not scanned again.
+// already published is not pushed again, so it is not scanned again. An
+// image of data has nothing to scan (PublishedImages).
 // scanImage explains why a failed scan does not fail the publish.
 func (p Publisher) scan(image Image, version string) {
-	if p.SARIF != "" {
+	if p.SARIF != "" && !image.dataOnly() {
 		scanImage(p.Run, p.Root, p.SARIF, image.Name, version)
 	}
 }

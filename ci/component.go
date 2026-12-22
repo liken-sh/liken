@@ -147,6 +147,10 @@ type Image struct {
 	CacheMount bool `toml:"cache-mount"`
 }
 
+// dataOnly reports whether the image contains only data, which is when it
+// has a license of its own.
+func (i Image) dataOnly() bool { return i.License != "" }
+
 func (c *Component) Name() string { return c.Package.Name }
 
 func (c *Component) Pinned() bool { return c.Package.Version != "" }
