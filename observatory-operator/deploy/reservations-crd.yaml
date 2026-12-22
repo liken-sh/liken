@@ -351,6 +351,17 @@ spec:
                           What the step is waiting for, or what it did.
                           When one device is delaying the step, the
                           summary names it.
+                      domesClosed:
+                        type: boolean
+                        description: >-
+                          `true` once `StopSite` has found every dome of
+                          the `Observatory` closed. The step disconnects
+                          the devices and switches their outputs off only
+                          after that. Until then, the domes stay
+                          connected and their closing triggers are in
+                          force. When the step fails and you retry it,
+                          it looks at the domes again, and the field is
+                          absent until it finds them closed.
                       switchedOff:
                         type: array
                         description: >-
@@ -359,12 +370,9 @@ spec:
                           switches these outputs on again to read the
                           dome. It leaves an output off that someone else
                           switched off. The list is empty when no output
-                          was on, and when the step failed before it
-                          read the outputs. The step has no list until it
-                          has found the domes closed and begins to stop
-                          the observatory. It has none again after a
-                          retry switched the outputs on, or failed
-                          because a dome was not closed.
+                          was on. The step has no list before it switches
+                          the outputs off, and none after a retry
+                          switched them on again.
                         items:
                           type: object
                           required: [switch, output]

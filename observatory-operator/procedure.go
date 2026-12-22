@@ -392,7 +392,10 @@ func (o *operator) interrupt(c procCall, run *observatory.ProcedureRun, i int, c
 // another trigger of the same resource to end.
 func pendingRun(c procCall, holder string) observatory.ProcedureRun {
 	since := c.since
-	run := observatory.ProcedureRun{Trigger: c.trigger, Since: &since, State: observatory.StepPending,
+	// The attempts say that a closing trigger is under way (underway). An
+	// operator that restarts while the trigger waits for an opening move
+	// must not forget it, also when the station no longer reports the rain.
+	run := observatory.ProcedureRun{Trigger: c.trigger, Since: &since, State: observatory.StepPending, Attempts: c.attempts,
 		Summary: c.summary("waiting for the run of " + holder + " to end")}
 	for _, a := range c.actions {
 		run.Actions = append(run.Actions, observatory.ActionRun{Action: a.String(), State: observatory.StepPending})
@@ -405,7 +408,7 @@ func pendingRun(c procCall, holder string) observatory.ProcedureRun {
 func skippedRun(c procCall, why error) observatory.ProcedureRun {
 	run := pendingRun(c, "")
 	now := stamp()
-	run.State, run.StopTime, run.Summary = observatory.StepSkipped, &now, c.summary(why.Error()+", so the run did not begin")
+	run.State, run.StopTime, run.Summary, run.Attempts = observatory.StepSkipped, &now, c.summary(why.Error()+", so the run did not begin"), 0
 	for i := range run.Actions {
 		run.Actions[i].State = observatory.StepSkipped
 	}
@@ -435,11 +438,20 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	record := &run.Actions[i]
 	// When a closing trigger moved the device before this run resumed, it
 	// has already judged where the interrupted move ended.
-	mayHaveMoved := record.State == observatory.StepRunning && record.Moved && o.stops.wasInterrupted(key, interfaces[c.res.kind].states[a.State].property)
+	_, interrupted := o.stops.interruptedMove(key, interfaces[c.res.kind].states[a.State].property)
+	mayHaveMoved := record.State == observatory.StepRunning && record.Moved && interrupted
 	doing := record.Summary
 	mayHaveCooled := isCool(*record) && sentSetpoint(*record)
 	now := stamp()
-	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
+	if !mayHaveMoved || record.StartTime == nil {
+		// An interrupted move can start until the timeout of the action
+		// that sent it, so that action keeps its time.
+		record.StartTime = &now
+	}
+	// Without an interrupted move, `moved` is left from one that another
+	// run has judged. Kept, it would look like a stop to the next operator.
+	record.Moved = record.Moved && (mayHaveMoved || o.stops.anyInterrupted(key))
+	record.State, record.StopTime, record.Summary = observatory.StepRunning, nil, ""
 	o.runs.put(key, *run)
 	last := ""
 	report := func(message string) {
@@ -554,6 +566,7 @@ type place struct {
 // perform waits for the action's `requires` and `after`, and then
 // performs the action. wait is ctx with the action's deadline.
 func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at place, report func(string)) (string, error) {
+	c.move.turn, c.move.action = wait, a
 	if c.move.sent {
 		// The move may have started before the operator restarted, so
 		// its waits are over.

@@ -112,6 +112,16 @@ over the risk to a person.
 - **A lost connection during a move isn't the end of it.** When the
   driver returns and still reports `Busy`, or reports the target, the
   operator reads that, as it does after a restart.
+- **A position doesn't count while an interrupted move can still
+  start.** A driver can take seconds to answer an unpark, and the operator
+  can restart in that time. A dome that reports `Parked` then opens a
+  moment later, in the rain. So the run that finds it parked watches it
+  until the timeout of the action that sent the unpark, but at most 5
+  minutes after the operator started, lets the move end if it starts, and
+  then parks the device. The dome waits as long for a
+  mount in that state. `moved` stays in the record until the move is
+  judged, so this also holds after a second restart. After that time
+  the position counts, and a person who opens the roof isn't overruled.
 
 This applies to every `state` action on a `Dome`, a `Mount`, a
 `DustCap`, and any other device that moves.

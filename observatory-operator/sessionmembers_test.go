@@ -41,6 +41,7 @@ func TestADomeCreatedDuringASessionOfAnEmptyObservatoryWaits(t *testing.T) {
 		w := startWorld(t)
 		w.api.deleteNamed(kindCollection(observatory.DomeKind), "lab")
 		w.api.deleteNamed(kindCollection(observatory.WeatherStationKind), "lab")
+		w.unparksAtOnce("east")
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
 		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
 

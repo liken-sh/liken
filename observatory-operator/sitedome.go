@@ -24,26 +24,15 @@ import (
 const siteStopLimit = 5 * time.Minute
 
 // siteStopping starts the summary of a StopSite step that found the
-// domes closed and stops the observatory. After an operator restart, it
-// tells the new operator that the dome can be disconnected and without
-// power because of this step.
+// domes closed and stops the observatory.
 func siteStopping(site string) string { return "Stopping Observatory " + site }
 
 // stopsSite reports whether a StopSite step got past the look at the
-// domes, so nothing connects the observatory's devices again.
-func stopsSite(s *observatory.Step, site string) bool {
-	if s == nil {
-		return false
-	}
-	switch s.State {
-	case observatory.StepRunning:
-		return strings.HasPrefix(s.Summary, siteStopping(site))
-	case observatory.StepFailed:
-		// The devices are disconnected by then, and some have no power. A
-		// retry that finds a dome open removes an empty list (stopSite).
-		return s.SwitchedOff != nil
-	}
-	return ended(s.State)
+// domes, so nothing connects the observatory's devices again. The outputs
+// that are off can't answer that: a retry can get the dome's output back
+// but not another one, and then find the dome open.
+func stopsSite(s *observatory.Step) bool {
+	return s != nil && (s.DomesClosed || ended(s.State))
 }
 
 // openDome is a dome that is not closed, or that does not say so.
@@ -88,6 +77,8 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 				continue
 			}
 			why = d.kind.Name + " " + d.name() + " does not say whether it is closed: " + firstNonEmpty(r.o.lackingOf(d), missingInterface(h).Error())
+		} else if until, ok := r.o.opening(t, d); ok && why == "" {
+			why = d.kind.Name + " " + d.name() + " can still open until " + until.UTC().Format(time.RFC3339) + ", because the operator restarted after it had sent that move"
 		}
 		if why != "" {
 			out = append(out, openDome{d: d, h: h, why: why})

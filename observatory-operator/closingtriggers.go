@@ -154,6 +154,11 @@ func (o *operator) evaluateClosing(ctx context.Context, t *tree, k *control, c c
 		// An operator restart interrupted the run.
 		call.attempts = max(run.Attempts, 1)
 		return start(*run.Since)
+	case found && run.State == observatory.StepPending && underway(run, period):
+		// It waited for another run of the device then. closingEvent ends
+		// it when the condition reports the opposite by now.
+		call.attempts = run.Attempts
+		return start(*run.Since)
 	case found && underway(run, period):
 		if opposite(now.Status, want) {
 			run.Attempts = 0
@@ -337,12 +342,18 @@ func (o *operator) closingHolds(t *tree, c closingTrigger) bool {
 	return false
 }
 
-// awaitOpening waits until nothing holds the device closed.
+// awaitOpening waits until nothing holds the device closed, and then
+// until the action's `requires` hold again. They held before that wait, but
+// the dome that a mount requires to be open can have closed since.
 func (o *operator) awaitOpening(ctx context.Context, c procCall, report func(string)) error {
 	return c.waits(true, func() error {
-		return o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
+		err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
 			why := o.heldClosed(t, asNow(t, c))
 			return why == "", "waiting for " + why, nil
 		})
+		if err != nil {
+			return err
+		}
+		return o.requirements(ctx, c, c.move.action, report)
 	})
 }

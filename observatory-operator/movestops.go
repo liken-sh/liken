@@ -22,6 +22,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/indi"
@@ -44,11 +45,11 @@ type moveStops struct {
 	// stops and interrupted are keyed by recordKey.
 	stops map[string]moveStop
 	// interrupted has the moves that an earlier operator process may
-	// have sent and did not see end: the members that each property was
-	// going to. The device's next move judges it, because the run that
-	// sent it may not resume, such as when the reservation ended while no
-	// operator ran.
-	interrupted map[string]map[string][]string
+	// have sent and did not see end, by recordKey and property. The
+	// device's next move judges each one (interruptedmoves.go), because the
+	// run that sent it may not resume, such as when the reservation ended
+	// while no operator ran.
+	interrupted map[string]map[string]interruptedMove
 	// unanswered has the changes that no driver has answered, by
 	// recordKey and property, from a run that gave up waiting. It is only
 	// a cache: a new operator has new connections, and reads where each
@@ -58,7 +59,7 @@ type moveStops struct {
 }
 
 func newMoveStops(changed *changeNotifier) *moveStops {
-	return &moveStops{stops: map[string]moveStop{}, interrupted: map[string]map[string][]string{}, unanswered: map[string]map[string]*sentChange{}, changed: changed}
+	return &moveStops{stops: map[string]moveStop{}, interrupted: map[string]map[string]interruptedMove{}, unanswered: map[string]map[string]*sentChange{}, changed: changed}
 }
 
 // property returns the property whose move stopped.
@@ -98,24 +99,6 @@ func (s *moveStops) clear(key, reason, message string) bool {
 	return was
 }
 
-// wasInterrupted reports whether nothing has judged yet where an
-// interrupted move of the property ended.
-func (s *moveStops) wasInterrupted(key, property string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.interrupted[key][property] != nil
-}
-
-// takeInterrupted returns the members that a property was going to when
-// an earlier operator process stopped, once.
-func (s *moveStops) takeInterrupted(key, property string) []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	to := s.interrupted[key][property]
-	delete(s.interrupted[key], property)
-	return to
-}
-
 func (s *moveStops) leaveUnanswered(key, property string, change *sentChange) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,14 +132,21 @@ func (s *moveStops) load(t *tree) {
 				if run.State != observatory.StepRunning || a.State != observatory.StepRunning || !a.Moved {
 					continue
 				}
-				s.interrupted[key] = map[string][]string{}
+				until := mayStartUntil(a, t.ofDevice(d).actionsOf(run.Trigger))
+				if limit := time.Now().Add(interruptedWait); until.After(limit) {
+					until = limit
+				}
+				if s.interrupted[key] == nil {
+					s.interrupted[key] = map[string]interruptedMove{}
+				}
 				for state, target := range interfaces[d.kind].states {
 					if a.Action != (action{State: state}).String() {
 						continue
 					}
-					s.interrupted[key][target.property] = []string{target.member}
+					opens := action{State: state}.opens()
+					s.interrupted[key][target.property] = interruptedMove{to: []string{target.member}, opens: opens, until: until}
 					if shutter := shutterTargets[state]; d.kind == observatory.DomeKind && !movedOnly(a.Summary, handle{d: d}, target) {
-						s.interrupted[key][shutter.property] = []string{shutter.member}
+						s.interrupted[key][shutter.property] = interruptedMove{to: []string{shutter.member}, opens: opens, until: until}
 					}
 				}
 			}
@@ -175,7 +165,7 @@ func (s *moveStops) forget(snapshot func() *tree) {
 	}
 	gone := func(key string) bool { return !live[key] }
 	maps.DeleteFunc(s.stops, func(key string, _ moveStop) bool { return gone(key) })
-	maps.DeleteFunc(s.interrupted, func(key string, _ map[string][]string) bool { return gone(key) })
+	maps.DeleteFunc(s.interrupted, func(key string, _ map[string]interruptedMove) bool { return gone(key) })
 	maps.DeleteFunc(s.unanswered, func(key string, _ map[string]*sentChange) bool { return gone(key) })
 }
 

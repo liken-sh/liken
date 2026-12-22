@@ -161,6 +161,24 @@ until a condition is met, list the condition in the resource's own
 telescope](/docs/guides/set-up-a-portable-telescope/) does this with a
 person's `SetUp` and the weather station's `Safe`.
 
+When two telescopes share a dome, make each mount wait for the dome. The
+second telescope can start its session while the dome is closed for the
+rain. When the rain ends, its mount could unpark before the dome opens,
+the dome's park lock would refuse that, and the activation would fail:
+
+```yaml
+kind: Mount
+spec:
+  activation:
+    - state: Unparked
+      requires:
+        - {kind: Dome, name: backyard, type: Parked, status: "False"}
+      timeout: 2h
+```
+
+The timeout includes the wait, so make it longer than the rain and the
+safe weather that your dome waits for before it opens again.
+
 For a dome, `Unparked` means open and `Parked` means closed. The
 operator sets each dome's driver to close the shutter when the dome
 parks and open it when the dome unparks, so one action moves both.
@@ -362,6 +380,21 @@ and `INDI_PORT`. When the container fails, the action fails, and its
 summary gives the exit code and the last lines of the container's
 output. Kubernetes deletes the `Job` an hour after it finishes, so
 you can read its logs until then.
+
+**Put the park first in a `deactivation`.** Its actions run in the order
+that you give them, also in the rain. A `job` before the `state: Parked`
+of a dome or a mount keeps the roof open until the `job` ends, and the
+roof stays open when the `job` fails. So write the park first, and the
+`job` after it:
+
+```yaml
+spec:
+  deactivation:
+    - state: Parked
+    - job:
+        image: curlimages/curl:8.24.0
+        command: [curl, -fsS, -d, "roof closed", https://ntfy.example/backyard]
+```
 
 ## Ask a person
 

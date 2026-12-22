@@ -246,6 +246,24 @@ func stopSiteFailsAfterThePower(t *testing.T, before func(*world)) *world {
 	return w
 }
 
+// The retry of a StopSite step gets the dome's output back but not output
+// 2, finds the dome open, and can't close it. The dome closes in the rain
+// all the same.
+func TestTheDomeClosesInTheRainAfterARetryThatFoundItOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := stopSiteFailsAfterThePower(t, func(*world) {})
+		w.indi.preset(dome, domePark, "UNPARK")
+		w.indi.refuse(dome, domePark)
+		w.retry("west-tonight")
+		time.Sleep(30 * time.Minute)
+		w.wantFailed("west-tonight", observatory.StepStopSite, "Dome lab")
+		w.indi.accept(dome, domePark)
+		w.weather("Alert")
+		w.domeIs(5*time.Minute, "Ok PARK")
+	})
+}
+
 // StopSite switched the dome's output off and failed after that. The
 // retry looks at the dome again, so it switches the output on first. A
 // dome without power does not connect.

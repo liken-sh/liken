@@ -243,14 +243,17 @@ type Step struct {
 	// Activation or Deactivation step waited on, each with the kind
 	// and name of the resource that it belongs to.
 	Actions []StepAction `json:"actions,omitempty"`
+	// DomesClosed is true once the StopSite step has found every dome of
+	// the observatory closed, and begins to stop the observatory. Until
+	// then the domes stay connected, with their closing triggers in force.
+	// A retry of the step looks again, so it starts with false.
+	DomesClosed bool `json:"domesClosed,omitempty"`
 	// SwitchedOff lists the outputs that the StopSite step was about to
 	// switch off, and that were on until then. When the step runs again,
 	// it switches on only these, because a person can have switched any
 	// other output off to work on the equipment. An empty list says that
-	// none was on, or that the step did not get as far as to read them. It
-	// is nil until the step has found the domes closed and begins to stop
-	// the observatory, and again once a retry switched the outputs on or
-	// failed on an open dome.
+	// none was on. It is nil until the step is about to switch the
+	// outputs off, and again once a retry switched them on.
 	SwitchedOff *[]Power `json:"switchedOff,omitempty"`
 }
 

@@ -45,6 +45,11 @@ func (r resource) actionsOf(name string) []action {
 	case observatory.TriggerDeactivation:
 		return r.procedures.Deactivation
 	}
+	for i, trigger := range r.procedures.Triggers {
+		if triggerName(i) == name {
+			return trigger.Run
+		}
+	}
 	return nil
 }
 

@@ -119,6 +119,11 @@ that pod, so the `Job` runs a new pod and the action does not fail. Kubernetes
 deletes the `Job` an hour after it ends, so you can read its logs for
 that hour.
 
+A `deactivation` runs its actions in the order that you give them, also
+in the rain. A `job` before the park of a dome or a mount keeps the roof
+open until the `job` ends, and longer when it fails. Put the park first
+and the `job` after it.
+
 The container runs as user 1000 with no capabilities and the
 `RuntimeDefault` seccomp profile, on a read-only root filesystem with
 a writable `/tmp`, so the pod meets the `restricted` Pod Security
@@ -155,8 +160,10 @@ Every action also takes these fields:
   must hold before the action runs. `status` is `"True"` unless you
   set it. The operator waits for each condition until the timeout, and
   the action's summary says what it waits for, such as
-  `Waiting for WeatherStation lab Safe=True`. An action that requires a
-  `SetUp` can also wait [while the operator doesn't know when the night
+  `Waiting for WeatherStation lab Safe=True`. When a [closing
+  trigger](#triggers-that-close-the-equipment) keeps the action back after that,
+  the operator then waits for the conditions once more. An action that
+  requires a `SetUp` can also wait [while the operator doesn't know when the night
   ends](/docs/concepts/how-a-reservation-runs/#requirements-and-dawn).
   `requires` applies only
   to the operator's own actions. When a person moves a mount in KStars,
@@ -279,8 +286,22 @@ action's record and waits until the API server has it. So when the
 operator restarts between the two, the next copy knows that the move
 may have started. It then reads the device. If the device is still
 moving, the operator waits for it. If it is at its target, the action is
-`Done`. Otherwise the action fails, and the device counts as stopped
-short.
+`Done`. If it still reports the position that it had before the move, its
+driver may not have answered yet, so the operator waits until the timeout
+of the action that sent the move, but at most 5 minutes after it started
+again. After that, and in every other position, the action fails, and the
+device counts as stopped short.
+
+Rain can start in that time. A dome that reports that it is parked can
+then still open, because the unpark is on its way to the driver. So a
+closing trigger or a `deactivation` that finds the device parked isn't
+`Done` before that same time. Its summary says, for example, `Waiting
+until 2026-12-22T23:10:00Z to see whether Dome lab starts the move to
+Unparked that was sent before the operator restarted`. When the device
+does unpark, the operator waits for the end of that move and then parks
+it. A dome also waits that long before it closes over a mount whose
+unpark is on its way. After that time, the position counts, and the
+operator doesn't close a roof that you open yourself.
 
 A move that parks or closes waits at most 5 seconds for the API server,
 and then the operator sends it anyway, because an open roof in the rain

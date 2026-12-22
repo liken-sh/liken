@@ -211,7 +211,10 @@ spec:
   - {name: TELESCOP, value: East refractor, comment: the Telescope's own name}
 ---
 # The mount unparks on activation, after the dome unparked, and parks on
-# deactivation, before the dome parks. The operator does not turn
+# deactivation, before the dome parks. Another telescope can have the
+# dome in use, and the dome can be parked for the rain when this mount
+# activates. `requires` makes the unpark wait until the dome is open
+# again, for up to 2 hours. The operator does not turn
 # tracking on, because the holder aligns and calibrates the mount
 # first. The mount parks when the weather turns unsafe. No trigger
 # unparks it when the weather is safe again, so the holder does that.
@@ -224,6 +227,9 @@ spec:
   driver: {name: indi_simulator_telescope}
   activation:
   - state: Unparked
+    requires:
+    - {kind: Dome, name: lab, type: Parked, status: "False"}
+    timeout: 2h
   deactivation:
   - state: Parked
   triggers:
@@ -445,6 +451,9 @@ spec:
   driver: {name: indi_simulator_telescope}
   activation:
   - state: Unparked
+    requires:
+    - {kind: Dome, name: lab, type: Parked, status: "False"}
+    timeout: 2h
   deactivation:
   - state: Parked
   triggers:

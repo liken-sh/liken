@@ -164,7 +164,7 @@ func (t *tree) keepers(d *device) []*observatory.Reservation {
 		s := findStep(res.Status.Steps, step)
 		stays := s == nil || s.StartTime == nil || (d.kind == observatory.MountKind && s.State == observatory.StepFailed)
 		if site {
-			stays = !stopsSite(s, d.recordedOn.name)
+			stays = !stopsSite(s)
 		}
 		if stays {
 			out = append(out, res)

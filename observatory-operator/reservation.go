@@ -319,7 +319,7 @@ func (r *runner) runStep(ctx context.Context, name observatory.StepName, fn step
 	now := stamp()
 	begins := "resumed"
 	if s.State == observatory.StepPending {
-		s.State, s.StartTime, s.StopTime, s.Summary = observatory.StepRunning, &now, nil, ""
+		s.State, s.StartTime, s.StopTime, s.Summary, s.DomesClosed = observatory.StepRunning, &now, nil, "", false
 		begins = "started"
 	}
 	r.status.Step = name

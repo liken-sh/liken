@@ -95,6 +95,13 @@ type moveLog struct {
 	// left closes, and the run's caller goes on without it.
 	run  context.Context
 	left *leaving
+	// turn is the run's turn with the action's deadline. A closing trigger
+	// ends it. A resumed action comes to the move with watch, and once its
+	// move has ended, the next one waits with turn: a shutter that must not
+	// open would otherwise keep the closing trigger waiting.
+	turn context.Context
+	// action is the action that moves the device.
+	action action
 	// change is the last change that was sent, or nil.
 	change *sentChange
 }
@@ -171,11 +178,16 @@ func (m *moveLog) neverBegan(p indi.Property) bool {
 func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
 	target := interfaces[h.d.kind].states[a.State]
 	if h.d.kind == observatory.DomeKind && !c.move.resumed {
+		if a.leavesSafe() {
+			if err := o.awaitMounts(ctx, c, h.d, report); err != nil {
+				return "", err
+			}
+		}
 		if err := o.judgeShutter(ctx, c, h); err != nil {
 			return "", err
 		}
 	}
-	h, err := o.move(ctx, c, h, target, report)
+	h, err := o.move(c, h, target, report)
 	if err != nil {
 		return "", err
 	}
@@ -203,7 +215,7 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 	// dome's own move to its end, or when the record still says that the
 	// dome itself moved.
 	c.move.sent = c.move.resumed && !before && !movedOnly(c.move.doing, h, target)
-	_, err = o.move(ctx, c, h, shutter, report)
+	_, err = o.move(c, h, shutter, report)
 	followed := c.move.changed
 	c.move.changed = before || followed
 	if err != nil || !followed {
@@ -213,14 +225,17 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 }
 
 // judgeShutter returns stoppedShort when an earlier operator process may
-// have moved the dome's shutter, and the shutter did not arrive. The check
-// comes before the dome's own move, because the driver can move the
-// shutter again when the dome parks (DOME_SHUTTER_PARK_POLICY).
+// have moved the dome's shutter, and the shutter stopped on the way. The
+// check comes before the dome's own move, because the driver can move the
+// shutter again when the dome parks (DOME_SHUTTER_PARK_POLICY). A shutter
+// at the other end may still begin to move, so the shutter's own move
+// judges that one (interruptedmoves.go).
 func (o *operator) judgeShutter(ctx context.Context, c procCall, h handle) error {
 	property := shutterTargets[string(observatory.StateParked)].property
-	to := o.stops.takeInterrupted(c.res.record(), property)
+	was, interrupted := o.stops.interruptedMove(c.res.record(), property)
 	// A roll-off roof has no shutter.
-	if _, ok := h.client().Property(h.name, property); to == nil || !ok {
+	if _, ok := h.client().Property(h.name, property); !interrupted || !ok {
+		o.judgeInterrupted(c, property)
 		return nil
 	}
 	var p indi.Property
@@ -232,7 +247,12 @@ func (o *operator) judgeShutter(ctx context.Context, c procCall, h handle) error
 	if err != nil {
 		return err
 	}
-	if p.State == indi.Alert || !slices.Equal(p.On(), to) {
+	if p.State != indi.Alert && slices.Equal(p.On(), was.to) {
+		o.judgeInterrupted(c, property)
+		return nil
+	}
+	if p.State == indi.Alert || len(p.On()) == 0 {
+		o.judgeInterrupted(c, property)
 		c.move.property = property
 		return stoppedShort{h.String() + " may have moved its shutter before the operator restarted, and the shutter did not arrive"}
 	}
@@ -257,12 +277,14 @@ var shutterTargets = map[string]switchTarget{
 // the device's handle, which is a new one when the connection was lost on
 // the way. Each pass of the loop reads the property and does one thing,
 // so a change that arrives during a wait is never missed.
-func (o *operator) move(ctx context.Context, c procCall, h handle, target switchTarget, report func(string)) (handle, error) {
+func (o *operator) move(c procCall, h handle, target switchTarget, report func(string)) (handle, error) {
 	m := c.move
 	m.property = target.property
 	key := c.res.record()
-	// before is where a move that this action did not start was going.
-	before := o.stops.takeInterrupted(key, target.property)
+	// before is where a move that this action did not start was going, and
+	// mayStart is true while an interrupted one can still begin.
+	was, mayStart := o.stops.interruptedMove(key, target.property)
+	before := was.to
 	// An earlier run can have given up waiting for the answer to its
 	// change. The driver can still get that change, and a second one could
 	// stop the move that the first one starts. other is such a change to
@@ -284,7 +306,7 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 	}
 	looked := false
 	for {
-		now := ctx
+		now := m.turn
 		if m.sent {
 			now = m.watch
 		}
@@ -308,6 +330,9 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 		}
 		p, ok := h.property(now, target.property)
 		on := ok && p.State != indi.Alert && isOn(p, target.member)
+		if ok && slices.Equal(p.On(), was.to) {
+			mayStart = false
+		}
 		switch {
 		case !ok && !m.sent:
 			return h, fmt.Errorf("no %s on %s", target.property, h)
@@ -337,7 +362,11 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 			})
 			m.changed = m.changed || isOn(p, target.member)
 			continue
+		case mayStart && p.State != indi.Alert && len(p.On()) > 0 && time.Now().Before(was.until):
+			was.watch(now, h, p, report)
+			continue
 		case on:
+			o.judgeInterrupted(c, target.property)
 			m.sent = false
 			return h, nil
 		case (m.sent || before != nil) && !looked && p.State != indi.Alert && len(p.On()) == 0:
@@ -358,6 +387,7 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 			m.sent, m.change = false, nil
 			continue
 		case m.sent || (before != nil && (p.State == indi.Alert || !slices.Equal(p.On(), before))):
+			o.judgeInterrupted(c, target.property)
 			m.sent = true
 			why := " stopped before it was " + target.found
 			if m.resumed && !m.changed {
@@ -374,13 +404,14 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 				m.takeBack()
 				m.stored = false
 			}
-			if err := o.awaitOpening(ctx, c, report); err != nil {
+			if err := o.awaitOpening(now, c, report); err != nil {
 				return h, err
 			}
 			continue
 		}
 		if !m.stored {
-			if err := o.storeMoved(ctx, m, target.doing+" "+h.String()); err != nil {
+			o.judgeInterrupted(c, target.property)
+			if err := o.storeMoved(now, m, target.doing+" "+h.String()); err != nil {
 				return h, fmt.Errorf("the API server did not store that %s starts to move: %w", h, err)
 			}
 			m.stored = true

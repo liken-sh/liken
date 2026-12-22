@@ -24,6 +24,14 @@ func (w *world) amend(kind observatory.Kind, name string, change func(spec map[s
 	w.api.put(kindCollection(kind), object)
 }
 
+// unparksAtOnce makes a mount's activation not wait for the example's dome.
+func (w *world) unparksAtOnce(mount string) {
+	w.t.Helper()
+	w.amend(observatory.MountKind, mount, func(spec map[string]any) {
+		spec["activation"] = []any{map[string]any{"state": "Unparked"}}
+	})
+}
+
 // procedureEvents counts the Events of one reason on one resource,
 // with the repeats that the recorder folds into one Event's count.
 func procedureEvents(a *fakeAPI, kind observatory.Kind, name, reason string) int {

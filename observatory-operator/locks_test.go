@@ -224,6 +224,7 @@ func TestAnObservatoryWithNoDomeHasNoLocks(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
+		w.unparksAtOnce("east")
 		w.api.deleteNamed(kindCollection(observatory.DomeKind), "lab")
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
 		w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)

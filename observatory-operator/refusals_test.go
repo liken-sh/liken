@@ -49,6 +49,7 @@ func TestARefusedMoveExplainsTheLock(t *testing.T) {
 				delete(spec, "activation")
 				delete(spec, "triggers")
 			})
+			w.unparksAtOnce("east")
 			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
 		}, observatory.MountKind, "east", observatory.TriggerActivation,
 			"state: Unparked: Mount east refused to unpark, because Dome lab is parked or moving. " +

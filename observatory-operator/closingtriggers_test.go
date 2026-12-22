@@ -288,6 +288,9 @@ func TestAClosingTriggerIsTriedUntilTheMoveStarts(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := readyWorld(t)
+		// A mount that parks in the rain ends a wait early.
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
 		w.indi.refuse(dome, domePark)
 		w.weather("Alert")
 		w.until(time.Minute, "the trigger does not run", func() bool { return w.attempts() == 1 })
@@ -375,12 +378,30 @@ func TestAClosingTriggerIsNotTriedAfterItsMoveStarted(t *testing.T) {
 	})
 }
 
+// Telescope west starts its session while the dome is closed for the rain.
+// Its mount waits for the dome, and unparks after it.
+func TestASecondTelescopeStartsInTheRain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.preset(scope, mountPark, "PARK")
+		w.readyTogether("east-tonight")
+		w.weather("Alert")
+		w.domeIs(5*time.Minute, "Ok PARK")
+		w.reserve("west-tonight", map[string]any{"telescope": "west", "holder": "desktop"})
+		time.Sleep(5 * time.Minute)
+		w.weather("Ok")
+		w.phase("west-tonight", observatory.ReservationReady, time.Hour)
+	})
+}
+
 // A dome that stopped halfway can be over the telescope, so no mount
 // unparks under it, not even for a new session.
 func TestNoMountUnparksUnderADomeThatStoppedShort(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorld(t)
+		w.unparksAtOnce("west")
 		w.indi.preset(scope, mountPark, "PARK")
 		w.readyTogether("east-tonight")
 		w.indi.move(dome, domePark)
@@ -651,6 +672,7 @@ func TestAnActivationThatStopsHalfwayClosesInTheRain(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				w := startWorld(t)
+				w.unparksAtOnce("east")
 				w.indi.preset(dome, domePark, "PARK")
 				w.indi.preset(scope, mountPark, "PARK")
 				w.api.failJobs("BackoffLimitExceeded", "Job has reached the specified backoff limit")
