@@ -83,19 +83,22 @@ INDI server. Its state still counts on the first server while its
 driver's pod runs there, because the device can move until its
 `deactivation` parks it.
 
-A deleted `Mount` whose park didn't end `Done` keeps the dome open after
-its driver has stopped, also when its reservation is gone. The operator
-keeps the finalizer on the `Mount`, and the dome refuses to park.
-[A delete does not finish](/docs/guides/troubleshoot/#a-delete-does-not-finish)
-says what to do.
-
-A mount also keeps the dome open when somebody removed its reservation's
-finalizer before the mount parked. The operator then stops the mount's
-driver, and the mount stays where it was. Reserve its telescope again
-and end the reservation, so that the mount parks. The `LocksRelayed`
-condition says so too, and [The dome does not close after a reservation
-was removed](/docs/guides/troubleshoot/#the-dome-does-not-close-after-a-reservation-was-removed)
+A mount's driver stops with its session, and then reports nothing. So the
+operator keeps the driver's last report in the `Mount`'s
+`status.lastPark`. While that is `Unparked`, the mount keeps the dome
+open, unless its `deactivation` has no `state: Parked`. This happens
+when somebody removed the reservation's finalizer before the mount
+parked, or unparked the mount in KStars while the reservation ended. To
+free the dome, reserve the telescope again and end the reservation, so
+that the mount parks. The `LocksRelayed` condition names the telescope,
+and [The dome does not close after a reservation was
+removed](/docs/guides/troubleshoot/#the-dome-does-not-close-after-a-reservation-was-removed)
 gives the steps.
+
+The operator also keeps the finalizer on such a `Mount`, so the dome
+still refuses to park after you delete the `Mount`. [A delete does not
+finish](/docs/guides/troubleshoot/#a-delete-does-not-finish) says what
+to do.
 
 The `Observatory`'s `LocksRelayed` condition reports the relay. It is
 `True` with the reason `Relayed` while the operator relays each state,

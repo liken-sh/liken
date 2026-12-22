@@ -125,6 +125,10 @@ status of the `FilterWheel` and not of the `Camera`.
   the typed fields, by INDI property and member, such as
   `status.limits.CCD_TEMPERATURE.CCD_TEMPERATURE_VALUE` with its `min`
   and `max`.
+- `lastPark`: on a `Mount` only, `Parked` or `Unparked`, as its driver
+  reported last. It stays after the driver stops. A mount that was left
+  `Unparked` [keeps the dome
+  open](/docs/concepts/dome-and-mount-locks/).
 - `readings`: on a `Mount` and a `FilterWheel` only, values that the
   operator derives from several properties and that no typed field
   holds. `status.readings.state` is what the mount does.

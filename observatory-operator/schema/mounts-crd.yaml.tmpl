@@ -120,6 +120,17 @@ spec:
               properties:
 {{ include "device status" . | indent 16 }}
 {{ standard | indent 16 }}
+                lastPark:
+                  type: string
+                  enum: [Parked, Unparked]
+                  description: >-
+                    The last park state that the mount's driver
+                    reported: `Parked` while the `PARK` member of
+                    `TELESCOPE_PARK` was on and the mount didn't move,
+                    and `Unparked` for every other report. It stays
+                    after the driver stops. While it is `Unparked` and
+                    the mount's `deactivation` has a `state: Parked`,
+                    no `Dome` of its `Observatory` parks.
                 display:
                   type: object
                   description: >-

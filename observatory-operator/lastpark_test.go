@@ -1,0 +1,228 @@
+package main
+
+// The last park state that a mount reported outlives its driver
+// (silentmounts.go). Each test unparks a mount from another INDI client,
+// lets its driver stop, and then has something ask the dome to park.
+
+import (
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/liken-sh/liken/observatory-operator/observatory"
+)
+
+// unparkInKStars unparks telescope east's mount from another client.
+func (w *world) unparkInKStars() {
+	w.t.Helper()
+	w.indi.ask("east-telescope", scope, mountPark, "PARK=Off", "UNPARK=On")
+	if got := w.indi.parked("east-telescope", scope, mountPark); got != "Ok UNPARK" {
+		w.t.Fatalf("TELESCOPE_PARK = %q after another client unparked the mount, want %q", got, "Ok UNPARK")
+	}
+	w.settle()
+}
+
+// losesReservation removes east-tonight from the store and waits until
+// the mount's driver has stopped.
+func (w *world) losesReservation() {
+	w.t.Helper()
+	w.vanish("east-tonight")
+	w.until(10*time.Minute, "the mount's pod is still there", func() bool {
+		_, exists := w.api.object(podsCollection, "east-mount")
+		return !exists
+	})
+	w.settle()
+}
+
+// The camera still warms after the mount and the dome parked. A person
+// opens the dome and unparks the mount in that time. StopSite then finds
+// an open dome, and a mount whose park ended Done and whose driver has
+// stopped.
+func TestStopSiteDoesNotCloseTheDomeOnAMountThatWasUnparkedAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.hold(camera, "CCD_TEMPERATURE")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(5*time.Minute, "the dome does not park", func() bool { return w.indi.parked(site, dome, domePark) == "Ok PARK" })
+		w.settle()
+		w.openDome()
+		w.settle()
+		w.unparkInKStars()
+		w.phase("east-tonight", observatory.ReservationFailed, time.Hour)
+		if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
+			t.Errorf("DOME_PARK = %q over a mount that was left unparked, want %q", got, "Alert UNPARK")
+		}
+		want := "False Waiting: Waiting for Mount east to report TELESCOPE_PARK (its driver stopped before the mount parked: " +
+			"delete Reservation east-tonight and remove the finalizer observatory.liken.sh/deactivate from it, " +
+			"and then reserve Telescope east again and end the reservation, and the mount parks)"
+		if got := w.siteLocks(); got != want {
+			t.Errorf("LocksRelayed = %q, want %q", got, want)
+		}
+
+		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
+		w.dropFinalizer(observatory.ReservationKind, "east-tonight")
+		w.indi.release(camera, "CCD_TEMPERATURE")
+		w.endIn("east-again", "east", 10*time.Minute)
+		w.phase("east-again", observatory.ReservationReleased, time.Hour)
+		if got := w.lastSent(site, dome, domePark); got != " PARK=On UNPARK=Off" {
+			t.Errorf("the last change of the dome's park = %q, want PARK=On", got)
+		}
+	})
+}
+
+// Nothing in the mount's runs says that it is unparked: the operator
+// never unparked it, or its last park ended Done. Only its own report
+// does.
+func TestTheDomeStaysOpenOverAMountThatAnotherClientUnparked(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		first func(*world)
+	}{
+		{"the operator never moved the mount", func(w *world) {}},
+		{"the mount's own park failed", func(w *world) {
+			w.indi.refuse(scope, mountPark)
+			w.endIn("east-tonight", "east", time.Minute)
+			w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+			w.indi.accept(scope, mountPark)
+		}},
+		{"the operator restarted since", func(w *world) {
+			w.losesReservation()
+			w.halt()
+			w.start()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.amend(observatory.MountKind, "east", func(spec map[string]any) { delete(spec, "activation") })
+				w.readyTogether("east-tonight", "west-tonight")
+				w.unparkInKStars()
+				c.first(w)
+				if _, exists := w.reservation("east-tonight"); exists {
+					w.losesReservation()
+				}
+				w.endIn("west-tonight", "west", time.Minute)
+				w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
+				if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
+					t.Errorf("DOME_PARK = %q over a mount that was left unparked, want %q", got, "Alert UNPARK")
+				}
+			})
+		})
+	}
+}
+
+// The mount closes for the rain and its park ends Done. A person unparks
+// it after that.
+func TestTheDomeStaysOpenOverAMountThatWasUnparkedAfterTheRain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.weather("Alert")
+		time.Sleep(time.Minute)
+		w.weather("Ok")
+		w.until(time.Hour, "the dome does not open again", func() bool { return w.indi.parked(site, dome, domePark) == "Ok UNPARK" })
+		w.settle()
+		w.unparkInKStars()
+		w.losesReservation()
+		w.endIn("west-tonight", "west", time.Minute)
+		w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
+		if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
+			t.Errorf("DOME_PARK = %q over a mount that was left unparked, want %q", got, "Alert UNPARK")
+		}
+	})
+}
+
+// A person deletes the mount that keeps the dome open. The object stays,
+// so the dome stays open, until the person removes the finalizer.
+func TestADeletedMountThatWasLeftUnparkedStillKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.losesReservation()
+		w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+		time.Sleep(time.Minute)
+		if got := w.siteLocks(); !strings.Contains(got, "park it by hand, and then remove the finalizer") {
+			t.Errorf("LocksRelayed = %q, want it to say how to free the dome", got)
+		}
+		w.endIn("west-tonight", "west", time.Minute)
+		w.phase("west-tonight", observatory.ReservationFailed, 30*time.Minute)
+
+		// The person parks the mount by hand.
+		time.Sleep(time.Minute)
+		w.dropFinalizer(observatory.MountKind, "east")
+		w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+		w.gone(observatory.MountKind, "east", time.Minute)
+		w.retry("west-tonight")
+		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// The telescope of the unparked mount is reserved again and waits for a
+// person, so its new session has not connected the mount yet.
+func TestAMountThatWasLeftUnparkedKeepsTheDomeOpenWhileItsNextSessionWaits(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		w.losesReservation()
+		w.amend(observatory.TelescopeKind, "east", func(spec map[string]any) {
+			spec["requires"] = []any{map[string]any{"kind": "Telescope", "name": "east", "type": "SetUp"}}
+		})
+		w.reserve("east-later", map[string]any{"telescope": "east", "holder": "desktop"})
+		time.Sleep(time.Minute)
+		w.indi.ask("west-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		time.Sleep(time.Minute)
+		w.indi.ask(site, dome, domePark, "PARK=On", "UNPARK=Off")
+		if got := w.indi.parked(site, dome, domePark); got != "Alert UNPARK" {
+			t.Errorf("DOME_PARK = %q over a mount that was left unparked, want %q", got, "Alert UNPARK")
+		}
+	})
+}
+
+// The operator stopped after the mount parked and before it stored the
+// end of the park's run. A person opens the dome after that, and the new
+// operator closes it, because the mount reported that it was parked.
+func TestAParkedMountFreesTheDomeAlthoughItsRunNeverEnded(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.holdPod("east-focuser")
+		w.endIn("east-tonight", "east", time.Minute)
+		w.until(20*time.Minute, "the telescope's drivers do not stop", func() bool {
+			r, _ := w.reservation("east-tonight")
+			return stepOf(r, observatory.StepStopDevices).State == observatory.StepRunning
+		})
+		w.settle()
+		w.halt()
+		w.unfinish(observatory.MountKind, "east", observatory.TriggerDeactivation)
+		w.start()
+		w.openDome()
+		w.releasePod("east-focuser")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+		if got := w.lastSent(site, dome, domePark); got != " PARK=On UNPARK=Off" {
+			t.Errorf("the last change of the dome's park = %q, want PARK=On", got)
+		}
+	})
+}
+
+// unfinish sets a stored run and its actions back to Running.
+func (w *world) unfinish(kind observatory.Kind, name, trigger string) {
+	w.t.Helper()
+	object, _ := w.api.object(kindCollection(kind), name)
+	for _, p := range object["status"].(map[string]any)["procedures"].([]any) {
+		run := p.(map[string]any)
+		if run["trigger"] != trigger {
+			continue
+		}
+		run["state"] = string(observatory.StepRunning)
+		for _, a := range run["actions"].([]any) {
+			a.(map[string]any)["state"] = string(observatory.StepRunning)
+		}
+	}
+	w.api.mu.Lock()
+	w.api.store(kindCollection(kind), name, object, "MODIFIED")
+	w.api.mu.Unlock()
+}

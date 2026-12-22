@@ -64,9 +64,9 @@ device's pod is gone, the operator creates it again. An action is
 driver never served its kind in the session. When the driver served its
 kind and no longer does, for example because it restarted without its
 hardware, an action that parks, closes, darkens, or warms the device
-fails. So a reservation with a mount that nobody
-parked, or a cold camera that nobody warmed, is `Failed` and its
-`SafeToPowerOff` stays `False`.
+fails. So a reservation with a mount that nobody parked, or a cold
+camera that nobody warmed, is `Failed` and its `SafeToPowerOff` stays
+`False`.
 
 `Deactivation` attempts everything, because it is the last chance to
 leave the equipment safe. A dust cap that sticks fails its own run, and
@@ -76,8 +76,9 @@ nor the dome, and `Deactivation` waits for it at the end, while the
 camera is still connected. When something failed, the step is `Failed`
 and its summary names each failure. `Deactivation` also runs after a
 `StopWork` that failed, and after an activation that failed before its
-`Activation` step, because a mount can be unparked when it connects. The steps after `Deactivation` then don't run, so
-the devices keep their connection and their power while you look at them.
+`Activation` step, because a mount can be unparked when it connects.
+When `Deactivation` fails, the steps after it don't run, so the devices
+keep their connection and their power while you look at them.
 
 A dome that loses its power while it is open can't be closed, so
 `StopSite` reads each dome that its `deactivation` parks. When the dome
@@ -87,8 +88,9 @@ the dome again at the end of the night, or removes the finalizer of the
 reservation that was about to park it. When the dome still isn't closed,
 the step fails and the observatory's outputs stay on. When the step
 failed after it switched them off, the retry switches the dome's output
-on again before it reads the dome. The step also fails while the dome's condition `MoveStopped` is `True`, because a
-person may have stopped the dome. [A device stopped in the middle of a
+on again before it reads the dome. The step also fails while the dome's
+condition `MoveStopped` is `True`, because a person may have stopped the
+dome, and while a mount of the observatory was left unparked. [A device stopped in the middle of a
 move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)
 says how to clear it.
 

@@ -140,6 +140,7 @@ type lockMemo struct {
 func (o *operator) relayLocks(t *tree) (failed bool) {
 	o.locks.mu.Lock()
 	defer o.locks.mu.Unlock()
+	o.readParks(t)
 	sent, states := map[string]string{}, map[string]indi.State{}
 	for _, name := range sortedNames(t.observatories) {
 		plan := o.planLocks(t, t.observatories[name])
@@ -268,10 +269,10 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	}
 	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
 	domeHandles := o.handlesOf(t, siteRef, domeDevices)
-	// The mounts of reserved telescopes count, each deleted mount that
-	// its finalizer still keeps, and each mount whose reservation went
-	// away before it parked (stranded). Any other telescope that no
-	// reservation holds has no server, and its last session ended.
+	// The mounts of reserved telescopes count, and each mount without a
+	// driver that was left unparked or that its finalizer still keeps
+	// (silentMounts). Any other telescope that no reservation holds has
+	// no server, and its last session ended.
 	var mountDevices []*device
 	var mountHandles []handle
 	silentLocks := map[string]bool{}
@@ -280,25 +281,22 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 		if t.telescopes[name].Spec.Observatory != site.Metadata.Name {
 			continue
 		}
-		devices := t.deletedMounts(name)
+		devices := o.silentMounts(t, name)
 		holder, held := o.claims.holderOf(name)
 		if held {
 			ref := serverRef{observatory.TelescopeKind, name}
 			running := lockDevices(t, ref, observatory.MountKind)
 			mountHandles = append(mountHandles, o.handlesOf(t, ref, running)...)
-			devices = append(running, devices...)
-		} else {
-			for _, d := range t.devicesOf(serverRef{observatory.TelescopeKind, name}, observatory.MountKind) {
-				if o.stranded(d) && !slices.Contains(devices, d) {
+			for _, d := range running {
+				if !slices.Contains(devices, d) {
 					devices = append(devices, d)
 				}
 			}
+			sortedDevices(devices)
 		}
 		for _, d := range devices {
 			silentLocks[d.key()] = o.silentMountLocks(t, t.reservations[holder], d)
-			if !held {
-				wayOut[d.key()] = howToFreeTheDome(name, d)
-			}
+			wayOut[d.key()] = howToFreeTheDome(name, t.reservations[holder], d)
 		}
 		mountDevices = append(mountDevices, devices...)
 	}
@@ -433,7 +431,7 @@ func parkStates(handles []handle, devices []*device, property, unlocking string,
 			}
 			if p, ok := h.client().Property(h.name, property); ok {
 				state.silent = false
-				state.locks = p.State == indi.Busy || !isOn(p, unlocking)
+				state.locks = !parkedMember(p, unlocking)
 			}
 		}
 		out = append(out, state)
@@ -478,6 +476,12 @@ func subject(states []parkState) string {
 		return names[0] + " is"
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " are"
+}
+
+// parkedMember reports whether a park property is at one of its members
+// and does not move.
+func parkedMember(p indi.Property, member string) bool {
+	return p.State != indi.Busy && isOn(p, member)
 }
 
 func isOn(p indi.Property, member string) bool {

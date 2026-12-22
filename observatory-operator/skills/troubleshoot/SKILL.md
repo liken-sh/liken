@@ -314,28 +314,32 @@ When nothing is in the way, do one of these:
 
 When somebody removes the finalizer of a reservation before its mount
 parked, the operator stops the mount's driver, and the mount stays
-where it was. The dome then refuses to park, because it could close on
-the mount. The observatory's condition `LocksRelayed` names the mount
-and the telescope:
+where it was. The same happens when somebody unparks the mount in KStars
+while the reservation ends. The dome then refuses to park, because it
+could close on the mount, and the reservation that ends last fails. The
+`Mount`'s `status.lastPark` is `Unparked`, and the observatory's
+condition `LocksRelayed` names the mount and the telescope:
 
 ```sh
 kubectl get observatory lab -n observatory \
   -o jsonpath='{.status.conditions[?(@.type=="LocksRelayed")].message}'
 ```
 
-Reserve that telescope again. When its phase is `Ready`, delete the
-reservation. The mount parks in the `Deactivation` step, and then the
-dome can close. If the mount can't move, park it by hand and delete the
-`Mount`. [A delete does not finish](#a-delete-does-not-finish) says what
+When a failed reservation still holds the telescope, the message names
+it. Look at the equipment, delete that reservation, and remove its
+finalizer. Then reserve the telescope again. When its phase is `Ready`,
+delete the new reservation. The mount parks in the `Deactivation` step,
+and then the dome closes. If the mount can't move, park it by hand and
+delete the `Mount`. [A delete does not finish](#a-delete-does-not-finish) says what
 to do when the `Mount` stays.
 
 ## A park, a close, or a warm is not done
 
 At the end of a session, `Deactivation` fails with a summary such as
 `Mount east: state: Parked: not done: INDI device Telescope Simulator
-defines no TELESCOPE_PARK after it connects, so it serves no Mount`. The
-driver served the device earlier in the session, and then restarted
-without its hardware. `SafeToPowerOff` stays `False`, because the mount
+defines no EQUATORIAL_EOD_COORD after it connects, so it serves no
+Mount`. The driver served the device earlier in the session, and then
+restarted without its hardware. `SafeToPowerOff` stays `False`, because the mount
 can be unparked. Check the device's cable and power, and delete its pod
 to start the driver again. When the device's `Ready` is `True`, retry
 the reservation as described below.

@@ -94,6 +94,9 @@ type operator struct {
 	activity *activity
 	// stops records the moves that stopped short (movestops.go).
 	stops *moveStops
+	// parks has the last park state that each mount reported
+	// (silentmounts.go).
+	parks *parkReports
 	// life ends when the operator stops. A move that started is watched
 	// for as long as it, and not only for as long as its run (moves.go).
 	life context.Context
@@ -148,6 +151,7 @@ func newOperator(namespace string, client *apiclient.Client, dialer indi.Dialer)
 	o.runs = newRunRecords(o.structure)
 	o.activity = newActivity(o.structure)
 	o.stops = newMoveStops(o.structure)
+	o.parks = &parkReports{last: map[string]observatory.ParkState{}}
 	o.life = context.Background()
 	o.servers = newServers(o)
 	o.guiderConns = newGuiderConns(o)
@@ -228,6 +232,7 @@ func (o *operator) run(ctx context.Context, s *stores) {
 				o.claims.load(t)
 				o.runs.load(t)
 				o.stops.load(t)
+				o.parks.load(t)
 				o.activity.load(t, o.claims)
 				loaded = true
 				o.loaded.Store(true)
@@ -260,6 +265,7 @@ func (o *operator) supervise(ctx context.Context, t *tree) error {
 	o.activity.forgetUnheld(t, o.claims)
 	o.runs.forget(o.snapshot)
 	o.stops.forget(o.snapshot)
+	o.parks.forget(o.snapshot)
 	o.servers.sync(ctx, t)
 	o.guiderConns.sync(ctx, t)
 	held := o.heldServers(t)

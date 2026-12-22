@@ -41,6 +41,7 @@ func (o *operator) writeStatuses(ctx context.Context) {
 		if o.stores.ready() && o.loaded.Load() {
 			t := o.snapshot()
 			if holdEnd = first.hold(ctx, o, t); holdEnd.IsZero() {
+				o.readParks(t)
 				expiry = o.writeAll(ctx, t, seen)
 			}
 		}
@@ -397,6 +398,7 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	}
 	next.Conditions = []observatory.Condition{parent, ready}
 	next.Procedures = o.runs.list(recordKey(d.kind, d.object.Metadata))
+	next.LastPark = o.parks.get(recordKey(d.kind, d.object.Metadata))
 	// A device in Error can still be connected, for example when one
 	// setting failed. Its state is then as true as before, and a station
 	// that hid its danger behind the fault would close no roof.

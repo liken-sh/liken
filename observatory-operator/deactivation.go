@@ -276,6 +276,7 @@ func (r *runner) disconnect(ctx context.Context, w *stepWork) (outcome, error) {
 		return skipped("%s", strings.Join(append([]string{"no device connected"}, notes...), "; "))
 	}
 	slices.Reverse(handles)
+	r.o.storeParks(ctx, w.report, handles)
 	var disconnected []string
 	for _, h := range handles {
 		w.report("disconnecting " + h.String())
