@@ -160,7 +160,10 @@ impl<V: Volume, C: Fn() -> Now> Recording<V, C> {
             return false;
         };
         let held = self.held.iter_mut().map(|(block, _)| &mut block.arrival);
-        if self.readings.settle(held, &block.arrival) {
+        if self
+            .readings
+            .settle(held, &block.arrival, block.sample_rate)
+        {
             self.write_held();
         }
         self.held.push_back((block, samples));
@@ -389,6 +392,13 @@ mod tests {
         /// One block arrives after the time that it covers.
         fn block(&mut self) {
             self.nanoseconds.set(self.nanoseconds.get() + SECOND / 10);
+            self.block_of(BLOCK, u64::from(BLOCK));
+            self.position += u64::from(BLOCK);
+        }
+
+        /// A block arrives now, with the reading of a cycle that starts at
+        /// the rig's position and is `duration` long.
+        fn block_of(&mut self, frames: u32, duration: u64) {
             let arrival = Arrival {
                 connection: 1,
                 stream: 1,
@@ -397,17 +407,49 @@ mod tests {
                     clock_id: 1,
                     discontinuity: false,
                     position: self.position,
-                    duration: u64::from(BLOCK),
+                    duration,
                     rate: RATE,
                     nanoseconds: self.nanoseconds.get(),
                     overrun: 0,
                 },
-                frames: BLOCK,
+                frames,
                 dropped: 0,
             };
-            self.position += u64::from(BLOCK);
+            let samples = [0.5; 2 * BLOCK as usize];
             self.producer
-                .push(arrival, RATE, |_| &[0.5; BLOCK as usize]);
+                .push(arrival, RATE, |_| &samples[..frames as usize]);
+        }
+
+        /// Plays 40 cycles whose length changes from `before` to `after`
+        /// frames at cycle 20, as PipeWire does it: each position is the one
+        /// of the cycle before it plus that cycle's length. The time between
+        /// two cycles is the length of the first one, or of the second one
+        /// when the driver `waits_for_new` length. `seen` gives the cycle
+        /// whose reading a block has, or `None` when it's lost. Returns the
+        /// number of frames that were played.
+        fn change_quantum(
+            &mut self,
+            (before, after): (u32, u32),
+            waits_for_new: bool,
+            seen: impl Fn(usize) -> Option<usize>,
+        ) -> u64 {
+            let length = |cycle| if cycle < 20 { before } else { after };
+            let start = |cycle| {
+                (0..cycle)
+                    .map(|cycle| u64::from(length(cycle)))
+                    .sum::<u64>()
+            };
+            for cycle in 0..40 {
+                if let Some(seen) = seen(cycle) {
+                    self.position = start(seen);
+                    let elapsed = start(seen + usize::from(waits_for_new));
+                    self.nanoseconds
+                        .set(SECOND + elapsed * SECOND / u64::from(RATE));
+                    self.block_of(length(cycle), u64::from(length(seen)));
+                    self.turn();
+                }
+            }
+            start(40)
         }
 
         fn turn(&mut self) -> State {
@@ -784,5 +826,62 @@ mod tests {
             (1500, 100, Cause::ClockJumped, false)
         );
         assert_eq!(outbox.frames(), 10_100);
+    }
+
+    #[test]
+    fn a_late_clock_reading_at_a_change_of_the_quantum_adds_no_time() {
+        let changes = [(100, 50), (50, 100), (200, 10), (10, 200)];
+        for (change, waits) in changes
+            .into_iter()
+            .flat_map(|change| [(change, false), (change, true)])
+        {
+            for (first, run) in [(19, 1), (18, 2), (17, 3), (18, 4), (20, 1), (21, 1)] {
+                let mut rig = rig(Disk);
+                let played = rig.change_quantum(change, waits, |cycle| {
+                    let late = (first..first + run).contains(&cycle);
+                    Some(if late { cycle + 1 } else { cycle })
+                });
+                rig.recording.finish("Done").unwrap();
+                let state = rig.board.current();
+                assert_eq!(
+                    (state.frames, state.gaps),
+                    (played, 0),
+                    "{run} late readings from cycle {first}, and a change of {change:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_cycle_that_is_lost_at_a_change_of_the_quantum_is_a_gap() {
+        for (lost, frames) in [(18, 100), (19, 100), (20, 50), (21, 50)] {
+            let mut rig = rig(Disk);
+            let played =
+                rig.change_quantum((100, 50), false, |cycle| (cycle != lost).then_some(cycle));
+            rig.recording.finish("Done").unwrap();
+            let state = rig.board.current();
+            assert_eq!(
+                (state.frames, state.gaps, state.gap_frames),
+                (played, 1, frames),
+                "without cycle {lost}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_first_block_with_a_late_reading_at_a_change_of_the_quantum_adds_no_time() {
+        let mut rig = rig(Disk);
+        let mut samples = 0;
+        // The block of 100 frames has the reading of the cycle of 50 after it.
+        for (frames, position) in [(100, 100), (50, 100), (50, 150), (50, 200)] {
+            rig.nanoseconds.set(SECOND + position * SECOND / 1000);
+            rig.position = position;
+            rig.block_of(frames, 50);
+            rig.turn();
+            samples += u64::from(frames);
+        }
+        rig.recording.finish("Done").unwrap();
+        let state = rig.board.current();
+        assert_eq!((state.frames, state.gaps), (samples, 0));
     }
 }

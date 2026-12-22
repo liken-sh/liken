@@ -73,11 +73,58 @@ impl Arrival {
         self.reading.position + self.reading.duration
     }
 
-    fn move_back_one_cycle(&mut self) {
-        let reading = &mut self.reading;
-        let cycle = reading.duration * 1_000_000_000 / u64::from(reading.rate);
-        reading.position = reading.position.saturating_sub(reading.duration);
-        reading.nanoseconds = reading.nanoseconds.saturating_sub(cycle);
+    /// The length of the block's own cycle, in samples of the driver, for a
+    /// block whose reading can be the one of the next cycle.
+    ///
+    /// The driver moves the position by the length of the cycle that ended,
+    /// and then writes the length of the new one (`update_time` in
+    /// spa/plugins/alsa/alsa-pcm.c). So when the quantum changes, the length
+    /// in a late reading isn't the one of the block. The block itself has
+    /// one frame for each sample of its cycle, unless PipeWire resamples.
+    /// Then only the reading's own length is left to go by.
+    fn cycle(&self, sample_rate: u32) -> u64 {
+        if self.reading.rate == sample_rate {
+            u64::from(self.frames)
+        } else {
+            self.reading.duration
+        }
+    }
+
+    /// Whether the position is one cycle further than `expected`, as in a
+    /// late reading. `previous` is the length of the cycle before this
+    /// block.
+    ///
+    /// When PipeWire resamples, nothing says whether the quantum changed
+    /// before this block or after it, so its cycle can have either length. A
+    /// wrong guess only makes the blocks wait. They move back only when two
+    /// of them have the same reading, and a cycle that is really missing
+    /// never causes that.
+    fn skips_one_cycle(&self, expected: u64, previous: u64, sample_rate: u32) -> bool {
+        let jump = self.reading.position.checked_sub(expected);
+        jump == Some(self.cycle(sample_rate))
+            || (self.reading.rate != sample_rate && jump == Some(previous))
+    }
+}
+
+/// Gives each block the reading of its own cycle, when all of them have the
+/// reading of the next one. `first_cycle` is the length of the first block's
+/// cycle, in samples of the driver.
+fn move_back_one_cycle(late: &mut [&mut Arrival], first_cycle: u64) {
+    let Some(first) = late.first() else { return };
+    let next = first.reading;
+    // When the quantum changes, the driver can wait for the length of either
+    // cycle before it starts the new one. The new length can make this time
+    // too early, and the next reading makes up for that. It can also make it
+    // too late, by less than the two cycles that the detector tolerates.
+    let elapsed = next.duration * 1_000_000_000 / u64::from(next.rate);
+    let mut own = Reading {
+        position: next.position.saturating_sub(first_cycle),
+        duration: first_cycle,
+        nanoseconds: next.nanoseconds.saturating_sub(elapsed),
+        ..next
+    };
+    for arrival in late {
+        own = std::mem::replace(&mut arrival.reading, own);
     }
 }
 
@@ -108,11 +155,13 @@ impl Readings {
 
     /// Takes the blocks that wait, and the one that arrived after them.
     /// Returns whether the waiting ones are final now. The new one waits in
-    /// any case, because its own reading can be late.
+    /// any case, because its own reading can be late. `sample_rate` is the
+    /// one of the blocks.
     pub fn settle<'a>(
         &self,
         waiting: impl Iterator<Item = &'a mut Arrival>,
         next: &Arrival,
+        sample_rate: u32,
     ) -> bool {
         let mut waiting: Vec<&mut Arrival> = waiting.collect();
         let (Some(first), Some(newest)) = (
@@ -123,21 +172,19 @@ impl Readings {
         };
         // Without a block before them on the same clock, there is nothing
         // to jump from, and only the equal readings can tell.
-        let expected = self
-            .last
-            .filter(|last| last.has_clock_of(&first))
-            .map(|last| last.next_position());
-        let jumped = expected.is_none_or(|expected| {
-            first.reading.position == expected + first.reading.duration
+        let last = self.last.filter(|last| last.has_clock_of(&first));
+        let jumped = last.is_none_or(|last| {
+            first.skips_one_cycle(last.next_position(), last.reading.duration, sample_rate)
                 && first.dropped == 0
                 && !first.reading.discontinuity
         });
         if jumped && newest.has_reading_of(next) {
-            for arrival in &mut waiting {
-                arrival.move_back_one_cycle();
-            }
+            let first_cycle = last.map_or(first.cycle(sample_rate), |last| {
+                first.reading.position - last.next_position()
+            });
+            move_back_one_cycle(&mut waiting, first_cycle);
         } else if jumped
-            && expected.is_some()
+            && last.is_some()
             && waiting.len() < MOST_WAITING
             && newest.has_clock_of(next)
             && next.reading.position == newest.next_position()
@@ -274,8 +321,10 @@ impl Detector {
         }
 
         // One missing cycle looks like a reading that is one cycle late.
-        // [`Readings`] corrects those, unless too many come in a row.
-        let one_cycle = reading.position == previous.next_position + reading.duration;
+        // [`Readings`] corrects those, unless too many come in a row. The
+        // length is exact only without resampling, and a late reading has
+        // then jumped by the length of its block.
+        let one_cycle = jump == i128::from(arrival.frames);
         let dropped = dropped.min(jump);
         losses.add(Cause::RecorderBehind, dropped, same_rate);
         losses.add(
@@ -414,6 +463,17 @@ mod tests {
         assert_eq!(
             after_a_first_block(second),
             [exact(Cause::ClockJumped, 2048)]
+        );
+    }
+
+    #[test]
+    fn a_jump_as_long_as_the_block_is_an_estimate_when_the_quantum_changes_too() {
+        // The block can have the reading of the shorter cycle after its own.
+        let mut second = block(NEXT + 1024, NEXT_NANOSECONDS + nanoseconds(1024));
+        second.reading.duration = 512;
+        assert_eq!(
+            after_a_first_block(second),
+            [estimated(Cause::ClockJumped, 1024)]
         );
     }
 
@@ -643,6 +703,25 @@ mod tests {
             after_a_first_block(second),
             [estimated(Cause::SignalLost, 0)]
         );
+    }
+
+    #[test]
+    fn a_late_reading_at_another_rate_gets_the_length_of_the_cycle_before_it() {
+        let at_96_khz = |position, duration, frames| {
+            let mut arrival = block(position, 5_000_000_000 + nanoseconds(position / 2));
+            arrival.reading.rate = 96_000;
+            arrival.reading.duration = duration;
+            arrival.frames = frames;
+            arrival
+        };
+        let mut readings = Readings::default();
+        readings.pass(&at_96_khz(0, 2048, 1024));
+        // The quantum halves after this block, and its reading is already
+        // the one of the shorter cycle.
+        let mut late = at_96_khz(4096, 1024, 1024);
+        let next = at_96_khz(4096, 1024, 512);
+        assert!(readings.settle([&mut late].into_iter(), &next, RATE));
+        assert_eq!((late.reading.position, late.reading.duration), (2048, 2048));
     }
 
     #[test]

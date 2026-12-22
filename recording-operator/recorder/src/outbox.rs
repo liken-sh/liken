@@ -20,9 +20,12 @@ pub const POSITION_FILE_NAME: &str = "position.json";
 /// leaves the old contents or the new ones.
 const POSITION_BYTES: usize = 128;
 
-/// How much audio was saved, and the time at which that audio ended. A
-/// recorder that starts later uses it to find how long nothing was
-/// recording.
+/// How long every track should be, and the time at which that audio ended.
+///
+/// During a session, this is what the last sync saved. A recorder that
+/// starts later uses it to find how long nothing was recording. A recorder
+/// that ends writes it before its last sync, so files that are shorter show
+/// that this sync failed.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Position {
@@ -134,19 +137,39 @@ impl<V: Volume> Outbox<V> {
         // A gap is logged before the files grow over it, so the log can
         // be ahead of them.
         let logged = self.log.gaps().iter().map(Gap::end).max().unwrap_or(0);
-        let end = lengths.iter().copied().max().unwrap_or(0).max(logged);
+        let positioned = self.last_position()?.map_or(0, |position| position.frames);
+        let end = lengths
+            .iter()
+            .copied()
+            .fold(logged.max(positioned), u64::max);
+        // Without any files, the archive has them, and nothing is missing.
+        let longest = lengths.iter().copied().max().unwrap_or(end);
         let shortest = lengths.iter().copied().min().unwrap_or(end);
-        let missing: Vec<Line> = uncovered(shortest..end, self.log.gaps())
-            .into_iter()
-            .map(|part| {
-                Line::Gap(Gap {
-                    offset: part.start,
-                    frames: part.end - part.start,
-                    cause: Cause::RecorderStopped,
-                    exact: true,
+        // The storage reported this audio as saved and doesn't have it, or
+        // the last sync of a recorder failed and it couldn't log that.
+        let past_the_files = if positioned > longest {
+            Cause::OutboxFailed
+        } else {
+            Cause::RecorderStopped
+        };
+        let missing: Vec<Line> = [
+            (shortest..longest, Cause::RecorderStopped),
+            (longest..end, past_the_files),
+        ]
+        .into_iter()
+        .flat_map(|(range, cause)| {
+            uncovered(range, self.log.gaps())
+                .into_iter()
+                .map(move |part| {
+                    Line::Gap(Gap {
+                        offset: part.start,
+                        frames: part.end - part.start,
+                        cause,
+                        exact: true,
+                    })
                 })
-            })
-            .collect();
+        })
+        .collect();
         if !missing.is_empty() {
             self.log.append(&missing)?;
         }
@@ -171,7 +194,7 @@ impl<V: Volume> Outbox<V> {
         }
         // Later writes replace these bytes, so they need no more space
         // when the disk is full.
-        self.save_position(start.started_at)?;
+        self.save_position(0, start.started_at)?;
         sync_directory(&self.directory)?;
         self.log.append(&[Line::Start(start)])?;
         self.files = files;
@@ -239,6 +262,17 @@ impl<V: Volume> Outbox<V> {
     /// Writes the headers, and returns when the storage has the audio.
     /// `time` is the time at which the audio ends.
     pub fn sync(&mut self, time: Timestamp) -> io::Result<()> {
+        self.sync_audio()?;
+        // The audio is safe now, and an error here must not make the
+        // caller count it as lost. The next start can use an older
+        // position, because it adds the frames that were saved since.
+        let _ = self.save_position(self.frames, time);
+        Ok(())
+    }
+
+    /// Writes the headers, and returns when the storage has the audio. The
+    /// position stays as it was.
+    pub fn sync_audio(&mut self) -> io::Result<()> {
         let Some(start) = self.log.start() else {
             return Ok(());
         };
@@ -247,18 +281,13 @@ impl<V: Volume> Outbox<V> {
             file.put(&header, 0)?;
             file.sync()?;
         }
-        // The audio is safe now, and an error here must not make the
-        // caller count it as lost. The next start can use an older
-        // position, because it adds the frames that were saved since.
-        let _ = self.save_position(time);
         Ok(())
     }
 
-    fn save_position(&self, time: Timestamp) -> io::Result<()> {
-        let mut position = serde_json::to_vec(&Position {
-            frames: self.frames,
-            time,
-        })?;
+    /// Notes that every track should have `frames` frames, and that the
+    /// last of them was played at `time`. Returns when the storage has that.
+    pub fn save_position(&self, frames: u64, time: Timestamp) -> io::Result<()> {
+        let mut position = serde_json::to_vec(&Position { frames, time })?;
         position.resize(POSITION_BYTES - 1, b' ');
         position.push(b'\n');
         self.position.put(&position, 0)?;
@@ -278,6 +307,11 @@ impl<V: Volume> Outbox<V> {
         self.files.iter().try_for_each(StoredFile::sync)
     }
 
+    /// The position that was saved last, or `None` without a readable one.
+    fn last_position(&self) -> io::Result<Option<Position>> {
+        Ok(serde_json::from_slice(&self.position.read_all()?).ok())
+    }
+
     /// The time at which the saved audio ends.
     pub fn saved_until(&self) -> io::Result<Option<Timestamp>> {
         let Some(start) = self.log.start() else {
@@ -286,7 +320,7 @@ impl<V: Volume> Outbox<V> {
         // The file can have more audio than the last saved position,
         // because the position is written only at each sync. Without a
         // position, the count starts at the first frame.
-        let from = serde_json::from_slice(&self.position.read_all()?).unwrap_or(Position {
+        let from = self.last_position()?.unwrap_or(Position {
             frames: 0,
             time: start.started_at,
         });
@@ -354,7 +388,7 @@ mod tests {
     #[test]
     fn a_file_cut_at_any_byte_opens_as_a_valid_file_with_the_audio_that_remains() {
         let directory = tempfile::tempdir().unwrap();
-        recorded(directory.path(), 4).sync(started_at()).unwrap();
+        drop(recorded(directory.path(), 4));
         let whole: Vec<Vec<u8>> = names()
             .iter()
             .map(|name| fs::read(directory.path().join(name)).unwrap())
@@ -405,6 +439,30 @@ mod tests {
         );
         assert_samples(&directory.path().join("kick.wav"), &[SAMPLE; 6]);
         assert_samples(&vocal, &[SAMPLE, SAMPLE, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn files_that_are_shorter_than_the_saved_position_have_a_gap_at_the_end() {
+        let directory = tempfile::tempdir().unwrap();
+        recorded(directory.path(), 6).sync(started_at()).unwrap();
+        for name in names() {
+            let file = Disk.open(&directory.path().join(name)).unwrap();
+            file.resize(wav::file_bytes(4)).unwrap();
+        }
+        for _ in 0..2 {
+            let outbox = open(directory.path());
+            assert_eq!(
+                outbox.log().gaps(),
+                [Gap {
+                    offset: 4,
+                    frames: 2,
+                    cause: Cause::OutboxFailed,
+                    exact: true
+                }]
+            );
+        }
+        let want = [SAMPLE, SAMPLE, SAMPLE, SAMPLE, 0, 0];
+        assert_samples(&directory.path().join("kick.wav"), &want);
     }
 
     #[test]

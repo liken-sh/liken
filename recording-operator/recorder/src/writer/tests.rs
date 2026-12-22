@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::archive;
 use crate::clock::Reading;
+use crate::report::Report;
+use crate::session::Session;
+use crate::session::tests::EXAMPLE;
 use crate::volume::limited::LimitedDisk;
 use crate::wav::reader;
 
@@ -254,8 +258,8 @@ fn a_long_outage_takes_no_space() {
     let directory = tempfile::tempdir().unwrap();
     let mut studio = Studio::new(&directory);
     studio.play_blocks(1);
-    // A thousand hours, which is 11 GB on each track at this rate.
-    let outage = 1000 * 3600 * u64::from(RATE);
+    // This is 259 MB on each track at this rate.
+    let outage = 24 * 3600 * u64::from(RATE);
     studio.miss(outage);
     studio.restart();
     studio.play_blocks(1);
@@ -267,7 +271,7 @@ fn a_long_outage_takes_no_space() {
     let file = std::fs::metadata(directory.path().join("kick.wav")).unwrap();
     let used = std::os::unix::fs::MetadataExt::blocks(&file) * 512;
     assert!(
-        file.len() > 10_000_000_000 && used < 1024 * 1024,
+        file.len() > 250_000_000 && used < 1024 * 1024,
         "{used} bytes used"
     );
 }
@@ -537,4 +541,159 @@ fn a_log_with_space_for_one_line_gets_one_gap_that_covers_the_rest() {
     let last = *studio.gaps().last().unwrap();
     assert_eq!(last, gap(200, 450, Cause::OutboxFull, false));
     studio.assert_files_match_the_log();
+}
+
+/// Archives the session, and counts the silent frames of the first track in
+/// the archive. No sample of the test's audio is silent.
+fn archive(studio: &Studio) -> (Report, u64) {
+    let mut session = Session::parse(EXAMPLE).unwrap();
+    session.uid = studio
+        .directory
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .into();
+    session
+        .tracks
+        .retain(|track| TRACKS.contains(&track.file_name().as_str()));
+    let root = tempfile::tempdir().unwrap();
+    let report = archive::run(&session, studio.directory.parent().unwrap(), root.path());
+    let kick = reader::samples(&root.path().join(&session.directory).join("kick.wav"));
+    let silent = kick.iter().filter(|sample| **sample == 0).count();
+    (report, silent as u64)
+}
+
+#[test]
+fn audio_that_the_last_sync_lost_is_a_gap_in_the_archive() {
+    // The log can still be written in the first case. In the second one,
+    // only the position that was saved before the audio says how long the
+    // files should be.
+    let cases: [&[&str]; 2] = [&[".wav"], &[".wav", ".jsonl"]];
+    for failing in cases {
+        let directory = tempfile::tempdir().unwrap();
+        let mut studio = Studio::new(&directory);
+        studio.play_blocks(3);
+        studio.sync();
+        studio.play_blocks(2);
+        let errno = rustix::io::Errno::IO.raw_os_error();
+        studio.disk.sync_error.set(Some(errno));
+        studio.disk.sync_error_in.set(Some(failing));
+        let error = studio.writer.finish(0).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(errno));
+        let state = studio.state(None);
+        assert_eq!((state.frames, state.gap_frames), (500, 200));
+        let (report, silent) = archive(&studio);
+        assert_eq!(
+            (report.complete, report.frames, report.gap_frames, silent),
+            (true, 500, 200, 200),
+            "when the syncs of {failing:?} fail"
+        );
+    }
+}
+
+#[test]
+fn a_disk_that_refuses_every_sync_at_the_end_leaves_only_real_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.play_blocks(3);
+    studio.sync();
+    studio.play_blocks(2);
+    let errno = rustix::io::Errno::IO.raw_os_error();
+    studio.disk.sync_error.set(Some(errno));
+    studio.writer.finish(0).unwrap_err();
+    let (report, silent) = archive(&studio);
+    assert_eq!((report.frames, report.gap_frames, silent), (300, 0, 0));
+}
+
+#[test]
+fn a_loss_that_the_log_had_no_space_for_is_a_gap_in_the_archive() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.play_blocks(3);
+    studio.sync();
+    let errno = rustix::io::Errno::IO.raw_os_error();
+    studio.disk.sync_error.set(Some(errno));
+    studio.disk.sync_error_in.set(Some(&[".jsonl"]));
+    studio.miss(100);
+    studio.play_blocks(1);
+    studio.writer.finish(0).unwrap_err();
+    let (report, silent) = archive(&studio);
+    assert_eq!((report.frames, report.gap_frames, silent), (500, 200, 200));
+}
+
+#[test]
+fn a_recorder_is_not_capturing_until_a_sync_succeeds_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.play_blocks(2);
+    studio.sync();
+    let errno = rustix::io::Errno::IO.raw_os_error();
+    studio.disk.sync_error.set(Some(errno));
+    studio.disk.sync_error_in.set(Some(&[".wav"]));
+    studio.play_blocks(20);
+    studio.sync();
+    // The recorder syncs every 2 seconds, which is every 20 blocks here.
+    for block in 1..=100 {
+        studio.play();
+        let state = studio.state(None);
+        assert_eq!(
+            state.reason,
+            Some(Reason::OutboxFailed),
+            "{block} blocks after the failed sync"
+        );
+        if block % 20 == 0 {
+            studio.sync();
+        }
+    }
+    studio.disk.sync_error.set(None);
+    studio.play_blocks(10);
+    assert!(studio.state(None).capturing);
+    studio.finish();
+    studio.assert_files_match_the_log();
+}
+
+#[test]
+fn a_disk_that_gets_space_back_captures_again_with_the_next_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.play_blocks(2);
+    studio.sync();
+    studio.disk.free.set(0);
+    studio.play_blocks(5);
+    assert!(!studio.state(None).capturing);
+    studio.disk.free.set(1_000_000);
+    // A retry comes every second, which is every 10 blocks here.
+    studio.play_blocks(10);
+    assert!(studio.state(None).capturing);
+}
+
+#[test]
+fn the_silence_for_a_stopped_recorder_is_at_most_a_day_long() {
+    let day = 24 * 3600 * u64::from(RATE);
+    let century = 100 * 365 * day;
+    for (stopped, silence) in [
+        (day - 1, day - 1),
+        (day, day),
+        (day + 1, day),
+        (century, day),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut studio = Studio::new(&directory);
+        studio.play_blocks(1);
+        studio.sync();
+        studio.restart();
+        // The machine's clock jumps ahead between the two recorders.
+        studio.wall_offset = stopped as i64;
+        studio.play_blocks(2);
+        assert_eq!(studio.state(None).message, None, "after {stopped} frames");
+        studio.finish();
+        assert_eq!(
+            studio.gaps(),
+            [gap(100, silence, Cause::RecorderStopped, false)]
+        );
+        let names = TRACKS.map(String::from);
+        let outbox = Outbox::open(crate::volume::Disk, directory.path(), &names).unwrap();
+        assert_eq!(outbox.frames(), 300 + silence);
+    }
 }

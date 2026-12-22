@@ -61,6 +61,17 @@ seconds. What it can't write in that time becomes a gap with the cause
 that is running at the time of `SIGTERM` has to end first, and so does the
 last sync, so give the pod a grace period of 60 seconds.
 
+If the last sync fails, the audio since the sync before it becomes a gap
+with the cause `outboxFull` or `outboxFailed`, and `record` exits with
+status 1. The disk can refuse the gap log too. `record` saves the final
+length in `position.json` before that sync, so the next program that opens
+the files finds them too short and logs the gap. When the disk refuses
+that position too, nothing can record the loss. The files then end with
+the last audio that a sync saved, and a later `archive` reports them as
+complete with that length. When the disk also refuses to shorten the
+files, they can keep silence in place of the audio since that sync, and
+no gap says so.
+
 If the disk doesn't finish a single write before the grace period ends,
 the kubelet kills `record`, and nothing can log the audio that was still
 in memory. The memory holds 10 seconds of 32 tracks at 48 kHz.
@@ -98,7 +109,8 @@ starts, so a session that recorded nothing has one too:
 - **`gaps.jsonl`**: the gap log.
 - **`position.json`**: how much audio the last sync saved, and the time
   at which that audio ended. A recorder that starts later uses it to
-  find how long nothing was recording.
+  find how long nothing was recording. A recorder that ends writes it
+  before its last sync.
 - **`lock`**: a file that the running program has locked with `flock`.
 
 Every command refuses a session's directory that is a symbolic link or
@@ -108,7 +120,9 @@ to another session. `record` then reports `OutboxFailed` and keeps trying.
 
 `record` syncs the audio and the headers every 2 seconds. When it opens
 a directory that a crash left behind, it makes the tracks equally long,
-corrects the headers, and continues the same files. When the log says
+corrects the headers, and continues the same files. When the tracks are
+shorter than `position.json` says, the rest becomes a gap with the cause
+`outboxFailed`. `archive` makes the same repairs. When the log says
 that the session has audio and a track's file is missing, `record`
 doesn't create it again, because silence would take the place of the lost
 audio. It reports `OutboxFailed` with the name of the file.
@@ -136,9 +150,13 @@ change, and nothing in the buffer tells them from silence that the source
 sent.
 
 A gap of exactly one of PipeWire's cycles isn't `exact`, because a late
-reading of PipeWire's clock can look the same. When many losses follow one
-another in a full outbox, the log may not have space for each of them. One
-gap that isn't `exact` then covers the rest, with the last cause.
+reading of PipeWire's clock can look the same. The exception is the last
+cycle before PipeWire changes the length of its cycles. That gap is
+`exact`, because the block after it has another length.
+
+When many losses follow one another in a full outbox, the log may not have
+space for each of them. One gap that isn't `exact` then covers the rest,
+with the last cause.
 
 | Cause | What happened |
 | --- | --- |
@@ -150,7 +168,13 @@ gap that isn't `exact` then covers the rest, with the last cause.
 | `clockChanged` | The graph moved to another clock, or changed its sample rate |
 | `outboxFull` | The outbox had no space |
 | `outboxFailed` | The outbox refused a write for another reason |
-| `recorderStopped` | No recorder was running |
+| `recorderStopped` | No recorder was running. The gap is at most 24 hours long |
+
+The length of a `recorderStopped` gap comes from the machine's clock, and
+that can jump ahead by years, as when it was wrong until the machine
+reached a time server. The files would then grow past the filesystem's
+limit. So a longer time becomes 24 hours of silence. The gap isn't `exact`,
+and the audio after it is earlier in the files than its time says.
 
 `record` also compares the amount of audio with the time that passed.
 Time without audio that nothing else explains becomes a `signalLost` gap
@@ -195,6 +219,11 @@ every 10 seconds, so that it finds out about a client that left.
 | `OutboxFailed` | The outbox refused a read or a write, or a track's file is missing |
 | `OutboxStalled` | The outbox hasn't finished a write or a sync for 3 seconds, or it's so slow that the memory is full and audio is being lost |
 | `Stopped` | The files are finished, and the program is ending |
+
+After an error of the outbox, `capturing` is true again only when a sync
+has succeeded. While the outbox fails, `record` tries to write and sync one
+block every second. A full outbox gets its next try when it has space for
+10 seconds of audio.
 
 When the outbox is slower than the audio, the audio waits in memory. Once
 more than half of the memory is in use, `message` says for how many more

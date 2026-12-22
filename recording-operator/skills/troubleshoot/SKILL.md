@@ -117,7 +117,7 @@ Each one ends by itself when its cause ends, and the lost time is a gap.
 | `SignalLost` | No audio has arrived for a second. Is the mixer on, and is its cable plugged in? If the machine's `audio-operator` pod started while the mixer was off, restart that pod. |
 | `OutboxFull` | The outbox has no space left. The recorder keeps what it has saved and goes on when there is space. Delete old files there, or archive the sessions that wait. |
 | `OutboxStalled` | The disk hasn't finished a write for a few seconds, or it's so slow that the recorder's memory is full and audio is being lost. In the first case the recorder keeps the audio in memory for now, and it loses audio if the disk doesn't continue soon. Check the disk, and whether the outbox is on a network share. |
-| `OutboxFailed` | The disk refused a read or a write, and the message has its error. Check the permissions for user 1000 and the health of the disk. |
+| `OutboxFailed` | The disk refused a read or a write, and the message has its error. Check the permissions for user 1000 and the health of the disk. `Capturing` becomes `True` again only when the disk has confirmed new audio. |
 | `OutboxLocked` | Another process has the files of the session. An old pod on a machine that doesn't answer can be the cause. |
 | `Stopped` | The recorder is ending. Another one starts unless the session has ended. |
 
@@ -172,6 +172,10 @@ keep up. Give the machine less other work during a session, or use
 another USB port.
 
 `Continuous` never becomes `True` again after a gap.
+
+A gap with the cause `recorderStopped` is at most 24 hours long. If the
+machine's clock jumped by more than that while the recorder was stopped,
+the audio after the gap is earlier in the files than its time says.
 
 Audio that is missing at the end of a session is not a gap, because no
 later audio needs its place. So `Continuous` can be `True` for a session

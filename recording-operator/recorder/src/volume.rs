@@ -104,6 +104,9 @@ pub mod limited {
     use std::path::PathBuf;
     use std::rc::Rc;
 
+    /// What a file had at an offset before a write.
+    type Before = (u64, Vec<u8>);
+
     #[derive(Clone, Default)]
     pub struct LimitedDisk {
         /// The bytes that can still be written past the end of what each
@@ -111,7 +114,12 @@ pub mod limited {
         pub free: Rc<Cell<u64>>,
         /// The error of every sync, as an errno.
         pub sync_error: Rc<Cell<Option<i32>>>,
+        /// The endings of the names of the files whose syncs have that
+        /// error, or `None` for every file.
+        pub sync_error_in: Rc<Cell<Option<&'static [&'static str]>>>,
         written: Rc<RefCell<BTreeMap<PathBuf, u64>>>,
+        /// The writes to each file since its last sync.
+        unsynced: Rc<RefCell<BTreeMap<PathBuf, Vec<Before>>>>,
     }
 
     pub struct LimitedFile {
@@ -125,6 +133,29 @@ pub mod limited {
             let disk = Self::default();
             disk.free.set(bytes);
             disk
+        }
+    }
+
+    impl LimitedFile {
+        fn write(&self, bytes: &[u8], offset: u64) -> io::Result<()> {
+            let length = self.file.byte_len()?;
+            let kept = length.saturating_sub(offset).min(bytes.len() as u64);
+            let mut before = vec![0; bytes.len()];
+            self.file
+                .read_exact_at(&mut before[..kept as usize], offset)?;
+            let mut unsynced = self.disk.unsynced.borrow_mut();
+            let unsynced = unsynced.entry(self.path.clone()).or_default();
+            unsynced.push((offset, before));
+            self.file.write_all_at(bytes, offset)
+        }
+
+        fn sync_error(&self) -> Option<i32> {
+            let name = self.path.to_string_lossy();
+            let fails = |names: &[&str]| names.iter().any(|end| name.ends_with(end));
+            self.disk
+                .sync_error
+                .get()
+                .filter(|_| self.disk.sync_error_in.get().is_none_or(fails))
         }
     }
 
@@ -159,12 +190,12 @@ pub mod limited {
                 // Like a real filesystem, it writes what still fits.
                 self.disk.free.set(0);
                 let fits = bytes.len() - (new - free) as usize;
-                self.file.write_all_at(&bytes[..fits], offset)?;
+                self.write(&bytes[..fits], offset)?;
                 return Err(rustix::io::Errno::NOSPC.into());
             }
             self.disk.free.set(free - new);
             *written = end.max(*written);
-            self.file.write_all_at(bytes, offset)
+            self.write(bytes, offset)
         }
 
         fn byte_len(&self) -> io::Result<u64> {
@@ -172,6 +203,10 @@ pub mod limited {
         }
 
         fn resize(&self, bytes: u64) -> io::Result<()> {
+            let mut unsynced = self.disk.unsynced.borrow_mut();
+            for (offset, before) in unsynced.entry(self.path.clone()).or_default() {
+                before.truncate(bytes.saturating_sub(*offset) as usize);
+            }
             self.file.resize(bytes)
         }
 
@@ -187,11 +222,18 @@ pub mod limited {
             Ok(())
         }
 
+        /// A sync that fails loses what was written since the last one, and
+        /// the next sync succeeds without it. Linux does the same once it
+        /// needs the memory of the pages that it marked as clean.
         fn sync(&self) -> io::Result<()> {
-            match self.disk.sync_error.get() {
-                Some(errno) => Err(io::Error::from_raw_os_error(errno)),
-                None => Ok(()),
+            let unsynced = self.disk.unsynced.borrow_mut().remove(&self.path);
+            let Some(errno) = self.sync_error() else {
+                return Ok(());
+            };
+            for (offset, before) in unsynced.unwrap_or_default().iter().rev() {
+                self.file.write_all_at(before, *offset)?;
             }
+            Err(io::Error::from_raw_os_error(errno))
         }
     }
 }

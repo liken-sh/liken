@@ -27,6 +27,13 @@ const RETRY_NANOSECONDS: u64 = 1_000_000_000;
 /// gaps.
 const RESUME_SECONDS: u64 = 10;
 
+/// The longest silence that stands for the time without a recorder, in
+/// seconds. That time comes from the machine's clock, which can jump ahead
+/// by years, as when it was wrong until the machine reached a time server.
+/// The files would then grow past the limit of the filesystem, and neither a
+/// recorder nor the archive could open them again.
+const MOST_STOPPED_SECONDS: u64 = 24 * 3600;
+
 /// A moment on both clocks.
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -117,8 +124,14 @@ impl<V: Volume> Writer<V> {
         if self.can_try(now) {
             match self.save(arrival.frames, sample_rate, samples, block_start) {
                 Ok(()) => {
-                    self.fault = None;
                     self.saved_until = self.ends_at;
+                    // A write only reaches the kernel's memory, and a disk
+                    // that fails every sync still accepts it. So after an
+                    // error, one block has to reach the storage before the
+                    // recorder says that it captures again.
+                    if self.fault.is_some() && self.sync(now) {
+                        self.fault = None;
+                    }
                     return;
                 }
                 Err(error) => self.fail(&error, now),
@@ -168,10 +181,11 @@ impl<V: Volume> Writer<V> {
             self.resuming = false;
             let stopped = block_start.as_nanosecond() - saved_until.as_nanosecond();
             let frames = stopped * i128::from(sample_rate) / 1_000_000_000;
+            let most = MOST_STOPPED_SECONDS * u64::from(sample_rate);
             self.lose(Loss {
                 cause: Cause::RecorderStopped,
                 // A clock that moved backward counts as no time.
-                frames: u64::try_from(frames).unwrap_or(0),
+                frames: frames.clamp(0, i128::from(most)) as u64,
                 exact: false,
             });
         }
@@ -240,16 +254,8 @@ impl<V: Volume> Writer<V> {
     }
 
     fn fail(&mut self, error: &io::Error, now: Now) {
-        let full = matches!(
-            error.kind(),
-            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
-        );
         self.fault = Some(Fault {
-            cause: if full {
-                Cause::OutboxFull
-            } else {
-                Cause::OutboxFailed
-            },
+            cause: cause_of(error),
             message: error.to_string(),
             retry_at: now.monotonic + RETRY_NANOSECONDS,
         });
@@ -277,20 +283,23 @@ impl<V: Volume> Writer<V> {
     }
 
     /// Writes the headers, and returns when the storage has the audio.
-    pub fn sync(&mut self, now: Now) {
+    /// Returns false when that failed, and the audio is lost.
+    pub fn sync(&mut self, now: Now) -> bool {
         let Some(saved_until) = self.saved_until else {
-            return;
+            return true;
         };
         if self.synced == self.outbox.frames() {
-            return;
+            return true;
         }
         match self.outbox.sync(saved_until) {
             Ok(()) => self.synced = self.outbox.frames(),
             Err(error) => {
                 self.fail(&error, now);
-                self.lose_unsynced();
+                self.lose_unsynced(cause_of(&error));
+                return false;
             }
         }
+        true
     }
 
     /// Counts the audio since the last sync as lost.
@@ -300,8 +309,7 @@ impl<V: Volume> Writer<V> {
     /// filesystems, such as NFS, report a full disk only here. The files
     /// go back to what the storage has, and the next block after the gap
     /// lands at its own offset.
-    fn lose_unsynced(&mut self) {
-        let Some(fault) = &self.fault else { return };
+    fn lose_unsynced(&mut self, cause: Cause) {
         let lost = uncovered(self.synced..self.outbox.frames(), self.outbox.log().gaps());
         for part in lost.into_iter().rev() {
             self.unlogged.insert(
@@ -309,7 +317,7 @@ impl<V: Volume> Writer<V> {
                 Gap {
                     offset: part.start,
                     frames: part.end - part.start,
-                    cause: fault.cause,
+                    cause,
                     exact: true,
                 },
             );
@@ -327,26 +335,47 @@ impl<V: Volume> Writer<V> {
                 exact: true,
             });
         }
-        let logged = self.log_the_rest();
-        if logged.is_ok() && self.end > self.outbox.frames() {
-            self.outbox.set_frames(self.end)?;
+        if let (Some(ends_at), Some(rate)) = (self.ends_at, self.sample_rate()) {
             // The files end with the last block, which can have come long
             // before the recorder stops. With the time of now, the next
             // recorder would miss what is between the two.
-            if let (Some(ends_at), Some(rate)) = (self.ends_at, self.sample_rate()) {
-                self.saved_until = Some(later(ends_at, i128::from(dropped), rate));
+            let ends_at = later(ends_at, i128::from(dropped), rate);
+            // This has to come before the last sync of the audio. When that
+            // fails, the disk may refuse the gap log too. The files are then
+            // shorter than this position, and whoever opens them next logs
+            // the gap. An error here changes nothing: the audio and the log
+            // can still succeed.
+            let _ = self.outbox.save_position(self.end, ends_at);
+        }
+        let logged = self.log_the_rest();
+        let saved = self.save_the_end();
+        if let Err(error) = &saved {
+            // The files must not keep audio that the storage may not have,
+            // because the archive's own sync would succeed without it.
+            self.lose_unsynced(cause_of(error));
+            if self.log_the_rest().is_ok() {
+                // When this fails, the next one to open the files gives them
+                // the length that the log says.
+                let _ = self.save_the_end();
             }
+        }
+        logged.and(saved)?;
+        self.fault = None;
+        Ok(())
+    }
+
+    /// Gives the files the length of the timeline, and returns when the
+    /// storage has them.
+    fn save_the_end(&mut self) -> io::Result<()> {
+        // Without the log, the files end with the audio that they have, and
+        // that audio is still worth a sync.
+        if self.unlogged.is_empty() && self.end > self.outbox.frames() {
+            self.outbox.set_frames(self.end)?;
         }
         // The padding goes first, so that one sync covers everything. On a
         // slow disk, another one could outlast the pod's grace period.
         self.outbox.pad()?;
-        if let Some(saved_until) = self.saved_until {
-            self.outbox.sync(saved_until)?;
-        }
-        self.fault = None;
-        // Without the log, the files end with the audio that they have, and
-        // that audio is still worth a sync.
-        logged
+        self.outbox.sync_audio()
     }
 
     /// Logs every loss that the log doesn't have yet. When they don't fit,
@@ -411,6 +440,14 @@ impl<V: Volume> Writer<V> {
             gap_frames: gaps().map(|gap| gap.frames).sum(),
             outbox_free_bytes: free,
         }
+    }
+}
+
+/// The cause of a gap that an error of the outbox made.
+fn cause_of(error: &io::Error) -> Cause {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Cause::OutboxFull,
+        _ => Cause::OutboxFailed,
     }
 }
 
