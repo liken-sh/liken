@@ -1,0 +1,253 @@
+# 24, Close up safely when something fails
+
+Proposed on 2026-12-22. Nothing is built.
+
+## The problem
+
+A normal night ends well: the cameras warm, the mount parks, and the
+dome closes. A review of the operator on 2026-12-22, at `8cfe3a02e`,
+looked at the nights that aren't normal. When one thing failed while
+the operator was closing up, it often recorded the failure and waited
+for a person, with the mount unparked and the roof open. Unit tests
+against the fake INDI servers reproduced each of these:
+
+- **The dome can close on a mount that nobody parked.** Deactivation
+  skips a device that isn't connected. When the mount is the device
+  that lost its connection, its park is `Skipped`, the `Deactivation`
+  step is `Done`, and `SafeToPowerOff` is `True`.
+  `parkedByDeactivation` in `locks.go` reads that finished step as a
+  parked mount. When the observatory's other telescope ends, the dome
+  parks.
+- **A camera can lose its power while it is cold**, by the same skip.
+- **The first failure ends deactivation.** A dust cap that sticks, or
+  an exposure that doesn't abort, leaves the mount and the dome where
+  they were. The mount's triggers are already off, so rain can't park
+  it, and the lock then refuses the dome's park.
+- **A park for bad weather is tried once.** If the dome's driver is
+  reconnecting at that moment, or a mount is still moving, the run
+  fails. The roof stays open until a person sets the retry annotation.
+- **A dome that opened and then failed a later activation action
+  ignores the weather**, because its triggers start only after its
+  activation ends well.
+- **Rain that starts while a camera warms waits for the camera.** The
+  dome parked 9 minutes and 30 seconds after the rain in the test.
+- **A weather station that stops answering closes nothing.** Its `Safe`
+  condition disappears, so a trigger on `status: Unknown` never fires,
+  although the CRD accepts one.
+- **A pod that never stops holds the reservation open.** A pod of a
+  lost node stays `Terminating`. While the runner waits for it, it
+  reads neither `spec.end` nor a delete.
+- **A driver that misses one `CONNECT` after its pod restarts stays
+  disconnected**, because the operator sends it once.
+- **An operator that was down for longer than a step's limit fails that
+  step when it returns**, before it reads any device.
+- **A telescope that never started holds the roof open.** When the pod of
+  a second telescope's mount never became ready, its silent mount
+  counted as unparked, and the dome refused to park in the rain.
+- **Deleting a mount whose park failed unlocks the dome.** Its driver
+  stops, and the dome then parks over it.
+- **A weather station with a fault hides its danger.** While its phase is
+  `Error`, its `Safe` condition is gone, although the driver reports
+  danger.
+
+`astrophotography-operator`'s [plan
+05](../../astrophotography-operator/plans/05-reservations-on-demand.md)
+will create reservations with nobody watching, so this plan comes
+before it.
+
+## The design
+
+[Plan 13](completed/13-procedures-on-conditions.md) stays: an owner
+states each procedure, and the operator invents none. What changes is
+how hard the operator tries to run the ones that close things.
+
+### A closing action
+
+An action is a *closing action* when it leaves the equipment safe to
+leave alone: `state: Parked`, `state: Closed`, `state: Dark`, and
+`warm`. Every other action, `job` and `notify` included, isn't one. A
+*closing trigger* is a trigger whose `run` has a `state: Parked` or a
+`state: Closed`, and nothing that opens, unparks, lights, or cools.
+The CRDs get no new field for this. The names of the target states
+already say which is which.
+
+### A move that started is never repeated
+
+A move that stops short is one that a person may have stopped, with a
+hand or a ladder in the roof. So the operator never sends that device
+another move until a person says so. A roof that jams in the rain stays
+open until someone comes, and the maintainer chose that on 2026-12-22
+over the risk to a person.
+
+- **A move has started when the driver reports the property `Busy`**
+  after the operator sent the change. The run records it in the action's
+  new field `moved`, at once. When the operator can't tell, because the
+  connection dropped after it sent the change, it counts the move as
+  started.
+- **A started move that ends anywhere but at its target sets the
+  device's `MoveStopped` condition to `True`**, with a Warning `Event`
+  that says how to clear it. While it is `True`, no activation,
+  deactivation, or trigger moves that device. Each fails at that action
+  and names the condition. The next night's reservation does the same.
+- **A person clears it** with the `observatory.liken.sh/retry`
+  annotation on the device. It also clears when the device completes a
+  move that a person started from any client, because the person then
+  has it in hand.
+- **A lost connection during a move isn't the end of it.** When the
+  driver returns and still reports `Busy`, or reports the target, the
+  operator reads that, as it does after a restart.
+
+This applies to every `state` action on a `Dome`, a `Mount`, a
+`DustCap`, and any other device that moves.
+
+### A closing trigger waits for its chance
+
+- **It is retried until its move starts.** A run that failed before its
+  device moved, because the driver wasn't connected or a lock refused
+  the change, runs again while the condition holds. It runs again when
+  the device's connection or a mount's `Parked` condition changes, or
+  after 10 seconds, whichever is first. The wait doubles to a limit of
+  2 minutes, and `status.procedures[].attempts` counts the tries, so an
+  operator that restarts continues the same wait. Only the actions that
+  aren't `Done` run again.
+- **A `job` or a `notify` in such a trigger runs once**, and its failure
+  doesn't stop the closing actions after it.
+- **It ends when the condition reports the opposite status.** `Unknown`
+  between two reports of `False` neither ends it nor starts it again.
+- **It is in force while a session has the device connected**, from the
+  end of `Configure`, or of `StartSite` for the observatory's devices,
+  until the session disconnects the device. That includes
+  deactivation, and a reservation that is `Failed`. Every other trigger
+  keeps plan 13's rule, so nothing reopens a roof during deactivation.
+- **Nothing opens against it.** An action that opens or unparks a device
+  doesn't start while a closing trigger of that device holds, or before
+  the operator has read the device's conditions once. An activation
+  waits there as it waits for a `requires`. When a closing trigger fires
+  while an opening move is under way, the operator ends that run and
+  closes. The activation goes back to waiting and isn't finished.
+
+The retries post one `Event` when the first run fails and one when a
+later run succeeds. The attempts between them go to the log.
+
+### A silent weather station is `Unknown`
+
+While a session has a `WeatherStation` placed on its server, the
+station has a `Safe` condition. It is `Unknown`, with the reason
+`NotConnected`, when the driver isn't connected, and `Unknown` with the
+reason `NotReported` when the driver reports no weather state. So an
+owner can write `when: {kind: WeatherStation, name: lab, type: Safe,
+status: Unknown, for: 5m}` to close the roof on a station that went
+quiet. The example observatory and the guide do this. The operator
+doesn't do it by default, because an owner with no roof has nothing to
+close. A trigger or a `requires` that asks for `True` or `False` reads
+`Unknown` as neither.
+
+A device in `Error` keeps the conditions that its driver reports, so a
+fault can't hide a `Safe` that is `False`. When the station's pod isn't
+ready, `Safe` is `Unknown`, whatever its last report was.
+
+### Deactivation attempts everything
+
+- `StopWork` and `Deactivation` attempt every action of every tier. A
+  `StopWork` that fails doesn't keep `Deactivation` from running, in the
+  same run or after a restart. An action that fails doesn't stop another
+  resource's actions, or a later tier. Within one resource, a failed
+  action still ends that resource's list, because the list is the
+  owner's order.
+- `StopWork` aborts the devices at the same time, each with its own
+  limit, so a camera that doesn't answer can't use up the mount's time.
+- The dome's lock stays the judge of whether the roof can close. If the
+  mount didn't park, the driver refuses the dome, as today.
+- When every action has ended, a step with a failure is `Failed`, and
+  its summary names each failure. The steps after `Deactivation` don't
+  run, so the devices keep their connection and their power, and closing
+  triggers stay in force.
+- The cameras warm at the same time as the mount parks. Neither the
+  mount's tier nor the dome's waits for a `warm`, and `Disconnect` does.
+- A telescope has let go of the roof when each of its actions except
+  `warm` has ended, also when its reservation is `Failed` and also after
+  a restart. Another telescope can then end its own night.
+
+### A device that the session connected isn't skipped
+
+Deactivation skips a device only when the session never connected it.
+For one that the session connected, the operator tries to connect it
+again within the action's timeout, and the action fails if it can't.
+
+- `SafeToPowerOff` is `True` when every deactivation action is `Done`,
+  or is `Skipped` on a device that the session never connected. A `warm`
+  on a camera with no cooler is `Done`.
+- **A silent mount stops holding the dome** when its session never
+  connected it, when its own `Parked` run is `Done`, or when its
+  deactivation ended and never asked it to park. The second replaces
+  today's rule, which reads the end of the whole step.
+- **A mount that a person deletes stays in the lock** until its park is
+  `Done` or a person removes its finalizer.
+- `StopSite` reads the dome before it stops the observatory's devices.
+  When the dome isn't parked, is moving, has an open shutter, or doesn't
+  answer, and its deactivation asks for `Parked` or `Closed`, `StopSite`
+  runs the observatory's deactivation. If that fails, the step fails and
+  says so, and the outputs stay on. This also settles the open problem
+  [A reservation removed by hand can leave the dome
+  unparked](open-problems/a-reservation-removed-by-hand-can-leave-the-dome-unparked.md).
+
+### The end of a reservation is never behind other work
+
+- The steady work of a `Ready` reservation runs under a context that
+  ends at `spec.end`, at a delete, and at an operator stop.
+- A pod that is `Terminating` is a reason to look again when the pod
+  watch reports a change. The runner doesn't wait for it, and doesn't
+  hold the site's lock meanwhile.
+- Deactivation doesn't wait for a pod that never stops before it parks
+  what it can reach. `StopDevices` still reports such a pod.
+
+### One attempt becomes several
+
+- One loop keeps each connected device of a session connected, in every
+  phase, `Failed` included. A device that didn't connect is asked again,
+  with a wait that doubles from 10 seconds to 2 minutes. To connect is
+  the whole of it: `CONNECT`, the device's settings, a mount's location
+  and time, the dome's policies, and then the park locks. Nothing moves
+  a device before that is done, because a dome that has lost its
+  policies closes on a mount that isn't parked.
+- A `DOME_POLICY` write that timed out or lost its connection is tried
+  again the same way. A write that the driver refused with an `Alert`
+  isn't, until the policy or the driver changes. This settles the open
+  problem [A failed `DOME_POLICY` write is not
+  retried](open-problems/a-failed-dome-policy-write-is-not-retried.md).
+- A step that an operator restart interrupted keeps its original
+  deadline, or gets one minute from the restart if that is later.
+
+## Set aside
+
+- **A new safety field on `Dome` and `Mount`**, such as
+  `closeWhenUnsafe`. It would be a second way to state what a trigger
+  states, and plan 13 removed flags of that kind.
+- **Repeating a move that stopped short**, with a limit or until a
+  person holds it. The first draft did this. A person's Abort would
+  hold for 10 seconds, and a jammed motor would be driven all night.
+- **Retrying every trigger.** A webhook that fails would be called
+  through the night, and a roof that failed to open is a reason for a
+  person to look.
+- **Closing the roof on a silent station by default.** The operator
+  would invent a procedure. The example shows it, and an owner copies
+  it.
+- **Parking a mount by moving it when its driver is gone.** Nothing can
+  do that. The reservation is `Failed`, and `AttentionNeeded` tells a
+  person.
+
+One limit stays. While the operator or the API server is down, no
+trigger runs, and the equipment stays as it is.
+
+## Proof
+
+Each item of "The problem" has a unit test that fails today. The tests
+run on the fake INDI servers in a `synctest` bubble, and each states
+the safe outcome: what the mount and the dome report an hour later. The
+fake dome obeys the park lock as libindi's dome does.
+
+A drill on the `lab` fleet with the simulators then covers what the
+fakes can't: a weather simulator that turns unsafe while the dome's pod
+restarts, a node that is powered off while a reservation is `Ready`,
+a dust cap that is made to fail at the end of a reservation, and an
+`Abort` from another INDI client while the dome closes for rain.
