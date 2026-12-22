@@ -1,5 +1,5 @@
 # A first imaging session on the INDI simulators of
-# observatory-operator's example observatory. It creates three volume
+# observatory-operator's example observatory. It creates two volume
 # claims, a Solver, a Target of M42 with short exposures, and a
 # Reservation that gives the telescope `east` to
 # astrophotography-operator.
@@ -11,9 +11,9 @@
 #   kubectl apply -n observatory -f examples/first-session.yaml
 #   kubectl get astro -n observatory
 #
-# The Solver is not Ready until the astrometry-indexes claim contains
-# index files. The 13 files of the 2MASS series 4207 and 4208 (236 MiB)
-# solve the simulator's field of 47.7 by 38.1 arcminutes.
+# The Solver's catalog has data of ESA's Gaia mission, whose license, CC
+# BY-NC 3.0 IGO, does not allow commercial use. The image is about 2.2 GB,
+# so the Solver is not Ready until the node has pulled it.
 ---
 # The outbox, where the camera writes each frame. A local-path volume
 # is bound to the node of the first pod that uses it, so the camera, the
@@ -41,24 +41,15 @@ spec:
     requests:
       storage: 1Gi
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: astrometry-indexes
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 512Mi
----
+# The standard catalog solves a field that is 20 arcminutes wide or more.
+# The simulator's field is 47.7 by 38.1 arcminutes.
 apiVersion: astrophotography.liken.sh/v1alpha1
 kind: Solver
 metadata:
   name: lab
 spec:
-  indexFiles:
-    claimName: astrometry-indexes
+  catalog:
+    image: ghcr.io/liken-sh/star-catalog-standard:gaia_dr4.20261209-1
 ---
 # Nine frames of 10 s, so the session takes minutes. The simulator's
 # filter wheel has the filters Luminance, Red, Green, and Blue.

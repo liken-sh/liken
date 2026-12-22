@@ -1,10 +1,9 @@
-# The image is the Rust program, so a change to a test or to the Go client
-# doesn't build it again. The build downloads celestial-solver itself.
+# The images of the operators that import the Go client build with this
+# directory as the context named plate-solver, and read only the client from it.
+# plate-solver's own image reads Dockerfile.dockerignore instead.
 *
-!Cargo.toml
-!Cargo.lock
-!celestial-solver/
-celestial-solver/cache/
-celestial-solver/source/
-!src/
-!static-libc.sh
+!go.mod
+!go.sum
+!client/
+client/clienttest/
+client/*_test.go

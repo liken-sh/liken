@@ -1,39 +1,36 @@
 package astrophotography
 
-// A Solver is a set of astrometry.net index files on a claim. The
-// operator runs one solver pod for each Solver, and the pod solves the
-// star lists of every Target in the namespace that names the Solver.
+// A Solver finds where a frame points. The operator runs one pod for each
+// Solver, with plate-solver and a star catalog. The pod solves the star
+// lists of every Target in the namespace that names the Solver.
 
 import "github.com/liken-sh/liken/observatory-operator/observatory"
 
 type Solver = Object[SolverSpec, SolverStatus]
 
 type SolverSpec struct {
-	IndexFiles IndexFiles `json:"indexFiles"`
+	Catalog Catalog `json:"catalog"`
 	// Search sets how far from the expected position a solve looks. The
 	// CRD supplies a default when it is omitted.
 	Search Search `json:"search,omitzero"`
 }
 
-// Search is the order of attempts to solve one frame. The operator
-// first asks for a solve within Radii[0] of the position it expects,
-// then within each next radius while the frame does not solve, and
-// last over the whole sky when Blind is true. A wider search spends
-// more solver time on a frame that does not solve, and other requests
-// wait in the solver's queue meanwhile.
+// Catalog is the star catalog that the solver matches frames against.
+type Catalog struct {
+	// Image is an image that has the catalog in the file catalog.bin and no
+	// program. The solver's pod mounts it as a volume. The CRD has no
+	// default, because the license of the data doesn't allow every use, so
+	// a person chooses it. It is empty on a Solver from before the field
+	// existed.
+	Image string `json:"image"`
+}
+
+// Search is the order of attempts to solve one frame. The operator first
+// asks for a solve within Radii[0] of the position it expects, then within
+// each next radius while the frame does not solve.
 type Search struct {
 	// Radii are the radii of the attempts, in degrees, in order.
 	Radii []float64 `json:"radii,omitempty"`
-	// Blind adds a last attempt over the whole sky.
-	Blind bool `json:"blind,omitempty"`
-}
-
-// IndexFiles is a claim, and a directory in it, that holds index files.
-// The solver reads every index-*.fits file in the directory and watches
-// the directory for changes.
-type IndexFiles struct {
-	ClaimName string `json:"claimName"`
-	Path      string `json:"path,omitempty"`
 }
 
 type SolverStatus struct {
@@ -41,30 +38,20 @@ type SolverStatus struct {
 	// Endpoint is the solver's Service. It is set only while the pod is
 	// ready.
 	Endpoint *observatory.Endpoint `json:"endpoint,omitempty"`
-	// Indexes lists each index series in the claim. The solver reads the
-	// series from each file's headers, and the list changes when a file
-	// is added to or removed from the directory.
-	Indexes []IndexSeries `json:"indexes,omitempty"`
-	// Series joins the series IDs of Indexes into one string, such as
-	// "4207,4208", for the INDEXES column of kubectl get. A printer
-	// column over a list shows only the first value.
-	Series     string      `json:"series,omitempty"`
-	Conditions []Condition `json:"conditions,omitempty"`
+	// Catalog is the catalog that the solver's pod has open. It is set only
+	// while the pod is ready.
+	Catalog    *StarCatalog `json:"catalog,omitempty"`
+	Conditions []Condition  `json:"conditions,omitempty"`
 }
 
-// IndexSeries is one series of index files, such as 4207, and the range
-// of quad sizes that it solves.
-type IndexSeries struct {
-	// ID is the series, from each file's INDEXID header.
-	ID int32 `json:"id"`
-	// Files is the number of files in the series: one, or one for each
-	// HEALPix tile.
-	Files       int32      `json:"files"`
-	ScaleArcmin ScaleRange `json:"scaleArcmin"`
-}
-
-// ScaleRange is the range of a series' quad sizes, in arcminutes.
-type ScaleRange struct {
-	Low  float64 `json:"low"`
-	High float64 `json:"high"`
+// StarCatalog describes an open star catalog, from the header of its file.
+type StarCatalog struct {
+	// Release is the release of Gaia that the stars come from, such as DR4.
+	// It is empty when plate-solver doesn't know the release.
+	Release string `json:"release,omitempty"`
+	// LimitingMagnitude is the faintest magnitude that the catalog can
+	// have. A small catalog keeps only the brightest stars of each part of
+	// the sky, so Stars tells two catalogs apart and this doesn't.
+	LimitingMagnitude float64 `json:"limitingMagnitude"`
+	Stars             int64   `json:"stars"`
 }

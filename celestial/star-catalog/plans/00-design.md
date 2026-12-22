@@ -3,7 +3,7 @@
 Written on 2026-12-22. The images build, and none is published yet.
 
 `astrophotography-operator`'s [plan
-12](../../../astrophotography-operator/plans/12-the-sky-and-the-solver-come-from-celestial.md)
+12](../../../astrophotography-operator/plans/completed/12-the-sky-and-the-solver-come-from-celestial.md)
 decided that `celestial-solver`'s catalog is a data-only image that the
 solver's pod mounts as an image volume. This document records how the
 images are built.

@@ -120,17 +120,15 @@ The gotchas:
   `t.Context()`, which ends before the cleanups run, or stop it in a
   cleanup.
 - **Join every goroutine. Do not only cancel its context.** A
-  goroutine can continue to run after its context ends. In
-  `astrophotography-operator`, the solver's index watch saw a file
-  deleted after the test's context ended. It then wrote into a
-  `t.TempDir` while the directory's cleanup was emptying it, and the
-  cleanup failed with "directory not empty". So a function that starts
-  a goroutine gives the caller a way to wait for the goroutine's end,
-  such as a `Done` channel or a `Shutdown` that returns after the
-  goroutine returns. The test waits on it in a cleanup. `t.Cleanup`
-  runs the last function registered first, so register that wait
-  after the `t.TempDir` call (`startUntilCleanup` in
-  `astrophotography-operator/solver/mode_test.go`).
+  goroutine can continue to run after its context ends. For example, a
+  file watch saw a file deleted after the test's context ended. It then
+  wrote into a `t.TempDir` while the directory's cleanup was emptying
+  it, and the cleanup failed with "directory not empty". So a function
+  that starts a goroutine gives the caller a way to wait for the
+  goroutine's end, such as a `Done` channel or a `Shutdown` that
+  returns after the goroutine returns. The test waits on it in a
+  cleanup. `t.Cleanup` runs the last function registered first, so
+  register that wait after the `t.TempDir` call.
 - **Read the first failure above a "blocked goroutines remain" panic.**
   `panic: deadlock: main bubble goroutine has exited but blocked
   goroutines remain` follows a `t.Fatal` in the bubble. The test's

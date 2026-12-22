@@ -117,6 +117,8 @@ func (o *operator) writeTarget(stored *astrophotography.Target, apply func(*astr
 
 // failures are the reasons for an Imaging condition that is False
 // because a person may need to act. Their Events are Warnings.
+// WorkerNotReady is not one of them, because a worker needs some seconds
+// to start. When its pod can't start, the Reservation gets a Warning.
 var failures = map[string]bool{
 	astrophotography.ReasonNoTrain:         true,
 	astrophotography.ReasonNoFilter:        true,

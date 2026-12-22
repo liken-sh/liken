@@ -55,10 +55,6 @@ variable "BRANCH_CACHE" {
   default = ""
 }
 
-variable "PUBLISHED_ASTROMETRY" {
-  default = ""
-}
-
 variable "PUBLISHED_FFMPEG" {
   default = ""
 }
@@ -109,8 +105,6 @@ target "toolchains" {
 
 group "default" {
   targets = [
-    "vulkan",
-    "astrometry",
     "trust",
     "indi",
     "indi-simulators",
@@ -130,11 +124,12 @@ group "default" {
     "indi-gphoto",
     "indi-touptek",
     "sky",
+    "vulkan",
     "weston",
     "observatory-operator",
     "observatory-operator-cli",
+    "plate-solver",
     "astrophotography-operator",
-    "astrophotography-operator-worker",
     "audio-operator",
     "audio-operator-cli",
     "bluetooth-operator",
@@ -169,7 +164,6 @@ group "default" {
     "media-operator-cli",
     "people-operator",
     "per-node-csi-driver",
-    "plate-solver",
     "studio-operator",
     "recording-operator",
     "recording-operator-recorder",
@@ -179,45 +173,6 @@ group "default" {
     "star-catalog-full",
     "theater-operator",
   ]
-}
-
-target "vulkan" {
-  description = "The Vulkan loader, the Intel and AMD Vulkan drivers, and the Wayland client libraries, on scratch."
-  context    = "vulkan"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
-  }
-  args = {
-    VERSION = "20261217"
-  }
-  tags       = ["ghcr.io/liken-sh/vulkan:20261217-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache", "type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1"]
-  cache-to = concat(
-    CACHE_WRITE == "vulkan" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "vulkan" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
-  )
-}
-
-target "astrometry" {
-  description = "The astrometry.net solver and SourceExtractor, with every library they load, for the plate solving of astrophotography-operator."
-  context    = "astrometry"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "builder" = "vulkan"
-    "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
-  }
-  args = {
-    VERSION = "20261217"
-  }
-  tags       = ["ghcr.io/liken-sh/astrometry:20261217-1"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache", "type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261217-1"]
-  cache-to = concat(
-    CACHE_WRITE == "astrometry" ? ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache,mode=max,ignore-error=true"] : [],
-    BRANCH_CACHE == "astrometry" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/astrometry:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
-  )
 }
 
 target "trust" {
@@ -632,6 +587,25 @@ target "sky" {
   cache-to   = CACHE_WRITE == "sky" ? ["type=registry,ref=ghcr.io/liken-sh/sky:buildcache,mode=max,ignore-error=true"] : []
 }
 
+target "vulkan" {
+  description = "The Vulkan loader, the Intel and AMD Vulkan drivers, and the Wayland client libraries, on scratch."
+  context    = "vulkan"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
+  }
+  args = {
+    VERSION = "20261217"
+  }
+  tags       = ["ghcr.io/liken-sh/vulkan:20261217-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache", "type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1"]
+  cache-to = concat(
+    CACHE_WRITE == "vulkan" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "vulkan" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/vulkan:buildcache-20261217-1,mode=max,ignore-error=true"] : [],
+  )
+}
+
 target "weston" {
   description = "The Weston compositor on the vulkan image, with liken's hotplug shim and its ivi-shell layout controller."
   context    = "weston"
@@ -695,6 +669,24 @@ target "observatory-operator-cli" {
   cache-to   = CACHE_WRITE == "observatory-operator-cli" ? ["type=registry,ref=ghcr.io/liken-sh/observatory-operator-cli:buildcache,mode=max,ignore-error=true"] : []
 }
 
+target "plate-solver" {
+  description = "plate-solver, which finds the stars of a frame and where it points, on a Unix socket, for a sidecar."
+  context    = "celestial/plate-solver"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/plate-solver:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache"]
+  cache-to   = CACHE_WRITE == "plate-solver" ? ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache,mode=max,ignore-error=true"] : []
+}
+
 target "astrophotography-operator" {
   description = "astrophotography-operator, which takes the pictures you ask for on a telescope that observatory-operator runs."
   context    = "astrophotography-operator"
@@ -705,6 +697,7 @@ target "astrophotography-operator" {
     "kubernetes" = "kubernetes"
     "notices" = "notices"
     "observatory" = "observatory-operator"
+    "plate-solver" = "celestial/plate-solver"
     "sky" = "celestial/sky"
   }
   args = {
@@ -713,27 +706,6 @@ target "astrophotography-operator" {
   tags       = ["ghcr.io/liken-sh/astrophotography-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator:buildcache"]
   cache-to   = CACHE_WRITE == "astrophotography-operator" ? ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "astrophotography-operator-worker" {
-  description = "astrophotography-operator's program on the astrometry image, for the solver pods and the workers that extract stars from each frame."
-  context    = "astrophotography-operator"
-  dockerfile = "Dockerfile.worker"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "astrometry" = PUBLISHED_ASTROMETRY != "" ? "docker-image://${PUBLISHED_ASTROMETRY}" : "target:astrometry"
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
-    "kubernetes" = "kubernetes"
-    "notices" = "notices"
-    "observatory" = "observatory-operator"
-    "sky" = "celestial/sky"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/astrophotography-operator-worker:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator-worker:buildcache"]
-  cache-to   = CACHE_WRITE == "astrophotography-operator-worker" ? ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator-worker:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "audio-operator" {
@@ -1442,24 +1414,6 @@ target "per-node-csi-driver" {
   tags       = ["ghcr.io/liken-sh/per-node-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "per-node-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "plate-solver" {
-  description = "plate-solver, which finds the stars of a frame and where it points, on a Unix socket, for a sidecar."
-  context    = "celestial/plate-solver"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "notices" = "notices"
-    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
-    "toolchains" = "toolchains"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/plate-solver:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache"]
-  cache-to   = CACHE_WRITE == "plate-solver" ? ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "studio-operator" {

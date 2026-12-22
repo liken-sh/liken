@@ -2,205 +2,155 @@ package solver
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
-	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
+	"github.com/liken-sh/liken/celestial/plate-solver/client/clienttest"
 )
 
-// serve sends one request to a server and returns the recorded response.
 func serve(s *Server, method, path string, body []byte) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, httptest.NewRequest(method, path, bytes.NewReader(body)))
 	return w
 }
 
-var lab = Indexes{{ID: 4207, Files: 12, ScaleArcmin: astrophotography.ScaleRange{Low: 22, High: 30}}}
-
-// servedSet is an index set with fixed series that follows no
-// directory.
-func servedSet(series Indexes) *indexSet {
-	if series == nil {
-		series = Indexes{}
+func post(t *testing.T, s *Server, request SolveRequest) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatalf("encoding the solve request: %v", err)
 	}
-	return &indexSet{series: series, changed: make(chan struct{})}
+	return serve(s, http.MethodPost, PathSolve, body)
 }
 
-// lineWriter sends each write of the response to lines, so a test reads
-// a followed list one line at a time. When broken is set, every write
-// fails.
-type lineWriter struct {
-	header http.Header
-	lines  chan string
-	broken bool
-}
-
-func (w *lineWriter) Header() http.Header { return w.header }
-func (w *lineWriter) WriteHeader(int)     {}
-func (w *lineWriter) Flush()              {}
-func (w *lineWriter) Write(p []byte) (int, error) {
-	if w.broken {
-		return 0, errors.New("connection reset by peer")
+func decode[T any](t *testing.T, response *httptest.ResponseRecorder) T {
+	t.Helper()
+	var out T
+	if err := json.Unmarshal(response.Body.Bytes(), &out); err != nil || response.Code != http.StatusOK {
+		t.Fatalf("the response is %d %q, want 200 with JSON: %v", response.Code, response.Body, err)
 	}
-	w.lines <- string(p)
-	return len(p), nil
+	return out
 }
 
-// The test passes when ServeHTTP returns after the first failed write.
-func TestAFollowerWhoseConnectionBreaksEnds(t *testing.T) {
-	w := &lineWriter{header: http.Header{}, broken: true}
-	newServer(nil, servedSet(lab), io.Discard).ServeHTTP(w, httptest.NewRequest(http.MethodGet, PathIndexes+"?watch=true", nil))
+// field is a question about a frame of the simulator.
+var field = SolveRequest{
+	Width: 1280, Height: 1024, Stars: []platesolver.Star{{X: 1, Y: 2, Flux: 3}},
+	Center: coordinates.Position{RA: 120.3, Dec: 40.2}, Radius: 2, ScaleLow: 1.8, ScaleHigh: 2.2,
+	Time: time.Date(2026, 12, 22, 3, 4, 5, 0, time.UTC),
 }
 
-func TestAFollowerGetsEachNewList(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		set := newIndexSet(filepath.Join(t.TempDir(), "engine.cfg"), 60, io.Discard)
-		s := newServer(nil, set, io.Discard)
-		w := &lineWriter{header: http.Header{}, lines: make(chan string, 4)}
-		ctx, leave := context.WithCancel(t.Context())
-		done := make(chan struct{})
-		go func() {
-			s.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, PathIndexes+"?watch=true", nil))
-			close(done)
-		}()
-		first := <-w.lines
-		if err := set.put(IndexFile{Path: "/indexes/index-4208.fits", ID: 4208, Low: 30, High: 42}); err != nil {
-			t.Fatalf("adding index 4208 to the set: %v", err)
-		}
-		second := <-w.lines
-		leave()
-		<-done
-		want := []string{"[]\n", `[{"id":4208,"files":1,"scaleArcmin":{"low":30,"high":42}}]` + "\n"}
-		if got := []string{first, second}; !slices.Equal(got, want) {
-			t.Errorf("the follower read %q, want %q", got, want)
-		}
+func TestTheSolverAsksPlateSolverAndReturnsItsSolution(t *testing.T) {
+	server := clienttest.Start(t)
+	var asked platesolver.SolveQuestion
+	server.OnSolve(func(q platesolver.SolveQuestion) (platesolver.SolveAnswer, error) {
+		asked = q
+		return clienttest.Answers().Solve, nil
 	})
-}
-
-func TestTheServerReturnsItsIndexes(t *testing.T) {
-	reply := serve(newServer(nil, servedSet(lab), io.Discard), http.MethodGet, PathIndexes, nil)
-	var got Indexes
-	if err := json.Unmarshal(reply.Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].ID != 4207 {
-		t.Errorf("GET %s returned %d %s, want the lab's series 4207", PathIndexes, reply.Code, reply.Body)
-	}
-}
-
-// A solver with no index file returns an empty list and not null, so
-// the operator reads the list and reports NoIndexFiles.
-func TestTheServerReturnsAnEmptyListWithNoIndexFiles(t *testing.T) {
-	reply := serve(newServer(nil, servedSet(nil), io.Discard), http.MethodGet, PathIndexes, nil)
-	if body := strings.TrimSpace(reply.Body.String()); body != "[]" {
-		t.Errorf("GET %s returned %s, want []", PathIndexes, body)
-	}
-}
-
-func TestASolveThroughTheServerReturnsAndLogsTheSolution(t *testing.T) {
 	var logs bytes.Buffer
-	s := newServer(fakeEngineAt(t, engineSolves).Solve, servedSet(lab), &logs)
-	reply := serve(s, http.MethodPost, PathSolve, readFixture(t, fixtureAXY))
-	var got SolveResponse
-	if err := json.Unmarshal(reply.Body.Bytes(), &got); err != nil || !got.Solved || got.Index != 4207 {
-		t.Errorf("POST %s returned %d %s, want a solved solution from index 4207", PathSolve, reply.Code, reply.Body)
+	got := decode[SolveResponse](t, post(t, NewServer(server.Client(), &logs), field))
+	want := platesolver.SolveQuestion{
+		Width: 1280, Height: 1024, Stars: field.Stars, RADegrees: 120.3, DecDegrees: 40.2, RadiusDegrees: 2,
+		ScaleLow: 1.8, ScaleHigh: 2.2, Time: field.Time,
 	}
-	if !strings.Contains(logs.String(), "solved at 29.6070, 59.8193 with index 4207") {
-		t.Errorf("the log is %q, want it to hold the solution at 29.6070, 59.8193 with index 4207", logs.String())
+	if !reflect.DeepEqual(asked, want) {
+		t.Errorf("plate-solver was asked %+v, want %+v", asked, want)
+	}
+	answer := clienttest.Answers().Solve
+	if !got.Solved || got.Center == nil || *got.Center != (coordinates.Position{RA: answer.RADegrees, Dec: answer.DecDegrees}) ||
+		got.Scale != answer.Scale || got.Rotation != answer.RotationDegrees || got.Parity != answer.Parity || got.Matched != answer.Matched {
+		t.Errorf("the response is %+v, want the solution %+v", got, *answer.Solution)
+	}
+	if !strings.Contains(logs.String(), "searched for 1 stars within 2 degrees of 120.3000, 40.2000") {
+		t.Errorf("the log is %q, want the stars, the radius, and the center", logs.String())
 	}
 }
 
-func TestEachFailedRequestReturnsAStatusAndAReason(t *testing.T) {
+func TestAFrameWithoutASolutionSaysWhy(t *testing.T) {
 	cases := []struct {
-		name   string
-		solve  solve
-		method string
-		path   string
-		body   []byte
-		status int
+		name  string
+		limit bool
 	}{
-		{"a GET of the solve", nil, http.MethodGet, PathSolve, nil, http.StatusMethodNotAllowed},
-		{"a POST of the indexes", nil, http.MethodPost, PathIndexes, nil, http.StatusMethodNotAllowed},
-		{"another path", nil, http.MethodGet, "/", nil, http.StatusNotFound},
-		{"a star list too large", nil, http.MethodPost, PathSolve, make([]byte, maxStarList+1), http.StatusRequestEntityTooLarge},
-		{"a star list the solver refuses", respondWith(SolveResponse{}, ErrBadStarList), http.MethodPost, PathSolve, nil, http.StatusBadRequest},
-		{"an engine that fails", respondWith(SolveResponse{}, errors.New("astrometry-engine: exit status 1")), http.MethodPost, PathSolve, nil, http.StatusInternalServerError},
+		{"nothing matches", false},
+		{"the time ran out", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			reply := serve(newServer(c.solve, servedSet(lab), io.Discard), c.method, c.path, c.body)
-			if reply.Code != c.status || strings.TrimSpace(reply.Body.String()) == "" {
-				t.Errorf("returned %d %q, want %d with a reason", reply.Code, reply.Body, c.status)
+			server := clienttest.Start(t)
+			server.OnSolve(func(platesolver.SolveQuestion) (platesolver.SolveAnswer, error) {
+				answer := clienttest.Unsolved(c.name)
+				answer.LimitReached = c.limit
+				return answer, nil
+			})
+			got := decode[SolveResponse](t, post(t, NewServer(server.Client(), io.Discard), field))
+			if want := (SolveResponse{Reason: c.name, LimitReached: c.limit}); got != want {
+				t.Errorf("the response is %+v, want %+v", got, want)
 			}
 		})
 	}
 }
 
-func respondWith(response SolveResponse, err error) solve {
-	return func(context.Context, []byte) (SolveResponse, error) { return response, err }
+func TestTheSolverReportsItsCatalog(t *testing.T) {
+	server := clienttest.Start(t)
+	got := decode[Catalog](t, serve(NewServer(server.Client(), io.Discard), http.MethodGet, PathCatalog, nil))
+	if want := (Catalog{Release: "DR4", LimitingMagnitude: 16, Stars: 12000}); got != want {
+		t.Errorf("the catalog is %+v, want %+v", got, want)
+	}
 }
 
-func TestALogLineReportsEachOutcome(t *testing.T) {
+// 503 is the one status that the operator tries again.
+func TestEachFailedRequestReturnsAnErrorStatusAndAReason(t *testing.T) {
+	down := func(s *clienttest.Server) { s.SetDown(true) }
+	question, err := json.Marshal(field)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
-		name     string
-		solution SolveResponse
-		err      error
-		want     string
+		name   string
+		change func(*clienttest.Server)
+		method string
+		path   string
+		body   []byte
+		status int
 	}{
-		{"solved", SolveResponse{Solved: true, Center: &coordinates.Position{RA: 1, Dec: 2}, Index: 4208}, nil, "solved at 1.0000, 2.0000 with index 4208"},
-		{"not solved", SolveResponse{}, nil, "no solution"},
-		{"failed", SolveResponse{}, errors.New("broken"), "broken"},
+		{"a GET of a solve", nil, http.MethodGet, PathSolve, nil, http.StatusMethodNotAllowed},
+		{"a POST of the catalog", nil, http.MethodPost, PathCatalog, nil, http.StatusMethodNotAllowed},
+		{"another path", nil, http.MethodGet, "/", nil, http.StatusNotFound},
+		{"a body that is not JSON", nil, http.MethodPost, PathSolve, []byte("{"), http.StatusBadRequest},
+		{"a question that plate-solver refuses", func(s *clienttest.Server) {
+			s.OnSolve(func(platesolver.SolveQuestion) (platesolver.SolveAnswer, error) {
+				return platesolver.SolveAnswer{}, clienttest.Refuse("scaleHigh: the frame is too wide")
+			})
+		}, http.MethodPost, PathSolve, question, http.StatusBadRequest},
+		{"a solve that fails", func(s *clienttest.Server) {
+			s.OnSolve(func(platesolver.SolveQuestion) (platesolver.SolveAnswer, error) {
+				return platesolver.SolveAnswer{}, errors.New("the question was killed")
+			})
+		}, http.MethodPost, PathSolve, question, http.StatusServiceUnavailable},
+		{"a solve without plate-solver", down, http.MethodPost, PathSolve, question, http.StatusServiceUnavailable},
+		{"the catalog without plate-solver", down, http.MethodGet, PathCatalog, nil, http.StatusServiceUnavailable},
+		{"a plate-solver without a catalog", func(s *clienttest.Server) {
+			s.OnReady(func() (platesolver.ReadyAnswer, error) { return platesolver.ReadyAnswer{Frames: true}, nil })
+		}, http.MethodGet, PathCatalog, nil, http.StatusInternalServerError},
 	}
 	for _, c := range cases {
-		if got := outcome(c.solution, c.err); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			server := clienttest.Start(t)
+			if c.change != nil {
+				c.change(server)
+			}
+			reply := serve(NewServer(server.Client(), io.Discard), c.method, c.path, c.body)
+			if reply.Code != c.status || strings.TrimSpace(reply.Body.String()) == "" {
+				t.Errorf("the response is %d %q, want %d with a reason in the body", reply.Code, reply.Body, c.status)
+			}
+		})
 	}
-}
-
-// The second request waits until the first ends, and a third whose
-// client disconnects while it waits never runs.
-func TestTheQueueRunsOneSolveAtATime(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var mu sync.Mutex
-		running, most, ran := 0, 0, 0
-		slow := func(context.Context, []byte) (SolveResponse, error) {
-			mu.Lock()
-			running++
-			ran++
-			most = max(most, running)
-			mu.Unlock()
-			time.Sleep(time.Second)
-			mu.Lock()
-			running--
-			mu.Unlock()
-			return SolveResponse{}, nil
-		}
-		s := newServer(slow, servedSet(lab), io.Discard)
-		for range 2 {
-			go serve(s, http.MethodPost, PathSolve, nil)
-		}
-		synctest.Wait()
-		ctx, leave := context.WithCancel(t.Context())
-		go func() {
-			request := httptest.NewRequestWithContext(ctx, http.MethodPost, PathSolve, nil)
-			s.ServeHTTP(httptest.NewRecorder(), request)
-		}()
-		synctest.Wait()
-		leave()
-		time.Sleep(5 * time.Second)
-		synctest.Wait()
-		if most != 1 || ran != 2 {
-			t.Errorf("at most %d solves ran at once and %d ran, want 1 and 2", most, ran)
-		}
-	})
 }

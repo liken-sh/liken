@@ -62,9 +62,11 @@ machine at a time. Each component's README links to its manual on
   the targets that you declare, through `observatory-operator`.
 - [`indi/`](indi/) builds the INDI images: `indiserver` with the core
   drivers, and one image for each vendor's SDK.
-- [`astrometry/`](astrometry/) builds the plate solver image.
 - [`celestial/sky/`](celestial/sky/) answers questions about positions
   and times in the sky, for a program that runs it as a sidecar.
+- [`celestial/plate-solver/`](celestial/plate-solver/) finds the stars of
+  a frame and where the telescope points, for a program that runs it as
+  a sidecar.
 - [`celestial/star-catalog/`](celestial/star-catalog/) builds images of
   the star catalog that the plate solver `celestial-solver` matches
   frames against. They contain data only, which is not for commercial

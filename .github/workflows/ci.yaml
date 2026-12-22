@@ -253,16 +253,16 @@ jobs:
           extra-args: >-
             --all-files
             --skip workflows
-            --skip toolchains/
-            --skip vulkan/
-            --skip astrometry/
             --skip kubernetes/
             --skip notices/
+            --skip toolchains/
             --skip trust/
             --skip indi/
             --skip celestial/sky/
+            --skip vulkan/
             --skip weston/
             --skip observatory-operator/
+            --skip celestial/plate-solver/
             --skip astrophotography-operator/
             --skip audio-operator/
             --skip liken/userland/
@@ -283,7 +283,6 @@ jobs:
             --skip media-operator/
             --skip people-operator/
             --skip per-node-csi-driver/
-            --skip celestial/plate-solver/
             --skip studio-operator/
             --skip recording-operator/
             --skip celestial/star-catalog/
@@ -633,93 +632,6 @@ jobs:
           ref: ${{ startsWith(github.ref, 'refs/tags/') && 'refs/heads/main' || github.ref }}
           sha: ${{ github.sha }}
 
-  toolchains:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['toolchains'].check }}
-    uses: ./.github/workflows/component-toolchains.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['toolchains'].jobs) }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-
-  vulkan:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['vulkan'].check }}
-    uses: ./.github/workflows/component-vulkan.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['vulkan'].jobs) }}
-      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['vulkan'].images) }}
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
-  vulkan-publish:
-    needs: [plan, vulkan, toolchains, trivy-db]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['vulkan'].publish != 'none' }}
-    uses: ./.github/workflows/component-vulkan.yaml
-    with:
-      stage: publish
-      dryrun: false
-      version: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].publish }}
-      jobs: '[]'
-      images: '[]'
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
-  astrometry:
-    needs: [plan, vulkan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrometry'].check }}
-    uses: ./.github/workflows/component-astrometry.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['astrometry'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['astrometry'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['astrometry'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['astrometry'].jobs) }}
-      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['astrometry'].images) }}
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
-  astrometry-publish:
-    needs: [plan, astrometry, toolchains, vulkan, trivy-db]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrometry'].publish != 'none' }}
-    uses: ./.github/workflows/component-astrometry.yaml
-    with:
-      stage: publish
-      dryrun: false
-      version: ${{ fromJSON(needs.plan.outputs.components)['astrometry'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['astrometry'].publish }}
-      jobs: '[]'
-      images: '[]'
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
   kubernetes:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['kubernetes'].check }}
@@ -748,6 +660,21 @@ jobs:
     permissions:
       contents: read
       packages: write
+
+  toolchains:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['toolchains'].check }}
+    uses: ./.github/workflows/component-toolchains.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['toolchains'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['toolchains'].jobs) }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
 
   trust:
     needs: [plan]
@@ -857,6 +784,42 @@ jobs:
       security-events: write
       id-token: write
 
+  vulkan:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['vulkan'].check }}
+    uses: ./.github/workflows/component-vulkan.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['vulkan'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['vulkan'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  vulkan-publish:
+    needs: [plan, vulkan, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['vulkan'].publish != 'none' }}
+    uses: ./.github/workflows/component-vulkan.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['vulkan'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   weston:
     needs: [plan, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['weston'].check }}
@@ -929,8 +892,44 @@ jobs:
       security-events: write
       id-token: write
 
+  plate-solver:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['plate-solver'].check }}
+    uses: ./.github/workflows/component-plate-solver.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['plate-solver'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  plate-solver-publish:
+    needs: [plan, plate-solver, notices, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['plate-solver'].publish != 'none' }}
+    uses: ./.github/workflows/component-plate-solver.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   astrophotography-operator:
-    needs: [plan, astrometry]
+    needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrophotography-operator'].check }}
     uses: ./.github/workflows/component-astrophotography-operator.yaml
     with:
@@ -948,7 +947,7 @@ jobs:
       id-token: write
 
   astrophotography-operator-publish:
-    needs: [plan, astrophotography-operator, astrometry, indi, kubernetes, notices, observatory-operator, sky, toolchains, trust, vulkan, weston, sky-publish, trivy-db]
+    needs: [plan, astrophotography-operator, indi, kubernetes, notices, observatory-operator, plate-solver, sky, toolchains, trust, vulkan, weston, plate-solver-publish, sky-publish, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['astrophotography-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-astrophotography-operator.yaml
     with:
@@ -1562,42 +1561,6 @@ jobs:
       security-events: write
       id-token: write
 
-  plate-solver:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['plate-solver'].check }}
-    uses: ./.github/workflows/component-plate-solver.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs) }}
-      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['plate-solver'].images) }}
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
-  plate-solver-publish:
-    needs: [plan, plate-solver, notices, toolchains, trivy-db]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['plate-solver'].publish != 'none' }}
-    uses: ./.github/workflows/component-plate-solver.yaml
-    with:
-      stage: publish
-      dryrun: false
-      version: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].publish }}
-      jobs: '[]'
-      images: '[]'
-      bases: ${{ needs.plan.outputs.bases }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-      id-token: write
-
   studio-operator:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['studio-operator'].check }}
@@ -1762,7 +1725,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, toolchains, vulkan, astrometry, kubernetes, notices, trust, indi, sky, weston, observatory-operator, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, plate-solver, studio-operator, recording-operator, star-catalog, theater-operator]
+    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, media-screen, mqtt-operator, library-operator, liken, mpv, media-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -1853,6 +1816,18 @@ jobs:
         with:
           name: coverage-observatory-operator-go
           path: observatory-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].check && contains(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs, 'rust') }}
+        with:
+          name: coverage-plate-solver-rust
+          path: celestial/plate-solver
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].check && contains(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs, 'go') }}
+        with:
+          name: coverage-plate-solver-go
+          path: celestial/plate-solver
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['astrophotography-operator'].check && contains(fromJSON(needs.plan.outputs.components)['astrophotography-operator'].jobs, 'go') }}
@@ -1949,18 +1924,6 @@ jobs:
         with:
           name: coverage-per-node-csi-driver-go
           path: per-node-csi-driver
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].check && contains(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs, 'rust') }}
-        with:
-          name: coverage-plate-solver-rust
-          path: celestial/plate-solver
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['plate-solver'].check && contains(fromJSON(needs.plan.outputs.components)['plate-solver'].jobs, 'go') }}
-        with:
-          name: coverage-plate-solver-go
-          path: celestial/plate-solver
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['studio-operator'].check && contains(fromJSON(needs.plan.outputs.components)['studio-operator'].jobs, 'go') }}
@@ -2126,7 +2089,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, toolchains, vulkan, vulkan-publish, astrometry, astrometry-publish, kubernetes, notices, trust, trust-publish, indi, indi-publish, sky, sky-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, plate-solver, plate-solver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
+    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, media-screen, mqtt-operator, mqtt-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

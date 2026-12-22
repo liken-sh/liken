@@ -723,9 +723,11 @@ spec:
                     `CenteringFailed`, `GuidingFailed`, `OutboxFull`,
                     `ExposureFailed`, `Deleting` while a delete of the
                     target waits for promotion, `BelowHorizon` while the
-                    target is below the telescope's horizon, or
+                    target is below the telescope's horizon,
                     `SkyNoAnswer` while the operator's sidecar `sky`
-                    doesn't answer where the target is.
+                    doesn't answer where the target is, or
+                    `WorkerNotReady` while the reservation's worker, which
+                    each frame needs, doesn't answer.
                     `ArchiveAvailable` is `True` when the last promotion
                     succeeded. It is `False`, with a reason such as
                     `ClaimMissing` or `NameConflict`, when the last

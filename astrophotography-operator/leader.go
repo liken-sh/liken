@@ -83,10 +83,10 @@ func (p process) operate(stop context.Context) error {
 	recorder := events.New(context.Background(), client, managedBy, events.Options{Instance: p.pod, Log: p.logs})
 	o := newOperator(client, recorder, newMetrics(version), p.logs)
 	o.pod, o.namespace = p.pod, p.namespace
-	// When workerImage fails, the leader still runs, and each Solver's
-	// Ready condition reports that its pod cannot start.
-	if o.workerImage, err = workerImage(client, p.namespace, p.pod); err != nil {
-		fmt.Fprintf(p.logs, "%s: reading the worker image: %v\n", managedBy, err)
+	// When imagesOf fails, the leader still runs, and each Solver's Ready
+	// condition reports that its pod cannot start.
+	if o.images, err = imagesOf(client, p.namespace, p.pod); err != nil {
+		fmt.Fprintf(p.logs, "%s: reading the images of the solver and worker pods: %v\n", managedBy, err)
 	}
 	// Only the leader serves metrics, because only the leader records
 	// them. When the listener fails to open, the operator logs it and

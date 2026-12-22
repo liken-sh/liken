@@ -1,14 +1,17 @@
 // Package worker is the worker mode of the operator's binary. The
 // operator runs one worker pod for each Reservation that is Activating
-// or Ready and has an outbox. The pod mounts the outbox, extracts the
-// stars from a frame, and reports the outbox's contents and free space.
-// This file defines the HTTP API that the operator calls.
+// or Ready and has an outbox. The pod mounts the outbox and reports its
+// contents and free space. plate-solver runs beside the worker with the
+// same outbox, and finds the stars of a frame for it. This file defines
+// the HTTP API that the operator calls.
 //
 // A request that fails gets a status other than 2xx and a line of text
-// that gives the reason.
+// that gives the reason. 503 means that plate-solver gave no answer, or
+// that the frame is not complete yet, so the same request can succeed
+// later.
 package worker
 
-import "github.com/liken-sh/liken/astrophotography-operator/coordinates"
+import platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 
 const Port = 8080
 
@@ -29,36 +32,22 @@ type ExtractRequest struct {
 	// Frame is the frame's path relative to the outbox's root
 	// (outbox.Frame.Path).
 	Frame string `json:"frame"`
-	Hint  Hint   `json:"hint"`
 }
 
-// Hint is the sky position and plate scale that the operator expects
-// for the frame. The worker writes it into the .axy file, so the solver
-// searches only near that position and scale.
-type Hint struct {
-	// Center is the expected center, J2000, in degrees.
-	Center coordinates.Position `json:"center"`
-	// Radius is how far from Center to search, in degrees. With a
-	// radius of 0 the worker writes no position into the .axy, so the
-	// solver searches the whole sky (a blind solve).
-	Radius float64 `json:"radius"`
-	// ScaleLow and ScaleHigh bound the plate scale, in arcseconds per
-	// pixel.
-	ScaleLow  float64 `json:"scaleLow"`
-	ScaleHigh float64 `json:"scaleHigh"`
-}
-
+// ExtractResponse has the stars of a frame. The operator sends them to the
+// solver.
 type ExtractResponse struct {
-	// AXY is the .axy file that solve-field --just-augment wrote. The
-	// operator sends it to the solver unchanged. It is empty when
-	// SourceExtractor found no stars, because the solver cannot solve an
-	// empty list.
-	AXY []byte `json:"axy"`
-	// Stars is the number of stars that SourceExtractor found.
-	Stars int32 `json:"stars"`
-	// MedianFWHM is the median FWHM_IMAGE of the stars, in pixels. It is
-	// 0 when there are no stars.
-	MedianFWHM float64 `json:"medianFWHM"`
+	// Width and Height are the size of the frame in pixels.
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// Found is the number of stars in the frame. Stars lists only the
+	// brightest of them, brightest first, up to a limit of plate-solver.
+	Found int                `json:"found"`
+	Stars []platesolver.Star `json:"stars"`
+	// MedianFWHM is the median full width at half maximum of the stars, in
+	// pixels. It is nil when no star has a width, which says nothing about
+	// the focus.
+	MedianFWHM *float64 `json:"medianFWHM,omitempty"`
 }
 
 type OutboxResponse struct {

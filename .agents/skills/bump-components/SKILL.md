@@ -281,12 +281,6 @@ release notes of each major release that moved, as in step 3. Roll
 the development builds out to the `liken-1` testbed before any other
 cluster takes them. The reasons for sid are in root plan 82.
 
-`astrometry`, the plate solver, is not a base. But it installs from
-the same snapshot through `vulkan/snapshot.sh`, and
-`vulkan/snapshot.sha256` has the checksums of only one date. So it
-moves with the bases: its `version`, `revision`, digest, and
-`[package.upstream]` change in the same commit.
-
 **The upstream entries.** A pinned version is a date. So each base's
 `package.toml` also lists, under `[package.upstream]`, the upstream
 releases that matter in it, such as `mesa` and `ffmpeg`. Each entry

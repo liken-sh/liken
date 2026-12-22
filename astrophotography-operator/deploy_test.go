@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
@@ -37,9 +38,11 @@ func TestTheBaseAppliesEveryManifestInLikenSystem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing deploy/*.yaml: %v", err)
 	}
+	// kustomize reads these two, and applies neither.
+	notResources := []string{"kustomization.yaml", "image-fields.yaml"}
 	var want []string
 	for _, file := range files {
-		if name := filepath.Base(file); name != "kustomization.yaml" {
+		if name := filepath.Base(file); !slices.Contains(notResources, name) {
 			want = append(want, name)
 		}
 	}
@@ -156,6 +159,51 @@ func TestSkyRunsBesideTheOperator(t *testing.T) {
 	want := []volumeMount{{Name: "sky", MountPath: path.Dir(skySocket)}}
 	if !slices.Equal(pod.InitContainers[0].VolumeMounts, want) || !slices.Equal(pod.Containers[0].VolumeMounts, want) {
 		t.Errorf("sky mounts %+v and the operator %+v, want %+v in both", pod.InitContainers[0].VolumeMounts, pod.Containers[0].VolumeMounts, want)
+	}
+}
+
+// kustomize replaces the image in the variable only when the name in the
+// images field and in deploy/image-fields.yaml match it.
+func TestTheOperatorGetsTheImageOfPlateSolver(t *testing.T) {
+	t.Parallel()
+	var d struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Containers []struct {
+						Env []struct {
+							Name  string `json:"name"`
+							Value string `json:"value"`
+						} `json:"env"`
+					} `json:"containers"`
+				} `json:"spec"`
+			} `json:"template"`
+		} `json:"spec"`
+	}
+	manifest(t, "operator.yaml", "Deployment", &d)
+	images := map[string]string{}
+	for _, v := range d.Spec.Template.Spec.Containers[0].Env {
+		images[v.Name], _, _ = strings.Cut(v.Value, ":")
+	}
+	raw, err := os.ReadFile("deploy/kustomization.yaml")
+	if err != nil {
+		t.Fatalf("reading deploy/kustomization.yaml: %v", err)
+	}
+	var base struct {
+		Configurations []string `json:"configurations"`
+		Images         []struct {
+			Name string `json:"name"`
+		} `json:"images"`
+	}
+	if err := yaml.Unmarshal(raw, &base); err != nil {
+		t.Fatalf("decoding deploy/kustomization.yaml: %v", err)
+	}
+	var names []string
+	for _, image := range base.Images {
+		names = append(names, image.Name)
+	}
+	if got := images[plateSolverImageVariable]; got == "" || !slices.Contains(names, got) || !slices.Contains(base.Configurations, "image-fields.yaml") {
+		t.Errorf("%s has the image %q, want one of the images field, %q, and the configuration image-fields.yaml", plateSolverImageVariable, got, names)
 	}
 }
 

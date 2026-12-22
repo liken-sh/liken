@@ -3,14 +3,19 @@ package worker
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
+	"github.com/liken-sh/liken/celestial/plate-solver/client/clienttest"
 )
 
 func serve(s *Server, method, path string, body []byte) *httptest.ResponseRecorder {
@@ -28,28 +33,43 @@ func extractRequest(t *testing.T, request ExtractRequest) []byte {
 	return body
 }
 
-// The pod's log shows every attempt of a centering, with the frame, the
-// star count, the duration, and the search radius.
+// The log says so when no star has a width, because a 0 would read as a
+// perfect focus.
 func TestAnExtractionReturnsTheStarsAndLogsOneLine(t *testing.T) {
-	p := fakePrograms(t, programsWork)
-	p.put(t, centeringFrame, simulatorFrame)
-	var logs bytes.Buffer
-	reply := serve(NewServer(p.extractor, &logs), http.MethodPost, PathExtract,
-		extractRequest(t, ExtractRequest{Frame: centeringFrame, Hint: nearTheField}))
-	var response ExtractResponse
-	if err := json.Unmarshal(reply.Body.Bytes(), &response); err != nil || response.Stars != 1675 {
-		t.Errorf("the extraction returned %d %.200s, want 1675 stars", reply.Code, reply.Body)
+	width := 4.266
+	cases := []struct {
+		name string
+		fwhm *float64
+		want string
+	}{
+		{"stars with a width", &width, "with a median FWHM of 4.27 pixels"},
+		{"stars without a width", nil, "none with a width"},
 	}
-	if !strings.Contains(logs.String(), "extracted 1675 stars of median FWHM 4.93 pixels from "+centeringFrame) ||
-		!strings.Contains(logs.String(), "with a radius of 5 degrees") {
-		t.Errorf("the log is %q, want the stars, FWHM, frame, and radius of the extraction", logs.String())
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPod(t)
+			p.solver.OnStars(func(platesolver.StarsQuestion) (platesolver.StarsAnswer, error) {
+				answer := clienttest.Answers().Stars
+				answer.MedianFWHM = c.fwhm
+				return answer, nil
+			})
+			var logs bytes.Buffer
+			reply := serve(NewServer(p.extractor, &logs), http.MethodPost, PathExtract, extractRequest(t, ExtractRequest{Frame: centeringFrame}))
+			var response ExtractResponse
+			if err := json.Unmarshal(reply.Body.Bytes(), &response); err != nil || response.Found != 20 || !reflect.DeepEqual(response.MedianFWHM, c.fwhm) {
+				t.Errorf("the extraction returned %d %.200s, want 20 stars and the width of plate-solver", reply.Code, reply.Body)
+			}
+			if !strings.Contains(logs.String(), "found 20 stars in "+centeringFrame) || !strings.Contains(logs.String(), c.want) {
+				t.Errorf("the log is %q, want the stars, the frame, and %q", logs.String(), c.want)
+			}
+		})
 	}
 }
 
 // The outbox response leaves out centering frames and files that are
 // not frames.
 func TestTheOutboxResponseListsOnlyTheTargetsFrames(t *testing.T) {
-	p := fakePrograms(t, programsWork)
+	p := newPod(t)
 	for _, path := range []string{
 		"east-main/east-tonight/m42/M42_0002.fits",
 		"east-main/east-tonight/m42/Red/M42_0001.fits",
@@ -57,7 +77,7 @@ func TestTheOutboxResponseListsOnlyTheTargetsFrames(t *testing.T) {
 		"east-main/stray.fits",
 		"east-main/east-tonight/m42/notes.txt",
 	} {
-		p.put(t, path, nil)
+		p.put(t, path)
 	}
 	reply := serve(NewServer(p.extractor, io.Discard), http.MethodGet, PathOutbox, nil)
 	var response OutboxResponse
@@ -71,7 +91,7 @@ func TestTheOutboxResponseListsOnlyTheTargetsFrames(t *testing.T) {
 }
 
 func TestAnEmptyOutboxReturnsAnEmptyListAndNotNull(t *testing.T) {
-	p := fakePrograms(t, programsWork)
+	p := newPod(t)
 	reply := serve(NewServer(p.extractor, io.Discard), http.MethodGet, PathOutbox, nil)
 	if !strings.Contains(reply.Body.String(), `"frames":[]`) {
 		t.Errorf("the outbox response is %s, want an empty frames list", reply.Body)
@@ -80,9 +100,9 @@ func TestAnEmptyOutboxReturnsAnEmptyListAndNotNull(t *testing.T) {
 
 // A DELETE refuses a FRAMEID that is a path or a pattern.
 func TestADeleteRemovesOnlyThatCenteringFrame(t *testing.T) {
-	p := fakePrograms(t, programsWork)
-	p.put(t, centeringFrame, simulatorFrame)
-	p.put(t, "east-main/east-tonight/_centering/1b2c.fits", simulatorFrame)
+	p := newPod(t)
+	p.put(t, centeringFrame)
+	p.put(t, "east-main/east-tonight/_centering/1b2c.fits")
 	s := NewServer(p.extractor, io.Discard)
 	cases := []struct {
 		path   string
@@ -106,9 +126,18 @@ func TestADeleteRemovesOnlyThatCenteringFrame(t *testing.T) {
 	}
 }
 
+// The operator tries again after a 503, and after no other status.
 func TestEachFailedRequestReturnsAnErrorStatusAndAReason(t *testing.T) {
-	p := fakePrograms(t, programsFail)
-	p.put(t, centeringFrame, simulatorFrame)
+	p := newPod(t)
+	p.put(t, centeringFrame)
+	frame := extractRequest(t, ExtractRequest{Frame: centeringFrame})
+	scripted := func(failure error) Extractor {
+		pod := newPod(t)
+		pod.solver.OnStars(func(platesolver.StarsQuestion) (platesolver.StarsAnswer, error) {
+			return platesolver.StarsAnswer{}, failure
+		})
+		return pod.extractor
+	}
 	gone := p.extractor
 	gone.Outbox = filepath.Join(t.TempDir(), "gone")
 	cases := []struct {
@@ -123,10 +152,10 @@ func TestEachFailedRequestReturnsAnErrorStatusAndAReason(t *testing.T) {
 		{"a POST of the outbox", p.extractor, http.MethodPost, PathOutbox, nil, http.StatusMethodNotAllowed},
 		{"another path", p.extractor, http.MethodGet, "/", nil, http.StatusNotFound},
 		{"a body that is not JSON", p.extractor, http.MethodPost, PathExtract, []byte("{"), http.StatusBadRequest},
-		{"a frame that is missing", p.extractor, http.MethodPost, PathExtract,
-			extractRequest(t, ExtractRequest{Frame: "east-main/east-tonight/_centering/none.fits", Hint: nearTheField}), http.StatusNotFound},
-		{"a program that fails", p.extractor, http.MethodPost, PathExtract,
-			extractRequest(t, ExtractRequest{Frame: centeringFrame, Hint: nearTheField}), http.StatusInternalServerError},
+		{"a path that is no frame", p.extractor, http.MethodPost, PathExtract, extractRequest(t, ExtractRequest{Frame: "../secret"}), http.StatusBadRequest},
+		{"a frame that plate-solver refuses", scripted(clienttest.Refuse("frame: it does not exist")), http.MethodPost, PathExtract, frame, http.StatusBadRequest},
+		{"a frame that is not complete", scripted(clienttest.Unfinished("frame: the file is truncated")), http.MethodPost, PathExtract, frame, http.StatusServiceUnavailable},
+		{"a plate-solver that fails", scripted(errors.New("killed")), http.MethodPost, PathExtract, frame, http.StatusServiceUnavailable},
 		{"an outbox that is not mounted", gone, http.MethodGet, PathOutbox, nil, http.StatusInternalServerError},
 	}
 	for _, c := range cases {

@@ -43,8 +43,8 @@ that reservation is active, the operator chooses a target, slews to
 it, centers it with a plate solve, guides through PHD2, and takes the
 frames through the telescope's INDI server. It moves each frame to the
 archive the target names, and keeps a target's progress across
-nights. It runs the plate solver, astrometry.net, in a pod for each
-`Solver`.
+nights. It runs a plate solver in a pod for each `Solver`, with the
+star catalog that you choose.
 
 ## What they depend on
 

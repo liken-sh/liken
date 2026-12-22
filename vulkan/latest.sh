@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# Report the Debian snapshot that the bases and astrometry install
-# from, and what the newest snapshot of sid holds.
+# Report the Debian snapshot that the bases install from, and what the
+# newest snapshot of sid holds.
 #
-# The five bases, vulkan, vaapi, ffmpeg, mpv, and weston, and the plate
-# solver astrometry install every package from one day of
-# snapshot.debian.org. Each package.toml states that day as its
-# version, and lists under [package.upstream] the releases that the day
-# holds. snapshot.sh in this directory points apt at the day, and
-# snapshot.sha256 holds the checksum of the day's InRelease file.
+# The five bases, vulkan, vaapi, ffmpeg, mpv, and weston, install every
+# package from one day of snapshot.debian.org. Each package.toml states
+# that day as its version, and lists under [package.upstream] the
+# releases that the day holds. snapshot.sh in this directory points apt
+# at the day, and snapshot.sha256 holds the checksum of the day's
+# InRelease file.
 #
 # The channel is sid, which is the newest suite that Debian offers to
 # install as a whole. experimental only adds packages on top of sid.
@@ -28,7 +28,7 @@
 #
 # Usage:
 #   vulkan/latest.sh          report the date and every upstream release
-#   vulkan/latest.sh --bump   move all six images to the newest date:
+#   vulkan/latest.sh --bump   move all five images to the newest date:
 #                             the version, the revision, the upstream
 #                             releases, snapshot.sha256, and the digest
 
@@ -38,7 +38,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=../toolchains/pin.sh
 source "$here/../toolchains/pin.sh"
 root="$(cd "$here/.." && pwd)"
-images=(vulkan vaapi ffmpeg mpv weston astrometry)
+images=(vulkan vaapi ffmpeg mpv weston)
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -48,7 +48,7 @@ latest="$(date -u +%Y%m%d)"
 archive="https://snapshot.debian.org/archive/debian/${latest}T000000Z"
 
 # upstreams prints "image name version" for each [package.upstream]
-# entry of the six images that the snapshot installs.
+# entry of the five images that the snapshot installs.
 upstreams() {
     local image name version
     for image in "${images[@]}"; do
@@ -89,24 +89,13 @@ indexes() {
     done
 }
 
-# A label key cannot hold a dot, so an entry names a Debian package
-# with a dot in another form.
-debian_name() {
-    case "$1" in
-    astrometry-net) echo astrometry.net ;;
-    *) echo "$1" ;;
-    esac
-}
-
 # The version of one entry in the snapshot. An entry that names a
 # binary package, such as mpv, carries the binary's version, which
 # includes a binNMU suffix such as +b4. An entry that names only a
 # source package, such as mesa, carries the source version.
 newest_version() {
-    local name
-    name="$(debian_name "$1")"
-    awk -v n="$name" '$1 == n { print $4 }' "$work/packages" | sort -V | tail -1 | grep . ||
-        awk -v n="$name" '$2 == n { print $3 }' "$work/packages" | sort -V | tail -1
+    awk -v n="$1" '$1 == n { print $4 }' "$work/packages" | sort -V | tail -1 | grep . ||
+        awk -v n="$1" '$2 == n { print $3 }' "$work/packages" | sort -V | tail -1
 }
 
 if indexes >"$work/packages" 2>/dev/null && [[ -s "$work/packages" ]]; then
@@ -116,7 +105,7 @@ else
     latest=""
 fi
 
-row snapshot "$pinned" "$latest" sid sid - "the snapshot.debian.org date of all six images"
+row snapshot "$pinned" "$latest" sid sid - "the snapshot.debian.org date of all five images"
 upstreams | awk '{ print $2, $3 }' | sort -u | awk '{ v[$1] = v[$1] (v[$1] ? "," : "") $2 } END { for (n in v) print n, v[n] }' |
     sort | while read -r name versions; do
     now=""

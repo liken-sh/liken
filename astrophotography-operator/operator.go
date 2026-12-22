@@ -36,10 +36,10 @@ type operator struct {
 	recorder *events.Recorder
 	metrics  *metrics
 	logs     io.Writer
-	// workerImage is the image of the solver and worker pods
-	// (images.go). It is empty when the leader could not find it, and
-	// then no solver or worker pod is created.
-	workerImage string
+	// images are the images of the solver and worker pods (images.go).
+	// They are empty when the leader could not find them, and then no
+	// solver or worker pod is created.
+	images podImages
 
 	changed *changeNotifier
 	stores  *stores

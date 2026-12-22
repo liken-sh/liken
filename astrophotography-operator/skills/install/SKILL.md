@@ -39,11 +39,14 @@ images:
     newTag: <version>
   - name: ghcr.io/liken-sh/sky
     newTag: <sky-version>
+  - name: ghcr.io/liken-sh/plate-solver
+    newTag: <plate-solver-version>
 ```
 
-`sky` is a component of its own, which computes where a target is for
-the operator. For `<sky-version>`, use the version of `sky` that the same
-release lists.
+`sky` and `plate-solver` are components of their own. `sky` computes
+where a target is, and `plate-solver` finds the stars of a frame and
+where it points. For `<sky-version>` and `<plate-solver-version>`, use
+the versions that the same release lists.
 
 Then apply it:
 
@@ -63,11 +66,12 @@ The base creates:
 
 Later, the operator creates a `Deployment` and a `Service` for each
 `Solver` and for each reservation it holds, in that resource's
-namespace. Their pods run `ghcr.io/liken-sh/astrophotography-operator-worker`
-with the same tag as the operator's image, so the `newTag` above sets
-both images. If you pin the operator's image by digest, which has no
-tag, set the environment variable `ASTROPHOTOGRAPHY_WORKER_IMAGE` on
-the operator's `Deployment` to the full worker image reference.
+namespace. Their pods run the operator's own image with `plate-solver`
+beside it. The operator reads the image of `plate-solver` from its
+environment variable `ASTROPHOTOGRAPHY_PLATE_SOLVER_IMAGE`. The base
+makes kustomize change that variable too, so the entry under `images:`
+above sets it. If you write your own manifests, set the variable to the
+full image reference.
 
 This site also serves the [manifests](https://liken.sh/astrophotography/deploy/kustomization.yaml) as
 raw YAML, so you can read them first or write your own.
@@ -140,6 +144,10 @@ resources:
 images:
   - name: ghcr.io/liken-sh/astrophotography-operator
     newTag: <version>
+  - name: ghcr.io/liken-sh/sky
+    newTag: <sky-version>
+  - name: ghcr.io/liken-sh/plate-solver
+    newTag: <plate-solver-version>
 ```
 
 Use the full sha, because git cannot fetch a commit by the eight
@@ -147,7 +155,7 @@ characters in the version.
 
 The same build publishes the manifests as the OCI artifact
 `oci://ghcr.io/liken-sh/astrophotography-operator-deploy:<version>`,
-with the image already set to that version. A Flux `OCIRepository` can
+with every image already set to its version. A Flux `OCIRepository` can
 pull that artifact by its version, with no sha.
 
 ## Remove the operator

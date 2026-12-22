@@ -1,7 +1,7 @@
 # The sky design
 
 Proposed and built on 2026-12-22, as the `sky` part of
-[plan 12 of `astrophotography-operator`](../../../astrophotography-operator/plans/12-the-sky-and-the-solver-come-from-celestial.md).
+[plan 12 of `astrophotography-operator`](../../../astrophotography-operator/plans/completed/12-the-sky-and-the-solver-come-from-celestial.md).
 That plan has the alternatives that we set aside. No operator runs `sky` yet.
 
 ## The problem

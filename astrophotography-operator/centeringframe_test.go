@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
+	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -52,19 +54,40 @@ func TestACenteringFrameHasItsOwnIdentity(t *testing.T) {
 			t.Errorf("the light frame took the centering frame's FRAMEID %s", frameID)
 		}
 
-		var request worker.ExtractRequest
-		w.worker.peers.set(func(f *fakePeers) { request = f.extracts[0] })
-		hint := request.Hint
+		var extract worker.ExtractRequest
+		var solve solver.SolveRequest
+		w.worker.peers.set(func(f *fakePeers) { extract, solve = f.extracts[0], f.solves[0] })
 		// 206.265 × 5.2 µm / 480 mm is 2.2345 arcseconds per pixel.
-		if request.Frame != "east-main/east-tonight/_centering/"+frameID+".fits" || hint.Center != m42Position() || hint.Radius != 5 ||
-			math.Abs(hint.ScaleLow-0.9*2.2345375) > 1e-6 || math.Abs(hint.ScaleHigh-1.1*2.2345375) > 1e-6 {
-			t.Errorf("the worker received the extraction request %+v", request)
+		if extract.Frame != "east-main/east-tonight/_centering/"+frameID+".fits" || solve.Center != m42Position() || solve.Radius != 2 ||
+			math.Abs(solve.ScaleLow-0.9*2.2345375) > 1e-6 || math.Abs(solve.ScaleHigh-1.1*2.2345375) > 1e-6 {
+			t.Errorf("the worker received the request %+v and the solver %+v", extract, solve)
+		}
+		// The exposure takes 5 s, and the frame is solved after it.
+		if since := time.Since(solve.Time); since < 5*time.Second || since > time.Minute {
+			t.Errorf("the solver was told that the exposure started %s ago, want its start", since)
 		}
 		if got := w.worker.deletions(); !slices.Equal(got, []string{frameID}) {
 			t.Errorf("the worker deleted %q, want only the centering frame %s", got, frameID)
 		}
 		if slices.ContainsFunc(w.worker.outboxFrames(), func(p string) bool { return strings.Contains(p, "/_centering/") }) {
 			t.Errorf("the outbox still holds a centering frame: %q", w.worker.outboxFrames())
+		}
+	})
+}
+
+// A pixel of a binned frame covers twice as much of the sky at 2x2.
+func TestTheExpectedScaleFollowsTheBinning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := centeringWorld(t, centeringOn("lab"))
+		binned := centeringTarget(centeringOn("lab"))
+		binned.Spec.Sequences[0].Binning = int32p(2)
+		w.put(targetsPath, binned)
+		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+		waitUntil(t, w.inFlight(t, "m42"))
+		var solve solver.SolveRequest
+		w.worker.peers.set(func(f *fakePeers) { solve = f.solves[0] })
+		if math.Abs(solve.ScaleLow-0.9*4.469075) > 1e-6 || math.Abs(solve.ScaleHigh-1.1*4.469075) > 1e-6 {
+			t.Errorf("the solver was asked for a scale from %g to %g, want 4.469075 arcseconds per pixel within 10%%", solve.ScaleLow, solve.ScaleHigh)
 		}
 	})
 }

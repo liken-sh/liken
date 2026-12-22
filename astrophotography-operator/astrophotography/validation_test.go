@@ -12,9 +12,11 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	celschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel/model"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	celconfig "k8s.io/apiserver/pkg/apis/cel"
+	"k8s.io/apiserver/pkg/cel/common"
 )
 
 // validateWith returns the errors that the API server would return for
@@ -193,17 +195,41 @@ func TestTheArchiveCannotMove(t *testing.T) {
 	}
 }
 
+// A Solver from before spec.catalog existed has none. An update that leaves
+// its spec alone, such as one of a label, must pass.
+func TestTheAPIServerUpdatesASolverWithoutACatalog(t *testing.T) {
+	cases := []struct {
+		name    string
+		spec    map[string]any
+		refusal string
+	}{
+		{"the same spec", map[string]any{"search": map[string]any{"radii": []any{5.0, 10.0}}}, ""},
+		{"another spec", map[string]any{"search": map[string]any{"radii": []any{2.0}}}, "spec.catalog: Required value"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			old := resource(SolverKind, map[string]any{"search": map[string]any{"radii": []any{5.0, 10.0}}})
+			next := resource(SolverKind, c.spec)
+			next["metadata"].(map[string]any)["labels"] = map[string]any{"pier": "east"}
+			internal := internalSchema(t, loadCRD(t, SolverKind))
+			validator, _, _ := validation.NewSchemaValidator(internal)
+			structural, _ := structuralschema.NewStructural(internal)
+			correlated := common.NewCorrelatedObject(next, old, &model.Structural{Structural: structural})
+			verdict(t, validation.ValidateCustomResourceUpdate(field.NewPath(""), next, old, validator, validation.WithRatcheting(correlated)), c.refusal)
+		})
+	}
+}
+
 func TestTheAPIServerAcceptsAndRefusesASolver(t *testing.T) {
 	cases := []struct {
 		name    string
 		spec    map[string]any
 		refusal string
 	}{
-		{"the lab's solver", map[string]any{"indexFiles": map[string]any{"claimName": "astrometry-indexes", "path": ""}}, ""},
-		{"index files in a directory", map[string]any{"indexFiles": map[string]any{"claimName": "astrometry-indexes", "path": "2mass"}}, ""},
-		{"no claim", map[string]any{"indexFiles": map[string]any{}}, "spec.indexFiles.claimName: Required value"},
-		{"a path outside the claim", map[string]any{"indexFiles": map[string]any{"claimName": "a", "path": "a/../.."}},
-			"path is a directory inside the claim"},
+		{"a catalog", map[string]any{"catalog": map[string]any{"image": "ghcr.io/liken-sh/star-catalog-standard:test"}}, ""},
+		{"no catalog", map[string]any{}, "spec.catalog: Required value"},
+		{"a catalog with no image", map[string]any{"catalog": map[string]any{}}, "spec.catalog.image: Required value"},
+		{"an empty image", map[string]any{"catalog": map[string]any{"image": ""}}, "spec.catalog.image: Invalid value"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

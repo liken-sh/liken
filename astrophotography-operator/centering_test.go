@@ -15,6 +15,7 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
+	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -31,7 +32,7 @@ func m42Position() coordinates.Position {
 func northOf(p coordinates.Position, arcseconds float64) solver.SolveResponse {
 	return solver.SolveResponse{
 		Solved: true, Center: &coordinates.Position{RA: p.RA, Dec: p.Dec + arcseconds/3600},
-		Scale: 2.2345, Rotation: 180, Parity: solver.ParityNegative, Index: 4207,
+		Scale: 2.2345, Rotation: 180, Parity: platesolver.Negative,
 	}
 }
 
@@ -70,7 +71,7 @@ func centeringWorld(t *testing.T, c astrophotography.Centering, solutions ...sol
 	w.api.put(solversPath, solverObject("lab", nil))
 	w.api.put(podsPath, podFixture("lab-solver-0", "pod-0", workloadLabels(roleSolver, "lab"), true, ""))
 	w.put(targetsPath, centeringTarget(c))
-	w.configure = func(o *operator) { o.workerImage = testWorkerImage }
+	w.configure = func(o *operator) { o.images = testImages }
 	w.playCamera(t, saves)
 	w.start(t)
 	waitUntil(t, func() bool {

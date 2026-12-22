@@ -81,7 +81,7 @@ them in, with the briefs under `brand/` in place of
   rewrite changes only their words.
 - `library-operator`, with its media browser. The browser's Rust
   coverage floor is 97% and counts test code.
-- The image components: `indi`, `toolchains`, `astrometry`, `ffmpeg`,
+- The image components: `indi`, `toolchains`, `ffmpeg`,
   `mpv`, `notices`, `trust`, `vaapi`, `vulkan`, `weston`, and
   `liken.sh`.
 - The remaining files at the top of the repository.

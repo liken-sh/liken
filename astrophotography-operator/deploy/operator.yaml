@@ -81,6 +81,12 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # The image that the operator runs beside each worker and in
+            # each solver's pod, to find the stars of a frame and where it
+            # points. kustomization.yaml sets the tag, through
+            # image-fields.yaml.
+            - name: ASTROPHOTOGRAPHY_PLATE_SOLVER_IMAGE
+              value: ghcr.io/liken-sh/plate-solver:latest
             # The address of the /metrics listener, which only the copy
             # that holds the Lease opens. deploy/monitoring scrapes it.
             # An empty value turns the listener off.

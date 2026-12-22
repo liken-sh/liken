@@ -261,19 +261,19 @@ func TestAFrameTheRunnerCannotConfirmDoesNotCount(t *testing.T) {
 	}
 }
 
-// With the worker down, the outbox space check fails the frame, and the
-// API server refuses to write that failure to the target. The pass ends
-// with an error, and a later pass takes the frame once the worker
-// responds.
+// The worker goes down during the slew. The outbox space check then fails
+// the frame, and the API server refuses to write that failure to the
+// target. The pass ends with an error, and a later pass takes the frame
+// once the worker responds.
 func TestAFailureThatCannotBeRecordedIsTriedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.worker.set(func() { w.worker.down = true })
 		w.put(targetsPath, target("m42", lights(1)))
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		w.playCamera(t, saves)
 		w.start(t)
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Slewing" })
+		w.worker.set(func() { w.worker.down = true })
 		w.failStatusWrites(1)
 		time.Sleep(time.Minute)
 		w.worker.set(func() { w.worker.down = false })

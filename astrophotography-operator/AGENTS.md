@@ -12,12 +12,13 @@ operator connects to the telescope's INDI server as a client. If the
 telescope has a `Guider`, it also connects to PHD2's event server.
 The operator uses those connections to run the imaging session.
 
-The `astrophotography-operator-worker` image includes the same binary
-and uses `astrometry` as its base. The following workloads run that image.
+The operator creates these workloads, which run its own image. The
+first argument of the binary is the mode (`modes.go`).
 
 - A worker `Deployment` in the reservation's namespace mounts the
-  outbox and finds the stars of a centering frame.
-- A solver `Deployment` for each `Solver` mounts the index files and
+  outbox, reports what is in it, and gives the stars of a centering
+  frame.
+- A solver `Deployment` for each `Solver` has the star catalog and
   solves one star list at a time.
 - A promotion `Job` moves a target's frames from the outbox to the
   archive and appends each one to the target's catalog.
@@ -27,6 +28,15 @@ computes where a target is and when it rises. Any question to it can go
 unanswered. An error of `sky` is never a failure of the target: the
 mount stays where it is, and the runner tries again
 (`skyquestions.go`).
+
+The worker and the solver each have the sidecar `plate-solver`, from
+`celestial/plate-solver`, which does the work on the frame and the stars
+(`platesolver.go`). The mode of our binary serves HTTP to the operator
+and asks the sidecar over a Unix socket. The kernel can end the sidecar
+for its memory, so the operator sends a request again when it gets a 503
+or no answer (`patientPeer`). A catalog is data under a license of its
+own, so it is never a default and never part of an image of ours that
+has a program.
 
 The operator is the only client of the worker and solver. It reads
 the star list from the worker and sends it to the solver, so the

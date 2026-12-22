@@ -1,0 +1,8 @@
+# The images field of kustomization.yaml changes only the image of a
+# container. The operator puts plate-solver into pods that it creates, so
+# its image is in an environment variable of the operator. This file makes
+# kustomize look for image names there too, in this base and in an overlay
+# that uses it.
+images:
+  - path: spec/template/spec/containers[]/env[]/value
+    kind: Deployment

@@ -8,6 +8,9 @@ package main
 // form of the Kubernetes API.
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -58,8 +61,15 @@ type containerPort struct {
 type emptyDir struct{}
 
 type probe struct {
-	HTTPGet       *httpGet `json:"httpGet,omitempty"`
-	PeriodSeconds int32    `json:"periodSeconds,omitempty"`
+	HTTPGet          *httpGet    `json:"httpGet,omitempty"`
+	Exec             *execAction `json:"exec,omitempty"`
+	PeriodSeconds    int32       `json:"periodSeconds,omitempty"`
+	TimeoutSeconds   int32       `json:"timeoutSeconds,omitempty"`
+	FailureThreshold int32       `json:"failureThreshold,omitempty"`
+}
+
+type execAction struct {
+	Command []string `json:"command"`
 }
 
 type httpGet struct {
@@ -81,6 +91,9 @@ func (s *service) GetObjectMeta() memo.Meta { return &s.Metadata.ObjectMeta }
 type serviceSpec struct {
 	Selector map[string]string `json:"selector"`
 	Ports    []servicePort     `json:"ports"`
+	// PublishNotReadyAddresses routes requests also to a pod that is not
+	// Ready.
+	PublishNotReadyAddresses bool `json:"publishNotReadyAddresses,omitempty"`
 }
 
 type servicePort struct {
@@ -110,6 +123,40 @@ func (p *podObject) waiting() string {
 	return scheduled.Message
 }
 
+// cannotStart returns why the pod can't start: the scheduler's message, or
+// the kubelet's reason for a container that waits, such as an image that
+// the node can't pull. It returns "" for a pod that is ready, and for one
+// that is starting.
+func (p *podObject) cannotStart() string {
+	if p.ready() {
+		return ""
+	}
+	if message := p.waiting(); message != "" {
+		return message
+	}
+	for _, status := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
+		waits := status.State.Waiting
+		// The kubelet gives these two reasons in the normal course of a
+		// start.
+		if waits == nil || waits.Reason == "" || waits.Reason == "PodInitializing" || waits.Reason == "ContainerCreating" {
+			continue
+		}
+		return fmt.Sprintf("the container %s waits with the reason %s: %s", status.Name, waits.Reason, waits.Message)
+	}
+	return ""
+}
+
+// initContainer returns the status of an init container, which is empty
+// before the kubelet reports one.
+func (p *podObject) initContainer(name string) containerStatus {
+	for _, status := range p.Status.InitContainerStatuses {
+		if status.Name == name {
+			return status
+		}
+	}
+	return containerStatus{}
+}
+
 // workloadLabels returns the labels of every object that the operator
 // creates for a resource. The managed-by label is what the operator's
 // watches select. The label for the resource's role and name is what
@@ -130,13 +177,6 @@ func workloadSecurity() *podSecurity {
 		FSGroup: driverID, FSGroupChangePolicy: "OnRootMismatch",
 		SeccompProfile: &seccompProfile{Type: "RuntimeDefault"},
 	}
-}
-
-// solverSecurity is workloadSecurity without fsGroup.
-func solverSecurity() *podSecurity {
-	security := workloadSecurity()
-	security.FSGroup, security.FSGroupChangePolicy = 0, ""
-	return security
 }
 
 // restricted is the security context of every workload container. It

@@ -121,8 +121,6 @@ func TestTheExampleRefersOnlyToItsOwnObjects(t *testing.T) {
 	}
 	var target Target
 	decodeStrict(t, ofKind(t, TargetKind.Name)[0], &target)
-	var solver Solver
-	decodeStrict(t, ofKind(t, SolverKind.Name)[0], &solver)
 	var reservation observatory.Reservation
 	decodeStrict(t, ofKind(t, observatory.ReservationKind.Name)[0], &reservation)
 	cases := []struct {
@@ -130,7 +128,6 @@ func TestTheExampleRefersOnlyToItsOwnObjects(t *testing.T) {
 	}{
 		{"the Target's archive", "PersistentVolumeClaim", target.Spec.Archive.ClaimName},
 		{"the Target's solver", SolverKind.Name, target.Spec.Centering.Solver},
-		{"the Solver's index files", "PersistentVolumeClaim", solver.Spec.IndexFiles.ClaimName},
 		{"the Reservation's outbox", "PersistentVolumeClaim", reservation.Spec.Outbox.ClaimName},
 	}
 	for _, c := range cases {

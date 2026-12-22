@@ -18,12 +18,11 @@ You need:
   uses `m42` in the namespace `observatory`.
 * A telescope that `observatory-operator` runs, such as the `east`
   telescope of its example observatory of INDI simulators.
-* A cluster that can pull the image
-  `ghcr.io/liken-sh/astrophotography-operator-worker`. For each
-  reservation, the operator starts a worker pod that mounts the outbox.
-  The worker reports the outbox's free space and finds the stars in a
-  centering frame. The operator starts no exposure until the worker
-  responds.
+* A cluster that can pull the image `ghcr.io/liken-sh/plate-solver`. For
+  each reservation, the operator starts a worker pod that mounts the
+  outbox. The worker reports the outbox's free space, and `plate-solver`
+  beside it finds the stars in a centering frame. The operator starts no
+  exposure until the worker responds.
 * For a target with `centering`, a `Solver` that is `Ready`
   ([Set up a solver](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/)). Without one, the
   operator images the target without centering it.
@@ -55,6 +54,35 @@ operator does not start an exposure while less than three frames of
 space are free. Do not use `ReadWriteOncePod`, because the camera, the
 worker, and the promotion `Job` all mount the claim.
 
+## Stay with a German equatorial mount
+
+Nothing in this operator or in `observatory-operator` stops the mount
+at the meridian, or flips it. A German equatorial mount that tracks a
+target past the meridian can drive the telescope or the camera into its
+pier. Do not leave one unattended with a target that crosses the
+meridian during the reservation:
+
+* Find when the target crosses, which KStars calls its transit time. The
+  operator chooses among all the targets of the namespace, so check each
+  one that it can reach.
+* Set the reservation's `end` before the first crossing, or stay with the
+  telescope and end the reservation yourself.
+* If the mount has a limit of its own that stops it, set the limit, and
+  watch it stop the mount once before you trust it.
+
+The mount also keeps tracking while the operator takes no frames. For
+example, when the worker of the reservation stops answering between two
+targets, the operator waits for it. Until then, the mount tracks the last
+target and PHD2 guides on it, past the meridian too.
+
+After the crossing, flip the mount yourself and reserve the telescope
+again. A target keeps its progress.
+
+A fork mount, or another one that doesn't have to flip, can track
+through the meridian. Even so, some failures wait for a person. A target
+whose centering failed isn't tried again by the same reservation, for
+example.
+
 ## Reserve the telescope
 
 A `Reservation` gives the telescope to the operator for a night. These
@@ -67,7 +95,8 @@ fields matter to this operator:
 * `end` is when the night ends. The operator does not end a
   reservation itself, so without an `end` the telescope stays unparked
   and tracking after the last frame, until you delete the reservation.
-  Set it near the next dawn at your site.
+  Set it near the next dawn at your site, or before a target crosses the
+  meridian, as the section above says.
 
 ```sh
 kubectl apply -n observatory -f - <<'EOF'

@@ -1,6 +1,6 @@
 ---
 name: set-up-a-solver
-description: "Choose astrometry.net's index files for a camera's field, load them into a PersistentVolumeClaim, declare a Solver, and check that it is Ready with its index series. Use when a Target needs spec.centering, when adding index files, or when a Solver is not Ready."
+description: "Choose a star catalog image for a camera's field of view, read its license, declare a Solver, and check that it is Ready with its catalog. Move a Solver from astrometry.net's index files to a catalog. Use when a Target needs spec.centering, when a Solver is not Ready, when a frame does not solve, or after an upgrade that leaves a Solver with the reason NoCatalog."
 ---
 
 This skill is the guide at https://liken.sh/astrophotography/docs/guides/set-up-a-solver/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -8,99 +8,81 @@ This skill is the guide at https://liken.sh/astrophotography/docs/guides/set-up-
 # Set up a solver
 
 This guide gives your targets a plate solver. At the end, a `Solver` is
-`Ready` and lists the index series it loaded, and a target can use it
-by setting `spec.centering.solver` to its name. [Solvers](https://liken.sh/astrophotography/docs/concepts/solvers/)
-explains how a solve works and why the index files stay on one claim.
+`Ready` with a star catalog, and a target can use it by setting
+`spec.centering.solver` to its name. [Solvers](https://liken.sh/astrophotography/docs/concepts/solvers/)
+explains how a solve works.
+
+If your `Solver` has `spec.indexFiles`, start at [Move from index
+files to a catalog](#move-from-index-files-to-a-catalog).
 
 You need:
 
 * `astrophotography-operator` installed, as
-  [the install guide](https://liken.sh/astrophotography/docs/guides/install/) describes. The solver's
-  pod runs the image `astrophotography-operator-worker`, with the same
-  tag as the operator's image.
-* A `StorageClass` that can provision a claim of a few hundred
-  megabytes, such as `local-path`.
-* The focal length of each optical tube you image with, and the pixel
-  size of each camera.
+  [the install guide](https://liken.sh/astrophotography/docs/guides/install/) describes.
+* A cluster that can mount an image as a volume. Kubernetes has had
+  [image volumes](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/)
+  as a stable feature since version 1.36, and the container runtime has
+  to support them too. `liken` does.
+* A node with room for the catalog, which takes from 0.5 GB to 11.6 GB.
+* The focal length of each optical tube that you image with, and the
+  width of each camera's sensor.
 * `kubectl` access to the namespace of your observatory. This guide
   uses `observatory`.
 
-## Choose the index files
+## Read the license of the catalog
 
-astrometry.net matches quads of four stars against its index files,
-and each series of index files holds quads of one range of sizes.
-Choose the series whose quads fit in your field: a series whose
-smallest quads are wider than the field's short side cannot solve it.
+A solver matches the stars of a frame against a catalog of known stars.
+The catalogs that we publish have data of the European Space Agency's
+Gaia mission, under the license [CC BY-NC 3.0
+IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/). It lets you
+use the data and pass it on if you give credit and your use is not
+commercial. If your use brings a financial gain, directly or not, [ask
+ESA for permission](https://www.cosmos.esa.int/web/esdc/terms-and-conditions)
+first. That is why no catalog is the default, and why you name one
+yourself.
 
-The plate scale, in arcseconds per pixel, is 206.265 × the pixel size
-in µm / the focal length in mm. The field's short side, in
-arcminutes, is the scale × the camera's short side in pixels / 60.
-The CCD simulator of `observatory-operator`'s example has pixels of
-5.2 µm and 1024 rows, so behind a tube of 480 mm its scale is 2.235
-arcseconds per pixel and its short side is 38.1 arcminutes.
+Keep these credit lines with every copy of the catalog:
 
-| Series | Quads, in arcminutes | Fits a short side of |
-|---|---|---|
-| 4206 | 16 to 22 | 16 arcminutes or more |
-| 4207 | 22 to 30 | 22 arcminutes or more |
-| 4208 | 30 to 42 | 30 arcminutes or more |
-| 4209 | 42 to 60 | 42 arcminutes or more |
-
-A series of smaller quads also fits, and solves a frame with fewer
-bright stars, but its files are larger. For the field of 38.1
-arcminutes, 4207 and 4208 fit, and 4209 does not.
-
-The 4200 series are built from 2MASS, and the 4100 series from
-Tycho-2. 2MASS reaches fainter stars. Series 4205 to 4207 come as 12
-tiles of the sky each, the smaller series as 48 tiles, and 4208 and
-the larger series as one file each. Download them from
-[data.astrometry.net](http://data.astrometry.net/4200/), or install
-Debian's or Ubuntu's downloader packages on a computer, such as
-`astrometry-data-2mass-07` for 4207 and `astrometry-data-2mass-08-19`
-for 4208 and the larger series, and copy the files from
-`/usr/share/astrometry`. The packages name the files by scale, such as
-`index-2mass-07-00.fits` for the first tile of 4207. The solver reads
-each file's series from its header, so only the pattern
-`index-*.fits` matters in a name.
-
-## Load the index files into a claim
-
-Create a claim large enough for the files. The 13 files of 4207 and
-4208 take 236 MiB:
-
-```sh
-kubectl apply -n observatory -f - <<'EOF'
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: astrometry-indexes
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 512Mi
-EOF
+```text
+Credit: ESA, Gaia DPAC
+Credit: ESA
 ```
 
-Start a pod that mounts the claim, and copy the files into it with
-`tar` over `kubectl exec`:
+Each image has the whole license in `/LICENSE`, and `/NOTICE` has the
+acknowledgement that ESA asks for in published work. The license covers
+the catalog. It doesn't cover the operator, which is MIT.
 
-```sh
-kubectl run -n observatory astrometry-load --image=busybox:1.38.0 --restart=Never \
-  --overrides='{"spec":{"containers":[{"name":"load","image":"busybox:1.38.0","command":["sleep","3600"],
-    "volumeMounts":[{"name":"indexes","mountPath":"/indexes"}]}],
-    "volumes":[{"name":"indexes","persistentVolumeClaim":{"claimName":"astrometry-indexes"}}]}}'
-kubectl wait -n observatory --for=condition=Ready pod/astrometry-load
-tar -C /usr/share/astrometry -cf - index-2mass-07-*.fits index-2mass-08.fits \
-  | kubectl exec -i -n observatory astrometry-load -- tar -xf - -C /indexes
-kubectl exec -n observatory astrometry-load -- ls -l /indexes
-kubectl delete -n observatory pod astrometry-load
-```
+## Choose a catalog
 
-A `local-path` claim is bound to the node of the first pod that
-mounts it, so the solver's pod starts on that node too. To keep the
-files in a directory of a claim that holds other data, extract them
-into that directory, and name it in `spec.indexFiles.path`.
+Each catalog keeps the brightest stars of every part of the sky. A
+larger one keeps more of them, so it solves a narrower field. To find
+the width of your field in arcminutes, multiply the width of the sensor
+in millimeters by 3438 and divide by the focal length in millimeters. A
+sensor 23.5 mm wide on a tube of 1000 mm has a field of 81 arcminutes,
+which is more than a degree.
+
+| Image | Download | Space on the node | For a field |
+|---|---|---|---|
+| `ghcr.io/liken-sh/star-catalog-small` | 236 MB | 0.5 GB | 1 degree wide or more |
+| `ghcr.io/liken-sh/star-catalog-standard` | 1.9 GB | 4.1 GB | 20 arcminutes wide or more |
+| `ghcr.io/liken-sh/star-catalog-full` | 5.4 GB | 11.6 GB | narrower than 20 arcminutes, or crowded along the Milky Way |
+
+The space on the node is about twice the download, because containerd
+keeps the compressed layer beside the unpacked catalog.
+
+Choose for the narrowest field of the telescopes that share the
+`Solver`. If you aren't sure, choose `standard`. A field can be at most
+about 27 degrees from corner to corner, so a solver can't center a
+camera with a very wide lens.
+
+## Build your own catalog
+
+You don't need our images. The [README of
+`star-catalog`](https://github.com/liken-sh/liken/blob/main/celestial/star-catalog/README.md#build-a-catalog-yourself)
+has the commands that build a catalog from ESA's own files, and the
+`Dockerfile` that makes an image of it. The solver needs one thing of an
+image: the catalog is the file `/catalog.bin`, and every user can read
+it. The license of the data is the same when you build it yourself.
 
 ## Declare the solver
 
@@ -111,72 +93,112 @@ kind: Solver
 metadata:
   name: lab
 spec:
-  indexFiles:
-    claimName: astrometry-indexes
+  catalog:
+    image: ghcr.io/liken-sh/star-catalog-standard:gaia_dr4.20261209-1
 EOF
-kubectl wait -n observatory --for=condition=Ready solver/lab --timeout=5m
+kubectl wait -n observatory --for=condition=Ready solver/lab --timeout=30m
 ```
 
 The operator creates the `Deployment` and the `Service` `lab-solver`.
-The pod reads the header of each index file, and the `Solver` lists
-each series it found:
+The `Solver` turns `Ready` when the node has pulled the catalog, so do
+this before the night. At 4.3 MB/s, the download of `standard` takes
+about 7 minutes. The node
+keeps the image, and a pod that starts there again doesn't pull it.
+
+A `Solver`'s name is at most 56 characters, because its `Service` is
+named `<name>-solver`.
+
+## Check the solver
 
 ```sh
 kubectl get solver -n observatory lab
 ```
 
 ```
-NAME   READY   REASON   INDEXES     AGE
-lab    True    Loaded   4207,4208   40s
+NAME   READY   REASON   RELEASE   STARS      AGE
+lab    True    Loaded   DR4       39321600   4m
 ```
 
-A `Solver`'s name is at most 56 characters, because its `Service` is
-named `<name>-solver`.
+`RELEASE` is the release of Gaia that the stars come from, and `STARS`
+is the number of stars in the catalog. `-o wide` also shows the image,
+and the faintest magnitude that the catalog can have.
+
+To check a solve before the night, image a target of the [example
+observatory](https://liken.sh/observatory/docs/guides/install/) with
+`centering`. Its frame, 48 by 38 arcminutes, needs the catalog
+`standard`. The solver's log has a line for each search:
+
+```sh
+kubectl logs -n observatory deployment/lab-solver -c solver
+```
 
 ## Set how far a solve searches
 
-The operator tells the solver where it expects the frame to point,
-and the radius around that point to search. When a frame does not
-solve, it tries each next radius of `spec.search.radii`, and then the
-whole sky when `spec.search.blind` is `true`. The radii are in degrees,
-and the defaults are `[5, 10]` and `true`. A frame that cannot be solved
-uses up to 60 seconds of CPU time in each attempt, and the solves for
-other telescopes wait until it ends. When your mount's slews end within
-a degree of the target, a shorter list gives up sooner:
+The operator tells the solver where the frame should point, and how far
+from there it can be. When a frame doesn't solve within the first radius
+of `spec.search.radii`, the operator tries each next one. The radii are
+in degrees, at most 20, and the default is `[2, 5]`.
+
+A search goes outward from the expected position. So a wide radius takes
+longer only when the frame is far away or can't be solved. The solver
+gives up a search after 60 seconds, and the frames of other telescopes
+wait until then. When your mount's slews end within a degree of the
+target, a shorter list gives up sooner:
 
 ```yaml
 spec:
   search:
     radii: [2]
-    blind: false
 ```
 
-## Add index files
+There is no search of the whole sky. When a slew ends farther from the
+target than the last radius, align the mount yourself.
 
-Copy the new files into the claim as above, while the solver runs.
-The solver's pod watches its directory, and loads each file when the
-program that writes it closes it, or renames it into the directory.
-So the solver never loads a half-copied file, and a `Job` can download
-index files into the claim while the solver runs. The `Solver`'s `INDEXES` column and its `Ready` message change
-when the file is loaded:
+## Move from index files to a catalog
 
-```sh
-kubectl get solver -n observatory lab
-```
+Earlier versions of the operator solved frames with astrometry.net, and
+a `Solver` named a claim of index files. This version has no use for
+index files. A `Solver` from before keeps its place in the cluster, but
+it is not `Ready`, with the reason `NoCatalog`, and its targets are
+imaged without centering until you change it. Do these steps between two
+nights:
 
-The solver stops using a file when the file is deleted or renamed out
-of the directory. It also stops using a file that is modified in
-place, until the writer closes it.
+1. Add the image of `plate-solver` to your `kustomization.yaml`, as
+   [the install guide](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) shows.
+   If you set the environment variable `ASTROPHOTOGRAPHY_WORKER_IMAGE`
+   on the operator's `Deployment`, remove it.
+2. Change the manifest of each `Solver`:
 
-The solver receives inotify events for the files that any pod on its
-own node writes, and a `local-path` claim's pods all run on one node.
-On a network file system, such as NFS, the solver receives no event
-for a file that a pod on another node writes. In that case, restart the solver after the copy:
+   | Before | Now |
+   |---|---|
+   | `spec.indexFiles` | Remove it. Set `spec.catalog.image` to the catalog that you [chose](#choose-a-catalog). |
+   | `spec.search.blind` | Remove it. The last radius is the widest search. |
+   | `spec.search.radii` | Set it to `[2, 5]`, the new default. The cluster stored the old default, `[5, 10]`, in your `Solver`, and keeps it until you set another. A radius over 20 stays valid in a `Solver` that has one, and counts as 20. |
 
-```sh
-kubectl rollout restart -n observatory deployment/lab-solver
-kubectl wait -n observatory --for=condition=Ready solver/lab --timeout=5m
-```
+3. Apply the new version of the operator, and right after it the
+   manifest of each `Solver`. From the moment that the new CRD is in the
+   cluster, `kubectl apply` refuses a manifest that still has the old
+   fields.
+
+   If you use Flux, change the manifests in the same commit as the
+   version of the operator, or in the next one. With the new CRD, the API
+   server refuses Flux's server-side apply of `spec.indexFiles`, because
+   the schema doesn't declare the field. The `Kustomization` with the
+   `Solver` then fails, and applies none of its changes until the
+   manifest has only the new fields.
+4. [Check the solver](#check-the-solver).
+5. Delete the claim of the index files, if nothing else is in it. In the
+   earlier version of this guide, its name was `astrometry-indexes`:
+
+   ```sh
+   kubectl delete pvc -n observatory astrometry-indexes
+   ```
+
+The columns `INDEXES` and the fields `status.indexes` and
+`status.series` are gone too, so change a script that reads them to
+`status.catalog`. The nodes delete the images
+`astrophotography-operator-worker` and `astrometry` by themselves when
+they need the space.
 
 ## When the solver is not Ready
 
@@ -185,20 +207,24 @@ the `Event` of each transition:
 
 | Reason | What to do |
 |---|---|
-| `ClaimMissing` | Create the claim that `spec.indexFiles.claimName` names, in the `Solver`'s namespace. |
-| `NoIndexFiles` | The directory holds no `index-*.fits` file that the solver could read. Check `spec.indexFiles.path`, and copy the files. The `Solver` turns `Ready` when the first file is loaded. |
-| `PodNotReady` | The message gives the scheduler's reason, or the error of the pod. `kubectl logs -n observatory deployment/lab-solver` shows what the solver read and each solve. |
-
-The solver leaves out a file that matches `index-*.fits` but does not
-read as an index file, or that ends before all of its data, and loads
-the rest. Its log names each file it left out:
-
-```sh
-kubectl logs -n observatory deployment/lab-solver | grep 'left out'
-```
-
-Replace the file. The solver reads it again when the copy closes it.
+| `NoCatalog` | The `Solver` is from an earlier version of the operator. [Move it to a catalog](#move-from-index-files-to-a-catalog). |
+| `CatalogPullFailed` | The node can't pull the image in `spec.catalog.image`. The message has the registry's answer. Check the name and the tag, the node's way to the registry, and the free space on the node. For a private registry, add an `imagePullSecrets` entry to the `ServiceAccount` `default` of the namespace, which the pod runs as. |
+| `CatalogNotMounted` | The API server or the container runtime can't mount an image as a volume, and the message says which. Update Kubernetes to 1.36 or later, and the container runtime with it. On an older Kubernetes, turn on the feature gate `ImageVolume` for the API server and for the kubelet. |
+| `CatalogNotOpened` | The file `/catalog.bin` is missing from the image, or isn't a catalog. If the image has the file, the API server can be too old to know image volumes: it then mounts an empty directory. |
+| `PodNotReady` | The pod is starting, the node is still pulling the catalog, or the pod can't start. The message has the reason when the scheduler or the kubelet puts one in the pod's status. When it has none and the pod stays like this, read the `Event`s at the end of `kubectl describe pod -n observatory -l astrophotography.liken.sh/solver=lab`. The `Event` `FailedMount` for the volume `catalog` means that the kubelet can't mount an image as a volume: do as for `CatalogNotMounted`. |
 
 While the `Solver` is not `Ready`, the operator images each target
 that names it without centering, and each such reservation gets the
 `Warning` `AstrophotographyNotCentered`.
+
+## When a frame does not solve
+
+A target whose centering frames don't solve gets `Imaging` `False` with
+the reason `CenteringFailed`. The message says why:
+
+| Message | What to do |
+|---|---|
+| `stars are too few to match`, or `the frame has no stars` | A solution needs 15 stars that match. The operator has already tried twice the exposure. Set a longer `spec.centering.exposure` in the target, and check the focus: a star far out of focus isn't found at all. Clouds do the same. |
+| `no stars of the catalog within 5 degrees match` | The telescope points farther away, the catalog has too few stars for the field, or the focal length of the `OpticalTube` is wrong. A plate scale that is more than 10% off never matches. |
+| `The solver ran out of time before it had searched everywhere` | This doesn't mean that the frame matches nothing. Give the solver's pod a faster node, or align the mount, so that the frame is nearer to the target. |
+| `are too far to one side of the frame` | Something hides a part of the frame, such as a cloud, a tree, or the dome. |

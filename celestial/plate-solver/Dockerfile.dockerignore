@@ -1,0 +1,10 @@
+# The image is the Rust program, so a change to a test or to the Go client
+# doesn't build it again. The build downloads celestial-solver itself.
+*
+!Cargo.toml
+!Cargo.lock
+!celestial-solver/
+celestial-solver/cache/
+celestial-solver/source/
+!src/
+!static-libc.sh

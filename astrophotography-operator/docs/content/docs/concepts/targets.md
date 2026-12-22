@@ -159,5 +159,5 @@ explains the levels.
 | Condition | `True` | `False` reasons |
 |---|---|---|
 | `Complete` | every sequence has at least its count archived | `WorkLeft` |
-| `Imaging` | a reservation images the target; the reason is `Slewing`, `Centering`, `Guiding`, or `Exposing` | `Waiting`, `Suspended`, `SequencesDone`, `NoTrain`, `NoFilter`, `SlewFailed`, `CenteringFailed`, `GuidingFailed`, `OutboxFull`, `ExposureFailed`, `Deleting`, `BelowHorizon`, `SkyNoAnswer` |
+| `Imaging` | a reservation images the target; the reason is `Slewing`, `Centering`, `Guiding`, or `Exposing` | `Waiting`, `Suspended`, `SequencesDone`, `NoTrain`, `NoFilter`, `SlewFailed`, `CenteringFailed`, `GuidingFailed`, `OutboxFull`, `ExposureFailed`, `Deleting`, `BelowHorizon`, `SkyNoAnswer`, `WorkerNotReady` |
 | `ArchiveAvailable` | the last promotion succeeded | `ClaimMissing`, `Unschedulable`, `CopyFailed`, `VerifyFailed`, `NameConflict` |

@@ -1,7 +1,6 @@
 // Package astrophotography defines the Go types of the API group
 // astrophotography.liken.sh, version v1alpha1. A person declares a
-// Target to image an object. A Solver serves the astrometry.net index
-// files.
+// Target to image an object. A Solver finds where a frame points.
 //
 // The object, metadata, and condition types come from
 // observatory-operator's observatory package, so both API groups decode

@@ -11,15 +11,14 @@ import (
 )
 
 func labSolver(more map[string]any) map[string]any {
-	spec := map[string]any{"indexFiles": map[string]any{"claimName": "astrometry-indexes"}}
+	spec := map[string]any{"catalog": map[string]any{"image": "ghcr.io/liken-sh/star-catalog-standard:test"}}
 	for key, value := range more {
 		spec[key] = value
 	}
 	return spec
 }
 
-// When spec.search is omitted, the CRD defaults it to radii of 5° and
-// 10°, then a blind solve.
+// When spec.search is omitted, the CRD defaults it to radii of 2° and 5°.
 func TestTheCRDFillsTheSolversSearch(t *testing.T) {
 	structural, err := structuralschema.NewStructural(internalSchema(t, loadCRD(t, SolverKind)))
 	if err != nil {
@@ -32,8 +31,8 @@ func TestTheCRDFillsTheSolversSearch(t *testing.T) {
 	if err := json.Unmarshal(raw, &solver); err != nil {
 		t.Fatalf("decoding the defaulted Solver: %v", err)
 	}
-	if !slices.Equal(solver.Spec.Search.Radii, []float64{5, 10}) || !solver.Spec.Search.Blind {
-		t.Errorf("search = %+v, want radii [5 10] and blind", solver.Spec.Search)
+	if !slices.Equal(solver.Spec.Search.Radii, []float64{2, 5}) {
+		t.Errorf("search = %+v, want radii [2 5]", solver.Spec.Search)
 	}
 }
 
@@ -43,10 +42,10 @@ func TestTheAPIServerAcceptsAndRefusesASolversSearch(t *testing.T) {
 		search  map[string]any
 		refusal string
 	}{
-		{"one radius and no blind solve", map[string]any{"radii": []any{2.0}, "blind": false}, ""},
+		{"one radius", map[string]any{"radii": []any{2.0}}, ""},
 		{"no radius", map[string]any{"radii": []any{}}, "spec.search.radii"},
 		{"a radius of 0", map[string]any{"radii": []any{0.0}}, "spec.search.radii[0]"},
-		{"a radius past the pole", map[string]any{"radii": []any{181.0}}, "spec.search.radii[0]"},
+		{"a radius that plate-solver refuses", map[string]any{"radii": []any{20.5}}, "spec.search.radii[0]"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

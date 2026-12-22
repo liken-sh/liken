@@ -21,7 +21,7 @@ import (
 // creates each object once, and replaces the Deployment once, from the
 // API server's copy and not from the older copy in the store.
 func TestAPassDoesNotActOnACopyOlderThanItsOwnWrite(t *testing.T) {
-	edited := map[string]any{"indexFiles": map[string]any{"claimName": "indexes-2"}}
+	edited := map[string]any{"catalog": map[string]any{"image": "registry.lab/full:1"}}
 	cases := []struct {
 		name string
 		// before runs while the watches are current, and during runs
@@ -114,7 +114,7 @@ func writtenWorkload(t *testing.T, solverObject map[string]any) (map[string]any,
 	t.Helper()
 	var s astrophotography.Solver
 	asJSON(t, solverObject, &s)
-	w := solverWorkload(&s, testWorkerImage)
+	w := solverWorkload(&s, testImages)
 	w.deployment.Metadata.Annotations = map[string]string{templateAnnotation: w.stamp()}
 	var d, svc map[string]any
 	asJSON(t, w.deployment, &d)

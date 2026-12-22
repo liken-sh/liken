@@ -81,9 +81,8 @@ and its `package.toml` for its jobs and its outputs.
   `deploy/`, the `smoke/`, and the manual from the sibling that runs
   the same kind of workload. Say in the plan which sibling each part
   comes from.
-- **A pinned image of upstream programs**: `astrometry`, with
-  `version`, `revision`, and `[package.upstream]` in its
-  `package.toml`. The rules of the tag and the revision are in the
+- **A pinned image of upstream programs**: `indi`, with `version`,
+  `revision`, and `[package.upstream]` in its `package.toml`. The rules of the tag and the revision are in the
   "Pinned components" section of the `releases` skill and in the
   `bump-components` skill.
 

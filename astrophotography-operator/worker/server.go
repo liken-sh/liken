@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
 // maxRequest limits the size of an extraction request body, which is a
-// frame path and a search hint of a few numbers.
+// frame path.
 const maxRequest = 64 << 10
 
 // Server serves the worker's HTTP paths.
@@ -59,17 +61,27 @@ func (s *Server) serveExtract(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fmt.Fprintf(s.logs, "extracting the stars of %s stopped after %s: %v\n", request.Frame, took, err)
 	} else {
-		fmt.Fprintf(s.logs, "extracted %d stars of median FWHM %.2f pixels from %s in %s, with a radius of %g degrees\n",
-			result.Stars, result.MedianFWHM, request.Frame, took, request.Hint.Radius)
+		fmt.Fprintf(s.logs, "found %d stars in %s in %s, %s\n", result.Found, request.Frame, took, widthText(result.MedianFWHM))
 	}
 	reply(w, result, err)
+}
+
+// widthText formats the median width of the stars for the log.
+func widthText(fwhm *float64) string {
+	if fwhm == nil {
+		return "none with a width"
+	}
+	return fmt.Sprintf("with a median FWHM of %.2f pixels", *fwhm)
 }
 
 // reply writes body as JSON, or, when err is not nil, an HTTP error with
 // the status that err maps to.
 func reply(w http.ResponseWriter, body any, err error) {
+	var refused *platesolver.RefusedError
 	switch {
-	case errors.Is(err, ErrBadRequest):
+	case errors.Is(err, platesolver.ErrNoAnswer):
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	case errors.Is(err, ErrBadRequest), errors.As(err, &refused):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, ErrNoSuchFrame), errors.Is(err, fs.ErrNotExist):
 		http.Error(w, err.Error(), http.StatusNotFound)

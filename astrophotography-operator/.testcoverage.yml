@@ -32,9 +32,5 @@ threshold:
   # read after an open, and the fallback for a share that refuses
   # RENAME_NOREPLACE, which tmpfs never does.
   #
-  # solver/ and worker/: a write into a job's directory that fails after
-  # the directory was made, a centering frame that matches and then
-  # cannot be removed, an inotify instance that the kernel refuses, and
-  # an index directory that appears or is removed between its watch and
-  # its read.
+  # worker/: a centering frame that matches and then cannot be removed.
   total: 97

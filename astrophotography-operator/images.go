@@ -1,48 +1,37 @@
 package main
 
-// The solver and worker pods run the worker image: the operator's image
-// repository with the suffix -worker, at the operator's tag. The
-// operator reads its own image from its pod, so one tag in a
-// kustomization sets both images. library-operator derives its other
-// images the same way. ASTROPHOTOGRAPHY_WORKER_IMAGE overrides the
-// derivation, and a cluster that sets the operator's image by digest
-// needs it, because a digest has no tag to copy.
+// The images of the solver and worker pods. Both run the operator's own
+// image, which the operator reads from its own pod, and the image of
+// plate-solver beside it. plate-solver is a component with a version of its
+// own, so deploy/operator.yaml sets its image in an environment variable.
 
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
-const workerImageVariable = "ASTROPHOTOGRAPHY_WORKER_IMAGE"
+const plateSolverImageVariable = "ASTROPHOTOGRAPHY_PLATE_SOLVER_IMAGE"
 
-// workerImage returns the image for the solver and worker pods. The
-// operator calls it once, after it becomes the leader. When the
-// environment variable is not set, it reads the operator's own pod
-// (ownimage.go).
-func workerImage(client *apiclient.Client, namespace, podName string) (string, error) {
-	if image := os.Getenv(workerImageVariable); image != "" {
-		return image, nil
-	}
-	image, err := ownImage(client, namespace, podName)
-	if err != nil {
-		return "", err
-	}
-	return deriveWorkerImage(image)
+// podImages are the images of the solver and worker pods. Both are empty
+// when the leader could not find one of them.
+type podImages struct {
+	operator    string
+	plateSolver string
 }
 
-// deriveWorkerImage returns the worker image in the operator image's
-// repository, with the same tag. Only the part after the last "/" can
-// hold a tag. A "@" there marks a digest, and a ":" before that "/" is
-// a registry port.
-func deriveWorkerImage(reference string) (string, error) {
-	name := reference[strings.LastIndex(reference, "/")+1:]
-	colon := strings.LastIndex(name, ":")
-	if strings.Contains(name, "@") || colon <= 0 || colon == len(name)-1 {
-		return "", fmt.Errorf("the operator's image %q has no tag, so set %s to the worker's image", reference, workerImageVariable)
+// imagesOf returns the images of the solver and worker pods. The operator
+// calls it once, after it becomes the leader, because neither can change
+// while the operator's pod runs.
+func imagesOf(client *apiclient.Client, namespace, podName string) (podImages, error) {
+	plateSolver := os.Getenv(plateSolverImageVariable)
+	if plateSolver == "" {
+		return podImages{}, fmt.Errorf("%s is not set, and it names the image of plate-solver", plateSolverImageVariable)
 	}
-	cut := len(reference) - len(name) + colon
-	return reference[:cut] + "-worker" + reference[cut:], nil
+	own, err := ownImage(client, namespace, podName)
+	if err != nil {
+		return podImages{}, err
+	}
+	return podImages{operator: own, plateSolver: plateSolver}, nil
 }

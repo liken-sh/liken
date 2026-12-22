@@ -1,9 +1,8 @@
 package main
 
-// The promotion Jobs run the operator's binary, so they run the
-// operator's image. The operator reads that image from its own pod, so
-// only the operator's Deployment sets it. images.go derives the worker
-// image from it.
+// The promotion Jobs, the workers, and the solvers run the operator's
+// binary, so they run the operator's image. The operator reads that image
+// from its own pod, so only the operator's Deployment sets it.
 
 import (
 	"fmt"

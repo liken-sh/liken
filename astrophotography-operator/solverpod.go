@@ -2,7 +2,7 @@ package main
 
 // The workload of a Solver: a one-replica Deployment and a Service in
 // the Solver's namespace. The pod runs this binary in its solver mode,
-// from the worker image, which builds on the astrometry image.
+// beside plate-solver with the star catalog.
 
 import (
 	"path"
@@ -14,9 +14,12 @@ import (
 
 const roleSolver = "solver"
 
+// The image of a catalog has the file catalog.bin in its root, and the pod
+// mounts the image at catalogDir.
 const (
-	indexesDir = "/indexes"
-	workDir    = "/work"
+	catalogVolume = "catalog"
+	catalogDir    = "/catalog"
+	catalogFile   = "catalog.bin"
 )
 
 // solverName is the name of a Solver's Deployment and Service. The CRD
@@ -24,27 +27,21 @@ const (
 // 63-character Service name.
 func solverName(solver string) string { return solver + "-solver" }
 
-func solverWorkload(s *astrophotography.Solver, image string) workload {
+func solverWorkload(s *astrophotography.Solver, images podImages) workload {
 	name, namespace := solverName(s.Metadata.Name), s.Metadata.Namespace
 	labels := workloadLabels(roleSolver, s.Metadata.Name)
 	owners := owner(astrophotography.APIVersion, astrophotography.SolverKind.Name, s.Metadata.Name, s.Metadata.UID)
-	solve := container{
-		Name:  "solver",
-		Image: image,
-		Args: []string{"solver",
-			"--indexes", path.Join(indexesDir, s.Spec.IndexFiles.Path),
-			"--work", workDir,
-		},
+	serve := container{
+		Name:            "solver",
+		Image:           images.operator,
+		Args:            []string{"solver", "--plate-solver", plateSolverSocket},
 		Ports:           []containerPort{{Name: "http", ContainerPort: solver.Port}},
 		SecurityContext: restricted(),
-		VolumeMounts: []volumeMount{
-			{Name: "indexes", MountPath: indexesDir, ReadOnly: true},
-			{Name: "work", MountPath: workDir},
-		},
-		// The solver reads the header of every index file before it
-		// listens, so a ready pod already lists its index files.
-		ReadinessProbe: &probe{HTTPGet: &httpGet{Path: solver.PathIndexes, Port: "http"}, PeriodSeconds: 10},
-		Resources:      &resources{Requests: map[string]string{"cpu": "100m", "memory": "64Mi"}},
+		VolumeMounts:    []volumeMount{plateSolverMount},
+		// The response needs an answer of plate-solver, so a ready pod has
+		// its catalog open.
+		ReadinessProbe: &probe{HTTPGet: &httpGet{Path: solver.PathCatalog, Port: "http"}, PeriodSeconds: 10, TimeoutSeconds: 5},
+		Resources:      &resources{Requests: map[string]string{"cpu": "10m", "memory": "32Mi"}},
 	}
 	d := &deployment{
 		APIVersion: "apps/v1", Kind: "Deployment",
@@ -52,22 +49,23 @@ func solverWorkload(s *astrophotography.Solver, image string) workload {
 		Spec: deploymentSpec{
 			Replicas: int32Pointer(1),
 			Selector: labelSelector{MatchLabels: labels},
-			// The index files' claim is often ReadWriteOnce, which only
-			// one node can mount at a time. Recreate stops the old pod
-			// before the new pod mounts the claim.
+			// Recreate stops the old pod first. With a rolling update, the
+			// pod of the old catalog would keep the Solver Ready while the
+			// new catalog can't be pulled, and nothing would say so.
 			Strategy: strategy{Type: "Recreate"},
 			Template: podTemplate{
 				Metadata: metaOf("", "", labels, nil),
 				Spec: podSpec{
 					EnableServiceLinks:           boolPointer(false),
 					AutomountServiceAccountToken: boolPointer(false),
-					// No fsGroup, so the kubelet does not change the ownership
-					// of the read-only claim's files.
-					SecurityContext: solverSecurity(),
-					Containers:      []container{solve},
+					SecurityContext:              workloadSecurity(),
+					InitContainers: []container{plateSolverSidecar(images.plateSolver,
+						[]string{"--socket", plateSolverSocket, "--catalog", path.Join(catalogDir, catalogFile)},
+						volumeMount{Name: catalogVolume, MountPath: catalogDir})},
+					Containers: []container{serve},
 					Volumes: []volume{
-						{Name: "indexes", PersistentVolumeClaim: &claimName{ClaimName: s.Spec.IndexFiles.ClaimName, ReadOnly: true}},
-						{Name: "work", EmptyDir: &emptyDir{}},
+						plateSolverVolume,
+						{Name: catalogVolume, Image: &imageVolume{Reference: s.Spec.Catalog.Image}},
 					},
 				},
 			},

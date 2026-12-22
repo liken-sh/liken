@@ -2,8 +2,8 @@ package main
 
 // The binary runs as the solver or the worker when its first argument
 // is the mode's name, and the rest are the mode's flags. The operator
-// runs both modes in pods from the worker image, which has the
-// astrometry programs.
+// runs each mode in a pod beside plate-solver (platesolver.go). The mode
+// serves the pod's HTTP API and asks plate-solver over its socket.
 
 import (
 	"context"
@@ -28,33 +28,11 @@ var modes = map[string]mode{
 }
 
 func runSolver(ctx context.Context, args []string, logs io.Writer) error {
-	options, err := solver.ParseOptions(args, logs)
+	server, err := solver.ParseOptions(args, logs)
 	if err != nil {
 		return err
 	}
-	serving, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	server, err := solver.Start(serving, options, logs)
-	if err != nil {
-		return err
-	}
-	// When the watch of the index directory fails for good, the mode
-	// ends, so that the kubelet restarts the container and the watch
-	// starts again.
-	go func() {
-		select {
-		case err := <-server.Failed():
-			stop(fmt.Errorf("watching the index files: %w", err))
-		case <-serving.Done():
-		}
-	}()
-	if err := serveMode(serving, ":"+strconv.Itoa(solver.Port), server); err != nil {
-		return err
-	}
-	if ctx.Err() != nil {
-		return nil
-	}
-	return context.Cause(serving)
+	return serveMode(ctx, ":"+strconv.Itoa(solver.Port), server)
 }
 
 func runWorker(ctx context.Context, args []string, logs io.Writer) error {

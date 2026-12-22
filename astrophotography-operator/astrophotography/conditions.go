@@ -56,6 +56,10 @@ const (
 	// Target is, gives no answer. No runner claims the Target or slews to
 	// it until sky answers.
 	ReasonSkyNoAnswer = "SkyNoAnswer"
+	// ReasonWorkerNotReady means that the reservation's worker, which each
+	// frame needs, does not answer yet. The runner keeps the Target and
+	// slews to it when the worker answers.
+	ReasonWorkerNotReady = "WorkerNotReady"
 )
 
 // The reasons of ArchiveAvailable.
@@ -68,11 +72,22 @@ const (
 	ReasonNameConflict  = "NameConflict"
 )
 
-// The condition of a Solver and its reasons. ReasonClaimMissing is
-// also a reason of ArchiveAvailable.
+// The condition of a Solver and its reasons.
 const (
-	ConditionReady     = "Ready"
-	ReasonLoaded       = "Loaded"
-	ReasonNoIndexFiles = "NoIndexFiles"
-	ReasonPodNotReady  = "PodNotReady"
+	ConditionReady = "Ready"
+	ReasonLoaded   = "Loaded"
+	// ReasonNoCatalog means that the Solver has no spec.catalog. The CRD
+	// refuses a new Solver without one, but a Solver from before the field
+	// existed stays in the cluster until a person edits it.
+	ReasonNoCatalog = "NoCatalog"
+	// ReasonCatalogPullFailed means that the node can't pull the image of
+	// the catalog.
+	ReasonCatalogPullFailed = "CatalogPullFailed"
+	// ReasonCatalogNotMounted means that the API server or the container
+	// runtime doesn't mount an image as a volume.
+	ReasonCatalogNotMounted = "CatalogNotMounted"
+	// ReasonCatalogNotOpened means that plate-solver can't read the file of
+	// the catalog, or that the file isn't there.
+	ReasonCatalogNotOpened = "CatalogNotOpened"
+	ReasonPodNotReady      = "PodNotReady"
 )

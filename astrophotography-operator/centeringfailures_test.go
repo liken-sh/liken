@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
+	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -44,15 +46,18 @@ func TestCenteringFails(t *testing.T) {
 	}{
 		{"no frame solves", func(w *runnerWorld, _ *observatory.Reservation) {
 			w.worker.peers.set(func(f *fakePeers) { f.reach = -1 })
-		}, "no centering frame of round 1 solved, at 5s or at 10s", ""},
+		}, "no centering frame of round 1 solved, at 5s or at 10s: no stars of the catalog match", ""},
+		{"the search runs out of time", func(w *runnerWorld, _ *observatory.Reservation) {
+			w.worker.peers.set(func(f *fakePeers) { f.reach, f.limitReached = -1, true })
+		}, "The solver ran out of time before it had searched everywhere, so the frame can still be near the target", ""},
 		{"the rounds run out", func(w *runnerWorld, _ *observatory.Reservation) {
 			w.worker.peers.set(func(f *fakePeers) {
 				f.solutions = []solver.SolveResponse{northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600)}
 			})
 		}, "after 5 rounds the error is 600.0 arcseconds, more than the tolerance of 30", ""},
 		{"the worker fails", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) { f.failExtract = true })
-		}, "cannot open the frame", ""},
+			w.worker.peers.set(func(f *fakePeers) { f.failures[worker.PathExtract] = repeated(http.StatusBadRequest, 1) })
+		}, "finding the stars of", ""},
 		{"the camera reports no pixel size", func(w *runnerWorld, _ *observatory.Reservation) {
 			w.indi.Report(ccdINDI, "CCD_INFO", "CCD_PIXEL_SIZE", "0")
 		}, "CCD Simulator reports no pixel size in CCD_INFO", ""},

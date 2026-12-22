@@ -237,9 +237,7 @@ itself" describes.
 
 A base installs from a dated snapshot of Debian sid. `indi` installs
 from dated snapshots of Ubuntu, the INDI PPA, and the PHD2 PPA. CI
-builds the images of `indi` only when its tag is new. `astrometry` is the
-plate solver that `astrophotography-operator` runs. It is pinned on
-the Debian snapshot of the bases and moves with them. `star-catalog` is
+builds the images of `indi` only when its tag is new. `star-catalog` is
 the star catalogs of `celestial-solver`, and its version names the Gaia
 release and the date of upstream's files. `trust` pins the
 CA bundle that the OS build uses, and that every image that verifies

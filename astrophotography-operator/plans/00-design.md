@@ -73,9 +73,8 @@ real, and it sizes its stars from the focuser simulator's position, so
 focus and grading measures respond. PHD2 guides the guide camera
 simulator, and the weather simulator can turn unsafe. On the dev
 cluster's QEMU fleet, a whole night needs no network, once the images
-are loaded and the `Solver`'s claim holds index files from the laptop.
-The lab registry of the dev cluster serves the images that the laptop
-built, and [plan 08](completed/08-the-component-and-the-first-session.md) holds
+and the star catalog are loaded. The lab registry of the dev cluster
+serves the images that the laptop built, and [plan 08](completed/08-the-component-and-the-first-session.md) holds
 the drill of the first session.
 
 The simulators do not model the time of day or clouds. The CCD
@@ -123,3 +122,4 @@ The plans are otherwise in the order they build on each other.
 | [09](09-a-targets-position-by-name.md) | A target's position by name, from a catalog in the image |
 | [10](10-planetary-and-solar-imaging.md) | Planetary and solar imaging, a stub |
 | [11](11-the-scheduler-chooses-by-the-sun-the-moon-and-the-work-left.md) | Choosing the next target from the sun, the moon, the work left, and the cost of a switch |
+| [12](completed/12-the-sky-and-the-solver-come-from-celestial.md) | Built: `sky` and `plate-solver` from `celestial/` in place of the operator's own astronomy and the `astrometry` image, and the catalog as an image |

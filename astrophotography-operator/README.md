@@ -30,12 +30,12 @@ during a `Reservation` whose `spec.holder` is
 outbox. The outbox is the claim where the camera writes each frame
 first, close to the camera.
 
-To center a target, a `Solver` needs a claim that contains
-astrometry.net's index files. You fill that claim yourself, so a
-night needs no network access. The solver, and the workers that
-extract the stars of a frame, run on the
-[`astrometry`](../astrometry/) image. `observatory-operator` runs with
-or without this operator.
+To center a target, a `Solver` needs a star catalog, which is an image
+that you choose. [`star-catalog`](../celestial/star-catalog/) publishes
+some, with data that isn't for commercial use.
+[`plate-solver`](../celestial/plate-solver/) finds the stars of a frame
+and matches them with the catalog. `observatory-operator` runs with or
+without this operator.
 
 ## The kinds
 
@@ -43,7 +43,7 @@ or without this operator.
   filter, exposure, and count, its priority, its optical train, and
   its archive, with the file name of each frame.
 - `Solver` is a plate solver that a target selects for centering. It
-  names the claim of its index files, and the operator runs one
+  names the image of its star catalog, and the operator runs one
   solver pod for it.
 
 [`sky`](../celestial/sky/) runs as a sidecar of the operator and computes

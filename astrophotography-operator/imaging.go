@@ -129,6 +129,9 @@ func (w *work) run(ctx context.Context) error {
 	if err := w.checkFilters(); err != nil {
 		return err
 	}
+	if over, err := w.waitForWorker(ctx); over || err != nil {
+		return err
+	}
 	if err := w.aim(ctx); err != nil {
 		return err
 	}
@@ -158,26 +161,38 @@ func (w *work) aim(ctx context.Context) error {
 	return nil
 }
 
-// next reads the target again and exposes one frame of it. It returns
-// true when the work on the target is over.
-func (w *work) next(ctx context.Context) (bool, error) {
+// reread reads the target again and returns the index of its next
+// sequence. It returns true when the work on the target is over, and then
+// has released the target when this reservation still had it.
+func (w *work) reread(ctx context.Context) (int, bool, error) {
 	t, err := w.r.o.readTarget(w.r.namespace, w.target.Metadata.Name)
 	if err != nil {
-		return true, err
+		return 0, true, err
 	}
 	if t.Metadata.UID != w.target.Metadata.UID || t.Status.Reservation != w.r.name {
-		return true, nil
+		return 0, true, nil
 	}
 	w.target = t
 	index, left := nextSequence(aligned(t))
 	if t.Spec.Suspend || !left || t.Metadata.DeletionTimestamp != nil {
-		return true, w.r.releaseIneligible(t)
+		return 0, true, w.r.releaseIneligible(t)
 	}
 	if b, err := w.r.stillUp(ctx, t); err != nil {
-		return true, err
+		return 0, true, err
 	} else if b != nil {
-		return true, w.r.markBelow(ctx, t, b)
+		return 0, true, w.r.markBelow(ctx, t, b)
 	}
+	return index, false, nil
+}
+
+// next reads the target again and exposes one frame of it. It returns
+// true when the work on the target is over.
+func (w *work) next(ctx context.Context) (bool, error) {
+	index, over, err := w.reread(ctx)
+	if over || err != nil {
+		return true, err
+	}
+	t := w.target
 	if t.Spec.Coordinates != w.aimed {
 		w.afterFrame = false
 		if err := w.aim(ctx); err != nil {

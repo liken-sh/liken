@@ -101,6 +101,7 @@ type podSpec struct {
 	EnableServiceLinks            *bool        `json:"enableServiceLinks,omitempty"`
 	AutomountServiceAccountToken  *bool        `json:"automountServiceAccountToken,omitempty"`
 	SecurityContext               *podSecurity `json:"securityContext,omitempty"`
+	InitContainers                []container  `json:"initContainers,omitempty"`
 	Containers                    []container  `json:"containers"`
 	Volumes                       []volume     `json:"volumes,omitempty"`
 }
@@ -125,8 +126,13 @@ type container struct {
 	Ports           []containerPort    `json:"ports,omitempty"`
 	VolumeMounts    []volumeMount      `json:"volumeMounts,omitempty"`
 	SecurityContext *containerSecurity `json:"securityContext,omitempty"`
+	StartupProbe    *probe             `json:"startupProbe,omitempty"`
 	ReadinessProbe  *probe             `json:"readinessProbe,omitempty"`
 	Resources       *resources         `json:"resources,omitempty"`
+	// RestartPolicy is Always on a native sidecar, an init container that
+	// keeps running.
+	RestartPolicy            string `json:"restartPolicy,omitempty"`
+	TerminationMessagePolicy string `json:"terminationMessagePolicy,omitempty"`
 }
 
 type containerSecurity struct {
@@ -154,6 +160,12 @@ type volume struct {
 	Name                  string     `json:"name"`
 	PersistentVolumeClaim *claimName `json:"persistentVolumeClaim,omitempty"`
 	EmptyDir              *emptyDir  `json:"emptyDir,omitempty"`
+	// Image mounts the files of an image, read-only.
+	Image *imageVolume `json:"image,omitempty"`
+}
+
+type imageVolume struct {
+	Reference string `json:"reference"`
 }
 
 type claimName struct {
@@ -168,22 +180,33 @@ type podObject struct {
 }
 
 type podStatus struct {
-	Conditions        []objectCondition `json:"conditions,omitempty"`
-	PodIP             string            `json:"podIP,omitempty"`
-	ContainerStatuses []containerStatus `json:"containerStatuses,omitempty"`
+	Conditions            []objectCondition `json:"conditions,omitempty"`
+	PodIP                 string            `json:"podIP,omitempty"`
+	InitContainerStatuses []containerStatus `json:"initContainerStatuses,omitempty"`
+	ContainerStatuses     []containerStatus `json:"containerStatuses,omitempty"`
 }
 
 type containerStatus struct {
 	Name  string         `json:"name"`
 	State containerState `json:"state"`
+	// LastState is how the container last ended, while it waits for its
+	// next start.
+	LastState containerState `json:"lastState,omitzero"`
 }
 
 type containerState struct {
+	Waiting    *waiting    `json:"waiting,omitempty"`
 	Terminated *terminated `json:"terminated,omitempty"`
+}
+
+type waiting struct {
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 type terminated struct {
 	ExitCode int32  `json:"exitCode"`
+	Reason   string `json:"reason,omitempty"`
 	Message  string `json:"message,omitempty"`
 }
 

@@ -40,3 +40,8 @@ images:
     newTag: latest
   - name: ghcr.io/liken-sh/sky
     newTag: latest
+  - name: ghcr.io/liken-sh/plate-solver
+    newTag: latest
+
+configurations:
+  - image-fields.yaml

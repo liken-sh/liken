@@ -13,8 +13,8 @@ image that a publish job pushes, with `--scanners vuln
 --ignore-unfixed --format sarif`, and the job uploads the SARIF file to
 code scanning under the category `trivy/<image>`.
 
-The bases `vulkan`, `vaapi`, `ffmpeg`, `mpv`, and `weston`, and
-`astrometry`, install from one snapshot of Debian sid
+The bases `vulkan`, `vaapi`, `ffmpeg`, `mpv`, and `weston`
+install from one snapshot of Debian sid
 (`vulkan/latest.sh`), and every image built on a base carries that
 base's packages. Each base is a closure that records its packages in
 `/var/lib/dpkg/status.d/` and copies `/etc/os-release` and

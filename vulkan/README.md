@@ -39,7 +39,7 @@ as the build context `builder`, for these scripts:
 - `closure.sh` is the closure library. It collects the files that a
   program loads, and writes the notices and the dpkg records of the
   packages they came from. It also deletes from a tree each file that
-  the base image below it already contains. The bases, `astrometry`,
+  the base image below it already contains. The bases,
   `git-csi-driver`, and `audio-operator` use it.
   `indi/closure.sh` is a copy of it. The inference closures of
   `library-operator` use their own `inference-closure.sh`.
@@ -47,8 +47,8 @@ as the build context `builder`, for these scripts:
   snapshot.debian.org. It checks each `InRelease` file against its
   sha256 in `snapshot.sha256`. An image of another component passes
   the version of `vulkan` as the date.
-- `latest.sh` reports the snapshot date of the bases and `astrometry`,
-  and the upstream releases in the newest snapshot. `latest.sh --bump`
+- `latest.sh` reports the snapshot date of the bases, and the upstream
+  releases in the newest snapshot. `latest.sh --bump`
   moves those images to the newest date.
 
 The image publishes under the tag `<version>-<revision>`, where the

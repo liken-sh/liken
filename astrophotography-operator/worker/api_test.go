@@ -8,24 +8,25 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
 func TestTheWireFormOfEachMessage(t *testing.T) {
+	width := 2.7
 	cases := []struct {
 		name    string
 		message any
 		want    string
 	}{
 		{"an extraction of a centering frame",
-			ExtractRequest{
-				Frame: "east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits",
-				Hint:  Hint{Center: coordinates.Position{RA: 83.822083, Dec: -5.391111}, Radius: 5, ScaleLow: 2.0115, ScaleHigh: 2.4585},
-			},
-			`{"frame":"east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits","hint":{"center":{"ra":83.822083,"dec":-5.391111},"radius":5,"scaleLow":2.0115,"scaleHigh":2.4585}}`},
+			ExtractRequest{Frame: "east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits"},
+			`{"frame":"east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits"}`},
 		{"the stars of a frame",
-			ExtractResponse{AXY: []byte("SIMPLE"), Stars: 212, MedianFWHM: 2.7},
-			`{"axy":"U0lNUExF","stars":212,"medianFWHM":2.7}`},
+			ExtractResponse{Width: 1280, Height: 1024, Found: 212, Stars: []platesolver.Star{{X: 1.5, Y: 2, Flux: 300}}, MedianFWHM: &width},
+			`{"width":1280,"height":1024,"found":212,"stars":[{"x":1.5,"y":2,"flux":300}],"medianFWHM":2.7}`},
+		{"a frame whose stars have no width",
+			ExtractResponse{Width: 1280, Height: 1024, Stars: []platesolver.Star{}},
+			`{"width":1280,"height":1024,"found":0,"stars":[]}`},
 		{"the outbox",
 			OutboxResponse{FreeBytes: 1073741824, Frames: []string{"east-main/east-tonight/m42/M42_0001.fits"}},
 			`{"freeBytes":1073741824,"frames":["east-main/east-tonight/m42/M42_0001.fits"]}`},

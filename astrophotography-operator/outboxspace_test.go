@@ -54,8 +54,9 @@ func TestAFullOutboxWithPromotionAfterTheReservation(t *testing.T) {
 	})
 }
 
-// When the worker cannot report the outbox's free space, the runner
-// does not expose. When the worker responds again, the night continues.
+// When the worker stops to report the outbox's free space during the
+// slew, the runner does not expose. When the worker responds again, the
+// night continues.
 func TestAWorkerThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -73,11 +74,12 @@ func TestAWorkerThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				c.fault(w.worker, true)
 				w.put(targetsPath, target("m42", lights(1)))
 				w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 				w.playCamera(t, saves)
 				w.start(t)
+				waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Slewing" })
+				c.fault(w.worker, true)
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False ExposureFailed" })
 				events := w.runnerEvents("Target", "m42")
 				if last := events[len(events)-1]; !strings.Contains(last.Message, c.message) {

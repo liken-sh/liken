@@ -20,9 +20,11 @@ import (
 )
 
 const (
-	testWorkerImage = "ghcr.io/liken-sh/astrophotography-operator-worker:test"
 	servicesPath    = "/api/v1/services"
+	labCatalogImage = "ghcr.io/liken-sh/star-catalog-standard:test"
 )
+
+var testImages = podImages{operator: "ghcr.io/liken-sh/astrophotography-operator:test", plateSolver: "ghcr.io/liken-sh/plate-solver:test"}
 
 type operatorWorld struct {
 	api   *fakeAPI
@@ -40,7 +42,7 @@ func startWorkloads(t *testing.T, change func(o *operator)) *operatorWorld {
 	recorder := events.New(t.Context(), client, managedBy, events.Options{Instance: operatorPodName, Log: io.Discard})
 	logs := &lockedLog{}
 	o := newOperator(client, recorder, newMetrics("dev"), logs)
-	o.workerImage = testWorkerImage
+	o.images = testImages
 	peers := newFakePeers()
 	o.peerClient = apiservertest.Start(t, peers).Client()
 	if change != nil {
@@ -67,8 +69,8 @@ func settle() {
 // CRD's default search settings, and merges spec into its spec.
 func solverObject(name string, spec map[string]any) map[string]any {
 	full := map[string]any{
-		"indexFiles": map[string]any{"claimName": "astrometry-indexes"},
-		"search":     map[string]any{"radii": []any{5.0, 10.0}, "blind": true},
+		"catalog": map[string]any{"image": labCatalogImage},
+		"search":  map[string]any{"radii": []any{2.0, 5.0}},
 	}
 	for key, value := range spec {
 		full[key] = value

@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find why a Target does not start, stops, or does not reach the archive, from its conditions and Events and the reservation's Events, and fix it: a target with no reservation, Imaging False with OutboxFull, ExposureFailed, GuidingFailed, NoFilter, NoTrain, SlewFailed, CenteringFailed, or Deleting, ArchiveAvailable False with ClaimMissing, Unschedulable, CopyFailed, VerifyFailed, or NameConflict, the Events AstrophotographyNoOutbox, AstrophotographyIdle, AstrophotographyWorkerPending, AstrophotographyOutboxFull, AstrophotographyNotCentered, PromotionReportLost, and PromotionRetry, the retry annotation for a frame that failed, a Solver that is not Ready, a target that does not delete, and an outbox claim that does not delete. Use when a target does not image, when frames stay pending, or when a condition is False."
+description: "Find why a Target does not start, stops, or does not reach the archive, from its conditions and Events and the reservation's Events, and fix it: a target with no reservation, Imaging False with OutboxFull, WorkerNotReady, ExposureFailed, GuidingFailed, NoFilter, NoTrain, SlewFailed, CenteringFailed, or Deleting, ArchiveAvailable False with ClaimMissing, Unschedulable, CopyFailed, VerifyFailed, or NameConflict, the Events AstrophotographyNoOutbox, AstrophotographyIdle, AstrophotographyWorkerPending, AstrophotographyOutboxFull, AstrophotographyNotCentered, PromotionReportLost, and PromotionRetry, the retry annotation for a frame that failed, a plate-solver that does not run, a Solver that is not Ready, a target that does not delete, and an outbox claim that does not delete. Use when a target does not image, when frames stay pending, or when a condition is False."
 ---
 
 This skill is the guide at https://liken.sh/astrophotography/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -83,12 +83,13 @@ kubectl get target m42 -n observatory \
 | `SkyNoAnswer` | `sky`, the sidecar that computes where a target is, doesn't answer, so the mount doesn't slew. The message gives the error. The operator asks again every 30 seconds, and a frame that is exposing goes on. | See [The sidecar sky does not answer](#the-sidecar-sky-does-not-answer). |
 | `SequencesDone` | Every frame the sequences want is pending or archived. | Nothing. `Complete` turns `True` when the last frame reaches the archive. If it stays `False`, see [A frame does not reach the archive](#a-frame-does-not-reach-the-archive). |
 | `OutboxFull` | The outbox has less than three frames' size free. The reservation gets the `Warning` `AstrophotographyOutboxFull`. The operator keeps the target and exposes again when space is free. | With `promotion: Continuous`, check that promotion moves frames out. With `AfterReservation`, nothing frees space before the reservation ends, so give the outbox more space. |
+| `WorkerNotReady` | The worker of the reservation, which each frame needs, doesn't answer yet. The operator keeps the target, and slews to it when the worker answers. This is normal for some seconds at the start of a reservation. Between two targets, the mount keeps tracking the last one during the wait, and PHD2 keeps guiding. | Read the message, which has the reason when the worker's pod can't start. See [plate-solver does not run](#plate-solver-does-not-run). |
 | `ExposureFailed` | The last exposure produced no frame. The driver reported `Alert`, did not finish within the exposure plus 2 minutes, or saved the frame under another name, or the worker did not respond. The operator keeps the target and starts the next frame a minute later. | Read the message. A frame under another name means a client, such as Ekos, changed the camera's upload settings. A worker that does not respond is often still starting. See `AstrophotographyWorkerPending` below. |
 | `GuidingFailed` | PHD2 did not respond, found no star, refused a guide or a dither command, or did not settle. The message gives PHD2's reason. The operator keeps the target and guides again a minute later. | Clouds hide the star most often. Check PHD2 in KStars, as [Guide with PHD2](https://liken.sh/observatory/docs/guides/guide-with-phd2/) describes. When PHD2 did not stop for a slew, the operator released the target: edit the target to make it eligible again. |
 | `NoFilter` | The target uses a filter that the train's `FilterWheel` does not have, or the train has no `FilterWheel`. Before the slew, the operator checks the filters of the centering and of each sequence that has frames left, so a wrong name releases the target before the mount moves. A train with no `FilterWheel` fails at the first frame that needs a filter, after the slew. The operator released the target. | Fix the filter's name in the target. The names are in the `FilterWheel`'s `spec.filters`. |
 | `NoTrain` | The session has no imaging camera on the target's `opticalTrain`. The operator released the target. | Fix `opticalTrain` in the target, or reserve the telescope that has the train. |
 | `SlewFailed` | The mount refused to unpark, to track, or to slew, did not finish slewing within 10 minutes, or the session has no `Mount`. The operator released the target. | Check the mount in KStars or in its resource's status, then edit the target or reserve again. |
-| `CenteringFailed` | No centering frame solved, the rounds ran out outside the tolerance, or the worker, the solver, the camera, or the mount failed. The message says which. The operator released the target. | Read the message and `status.centering`. A frame that does not solve can need a longer `centering.exposure`, or index files that fit the field ([Set up a solver](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/#choose-the-index-files)). A tolerance smaller than the mount can reach needs a larger `centering.tolerance` or more `centering.attempts`. |
+| `CenteringFailed` | No centering frame solved, the rounds ran out outside the tolerance, or the worker, the solver, the camera, or the mount failed. The message says which. The operator released the target. | Read the message and `status.centering`. For a frame that does not solve, [the solver guide](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/#when-a-frame-does-not-solve) has the fix for each message. A tolerance smaller than the mount can reach needs a larger `centering.tolerance` or more `centering.attempts`. |
 
 A target that the operator released keeps its counts, and the operator
 moves on to the next eligible target of the namespace.
@@ -111,6 +112,36 @@ promoted. If the pod waits with `ImagePullBackOff`, correct the tag of
 `ghcr.io/liken-sh/sky` in your `kustomization.yaml`. [Install the
 operator](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) says which one to
 use.
+
+## plate-solver does not run
+
+`plate-solver` runs as a sidecar in the pod of each reservation's worker
+and in the pod of each `Solver`. It finds the stars of a centering
+frame, and where they are on the sky.
+
+When it fails, the kubelet restarts it, and the operator asks it again
+for a minute. After that, the target gets `CenteringFailed` with
+`plate-solver gave no answer` in the message. Read its log, and why it
+last ended:
+
+```sh
+kubectl describe pod -n observatory -l astrophotography.liken.sh/worker=east-tonight
+kubectl logs -n observatory deployment/east-tonight-astrophotography -c plate-solver --previous
+```
+
+`OOMKilled` means that a frame needed more than the memory limit of the
+container, 512 MiB. Please [report
+it](https://github.com/liken-sh/liken/issues) with the size of your
+frames.
+
+When `plate-solver` never started, the worker doesn't start either, and
+the operator takes no frame at all. The reservation gets the `Warning`
+`AstrophotographyWorkerPending` with the reason. The target gets
+`Imaging` `False` with the reason `WorkerNotReady`, and the mount doesn't
+slew to it. The night goes on by itself when the worker answers. If the pod waits with `ImagePullBackOff`, correct the tag of
+`ghcr.io/liken-sh/plate-solver` in your `kustomization.yaml`. [Install
+the operator](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) says which one
+to use.
 
 ## Run a released target again
 
@@ -145,7 +176,7 @@ or when that reservation claims the target again after an edit.
 | `AstrophotographyNoOutbox` | `Warning` | The reservation has no outbox, so the operator images nothing. | Create the reservation again with `spec.outbox`. |
 | `AstrophotographyIdle` | `Normal` | No target of the namespace is eligible. | See [A target does not start](#a-target-does-not-start). When every target is done, end the reservation. |
 | `AstrophotographyUnparked` | `Normal` | The operator unparked the mount before a slew. | Nothing. |
-| `AstrophotographyWorkerPending` | `Warning` | The worker's pod cannot start. The message gives the scheduler's reason. | An outbox claim with the access mode `ReadWriteOncePod` cannot work, because the camera's pod already mounts it. Use `ReadWriteOnce`. Otherwise check that the worker image `ghcr.io/liken-sh/astrophotography-operator-worker` can be pulled. |
+| `AstrophotographyWorkerPending` | `Warning` | The worker's pod cannot start. The message gives the reason of the scheduler or the kubelet. | An outbox claim with the access mode `ReadWriteOncePod` cannot work, because the camera's pod already mounts it. Use `ReadWriteOnce`. For an image that can't be pulled, see [plate-solver does not run](#plate-solver-does-not-run). Otherwise follow the reason. |
 | `AstrophotographyOutboxFull` | `Warning` | A target found the outbox full. | See `OutboxFull` above. |
 | `AstrophotographyNotCentered` | `Warning` | The target refers to a `Solver` that is missing or not `Ready`, so the operator images it without centering. | See [A Solver is not Ready](#a-solver-is-not-ready). A `Solver` that turns `Ready` centers the next claim of the target. |
 
@@ -200,21 +231,7 @@ counts again.
 
 `kubectl get solver -n observatory` shows the reason.
 [Set up a solver](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/#when-the-solver-is-not-ready)
-gives the fix for `ClaimMissing`, `NoIndexFiles`, and `PodNotReady`.
-
-A `Solver` that is `Ready` but lists fewer series or files than the
-claim contains has left out a file. The solver loads a file only when
-its writer closes it, so a copy that is still running is not loaded
-yet. A file that does not read is left out, and the solver's log names
-it:
-
-```sh
-kubectl logs -n observatory deployment/lab-solver | grep 'left out'
-```
-
-A file that a pod on another node wrote to a network file system, such
-as NFS, does not trigger the solver's file watch. Restart the solver's
-`Deployment` to read it.
+gives the fix for each reason.
 
 ## A target does not delete
 

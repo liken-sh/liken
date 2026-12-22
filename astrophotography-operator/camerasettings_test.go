@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
+	"github.com/liken-sh/liken/astrophotography-operator/solver"
 	"github.com/liken-sh/liken/observatory-operator/indi/inditest"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -99,8 +99,8 @@ func TestACameraWithoutTheOffsetPropertyTakesFrames(t *testing.T) {
 }
 
 // A centering frame has the settings of the first sequence, and the
-// solver's scale hint follows the binning, so a binning left from the
-// target before would double the hint.
+// solver's range of scales follows the binning, so a binning left from the
+// target before would double it.
 func TestACenteringFrameGetsTheCamerasOwnSettings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := centeringWorld(t, centeringOn("lab"), northOf(m42Position(), 12))
@@ -112,9 +112,9 @@ func TestACenteringFrameGetsTheCamerasOwnSettings(t *testing.T) {
 			t.Errorf("the centering frame is exposed at %s, want %s", got, want)
 		}
 		waitUntil(t, w.inFlight(t, "m42"))
-		var request worker.ExtractRequest
-		w.worker.peers.set(func(f *fakePeers) { request = f.extracts[0] })
-		if got := request.Hint.ScaleLow; math.Abs(got-0.9*2.2345375) > 1e-6 {
+		var request solver.SolveRequest
+		w.worker.peers.set(func(f *fakePeers) { request = f.solves[0] })
+		if got := request.ScaleLow; math.Abs(got-0.9*2.2345375) > 1e-6 {
 			t.Errorf("the solver's lowest scale is %g arcseconds per pixel, want %g for 1x1 binning", got, 0.9*2.2345375)
 		}
 	})

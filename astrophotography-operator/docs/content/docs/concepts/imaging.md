@@ -193,7 +193,9 @@ during the night. Each round of centering goes like this:
 2. The reservation's worker finds the frame's stars, and the `Solver`
    that `centering.solver` names solves them
    ([Solvers](/docs/concepts/solvers/)). The runner gives the solver
-   the target's coordinates and the expected plate scale, ±10%. The
+   the target's coordinates, the time of the exposure, and the
+   expected plate scale, ±10%. The runner takes no solution that is
+   outside that range or farther from the target than the search. The
    plate scale in arcseconds per pixel is 206.265 × the pixel size in
    µm, from the camera's `CCD_INFO`, × the binning, ÷ the focal length
    in mm of the train's `OpticalTube`. When the frame does not solve,
@@ -268,9 +270,8 @@ free space of the outbox. The worker is a pod that the operator runs
 next to the outbox while the reservation is `Activating` or `Ready`
 ([Solvers](/docs/concepts/solvers/)). When less than three frames'
 worth of space is free, the runner does not expose
-([Problems during a night](#problems-during-a-night)). A runner that
-starts before its worker is ready fails its first exposure with
-`ExposureFailed` and tries again a minute later.
+([Problems during a night](#problems-during-a-night)). Before the
+slew to each target, the runner also waits until the worker answers.
 
 Then the runner writes every setting the frame depends on, in this
 order, and waits for the driver to accept each one:
@@ -318,6 +319,7 @@ where `<name>` comes from `archive.format`.
 | What happens | What the runner does |
 |---|---|
 | The outbox has less than three frames' worth of space free | `Imaging` `False` with `OutboxFull`, and the `Warning` `AstrophotographyOutboxFull` on the reservation. The runner keeps the claim and checks again at the next change, such as the end of a promotion `Job`. |
+| The worker does not answer before the slew to a target | `Imaging` `False` with `WorkerNotReady`, with the reason of the worker's pod in the message. The mount doesn't slew: it keeps tracking the last target, and PHD2 keeps guiding. The runner keeps the claim, and asks again at the next change and every 30 seconds. |
 | The driver reports `Alert` for a setting or the exposure, the exposure does not finish within the exposure time plus 2 minutes, the driver saves the frame under another name, or the worker does not respond | `Imaging` `False` with `ExposureFailed` and the cause in the message. The frame does not count. The runner aborts an unfinished exposure, keeps the claim, and starts the next frame after a minute. |
 | The wheel's `FILTER_NAME` lacks the filter of a sequence with frames left, or of the centering | `Imaging` `False` with `NoFilter`, and the runner releases the target before the mount moves |
 | A person renames the wheel's filters during the night, and a frame's filter is gone | `Imaging` `False` with `NoFilter` at that frame, and the runner releases the target |
@@ -374,5 +376,5 @@ these `Event`s on the reservation:
 | `AstrophotographyIdle` | `Normal` | no target of the namespace is eligible, such as when every target is below the horizon |
 | `AstrophotographyUnparked` | `Normal` | the runner unparked the mount |
 | `AstrophotographyOutboxFull` | `Warning` | the outbox has too little free space for the next frame |
-| `AstrophotographyWorkerPending` | `Warning` | the reservation's worker pod cannot start. The message gives the scheduler's reason. |
+| `AstrophotographyWorkerPending` | `Warning` | the reservation's worker pod cannot start. The message gives the reason of the scheduler or the kubelet. |
 | `AstrophotographyNotCentered` | `Warning` | the runner images a target without centering it, because its `Solver` is missing or not `Ready` |

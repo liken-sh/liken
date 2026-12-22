@@ -115,7 +115,7 @@ func (c *centeringAttempt) rounds(ctx context.Context) (string, error) {
 		}
 		c.result.Rounds, c.result.Time = round, time.Now().UTC().Truncate(time.Second)
 		if !solved.Solved {
-			return "", fmt.Errorf("no centering frame of round %d solved, at %s or at %s", round, c.settings.exposure, 2*c.settings.exposure)
+			return "", c.unsolved(round, solved)
 		}
 		// A solve places the center to a fraction of a pixel, a few
 		// tenths of an arcsecond, so more than one decimal is noise.
@@ -151,6 +151,16 @@ func (c *centeringAttempt) rounds(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
+}
+
+// unsolved returns the error of a round whose frames did not solve. response
+// is that of the second frame.
+func (c *centeringAttempt) unsolved(round int32, response solver.SolveResponse) error {
+	frames := fmt.Sprintf("no centering frame of round %d solved, at %s or at %s", round, c.settings.exposure, 2*c.settings.exposure)
+	if response.LimitReached {
+		return fmt.Errorf("%s. The solver ran out of time before it had searched everywhere, so the frame can still be near the target: %s", frames, response.Reason)
+	}
+	return fmt.Errorf("%s: %s", frames, response.Reason)
 }
 
 // solve takes a centering frame and solves it. When the frame does not

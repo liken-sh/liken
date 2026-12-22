@@ -45,7 +45,7 @@ func TestAReplaceAndADeleteThatFailAreSentAgain(t *testing.T) {
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		settle()
 		w.api.refuse(true)
-		w.api.put(solversPath, solverObject("lab", map[string]any{"indexFiles": map[string]any{"claimName": "indexes-2"}}))
+		w.api.put(solversPath, solverObject("lab", map[string]any{"catalog": map[string]any{"image": "registry.lab/full:1"}}))
 		w.api.put(reservationsPath, reservationObject("tonight", "Released", "frames"))
 		settle()
 		w.api.refuse(false)
@@ -54,9 +54,9 @@ func TestAReplaceAndADeleteThatFailAreSentAgain(t *testing.T) {
 		d, _ := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "lab-solver")
 		_, worker := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-astrophotography")
 		_, service := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography")
-		if d.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != "indexes-2" || worker || service {
-			t.Errorf("the solver mounts %s, and the worker Deployment exists is %v and the worker Service exists is %v, want the new claim and neither worker object",
-				d.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim.ClaimName, worker, service)
+		if d.Spec.Template.Spec.Volumes[1].Image.Reference != "registry.lab/full:1" || worker || service {
+			t.Errorf("the solver mounts %s, and the worker Deployment exists is %v and the worker Service exists is %v, want the new catalog and neither worker object",
+				d.Spec.Template.Spec.Volumes[1].Image.Reference, worker, service)
 		}
 	})
 }
@@ -88,8 +88,8 @@ func TestTheSchedulerMessageOfADeletedPodIsForgotten(t *testing.T) {
 		w.api.remove(podsPath, "observatory", "tonight-astrophotography-0")
 		settle()
 		_ = w.o.workerPass(t.Context(), loop)
-		if len(loop.pending) != 0 {
-			t.Errorf("the loop still remembers the scheduler messages %v, want none", loop.pending)
+		if len(loop.posted) != 0 {
+			t.Errorf("the loop still remembers the scheduler messages %v, want none", loop.posted)
 		}
 	})
 }
@@ -126,7 +126,7 @@ func TestAPeerRequestThatCannotBeSentIsAnError(t *testing.T) {
 			url  string
 		}{
 			{"a URL that does not parse", "http://[::1"},
-			{"a pod that refuses the connection", "http://lab-solver.observatory.svc:8080/indexes"},
+			{"a pod that refuses the connection", "http://lab-solver.observatory.svc:8080/catalog"},
 		}
 		for _, c := range cases {
 			if err := o.peer(context.Background(), http.MethodGet, c.url, nil, nil); err == nil {

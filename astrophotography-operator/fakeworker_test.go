@@ -10,6 +10,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path"
 	"slices"
@@ -39,6 +40,9 @@ type fakeWorker struct {
 	// down makes requests return 503, as a worker whose pod is not ready
 	// does. garbled makes them return a body that is not JSON.
 	down, garbled bool
+	// refusals is the number of the next requests for the outbox that
+	// return 503, each with another text.
+	refusals int
 }
 
 func startFakeWorker(t *testing.T) *fakeWorker {
@@ -65,6 +69,9 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case f.down || r.Method != http.MethodGet:
 		http.Error(w, "the worker is not ready", http.StatusServiceUnavailable)
+	case f.refusals > 0:
+		f.refusals--
+		http.Error(w, fmt.Sprintf("the connection %d was reset", f.refusals), http.StatusServiceUnavailable)
 	case f.garbled:
 		_, _ = w.Write([]byte("<html>"))
 	default:

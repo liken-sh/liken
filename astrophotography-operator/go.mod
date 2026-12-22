@@ -9,7 +9,10 @@ go 1.27.5
 // either is published. Both operators import the client of sky, the
 // server that computes where a target is and when a night ends. A module
 // that this one requires can't replace it here, so this file does.
+// plate-solver is the server that finds the stars of a frame, and where
+// they are on the sky.
 replace (
+	github.com/liken-sh/liken/celestial/plate-solver => ../celestial/plate-solver
 	github.com/liken-sh/liken/celestial/sky => ../celestial/sky
 	github.com/liken-sh/liken/kubernetes => ../kubernetes
 	github.com/liken-sh/liken/observatory-operator => ../observatory-operator
@@ -18,6 +21,7 @@ replace (
 tool github.com/vladopajic/go-test-coverage/v2
 
 require (
+	github.com/liken-sh/liken/celestial/plate-solver v0.0.0
 	github.com/liken-sh/liken/celestial/sky v0.0.0
 	github.com/liken-sh/liken/kubernetes v0.0.0
 	github.com/liken-sh/liken/observatory-operator v0.0.0-00010101000000-000000000000

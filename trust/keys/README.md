@@ -91,7 +91,7 @@ These bumps verify a signature against the file:
 - `liken/dev-cluster/firmware/latest.sh`, through `archive_deb`, for
   the `ovmf-generic` package of sid
 - `vulkan/latest.sh`, for the `InRelease` file of the snapshot.debian.org
-  date that the bases and `astrometry` install from, whose digest
+  date that the bases install from, whose digest
   `vulkan/snapshot.sha256` pins
 
 No image build reads this directory, so a change here needs no new

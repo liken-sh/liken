@@ -31,13 +31,14 @@ func (w *work) solveFrame(ctx context.Context, solverName string, s sequenceSett
 	if err != nil {
 		return solver.SolveResponse{}, err
 	}
+	started := time.Now()
 	if err := w.exposeAndWait(ctx, s, file); err != nil {
 		return solver.SolveResponse{}, fmt.Errorf("taking the centering frame of %s: %w", s.exposure, err)
 	}
 	defer w.r.o.deleteCenteringFrame(ctx, w.r.namespace, w.r.name, frameID)
 	result, err := w.r.o.plateSolve(ctx, solveRequest{
 		Namespace: w.r.namespace, Reservation: w.r.name, Solver: solverName,
-		Frame: file.Path(), Center: target, Scale: scale,
+		Frame: file.Path(), Center: target, Scale: scale, Time: started,
 	})
 	return result.Response, err
 }

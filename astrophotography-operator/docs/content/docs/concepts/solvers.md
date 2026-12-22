@@ -22,37 +22,35 @@ metadata:
   name: lab
   namespace: observatory
 spec:
-  indexFiles:
-    claimName: astrometry-indexes
+  catalog:
+    image: ghcr.io/liken-sh/star-catalog-standard:gaia_dr4.20261209-1
 ```
 
 ## Why a solve is split in two
 
-The solver is [astrometry.net](https://astrometry.net/). Its index
-files can take gigabytes, and a single frame from a camera can be tens
-of megabytes on the machine at the pier. astrometry.net already works
-in two steps: finding the stars reads the whole frame and writes a
-list of star positions of a few kilobytes, and solving reads only that
-list.
+A star catalog can take gigabytes, and a single frame from a camera can
+be tens of megabytes on the machine at the pier. A solve has two steps.
+Finding the stars reads the whole frame and gives a short list of star
+positions. Solving reads only that list, and the catalog.
 
-So the operator runs two kinds of pod, both from the image
-`astrophotography-operator-worker`, which contains astrometry.net and
-SourceExtractor:
+[`plate-solver`](https://github.com/liken-sh/liken/tree/main/celestial/plate-solver)
+does both steps. It is a small server around `celestial-solver`, Greg
+Aker's plate solver. The operator runs it as a sidecar in two kinds of
+pod, beside the operator's own program, which serves the pod's HTTP API:
 
 * A worker for each reservation, next to the reservation's outbox. Its
   `Deployment` and `Service` are named `<reservation>-astrophotography`,
   in the reservation's namespace. It mounts the outbox claim at
-  `/outbox`, finds the stars of a frame with SourceExtractor, and
-  writes the star list with `solve-field`. A `local-path` outbox is
-  bound to the pier machine, so the worker runs on the camera's node
-  and the frames never cross the network.
-* A solver for each `Solver`, which mounts the index files. Its
-  `Deployment` and `Service` are named `<solver>-solver`, in the
-  `Solver`'s namespace. It runs `astrometry-engine` on one star list at
-  a time, so concurrent requests queue.
+  `/outbox`, and `plate-solver` reads each centering frame there and
+  finds its stars. A `local-path` outbox is bound to the pier machine,
+  so the worker runs on the camera's node and the frames never cross the
+  network.
+* A solver for each `Solver`, which has the catalog. Its `Deployment` and
+  `Service` are named `<solver>-solver`, in the `Solver`'s namespace. It
+  solves one star list at a time, so concurrent requests queue.
 
 The operator copies each star list from the worker to the solver, so
-only kilobytes cross the network between nodes, and the worker and the
+only the list crosses the network between nodes, and the worker and the
 solver never connect to each other. Both serve plain HTTP on port
 `8080`, and only the operator connects to them. If you write a
 `NetworkPolicy` for the namespace, allow the operator's pod in
@@ -64,80 +62,75 @@ A worker runs while its reservation's phase is `Activating` or
 `Ready` and the reservation's session has an outbox. The operator
 deletes the worker when the reservation ends, fails, or gets another
 holder. When the worker's pod cannot start, such as when the outbox
-claim's access mode is `ReadWriteOncePod`, the reservation gets the
-`Warning` `AstrophotographyWorkerPending` with the scheduler's
-message.
+claim's access mode is `ReadWriteOncePod` or the node can't pull the
+image of `plate-solver`, the reservation gets the `Warning`
+`AstrophotographyWorkerPending` with the reason. The operator doesn't
+slew to a target until the worker answers.
 
-## The index files
+## The catalog
 
-`spec.indexFiles.claimName` names a `PersistentVolumeClaim` that holds
-astrometry.net's index files, the `index-*.fits` files, and the
-optional `spec.indexFiles.path` names a directory in it. You fill the
-claim yourself, so a night needs no network access.
+`spec.catalog.image` names an image that has a star catalog and no
+program. The solver's pod mounts it as an [image
+volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/).
+The kubelet pulls it once for each node, and removes it when the node
+needs the space and no pod uses it, as it does with any other image. So a
+night needs no network access once the node has it.
 
-Each series of index files matches quads of stars in one range of
-sizes, and a quad's stars must all fall in the frame. So choose series
-whose quads fit inside your camera's field. For example, a 480 mm
-refractor with the CCD simulator's 5.2 µm pixels has a field of 47.7
-by 38.1 arcminutes, and the 2MASS series 4207 (quads of 22 to 30
-arcminutes) and 4208 (30 to 42 arcminutes) both fit in it.
+There is no default. The catalogs that we publish have data of ESA's
+Gaia mission, whose license, [CC BY-NC 3.0
+IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/), doesn't allow
+commercial use, so the choice is yours. [Set up a
+solver](/docs/guides/set-up-a-solver/#choose-a-catalog) helps you choose
+one for your field of view, or build your own.
 
-The solver reads the header of every index file in the directory to
-find its series, so a file's name only has to match `index-*.fits`.
-The operator lists each series in the `Solver`'s `status.indexes` with
-its range of scales.
-
-The solver's pod watches the directory with inotify, so you can add
-index files while it runs, and a `Job` can download them into the
-claim. A file is added to the list when the program that writes it
-closes it or renames it into the directory. It is removed when it is
-deleted, renamed away, or modified in place. A file that is shorter
-than its header says, such as one still downloading when the pod
-starts, stays off the list until its writer closes it, so the engine
-never reads a partial file. inotify
-reports writes from any pod on the solver's node, but not writes that
-another node makes to a network file system such as NFS. After such a
-copy, restart the solver's `Deployment`.
-
-The operator keeps one streaming request open to each solver pod. The
-pod sends its list of index files when it becomes ready and again each
-time the list changes, and the operator writes the list into the
-`Solver`'s status. The request goes to the pod's own address, because
-the `Service` routes to a new pod only some seconds after the pod
-becomes ready.
+A catalog never changes while a pod runs. When you name another image,
+the operator replaces the pod. When the pod is ready, the operator asks
+it for the release of Gaia, the number of stars, and the limit of their
+magnitude, and writes them to `status.catalog`.
 
 ## The search
 
-The operator tells the solver where it expects the frame to point and
-how far from that point to search. A wider search takes longer on a
-frame that cannot solve. A field that does not solve can occupy the
-solver for up to 60 seconds of CPU time, and every other telescope's
-solve waits behind it.
+The operator tells the solver where the frame should point, how far from
+there it can be, the range of plate scales of the optical train, and
+when the frame was exposed. The solver needs the time because the stars
+move a little over the years.
 
-`spec.search.radii` lists the search radius of each attempt, in
-degrees, and defaults to `[5, 10]`. When a frame does not solve within
-one radius, the operator asks the worker for the star list again and
-tries the next radius. After the last radius, when
-`spec.search.blind` is `true`, which is the default, it asks the
-solver to search the whole sky. When SourceExtractor finds no star in
-a frame, the attempts stop at once. A frame whose header position is
-farther from the real position than a radius cannot solve at that
-radius.
+A search goes outward from the expected position, so a wide radius takes
+longer only when the frame is far away or can't be solved. The solver
+gives up a search after 60 seconds, and every other telescope's solve
+waits behind it.
+
+`spec.search.radii` lists the search radius of each attempt, in degrees,
+and defaults to `[2, 5]`. When a frame doesn't solve within one radius,
+the operator tries the next one, which starts again from the expected
+position. When a search ran out of time, the operator doesn't try a wider
+one, because it would run out of time in the same place. When the frame
+has no stars, the operator doesn't ask the solver. The solver doesn't
+search the whole sky.
+
+## A solution that can't be right
+
+The operator syncs the mount to the solved position, so a wrong solution
+would point every later slew at the wrong place. The solver takes no
+match of fewer than 15 stars. The operator then checks each solution
+again. The center must be within the radius that it asked for, and the
+plate scale within 10% of that of the camera and the `OpticalTube`.
+Anything else counts as a frame that didn't solve.
 
 ## The condition
 
 `Ready` is `True` with the reason `Loaded` when the solver's pod is
-ready and has read at least one index file. Its message gives the
-number of files and lists the series. Otherwise `Ready` is `False`
-with one of these reasons:
+ready and has its catalog open. Its message describes the catalog.
+Otherwise `Ready` is `False` with one of these reasons:
 
 | Reason | What it means |
 |---|---|
-| `ClaimMissing` | The claim that `spec.indexFiles.claimName` names does not exist, so the scheduler cannot place the pod. |
-| `NoIndexFiles` | The pod started, and the directory has no `index-*.fits` file that the solver could read. |
-| `PodNotReady` | The pod does not exist yet, is waiting to start, or does not respond. The message gives the scheduler's reason or the error. |
+| `NoCatalog` | The `Solver` has no `spec.catalog`, because an earlier version of the operator accepted it without one. |
+| `CatalogPullFailed` | The node can't pull the image of the catalog. |
+| `CatalogNotMounted` | The API server or the container runtime can't mount an image as a volume. |
+| `CatalogNotOpened` | The image has no file `/catalog.bin`, or the file isn't a catalog. |
+| `PodNotReady` | The pod doesn't exist yet, is starting or pulling the catalog, or can't start for another reason. The message has the reason when the pod's status has one. A kubelet that can't mount an image as a volume says so only in the `Event` `FailedMount` of the pod. |
 
-Each transition posts one `Event` on the `Solver`. The `Event` is a
-`Warning` for `ClaimMissing`, for `NoIndexFiles`, and for a
-`PodNotReady` whose pod cannot start or does not respond. It is
+Each change of the reason posts one `Event` on the `Solver`. The `Event`
+is a `Warning` for every fault that lasts until something changes. It is
 `Normal` for a pod that is still starting.

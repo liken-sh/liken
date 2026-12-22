@@ -58,8 +58,8 @@ rules:
     verbs: [get, list, watch, create, update, delete]
   # The promotion Jobs, and the pods. The operator reads a promotion's
   # report and the reason a worker is waiting from pod status. It reads
-  # its own pod for its image, which the promotion Jobs run and whose
-  # tag the worker image shares.
+  # its own pod for its image, which the promotion Jobs, the workers,
+  # and the solvers run.
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get, list, watch, create, delete]

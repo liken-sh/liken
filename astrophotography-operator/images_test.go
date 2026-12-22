@@ -8,76 +8,36 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-func TestTheWorkerImageUsesTheOperatorsTag(t *testing.T) {
-	cases := []struct {
-		operator, want string
-	}{
-		{"ghcr.io/liken-sh/astrophotography-operator:2026.10.12-001", "ghcr.io/liken-sh/astrophotography-operator-worker:2026.10.12-001"},
-		{"registry.lab:5000/astrophotography-operator:dev", "registry.lab:5000/astrophotography-operator-worker:dev"},
-	}
-	for _, c := range cases {
-		if got, err := deriveWorkerImage(c.operator); err != nil || got != c.want {
-			t.Errorf("deriveWorkerImage(%q) = %q, %v, want %q", c.operator, got, err, c.want)
-		}
-	}
-}
-
-func TestAnOperatorImageWithNoTagIsAnError(t *testing.T) {
-	cases := []string{
-		"ghcr.io/liken-sh/astrophotography-operator",
-		"registry.lab:5000/astrophotography-operator",
-		"ghcr.io/liken-sh/astrophotography-operator@sha256:0123",
-		"ghcr.io/liken-sh/astrophotography-operator:",
-	}
-	for _, reference := range cases {
-		if _, err := deriveWorkerImage(reference); err == nil {
-			t.Errorf("deriveWorkerImage(%q) returned no error, want one because the reference has no tag", reference)
-		}
-	}
-}
-
-func TestTheVariableOverridesTheOperatorsPod(t *testing.T) {
-	t.Setenv(workerImageVariable, "registry.lab/worker@sha256:0123")
-	if got, err := workerImage(nil, operatorNS, operatorPodName); err != nil || got != "registry.lab/worker@sha256:0123" {
-		t.Errorf("workerImage = %q, %v, want the image that the variable sets", got, err)
-	}
-}
-
-// The worker image comes from the image of the container named operator.
-func TestTheWorkerImageComesFromTheOperatorsPod(t *testing.T) {
+// The operator's image comes from the container named operator in its own
+// pod, and the image of plate-solver from the variable.
+func TestTheImagesOfTheSolverAndWorkerPods(t *testing.T) {
+	const own, plateSolver = "ghcr.io/liken-sh/astrophotography-operator:dev", "ghcr.io/liken-sh/plate-solver:dev"
 	cases := []struct {
 		name      string
+		pod       string
 		container string
-		want      string
+		variable  string
+		want      podImages
 		fails     bool
 	}{
-		{"the operator's container", "operator", "ghcr.io/liken-sh/astrophotography-operator-worker:dev", false},
-		{"no container named operator", "sidecar", "", true},
+		{"both", operatorPodName, "operator", plateSolver, podImages{operator: own, plateSolver: plateSolver}, false},
+		{"no container named operator", operatorPodName, "sidecar", plateSolver, podImages{}, true},
+		{"no pod of the operator", "another", "operator", plateSolver, podImages{}, true},
+		{"no variable", operatorPodName, "operator", "", podImages{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(plateSolverImageVariable, c.variable)
 			synctest.Test(t, func(t *testing.T) {
 				api := startFakeAPI(t)
-				own := object(operatorNS, operatorPodName, nil, map[string]any{"containers": []any{
-					map[string]any{"name": c.container, "image": "ghcr.io/liken-sh/astrophotography-operator:dev"},
-				}})
-				api.put(podsPath, own)
-				client := apiclient.New(apiservertest.Host, api.server.Client(), "")
-				got, err := workerImage(client, operatorNS, operatorPodName)
+				api.put(podsPath, object(operatorNS, c.pod, nil, map[string]any{"containers": []any{
+					map[string]any{"name": c.container, "image": own},
+				}}))
+				got, err := imagesOf(apiclient.New(apiservertest.Host, api.server.Client(), ""), operatorNS, operatorPodName)
 				if got != c.want || (err != nil) != c.fails {
-					t.Errorf("workerImage = %q, %v, want %q error %v", got, err, c.want, c.fails)
+					t.Errorf("imagesOf = %+v, %v, want %+v error %v", got, err, c.want, c.fails)
 				}
 			})
 		})
 	}
-}
-
-func TestAnOperatorPodThatIsGoneIsAnError(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		api := startFakeAPI(t)
-		client := apiclient.New(apiservertest.Host, api.server.Client(), "")
-		if _, err := workerImage(client, operatorNS, operatorPodName); err == nil {
-			t.Error("workerImage returned no error, want one because the operator pod does not exist")
-		}
-	})
 }

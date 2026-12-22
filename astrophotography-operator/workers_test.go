@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -29,11 +30,23 @@ func TestAReservationGetsItsWorker(t *testing.T) {
 			t.Fatal("the Deployment tonight-astrophotography does not exist")
 		}
 		pod := d.Spec.Template.Spec
+		sidecar := pod.InitContainers[0]
 		cases := []struct {
 			name      string
 			got, want any
 		}{
-			{"args", strings.Join(pod.Containers[0].Args, " "), "worker"},
+			{"image", pod.Containers[0].Image, testImages.operator},
+			{"args", strings.Join(pod.Containers[0].Args, " "), "worker --plate-solver /run/plate-solver/plate-solver.sock"},
+			{"sidecar", sidecar.Name + " " + sidecar.RestartPolicy, "plate-solver Always"},
+			{"sidecar image", sidecar.Image, testImages.plateSolver},
+			// plate-solver's README says that every frame fits in 512Mi.
+			{"sidecar memory", sidecar.Resources.Limits["memory"], "512Mi"},
+			// The status of the container then has the end of its log.
+			{"sidecar termination message", sidecar.TerminationMessagePolicy, "FallbackToLogsOnError"},
+			// Opening a catalog of gigabytes on a slow disk takes seconds.
+			{"sidecar seconds to start", sidecar.StartupProbe.PeriodSeconds * sidecar.StartupProbe.FailureThreshold, int32(30)},
+			{"sidecar args", strings.Join(sidecar.Args, " "), "--socket /run/plate-solver/plate-solver.sock --frames /outbox"},
+			{"sidecar outbox", sidecar.VolumeMounts[1], volumeMount{Name: "outbox", MountPath: "/outbox", ReadOnly: true}},
 			{"outbox", pod.Volumes[0].PersistentVolumeClaim.ClaimName, "frames"},
 			{"mount", pod.Containers[0].VolumeMounts[0].MountPath, "/outbox"},
 			{"group", pod.SecurityContext.FSGroup, int64(1000)},
@@ -44,8 +57,9 @@ func TestAReservationGetsItsWorker(t *testing.T) {
 				t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 			}
 		}
-		if _, held := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography"); !held {
-			t.Error("the Service tonight-astrophotography does not exist")
+		// The runner reaches the worker also while plate-solver restarts.
+		if s, _ := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography"); !s.Spec.PublishNotReadyAddresses {
+			t.Error("the Service tonight-astrophotography does not exist, or leaves out a pod that is not ready")
 		}
 	})
 }
@@ -122,6 +136,33 @@ func TestAWorkerPodThatCannotBeScheduledWarnsOncePerMessage(t *testing.T) {
 	})
 }
 
+// The kubelet changes between two reasons while it pulls an image again
+// and again. Each of them gets one Event and one line in the log.
+func TestAWorkerPodThatCannotPullItsImageWarnsOncePerMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorkloads(t, nil)
+		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
+		for range 3 {
+			w.api.put(podsPath, stuckWorkerPod("tonight", "ErrImagePull", "plate-solver:tset: not found"))
+			settle()
+			w.api.put(podsPath, stuckWorkerPod("tonight", "ImagePullBackOff", pullError))
+			settle()
+		}
+		var messages []string
+		for _, e := range w.api.recorded.About("Reservation", "tonight") {
+			messages = append(messages, e.Type+" "+e.Reason+": "+e.Message)
+		}
+		start := "Warning AstrophotographyWorkerPending: The worker pod tonight-astrophotography-0 cannot start: the container plate-solver waits with the reason "
+		want := []string{start + "ErrImagePull: plate-solver:tset: not found", start + "ImagePullBackOff: " + pullError}
+		if !slices.Equal(messages, want) {
+			t.Errorf("Events\n%s\nwant\n%s", strings.Join(messages, "\n"), strings.Join(want, "\n"))
+		}
+		if got := strings.Count(w.logs.String(), pullError); got != 1 {
+			t.Errorf("the log has the error %d times, want once", got)
+		}
+	})
+}
+
 // A Service name is a DNS label of at most 63 characters, so a
 // Reservation whose name is too long for <name>-astrophotography gets
 // no worker, and the operator logs why.
@@ -139,11 +180,11 @@ func TestAReservationWithALongNameGetsNoWorker(t *testing.T) {
 
 func TestNoWorkerIsCreatedWithoutAnImage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := startWorkloads(t, func(o *operator) { o.workerImage = "" })
+		w := startWorkloads(t, func(o *operator) { o.images = podImages{} })
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		settle()
-		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), errNoWorkerImage.Error()) {
-			t.Errorf("writes %q, want none, and the log %q, want %q", writes, w.logs.String(), errNoWorkerImage.Error())
+		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), errNoImages.Error()) {
+			t.Errorf("writes %q, want none, and the log %q, want %q", writes, w.logs.String(), errNoImages.Error())
 		}
 	})
 }

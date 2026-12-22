@@ -1,7 +1,13 @@
 # 12, The sky and the solver come from celestial
 
 Proposed on 2026-11-24, and revised on 2026-12-22 after a review
-measured release 0.5.0 of `celestial`. Nothing is built.
+measured release 0.5.0 of `celestial`. Built on 2026-12-22: the three
+components, `sky` in both operators, `plate-solver` in the worker's and
+the solver's pods, and the `astrometry` component's removal. The two
+drills under [Proof](#proof) have not run. What [plan
+11](../11-the-scheduler-chooses-by-the-sun-the-moon-and-the-work-left.md)
+and [plan 10](../10-planetary-and-solar-imaging.md) need of `sky` stays in
+those plans.
 
 ## The problem
 
@@ -15,16 +21,16 @@ not built yet need more of it than `sky/` has.
   aberration, which cancels in centering. That is enough for a slew
   and for a horizon.
 - **The plans need the sun, the moon, and the planets.** [Plan
-  11](11-the-scheduler-chooses-by-the-sun-the-moon-and-the-work-left.md)
+  11](../11-the-scheduler-chooses-by-the-sun-the-moon-and-the-work-left.md)
   needs darkness, the moon's position and phase, and forecasts of rise
-  and set. [Plan 09](09-a-targets-position-by-name.md) resolves names
+  and set. [Plan 09](../09-a-targets-position-by-name.md) resolves names
   such as `moon` and `jupiter`, and [plan
-  10](10-planetary-and-solar-imaging.md) images them.
+  10](../10-planetary-and-solar-imaging.md) images them.
 - **Each operator computes its own sun.** `observatory-operator` finds
   dawn in `dawn.go`, with a formula of its own.
 - **A solver needs index files that a person chooses and copies.**
   astrometry.net's index files each cover one range of quad sizes. So
-  the [solver guide](../docs/content/docs/guides/set-up-a-solver.md)
+  the [solver guide](../../docs/content/docs/guides/set-up-a-solver.md)
   has the reader work out the plate scale, choose a series, download
   its files, and copy them into a `PersistentVolumeClaim` by hand.
 
@@ -165,6 +171,7 @@ On real survey plates on 2026-12-22, with a hint 1 degree off:
 |---|---|---|
 | 20 arcminutes, 18 plates | 14 solved, 0.45 s median | 17 solved, 1.4 to 2.8 s |
 | 100 arcminutes, 6 plates | 6 solved, 0.15 s | 5 solved, 1.9 s |
+| Later on 2026-12-22, `plate-solver` on 44 plates | 42 solved | 39 solved |
 
 It gave no wrong answer. It failed on M42 and on three crowded fields
 in the Milky Way, which are fields that people image. `plate-solver/`

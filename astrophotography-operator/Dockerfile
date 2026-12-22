@@ -2,7 +2,8 @@
 # operator can create Jobs in every namespace it serves, so the image
 # has no shell and no tools for an attacker to use. Its only TLS peer
 # is the API server, whose CA the kubelet mounts, so the image needs no
-# trust store. The promotion Jobs run this image in promote mode.
+# trust store. The promotion Jobs, the workers, and the solvers run this
+# image in modes of their own.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through.
@@ -16,12 +17,13 @@ WORKDIR /src
 # download layer.
 COPY go.mod go.sum ./
 # go.mod replaces the `kubernetes` module with ../kubernetes and
-# observatory-operator with ../observatory-operator, and sky's module
-# with ../celestial/sky. The build contexts `kubernetes`, `observatory`,
-# and `sky` supply those directories, copied to the same relative paths
-# from /src.
+# observatory-operator with ../observatory-operator, and the modules of
+# plate-solver and sky with their directories in ../celestial. The build
+# contexts `kubernetes`, `observatory`, `plate-solver`, and `sky` supply
+# those directories, copied to the same relative paths from /src.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=observatory go.mod go.sum /observatory-operator/
+COPY --from=plate-solver go.mod go.sum /celestial/plate-solver/
 COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
@@ -30,13 +32,13 @@ COPY --from=kubernetes . /kubernetes/
 COPY --from=observatory indi/*.go /observatory-operator/indi/
 COPY --from=observatory phd2/*.go /observatory-operator/phd2/
 COPY --from=observatory observatory/*.go /observatory-operator/observatory/
+COPY --from=plate-solver client/*.go /celestial/plate-solver/client/
 COPY --from=sky client/*.go /celestial/sky/client/
 # The operator's own package and the component's other packages.
 COPY *.go ./
 COPY astrophotography/*.go ./astrophotography/
 COPY catalog/*.go ./catalog/
 COPY coordinates/*.go ./coordinates/
-COPY fits/*.go ./fits/
 COPY outbox/*.go ./outbox/
 COPY promote/*.go ./promote/
 COPY solver/*.go ./solver/
@@ -54,6 +56,6 @@ FROM scratch
 COPY --from=build /astrophotography-operator /astrophotography-operator
 COPY --from=build /notices /
 # deploy/operator.yaml runs the operator as this user, and `docker run`
-# does too. The promotion Jobs set their own user.
+# does too. The pods that the operator creates set their own user.
 USER 65534:65534
 ENTRYPOINT ["/astrophotography-operator"]

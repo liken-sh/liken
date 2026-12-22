@@ -36,8 +36,8 @@ address, and an empty value turns metrics off.
 | --- | --- | --- | --- |
 | astrophotography-operator | `astrophotography_reconcile_duration_seconds{kind}` | histogram | how long one pass of a loop took, by the kind of resource it serves: `Target`, `Solver`, or `Reservation` |
 | astrophotography-operator | `astrophotography_reconcile_errors_total{kind}` | counter | passes of a loop that failed, by the kind of resource it serves |
-| astrophotography-operator | `astrophotography_solves_total{result}` | counter | attempts to solve a frame, by their outcome: `solved`, `unsolved`, or `failed` when the worker or the solver returned an error |
-| astrophotography-operator | `astrophotography_solve_duration_seconds` | histogram | how long a solver took to return a result for one star list, including its wait in the queue |
+| astrophotography-operator | `astrophotography_solves_total{result}` | counter | attempts to solve a frame, by their outcome: `solved`, `unsolved` when no stars match, `limit_reached` when the solver ran out of time before it had searched everywhere, or `failed` when the worker or the solver returned an error |
+| astrophotography-operator | `astrophotography_solve_duration_seconds` | histogram | how long a solver took to return a result for one star list, including its wait for the frames of other telescopes |
 | astrophotography-operator | `astrophotography_watch_restarts_total{kind}` | counter | watches that the API server closed and the operator opened again, by kind |
 | astrophotography-operator | `liken_build_info{component, version}` | gauge | the release that the operator runs; always 1 |
 | astrophotography-operator | `astrophotography_frames_exposed_total{namespace, target}` | counter | frames that the driver saved in the outbox and the runner counted as pending, by target |
