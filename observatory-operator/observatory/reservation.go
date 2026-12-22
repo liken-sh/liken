@@ -219,6 +219,11 @@ type SessionDevice struct {
 	// deactivation is skipped, and a silent mount does not keep the
 	// dome open.
 	Connected bool `json:"connected,omitempty"`
+	// Served is true once the device defined the INDI interface of its
+	// kind in the session, and it stays true when a driver that restarts
+	// no longer does. The operator can have moved, opened, or cooled such
+	// a device, so its deactivation is never skipped.
+	Served bool `json:"served,omitempty"`
 }
 
 // Step is the record of one step. An operator that restarts resumes

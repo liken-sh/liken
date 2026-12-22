@@ -158,6 +158,7 @@ func (t *tree) applyRecords() {
 			for key, d := range connectedBy(res, observatory.StepStartSite, s.Site) {
 				if first, ok := union.Devices[key]; ok {
 					first.Connected = first.Connected || (d.Connected && d.UID == first.UID)
+					first.Served = first.Served || (d.Served && d.UID == first.UID)
 					d = first
 				}
 				union.Devices[key] = d
@@ -206,29 +207,64 @@ func connectedBy(res *observatory.Reservation, step observatory.StepName, device
 // its record connected it at least once.
 func (d *device) sessionConnected() bool { return d.record != nil && d.record.Connected }
 
+// sessionServed reports whether the device defined its kind's interface
+// at least once in the session.
+func (d *device) sessionServed() bool { return d.record != nil && d.record.Served }
+
 // recordConnected marks the devices of the handles as connected in the
-// session's record. The step's next status write stores the mark, so the
-// mark costs no write that prints the same line again in
-// `kubectl get -w`. The maps are copied first, because the status that the runner read
-// shares them with the watch cache, and a change in place would look as
-// if it were stored already.
+// session's record, and as served when they define their kind's
+// interface. The step's next status write stores the marks, so they
+// cost no write that prints the same line again in `kubectl get -w`.
 func (r *runner) recordConnected(handles []handle) {
+	r.markDevices(handles, func(h handle, d *observatory.SessionDevice) {
+		d.Connected = true
+		d.Served = d.Served || h.serving()
+	})
+}
+
+// recordServed marks the devices that define their kind's interface now.
+// A driver can define it long after it connects, and the operator then
+// activates the device. It returns whether a mark is new.
+func (r *runner) recordServed() bool {
+	t := r.o.snapshot()
+	var handles []handle
+	for ref := range t.records {
+		handles = append(handles, r.o.handlesOf(t, ref, t.devicesOn(ref))...)
+	}
+	return r.markDevices(handles, func(h handle, d *observatory.SessionDevice) {
+		d.Served = d.Served || (d.Connected && h.connected() && h.serving())
+	})
+}
+
+// markDevices changes the entries of the handles' devices in the
+// session's record, and returns whether one changed. The maps are copied
+// first, because the status that the runner read shares them with the
+// watch cache, and a change in place would look as if it were stored
+// already.
+func (r *runner) markDevices(handles []handle, mark func(handle, *observatory.SessionDevice)) bool {
 	if r.status.Session == nil {
-		return
+		return false
 	}
 	next, changed := *r.status.Session, false
 	for _, part := range []*map[string]observatory.SessionDevice{&next.Site, &next.Devices} {
-		*part = maps.Clone(*part)
+		copied := maps.Clone(*part)
 		for _, h := range handles {
-			if d, ok := (*part)[h.d.key()]; ok && !d.Connected {
-				d.Connected = true
-				(*part)[h.d.key()], changed = d, true
+			d, ok := copied[h.d.key()]
+			if !ok || !sameUID(d.UID, h.d.object.Metadata) {
+				continue
+			}
+			connected, served := d.Connected, d.Served
+			mark(h, &d)
+			if d.Connected != connected || d.Served != served {
+				copied[h.d.key()], changed = d, true
 			}
 		}
+		*part = copied
 	}
 	if changed {
 		r.status.Session = &next
 	}
+	return changed
 }
 
 // recordOrder returns the reservations sorted by name, with the ones

@@ -77,6 +77,16 @@ func (o *operator) stranded(d *device) bool {
 	return unparked.After(parked)
 }
 
+// howToFreeTheDome says what ends the lock of a mount that no reservation
+// holds. Its driver has stopped, so only a person can say that the dome
+// clears it. The dome stays open until then.
+func howToFreeTheDome(telescope string, d *device) string {
+	if deleting(d.object.Metadata) {
+		return " (its driver stopped before the mount parked: park it by hand, and then remove the finalizer " + observatory.Finalizer + " from it)"
+	}
+	return " (its reservation went away before the mount parked: reserve Telescope " + telescope + " again and end the reservation, and the mount parks)"
+}
+
 // touched reports whether the session connected the mount. A driver that
 // runs for a mount outside of any record belongs to an older record of
 // the session (retryrecords.go), so it counts as connected.

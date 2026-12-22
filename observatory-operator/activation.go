@@ -340,6 +340,7 @@ func (r *runner) connectAll(ctx context.Context, w *stepWork, handles []handle) 
 			served[h.name] = append(served[h.name], h.String())
 		}
 	}
+	r.recordConnected(handles)
 	for _, h := range owners(handles) {
 		text := h.String()
 		if names := served[h.name]; len(names) > 0 {

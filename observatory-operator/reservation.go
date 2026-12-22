@@ -537,6 +537,7 @@ func (r *runner) edited() bool {
 func (r *runner) observe(ctx context.Context) {
 	t := r.o.snapshot()
 	judged := r.updateEditsPending(t)
+	judged = r.recordServed() || judged
 	if next := r.stoppedDevices(t); !sameState(next, r.stopped) {
 		r.stopped, judged = next, true
 	}

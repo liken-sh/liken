@@ -441,10 +441,23 @@ func (o *operator) perform(ctx, wait context.Context, c procCall, a action, at p
 	}
 	h, err := o.deviceHandle(wait, c, a, report)
 	if err != nil {
+		if isSkip(err) && c.ending && a.leavesSafe() && o.sessionServed(c) {
+			// A Skipped action ends the step well, and the reservation
+			// would report SafeToPowerOff with a mount unparked or a
+			// sensor cold.
+			err = fmt.Errorf("not done: %s", err.Error())
+		}
 		return "", err
 	}
 	summary, err := o.act(ctx, wait, c, h, a, report)
 	return summary, o.explainRefusal(c, h, a, err)
+}
+
+// sessionServed reports whether the call's device can have moved,
+// opened, or cooled in this session.
+func (o *operator) sessionServed(c procCall) bool {
+	d, ok := o.snapshot().device(c.res.kind, c.res.name())
+	return ok && d.sessionServed()
 }
 
 // asNow returns the call's resource from the current tree, so that

@@ -124,6 +124,7 @@ One device as the session started it.
 | <span id="statussessionsite--claim"></span>`claim` | object | no | The device's `spec.claim`, the `ResourceClaimSpec` of its pod's claim. |
 | <span id="statussessionsite--guides"></span>`guides` | boolean | no | `true` for a camera that a `Guider` of the telescope guides with, whose pod runs on the node of the telescope's server. |
 | <span id="statussessionsite--connected"></span>`connected` | boolean | no | `true` once the session has connected the device. It stays `true` when the device loses its connection. |
+| <span id="statussessionsite--served"></span>`served` | boolean | no | `true` once the device's driver has defined the INDI properties of its kind in the session. A `deactivation` action that the operator can't do on such a device fails. |
 
 #### status.session.site.*.driver
 
@@ -168,6 +169,7 @@ One device as the session started it.
 | <span id="statussessiondevices--claim"></span>`claim` | object | no | The device's `spec.claim`, the `ResourceClaimSpec` of its pod's claim. |
 | <span id="statussessiondevices--guides"></span>`guides` | boolean | no | `true` for a camera that a `Guider` of the telescope guides with, whose pod runs on the node of the telescope's server. |
 | <span id="statussessiondevices--connected"></span>`connected` | boolean | no | `true` once the session has connected the device. It stays `true` when the device loses its connection. |
+| <span id="statussessiondevices--served"></span>`served` | boolean | no | `true` once the device's driver has defined the INDI properties of its kind in the session. A `deactivation` action that the operator can't do on such a device fails. |
 
 #### status.session.devices.*.driver
 

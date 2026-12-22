@@ -42,6 +42,12 @@ func procedures(in observatory.Procedures[observatory.Action]) observatory.Proce
 	return out
 }
 
+// leavesSafe reports whether the action brings the equipment to the
+// state in which it can lose its power.
+func (a action) leavesSafe() bool {
+	return a.Warm != nil || a.State == "Parked" || a.State == "Closed" || a.State == "Dark"
+}
+
 // String formats the action like its YAML, such as "state: Parked" or
 // "cool: -10 °C within 0.5 °C".
 func (a action) String() string {

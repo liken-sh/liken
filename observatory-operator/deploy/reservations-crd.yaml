@@ -530,6 +530,13 @@ spec:
                               `true` once the session has connected the
                               device. It stays `true` when the device loses
                               its connection.
+                          served:
+                            type: boolean
+                            description: >-
+                              `true` once the device's driver has defined
+                              the INDI properties of its kind in the
+                              session. A `deactivation` action that the
+                              operator can't do on such a device fails.
                     devices:
                       type: object
                       description: >-
@@ -606,6 +613,13 @@ spec:
                               `true` once the session has connected the
                               device. It stays `true` when the device loses
                               its connection.
+                          served:
+                            type: boolean
+                            description: >-
+                              `true` once the device's driver has defined
+                              the INDI properties of its kind in the
+                              session. A `deactivation` action that the
+                              operator can't do on such a device fails.
                     trains:
                       type: object
                       description: "The spec of each `OpticalTrain` of the telescope, by name."

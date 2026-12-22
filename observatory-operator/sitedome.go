@@ -64,7 +64,15 @@ func (r *runner) openDomes(ctx context.Context, w *stepWork, ref serverRef) []op
 			out = append(out, openDome{d: d, why: d.kind.Name + " " + d.name() + " does not answer"})
 			continue
 		}
-		if why := notClosed(h); h.serving() && why != "" {
+		why := notClosed(h)
+		if !r.o.detect(ctx, h) {
+			if !d.sessionServed() {
+				// No driver of a dome ever ran for it, so nothing opened it.
+				continue
+			}
+			why = d.kind.Name + " " + d.name() + " does not say whether it is closed: " + firstNonEmpty(r.o.lackingOf(d), missingInterface(h).Error())
+		}
+		if why != "" {
 			out = append(out, openDome{d: d, h: h, why: why})
 		}
 	}

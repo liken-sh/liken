@@ -61,7 +61,10 @@ one of them is disconnected, its action waits for the device within the
 action's `timeout`, and fails if the device doesn't return. If the
 device's pod is gone, the operator creates it again. An action is
 `Skipped` only for a device that the session never connected, or whose
-driver doesn't serve its kind. So a reservation with a mount that nobody
+driver never served its kind in the session. When the driver served its
+kind and no longer does, for example because it restarted without its
+hardware, an action that parks, closes, darkens, or warms the device
+fails. So a reservation with a mount that nobody
 parked, or a cold camera that nobody warmed, is `Failed` and its
 `SafeToPowerOff` stays `False`.
 

@@ -309,6 +309,36 @@ When nothing is in the way, do one of these:
 * Complete the move yourself, for example in KStars. The condition
   turns `False` when the device arrives.
 
+## The dome does not close after a reservation was removed
+
+When somebody removes the finalizer of a reservation before its mount
+parked, the operator stops the mount's driver, and the mount stays
+where it was. The dome then refuses to park, because it could close on
+the mount. The observatory's condition `LocksRelayed` names the mount
+and the telescope:
+
+```sh
+kubectl get observatory lab -n observatory \
+  -o jsonpath='{.status.conditions[?(@.type=="LocksRelayed")].message}'
+```
+
+Reserve that telescope again. When its phase is `Ready`, delete the
+reservation. The mount parks in the `Deactivation` step, and then the
+dome can close. If the mount can't move, park it by hand and delete the
+`Mount`. [A delete does not finish](#a-delete-does-not-finish) says what
+to do when the `Mount` stays.
+
+## A park, a close, or a warm is not done
+
+At the end of a session, `Deactivation` fails with a summary such as
+`Mount east: state: Parked: not done: INDI device Telescope Simulator
+defines no TELESCOPE_PARK after it connects, so it serves no Mount`. The
+driver served the device earlier in the session, and then restarted
+without its hardware. `SafeToPowerOff` stays `False`, because the mount
+can be unparked. Check the device's cable and power, and delete its pod
+to start the driver again. When the device's `Ready` is `True`, retry
+the reservation as described below.
+
 ## Run a failed step again
 
 After a failed activation step, the telescope stays as the steps left

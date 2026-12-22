@@ -85,7 +85,10 @@ says what to do.
 A mount also keeps the dome open when somebody removed its reservation's
 finalizer before the mount parked. The operator then stops the mount's
 driver, and the mount stays where it was. Reserve its telescope again
-and end the reservation, so that the mount parks.
+and end the reservation, so that the mount parks. The `LocksRelayed`
+condition says so too, and [The dome does not close after a reservation
+was removed](/docs/guides/troubleshoot/#the-dome-does-not-close-after-a-reservation-was-removed)
+gives the steps.
 
 The `Observatory`'s `LocksRelayed` condition reports the relay. It is
 `True` with the reason `Relayed` while the operator relays each state,

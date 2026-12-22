@@ -84,7 +84,7 @@ func (r *runner) recordAgain(ctx context.Context) (notes []string, err error) {
 func keepConnected(old, next map[string]observatory.SessionDevice) {
 	for key, d := range next {
 		if was := old[key]; was.Connected && was.UID == d.UID {
-			d.Connected = true
+			d.Connected, d.Served = true, was.Served
 			next[key] = d
 		}
 	}

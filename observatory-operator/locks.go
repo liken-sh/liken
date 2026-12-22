@@ -275,6 +275,7 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	var mountDevices []*device
 	var mountHandles []handle
 	silentLocks := map[string]bool{}
+	wayOut := map[string]string{}
 	for _, name := range sortedNames(t.telescopes) {
 		if t.telescopes[name].Spec.Observatory != site.Metadata.Name {
 			continue
@@ -295,6 +296,9 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 		}
 		for _, d := range devices {
 			silentLocks[d.key()] = o.silentMountLocks(t, t.reservations[holder], d)
+			if !held {
+				wayOut[d.key()] = howToFreeTheDome(name, d)
+			}
 		}
 		mountDevices = append(mountDevices, devices...)
 	}
@@ -305,6 +309,9 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	}
 	domes := parkStates(domeHandles, domeDevices, "DOME_PARK", "UNPARK", func(*device) bool { return true })
 	mounts := parkStates(mountHandles, mountDevices, "TELESCOPE_PARK", "PARK", func(d *device) bool { return silentLocks[d.key()] })
+	for i := range mounts {
+		mounts[i].wayOut = wayOut[mounts[i].d.key()]
+	}
 	done, waiting := plan.domeLocksMount(site, domes, mountHandles)
 	d, w := plan.mountLocksDome(site, domeHandles, mounts)
 	done, waiting = append(done, d...), append(waiting, w...)
@@ -400,6 +407,9 @@ type parkState struct {
 	// silent is true when the device reports no park state, so locks
 	// comes from parkStates' silentLocks.
 	silent bool
+	// wayOut says what a person can do about a mount whose driver will
+	// not start by itself, so waiting does not help.
+	wayOut string
 }
 
 func (s parkState) String() string {
@@ -440,7 +450,7 @@ func lockingAndSilent(states []parkState, property string) (locking []parkState,
 		}
 		locking = append(locking, s)
 		if s.silent {
-			waiting = append(waiting, s.d.kind.Name+" "+s.d.name()+" to report "+property)
+			waiting = append(waiting, s.d.kind.Name+" "+s.d.name()+" to report "+property+s.wayOut)
 		}
 	}
 	return locking, waiting
