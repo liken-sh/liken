@@ -53,8 +53,8 @@ require (
 	k8s.io/client-go v0.37.4
 	// The DRA plugin API that the node's kubelet calls. This side of a
 	// gRPC contract must not lead the side that answers it, so the pin
-	// follows the Kubernetes version k3s ships: k3s/VERSION names
-	// v1.36.3+k3s1, so kubelet stays on v0.36.3.
+	// follows the Kubernetes version that k3s/VERSION names: kubelet
+	// v0.X.Y goes with k3s v1.X.Y.
 	k8s.io/kubelet v0.37.4
 	sigs.k8s.io/yaml v1.6.0
 )
