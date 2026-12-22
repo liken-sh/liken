@@ -17,8 +17,8 @@ import (
 )
 
 // ensure creates a pod, its Service, and its claim template, or
-// replaces a pod that the kubelet ended (keepPod) or whose spec or
-// server differs from built (current). The new pod has the old pod's
+// replaces a pod that the kubelet ended (keepPod) or that is not the pod
+// that the operator builds now (outdated). The new pod has the old pod's
 // name, so ensure waits until the old pod is gone. send retries a write
 // that the API server refuses, until the step's deadline. created reports whether the API
 // server created the pod, so the runner of a Ready reservation can post
@@ -60,7 +60,7 @@ func (o *operator) ensure(ctx context.Context, report func(string), carried *rep
 		if !result.done || !ok {
 			return result.done, result.waiting, nil
 		}
-		if !current(running, built) {
+		if outdated(running, built, t.sessionOn(built.Metadata.Labels[labelServer])) {
 			if err := o.send(ctx, report, fmt.Sprintf("replacing pod %s: its spec or its server changed", name), func() error { return o.deleteObject(podPath(o.namespace, name)) }); err != nil {
 				return false, "", err
 			}
@@ -69,6 +69,16 @@ func (o *operator) ensure(ctx context.Context, report func(string), carried *rep
 		return true, "", nil
 	})
 	return created, err
+}
+
+// sessionOn reports whether a session has connected a device of a server.
+// Several reservations can share an observatory's server, and any one of
+// them counts, also one that ends while another starts.
+func (t *tree) sessionOn(server string) bool {
+	return slices.ContainsFunc(t.devices, func(d *device) bool {
+		ref, placed := t.server(d)
+		return placed && ref.String() == server && d.sessionConnected()
+	})
 }
 
 // startServer creates the pod and the Service of one INDI server, and

@@ -39,7 +39,7 @@ const (
 
 	// annotationSpec is a digest of the pod spec. The operator replaces
 	// a pod whose digest differs from the digest of the spec it would
-	// build now.
+	// build now, but not during a session (outdated).
 	annotationSpec = Group + "/spec"
 	// annotationDrivers lists the devices of a server, one address per
 	// line, such as east-mount:7625. The server's pod mounts it as a
@@ -49,6 +49,10 @@ const (
 	// created for. A Telescope can name another one while the pod still
 	// runs, and the edit moves no mount (silentmounts.go).
 	annotationObservatory = Group + "/observatory"
+	// annotationSource is a digest of what the session asked for when the
+	// operator built the pod, such as the driver. A new version of the
+	// operator can build another pod spec from the same source.
+	annotationSource = Group + "/source"
 )
 
 const Group = observatory.Group

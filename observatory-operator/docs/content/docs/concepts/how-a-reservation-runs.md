@@ -242,17 +242,27 @@ server's pod is ready.
 The INDI server and each device's pod end a silent connection after
 about 25 seconds too. When the network between them pauses for longer
 than that, the device's driver restarts, and the operator connects the
-device again once the network is back.
+device again once the network is back. The restart ends what the device
+was doing:
+
+- An exposure under way is lost.
+- A move under way counts as stopped, so the device's `MoveStopped` is
+  `True`. The operator doesn't move the device again by itself, so when
+  a dome was closing, or a mount was parking under it, **the roof can
+  stay open until a person has looked**, even in the rain. [A device
+  stopped in the middle of a
+  move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)
+  says what to do.
 
 When the machine of one device's driver goes away, the INDI server can
 go on showing the driver's last properties until it ends the connection.
 So a device whose pod isn't ready is `Starting`, with the message
 `Waiting for pod <name> to be ready`, and it has no `Parked`, `Open`,
-`Lit`, or `Cooling` condition. A `requires` on one of them waits. When the pod is ready again, the
-condition returns with a new transition time, so a trigger on it runs
-again. A mount keeps its `lastPark`. The reservation stays `Ready`, and
-the `Telescope` lists the phase of each of its devices in
-`status.devices`.
+`Lit`, or `Cooling` condition. A `requires` on one of them waits. When
+the pod is ready again, the condition returns with a new transition
+time, so a trigger on it runs again. A mount keeps its `lastPark`. The
+reservation stays `Ready`, and the `Telescope` lists the phase of each
+of its devices in `status.devices`.
 
 ## A pod that the kubelet ended
 
@@ -536,8 +546,20 @@ takes effect when the session ends:
 
 When an eviction deletes or ends some or all of a server's pods, the
 operator creates them again from the record, with the drivers, power,
-and claims that the session started with. A device added during the session still
-waits.
+and claims that the session started with. A device added during the
+session still waits.
+
+An upgrade of the operator doesn't change a session either. The new
+version can build the pods of the INDI servers, the drivers, or PHD2 in
+another way, such as from a newer image. It keeps the pods that run
+while a session has a device of their server connected, because a new
+pod would end an exposure or stop a dome on its way to its park. For an
+observatory's server, that is until the last reservation that uses it
+has ended. The next session gets the new pods. During the session, a pod
+that is deleted or that the kubelet ended also comes back as the new
+version builds it. So when a pod from before the upgrade doesn't get
+`Ready` again, delete it with `kubectl delete pod`. That ends its
+driver, so first make sure that the device isn't moving.
 
 The reservations of several telescopes in one observatory share the
 observatory's server. Each reservation records the observatory's

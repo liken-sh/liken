@@ -156,7 +156,8 @@ func devicePod(namespace string, server serverRef, d *device, guides bool, outbo
 		p.Spec.ResourceClaims = []podClaim{{Name: claimName, ResourceClaimTemplateName: name}}
 		p.Spec.Containers[0].Resources = &resources{Claims: []resourceName{{Name: claimName}}}
 	}
-	return stamped(p), serviceFor(namespace, name, podLabels, owners, "driver", devicePort), template, nil
+	source := podSource{Driver: d.object.Spec.Driver, Claimed: template != nil, Guides: guides, Outbox: outbox}
+	return stamped(p).from(source), serviceFor(namespace, name, podLabels, owners, "driver", devicePort), template, nil
 }
 
 // driverPod returns what devicePod builds for a device of the tree, and
@@ -285,8 +286,14 @@ func stampedWith(p *pod, file string) *pod {
 	return p
 }
 
-// current reports whether a running pod has the spec digest and the
-// server label of the pod that the operator builds now. A device pod's
+// current reports whether a running pod is the pod that the operator
+// builds now.
+func current(running, built *pod) bool {
+	return samePlace(running, built) && running.Metadata.Annotations[annotationSpec] == built.Metadata.Annotations[annotationSpec]
+}
+
+// samePlace reports whether a running pod was created for the server and
+// the observatory of the pod that the operator builds now. A device pod's
 // spec does not name its server, so only the label shows that the pod
 // was created for another server, as can happen when a person removes a
 // reservation's finalizer. Such a pod is replaced, because the other
@@ -297,10 +304,49 @@ func stampedWith(p *pod, file string) *pod {
 // stands. A pod with no annotationObservatory can be from an operator that
 // did not write one, and it stays, because a new pod would end a session's
 // exposure.
-func current(running, built *pod) bool {
+func samePlace(running, built *pod) bool {
 	if from := running.Metadata.Annotations[annotationObservatory]; from != "" && from != built.Metadata.Annotations[annotationObservatory] {
 		return false
 	}
-	return running.Metadata.Annotations[annotationSpec] == built.Metadata.Annotations[annotationSpec] &&
-		running.Metadata.Labels[labelServer] == built.Metadata.Labels[labelServer]
+	return running.Metadata.Labels[labelServer] == built.Metadata.Labels[labelServer]
+}
+
+// podSource is what a session asks for in a device's pod. It has the
+// driver's image as the spec names it, and not the image that this
+// version of the operator resolves it to.
+type podSource struct {
+	Driver  observatory.Driver
+	Claimed bool
+	Guides  bool
+	Outbox  string
+}
+
+// from records a digest of the pod's source.
+func (p *pod) from(source any) *pod {
+	body, _ := json.Marshal(source)
+	sum := sha256.Sum256(body)
+	p.Metadata.Annotations[annotationSource] = hex.EncodeToString(sum[:8])
+	return p
+}
+
+// outdated reports whether a pod that runs must be replaced with the pod
+// that the operator builds now.
+//
+// During a session, a new pod would end the driver, and with it an
+// exposure, a warm-up, or a park. A dome that stops on its way to its park
+// stays open until a person has looked at it. So a pod that differs only
+// because another version of the operator built it stays until the session
+// ends. A person who needs the new spec sooner deletes the pod.
+//
+// A pod for another server, observatory, or source is still replaced. The
+// retry of a failed activation step records the specs again, and the pod
+// must then run the driver that the person fixed. An operator that did not
+// write annotationSource leaves no way to tell the two cases apart, and
+// its pod stays.
+func outdated(running, built *pod, inSession bool) bool {
+	if current(running, built) {
+		return false
+	}
+	source := running.Metadata.Annotations[annotationSource]
+	return !inSession || !samePlace(running, built) || (source != "" && source != built.Metadata.Annotations[annotationSource])
 }

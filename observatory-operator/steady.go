@@ -204,8 +204,8 @@ const reasonPodCreated = "PodCreated"
 // whether it guides, and the resourceVersion of each pod and Service.
 // The runner wakes on every status write that the operator makes, and
 // those writes do not change the string. While the string equals the
-// one from the last keepPods that succeeded, the pods that keepPods
-// would build are the pods that run, so the runner skips keepPods. That
+// one from the last keepPods that succeeded, keepPods would find the
+// same pods and change none of them, so the runner skips it. That
 // saves building every pod spec and sending a create for each
 // ResourceClaimTemplate, which the API server refuses with 409.
 func podInputs(t *tree, ref serverRef, telescope *observatory.Telescope) string {

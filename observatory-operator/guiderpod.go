@@ -188,7 +188,8 @@ func guiderPod(namespace string, ref serverRef, guider *observatory.Guider, gear
 			Affinity: besideServer(ref),
 		},
 	}
-	return files, stampedWith(p, files.Data[profileKey]), serviceFor(namespace, name, podLabels, owners, "events", phd2.Port), nil
+	source := []any{gear.camera, gear.mount, gear.focalLength, guider.Spec.Pulses}
+	return files, stampedWith(p, files.Data[profileKey]).from(source), serviceFor(namespace, name, podLabels, owners, "events", phd2.Port), nil
 }
 
 // guiderEndpoint returns the address of a guider's event server.

@@ -263,7 +263,11 @@ return within 5 seconds, the old pod exits without releasing the
 later. The new pod reads which reservation uses each telescope from
 the reservations' status, and continues each reservation from the step
 that its status records. The INDI servers and the device pods keep
-running during the rollout, so a connected device stays connected.
+running during the rollout, so a connected device stays connected. When
+the new version builds these pods in another way, a running session keeps
+the old ones until it ends, as [Editing devices during a
+session](https://liken.sh/observatory/docs/concepts/how-a-reservation-runs/#editing-devices-during-a-session)
+explains.
 
 When the pod that holds the `Lease` cannot renew it, for example
 because its node lost the network, the pod stops writing 10 seconds
