@@ -2,6 +2,7 @@ package indi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -231,6 +232,21 @@ func (c *Client) Worked(sent Sent) (worked, known bool) {
 		return false, false
 	}
 	return e.busy > sent.sequence, true
+}
+
+// Replied waits for the device's first update of the property after a
+// change, in any state. It returns the errors of Settle, but an Alert is a
+// reply like any other. A caller that gives a driver less time to answer
+// than to do the work calls it before Settle.
+func (c *Client) Replied(ctx context.Context, sent Sent) error {
+	return c.waitFor(ctx, func(s *Store) (bool, error) {
+		e, err := s.reply(sent)
+		var alert *AlertError
+		if errors.As(err, &alert) {
+			return true, nil
+		}
+		return e != nil, err
+	})
 }
 
 // Unanswered reports whether the device sent no update of the property

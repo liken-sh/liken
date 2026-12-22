@@ -88,7 +88,9 @@ over the risk to a person.
   API server and is then sent without the record, because the operator
   exits about 15 seconds after it loses the API server, and nothing would
   close the roof then. When the driver refuses the change, nothing moved,
-  and the operator removes `moved` again.
+  and the operator removes `moved` again. An operator that restarts in
+  the second after the refusal, before the API server has that, reads
+  the refused move as one that stopped short. That is accepted.
 - **A move that the driver never answered hasn't started.** The
   maintainer decided this on 2026-12-22, after a drill in which a mount
   lost its power in the rain and the roof stayed open for a stop that
@@ -99,6 +101,17 @@ over the risk to a person.
   a move that an operator restart interrupted. One risk remains: a mount
   that did begin to move, that someone stopped by hand, and whose driver
   then reports the old position, moves once more.
+- **A driver has 5 minutes to answer a move.** An action's timeout
+  includes its waits for safe weather, so a mount's unpark can have a
+  timeout of 2 hours. A mount whose driver hung would hold the dome open
+  in the rain that long, because the dome waits for an unpark that is
+  under way. So the wait for the first answer has its own limit, counted
+  from the send. When it ends, the action fails as unanswered, and the
+  mount gets no other change while the driver can still answer. A later
+  run waits 5 minutes for that answer too, so the dome closes about 10
+  minutes after the rain began at the latest. A move that the driver
+  reports as `Busy` keeps the action's whole timeout, because a slow roof
+  can need it.
 - **A started move that ends anywhere but at its target sets the
   device's `MoveStopped` condition to `True`**, with a Warning `Event`
   that says how to clear it. While it is `True`, no activation,
@@ -116,11 +129,19 @@ over the risk to a person.
   start.** A driver can take seconds to answer an unpark, and the operator
   can restart in that time. A dome that reports `Parked` then opens a
   moment later, in the rain. So the run that finds it parked watches it
-  until the timeout of the action that sent the unpark, but at most 5
+  for the timeout of the action that sent the unpark, or 10 minutes if
+  that is shorter, counted from the send, but at most 5
   minutes after the operator started, lets the move end if it starts, and
   then parks the device. The dome waits as long for a
   mount in that state. `moved` stays in the record until the move is
-  judged, so this also holds after a second restart. After that time
+  judged, so this also holds after a second restart. The record's
+  `sentMove` has the time of the send, which can be long after the
+  action's start, and the property that moves. A dome has two, and the
+  summary can't tell which one was sent, because each restart writes a new
+  summary. When two runs moved the device, such as an activation and
+  the closing trigger that then parked it, only the later move can still
+  be under way, so the earlier run doesn't take the new position for a
+  stop. After that time
   the position counts, and a person who opens the roof isn't overruled.
 
 This applies to every `state` action on a `Dome`, a `Mount`, a

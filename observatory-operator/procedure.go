@@ -233,7 +233,7 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	c.waiting, c.end = newWaiting(), end
 	err := o.runs.acquire(ctx, key, claimOf(c, end), func(holder string) {
 		if run, found := o.runs.get(key, c.trigger); found && isRunFor(run, c.since, c.period) &&
-			(run.State == observatory.StepRunning || c.again || c.attempts > 1) {
+			(run.State == observatory.StepRunning || c.again || c.attempts > 1 || run.State == observatory.StepPending && toldOfAMove(run)) {
 			// The record says what an earlier turn did: before an
 			// operator restart, before a closing trigger went first, or
 			// in an earlier try. The run goes on from it.
@@ -375,7 +375,9 @@ func (o *operator) interrupt(c procCall, run *observatory.ProcedureRun, i int, c
 			record.StartTime = nil
 		}
 		record.State, record.StopTime, record.Summary = observatory.StepPending, nil, ""
-		record.Moved = record.Moved && !later
+		if later && !o.stops.pendingMove(c.res.record(), c.trigger, *record) {
+			record.TakeBackMoved()
+		}
 		for j := range run.Actions[:i] {
 			if a := &run.Actions[j]; later && c.actions[j].opens() {
 				*a = observatory.ActionRun{Action: a.Action, State: observatory.StepPending}
@@ -444,19 +446,20 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	record := &run.Actions[i]
 	// When a closing trigger moved the device before this run resumed, it
 	// has already judged where the interrupted move ended.
-	_, interrupted := o.stops.interruptedMove(key, interfaces[c.res.kind].states[a.State].property)
-	mayHaveMoved := record.State == observatory.StepRunning && record.Moved && interrupted
-	doing := record.Summary
+	mayHaveMoved := o.stops.resumes(key, c.trigger, c.res.kind, *record)
+	earlier := *record
 	mayHaveCooled := isCool(*record) && sentSetpoint(*record)
 	now := stamp()
 	if !mayHaveMoved || record.StartTime == nil {
-		// An interrupted move can start until the timeout of the action
-		// that sent it, so that action keeps its time.
+		// The action goes on when its move was interrupted, so it keeps
+		// its start.
 		record.StartTime = &now
 	}
 	// Without an interrupted move, `moved` is left from one that another
 	// run has judged. Kept, it would look like a stop to the next operator.
-	record.Moved = record.Moved && (mayHaveMoved || o.stops.anyInterrupted(key))
+	if !mayHaveMoved && !o.stops.anyInterrupted(key) {
+		record.TakeBackMoved()
+	}
 	record.State, record.StopTime, record.Summary = observatory.StepRunning, nil, ""
 	if a.Cool != nil && !mayHaveCooled {
 		record.Summary = sentence(unsentSetpoint)
@@ -477,9 +480,10 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	summary := ""
 	var short stoppedShort
 	stopped := false
-	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, opens: a.opens(), cooling: mayHaveCooled, run: whole, left: c.left}
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), earlier: earlier, opens: a.opens(), cooling: mayHaveCooled, run: whole, left: c.left}
 	c.move.store = func(ctx context.Context, doing string) error {
 		record.Moved, record.Summary = true, sentence(doing)
+		record.SentMove = &observatory.SentMove{Property: c.move.property, Time: stamp()}
 		o.runs.put(key, *run)
 		return o.waitFor(ctx, nil, func(t *tree) (bool, string, error) { return storedMove(t, c, *run, i), "", nil })
 	}
@@ -494,7 +498,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 		return err
 	}
 	c.move.takeBack = func() {
-		record.Moved = false
+		record.TakeBackMoved()
 		o.runs.put(key, *run)
 	}
 	if err == nil {
@@ -523,12 +527,16 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	case o.life.Err() != nil && err != nil:
 		// The operator is stopping. The run stays Running, and the next
 		// operator process resumes it. A move that was sent keeps
-		// `moved`.
+		// `moved` and `sentMove`.
 		return o.life.Err()
 	case stopped:
 		o.stops.stop(key, c.move.property, short.why)
+	case err != nil && c.goesOn(context.Cause(ctx)):
+		// interrupt decides about `moved`.
+	case err != nil || !c.move.changed:
+		record.TakeBackMoved()
 	default:
-		record.Moved = err == nil && c.move.changed
+		record.Moved = true
 	}
 	switch {
 	case gaveUp != nil:

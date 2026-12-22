@@ -81,9 +81,9 @@ type moveLog struct {
 	// store records `moved` and what the device does, and returns when
 	// the API server has both.
 	store func(ctx context.Context, doing string) error
-	// doing is what the record of an earlier operator process said that
-	// the device did last.
-	doing string
+	// earlier is the action's record from before this run of it. When an
+	// operator restart interrupted the action, it says what was sent.
+	earlier observatory.ActionRun
 	// takeBack removes `moved` when the operator did not send the change.
 	takeBack func()
 	// opens is true for a move that waits while something must keep the
@@ -107,15 +107,10 @@ type moveLog struct {
 	action action
 	// change is the last change that was sent, or nil.
 	change *sentChange
-}
-
-// sentChange is a change that moves a device to a member, and was is the
-// position that the device reported before it.
-type sentChange struct {
-	client *indi.Client
-	sent   indi.Sent
-	to     string
-	was    []string
+	// again is true when the change must be sent once more, because its
+	// driver ended before it answered (neverBegan). The record then gets the
+	// time of the next send first.
+	again bool
 }
 
 // unanswered reports whether the driver never answered the change. The
@@ -136,7 +131,7 @@ func (m *moveLog) unanswered() (unanswered, waiting bool) {
 // stoppedShort, unless the driver never answered the change.
 func (m *moveLog) short(why string) error {
 	if unanswered, _ := m.unanswered(); unanswered {
-		return errors.New(why + ", and its driver never answered, so the move did not start")
+		return errors.New(why + neverAnswered)
 	}
 	return stoppedShort{why}
 }
@@ -222,9 +217,9 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 	// until the record says that the shutter moves.
 	c.move.stored = false
 	// The shutter's turn had not come when this process watched the
-	// dome's own move to its end, or when the record still says that the
-	// dome itself moved.
-	c.move.sent = c.move.resumed && !before && !movedOnly(c.move.doing, h, target)
+	// dome's own move to its end, or when the record says that the dome
+	// itself moved last.
+	c.move.sent = c.move.resumed && !before && shutterMayHaveMoved(c.move.earlier, h, target)
 	_, err = o.move(c, h, shutter, report)
 	followed := c.move.changed
 	c.move.changed = before || followed
@@ -269,13 +264,6 @@ func (o *operator) judgeShutter(ctx context.Context, c procCall, h handle) error
 	return nil
 }
 
-// movedOnly reports whether the record says that the device was on its
-// way to the target, and so had not begun the move after it. Every other
-// text leaves that open.
-func movedOnly(doing string, h fmt.Stringer, target switchTarget) bool {
-	return doing == sentence(target.doing+" "+h.String())
-}
-
 // shutterTargets maps a dome's park state to the shutter switch:
 // Parked closes the shutter, and Unparked opens it.
 var shutterTargets = map[string]switchTarget{
@@ -300,6 +288,9 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 	// stop the move that the first one starts. other is such a change to
 	// another position, as when an unpark had no answer and it rains.
 	other := o.stops.takeUnanswered(key, target.property)
+	if other != nil {
+		other.answerBy = time.Now().Add(interruptedWait)
+	}
 	if other != nil && other.to == target.member && !m.sent {
 		m.change, m.sent, other = other, true, nil
 	}
@@ -327,7 +318,9 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 			unanswered, waiting := other.client.Unanswered(other.sent)
 			if waiting {
 				report("waiting for " + h.String() + " to answer an earlier change")
-				_, _ = other.client.Answered(now, other.sent)
+				if !other.answered(now) {
+					return h, fmt.Errorf("%s did not answer an earlier change after %s, so the operator sent no other one", h, duration(interruptedWait))
+				}
 				continue
 			}
 			// Without an answer, that move began only if the device is not
@@ -391,10 +384,12 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 			cancel()
 			continue
 		case m.waitsForAnswer():
-			_, _ = m.change.client.Settle(now, m.change.sent)
+			if errors.Is(m.change.settle(now), errNoAnswer) {
+				return h, noAnswer(h, target)
+			}
 			continue
 		case m.neverBegan(p):
-			m.sent, m.change = false, nil
+			m.sent, m.change, m.again = false, nil, true
 			continue
 		case m.sent || (before != nil && (p.State == indi.Alert || !slices.Equal(p.On(), before))):
 			o.judgeInterrupted(c, target.property)
@@ -419,12 +414,12 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 			}
 			continue
 		}
-		if !m.stored {
+		if !m.stored || m.again {
 			o.judgeInterrupted(c, target.property)
 			if err := o.storeMoved(now, m, target.doing+" "+h.String()); err != nil {
 				return h, fmt.Errorf("the API server did not store that %s starts to move: %w", h, err)
 			}
-			m.stored = true
+			m.stored, m.again = true, false
 			// The device can have moved during the write, so read again.
 			continue
 		}
@@ -439,13 +434,16 @@ func (o *operator) move(c procCall, h handle, target switchTarget, report func(s
 			// The client wrote nothing.
 			return h, fmt.Errorf("%s: %w", h, err)
 		}
-		m.sent, m.change = true, &sentChange{client: h.client(), sent: sent, to: target.member, was: p.On()}
+		m.sent, m.change = true, &sentChange{client: h.client(), sent: sent, to: target.member, was: p.On(), answerBy: time.Now().Add(interruptedWait)}
 		landed := m.flying()
 		defer func() { landed() }()
 		if err != nil {
 			continue
 		}
-		_, err = h.client().Settle(m.watch, sent)
+		err = m.change.settle(m.watch)
+		if errors.Is(err, errNoAnswer) {
+			return h, noAnswer(h, target)
+		}
 		var alert *indi.AlertError
 		if errors.As(err, &alert) {
 			if worked, known := h.client().Worked(sent); known && !worked {
@@ -526,7 +524,12 @@ func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
 		return false
 	}
 	return storedAction(t, c, run, i, func(a observatory.ActionRun) bool {
-		return a.Moved && a.Summary == run.Actions[i].Summary
+		// A CRD from before `sentMove` drops it. Otherwise the property has
+		// to be stored before the change goes out: a later operator takes a
+		// shutter that the record doesn't name for one that was never sent.
+		want := run.Actions[i].SentMove
+		return a.Moved && a.Summary == run.Actions[i].Summary &&
+			(a.SentMove == nil || (a.SentMove.Property == want.Property && a.SentMove.Time.Equal(want.Time)))
 	})
 }
 

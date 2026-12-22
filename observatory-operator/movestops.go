@@ -22,7 +22,6 @@ import (
 	"maps"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/indi"
@@ -129,25 +128,8 @@ func (s *moveStops) load(t *tree) {
 		}
 		for _, run := range d.object.Status.Procedures {
 			for _, a := range run.Actions {
-				if run.State != observatory.StepRunning || a.State != observatory.StepRunning || !a.Moved {
-					continue
-				}
-				until := mayStartUntil(a, t.ofDevice(d).actionsOf(run.Trigger))
-				if limit := time.Now().Add(interruptedWait); until.After(limit) {
-					until = limit
-				}
-				if s.interrupted[key] == nil {
-					s.interrupted[key] = map[string]interruptedMove{}
-				}
-				for state, target := range interfaces[d.kind].states {
-					if a.Action != (action{State: state}).String() {
-						continue
-					}
-					opens := action{State: state}.opens()
-					s.interrupted[key][target.property] = interruptedMove{to: []string{target.member}, opens: opens, until: until}
-					if shutter := shutterTargets[state]; d.kind == observatory.DomeKind && !movedOnly(a.Summary, handle{d: d}, target) {
-						s.interrupted[key][shutter.property] = interruptedMove{to: []string{shutter.member}, opens: opens, until: until}
-					}
+				if a.Moved && unjudged(run.State) && unjudged(a.State) {
+					s.addInterrupted(d, run.Trigger, a, mayStartUntil(a, t.ofDevice(d).actionsOf(run.Trigger)))
 				}
 			}
 		}

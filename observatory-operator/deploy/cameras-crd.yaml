@@ -625,7 +625,10 @@ spec:
                           How long the action may take, its waits for
                           `requires` and `after` included, as a duration
                           such as `20m`. An action that passes it fails.
-                          Optional. Each action has a default.
+                          A move whose driver sends no answer at all
+                          fails 5 minutes after it was sent, also when
+                          the timeout is longer. Optional. Each action
+                          has a default.
                         x-kubernetes-validations:
                           - rule: "self.matches('^([0-9]+(\\\\.[0-9]+)?(ms|s|m|h))+$') && duration(self) > duration('0s')"
                             message: "timeout must be a positive duration, such as 20m or 1h30m"
@@ -913,7 +916,10 @@ spec:
                           How long the action may take, its waits for
                           `requires` and `after` included, as a duration
                           such as `20m`. An action that passes it fails.
-                          Optional. Each action has a default.
+                          A move whose driver sends no answer at all
+                          fails 5 minutes after it was sent, also when
+                          the timeout is longer. Optional. Each action
+                          has a default.
                         x-kubernetes-validations:
                           - rule: "self.matches('^([0-9]+(\\\\.[0-9]+)?(ms|s|m|h))+$') && duration(self) > duration('0s')"
                             message: "timeout must be a positive duration, such as 20m or 1h30m"
@@ -1269,8 +1275,11 @@ spec:
                                 How long the action may take, its waits
                                 for `requires` and `after` included, as
                                 a duration such as `20m`. An action that
-                                passes it fails. Optional. Each action
-                                has a default.
+                                passes it fails. A move whose driver
+                                sends no answer at all fails 5 minutes
+                                after it was sent, also when the timeout
+                                is longer. Optional. Each action has a
+                                default.
                               x-kubernetes-validations:
                                 - rule: "self.matches('^([0-9]+(\\\\.[0-9]+)?(ms|s|m|h))+$') && duration(self) > duration('0s')"
                                   message: "timeout must be a positive duration, such as 20m or 1h30m"
@@ -1669,6 +1678,29 @@ spec:
                                 operator that restarts never sends a
                                 move twice. When the driver refuses the
                                 change, the operator removes it.
+                            sentMove:
+                              type: object
+                              required: [property, time]
+                              description: >-
+                                The last move that `moved` is about. For
+                                a `Dome` that is its own move or its
+                                shutter's. When the operator restarts
+                                during the move, it reads here what can
+                                still start.
+                              properties:
+                                property:
+                                  type: string
+                                  description: >-
+                                    The INDI property that moves, such
+                                    as `DOME_PARK` or `DOME_SHUTTER`.
+                                time:
+                                  type: string
+                                  format: date-time
+                                  description: >-
+                                    When the operator began to send the
+                                    move. It can be long after
+                                    `startTime`, because an action can
+                                    wait first.
                             startTime:
                               type: string
                               format: date-time

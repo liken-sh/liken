@@ -169,7 +169,9 @@ Every action also takes these fields:
 
 - `timeout`, a duration such as `20m`, limits how long the action and
   its waits may take. An action that exceeds it fails. A `warm` has the
-  timeout for its waits, and then again for the warm-up.
+  timeout for its waits, and then again for the warm-up. A move whose
+  driver doesn't answer at all [fails after 5
+  minutes](#moves-that-stop-short), also when the timeout is longer.
 - `requires` lists conditions, as `{kind, name, type, status}`, that
   must hold before the action runs. `status` is `"True"` unless you
   set it. The operator waits for each condition until the timeout, and
@@ -260,7 +262,13 @@ its state during the move and comes back somewhere else.
 
 A move that the driver never answered doesn't count as started, for
 example because its machine lost its power just before the operator sent
-the move. The operator sends such a move again only when the old
+the move. A driver reports a move as `Busy` as soon as it starts, so the
+operator waits at most 5 minutes for the first answer. Then the action
+fails, and its summary ends with `its driver never answered, so the move
+did not start`. Once the driver has answered, the move has the action's
+whole `timeout`. While the driver can still answer, the operator sends
+the device no other change. A later action waits up to 5 minutes for
+that answer too, and then fails. The operator sends such a move again only when the old
 connection or driver has ended, and the driver comes back with no fault
 and in the same position as before. A mount that did begin to move, that
 you stopped by hand, and whose driver then reports the old position
@@ -293,17 +301,22 @@ move](/docs/guides/troubleshoot/#a-device-stopped-in-the-middle-of-a-move)
 says what to do.
 
 A driver that refuses a move, such as one that a park lock is
-blocking, never started it, so nothing stopped.
+blocking, never started it, so nothing stopped. There is one exception.
+When the operator restarts within about a second of the refusal, the
+API server may not have it yet, and the next copy of the operator then
+reads the move as one that stopped short.
 
 Before the operator sends a move, it writes `moved: true` to the
-action's record and waits until the API server has it. So when the
+action's record, with the property that moves and the time in
+`sentMove`, and waits until the API server has it. So when the
 operator restarts between the two, the next copy knows that the move
 may have started. It then reads the device. If the device is still
 moving, the operator waits for it. If it is at its target, the action is
 `Done`. If it still reports the position that it had before the move, its
-driver may not have answered yet, so the operator waits until the timeout
-of the action that sent the move, but at most 5 minutes after it started
-again. After that, and in every other position, the action fails, and the
+driver may not have answered yet, so the operator waits. The wait ends
+when the action's timeout, or 10 minutes if that is shorter, has passed
+since the move was sent, and at the latest 5 minutes after the operator
+started again. After that, and in every other position, the action fails, and the
 device counts as stopped short.
 
 Rain can start in that time. A dome that reports that it is parked can

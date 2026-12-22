@@ -108,15 +108,13 @@ func (p *parkReports) get(key string) mountReport {
 	return p.last[key]
 }
 
-// load reads the stored reports. A report that arrived before it is
-// newer.
+// load reads the stored reports, before readParks records any.
 func (p *parkReports) load(t *tree) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, d := range t.devices {
-		key := recordKey(d.kind, d.object.Metadata)
-		if _, known := p.last[key]; !known && d.object.Status.LastObservatory != "" {
-			p.last[key] = mountReport{d.object.Status.LastPark, d.object.Status.LastObservatory}
+		if d.object.Status.LastObservatory != "" {
+			p.last[recordKey(d.kind, d.object.Metadata)] = mountReport{d.object.Status.LastPark, d.object.Status.LastObservatory}
 		}
 	}
 }
@@ -138,7 +136,14 @@ func (p *parkReports) forget(snapshot func() *tree) {
 // unpark is on its way to it: its driver can end before it answers. A mount
 // that is connected and reports no park state is no longer known to be
 // parked. It stays unparked, because nothing says that it parked.
+//
+// The locks run before the stored reports are loaded. A mount whose driver
+// is silent would then get a report with no park state, and the stored one
+// would be lost.
 func (o *operator) readParks(t *tree) {
+	if !o.loaded.Load() {
+		return
+	}
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind {
 			continue

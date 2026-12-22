@@ -422,6 +422,33 @@ func TestWorkedTellsARefusalFromAMoveThatStopped(t *testing.T) {
 	}
 }
 
+// A driver that has begun to work has replied, long before it is done.
+func TestRepliedEndsOnTheFirstUpdate(t *testing.T) {
+	for _, state := range []string{"Busy", "Ok", "Alert"} {
+		t.Run(state, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, server := connectedDevice(t, "telescope")
+				server.mute()
+				sent, err := c.SetSwitches(server.device, "TELESCOPE_TRACK_STATE", map[string]bool{"TRACK_ON": true})
+				if err != nil {
+					t.Fatalf("sending the change: %v", err)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+				defer cancel()
+				if err := c.Replied(ctx, sent); !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("Replied with no reply = %v, want the end of the context", err)
+				}
+				server.send(`<setSwitchVector device="Telescope Simulator" name="TELESCOPE_TRACK_STATE" state="` + state + `"/>`)
+				ctx, cancel = context.WithTimeout(context.Background(), testTimeout)
+				defer cancel()
+				if err := c.Replied(ctx, sent); err != nil {
+					t.Errorf("Replied after %s = %v, want no error", state, err)
+				}
+			})
+		})
+	}
+}
+
 // CompletedAt changes when a move ends well, whoever sent it, and not
 // when it starts, fails, or is only reported again.
 func TestCompletedAt(t *testing.T) {

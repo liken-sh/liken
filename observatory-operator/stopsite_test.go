@@ -153,8 +153,9 @@ func TestALongDeactivationOfAnotherTelescopeDoesNotFailTheWait(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := eastHeldInDeactivation(t)
+		w.indi.reports("east-telescope", dustCap, "CAP_PARK", "PARK", "Busy")
 		time.Sleep(7 * time.Minute)
-		w.closeEastCap()
+		w.indi.setState("east-telescope", dustCap, "CAP_PARK", "Ok")
 		w.phase("east-tonight", observatory.ReservationReleased, 10*time.Minute)
 		west := w.phase("west-tonight", observatory.ReservationReleased, 10*time.Minute)
 

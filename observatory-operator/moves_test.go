@@ -457,7 +457,7 @@ func TestTheRecordOfAMoveIsStoredBeforeTheMoveIsSent(t *testing.T) {
 		w.indi.onSent = func(change string) {
 			if strings.Contains(change, domePark) || strings.Contains(change, "DOME_SHUTTER ") {
 				a := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]").Actions[0]
-				records = append(records, fmt.Sprintf("%t %s", a.Moved, a.Summary))
+				records = append(records, fmt.Sprintf("%t %s %s", a.Moved, a.SentMove.Property, a.Summary))
 			}
 		}
 		w.indi.mu.Unlock()
@@ -467,8 +467,37 @@ func TestTheRecordOfAMoveIsStoredBeforeTheMoveIsSent(t *testing.T) {
 		})
 		w.indi.mu.Lock()
 		defer w.indi.mu.Unlock()
-		if want := []string{"true Parking Dome lab", "true Closing the shutter of Dome lab"}; !slices.Equal(records, want) {
+		if want := []string{"true DOME_PARK Parking Dome lab", "true DOME_SHUTTER Closing the shutter of Dome lab"}; !slices.Equal(records, want) {
 			t.Errorf("the stored records at the sends = %q, want %q", records, want)
+		}
+	})
+}
+
+// A record that doesn't name the shutter says that its opening was never
+// sent, so the shutter's record is stored before the opening goes out.
+func TestTheRecordNamesTheShutterBeforeItOpens(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.indi.preset(dome, domePark, "UNPARK")
+		w.indi.preset(dome, "DOME_SHUTTER", "SHUTTER_CLOSE")
+		got := ""
+		w.indi.mu.Lock()
+		w.indi.onSent = func(change string) {
+			if strings.Contains(change, "DOME_SHUTTER ") {
+				a := lastRun(t, w, observatory.DomeKind, "lab", observatory.TriggerActivation).Actions[0]
+				got = fmt.Sprintf("%t %s", a.Moved, a.SentMove.Property)
+			}
+		}
+		w.indi.mu.Unlock()
+		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+		w.until(10*time.Minute, "the shutter does not open", func() bool {
+			return w.indi.parked(site, dome, "DOME_SHUTTER") == "Ok SHUTTER_OPEN"
+		})
+		w.indi.mu.Lock()
+		defer w.indi.mu.Unlock()
+		if want := "true DOME_SHUTTER"; got != want {
+			t.Errorf("the stored record at the opening = %q, want %q", got, want)
 		}
 	})
 }

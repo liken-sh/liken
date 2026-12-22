@@ -427,6 +427,23 @@ spec:
                               description: >-
                                 `true` once the operator may have
                                 sent the device a move.
+                            sentMove:
+                              type: object
+                              required: [property, time]
+                              description: >-
+                                The last move that `moved` is about.
+                              properties:
+                                property:
+                                  type: string
+                                  description: >-
+                                    The INDI property that moves, such
+                                    as `DOME_PARK` or `DOME_SHUTTER`.
+                                time:
+                                  type: string
+                                  format: date-time
+                                  description: >-
+                                    When the operator began to send
+                                    the move.
                             startTime:
                               type: string
                               format: date-time

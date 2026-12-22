@@ -255,8 +255,22 @@ type ActionRun struct {
 	// The API server has it before the driver has the change. A driver
 	// that refuses the change makes it false again. An action that is
 	// Failed with Moved set stopped short, and sets MoveStopped.
-	Moved     bool       `json:"moved,omitempty"`
+	Moved bool `json:"moved,omitempty"`
+	// SentMove is the last move that Moved is about. A dome has two, its
+	// own and then its shutter's.
+	SentMove  *SentMove  `json:"sentMove,omitempty"`
 	StartTime *time.Time `json:"startTime,omitempty"`
 	StopTime  *time.Time `json:"stopTime,omitempty"`
 	Summary   string     `json:"summary,omitempty"`
+}
+
+// TakeBackMoved removes what the record says about a move.
+func (a *ActionRun) TakeBackMoved() { a.Moved, a.SentMove = false, nil }
+
+// SentMove is a move that the operator sends a device.
+type SentMove struct {
+	// Property is the INDI property that moves, such as DOME_PARK.
+	Property string `json:"property"`
+	// Time is when the operator began to send the change.
+	Time time.Time `json:"time"`
 }

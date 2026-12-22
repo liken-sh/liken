@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -15,9 +16,18 @@ type slowDevice struct {
 	server, device, property string
 }
 
+// opens is the property's member for an unpark or an opening.
+func (s slowDevice) opens() string {
+	if s.property == "DOME_SHUTTER" {
+		return "SHUTTER_OPEN"
+	}
+	return "UNPARK"
+}
+
 var (
-	slowDome  = slowDevice{site, dome, domePark}
-	slowMount = slowDevice{"east-telescope", scope, mountPark}
+	slowDome    = slowDevice{site, dome, domePark}
+	slowShutter = slowDevice{site, dome, "DOME_SHUTTER"}
+	slowMount   = slowDevice{"east-telescope", scope, mountPark}
 )
 
 // sendsTheUnpark reserves the telescope, and returns once the operator has
@@ -41,7 +51,7 @@ func sendsTheUnpark(t *testing.T, slow slowDevice) *world {
 func (w *world) answers(slow slowDevice) {
 	w.t.Helper()
 	w.indi.release(slow.device, slow.property)
-	w.indi.reports(slow.server, slow.device, slow.property, "UNPARK", "Busy")
+	w.indi.reports(slow.server, slow.device, slow.property, slow.opens(), "Busy")
 	sent := w.indi.count(slow.server, slow.device+"."+slow.property)
 	time.Sleep(20 * time.Second)
 	if n := w.indi.count(slow.server, slow.device+"."+slow.property) - sent; n != 0 {
@@ -269,4 +279,209 @@ func TestAClosingTriggerThatWaitsOutlastsARestart(t *testing.T) {
 		w.indi.setState(site, dome, domePark, "Ok")
 		w.wantAllParked(3 * time.Minute)
 	})
+}
+
+// The activation waits for Safe for almost its whole timeout before it
+// sends the dome's unpark. After a restart the unpark can still start for
+// as long as any other.
+func TestAnInterruptedMoveCountsFromItsSend(t *testing.T) {
+	t.Parallel()
+	for _, late := range []time.Duration{15 * time.Second, 2 * time.Minute} {
+		t.Run(late.String(), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(dome, domePark, "PARK")
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.presetState("Weather Simulator", "SAFETY_STATUS", "Alert")
+				w.indi.hold(dome, domePark)
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.until(time.Minute, "the dome's activation does not start", func() bool {
+					return lastRun(t, w, observatory.DomeKind, "lab", observatory.TriggerActivation).State == observatory.StepRunning
+				})
+				time.Sleep(9*time.Minute + 45*time.Second)
+				w.weather("Ok")
+				w.until(10*time.Second, "the operator does not send the unpark", func() bool { return w.indi.count(site, dome+"."+domePark) > 0 })
+				w.settle()
+				w.restart()
+				w.weather("Alert")
+				time.Sleep(late)
+				w.answers(slowDome)
+				w.domeIs(3*time.Minute, "Ok PARK")
+				if got := w.moveStopped(observatory.DomeKind, "lab"); strings.HasPrefix(got, "True") {
+					t.Errorf("MoveStopped = %q, want no stop", got)
+				}
+			})
+		})
+	}
+}
+
+// The activation finds the dome unparked, and the operator restarts after
+// it sent only the shutter's opening. The shutter opens later, in the rain,
+// and the operator closes it again, however often it restarted.
+func TestAShutterThatOpensAfterRestartsIsClosedInTheRain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		restarts int
+		change   func(run map[string]any)
+	}{
+		{"one restart", 1, func(map[string]any) {}},
+		{"two restarts", 2, func(map[string]any) {}},
+		{"three restarts", 3, func(map[string]any) {}},
+		{"a record without sentMove", 1, func(action map[string]any) { delete(action, "sentMove") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(dome, domePark, "UNPARK")
+				w.indi.preset(dome, "DOME_SHUTTER", "SHUTTER_CLOSE")
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.hold(dome, "DOME_SHUTTER")
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.until(time.Minute, "the operator does not open the shutter", func() bool { return w.indi.count(site, dome+".DOME_SHUTTER") == 1 })
+				w.settle()
+				w.weather("Alert")
+				w.settle()
+				for range c.restarts {
+					w.halt()
+					w.amendStatus(observatory.DomeKind, "lab", func(status map[string]any) {
+						for _, run := range status["procedures"].([]any) {
+							c.change(run.(map[string]any)["actions"].([]any)[0].(map[string]any))
+						}
+					})
+					w.start()
+					time.Sleep(time.Minute)
+				}
+				w.answers(slowShutter)
+				w.until(3*time.Minute, "the shutter does not close", func() bool {
+					return w.indi.parked(site, dome, "DOME_SHUTTER") == "Ok SHUTTER_CLOSE"
+				})
+				w.domeIs(time.Minute, "Ok PARK")
+				if got := w.moveStopped(observatory.DomeKind, "lab"); strings.HasPrefix(got, "True") {
+					t.Errorf("MoveStopped = %q, want no stop", got)
+				}
+			})
+		})
+	}
+}
+
+// The operator sent the dome's unpark, which the driver is slow to answer,
+// and it restarts before the shutter's turn. The record names only the
+// dome's own move, so the opening was never sent and can go out, after any
+// number of restarts. Rain holds it back, and the dome closes.
+func TestAShutterThatWasNeverSentOpensAfterRestarts(t *testing.T) {
+	t.Parallel()
+	arrives := func(w *world) {
+		w.halt()
+		w.indi.reports(site, dome, domePark, "UNPARK", "Ok")
+		w.start()
+	}
+	restart := func(w *world) {
+		w.restart()
+		time.Sleep(20 * time.Second)
+	}
+	rain := func(w *world) { w.weather("Alert") }
+	for _, c := range []struct {
+		name          string
+		then          []func(*world)
+		opened        int
+		park, shutter string
+	}{
+		{"one restart", []func(*world){arrives}, 1, "Ok UNPARK", "Ok SHUTTER_OPEN"},
+		{"two restarts", []func(*world){restart, arrives}, 1, "Ok UNPARK", "Ok SHUTTER_OPEN"},
+		{"three restarts", []func(*world){restart, restart, arrives}, 1, "Ok UNPARK", "Ok SHUTTER_OPEN"},
+		{"rain between two restarts", []func(*world){restart, rain, arrives}, 0, "Ok PARK", "Ok SHUTTER_CLOSE"},
+		{"rain while the dome unparks", []func(*world){restart, restart, func(w *world) {
+			w.indi.reports(site, dome, domePark, "UNPARK", "Busy")
+			w.settle()
+			w.weather("Alert")
+			time.Sleep(20 * time.Second)
+			w.indi.setState(site, dome, domePark, "Ok")
+		}}, 0, "Ok PARK", "Ok SHUTTER_CLOSE"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(dome, domePark, "PARK")
+				w.indi.preset(dome, "DOME_SHUTTER", "SHUTTER_CLOSE")
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.hold(dome, domePark)
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.until(10*time.Minute, "the operator does not send the unpark", func() bool { return w.indi.count(site, dome+"."+domePark) > 0 })
+				w.settle()
+				w.indi.release(dome, domePark)
+				for _, then := range c.then {
+					then(w)
+				}
+				time.Sleep(3 * time.Minute)
+				opened := 0
+				for _, change := range w.indi.changes() {
+					if strings.Contains(change, "DOME_SHUTTER ") && strings.Contains(change, "SHUTTER_OPEN=On") {
+						opened++
+					}
+				}
+				if opened != c.opened {
+					t.Errorf("the shutter was sent %d openings, want %d", opened, c.opened)
+				}
+				if park, shutter := w.indi.parked(site, dome, domePark), w.indi.parked(site, dome, "DOME_SHUTTER"); park != c.park || shutter != c.shutter {
+					t.Errorf("DOME_PARK = %q and DOME_SHUTTER = %q, want %q and %q", park, shutter, c.park, c.shutter)
+				}
+				if got := w.moveStopped(observatory.DomeKind, "lab"); strings.HasPrefix(got, "True") {
+					t.Errorf("MoveStopped = %q, want no stop", got)
+				}
+			})
+		})
+	}
+}
+
+// It rained when the operator restarted after it sent the shutter's opening,
+// and the closing trigger parked the dome before the activation went on. The
+// operator restarts again. The dome's position is the trigger's own work, so
+// the activation takes it for no stop, and the trigger still watches the
+// shutter, also after one more restart.
+func TestAClosingRunThatWentFirstIsNoStop(t *testing.T) {
+	t.Parallel()
+	for _, more := range []int{0, 1, 2} {
+		t.Run(strings.Repeat("restart ", more+1), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(dome, domePark, "UNPARK")
+				w.indi.preset(dome, "DOME_SHUTTER", "SHUTTER_CLOSE")
+				w.indi.preset(scope, mountPark, "PARK")
+				w.indi.hold(dome, "DOME_SHUTTER")
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.until(time.Minute, "the operator does not open the shutter", func() bool { return w.indi.count(site, dome+".DOME_SHUTTER") == 1 })
+				w.settle()
+				w.weather("Alert")
+				w.settle()
+				w.halt()
+				w.indi.reports(site, dome, domePark, "PARK", "Ok")
+				w.amendStatus(observatory.DomeKind, "lab", func(status map[string]any) {
+					now := stamp()
+					runs := status["procedures"].([]any)
+					run := runs[slices.IndexFunc(runs, func(run any) bool { return run.(map[string]any)["trigger"] == "triggers[0]" })].(map[string]any)
+					run["state"], run["startTime"], run["attempts"] = "Running", now, 1
+					run["actions"] = []any{map[string]any{"action": "state: Parked", "state": "Running", "moved": true, "startTime": now, "summary": "Parking Dome lab",
+						"sentMove": map[string]any{"property": domePark, "time": now}}}
+				})
+				w.start()
+				for range more {
+					time.Sleep(time.Minute)
+					w.restart()
+				}
+				time.Sleep(time.Minute)
+				w.answers(slowShutter)
+				w.until(3*time.Minute, "the shutter does not close", func() bool {
+					return w.indi.parked(site, dome, "DOME_SHUTTER") == "Ok SHUTTER_CLOSE" && w.indi.count(site, dome+".DOME_SHUTTER") == 2
+				})
+				if got := w.moveStopped(observatory.DomeKind, "lab"); strings.HasPrefix(got, "True") {
+					t.Errorf("MoveStopped = %q, want no stop", got)
+				}
+			})
+		})
+	}
 }

@@ -90,9 +90,19 @@ One action of one resource.
 | <span id="statusstepsactions--action"></span>`action` | string | yes | The action as the resource's YAML writes it, such as `state: Parked` or `cool: -10 °C within 0.5 °C`. |
 | <span id="statusstepsactions--state"></span>`state` | string | yes | The action's progress: `Pending`, `Running`, `Done`, `Failed`, or `Skipped` when it had nothing to do. One of: `Pending`, `Running`, `Done`, `Failed`, `Skipped`. |
 | <span id="statusstepsactions--moved"></span>`moved` | boolean | no | `true` once the operator may have sent the device a move. |
+| <span id="statusstepsactions--sentmove"></span>`sentMove` | [object](#statusstepsactionssentmove) | no | The last move that `moved` is about. |
 | <span id="statusstepsactions--starttime"></span>`startTime` | string | no | When the action began to run. |
 | <span id="statusstepsactions--stoptime"></span>`stopTime` | string | no | When the action ended. |
 | <span id="statusstepsactions--summary"></span>`summary` | string | no | What the action waits for or did. |
+
+#### status.steps[].actions[].sentMove
+
+The last move that `moved` is about.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusstepsactionssentmove--property"></span>`property` | string | yes | The INDI property that moves, such as `DOME_PARK` or `DOME_SHUTTER`. |
+| <span id="statusstepsactionssentmove--time"></span>`time` | string | yes | When the operator began to send the move. |
 
 ### status.endpoint
 
