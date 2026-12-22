@@ -74,7 +74,7 @@ impl Words {
         Self {
             status,
             studio: line.studio.clone(),
-            state: state(status),
+            state: state(status, line),
             sentences: sentences(status, line, stood_at.as_deref()),
             stood_at: stood_at.filter(|_| matches!(status, Status::Interrupted | Status::Stopping)),
             action: action(status, line),
@@ -92,8 +92,18 @@ impl Words {
     }
 }
 
-fn state(status: Status) -> &'static str {
+/// Whether the space bar can't start a session. The studio then has no
+/// tracks to record, and the message says why. Without a message, an older
+/// `control` left the tracks out.
+fn blocked(line: &Line) -> bool {
+    line.tracks.is_empty() && line.message.is_some()
+}
+
+/// People read the large word from across the room and start to play, so a
+/// studio that can't record isn't called ready.
+fn state(status: Status, line: &Line) -> &'static str {
     match status {
+        Status::Ready if blocked(line) => "Not ready",
         Status::Ready => "Ready",
         Status::Starting => "Starting",
         Status::Recording => "● Recording",
@@ -105,13 +115,9 @@ fn state(status: Status) -> &'static str {
 
 /// The space bar ends any active session. A second press does nothing while
 /// a session stops, and nobody knows what a press does in Unknown.
-///
-/// A studio that has no tracks to record can't start a session, and the
-/// message says why. Without a message, an older `control` left the tracks
-/// out.
 fn action(status: Status, line: &Line) -> Option<&'static str> {
     match status {
-        Status::Ready if line.tracks.is_empty() && line.message.is_some() => None,
+        Status::Ready if blocked(line) => None,
         Status::Ready => Some("start recording"),
         Status::Starting | Status::Recording | Status::Interrupted => Some("stop"),
         Status::Stopping | Status::Unknown(_) => None,
@@ -121,8 +127,9 @@ fn action(status: Status, line: &Line) -> Option<&'static str> {
 fn sentences(status: Status, line: &Line, stood_at: Option<&str>) -> Vec<Sentence> {
     let warning = line.message.as_ref().map(|text| Tone::Warning.say(text));
     match status {
-        Status::Ready => [warning, tracks(line), line.last.as_ref().and_then(open)]
+        Status::Ready => [warning, tracks(line)]
             .into_iter()
+            .chain(over(line))
             .flatten()
             .collect(),
         Status::Starting => [
@@ -208,18 +215,57 @@ pub fn records(names: &[String], shown: usize) -> String {
     format!("Records {list}")
 }
 
-/// What is still open about the last session. One that is saved needs no
-/// sentence, only the fact in the corner.
-fn open(last: &Last) -> Option<Sentence> {
-    match (last.state, &last.message) {
-        (LastState::Saving, _) => Some(Tone::Quiet.say("Saving the last session to the archive")),
-        (LastState::Failed, Some(message)) => {
-            Some(Tone::Warning.say(format!("The last session needs help: {message}")))
+/// What a person has to know about the sessions that are over.
+///
+/// The audio of a session with a fault is only in the outbox, so an older
+/// one is on the page too. It gets the full sentence, unless the last session
+/// has a fault of its own to explain. The corner then has the result of the
+/// last session.
+fn over(line: &Line) -> [Option<Sentence>; 2] {
+    let last = line.last.as_ref();
+    match older(line) {
+        None => [last.and_then(open), None],
+        Some(unsaved) if last.is_some_and(Last::in_trouble) => {
+            let either = match &unsaved.directory {
+                Some(directory) => format!("An older session isn't saved either: {directory}"),
+                None => "An older session isn't saved either".into(),
+            };
+            [last.and_then(open), Some(Tone::Warning.say(either))]
         }
-        (LastState::Failed, None) => Some(
-            Tone::Warning
-                .say("The last session needs help. The conditions of its Recording say why"),
-        ),
+        Some(unsaved) => [open(unsaved), None],
+    }
+}
+
+fn older(line: &Line) -> Option<&Last> {
+    line.unsaved.as_ref().filter(|unsaved| unsaved.in_trouble())
+}
+
+/// The sentence about one session. One that is saved needs none, only the
+/// fact in the corner.
+///
+/// The sentence about a fault can be about an older session, so it names the
+/// session by its directory, which has the date and the time.
+fn open(last: &Last) -> Option<Sentence> {
+    let session = match &last.directory {
+        Some(directory) => format!("The session {directory}"),
+        None => "A session".into(),
+    };
+    match (last.state, &last.message) {
+        (LastState::Saving, None) => {
+            Some(Tone::Quiet.say("Saving the last session to the archive"))
+        }
+        (LastState::Saving, Some(message)) => {
+            Some(Tone::Warning.say(format!("{session} isn't saved yet. {message}")))
+        }
+        (LastState::Failed, message) => {
+            let why = message
+                .as_deref()
+                .unwrap_or("The conditions of its Recording say why");
+            Some(Tone::Warning.say(format!("{session} needs help. {why}")))
+        }
+        (LastState::Empty, _) => {
+            Some(Tone::Plain.say("The last session has no audio, so nothing was saved"))
+        }
         (LastState::Saved | LastState::Other, _) => None,
     }
 }
@@ -228,15 +274,24 @@ fn fact(status: Status, line: &Line) -> Option<Sentence> {
     match status {
         Status::Ready => {
             let last = line.last.as_ref()?;
-            match (last.state, &last.directory) {
-                (LastState::Saved, Some(directory)) => {
-                    Some(Tone::Quiet.say(format!("Last session saved: {directory}")))
+            let named = |what: &str| match &last.directory {
+                Some(directory) => format!("{what}: {directory}"),
+                None => what.into(),
+            };
+            match last.state {
+                // The sentence about it has the directory already.
+                _ if last.in_trouble() => None,
+                LastState::Saved => Some(Tone::Quiet.say(named("Last session saved"))),
+                // The sentence is about the older session, so the corner has
+                // all that the page says about this one.
+                LastState::Saving if older(line).is_some() => {
+                    Some(Tone::Quiet.say(named("Saving the last session")))
                 }
-                (LastState::Saved, None) => Some(Tone::Quiet.say("Last session saved")),
-                (LastState::Saving | LastState::Failed, Some(directory)) => {
-                    Some(Tone::Quiet.say(directory))
+                LastState::Empty if older(line).is_some() => {
+                    Some(Tone::Warning.say("The last session has no audio"))
                 }
-                _ => None,
+                LastState::Saving => last.directory.as_ref().map(|name| Tone::Quiet.say(name)),
+                LastState::Failed | LastState::Empty | LastState::Other => None,
             }
         }
         // Nothing is recorded yet, and the line's count is from before the
@@ -311,16 +366,17 @@ mod tests {
     }
 
     #[test]
-    fn a_studio_that_cannot_record_has_no_hint_about_the_key() {
-        let action = |rest: &str| after(&format!(r#"{{"state":"ready"{rest}}}"#)).action;
+    fn a_studio_that_cannot_record_does_not_look_ready() {
+        let words = |rest: &str| {
+            let words = after(&format!(r#"{{"state":"ready"{rest}}}"#));
+            (words.state, words.action)
+        };
+        let ready = ("Ready", Some("start recording"));
         let tracks = r#","tracks":[{"name":"kick"}]"#;
         let message = r#","message":"The mixer is off""#;
-        assert_eq!(action(message), None);
-        assert_eq!(
-            action(&format!("{message}{tracks}")),
-            Some("start recording")
-        );
-        assert_eq!(action(tracks), Some("start recording"));
+        assert_eq!(words(message), ("Not ready", None));
+        assert_eq!(words(&format!("{message}{tracks}")), ready);
+        assert_eq!(words(tracks), ready);
     }
 
     #[test]
@@ -457,12 +513,27 @@ mod tests {
             ),
             (
                 r#"{"state":"failed","directory":"a/b"}"#,
-                "The last session needs help. The conditions of its Recording say why",
-                "a/b",
+                "The session a/b needs help. The conditions of its Recording say why",
+                "",
+            ),
+            (
+                r#"{"state":"failed","directory":"a/b","message":"The archive is full"}"#,
+                "The session a/b needs help. The archive is full",
+                "",
             ),
             (
                 r#"{"state":"failed","message":"The archive is full"}"#,
-                "The last session needs help: The archive is full",
+                "A session needs help. The archive is full",
+                "",
+            ),
+            (
+                r#"{"state":"saving","directory":"a/b","message":"The next try is at 19:35. The archive is full"}"#,
+                "The session a/b isn't saved yet. The next try is at 19:35. The archive is full",
+                "",
+            ),
+            (
+                r#"{"state":"empty"}"#,
+                "The last session has no audio, so nothing was saved",
                 "",
             ),
             (r#"{"state":"mixing","directory":"a/b"}"#, "", ""),
@@ -472,6 +543,90 @@ mod tests {
             assert_eq!(texts(&words).join(""), sentence, "{last}");
             let corner = words.fact.map(|fact| fact.text).unwrap_or_default();
             assert_eq!(corner, fact, "{last}");
+        }
+    }
+
+    /// The person who just played looks for that take, and the one who has to
+    /// save an older one looks for the fault.
+    #[test]
+    fn an_older_session_with_a_fault_hides_nothing_about_the_last_one() {
+        const FULL: &str = "The next try is at 19:35. The archive is full";
+        let failed = format!(r#"{{"state":"failed","directory":"a/old","message":"{FULL}"}}"#);
+        let retrying = format!(r#"{{"state":"saving","directory":"a/old","message":"{FULL}"}}"#);
+        let needs_help = format!("The session a/old needs help. {FULL}");
+        let not_yet = format!("The session a/old isn't saved yet. {FULL}");
+        let either = "An older session isn't saved either: a/old";
+        let saved = r#"{"state":"saved","directory":"a/new"}"#;
+        let new_failed = r#"{"state":"failed","directory":"a/new","message":"No"}"#;
+        let new_retrying = r#"{"state":"saving","directory":"a/new","message":"No"}"#;
+        let cases = [
+            (
+                saved,
+                &failed,
+                vec![&*needs_help],
+                "Last session saved: a/new",
+            ),
+            (
+                saved,
+                &retrying,
+                vec![&*not_yet],
+                "Last session saved: a/new",
+            ),
+            (
+                r#"{"state":"saving","directory":"a/new"}"#,
+                &failed,
+                vec![&*needs_help],
+                "Saving the last session: a/new",
+            ),
+            (
+                r#"{"state":"saving"}"#,
+                &retrying,
+                vec![&*not_yet],
+                "Saving the last session",
+            ),
+            (
+                r#"{"state":"empty"}"#,
+                &failed,
+                vec![&*needs_help],
+                "The last session has no audio",
+            ),
+            (
+                new_failed,
+                &retrying,
+                vec!["The session a/new needs help. No", either],
+                "",
+            ),
+            (
+                new_retrying,
+                &failed,
+                vec!["The session a/new isn't saved yet. No", either],
+                "",
+            ),
+            (r#"{"state":"mixing"}"#, &failed, vec![&*needs_help], ""),
+        ];
+        for (last, unsaved, sentences, fact) in cases {
+            let line = format!(r#"{{"state":"ready","last":{last},"unsaved":{unsaved}}}"#);
+            let words = after(&line);
+            assert_eq!(texts(&words), sentences, "{line}");
+            let corner = words.fact.map(|fact| fact.text).unwrap_or_default();
+            assert_eq!(corner, fact, "{line}");
+        }
+    }
+
+    /// A state that a newer `control` gives an older session isn't a fault
+    /// that this screen can explain.
+    #[test]
+    fn an_older_session_without_a_known_fault_says_nothing() {
+        let last = r#""last":{"state":"saved","directory":"a/new"}"#;
+        let alone = after(&format!(r#"{{"state":"ready",{last}}}"#));
+        for state in ["mixing", "saved", "saving", "empty"] {
+            let unsaved = format!(r#""unsaved":{{"state":"{state}","directory":"a/old"}}"#);
+            let words = after(&format!(r#"{{"state":"ready",{last},{unsaved}}}"#));
+            assert_eq!(
+                (words.sentences, words.fact),
+                (alone.sentences.clone(), alone.fact.clone()),
+                "{state}"
+            );
         }
     }
 

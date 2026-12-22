@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
-	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 // darkAfter gives the Recorder a screen that goes dark after this time.
@@ -16,10 +15,6 @@ func darkAfter(value string) func(*world) {
 			r["spec"].(object)["screen"] = object{"resourceClaimTemplateName": screenTemplate, "darkAfter": value}
 		})
 	}
-}
-
-func mixerOff(s *studio.Studio) {
-	s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SourceMissing", "The mixer is off"
 }
 
 func (r *room) expectDark(t *testing.T) {
@@ -43,7 +38,7 @@ func TestAReadyScreenGoesDarkAtItsTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("10m"), func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
 		wait(time.Hour + second/2)
-		r.expectLit(t, stateReady, "The mixer is off")
+		r.expectLit(t, stateReady, "Turn the mixer on")
 		r.api.put(studiosKind, practiceRoom())
 		wait(10*time.Minute - time.Millisecond)
 		r.expectLit(t, stateReady)
@@ -116,7 +111,7 @@ func TestWhatLightsADarkScreen(t *testing.T) {
 		}, stateReady, "had no effect"},
 		{"a session that somebody else starts", func(r *room) { r.api.put(recordingsKind, tuesdayPractice()) }, stateStarting, ""},
 		{"an API server that goes away", func(r *room) { r.api.server.SetDown(true); wait(second) }, stateUnknown, messageNoAPIServer},
-		{"a mixer that goes off", func(r *room) { r.api.put(studiosKind, practiceRoom(mixerOff)) }, stateReady, "The mixer is off"},
+		{"a mixer that goes off", func(r *room) { r.api.put(studiosKind, practiceRoom(mixerOff)) }, stateReady, "Turn the mixer on"},
 		{"a keyboard that is unplugged", func(r *room) { r.setAbsent(true); wait(reopenDelay) }, stateReady, "keyboard"},
 		{"a last session whose files are gone", func(r *room) { r.addEnded(lastFailed, "practice-room/a") }, stateReady, ""},
 		{"a last session that is saved again", func(r *room) { r.addEnded(lastSaving, "practice-room/a") }, stateReady, ""},

@@ -212,7 +212,9 @@ struct Placed {
 }
 
 /// The sentences below the large word or the time. Each one has the largest
-/// of its sizes that leaves room for the ones after it.
+/// of its sizes that leaves room for the ones after it. A text that is too
+/// long at the smallest size loses its end, because it would otherwise cover
+/// the foot or the meters.
 fn sentences(layout: &Layout, words: &Words) -> Vec<Placed> {
     let body = body(layout, words);
     let bottom = body.y + body.height;
@@ -234,10 +236,15 @@ fn sentences(layout: &Layout, words: &Words) -> Vec<Placed> {
         .iter()
         .enumerate()
         .map(|(index, sentence)| {
-            let share = ((bottom - y) / (count - index) as f32 - gap).max(1.0);
+            let later = (count - index - 1) as f32;
+            let share = ((bottom - y) / (later + 1.0) - gap).max(1.0);
             let sizes = sizes(sentence).map(|size| layout.text(size));
+            // The later sentences need at least a small line each.
+            let line = look::line_box(sizes[4]);
+            let most = (bottom - y - later * (line + gap) - gap).max(line);
             let text = shortened(sentence, sizes[0], width);
             let size = pen::fit(&text, &sizes, Size::new(width, share));
+            let text = pen::start(&text, size, Size::new(width, most));
             let height = pen::measure(&text, size, width).height;
             let at = Point::new(body.x, y);
             y += height + gap;
@@ -304,7 +311,8 @@ mod tests {
         };
         let line = format!(
             r#"{{"state":"{state}","message":"{MESSAGE}","tracks":[{}],
-                "session":{session},"last":{{"state":"failed"}}}}"#,
+                "session":{session},"last":{{"state":"failed","message":"{MESSAGE}"}},
+                "unsaved":{{"state":"failed","directory":"practice-room/2026-12-21-1915"}}}}"#,
             tracks.join(",")
         );
         let mut studio = Studio::default();
@@ -327,6 +335,41 @@ mod tests {
                     "{state} at {width}x{height}: the text ends at {}, and the foot is at {foot}",
                     last.bottom
                 );
+            }
+        }
+    }
+
+    /// A message can have a program's whole output, or a path without a
+    /// space to break it at.
+    #[test]
+    fn a_message_that_is_too_long_ends_with_an_ellipsis() {
+        liken_iced::font::load();
+        let messages = [
+            "The archive refused kick.wav. ".repeat(200),
+            "/archive/practice-room".repeat(200),
+        ];
+        for (width, height) in [(1920.0, 1080.0), (1280.0, 400.0), (800.0, 1280.0)] {
+            let layout = Layout::new(Size::new(width, height));
+            let inside = layout.inside();
+            let foot = inside.y + inside.height - layout.text(foot::HEIGHT);
+            for message in &messages {
+                let line = format!(
+                    r#"{{"state":"ready","tracks":[{{"name":"kick"}}],
+                        "last":{{"state":"saving","directory":"a/b","message":"{message}"}}}}"#
+                );
+                let mut studio = Studio::default();
+                studio.hear(&Heard::Line(line), 0.0);
+                let last = sentences(&layout, &Words::of(&studio, 0.0))
+                    .pop()
+                    .expect("a sentence");
+                let size = pen::measure(&last.text, last.size, last.width);
+                assert!(
+                    last.at.y + size.height <= foot && size.width <= last.width,
+                    "at {width}x{height}, a text of {size:?} starts at {} and the foot is at {foot}",
+                    last.at.y
+                );
+                assert!(last.text.starts_with("The session a/b isn't saved yet."));
+                assert!(last.text.ends_with('…'), "{}", last.text);
             }
         }
     }

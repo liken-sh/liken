@@ -187,6 +187,10 @@ The screen changes to Starting, and then to Recording with a thick red
 border. **Wait for the red border before you play.** Then press the space
 bar again to stop.
 
+If the monitor shows Not ready, the space bar can't start a session. The
+screen says why. Most often the mixer is off, so turn it on and wait until the
+screen shows Ready. A press before that starts nothing, also not later.
+
 The press creates a `Recording` named after the `Recorder` and the time,
 which is like any other `Recording`:
 
@@ -206,6 +210,7 @@ see it too.
 | The screen shows | Meaning |
 | --- | --- |
 | Ready | No session is active, and nothing listens. |
+| Not ready | The same, but the space bar can't start a session. The screen says why and what to do. |
 | Nothing, and the monitor is black | The same as Ready, for longer than `screen.darkAfter`. |
 | Starting | A session is active, and no audio has been saved yet. |
 | Recording | Audio is being saved. Each track has a level meter. |
@@ -225,6 +230,28 @@ it.
 **Use the meters to check the microphones.** A track that shows no level
 while somebody plays has an unplugged cable or a muted input.
 
+### What became of the last session
+
+Below Ready, the screen says what happened to the audio:
+
+| The screen says | Meaning |
+| --- | --- |
+| Last session saved, with a directory | Every track is verified in the archive. That stays true when you edit the markers later, also when `session.yaml` can't be written again. |
+| Saving the last session to the archive | Wait. |
+| The session isn't saved yet | Something keeps the files out of the archive, such as a file server that is full or doesn't answer. The operator tries again by itself. The screen says why, and the time of the next try when it knows it. |
+| The session needs help | Only a person can fix this. The screen says why. |
+| The last session has no audio | The session ended before any audio was saved, so there are no files. |
+
+The screen names a session that isn't saved by its directory in the archive,
+which has the date and the time. It stays on the screen until it is saved or
+you [delete it](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session), also after
+newer sessions were saved. The bottom right corner then says what became of
+the last session. When the last session isn't saved, the screen explains that
+one, and adds the line "An older session isn't saved either" with the
+directory of the older one. When several older ones aren't saved, you see one
+that needs help first. [A session isn't saved](https://liken.sh/recording/docs/guides/troubleshoot/#the-screen-says-that-a-session-isnt-saved)
+shows how to find its `Recording`.
+
 ### When the screen goes dark
 
 After 10 minutes of Ready with nothing else to say, the whole screen
@@ -240,12 +267,12 @@ wanted to see the screen, press the space bar again when it shows Starting
 or Recording. That leaves a short `Recording`, which you can
 [delete](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
 
-The screen stays lit while a session is active, while the last session is
-being saved or needs help, while the state is Unknown, and while there is
-a message, such as that the mixer is off. When one of these begins, a dark
-screen lights up, whoever started the session. The time starts again from
-the beginning when the last of them is over, and also when the pod starts
-again.
+The screen stays lit while a session is active, while a session is being
+saved, isn't saved yet, or needs help, while the state is Unknown, and while
+there is a message, such as that the mixer is off. When one of these begins,
+a dark screen lights up, whoever started the session. The time starts again
+from the beginning when the last of them is over, and also when the pod
+starts again.
 
 A dark screen shows black pixels, and the monitor stays on. The backlight
 of a laptop's panel still gives some light.

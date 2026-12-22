@@ -57,6 +57,9 @@ type answer struct {
 	unseen bool
 	// complaint is why the press failed.
 	complaint string
+	// cantStart means that no session can start now, which the API server
+	// has and the screen doesn't show yet.
+	cantStart bool
 }
 
 // asked reports whether the press can have changed something.
@@ -135,14 +138,19 @@ func (p presser) act(ctx context.Context, at time.Time, watched *sight, last ans
 		p.log(fmt.Sprintf("a key press does nothing while the Recording %s stops", now.shown.Metadata.Name))
 		return answer{}
 	}
-	// In both cases, the screen already says why.
 	if now.recorder == nil {
+		// The screen already says so.
 		p.log(fmt.Sprintf("a key press can't start a session, because the Recorder %s doesn't exist", p.recorder))
 		return answer{}
 	}
 	if now.blocked != "" {
+		// A Recording that waits would start by itself when the cause is gone.
 		p.log("a key press can't start a session: " + now.blocked)
-		return answer{}
+		if watched != nil && watched.blocked != "" {
+			// The screen already says so, and stops when the cause is gone.
+			return answer{}
+		}
+		return answer{complaint: messageNoStart + now.blocked, cantStart: true}
 	}
 	return p.create(client, now.recorder, at)
 }

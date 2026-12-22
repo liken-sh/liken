@@ -15,6 +15,7 @@ of both.
 | State | The border | The page |
 | --- | --- | --- |
 | Ready | None | The tracks that a session records, and what became of the last one |
+| Ready, and no session can start | None | The words Not ready, why, and what to do. There is no hint about the space bar |
 | Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
 | Starting | A thin pale line | That no audio has been saved yet |
 | Recording | Solid red | The length of the session, and a level meter for each track |
@@ -51,14 +52,45 @@ example of every state, and the tests of both programs read those files.
 | `session.gaps` | How many times audio was lost |
 | `tracks[].name` | The name of a track, in the order of the session |
 | `tracks[].peak` | The highest level since the line before, in dBFS |
-| `last.state` | `saving`, `saved`, or `failed` |
-| `last.directory` | The directory of the last session in the archive |
-| `last.message` | Why the last session failed |
+| `last.state` | `saving`, `saved`, `failed`, or `empty` |
+| `last.directory` | The directory of that session in the archive |
+| `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
+| `unsaved` | An older session, with the same fields as `last`. Its `state` is `failed`, or `saving` with a `message` |
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. A `ready` line that has a `message` and no
-`tracks` is from a studio that can't start a session, so the screen leaves
-out the hint about the space bar.
+`tracks` is from a studio that can't start a session, for example because the
+mixer is off. The screen then says Not ready and leaves out the hint about
+the space bar.
+
+`last` is always the newest session that is over. `unsaved` is there when an
+older one isn't in the archive because of a fault. When there are several,
+`control` sends one that needs a person before one that is tried again, and
+the newest of those.
+
+| `last.state` | The screen says |
+| --- | --- |
+| `saving` | That the session is being saved. With a `message`, that it isn't saved yet, and the message, which starts with the time of the next try when there is one |
+| `saved` | The directory, in the corner |
+| `failed` | That the session needs help, and the message |
+| `empty` | That the session has no audio |
+
+With `unsaved`, both sessions are on the page:
+
+- When nothing is wrong with `last`, the sentence is about `unsaved`. The
+  corner says what became of `last`: that it is saved, that it is being saved,
+  or that it has no audio.
+- When `last` has a fault too, the sentence is about `last`. A short one after
+  it says that an older session isn't saved either, and names its directory.
+
+An older screen ignores `unsaved` and says only what became of `last`. An
+older `control` never sends it.
+
+A screen that doesn't know a `last.state` says nothing about the session, so
+an older one shows only Ready for `empty`. It also ignores the `message` of
+`saving`.
+
+A text that is too long for the page gets smaller, and then loses its end.
 
 `control` decides when the screen is dark, and the rest of a dark line is
 still the full picture. During an update, the two programs can be of

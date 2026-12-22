@@ -1,1 +1,1 @@
-{"state":"ready","studio":"practice-room","tracks":[{"name":"kick"},{"name":"overhead-left"},{"name":"overhead-right"},{"name":"vocal"}],"last":{"state":"failed","directory":"practice-room/2026-12-21-1915"}}
+{"state":"ready","studio":"practice-room","tracks":[{"name":"kick"},{"name":"overhead-left"},{"name":"overhead-right"},{"name":"vocal"}],"last":{"state":"failed","directory":"practice-room/2026-12-21-1915","message":"The archive already has another kick.wav"}}

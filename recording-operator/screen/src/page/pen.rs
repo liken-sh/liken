@@ -29,12 +29,29 @@ pub fn measure(content: &str, size: f32, width: f32) -> Size {
 /// The largest of these sizes at which `content` fits into `room`, or the
 /// smallest when none does.
 pub fn fit(content: &str, sizes: &[f32], room: Size) -> f32 {
-    let fits = |size: &&f32| {
-        let needed = measure(content, **size, room.width);
-        needed.height <= room.height && needed.width <= room.width
-    };
     let smallest = sizes.last().copied().unwrap_or_default();
-    sizes.iter().find(fits).copied().unwrap_or(smallest)
+    sizes
+        .iter()
+        .find(|size| fits(content, **size, room))
+        .copied()
+        .unwrap_or(smallest)
+}
+
+fn fits(content: &str, size: f32, room: Size) -> bool {
+    let needed = measure(content, size, room.width);
+    needed.height <= room.height && needed.width <= room.width
+}
+
+/// As much of the start of `content` as fits into `room`, with an ellipsis
+/// in place of the rest. A sentence has its most important part first.
+pub fn start(content: &str, size: f32, room: Size) -> String {
+    if fits(content, size, room) {
+        return content.into();
+    }
+    let short = |end: usize| format!("{}…", content[..end].trim_end());
+    let ends: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
+    let fitting = ends.partition_point(|end| fits(&short(*end), size, room));
+    short(ends[fitting.saturating_sub(1)])
 }
 
 /// `content` on one line of at most `width`, with an ellipsis in place of
@@ -120,6 +137,20 @@ mod tests {
     fn a_text_with_no_room_is_empty() {
         font::load();
         assert_eq!(cut("vocal", 20.0, 1.0), "");
+    }
+
+    #[test]
+    fn a_long_sentence_keeps_its_start() {
+        font::load();
+        let room = Size::new(400.0, 60.0);
+        assert_eq!(start("Short", 20.0, room), "Short");
+
+        let long = "The session é isn't saved yet. ".repeat(20);
+        let short = start(&long, 20.0, room);
+        assert!(fits(&short, 20.0, room), "{short:?} doesn't fit");
+        assert!(short.starts_with("The session é isn't"), "{short:?}");
+        assert!(short.ends_with('…'), "{short:?}");
+        assert_eq!(start(&long, 20.0, Size::new(400.0, 1.0)), "…");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -114,34 +115,78 @@ func TestTheWarningsDuringASession(t *testing.T) {
 }
 
 // The one that has the microphones comes first, because the others wait.
+// Of the ones that are over, the newest is the last one. An older one that
+// isn't archived is reported next to it, because its audio is only in the
+// outbox.
 func TestWhichSessionTheScreenShows(t *testing.T) {
-	named := func(name string, changes ...func(*recording.Recording)) recording.Recording {
+	type change = func(*recording.Recording)
+	named := func(name string, changes ...change) recording.Recording {
 		r := *activeSession(changes...)
 		r.Metadata.Name = name
 		return r
 	}
-	over := func(r *recording.Recording) {
-		r.Status.EndedAt, r.Status.RecorderAddress = &sessionStart, ""
+	at := func(hours int) time.Time { return sessionStart.Add(time.Duration(hours) * time.Hour) }
+	over := func(hours int) change {
+		return func(r *recording.Recording) {
+			end := at(hours)
+			r.Status.EndedAt, r.Status.RecorderAddress = &end, ""
+			r.Status.Snapshot = &recording.Snapshot{TakenAt: end.Add(-time.Minute)}
+			r.Status.Conditions = []conditions.Condition{archived(conditions.True, waiting{reasonFilesVerified, ""})}
+		}
 	}
-	later := func(r *recording.Recording) {
-		r.Status.Snapshot = &recording.Snapshot{TakenAt: sessionStart.Add(time.Hour)}
+	later := func(r *recording.Recording) { r.Status.Snapshot = &recording.Snapshot{TakenAt: at(1)} }
+	early := func(r *recording.Recording) { r.Status.Snapshot = &recording.Snapshot{TakenAt: at(-1)} }
+	stops := func(r *recording.Recording) { r.Status.EndedAt = &sessionStart }
+	unsaved := func(why waiting) change {
+		return func(r *recording.Recording) {
+			r.Status.Conditions = []conditions.Condition{archived(conditions.False, why)}
+		}
 	}
+	fails := func(retry *time.Time) change {
+		return func(r *recording.Recording) {
+			unsaved(waiting{"CopyFailed", "The archive is full"})(r)
+			r.Status.Archive.Failure = &recording.Failure{Command: commandArchive, Message: "The archive is full", RetryAt: retry}
+		}
+	}
+	due := at(9)
 	empty := func(r *recording.Recording) {
 		r.Status.Conditions = []conditions.Condition{archived(conditions.True, waiting{reasonNothingRecorded, ""})}
 	}
+	// waited never got the interface, so it has no snapshot and no end.
+	waited := func(hours int) change {
+		return func(r *recording.Recording) {
+			r.Spec.Armed, r.Status = new(false), recording.Status{}
+			empty(r)
+			r.Status.Conditions[0].LastTransitionTime = at(hours)
+		}
+	}
 	elsewhere := func(r *recording.Recording) { r.Spec.Studio = "garage" }
+	marked := func(r *recording.Recording) { r.Status.Archive.Markers = markersHash(nil) }
 	cases := []struct {
-		name        string
-		recordings  []recording.Recording
-		shown, last string
+		name                 string
+		recordings           []recording.Recording
+		shown, last, unsaved string
 	}{
-		{"none", nil, "", ""},
-		{"another Studio's", []recording.Recording{named("a", elsewhere)}, "", ""},
-		{"one that waits and one with audio", []recording.Recording{named("a", withoutAudio), named("b", later)}, "b", ""},
-		{"one that finishes and a new one", []recording.Recording{named("a", func(r *recording.Recording) { r.Status.EndedAt = &sessionStart }), named("b", withoutAudio, later)}, "b", ""},
-		{"one that finishes", []recording.Recording{named("a", func(r *recording.Recording) { r.Status.EndedAt = &sessionStart })}, "a", ""},
-		{"the newest that is over", []recording.Recording{named("a", over, later), named("b", over)}, "", "a"},
-		{"one that recorded nothing", []recording.Recording{named("a", over, later, empty), named("b", over)}, "", "b"},
+		{"none", nil, "", "", ""},
+		{"another Studio's", []recording.Recording{named("a", elsewhere), named("b", over(1), fails(nil), elsewhere)}, "", "", ""},
+		{"one that waits and one with audio", []recording.Recording{named("a", withoutAudio), named("b", later)}, "b", "", ""},
+		{"one that finishes and a new one", []recording.Recording{named("a", stops), named("b", withoutAudio, later)}, "b", "", ""},
+		{"one that finishes", []recording.Recording{named("a", stops)}, "a", "", ""},
+		{"the newest that is over", []recording.Recording{named("a", over(2)), named("b", over(1))}, "", "a", ""},
+		{"one that waited long and ended first", []recording.Recording{named("a", over(1)), named("b", over(2), early)}, "", "b", ""},
+		{"one that recorded nothing", []recording.Recording{named("a", over(2), empty), named("b", over(1))}, "", "a", ""},
+		{"one that never got the interface", []recording.Recording{named("a", waited(2)), named("b", over(1))}, "", "a", ""},
+		{"only the newest is unsaved", []recording.Recording{named("a", over(2), fails(nil)), named("b", over(1))}, "", "a", ""},
+		{"an older one needs a person", []recording.Recording{named("a", over(1), fails(nil)), named("b", over(2), fails(&due)), named("c", over(3))}, "", "c", "a"},
+		{"an older one is tried again", []recording.Recording{named("a", over(1), fails(&due)), named("b", over(2), empty), named("c", over(3))}, "", "c", "a"},
+		{"an older one lost its outbox", []recording.Recording{named("a", over(1), unsaved(waiting{reasonOutboxMissing, ""})), named("b", over(2), fails(&due)), named("c", over(3))}, "", "c", "a"},
+		{"the Job of an older one can't start", []recording.Recording{named("a", over(1), unsaved(waiting{reasonContainerWaiting, ""})), named("b", over(2))}, "", "b", "a"},
+		{"an older one is being saved", []recording.Recording{named("a", over(1), unsaved(waiting{reasonCopying, ""})), named("b", over(2))}, "", "b", ""},
+		{"an older one has only old markers", []recording.Recording{named("a", over(1), fails(nil), marked), named("b", over(2))}, "", "b", ""},
+		{"both are unsaved", []recording.Recording{named("a", over(1), fails(nil)), named("b", over(2), fails(&due))}, "", "b", "a"},
+		{"the newest needs a person and an older one is tried again", []recording.Recording{named("a", over(1), fails(&due)), named("b", over(2), fails(nil))}, "", "b", "a"},
+		{"two older ones are tried again", []recording.Recording{named("a", over(1), fails(&due)), named("b", over(2), fails(&due)), named("c", over(3))}, "", "c", "b"},
+		{"an older one during a session", []recording.Recording{named("a", over(-2), fails(nil)), named("b", over(-1)), named("c")}, "c", "b", "a"},
 	}
 	nameOf := func(r *recording.Recording) string {
 		if r == nil {
@@ -151,10 +196,115 @@ func TestWhichSessionTheScreenShows(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			shown, last := sessionsOf(studioName, c.recordings)
-			if nameOf(shown) != c.shown || nameOf(last) != c.last {
-				t.Errorf("shows %q after %q, want %q after %q", nameOf(shown), nameOf(last), c.shown, c.last)
+			shown, last, unsaved := sessionsOf(studioName, c.recordings)
+			got := []string{nameOf(shown), nameOf(last), nameOf(unsaved)}
+			if want := []string{c.shown, c.last, c.unsaved}; !slices.Equal(got, want) {
+				t.Errorf("the shown, the last, and the unsaved session are %q, want %q", got, want)
 			}
+		})
+	}
+}
+
+// A person who reads that a session isn't saved wants to know whether to
+// do something about it. The time is the one on their clock.
+func TestWhatBecameOfASession(t *testing.T) {
+	const directory = "practice-room/2026-12-21-1740"
+	now := sessionStart
+	fails := func(command string, retry time.Duration) func(*recording.Recording) {
+		return func(r *recording.Recording) {
+			due := now.Add(retry)
+			r.Status.Archive.Failure = &recording.Failure{Command: command, Reason: "CopyFailed", Message: "The archive is full", RetryAt: &due}
+			r.Status.Conditions = []conditions.Condition{archived(conditions.False, failed(r.Status.Archive.Failure))}
+		}
+	}
+	unsaved := func(reason, message string) func(*recording.Recording) {
+		return func(r *recording.Recording) {
+			r.Status.Conditions = []conditions.Condition{archived(conditions.False, waiting{reason, message})}
+		}
+	}
+	cases := []struct {
+		name    string
+		state   string
+		change  func(*recording.Recording)
+		want    string
+		message string
+	}{
+		{"saved", lastSaved, func(*recording.Recording) {}, lastSaved, ""},
+		{"being saved", lastSaving, unsaved(reasonCopying, "The Job is moving the session"), lastSaving, ""},
+		{"needs a person", lastFailed, func(*recording.Recording) {}, lastFailed, "The archive already has another kick.wav"},
+		{"is tried again later", lastFailed, fails(commandArchive, 20*time.Minute), lastSaving, "The next try is at 19:35. The archive is full"},
+		{"is being tried again", lastFailed, fails(commandArchive, -time.Minute), lastSaving, "The next try was due at 19:14. The archive is full"},
+		{"can't start its Job", lastSaving, unsaved(reasonContainerWaiting, "The share can't be mounted"), lastSaving, "The share can't be mounted"},
+		{"lost its outbox", lastSaving, unsaved(reasonOutboxMissing, "The outbox claim doesn't exist"), lastFailed, "The outbox claim doesn't exist"},
+		{"is being discarded", lastFailed, fails(commandDiscard, time.Minute), lastSaving, ""},
+		{"gets other markers", lastSaved, unsaved(reasonMarkersChanged, "The Job is writing the current markers"), lastSaved, ""},
+		{"can't get other markers", lastSaved, func(r *recording.Recording) {
+			fails(commandArchive, 0)(r)
+			r.Status.Archive.Failure.RetryAt = nil
+		}, lastSaved, ""},
+		{"gets other markers later", lastSaved, fails(commandArchive, time.Minute), lastSaved, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.addEnded(c.state, directory, c.change)
+				r := stored[recording.Recording](t, w.api, recordingsKind, namespace+"/earlier-practice")
+				if got, want := *lastOf(&r, now), (picturedLast{State: c.want, Directory: directory, Message: c.message}); got != want {
+					t.Errorf("the last session is %+v, want %+v", got, want)
+				}
+			})
+		})
+	}
+}
+
+// Nobody would look for a session that failed days ago if the screen went
+// dark after the next one. The person who just played also wants to know what
+// became of that take.
+func TestAFailedArchiveKeepsTheScreenLitAfterTheNextSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t, darkAfter("1m"), func(w *world) { w.addEnded(lastFailed, "practice-room/a") })
+		r.cluster.runs = []jobRun{archives(t)}
+		r.startSession()
+		r.tap()
+		wait(10 * time.Minute)
+		r.expectLit(t, stateReady)
+		if last := r.picture(t).Last; last == nil || last.State != lastSaved {
+			t.Errorf("the last session is %+v, want the one that was just saved", last)
+		}
+		if older := r.picture(t).Unsaved; older == nil || older.State != lastFailed || older.Directory != "practice-room/a" {
+			t.Errorf("the unsaved session is %+v, want the one that failed in practice-room/a", older)
+		}
+	})
+}
+
+// The person played, and the session before it is no answer to what became
+// of this one.
+func TestASessionWithoutAudioIsNoSuccess(t *testing.T) {
+	cases := []struct {
+		name   string
+		before func(*world)
+	}{
+		{"the recorder saved nothing", func(*world) {}},
+		{"the interface was never free", func(w *world) { w.api.put(sourcesKind, readySource(withMute(true))) }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, darkAfter("1m"), c.before, func(w *world) { w.addEnded(lastSaved, "practice-room/a") })
+				r.cluster.runs = []jobRun{recordsNothing(t)}
+				r.tap()
+				wait(3 * second)
+				r.expectPicture(t, stateStarting)
+				r.tap()
+				wait(3 * second)
+				r.expectLit(t, stateReady)
+				if last := r.picture(t).Last; last == nil || *last != (picturedLast{State: lastEmpty}) {
+					t.Errorf("the last session is %+v, want one without audio", last)
+				}
+				wait(time.Minute)
+				r.expectDark(t)
+			})
 		})
 	}
 }

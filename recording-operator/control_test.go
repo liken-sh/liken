@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -225,6 +226,11 @@ func TestAPressInEachState(t *testing.T) {
 			r.startSession()
 			r.tap()
 			wait(2 * second)
+		}, 1, 0},
+		{"recording, although the Studio isn't ready", stateRecording, func(r *room) {
+			r.startSession()
+			r.api.put(studiosKind, practiceRoom(mixerOff))
+			wait(second)
 		}, 1, 0},
 		{"unknown, because the recorder is away", stateUnknown, func(r *room) {
 			r.startSession()
@@ -505,10 +511,7 @@ func TestAPressThatCantStartASessionCreatesNothing(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newRoom(t, c.act)
-				r.expectPicture(t, stateReady, messageNoStart, c.words)
-				if got := r.picture(t).Tracks; len(got) != 0 {
-					t.Errorf("the tracks are %+v, want none", got)
-				}
+				r.expectNoStart(t, c.words)
 				r.tap()
 				wait(second)
 				r.expectRecordings(t, 0, 0)
@@ -517,22 +520,95 @@ func TestAPressThatCantStartASessionCreatesNothing(t *testing.T) {
 	}
 }
 
-// The mixer can be off while somebody presses the key. The session then
-// waits for it, and the screen says so before and after.
-func TestAStudioThatIsntReady(t *testing.T) {
+// mixerOff changes a Studio as studio-operator does while the mixer is off.
+func mixerOff(s *studio.Studio) {
+	s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason = "False", "SourceNotReady"
+	s.Status.Conditions[0].Message = fmt.Sprintf("rack: The Source %q isn't ready: no PipeWire node", sourceName)
+}
+
+// A Recording that waits for the mixer would start by itself when somebody
+// turns it on, days later and for another reason.
+func TestAPressWhileTheMixerIsOffStartsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newRoom(t, func(w *world) {
-			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
-				s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SourceMissing", "The mixer is off"
-			}))
-		})
-		r.expectPicture(t, stateReady, "The mixer is off")
-		if len(r.picture(t).Tracks) != 4 {
-			t.Errorf("the tracks are %+v, want the selected channels", r.picture(t).Tracks)
+		r := newRoom(t, func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
+		r.expectNoStart(t, "Turn the mixer on")
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 0, 0)
+		r.expectNoStart(t, "Turn the mixer on")
+
+		r.api.put(studiosKind, practiceRoom())
+		wait(time.Hour)
+		r.expectRecordings(t, 0, 0)
+		if got := r.picture(t); got.State != stateReady || got.Message != "" || len(got.Tracks) != 4 {
+			t.Errorf("the screen shows %s with the message %q and the tracks %+v, want Ready with four tracks", got.State, got.Message, got.Tracks)
 		}
 		r.tap()
 		wait(second)
-		r.expectPicture(t, stateStarting, "The mixer is off")
+		r.expectRecordings(t, 1, 1)
+	})
+}
+
+// expectNoStart checks that the screen says why the key can't start a
+// session. A line without tracks is how the other program knows that it has
+// to leave out the hint about the key.
+func (r *room) expectNoStart(t *testing.T, words ...string) {
+	t.Helper()
+	r.expectPicture(t, stateReady, append(words, messageNoStart)...)
+	if got := r.picture(t).Tracks; len(got) != 0 {
+		t.Errorf("the tracks are %+v, want none", got)
+	}
+}
+
+// The watch can be behind, and the press then finds out more than the
+// screen shows.
+func TestAPressThatFindsTheMixerOffSaysSo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.api.freeze(true)
+		r.api.put(studiosKind, practiceRoom(mixerOff))
+		wait(second)
+		r.expectPicture(t, stateReady)
+		r.tap()
+		wait(second)
+		r.expectRecordings(t, 0, 0)
+		r.expectNoStart(t, "Turn the mixer on")
+
+		// The mixer is on again before the complaint has had its time.
+		r.api.freeze(false)
+		wait(2 * second)
+		r.expectNoStart(t, "Turn the mixer on")
+		r.api.put(studiosKind, practiceRoom())
+		wait(second)
+		if got := r.picture(t); got.Message != "" || len(got.Tracks) != 4 {
+			t.Errorf("the message is %q and the tracks are %+v, want none and four", got.Message, got.Tracks)
+		}
+	})
+}
+
+// The advice about the mixer is wrong for a fault that it doesn't fix.
+func TestAStudioWithAnotherFaultRepeatsIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t, func(w *world) {
+			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
+				s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SeveralMatches", "The selector matches 2 devices"
+			}))
+		})
+		r.expectNoStart(t, "The selector matches 2 devices")
+	})
+}
+
+// Any interface of a Studio keeps it from being ready, and the person has to
+// know which mixer to look at.
+func TestAStudioWithTwoInterfacesNamesTheOneThatIsAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t, func(w *world) {
+			w.api.put(studiosKind, practiceRoom(mixerOff, func(s *studio.Studio) {
+				s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Name: "talkback"})
+				s.Status.Conditions[0].Message = "talkback: The Source \"node-1-usb\" isn't ready: no PipeWire node"
+			}))
+		})
+		r.expectNoStart(t, "Not every audio interface of practice-room is available. talkback: The Source")
 	})
 }
 
@@ -568,8 +644,12 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 	ended := func(state string) func(*world) {
 		return func(w *world) { w.addEnded(state, "practice-room/2026-12-21-1915") }
 	}
+	older := func(r *recording.Recording) {
+		end := r.Status.EndedAt.AddDate(0, 0, -2)
+		r.Metadata.Name, r.Status.EndedAt = "older-practice", &end
+	}
 	nothing := func(*room) {}
-	recording := (*room).startSession
+	records := (*room).startSession
 	cases := []struct {
 		file   string
 		before func(*world)
@@ -579,6 +659,25 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 		{"ready-first-use", func(*world) {}, nothing},
 		{"ready-saving", ended(lastSaving), nothing},
 		{"ready-failed", ended(lastFailed), nothing},
+		{"ready-retrying", func(w *world) {
+			w.addEnded(lastFailed, "practice-room/2026-12-21-1915", func(r *recording.Recording) {
+				due := sessionStart.Add(20 * time.Minute)
+				r.Status.Archive.Failure = &recording.Failure{Command: commandArchive, Reason: "CopyFailed", Message: "Writing kick.wav: No space left on device (os error 28)", Attempts: 7, RetryAt: &due}
+			})
+		}, nothing},
+		{"ready-empty", ended(lastEmpty), nothing},
+		{"ready-older-failed", func(w *world) {
+			w.addEnded(lastFailed, "practice-room/2026-12-19-1915", older)
+			saved(w)
+		}, nothing},
+		{"ready-both-unsaved", func(w *world) {
+			w.addEnded(lastFailed, "practice-room/2026-12-19-1915", older)
+			ended(lastFailed)(w)
+		}, nothing},
+		{"ready-mixer-off", func(w *world) {
+			saved(w)
+			w.api.put(studiosKind, practiceRoom(mixerOff))
+		}, nothing},
 		{"ready-no-studio", func(w *world) {
 			saved(w)
 			w.api.remove(studiosKind, namespace+"/"+studioName)
@@ -595,18 +694,18 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 			r.tap()
 			wait(second)
 		}},
-		{"recording", saved, recording},
+		{"recording", saved, records},
 		{"recording-warning", saved, func(r *room) {
-			recording(r)
+			records(r)
 			r.recorders.sayText(stateLine(map[string]any{"capturing": true, "frames": 348552000, "gaps": 1, "gapFrames": 480, "outboxFreeBytes": 1 << 30}))
 		}},
 		{"interrupted", saved, func(r *room) {
-			recording(r)
+			records(r)
 			r.recorders.sayText(stateLine(map[string]any{"reason": "SignalLost", "message": "The mixer's audio interface is unplugged", "gaps": 1}))
 		}},
 		{"stopping", saved, func(r *room) {
 			r.cluster.lingers[pressedKey+"-recorder"] = true
-			recording(r)
+			records(r)
 			r.tap()
 		}},
 		{"unknown-idle", saved, func(r *room) {
@@ -614,7 +713,7 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 			wait(2 * second)
 		}},
 		{"unknown-during-session", saved, func(r *room) {
-			recording(r)
+			records(r)
 			r.recorders.setDown(true)
 			wait(capturingContact + second)
 		}},
@@ -645,7 +744,7 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 }
 
 // addEnded stores a Recording that ended an hour before the session.
-func (w *world) addEnded(state, directory string) {
+func (w *world) addEnded(state, directory string, changes ...func(*recording.Recording)) {
 	taken := sessionStart.Add(-2 * time.Hour)
 	ended := taken.Add(time.Hour)
 	r := tuesdayPractice(func(r *recording.Recording) {
@@ -660,8 +759,15 @@ func (w *world) addEnded(state, directory string) {
 	case lastSaved:
 		r.Status.Archive.Markers = markersHash(nil)
 		r.Status.Conditions = append(r.Status.Conditions, archived("True", waiting{reasonFilesVerified, ""}))
+	case lastEmpty:
+		r.Status.StartedAt, r.Status.Archive = nil, recording.Archive{Markers: markersHash(nil)}
+		r.Status.Conditions = nothingRecorded(&r)
 	case lastFailed:
-		r.Status.Archive.Failure = &recording.Failure{Command: "archive", Reason: "Conflict", Attempts: 1}
+		r.Status.Archive.Failure = &recording.Failure{Command: commandArchive, Reason: "NameConflict", Message: "The archive already has another kick.wav", Attempts: 1}
+		r.Status.Conditions = append(r.Status.Conditions, archived("False", failed(r.Status.Archive.Failure)))
+	}
+	for _, change := range changes {
+		change(&r)
 	}
 	w.api.put(recordingsKind, r)
 }

@@ -108,6 +108,7 @@ type control struct {
 	lastPress      time.Time
 	complaint      string
 	complaintUntil time.Time
+	cantStart      bool
 	dark           darkness
 	published      []byte
 }
@@ -210,6 +211,10 @@ func (c *control) look(ctx context.Context, news func()) {
 			studioKindMissing: c.studios.View().Absent,
 		}
 		c.seen = see(c.namespace, c.recorder, c.held)
+		if c.cantStart && c.seen.blocked != "" {
+			// The watch shows the cause now, and it also shows its end.
+			c.complaint, c.cantStart = "", false
+		}
 	}
 	c.settlePress()
 	c.listen(ctx, news)
@@ -262,11 +267,11 @@ func (c *control) hear() {
 func (c *control) show(repeat bool) {
 	now := time.Now()
 	if now.After(c.complaintUntil) {
-		c.complaint = ""
+		c.complaint, c.cantStart = "", false
 	}
 	next := draw(c.seen, c.heard, moment{
 		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
-		complaint: c.complaint, keyboardLost: c.keyboardLost.Load(),
+		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
 	})
 	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), now)
 	line, err := json.Marshal(next)
@@ -305,7 +310,7 @@ func (c *control) press(ctx context.Context) {
 
 func (c *control) receive(result answer) {
 	c.pressed.answer = &result
-	c.complaint, c.complaintUntil = result.complaint, time.Now().Add(complaintTime)
+	c.complaint, c.cantStart, c.complaintUntil = result.complaint, result.cantStart, time.Now().Add(complaintTime)
 	c.settlePress()
 }
 

@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived, and of ScreenReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the screen of a Recorder is dark, shows Unknown, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived, and of ScreenReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -251,7 +251,8 @@ it with the other failures too, if you don't want to wait.
 `FilesVerified` means that the archive has everything. `MarkersChanged`
 means that it has all the audio, and that a `Job` is still writing your
 new markers. `NothingRecorded` means that the session ended before any
-audio arrived, so there is nothing to archive. `Capturing` is `False`
+audio arrived, so there is nothing to archive. The screen then says that the
+last session has no audio. `Capturing` is `False`
 with the reason `Disarmed` for every session that a person ended, and with
 `TimeLimitReached` for one that [ended by itself](#the-session-ended-by-itself).
 
@@ -393,14 +394,55 @@ kubectl -n music logs deployment/practice-screen -c screen
 ### The screen never goes dark
 
 It stays lit while it has something to say. Read the screen: a message in
-amber, such as that the mixer is off, or a last session that is still
-being saved or needs help, keeps it lit until that is over. So does
-`darkAfter: 0s`.
+amber, such as that the mixer is off, or a session that is still being
+saved, isn't saved yet, or needs help, keeps it lit until that is over. So
+does `darkAfter: 0s`.
+
+### The screen says that a session isn't saved
+
+The screen names the session by its directory in the archive. Find its
+`Recording`:
+
+```sh
+kubectl -n music get recordings -o custom-columns=NAME:.metadata.name,DIRECTORY:.status.archive.directory
+```
+
+Then look up the reason of its `Archived` condition in
+[The files aren't archived](#the-files-arent-archived). The screen shows the
+session until its files are archived, or until you delete the `Recording` with
+the [discard annotation](/docs/guides/record-a-session/#delete-a-session).
+Several sessions can be in this state. The screen shows the last session and
+one older one. `kubectl -n music get recordings` shows them all, with `False`
+under `ARCHIVED`.
+
+### The screen shows Not ready
+
+The space bar can't start a session, and the screen says why. A press creates
+no `Recording`, so nothing starts by itself later.
+
+- **The audio interface isn't available.** Turn the mixer on and check its USB
+  cable. A `Studio` with several interfaces needs all of them, and the screen
+  names the entry of `spec.sources` that is away. If the screen doesn't
+  change, read the `Ready` condition of the `Studio`:
+
+  ```sh
+  kubectl -n music describe studio practice-room
+  ```
+
+  [Describe the wiring](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready)
+  explains its reasons. If the mixer was off when the machine's
+  `audio-operator` pod started, restart that pod.
+- **Another reason.** It is about the `Studio` or the `Recorder`, and
+  [The session waits to start](#the-session-waits-to-start) says what to do.
+  Edit the `Recorder` where that table says to create another `Recording`.
 
 ### The screen stays on Starting
 
-Below the state, the screen shows what the session waits for. If the
-message says that the operator hasn't picked up the session yet, check that
+Below the state, the screen shows what the session waits for, such as a
+`Source` that is [muted](#the-source-is-muted-or-scaled). The session starts by
+itself when that is over. To prevent that, press the space bar again.
+
+If the message says that the operator hasn't picked up the session yet, check that
 `recording-operator` runs, and read its log:
 
 ```sh

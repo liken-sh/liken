@@ -8,8 +8,10 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -28,6 +30,7 @@ const (
 	lastSaving = "saving"
 	lastSaved  = "saved"
 	lastFailed = "failed"
+	lastEmpty  = "empty"
 )
 
 type picture struct {
@@ -39,7 +42,10 @@ type picture struct {
 	Dark    bool             `json:"dark,omitempty"`
 	Session *picturedSession `json:"session,omitempty"`
 	Tracks  []picturedTrack  `json:"tracks,omitempty"`
-	Last    *picturedLast    `json:"last,omitempty"`
+	// Last is the newest session that is over.
+	Last *picturedLast `json:"last,omitempty"`
+	// Unsaved is an older session that isn't archived because of a fault.
+	Unsaved *picturedLast `json:"unsaved,omitempty"`
 }
 
 type picturedSession struct {
@@ -92,15 +98,19 @@ const (
 // sight is what the API server says about the studio.
 type sight struct {
 	recorder *recording.Recorder
-	// tracks is what the next session would record. When there can't be
-	// one, blocked says why. warning is why a session would have to wait.
-	tracks           []string
-	blocked, warning string
+	// tracks is what the next session would record. When none can start
+	// now, there are no tracks, and blocked says why.
+	tracks  []string
+	blocked string
 
 	// shown is the session that the screen is about, and nil when there is
 	// none. It is active, or its recorder is still finishing.
 	shown *recording.Recording
-	last  *recording.Recording
+	// last is the newest session that is over.
+	last *recording.Recording
+	// unsaved is the session that needs a person most, of the ones that are
+	// older than last and aren't archived because of a fault.
+	unsaved *recording.Recording
 }
 
 // see finds what matters to one Recorder.
@@ -114,7 +124,7 @@ func see(namespace, name string, held objects) sight {
 	if s.recorder == nil {
 		return s
 	}
-	s.shown, s.last = sessionsOf(s.recorder.Spec.Studio, held.recordings)
+	s.shown, s.last, s.unsaved = sessionsOf(s.recorder.Spec.Studio, held.recordings)
 
 	c := &cluster{studios: map[string]studio.Studio{}, studioKindMissing: held.studioKindMissing}
 	for _, each := range held.studios {
@@ -129,34 +139,100 @@ func see(namespace, name string, held objects) sight {
 		s.blocked = why.message
 		return s
 	}
+	if _, err := from.ReadySource(tracks[0].Source); err != nil {
+		s.blocked = notReady(from, err)
+		return s
+	}
 	for _, track := range tracks {
 		s.tracks = append(s.tracks, track.Name)
-	}
-	if _, err := from.ReadySource(tracks[0].Source); err != nil {
-		s.warning = sentence(err.Error())
 	}
 	return s
 }
 
+// interfaceAway has the reasons of a Studio that studio-operator gives when
+// no audio interface answers to its selector. Usually the mixer is off or
+// unplugged then.
+var interfaceAway = map[string]bool{"NoMatch": true, "SourceNotFound": true, "SourceNotReady": true}
+
+// notReady returns why a Studio's Source can't be used now. The person who
+// reads it holds an instrument, so the usual cause has words of its own in
+// place of the names of objects.
+//
+// A Studio with several interfaces is ready only when all of them are there.
+// The message of its condition starts with the name of the entry that is
+// away, and without that name a person could look at the wrong mixer.
+func notReady(from studio.Studio, err error) string {
+	var fault *studio.NotReadyError
+	switch {
+	case !errors.As(err, &fault) || !interfaceAway[fault.Reason]:
+		return sentence(err.Error())
+	case len(from.Spec.Sources) > 1:
+		return fmt.Sprintf("Not every audio interface of %s is available. %s", from.Metadata.Name, fault.Message)
+	}
+	return fmt.Sprintf("The audio interface of %s isn't available. Turn the mixer on and check its USB cable", from.Metadata.Name)
+}
+
 // sessionsOf returns the session that the screen of a Studio is about, and
-// the newest one before it that has audio. Several can be active, and the
-// first is the one that has audio, because the others wait for it.
-func sessionsOf(studioName string, recordings []recording.Recording) (shown, last *recording.Recording) {
+// the two that are over which the Ready screen reports on. Several can be
+// active, and the first is the one that has audio, because the others wait
+// for it.
+//
+// The person who just played wants to know what became of that take, so last
+// is always the newest. The audio of an older one that isn't archived is only
+// in the outbox, so unsaved has it too.
+func sessionsOf(studioName string, recordings []recording.Recording) (shown, last, unsaved *recording.Recording) {
+	var troubled []*recording.Recording
 	for index := range recordings {
 		each := &recordings[index]
-		switch {
-		case each.Spec.Studio != studioName:
-		case each.Active() || finishing(each):
+		if each.Spec.Studio != studioName {
+			continue
+		}
+		if each.Active() || finishing(each) {
 			if shown == nil || precedence(each, shown) < 0 {
 				shown = each
 			}
-		case each.Status.Snapshot != nil && !recordedNothing(each):
-			if last == nil || each.Status.Snapshot.TakenAt.After(last.Status.Snapshot.TakenAt) {
-				last = each
-			}
+			continue
+		}
+		if last == nil || newest(each, last) < 0 {
+			last = each
+		}
+		if troubleOf(each).kind != noTrouble {
+			troubled = append(troubled, each)
 		}
 	}
-	return shown, last
+	slices.SortFunc(troubled, concern)
+	for _, each := range troubled {
+		if each != last {
+			return shown, last, each
+		}
+	}
+	return shown, last, nil
+}
+
+// newest orders the sessions that are over by their end, the latest first.
+func newest(a, b *recording.Recording) int {
+	return cmp.Or(over(b).Compare(over(a)), cmp.Compare(a.Metadata.Name, b.Metadata.Name))
+}
+
+// concern orders the sessions that aren't archived. One that waits for a
+// person comes before one that is tried again, because nothing else will
+// save it.
+func concern(a, b *recording.Recording) int {
+	return cmp.Or(cmp.Compare(troubleOf(b).kind, troubleOf(a).kind), newest(a, b))
+}
+
+// over returns when a session ended. One that never got its interface has
+// no such time in its status, and then the operator's last word about its
+// archive is the closest.
+func over(r *recording.Recording) time.Time {
+	switch {
+	case r.Status.EndedAt != nil:
+		return *r.Status.EndedAt
+	case r.Status.Snapshot != nil:
+		return r.Status.Snapshot.TakenAt
+	}
+	held, _ := conditions.Find(r.Status.Conditions, conditionArchived)
+	return held.LastTransitionTime
 }
 
 func precedence(a, b *recording.Recording) int {
@@ -183,9 +259,62 @@ func finishing(r *recording.Recording) bool {
 	return r.Status.RecorderAddress != "" || r.Status.EndedAt == nil && r.Status.Snapshot != nil && r.Status.Archive.Markers == ""
 }
 
+// recordedNothing reports whether a session that is over has no audio. One
+// without a snapshot never had a recorder.
 func recordedNothing(r *recording.Recording) bool {
 	held, _ := conditions.Find(r.Status.Conditions, conditionArchived)
-	return held.Reason == reasonNothingRecorded
+	return r.Status.Snapshot == nil || held.Reason == reasonNothingRecorded
+}
+
+// inArchive reports whether all audio of a session is in the archive. The
+// operator writes the hash of the markers only after a Job that verified
+// every track. When somebody changes the markers later, Archived is False
+// until another Job has written them to session.yaml, or for as long as that
+// fails. The audio is safe all that time.
+func inArchive(r *recording.Recording) bool {
+	held, _ := conditions.Find(r.Status.Conditions, conditionArchived)
+	return held.Status == conditions.True || r.Status.Archive.Markers != ""
+}
+
+// trouble is what keeps a session that is over out of the archive.
+type trouble struct {
+	kind    troubleKind
+	message string
+	// retryAt is when the operator tries again, or nil when nobody knows.
+	retryAt *time.Time
+}
+
+// troubleKind says who can end the trouble. A higher one matters more.
+type troubleKind int
+
+const (
+	noTrouble troubleKind = iota
+	// repeats means that the operator or Kubernetes tries again.
+	repeats
+	needsPerson
+)
+
+// troubleOf returns why a session isn't archived. A Job that failed has a
+// failure in the status, and one that can't start has only the condition.
+func troubleOf(r *recording.Recording) trouble {
+	held, _ := conditions.Find(r.Status.Conditions, conditionArchived)
+	last := r.Status.Archive.Failure
+	switch {
+	case inArchive(r) || recordedNothing(r):
+		return trouble{}
+	case last != nil && last.Command != commandArchive:
+		// A person asked to discard this audio, so nobody misses it.
+		return trouble{}
+	case last != nil && last.RetryAt == nil:
+		return trouble{kind: needsPerson, message: last.Message}
+	case held.Reason == reasonOutboxMissing:
+		return trouble{kind: needsPerson, message: held.Message}
+	case last != nil:
+		return trouble{kind: repeats, message: last.Message, retryAt: last.RetryAt}
+	case held.Reason != "" && !ordinary[held.Reason] && !unannounced[held.Reason]:
+		return trouble{kind: repeats, message: held.Message}
+	}
+	return trouble{}
 }
 
 // active returns the session that a press would end.
@@ -236,6 +365,9 @@ type moment struct {
 	// nobody can press anything.
 	complaint    string
 	keyboardLost bool
+	// cantStart is true when the complaint says that no session can start.
+	// The watch doesn't show that yet.
+	cantStart bool
 }
 
 func draw(s sight, h hearing, m moment) picture {
@@ -243,16 +375,14 @@ func draw(s sight, h hearing, m moment) picture {
 	if s.recorder != nil {
 		p.Studio = s.recorder.Spec.Studio
 	}
-	if s.last != nil {
-		p.Last = lastOf(s.last)
-	}
+	p.Last, p.Unsaved = lastOf(s.last, m.now), lastOf(s.unsaved, m.now)
 	if s.shown != nil {
 		p.Session = &picturedSession{Name: s.shown.Metadata.Name, Seconds: m.seconds, Gaps: m.gaps}
 		p.State, p.Message = sessionState(s.shown, h, m)
 		p.Tracks = tracksOf(s.shown, h, p.State, m.now)
 	} else {
 		p.State, p.Message = idleState(s, m)
-		if p.State == stateReady {
+		if p.State == stateReady && !m.cantStart {
 			for _, name := range s.tracks {
 				p.Tracks = append(p.Tracks, picturedTrack{Name: name})
 			}
@@ -276,7 +406,7 @@ func idleState(s sight, m moment) (state, message string) {
 	case s.blocked != "":
 		return stateReady, messageNoStart + s.blocked
 	}
-	return stateReady, s.warning
+	return stateReady, ""
 }
 
 // sessionState trusts the recorder more than the API server about whether
@@ -341,11 +471,7 @@ func warningOf(r *recording.Recording, h hearing, now time.Time) string {
 	case h.warnings.low != "":
 		return "The outbox has space for less than an hour of audio"
 	case limited && due.Sub(now) < limitWarning:
-		where, err := zone(r.Spec.TimeZone)
-		if err != nil {
-			where = time.UTC
-		}
-		return fmt.Sprintf("The session ends at %s, when it reaches its limit of %s", due.In(where).Format("15:04"), r.Spec.MaxDuration)
+		return fmt.Sprintf("The session ends at %s, when it reaches its limit of %s", clock(r, due), r.Spec.MaxDuration)
 	}
 	return ""
 }
@@ -366,18 +492,42 @@ func tracksOf(r *recording.Recording, h hearing, state string, now time.Time) []
 	return tracks
 }
 
-// lastOf says what became of a session that ended.
-func lastOf(r *recording.Recording) *picturedLast {
+// lastOf says what became of a session that ended, and nil when there is
+// none.
+func lastOf(r *recording.Recording, now time.Time) *picturedLast {
+	if r == nil {
+		return nil
+	}
 	last := &picturedLast{State: lastSaving, Directory: r.Status.Archive.Directory}
-	held, _ := conditions.Find(r.Status.Conditions, conditionArchived)
-	failure := r.Status.Archive.Failure
+	found := troubleOf(r)
 	switch {
-	case held.Status == conditions.True:
+	case recordedNothing(r):
+		last.State = lastEmpty
+	case inArchive(r):
 		last.State = lastSaved
-	case failure != nil && failure.RetryAt == nil:
-		last.State, last.Message = lastFailed, failure.Message
+	case found.kind == needsPerson:
+		last.State, last.Message = lastFailed, found.message
+	case found.retryAt != nil:
+		// The time comes first, because the screen cuts the end of a text
+		// that is too long for it.
+		tense := "is"
+		if !now.Before(*found.retryAt) {
+			tense = "was due"
+		}
+		last.Message = fmt.Sprintf("The next try %s at %s. %s", tense, clock(r, *found.retryAt), found.message)
+	default:
+		last.Message = found.message
 	}
 	return last
+}
+
+// clock returns the time of day in a session's time zone.
+func clock(r *recording.Recording, at time.Time) string {
+	where, err := zone(r.Spec.TimeZone)
+	if err != nil {
+		where = time.UTC
+	}
+	return at.In(where).Format("15:04")
 }
 
 // lengthOf returns the seconds of audio in a state, rounded to what the

@@ -77,9 +77,17 @@ People play or stop playing because of what the screen says:
   don't understand each other. A press lights the screen before anything
   answers, and there is no key that only wakes it, because that press would
   lose a take.
+- **The screen always says what became of the newest session.** That is the
+  take that somebody just played (`sessionsOf` in `picture.go`).
+- **A session whose audio isn't archived because of a fault stays on the
+  screen next to it.** The audio is only in the outbox. Once
+  `status.archive.markers` is set, all audio is in the archive, and an edit of
+  the markers that fails later is no reason to call the session unsaved
+  (`inArchive` in `picture.go`).
 - **A press acts at once or never.** A press that `control` kept and sent
-  minutes later would record a room that nobody expects to be recorded
-  (`keypress.go`).
+  minutes later would record a room that nobody expects to be recorded. A
+  `Recording` that waits for the mixer would do the same, so a press creates
+  none while the `Studio` has no ready `Source` (`keypress.go`).
 - **One press never does two things.** The key does nothing until the
   watch shows the result of the last press. The deadline of that wait is
   there because the answer can be lost (`control.go`). A press that would

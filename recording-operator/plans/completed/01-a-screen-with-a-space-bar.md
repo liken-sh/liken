@@ -99,6 +99,13 @@ On 2026-12-21, [plan 02](02-a-dark-screen-between-sessions.md) added one
 exception: a Ready screen goes black after a while, and a press lights it at
 once.
 
+On 2026-12-22, three details changed. A press creates no `Recording` while the
+`Studio` has no ready `Source`, because such a session would start by itself
+when the mixer comes on. The screen then says Not ready, and why. Next to the
+last session, the line can have an older one in `unsaved`, when that one isn't
+archived because of a fault. And `last.state` can be `empty`, for a session
+without audio.
+
 Nothing listens between sessions. There are no meters on the Ready screen,
 because the recorder's pod exists only during a session.
 

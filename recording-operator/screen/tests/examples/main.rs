@@ -6,6 +6,7 @@
 //! enough.
 
 mod dark;
+mod older;
 mod studio;
 
 use image::Rgb;
@@ -63,6 +64,11 @@ fn every_example_has_the_border_of_its_state() {
         ("ready-failed", (Kind::Ground, Kind::Ground)),
         ("ready-key-failed", (Kind::Ground, Kind::Ground)),
         ("ready-no-studio", (Kind::Ground, Kind::Ground)),
+        ("ready-mixer-off", (Kind::Ground, Kind::Ground)),
+        ("ready-retrying", (Kind::Ground, Kind::Ground)),
+        ("ready-empty", (Kind::Ground, Kind::Ground)),
+        ("ready-older-failed", (Kind::Ground, Kind::Ground)),
+        ("ready-both-unsaved", (Kind::Ground, Kind::Ground)),
         ("ready-dark", (Kind::Ground, Kind::Ground)),
         ("starting", (Kind::Pale, Kind::Pale)),
         ("recording", (Kind::Red, Kind::Red)),
@@ -101,6 +107,8 @@ fn a_warning_on_the_ready_screen_is_drawn_in_amber() {
     assert_eq!(amber("ready"), 0);
     assert!(amber("ready-key-failed") > 500);
     assert!(amber("ready-failed") > 500);
+    assert!(amber("ready-retrying") > 500);
+    assert!(amber("ready-mixer-off") > 500);
 }
 
 #[test]

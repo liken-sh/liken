@@ -48,8 +48,11 @@ pub struct Line {
     /// The active session.
     pub session: Option<Session>,
     pub tracks: Vec<Track>,
-    /// The session before the active one, or the last one.
+    /// The newest session that is over.
     pub last: Option<Last>,
+    /// An older session that isn't in the archive because of a fault. An
+    /// older `control` never sends it.
+    pub unsaved: Option<Last>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -78,17 +81,33 @@ pub struct Last {
     pub state: LastState,
     /// The session's directory in the archive.
     pub directory: Option<String>,
+    /// Why the session isn't in the archive.
     pub message: Option<String>,
 }
 
-/// What happened to the audio of the last session.
+impl Last {
+    /// Whether a fault keeps the session out of the archive. One that is
+    /// being saved without a fault has no message.
+    pub fn in_trouble(&self) -> bool {
+        match self.state {
+            LastState::Failed => true,
+            LastState::Saving => self.message.is_some(),
+            LastState::Saved | LastState::Empty | LastState::Other => false,
+        }
+    }
+}
+
+/// What happened to the audio of a session that is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LastState {
     Saving,
     Saved,
+    /// Only a person can save it.
     Failed,
+    /// The session has no audio.
+    Empty,
     /// A state that this program doesn't know. The screen then says
-    /// nothing about the last session.
+    /// nothing about the session.
     #[default]
     Other,
 }
@@ -99,6 +118,7 @@ impl<'de> Deserialize<'de> for LastState {
             "saving" => Self::Saving,
             "saved" => Self::Saved,
             "failed" => Self::Failed,
+            "empty" => Self::Empty,
             _ => Self::Other,
         })
     }

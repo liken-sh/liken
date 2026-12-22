@@ -47,7 +47,7 @@ func (d *darkness) covers(p picture, r *recording.Recorder, waits bool, now time
 }
 
 // idle reports whether a picture says nothing but Ready. The last session is
-// part of it once it is saved.
+// part of it once it is saved, or when it has no audio to save.
 func (p picture) idle() bool {
-	return p.State == stateReady && p.Message == "" && (p.Last == nil || p.Last.State == lastSaved)
+	return p.State == stateReady && p.Message == "" && p.Unsaved == nil && (p.Last == nil || p.Last.State == lastSaved || p.Last.State == lastEmpty)
 }
