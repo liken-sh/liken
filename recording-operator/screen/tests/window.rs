@@ -230,11 +230,13 @@ fn a_program_without_a_window_sleeps_through_its_grace_and_exits() {
 }
 
 /// A dark screen draws nothing for hours, and the guard must tell it from one
-/// that hangs. The grace period is 2 seconds here.
+/// that hangs. The grace period is 3 seconds here. The stream starts before the
+/// window, and on a slow machine by seconds. So the dark page lasts for longer
+/// than the captures of it need.
 #[test]
 fn a_dark_window_is_black_and_stays_until_the_stream_ends() {
     let workspace = Workspace::new("dark");
-    let url = control(&[("ready-dark", 7), ("recording", 20)]);
+    let url = control(&[("ready-dark", 14), ("recording", 20)]);
 
     let run = run(
         &workspace,
@@ -244,9 +246,9 @@ fn a_dark_window_is_black_and_stays_until_the_stream_ends() {
             "--capture",
             &workspace.0.to_string_lossy(),
             "--capture-at",
-            "1,6,9",
+            "1,6,18",
         ],
-        &[("IDLE_WINDOW_GRACE_SECONDS", "2")],
+        &[("IDLE_WINDOW_GRACE_SECONDS", "3")],
     );
 
     assert_eq!(run.exit, "0", "{}", workspace.read("log"));
@@ -254,7 +256,7 @@ fn a_dark_window_is_black_and_stays_until_the_stream_ends() {
         let picture = workspace.picture(name);
         assert!(picture.pixels().all(|pixel| pixel.0 == [0; 3]), "{name}");
     }
-    assert_eq!(workspace.picture("009.00.png").get_pixel(5, 500).0, RED);
+    assert_eq!(workspace.picture("018.00.png").get_pixel(5, 500).0, RED);
     assert!(run.cpu < 3.0, "the program used {} s of CPU time", run.cpu);
 }
 
@@ -291,16 +293,30 @@ fn a_program_that_can_draw_no_more_ends_and_takes_its_picture_away() {
 
 /// The guard prints its reason from a thread. A pod at its limit of processes
 /// can't start one, and the program has to end all the same. The kernel
-/// applies the limit to every user but root.
+/// applies the limit to every user but root. The limit waits for the first
+/// picture, because the GPU's driver starts threads of its own before that. The
+/// second capture keeps the run from ending after the first one.
 #[test]
 fn a_program_that_can_start_no_thread_still_ends_when_it_can_draw_no_more() {
     let workspace = Workspace::new("no-threads");
     let url = control(&[("recording", 20)]);
 
     let run = run_beside(
-        r#"sleep 1; for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
+        r#"for _ in $(seq 150); do [ -e "$0/000.50.png" ] && break; sleep 0.1; done
+           for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
         &workspace,
-        &["--url", &url, "--quit-after", "19", "--fault", "lost:2"],
+        &[
+            "--url",
+            &url,
+            "--quit-after",
+            "19",
+            "--fault",
+            "lost:4",
+            "--capture",
+            &workspace.0.to_string_lossy(),
+            "--capture-at",
+            "0.5,18",
+        ],
         &[("IDLE_WINDOW_GRACE_SECONDS", "3")],
     );
 

@@ -637,18 +637,30 @@ fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
 // can't start one, and the client has to end all the same. The kernel applies
 // the limit to every user but root, so as root this test proves nothing more
 // than the one above it.
+//
+// The limit waits for the first picture, because the GPU's driver starts
+// threads of its own before that. The second capture keeps the run from ending
+// after the first one.
 #[test]
 fn a_client_that_can_start_no_thread_still_ends_when_it_can_draw_no_more() {
     let dir = workspace("no-threads");
+    let frames = dir.to_string_lossy();
 
     let run = beside(
-        r#"sleep 1; for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
+        &format!(
+            r#"for _ in $(seq 150); do [ -e "{frames}/000.50.png" ] && break; sleep 0.1; done
+               for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#
+        ),
         &dir,
         &[
             "--fault",
-            "lost:2",
+            "lost:4",
             "--script",
-            "2.5:p",
+            "4.5:p",
+            "--capture",
+            &frames,
+            "--capture-at",
+            "0.5,18",
             "--size",
             "1920x1080",
             "--quit-after",

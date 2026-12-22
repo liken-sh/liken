@@ -183,17 +183,29 @@ fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
 // The guard prints its reason from a thread. A pod at its limit of processes
 // can't start one, and the browser has to end all the same. The kernel applies
 // the limit to every user but root.
+//
+// The limit waits for the first picture, because the GPU's driver starts
+// threads of its own before that. The second capture keeps the run from ending
+// after the first one.
 #[test]
 fn a_browser_that_can_start_no_thread_still_ends_when_it_can_draw_no_more() {
     let dir = workspace("no-threads");
+    let frames = text(&dir);
 
     let run = headless_beside(
-        r#"sleep 1; for pid in $(pgrep -f "^$BROWSER .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
+        &format!(
+            r#"for _ in $(seq 150); do [ -e "{frames}/000.50.png" ] && break; sleep 0.1; done
+               for pid in $(pgrep -f "^$BROWSER .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#
+        ),
         &dir,
         &[("WINDOW_GRACE_SECONDS", "3")],
         &[
             "--fault",
-            "lost:2",
+            "lost:4",
+            "--capture",
+            &frames,
+            "--capture-at",
+            "0.5,18",
             "--size",
             "1920x1080",
             "--quit-after",
