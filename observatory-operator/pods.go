@@ -1,7 +1,7 @@
 package main
 
 // Pods and Services of an observatory. Each device runs in its own pod
-// as `socat TCP-LISTEN:7625,reuseaddr EXEC:<driver>,pipes`, behind its
+// as `socat TCP-LISTEN:7625,<options> EXEC:<driver>,pipes`, behind its
 // own Service. Each INDI server pod runs indiserver with one link to
 // indi-shim for each device it serves, and the shim connects to that
 // device's Service. The server pod reads its device list from an
@@ -36,6 +36,20 @@ const (
 	tmpDir      = "/tmp"
 	fifoPath    = tmpDir + "/indiserver.fifo"
 )
+
+// deviceListener is socat's end of the connection to the shim. socat
+// serves one connection and accepts no other until that one ends. When
+// the network pauses for longer than the shim's limit, the shim ends the
+// connection and dials again, but its RST is lost. A driver that has
+// nothing to send, such as a filter wheel, would then never find out, and
+// socat would refuse the shim until someone deleted the pod. The
+// keep-alive probes find out, and the kubelet restarts socat. The times
+// are those of the shim (indi/shim/main.go).
+//
+// There is no TCP_USER_TIMEOUT here, as there is in the shim. A camera
+// sends its frames from this end, and the option would also end the
+// connection while an INDI server is slow to read one.
+var deviceListener = "TCP-LISTEN:" + strconv.Itoa(devicePort) + ",reuseaddr,keepalive,keepidle=10,keepintvl=5,keepcnt=3"
 
 // maxRestarts is indiserver's -r option, the largest value that its
 // atoi parse accepts. indiserver restarts an exited driver at most -r
@@ -103,7 +117,7 @@ func devicePod(namespace string, server serverRef, d *device, guides bool, outbo
 		// socket it would send each BLOB as a file descriptor, which
 		// socat cannot pass on, and the driver would crash on its first
 		// frame.
-		Args:            []string{"TCP-LISTEN:" + strconv.Itoa(devicePort) + ",reuseaddr", "EXEC:" + d.object.Spec.Driver.Name + ",pipes"},
+		Args:            []string{deviceListener, "EXEC:" + d.object.Spec.Driver.Name + ",pipes"},
 		Ports:           []containerPort{{Name: "driver", ContainerPort: devicePort}},
 		SecurityContext: restricted(),
 		VolumeMounts:    []volumeMount{{Name: "tmp", MountPath: tmpDir}},

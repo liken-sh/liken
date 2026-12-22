@@ -237,11 +237,16 @@ seconds from the command. The devices on that server are then
 `Starting`, and the operator connects to the server again once the
 server's pod is ready.
 
+The INDI server and each device's pod end a silent connection after
+about 25 seconds too. When the network between them pauses for longer
+than that, the device's driver restarts, and the operator connects the
+device again once the network is back.
+
 When the machine of one device's driver goes away, the INDI server can
-go on showing the driver's last properties. So a device whose pod isn't
-ready is `Starting`, with the message `Waiting for pod <name> to be
-ready`, and it has no `Parked`, `Open`, `Lit`, or `Cooling` condition. A
-`requires` on one of them waits. When the pod is ready again, the
+go on showing the driver's last properties until it ends the connection.
+So a device whose pod isn't ready is `Starting`, with the message
+`Waiting for pod <name> to be ready`, and it has no `Parked`, `Open`,
+`Lit`, or `Cooling` condition. A `requires` on one of them waits. When the pod is ready again, the
 condition returns with a new transition time, so a trigger on it runs
 again. A mount keeps its `lastPark`. The reservation stays `Ready`, and
 the `Telescope` lists the phase of each of its devices in

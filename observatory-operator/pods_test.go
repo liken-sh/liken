@@ -60,7 +60,7 @@ func TestADevicePodServesItsDriverThroughSocat(t *testing.T) {
 				got, want any
 			}{
 				{"command", c.Command, []string{"/usr/bin/socat"}},
-				{"args", c.Args, []string{"TCP-LISTEN:7625,reuseaddr", "EXEC:" + d.object.Spec.Driver.Name + ",pipes"}},
+				{"args", c.Args, []string{"TCP-LISTEN:7625,reuseaddr,keepalive,keepidle=10,keepintvl=5,keepcnt=3", "EXEC:" + d.object.Spec.Driver.Name + ",pipes"}},
 				{"ports", c.Ports, []containerPort{{Name: "driver", ContainerPort: 7625}}},
 				{"security", c.SecurityContext, wantSecurity},
 				{"mounts", c.VolumeMounts, []volumeMount{{Name: "tmp", MountPath: "/tmp"}}},

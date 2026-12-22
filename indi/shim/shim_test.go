@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -82,6 +83,44 @@ func TestTheShimGivesUpAtItsDeadline(t *testing.T) {
 			t.Errorf("gave up after %v, before its deadline", waited)
 		}
 	})
+}
+
+// The kernel runs the limit, so the test reads what the kernel was told.
+func TestTheConnectionEndsWhenTheDevicesMachineIsSilent(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	conn, err := dial(l.Addr().String(), retryInterval, giveUpAfter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	raw, err := conn.(*net.TCPConn).SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name                string
+		level, option, want int
+	}{
+		{"SO_KEEPALIVE", syscall.SOL_SOCKET, syscall.SO_KEEPALIVE, 1},
+		{"TCP_KEEPIDLE", syscall.IPPROTO_TCP, syscall.TCP_KEEPIDLE, 10},
+		{"TCP_KEEPINTVL", syscall.IPPROTO_TCP, syscall.TCP_KEEPINTVL, 5},
+		{"TCP_KEEPCNT", syscall.IPPROTO_TCP, syscall.TCP_KEEPCNT, 3},
+		{"TCP_USER_TIMEOUT", syscall.IPPROTO_TCP, tcpUserTimeout, 25000},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got int
+			var failed error
+			err := raw.Control(func(fd uintptr) { got, failed = syscall.GetsockoptInt(int(fd), c.level, c.option) })
+			if err != nil || failed != nil || got != c.want {
+				t.Errorf("%s = %d, %v, %v; want %d", c.name, got, err, failed, c.want)
+			}
+		})
+	}
 }
 
 // device is one end of a connected pair of sockets, for the device

@@ -97,12 +97,59 @@ func target(argv0 string) (string, error) {
 	return name, nil
 }
 
+// silenceLimit is how long the machine of the device's pod can be silent
+// before the connection to it ends. A machine that loses power or its
+// network closes no connection, and INDI has no heartbeat, so without a
+// limit the server goes on showing a device that is gone.
+//
+// Keep-alive probes find a silent machine while nothing waits to be
+// sent. While a command waits for its acknowledgment the kernel sends no
+// probe, and TCP_USER_TIMEOUT limits that wait. The kernel answers both
+// for a driver that is busy. The shim writes only the server's messages
+// to the connection. A camera's frames come the other way, and each
+// packet that arrives starts the limit again, so a frame can take as
+// long as it needs. The probes must add up to the limit, because the
+// kernel compares it with the silence only when a probe is due.
+//
+// The package deadpeer of observatory-operator sets the same options and
+// explains them. The shim can't import it: that operator depends on
+// these images, and a pinned component depends only on pinned ones. So
+// a change to the times there needs the same change here.
+const (
+	silenceLimit = 25 * time.Second
+	probeAfter   = 10 * time.Second
+	probeEvery   = 5 * time.Second
+	probes       = int((silenceLimit - probeAfter) / probeEvery)
+)
+
+// tcpUserTimeout is TCP_USER_TIMEOUT of linux/tcp.h. The syscall package
+// defines it only for some architectures, and amd64 is not one of them.
+const tcpUserTimeout = 0x12
+
+func limitUnacknowledged(_, _ string, conn syscall.RawConn) error {
+	var failed error
+	err := conn.Control(func(fd uintptr) {
+		failed = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, int(silenceLimit.Milliseconds()))
+	})
+	if err != nil {
+		return err
+	}
+	return failed
+}
+
 // dial connects to the device, and tries again every interval until
 // the deadline.
 func dial(address string, interval, deadline time.Duration) (net.Conn, error) {
+	dialer := net.Dialer{
+		Timeout: interval,
+		KeepAliveConfig: net.KeepAliveConfig{
+			Enable: true, Idle: probeAfter, Interval: probeEvery, Count: probes,
+		},
+		Control: limitUnacknowledged,
+	}
 	end := time.Now().Add(deadline)
 	for {
-		conn, err := net.DialTimeout("tcp", address, interval)
+		conn, err := dialer.Dial("tcp", address)
 		if err == nil {
 			return conn, nil
 		}
