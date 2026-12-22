@@ -33,6 +33,20 @@ func noCooler(ctx context.Context, h handle) string {
 	return ""
 }
 
+// unsentSetpoint ends the summary of a cool that ended before it sent the
+// camera a setpoint, such as one that waited for its requires until the
+// session ended. cooled looks for it.
+const unsentSetpoint = "; sent no setpoint"
+
+// notCooled adds unsentSetpoint to the error of a cool that certainly sent
+// nothing. The text about a camera with no cooler says so already.
+func (c procCall) notCooled(a action, err error) error {
+	if err == nil || a.Cool == nil || c.move.cooling || strings.HasPrefix(err.Error(), noCoolerOn) {
+		return err
+	}
+	return fmt.Errorf("%w%s", err, unsentSetpoint)
+}
+
 // mayBeCold reports whether the session that has the camera cooled it and
 // did not warm it since, by the records of the camera's runs. An operator
 // that restarted knows it too, because it loads the runs.
@@ -40,28 +54,70 @@ func (o *operator) mayBeCold(d *device) bool {
 	return cooled(o.runs.of(recordKey(d.kind, d.object.Metadata)), o.snapshot().sessionStart(d))
 }
 
-// cooled reports whether the last cool action that started after since
-// can have sent a setpoint, with no warm that was done after it. A cool
-// that failed, or that the end of the session cut short, counts, because
-// its record does not say how far it got.
+// cooled reports whether a cool action after since can have sent a
+// setpoint, with no warm that was done after it. A cool that failed, or
+// that the end of the session cut short, counts, unless its record says
+// that it sent nothing.
+//
+// The runs keep one record for each trigger, and a trigger's next run
+// overwrites the record of the last one. So when the last run of a trigger
+// cooled nothing, an earlier one can have, and the camera counts as cold.
+// The activation has one record in a session, and its retry keeps the
+// start of a cool that sent a setpoint (keepCool).
 func cooled(runs []observatory.ProcedureRun, since time.Time) bool {
 	var cold, warmed time.Time
 	for _, run := range runs {
 		for _, a := range run.Actions {
+			began := a.StartTime
+			if began == nil {
+				began = run.Since
+			}
 			switch {
-			case a.StartTime == nil || a.StartTime.Before(since):
-			case strings.HasPrefix(a.Action, "cool: "):
-				if !strings.HasPrefix(a.Summary, sentence(noCoolerOn)) && a.StartTime.After(cold) {
-					cold = *a.StartTime
+			case began == nil || began.Before(since):
+			case isCool(a):
+				if strings.HasPrefix(a.Summary, sentence(noCoolerOn)) || (!sentSetpoint(a) && run.Trigger == observatory.TriggerActivation) {
+					continue
+				}
+				if began.After(cold) {
+					cold = *began
 				}
 			case strings.HasPrefix(a.Action, "warm: "):
-				if a.State == observatory.StepDone && a.StartTime.After(warmed) {
-					warmed = *a.StartTime
+				if a.State == observatory.StepDone && began.After(warmed) {
+					warmed = *began
 				}
 			}
 		}
 	}
 	return cold.After(warmed)
+}
+
+func isCool(a observatory.ActionRun) bool { return strings.HasPrefix(a.Action, "cool: ") }
+
+// sentSetpoint reports whether a cool can have sent a setpoint.
+func sentSetpoint(a observatory.ActionRun) bool {
+	return a.StartTime != nil && !strings.HasSuffix(a.Summary, unsentSetpoint)
+}
+
+// coolStart returns when a cool action of the run started that can have
+// sent a setpoint, or nil.
+func coolStart(run observatory.ProcedureRun) *time.Time {
+	for _, a := range run.Actions {
+		if isCool(a) && sentSetpoint(a) && !strings.HasPrefix(a.Summary, sentence(noCoolerOn)) {
+			return a.StartTime
+		}
+	}
+	return nil
+}
+
+// keepCool gives the cool action of a run that starts again the start of
+// its earlier attempt. The new attempt can end before it sends anything,
+// and the camera is then still cold from the earlier one.
+func keepCool(run *observatory.ProcedureRun, start *time.Time) {
+	for i := range run.Actions {
+		if a := &run.Actions[i]; isCool(*a) && a.StartTime == nil {
+			a.StartTime = start
+		}
+	}
 }
 
 // sessionStart returns when the reservation that has the device took its
@@ -127,7 +183,7 @@ func lostCamera(err error) bool {
 	return false
 }
 
-// throughLosses runs work on the camera, and runs it again on the camera
+// throughLosses runs a cool on the camera, and runs it again on the camera
 // that returns each time the camera goes away, until ctx ends. A driver
 // that restarts has lost its setpoint, and so has a camera that lost its
 // power, so work must send the setpoint again and can't only wait for the
@@ -145,6 +201,100 @@ func (o *operator) throughLosses(ctx context.Context, c procCall, h handle, repo
 			c.move.unreachable = c.ending
 			return "", err
 		}
+	}
+}
+
+// warmUps limits how long a warm goes on with a camera that comes and
+// goes: this many times its timeout.
+const warmUps = 3
+
+// errCutShort ends a warm-up that had less than its full timeout.
+var errCutShort = errors.New("the warm-up was cut short")
+
+// timeoutError is an error whose text already says what timed out, so
+// runAction adds nothing to it.
+type timeoutError struct{ error }
+
+func timedOutAfter(limit time.Duration, why string) error {
+	return timeoutError{fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), why)}
+}
+
+// ownTimeout reports whether err came from timedOutAfter.
+func ownTimeout(err error) bool {
+	var own timeoutError
+	return errors.As(err, &own)
+}
+
+// warmUp warms the camera, and starts again on the camera that returns
+// each time the camera goes away.
+//
+// Each warm-up has the action's full timeout, counted from when the camera
+// is there. A camera whose driver went away can keep its cooler on, so it
+// can come back as cold as it was. With only the rest of the timeout, warm
+// would switch the cooler off over a cold sensor. For the same reason a
+// warm-up that the last deadline cuts short leaves the cooler on and
+// fails. That deadline is there because a camera that comes and goes would
+// otherwise keep the session from ending.
+//
+// wait has the action's deadline, which started before the action waited
+// for its requires and for the camera.
+func (o *operator) warmUp(ctx, wait context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
+	limit, err := a.timeout()
+	if err != nil {
+		return "", err
+	}
+	last := time.Now().Add(warmUps * limit)
+	if deadline, ok := wait.Deadline(); ok {
+		last = deadline.Add((warmUps - 1) * limit)
+	}
+	doing := ""
+	tell := func(message string) {
+		doing = message
+		report(message)
+	}
+	// Nobody knows how cold the sensor is after a failure, so at the end
+	// of a session the text says how a person can go on.
+	failed := func(try context.Context, err error) error {
+		c.move.unreachable = c.ending
+		switch {
+		case ctx.Err() != nil || try.Err() == nil:
+			return err
+		case errors.Is(context.Cause(try), errCutShort):
+			return timedOutAfter(warmUps*limit, fmt.Sprintf("%s went away during its warm-ups, and none of them had the full %s, so the operator left its cooler on", h, duration(limit)))
+		}
+		return timedOutAfter(limit, lowerFirst(firstNonEmpty(doing, err.Error())))
+	}
+	// next returns a context that ends after the full timeout, or at the
+	// last deadline with the cause errCutShort.
+	next := func() (context.Context, context.CancelFunc) {
+		full := time.Now().Add(limit)
+		if full.After(last) {
+			return context.WithDeadlineCause(ctx, last, errCutShort)
+		}
+		return context.WithDeadline(ctx, full)
+	}
+	for {
+		try, cancel := next()
+		summary, err := warm(ctx, try, h, *a.Warm, o.mayBeCold(h.d), tell)
+		if err != nil && (!lostCamera(err) || try.Err() != nil) {
+			if try.Err() != nil {
+				err = failed(try, err)
+			}
+			cancel()
+			return "", err
+		}
+		cancel()
+		if err == nil {
+			return summary, nil
+		}
+		try, cancel = next()
+		h, err = o.cameraAgain(try, c, h, tell)
+		if err != nil {
+			err = failed(try, err)
+			cancel()
+			return "", err
+		}
+		cancel()
 	}
 }
 
@@ -218,11 +368,13 @@ func setTemperature(ctx context.Context, h handle, target, tolerance float64, re
 }
 
 // cool skips a camera whose cooler the operator cannot set.
-func cool(ctx context.Context, h handle, t observatory.Temperature, report func(string)) (string, error) {
+// sending is called before the camera can get a setpoint.
+func cool(ctx context.Context, h handle, t observatory.Temperature, sending func(), report func(string)) (string, error) {
 	if why := noCooler(ctx, h); why != "" {
 		return "", skip(why)
 	}
 	report(fmt.Sprintf("cooling %s to %s", h, quantity(t.Celsius, 1, "°C")))
+	sending()
 	if err := setTemperature(ctx, h, t.Celsius, within(t), report); err != nil {
 		return "", err
 	}
@@ -234,9 +386,9 @@ func cool(ctx context.Context, h handle, t observatory.Temperature, report func(
 // in seconds, and that thermal stress can crack it, so the cooler
 // brings it up to the setpoint first. A cooler cannot warm a sensor above the air
 // temperature, so on a cold night the sensor may never reach the
-// setpoint, and the end of wait does not fail the action. wait has
-// the action's deadline and ctx does not, so the cooler is still
-// switched off after wait ends.
+// setpoint, and the end of wait does not fail the action, except when its
+// cause is errCutShort (warmUp). wait has the deadline of the warm-up and
+// ctx has none, so the cooler is still switched off after wait ends.
 //
 // cold is true when the session cooled the camera. Its driver can come
 // back without CCD_TEMPERATURE, such as when it can't read the sensor,
@@ -262,7 +414,7 @@ func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold b
 		switch {
 		case err == nil:
 			note = fmt.Sprintf("warmed %s to %s", h, quantity(t.Celsius, 1, "°C"))
-		case ctx.Err() != nil:
+		case ctx.Err() != nil || errors.Is(context.Cause(wait), errCutShort):
 			return "", err
 		case wait.Err() != nil:
 			now, ok := sensorTemperature(h.client(), h.name)

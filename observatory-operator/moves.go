@@ -70,6 +70,9 @@ type moveLog struct {
 	// unreachable is true when the action found no device to act on, and
 	// the session may have left the device open, unparked, or cold.
 	unreachable bool
+	// cooling is true once the camera can have got a setpoint from this
+	// action, or from the same action in an earlier operator process.
+	cooling bool
 	// changed is true once the operator watched the device move.
 	changed bool
 	// store records `moved` and what the device does, and returns when

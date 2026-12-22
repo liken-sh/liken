@@ -261,6 +261,10 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 			return nil
 		}
 	}
+	var cooledAt *time.Time
+	if found && isRunFor(run, c.since, c.period) {
+		cooledAt = coolStart(run)
+	}
 	switch {
 	case same && run.State == observatory.StepRunning:
 		// The run resumes after a restart, with no second start Event.
@@ -286,6 +290,7 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 		o.procedureStarted(c)
 	}
 	run.Attempts = c.attempts
+	keepCool(&run, cooledAt)
 	o.runs.put(key, run)
 	for i := range run.Actions {
 		if ended(run.Actions[i].State) || c.ranOnce(i, run.Actions[i]) {
@@ -358,7 +363,12 @@ func (c procCall) ranOnce(i int, a observatory.ActionRun) bool {
 func (o *operator) interrupt(c procCall, run *observatory.ProcedureRun, i int, cause error) error {
 	record, stop := &run.Actions[i], stamp()
 	if later := c.goesOn(cause); later || c.leftBehind(cause) {
-		record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepPending, nil, nil, ""
+		if !isCool(*record) || c.move == nil || !c.move.cooling {
+			// The start of a cool that sent a setpoint stays, because it
+			// says that the camera is cold (cooled).
+			record.StartTime = nil
+		}
+		record.State, record.StopTime, record.Summary = observatory.StepPending, nil, ""
 		record.Moved = record.Moved && !later
 		for j := range run.Actions[:i] {
 			if a := &run.Actions[j]; later && c.actions[j].opens() {
@@ -372,7 +382,7 @@ func (o *operator) interrupt(c procCall, run *observatory.ProcedureRun, i int, c
 		o.runs.put(c.res.record(), *run)
 		return cause
 	}
-	record.State, record.Summary = observatory.StepSkipped, sentence(cause.Error())
+	record.State, record.Summary = observatory.StepSkipped, sentence(c.notCooled(c.actions[i], cause).Error())
 	run.State, run.StopTime, run.Summary = observatory.StepSkipped, &stop, c.summary(cause.Error())
 	o.runs.put(c.res.record(), *run)
 	return cause
@@ -427,6 +437,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	// has already judged where the interrupted move ended.
 	mayHaveMoved := record.State == observatory.StepRunning && record.Moved && o.stops.wasInterrupted(key, interfaces[c.res.kind].states[a.State].property)
 	doing := record.Summary
+	mayHaveCooled := isCool(*record) && sentSetpoint(*record)
 	now := stamp()
 	record.State, record.StartTime, record.StopTime, record.Summary = observatory.StepRunning, &now, nil, ""
 	o.runs.put(key, *run)
@@ -442,7 +453,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 	summary := ""
 	var short stoppedShort
 	stopped := false
-	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, opens: a.opens(), run: whole, left: c.left}
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), doing: doing, opens: a.opens(), cooling: mayHaveCooled, run: whole, left: c.left}
 	c.move.store = func(ctx context.Context, doing string) error {
 		record.Moved, record.Summary = true, sentence(doing)
 		o.runs.put(key, *run)
@@ -459,7 +470,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 		c.move.watch = watch
 		summary, err = o.perform(ctx, wait, c, a, place{index: i, start: *run.StartTime, limit: limit}, report)
 		stopped = errors.As(err, &short)
-		if err != nil && !stopped && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
+		if err != nil && !stopped && !ownTimeout(err) && ctx.Err() == nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("%s after %s: %s", strings.ToLower(timedOut), duration(limit), lowerFirst(firstNonEmpty(last, err.Error())))
 		}
 		cancel()
@@ -467,6 +478,7 @@ func (o *operator) runAction(ctx, whole context.Context, c procCall, run *observ
 			err = fmt.Errorf("%w: %s", err, repairOrGiveUp(c.res.kind, c.res.name()))
 		}
 	}
+	err = c.notCooled(a, err)
 	var gaveUp error
 	if err != nil && !stopped && !isSkip(err) && o.life.Err() == nil {
 		gaveUp = c.gaveUp(context.Cause(ctx), last)

@@ -74,14 +74,23 @@ such as `warmed Camera east-main to 2.5 °C by the timeout`. On a camera
 with no cooler, `warm` has nothing to do and is `Done`. If the session
 cooled the camera and its driver no longer reports a temperature, the
 sensor can still be cold. `warm` then waits for a temperature until its
-timeout, and fails if none comes.
+timeout, and fails if none comes. When a `cool` of `spec.triggers` ran
+several times, the operator knows only its last run, so it treats the
+camera as cooled even when that run sent no setpoint.
 
 A camera can go away while it cools or warms, such as when its driver
-restarts or its machine loses power. The action then waits, within its
-timeout, until the camera is connected and reports a temperature. It
-sends the setpoint again and goes on. If the camera reports no
-temperature before the timeout, the action fails, because the sensor may
-still be cold.
+restarts or its machine loses power. The action then waits until the
+camera is connected and reports a temperature, sends the setpoint again,
+and goes on. A `cool` does all of this within its timeout.
+
+A `warm` gives the camera one timeout to come back. If the camera reports
+no temperature by then, the action fails, because the sensor may still be
+cold. Each warm-up has the full timeout, counted from when the camera is
+back, so the time that the camera was away doesn't make the operator
+switch the cooler off early. When a camera comes and goes until three
+times the timeout has passed, and no warm-up had its full timeout, the
+action fails and leaves the cooler on. In both cases `SafeToPowerOff`
+stays `False`, and the summary says how to go on.
 
 When a camera's driver restarts, the operator sends it the setpoint
 of the camera's first `cool` action again. The `Setpoint` column of
@@ -140,7 +149,8 @@ kubectl get jobs -n observatory -l observatory.liken.sh/role=job
 Every action also takes these fields:
 
 - `timeout`, a duration such as `20m`, limits how long the action and
-  its waits may take. An action that exceeds it fails.
+  its waits may take. An action that exceeds it fails. A `warm` has the
+  timeout for its waits, and then again for the warm-up.
 - `requires` lists conditions, as `{kind, name, type, status}`, that
   must hold before the action runs. `status` is `"True"` unless you
   set it. The operator waits for each condition until the timeout, and

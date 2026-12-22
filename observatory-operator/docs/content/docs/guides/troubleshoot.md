@@ -482,7 +482,10 @@ east-main: waiting for its driver to report one` when the camera went
 away and didn't come back with a readable sensor. The sensor may still be
 cold, so leave the camera's power on. Check its cable and its driver's
 pod in the same way. When `kubectl describe camera east-main` shows a
-temperature again, retry the reservation.
+temperature again, retry the reservation. A summary such as `timed out
+after 30 min: Camera east-main went away during its warm-ups` means that
+the camera came back each time but didn't stay. Its cooler was left on.
+Find out why its driver restarts before you retry.
 
 When the device can't work again tonight, the message also says how to
 end the session without it. Close a dome or a dust cap by hand, or let a

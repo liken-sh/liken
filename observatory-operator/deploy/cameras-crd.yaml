@@ -514,6 +514,9 @@ spec:
                           warm a sensor above the air around it, so the
                           timeout ends the wait and does not fail the
                           action. The default timeout is 10 minutes.
+                          Each warm-up has the full timeout, counted
+                          from when the camera is there and the waits
+                          for `requires` and `after` are over.
                         properties:
                           celsius:
                             type: number
@@ -799,6 +802,9 @@ spec:
                           warm a sensor above the air around it, so the
                           timeout ends the wait and does not fail the
                           action. The default timeout is 10 minutes.
+                          Each warm-up has the full timeout, counted
+                          from when the camera is there and the waits
+                          for `requires` and `after` are over.
                         properties:
                           celsius:
                             type: number
@@ -1146,7 +1152,11 @@ spec:
                                 off. A cooler cannot warm a sensor above
                                 the air around it, so the timeout ends
                                 the wait and does not fail the action.
-                                The default timeout is 10 minutes.
+                                The default timeout is 10 minutes. Each
+                                warm-up has the full timeout, counted
+                                from when the camera is there and the
+                                waits for `requires` and `after` are
+                                over.
                               properties:
                                 celsius:
                                   type: number

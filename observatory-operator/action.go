@@ -122,9 +122,11 @@ func (o *operator) act(ctx, wait context.Context, c procCall, h handle, a action
 	of := interfaces[h.d.kind]
 	switch {
 	case a.Cool != nil && of.cooler:
-		return o.throughLosses(wait, c, h, report, func(h handle) (string, error) { return cool(wait, h, *a.Cool, report) })
+		return o.throughLosses(wait, c, h, report, func(h handle) (string, error) {
+			return cool(wait, h, *a.Cool, func() { c.move.cooling = true }, report)
+		})
 	case a.Warm != nil && of.cooler:
-		return o.throughLosses(wait, c, h, report, func(h handle) (string, error) { return warm(ctx, wait, h, *a.Warm, o.mayBeCold(h.d), report) })
+		return o.warmUp(ctx, wait, c, h, a, report)
 	case a.State != "":
 		target, ok := of.states[a.State]
 		if !ok {
