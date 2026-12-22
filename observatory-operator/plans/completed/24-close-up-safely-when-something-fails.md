@@ -171,6 +171,18 @@ reads the entries. An operator that finds a silent device with no entry,
 after an upgrade in the gap, doesn't open or unpark for the condition
 again.
 
+A driver that has just started and names no position yet reports nothing,
+so the entry stays until it does. `Safe` is the exception, because
+`Unknown` is a reason to close. A run that waits for such a condition is
+`Skipped` when the condition comes back with another status, and when no
+session has the device any more.
+
+The price is a mount that can stay parked. When a dome was silent for
+longer than the action's timeout, the run is `Failed`, and the retry
+annotation on the `Mount` runs it again. When the dome closed and opened
+while nobody could read it, the last run is `Done`, and nothing runs it
+again.
+
 ### A silent weather station is `Unknown`
 
 While a session has a `WeatherStation` placed on its server, the
@@ -313,6 +325,16 @@ again within the action's timeout, and the action fails if it can't.
   it was. The operator could have reported `Unknown` after three missed
   updates. The maintainer decided on 2026-12-22 to leave it, and the
   guide tells the owner.
+
+- **Closing for rain that the API server hasn't stored.** While the API
+  server refuses status writes, a closing trigger doesn't see new rain,
+  and the dome stays open. The operator could have acted on the condition
+  that it failed to write. The maintainer set that aside on 2026-12-22,
+  because Kubernetes is the system of record. In a test on that day, the
+  dome stayed open for the 30 minutes that the test watched while a
+  session was activating, while it was `Ready`, after a failed activation,
+  and after a failed `StopSite`. During `Deactivation` and `StopDevices`
+  it closed, but only because the end of the session parks it.
 
 One limit stays. While the operator or the API server is down, no
 trigger runs, and the equipment stays as it is.

@@ -333,9 +333,10 @@ during a move makes many drivers stop where they are.
 A trigger runs its actions once each time its condition changes to
 the status it names, while its resource is active. A condition that is
 gone while a device is silent, and that comes back with the status it
-had, didn't change. While it is gone, a run of the trigger that opens or
-unparks waits, with a summary such as `Waiting for Dome lab to report
-Open`. A trigger that only
+had, didn't change. The same is true while a driver that has just started
+names no position, and the condition is `Unknown` with the reason
+`NotReported`. A trigger on `Safe` is different, because `Safe` is
+`Unknown` whenever nobody can read the weather. A trigger that only
 closes the equipment follows [other
 rules](#triggers-that-close-the-equipment). A resource is
 active from the end of its activation run until its deactivation
@@ -345,6 +346,19 @@ begins. A resource with no activation is active as soon as its
 in `requires`. Each run records the condition's `lastTransitionTime`
 in `since`. When the condition already has that status as the
 resource's activation ends, the trigger runs then.
+
+While the condition is gone, a run of the trigger that opens or unparks
+waits, with a summary such as `Waiting for Dome lab to report Open`. When
+the condition comes back with another status, or when no session uses the
+device any more, the run is `Skipped`. So a mount doesn't unpark for a
+dome that comes back closed.
+
+A mount can stay parked after such a gap. When the dome was silent for
+longer than the action's timeout, the run is `Failed`. Set the retry
+annotation on the `Mount` to run it again once the dome is back. When the
+dome closed and opened again while the operator couldn't read it, the
+operator sees no change. The last run is `Done`, and the retry annotation
+runs only failed runs, so unpark the mount yourself, such as from KStars.
 
 `for` delays the run until the status has lasted that long, such as
 `for: 20m`. If the status changes before then, the trigger does not
@@ -362,7 +376,8 @@ A run that has started continues to its end, whatever its condition
 does meanwhile. A weather station that flaps, or that reconnects and
 reports `Safe` as `Unknown` for a moment, does not stop a park
 halfway. Only a trigger that closes the resource, the resource's
-deactivation, or the operator's stop ends a run. Deactivation ends it as `Skipped` with the reason, and a new
+deactivation, the operator's stop, or a condition that is gone, as
+described above, ends a run. Deactivation ends it as `Skipped` with the reason, and a new
 copy of the operator resumes a run that the stop interrupted.
 
 After a restart, the operator writes no status until it has read

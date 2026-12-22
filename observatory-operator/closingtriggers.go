@@ -359,9 +359,23 @@ func (o *operator) holdsBack(t *tree, c procCall) string {
 // awaitOpening waits until nothing holds the run's move back, and then
 // until the action's `requires` hold again. They held before that wait, but
 // the dome that a mount requires to be open can have closed since.
+//
+// A run that can't read its own condition ends Skipped when the event is
+// over, such as for a dome that comes back closed. Any other run goes on
+// whatever its condition does, but this one has not begun to move, and it
+// waits because it does not know whether the dome is still open.
 func (o *operator) awaitOpening(ctx context.Context, c procCall, report func(string)) error {
 	return c.waits(true, func() error {
+		blind := false
 		err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
+			blind = blind || (c.event.unread != nil && c.event.unread(t) != "")
+			if blind {
+				if over := c.event.over(t); over != nil {
+					over = fmt.Errorf("the run stopped, because %w", over)
+					c.end(over)
+					return false, "", over
+				}
+			}
 			why := o.holdsBack(t, c)
 			return why == "", "waiting for " + why, nil
 		})

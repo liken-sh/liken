@@ -1204,8 +1204,9 @@ spec:
                     already ran for it does not run again. Nothing acts
                     on an entry while the condition is absent, because
                     nobody knows whether it still holds. An entry goes
-                    away when its condition is back, or when the session
-                    no longer uses the device.
+                    away when its condition is back with a status that
+                    the driver reports, or when the session no longer
+                    uses the device.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

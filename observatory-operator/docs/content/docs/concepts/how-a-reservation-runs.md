@@ -272,7 +272,9 @@ operator keeps the last status of each of them in
 `status.lastReported`. When the pod is ready again and the condition
 returns with the status that it had, it keeps its transition time, and a
 trigger that already ran for it doesn't run again. When it returns with
-another status, that is a change, and a trigger on it runs. A mount keeps
+another status, that is a change, and a trigger on it runs. A driver that
+names no position yet, so that the condition is `Unknown` with the reason
+`NotReported`, changes neither the entry nor the triggers. A mount keeps
 its `lastPark`. The reservation stays `Ready`, and the `Telescope` lists
 the phase of each of its devices in `status.devices`.
 

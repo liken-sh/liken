@@ -24,31 +24,54 @@ import (
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
+// nowhere reports whether a condition says that the driver answers but names
+// no position, as a driver can right after its start. Nothing is known then,
+// so nothing changed. Safe is different: it is Unknown whenever nobody can
+// read the weather, and a trigger can close the roof for that.
+func nowhere(c observatory.Condition) bool {
+	return stateTypes[c.Type] && c.Type != observatory.ConditionSafe && c.Status == observatory.ConditionUnknown && c.Reason == reasonNotReported
+}
+
 // mergeReported is mergeConditions for a device. It also returns the
 // entries of the next status.lastReported: the state conditions that the
-// stored status has and next has not. They stay while a session keeps the
-// device connected, so the next session starts without them.
+// stored status has, and that next does not have or that name no position.
+// They stay while a session keeps the device connected, so the next session
+// starts without them.
 func (o *operator) mergeReported(t *tree, d *device, stored observatory.DeviceStatus, next []observatory.Condition) (merged, transitions []observatory.Condition, last []observatory.LastReported) {
-	known := slices.Clone(stored.Conditions)
+	reported := map[string]observatory.Condition{}
+	for _, c := range stored.Conditions {
+		if stateTypes[c.Type] && !nowhere(c) {
+			reported[c.Type] = c
+		}
+	}
 	for _, entry := range stored.LastReported {
-		if _, has := conditions.Find(known, entry.Type); !has {
-			known = append(known, observatory.Condition{Type: entry.Type, Status: entry.Status, LastTransitionTime: entry.LastTransitionTime})
+		if _, has := reported[entry.Type]; !has {
+			reported[entry.Type] = observatory.Condition{Type: entry.Type, Status: entry.Status, LastTransitionTime: entry.LastTransitionTime}
 		}
 	}
 	kept := o.keepsConnected(t, d)
+	known := slices.Clone(stored.Conditions)
 	for _, c := range next {
-		if _, has := conditions.Find(known, c.Type); has || !kept || !stateTypes[c.Type] {
+		if !stateTypes[c.Type] || nowhere(c) {
 			continue
 		}
-		if ran := o.openedFor(t, d, c); !ran.IsZero() {
-			c.LastTransitionTime = ran
-			known = append(known, c)
+		was, has := reported[c.Type]
+		if !has && kept {
+			if ran := o.openedFor(t, d, c); !ran.IsZero() {
+				was, has = c, true
+				was.LastTransitionTime = ran
+			}
+		}
+		if has {
+			known = slices.DeleteFunc(known, func(k observatory.Condition) bool { return k.Type == c.Type })
+			known = append(known, was)
 		}
 	}
 	merged, transitions = mergeConditions(known, next)
-	for _, c := range known {
-		if _, has := conditions.Find(next, c.Type); !has && kept && stateTypes[c.Type] {
-			last = append(last, observatory.LastReported{Type: c.Type, Status: c.Status, LastTransitionTime: c.LastTransitionTime})
+	for _, kind := range sortedKeys(reported) {
+		if c, has := conditions.Find(next, kind); kept && (!has || nowhere(c)) {
+			was := reported[kind]
+			last = append(last, observatory.LastReported{Type: kind, Status: was.Status, LastTransitionTime: was.LastTransitionTime})
 		}
 	}
 	return merged, transitions, last

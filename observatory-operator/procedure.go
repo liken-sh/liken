@@ -53,8 +53,8 @@ type event struct {
 	// never begins, so `after` does not wait for it.
 	over func(t *tree) error
 	// unread returns what the event waits to read again, such as "Dome lab
-	// to report Open", and "" while its condition is in the status. It is
-	// nil for a lifecycle step.
+	// to report Open", and "" while its condition says something. It is nil
+	// for a lifecycle step.
 	unread func(t *tree) string
 }
 
@@ -117,6 +117,8 @@ type procCall struct {
 	// waiting is true while the run's action is in a wait that the run
 	// gives up (giveway.go). runToEnd sets it.
 	waiting *atomic.Bool
+	// end ends the run's turn. The run is Skipped with the cause.
+	end context.CancelCauseFunc
 }
 
 // leftBehind reports whether cause ends a run that another runner must
@@ -228,7 +230,7 @@ func (o *operator) runToEnd(ctx context.Context, c procCall) error {
 	// nothing wants this run any more.
 	turn, end := context.WithCancelCause(ctx)
 	defer end(nil)
-	c.waiting = newWaiting()
+	c.waiting, c.end = newWaiting(), end
 	err := o.runs.acquire(ctx, key, claimOf(c, end), func(holder string) {
 		if run, found := o.runs.get(key, c.trigger); found && isRunFor(run, c.since, c.period) &&
 			(run.State == observatory.StepRunning || c.again || c.attempts > 1) {

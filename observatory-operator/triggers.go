@@ -295,20 +295,35 @@ func (o *operator) activePeriod(r resource) (time.Time, bool) {
 // trigger on the same condition and status. The event is over when the
 // condition's status or transition time changes, or when r stops
 // being active. A condition that left the status, because nobody can read
-// its device, ends nothing: when it comes back with the same status, it
-// has the same transition time (lastreported.go).
+// its device, ends nothing while a session keeps that device: when it comes
+// back with the same status, it has the same transition time
+// (lastreported.go). Neither does one that names no position.
 //
 // r stops being active before the controller cancels its runs one at a
 // time, so a run that waited behind a canceled run does not start.
 func (o *operator) conditionEvent(r resource, g target, conditionType string, status observatory.ConditionStatus, since time.Time) event {
+	// gone reports whether nobody can read the condition now, and whether
+	// the operator will read it again.
+	gone := func(t *tree) (gone, returns bool) {
+		conditions, _ := t.conditionsOf(g.kind, g.name)
+		c := conditionOf(conditions, conditionType)
+		if !stateTypes[conditionType] || (c.Type != "" && (!nowhere(c) || status == observatory.ConditionUnknown)) {
+			return false, false
+		}
+		d, exists := t.device(g.kind, g.name)
+		return true, exists && o.keepsConnected(t, d)
+	}
 	over := func(t *tree) error {
 		if _, active := o.activePeriod(r); !active {
 			return fmt.Errorf("the activity of %s ended", r)
 		}
-		conditions, exists := t.conditionsOf(g.kind, g.name)
+		absent, returns := gone(t)
+		conditions, _ := t.conditionsOf(g.kind, g.name)
 		switch c := conditionOf(conditions, conditionType); {
-		case exists && c.Type == "" && stateTypes[conditionType]:
+		case returns:
 			return nil
+		case absent:
+			return fmt.Errorf("no session has %s any more", g)
 		case c.Status != status:
 			return fmt.Errorf("%s %s is no longer %s", g, conditionType, status)
 		case !c.LastTransitionTime.Equal(since):
@@ -317,7 +332,7 @@ func (o *operator) conditionEvent(r resource, g target, conditionType string, st
 		return nil
 	}
 	unread := func(t *tree) string {
-		if conditions, _ := t.conditionsOf(g.kind, g.name); !stateTypes[conditionType] || conditionOf(conditions, conditionType).Type != "" {
+		if absent, _ := gone(t); !absent {
 			return ""
 		}
 		return fmt.Sprintf("%s to report %s", g, conditionType)

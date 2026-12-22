@@ -129,7 +129,7 @@ func TestALastReportedConditionSatisfiesNothing(t *testing.T) {
 		sent := w.indi.count("east-telescope", scope+"."+mountPark)
 		w.indi.loseNode("lab-dome")
 		time.Sleep(10 * time.Minute)
-		if got, want := w.lastReported(observatory.DomeKind, "lab"), []string{"Parked=False", "Open=True"}; !slices.Equal(got, want) {
+		if got, want := w.lastReported(observatory.DomeKind, "lab"), []string{"Open=True", "Parked=False"}; !slices.Equal(got, want) {
 			t.Errorf("lastReported = %q, want %q", got, want)
 		}
 		if n := w.indi.count("east-telescope", scope+"."+mountPark) - sent; n != 0 {
@@ -305,4 +305,228 @@ func TestTheDomeClosesAsSoonAsAParkedMountIsBack(t *testing.T) {
 			t.Errorf("MoveStopped = %q, want no stop", got)
 		}
 	})
+}
+
+// startsWithoutAPosition recreates the dome's driver, whose shutter names
+// no position at first. what happens before the shutter is Open again.
+func (w *world) startsWithoutAPosition(what func()) {
+	w.t.Helper()
+	w.indi.preset(dome, "DOME_SHUTTER", "NONE")
+	w.api.recreate("lab-dome")
+	w.until(2*time.Minute, "the shutter is not defined", func() bool { return w.indi.state(site, dome, "DOME_SHUTTER") != "" })
+	what()
+	w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_OPEN", "Ok")
+	time.Sleep(time.Minute)
+}
+
+// A person parked the mount, and the dome's driver starts again. A driver
+// that doesn't know the position of the shutter yet reports no change. A
+// driver that reports another state, such as a shutter that moves, does.
+func TestADriverThatStartsWithoutAPositionChangedNothing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		start func(w *world)
+		want  string
+	}{
+		{"for 3 seconds", func(w *world) { w.startsWithoutAPosition(func() { time.Sleep(3 * time.Second) }) }, "Ok PARK"},
+		{"and starts three times", func(w *world) {
+			for range 3 {
+				w.startsWithoutAPosition(func() { time.Sleep(3 * time.Second) })
+			}
+		}, "Ok PARK"},
+		{"and starts again before it knows it", func(w *world) {
+			w.startsWithoutAPosition(func() {
+				time.Sleep(3 * time.Second)
+				w.indi.loseNode("lab-dome")
+				time.Sleep(20 * time.Second)
+				w.back("lab-dome")
+				time.Sleep(3 * time.Second)
+			})
+		}, "Ok PARK"},
+		{"and the operator restarts", func(w *world) {
+			w.startsWithoutAPosition(func() { time.Sleep(3 * time.Second); w.restart(); time.Sleep(20 * time.Second) })
+		}, "Ok PARK"},
+		{"and the shutter moves", func(w *world) {
+			w.startsWithoutAPosition(func() {
+				w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_OPEN", "Busy")
+				time.Sleep(3 * time.Second)
+			})
+		}, "Ok UNPARK"},
+		{"and the shutter is closed", func(w *world) {
+			w.startsWithoutAPosition(func() {
+				time.Sleep(3 * time.Second)
+				w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE", "Ok")
+				time.Sleep(3 * time.Second)
+			})
+		}, "Ok UNPARK"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.unparksUnderAnOpenDome(nil)
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+				time.Sleep(time.Minute)
+				w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+				time.Sleep(time.Minute)
+				c.start(w)
+				time.Sleep(2 * time.Minute)
+				w.settle()
+				if got := w.indi.parked("east-telescope", scope, mountPark); got != c.want {
+					t.Errorf("TELESCOPE_PARK = %q, want %q", got, c.want)
+				}
+				if left := w.lastReported(observatory.DomeKind, "lab"); len(left) > 0 {
+					t.Errorf("lastReported = %q while the dome reports, want none", left)
+				}
+			})
+		})
+	}
+}
+
+// losesTheDomeFirst starts a run that unparks the mount under an open
+// dome. The run waits for a person until the dome is silent, and then for
+// the dome.
+func losesTheDomeFirst(t *testing.T) *world {
+	t.Helper()
+	w := startWorld(t)
+	w.amend(observatory.MountKind, "east", func(spec map[string]any) {
+		spec["triggers"] = append(spec["triggers"].([]any), map[string]any{
+			"when": map[string]any{"kind": "Dome", "name": "lab", "type": "Open", "status": "True"},
+			"run": []any{map[string]any{"state": "Unparked", "timeout": "1h",
+				"requires": []any{map[string]any{"kind": "Telescope", "name": "east", "type": "SetUp"}}}}})
+	})
+	w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+	w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+	w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+	time.Sleep(time.Minute)
+	w.indi.loseNode("lab-dome")
+	time.Sleep(20 * time.Second)
+	w.setUp(observatory.TelescopeKind, "east", true, time.Time{})
+	time.Sleep(time.Minute)
+	synctest.Wait()
+	run := lastRun(t, w, observatory.MountKind, "east", "triggers[2]")
+	if run.State != observatory.StepRunning || !strings.Contains(mustJSON(run.Actions), "Waiting for Dome lab to report Open") {
+		t.Fatalf("the mount's run is %s %s, want Running, and that it waits for the dome", run.State, mustJSON(run.Actions))
+	}
+	return w
+}
+
+// The dome comes back with another status, so the event of the run that
+// waited for it is over.
+func TestAMountDoesNotUnparkForADomeThatComesBackClosed(t *testing.T) {
+	t.Parallel()
+	for name, back := range map[string]func(w *world){
+		"closed": func(w *world) {
+			w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE", "Ok")
+			w.back("lab-dome")
+		},
+		"closing": func(w *world) {
+			w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE", "Busy")
+			w.back("lab-dome")
+		},
+		"closed, after a restart in the gap": func(w *world) {
+			w.restart()
+			time.Sleep(20 * time.Second)
+			w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE", "Ok")
+			w.back("lab-dome")
+		},
+		"closed, while no operator runs": func(w *world) {
+			w.halt()
+			w.indi.reports(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE", "Ok")
+			w.back("lab-dome")
+			w.start()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := losesTheDomeFirst(t)
+				sent := w.indi.count("east-telescope", scope+"."+mountPark)
+				back(w)
+				time.Sleep(5 * time.Minute)
+				w.settle()
+				if n := w.indi.count("east-telescope", scope+"."+mountPark) - sent; n != 0 {
+					t.Errorf("the mount got %d changes, want none", n)
+				}
+				if run := lastRun(t, w, observatory.MountKind, "east", "triggers[2]"); run.State != observatory.StepSkipped || !strings.Contains(run.Summary, "Dome lab Open is no longer True") {
+					t.Errorf("the mount's run is %s %q, want Skipped, because the dome is no longer open", run.State, run.Summary)
+				}
+			})
+		})
+	}
+}
+
+// A trigger of telescope east waits for a mount of telescope west, whose
+// reservation ends. Nobody will read that mount again.
+func TestARunDoesNotWaitForADeviceWhoseSessionEnded(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := startWorld(t)
+		w.amend(observatory.MountKind, "east", func(spec map[string]any) {
+			spec["triggers"] = append(spec["triggers"].([]any), map[string]any{
+				"when": map[string]any{"kind": "Mount", "name": "west", "type": "Parked", "status": "True"},
+				"run": []any{map[string]any{"state": "Unparked", "timeout": "1h",
+					"requires": []any{map[string]any{"kind": "Telescope", "name": "east", "type": "SetUp"}}}}})
+		})
+		w.readyTogether("east-tonight", "west-tonight")
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.indi.ask("west-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		time.Sleep(time.Minute)
+		w.endIn("west-tonight", "west", time.Second)
+		w.phase("west-tonight", observatory.ReservationReleased, 30*time.Minute)
+		w.settle()
+		sent := w.indi.count("east-telescope", scope+"."+mountPark)
+		w.setUp(observatory.TelescopeKind, "east", true, time.Time{})
+		time.Sleep(time.Minute)
+		w.settle()
+		if n := w.indi.count("east-telescope", scope+"."+mountPark) - sent; n != 0 {
+			t.Errorf("the mount got %d changes, want none", n)
+		}
+		if run := lastRun(t, w, observatory.MountKind, "east", "triggers[2]"); run.State != observatory.StepSkipped || !strings.Contains(run.Summary, "no session has Mount west any more") {
+			t.Errorf("the mount's run is %s %s, want Skipped", run.State, mustJSON(run.Actions))
+		}
+	})
+}
+
+// The rain closes the dome while the state of the dome or of its parked
+// mount can't be read, or while a driver names no position.
+func TestTheRainClosesTheDomeWhileAConditionIsMissing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		lose func(w *world)
+		// back is nil when the dome closes without the device.
+		back func(w *world)
+	}{
+		{"the dome is silent and comes back", func(w *world) { w.indi.loseNode("lab-dome") }, func(w *world) { w.back("lab-dome") }},
+		{"the shutter has no position", func(w *world) {
+			w.indi.preset(dome, "DOME_SHUTTER", "NONE")
+			w.api.recreate("lab-dome")
+			w.until(2*time.Minute, "the shutter is not defined", func() bool { return w.indi.state(site, dome, "DOME_SHUTTER") != "" })
+		}, nil},
+		{"the parked mount is silent", func(w *world) { w.losesTheMount() }, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.unparksUnderAnOpenDome(nil)
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				w.phase("east-tonight", observatory.ReservationReady, 10*time.Minute)
+				time.Sleep(time.Minute)
+				w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+				w.settle()
+				c.lose(w)
+				time.Sleep(20 * time.Second)
+				w.weather("Alert")
+				time.Sleep(time.Second)
+				if c.back != nil {
+					c.back(w)
+				}
+				w.domeIs(15*time.Second, "Ok PARK")
+			})
+		})
+	}
 }

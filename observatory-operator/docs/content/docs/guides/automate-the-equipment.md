@@ -238,7 +238,13 @@ operator stops about 15 seconds after it loses the API server, so that
 two copies of it never move your equipment. A roof that already closes
 goes on, and so does a move that the operator sends in those seconds.
 Rain that starts after that closes nothing until the API server is back.
-INDI's dome driver has no weather rule of its own that could take over:
+The same is true while the API server answers but refuses the operator's
+writes, also when it refuses only the writes of the status, such as after
+a mistake in the operator's RBAC. A trigger acts only on a condition that
+the API server has stored.
+
+A roof that must close then needs protection of its own, outside the
+cluster. INDI's dome driver has no weather rule that could take over:
 only a controller of a roof with its own rain sensor closes without the
 cluster. If your roof has such a controller, leave its rain rule on. The
 operator doesn't change it.
