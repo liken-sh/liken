@@ -169,21 +169,25 @@ func verdict(t *testing.T, errs field.ErrorList, refusal string) {
 	}
 }
 
-// The counts come from the archive's catalog, so a Target keeps the
-// same archive claim for its whole life.
-func TestTheArchiveClaimCannotChange(t *testing.T) {
+// The counts come from the catalog under archive.path in the archive's
+// claim, so a Target keeps both for its whole life.
+func TestTheArchiveCannotMove(t *testing.T) {
 	cases := []struct {
-		name    string
-		claim   string
-		refusal string
+		name        string
+		claim, path string
+		refusal     string
 	}{
-		{"the same claim", "archive", ""},
-		{"another claim", "nas", "spec.archive.claimName cannot change; create another Target"},
+		{"the same claim and path", "archive", "astro", ""},
+		{"another claim", "nas", "astro", "spec.archive.claimName cannot change; create another Target"},
+		{"another path", "archive", "orion", "spec.archive.path cannot change, because the frame counts come from the catalog under it; create another Target"},
+		// The API server fills in the default of an omitted path before it
+		// validates.
+		{"the default path", "archive", "", "spec.archive.path cannot change"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			old := resource(TargetKind, m42(nil))
-			next := resource(TargetKind, m42(archive(map[string]any{"claimName": c.claim})))
+			old := resource(TargetKind, m42(archive(map[string]any{"path": "astro"})))
+			next := resource(TargetKind, m42(archive(map[string]any{"claimName": c.claim, "path": c.path})))
 			verdict(t, validate(t, TargetKind, next, old), c.refusal)
 		})
 	}

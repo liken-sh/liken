@@ -48,9 +48,11 @@ type Coordinates struct {
 	Dec string `json:"dec"`
 }
 
-// Sequence is one kind of frame and how many to take. When Binning,
-// Gain, or Offset is nil, the runner does not set that camera property,
-// so a camera that has no gain property can still take the frames.
+// Sequence is one kind of frame and how many to take. When Binning is
+// nil, the runner writes 1, and only 1x1 frames count. When Gain or
+// Offset is nil, the runner writes the value of the Camera's spec. It
+// skips a nil setting whose property the camera does not have, so a
+// camera that has no gain property can still take the frames.
 type Sequence struct {
 	// Filter is a name from the filter wheel's FILTER_NAME. When it is
 	// empty, the runner does not move the filter wheel.
@@ -102,7 +104,7 @@ type Archive struct {
 	// from the catalog in that claim.
 	ClaimName string `json:"claimName"`
 	// Path is a directory in the claim. The frames and the catalog are
-	// under it.
+	// under it, so the CRD refuses a change to it too.
 	Path string `json:"path,omitempty"`
 	// Format is the file path of each frame, with tokens such as
 	// {object}, relative to Path and without an extension.

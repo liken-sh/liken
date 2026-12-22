@@ -147,9 +147,18 @@ spec:
                     next one, because each filter change needs a refocus.
                     A frame
                     counts toward a sequence when its header has the same
-                    filter, exposure, binning, gain, and offset. When you
+                    filter, exposure, binning, gain, and offset. A
+                    sequence without `binning` counts only 1x1 frames. A
+                    sequence without a filter, a gain, or an offset
+                    counts frames with any value of it. When a frame
+                    matches several sequences, it counts toward the one
+                    that sets the most of these three, until that one has
+                    its `count`. When you
                     edit this list, frames that still match a sequence
-                    stay counted.
+                    stay counted. You can repeat a sequence, as in
+                    luminance, red, luminance. The frames then count
+                    toward the first of the equal sequences until it has
+                    its `count`, and then toward the next one.
                   items:
                     type: object
                     required: [exposure, count]
@@ -190,7 +199,8 @@ spec:
                         description: >-
                           The binning on both axes. The operator writes it
                           to the camera's `CCD_BINNING` property. Optional.
-                          Without it, the camera keeps its current binning.
+                          Without it, the operator writes `1`, and only
+                          1x1 frames count toward the sequence.
                       gain:
                         type: integer
                         format: int32
@@ -198,8 +208,13 @@ spec:
                         description: >-
                           The gain, in the camera's own units. The operator
                           writes it to the camera's `CCD_GAIN` property.
-                          Optional. Without it, the camera keeps its
-                          current gain.
+                          Optional. Without it, the operator writes the
+                          `spec.gain` of the `Camera`. When the `Camera`
+                          has none either, the camera keeps its current
+                          gain, which can be the gain of the target before
+                          this one. So set `spec.gain` on the `Camera` when
+                          some of your sequences set a gain and others do
+                          not.
                       offset:
                         type: integer
                         format: int32
@@ -207,8 +222,13 @@ spec:
                         description: >-
                           The offset, in the camera's own units. The
                           operator writes it to the camera's `CCD_OFFSET`
-                          property. Optional. Without it, the camera keeps
-                          its current offset.
+                          property. Optional. Without it, the operator
+                          writes the `spec.offset` of the `Camera`. When
+                          the `Camera` has none either, the camera keeps
+                          its current offset, which can be the offset of
+                          the target before this one. So set `spec.offset`
+                          on the `Camera` when some of your sequences set
+                          an offset and others do not.
                 dither:
                   type: object
                   required: [every, pixels]
@@ -333,8 +353,14 @@ spec:
                       description: >-
                         A directory in the claim, such as `astro`. The
                         operator stores the frames and the catalog under
-                        it. The default is the root of the claim.
+                        it. The frame counts in `status.sequences` come
+                        from that catalog, so you cannot change the path
+                        after you create the target. To store frames in
+                        another directory, create another `Target`. The
+                        default is the root of the claim.
                       x-kubernetes-validations:
+                        - rule: "self == oldSelf"
+                          message: "spec.archive.path cannot change, because the frame counts come from the catalog under it; create another Target"
                         - rule: "!self.startsWith('/') && !self.matches('(^|/)[.][.](/|$)')"
                           message: "path is a directory inside the claim, so it cannot start with '/' or hold '..'"
                     format:

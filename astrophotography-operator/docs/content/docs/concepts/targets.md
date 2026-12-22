@@ -70,17 +70,45 @@ converts them from J2000 before each slew.
 ## Sequences, and how frames count
 
 Each sequence is a filter, an exposure, a count, and optionally the
-binning, the gain, and the offset. When you leave a field out, the
-operator does not set it and the camera keeps its current setting, so
-a camera with no gain property still works. The operator finishes the
-first sequence that has frames left before it starts the next, because
-a change of filter can need a refocus.
+binning, the gain, and the offset. The operator finishes the first
+sequence that has frames left before it starts the next, because a
+change of filter can need a refocus.
 
-A frame counts toward the first sequence whose settings it matches:
-the same filter, exposure, binning, gain, and offset, where a field
-that the sequence leaves out matches any value. Because frames are
-matched by settings and not by position, you can reorder or extend the
-sequences and the frames already taken still count.
+When a sequence leaves out `binning`, the operator sets the camera to
+1x1. When it leaves out `gain` or `offset`, the operator sets the
+`spec.gain` or `spec.offset` of the
+[`Camera`](https://liken.sh/observatory/docs/reference/cameras/). An
+edit of the `Camera` takes effect at the next frame. The operator skips
+a setting that the camera's driver does not have, so a camera with no
+gain property still works.
+
+If some of your sequences set a gain or an offset and others do not,
+set `spec.gain` and `spec.offset` on the `Camera`. Without them, the
+operator has no value to go back to. The camera then keeps the gain
+and the offset of the last sequence that set them, even when that
+sequence was in another target.
+
+A frame counts toward a sequence whose settings it matches: the same
+filter, exposure, binning, gain, and offset. A sequence that leaves out
+`binning` counts only 1x1 frames, the same as one that sets it to `1`.
+The frames of a camera that cannot bin are 1x1. A filter, a gain, or an
+offset that the sequence leaves out matches any value.
+
+When a frame matches several sequences, it counts toward the one that
+sets the most of its filter, gain, and offset. For example, a frame at
+gain 100 counts toward the sequence with `gain: 100` before it counts
+toward a sequence with no `gain`. Once the first of them has its
+`count`, more frames count toward the other.
+
+Because frames are matched by settings and not by position, you can
+reorder or extend the sequences and the frames already taken still
+count. The exposure is matched by its length, so `300s` and `5m` are the
+same.
+
+You can repeat a sequence, such as luminance, red, and luminance again,
+to spread a filter over the night. The frames that match equal
+sequences count toward the first one until it has its `count`, and
+then toward the next one.
 
 `status.sequences` shows two counts for each sequence: `archived`, the
 frames in the archive's catalog, and `pending`, the frames still in an
@@ -89,16 +117,16 @@ outbox. The operator updates it, with `status.progress` and the
 edit of the sequences. A sequence has frames left while
 `count - archived - pending` is above zero. A sequence can end with
 more archived frames than its `count`, and the extra frames do not
-count toward another sequence.
+count toward a sequence with other settings.
 
 ## The archive and the file names
 
 The camera writes each frame once, under its final name, into the
 reservation's outbox on the telescope's machine. The operator then
 moves it to `spec.archive`: a claim of yours and a directory in it.
-`archive.claimName` cannot change after you create the target,
-because the counts come from the catalog in that claim. To use
-another claim, create another target.
+`archive.claimName` and `archive.path` cannot change after you create
+the target, because the counts come from the catalog in that directory.
+To use another claim or directory, create another target.
 
 `archive.format` gives each frame's file name, with tokens such as
 `{object}`, `{filter}`, `{night}`, and `{datetime}`, and

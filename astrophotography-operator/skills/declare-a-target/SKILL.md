@@ -113,8 +113,12 @@ EOF
   API server refuses any other form, such as decimal hours, with a
   message that gives the form.
 * Each sequence is a filter, an exposure, and a count, and can add
-  `binning`, `gain`, and `offset`. A field you leave out keeps the
-  camera's own value. The operator finishes one sequence before it
+  `binning`, `gain`, and `offset`. Without `binning`, the frames are
+  binned 1x1. Without `gain` or `offset`, the operator uses the
+  `spec.gain` or `spec.offset` of the `Camera`. If some of your
+  sequences set a gain or an offset and others do not, set them on the
+  `Camera` too. Otherwise the camera keeps the values of the last
+  sequence that set them. The operator finishes one sequence before it
   starts the next, because each change of filter costs a refocus.
 * `archive.path` is a directory in the claim. The frames and the
   catalog go under it.
@@ -126,7 +130,8 @@ and `archive.promotion: Continuous`. To choose the file names, see
 [`Target`](https://liken.sh/astrophotography/docs/reference/targets/) lists them all.
 
 The operator images a target only while it is above the telescope's
-horizon. That is the `Horizon` named in the `Telescope`'s
+horizon, and starts a frame only if the target is still above the
+horizon when the frame ends. That is the `Horizon` named in the `Telescope`'s
 `spec.horizon`, or 0° when `spec.horizon` is not set. A target below the
 horizon gets `Imaging` `False` with the reason `BelowHorizon`, and its
 message gives its altitude and when it rises.
@@ -221,13 +226,15 @@ the target again before each frame:
 * A change to `sequences` takes effect at the next frame. A frame
   counts toward a sequence by its filter, exposure, binning, gain, and
   offset, so you can reorder sequences or raise a count, and the frames
-  that still match keep counting.
+  that still match keep counting. When you remove `binning: 2` from a
+  sequence, its 2x2 frames stop counting, because a sequence without
+  `binning` counts only 1x1 frames.
 * New `coordinates` stop guiding, slew the mount again, and center the
   target again when the target sets `centering`.
 * A new `archive.format` applies to the next frames. Frames already
   taken keep their names.
-* `archive.claimName` cannot change. To use another claim, create
-  another target.
+* `archive.claimName` and `archive.path` cannot change. To use another
+  claim or directory, create another target.
 
 When a target fails on a reservation, with a reason such as `NoFilter`
 or `SlewFailed`, that reservation does not pick it again until you edit
