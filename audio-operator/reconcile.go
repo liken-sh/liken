@@ -118,6 +118,10 @@ type reconciler struct {
 	// endpoints, which the last pass filled.
 	endpoints *endpointInventory
 
+	// program raises the realtime limit of a container. A refresh of the
+	// CDI specs keeps their hooks only while it works.
+	program hookProgram
+
 	// cards runs a control-event reader for each card. It is nil in a
 	// test.
 	cards *cardWatchers
@@ -289,7 +293,7 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	endpoints = r.monitors.apply(endpoints)
 	r.reportNamingFailures(unnamed)
 	r.endpoints.publish(endpoints)
-	refreshCDISpecs(r.endpoints, graph)
+	refreshCDISpecs(r.endpoints, graph, r.program)
 
 	speakers := r.pairedSpeakers()
 	r.publish(ctx, shareDevices(sliceDevices(endpoints, speakers, graph), r.shares()))

@@ -456,7 +456,8 @@ driver its own parameters:
             exactly:
               deviceClassName: audio-sink
 
-`codec` is the only parameter that this driver reads. An unknown key
+A claim can set only `codec`, and a `DeviceClass` can also set
+[`realtime`](#allowing-realtime-priority). Any other key
 makes the prepare fail, so a typo stops the pod and no stream plays
 with a setting that nobody chose. A block with no `requests` list
 applies to every request in the claim, and a `requests` list limits it
@@ -488,6 +489,27 @@ have the message.
 Releasing the claim does not renegotiate the codec. The chosen codec
 stays until the next claim requests another one, or until the speaker
 reconnects, when WirePlumber picks the codec again.
+
+## Allowing realtime priority
+
+The parameter `realtime` is true or false, and only a `DeviceClass` can
+set it. It is false by default:
+
+    config:
+      - opaque:
+          driver: audio.liken.sh
+          parameters:
+            realtime: true
+
+With `true`, each container that gets a device through the class starts
+with the resource limit `RLIMIT_RTPRIO` at 83, the priority that
+PipeWire's client library requests by default. PipeWire's own thread has
+88, so a client can't hold it up. The parameter works for sinks and
+sources, and together with a `codec` from the class or the claim. A claim
+that sets `realtime` fails its prepare.
+
+[Allow realtime priority](/docs/guides/install/#allow-realtime-priority)
+says who should get it and what it risks.
 
 ## The sink's volume
 

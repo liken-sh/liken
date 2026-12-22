@@ -30,8 +30,6 @@ import (
 // "Air codec".
 const codecProperty = "bluetoothAudioCodec"
 
-const codecParameter = "codec"
-
 // codecSwitchTimeout is how long a switch waits for the rebuilt sink
 // node to report the new codec, while bluetoothd closes the transport,
 // the speaker renegotiates, and PipeWire creates the node. A prepare
@@ -222,36 +220,10 @@ func speakerCodecSwitch(feed *graphFeed) codecSwitch {
 	}
 }
 
-// AllocatedConfig is one entry of status.allocation.devices.config, in
-// which the scheduler combines the config of the claim and of its
-// DeviceClass. The scheduler copies an opaque entry unchanged and does
-// not validate it, so codecParameters validates it. An entry with no
-// requests applies to every request of the claim. Source is
-// configFromClaim or configFromClass.
-type AllocatedConfig struct {
-	Source   string              `json:"source"`
-	Requests []string            `json:"requests"`
-	Opaque   *OpaqueDeviceConfig `json:"opaque"`
-}
-
-// The values of AllocatedConfig.Source. A codec from the claim takes
-// precedence over one from the DeviceClass, because the class sets the
-// cluster's default and the claim is the workload's own choice. The
-// precedence reads Source and not the order of the list, because the
-// allocator sets that order and no API guarantees it.
-const (
-	configFromClaim = "FromClaim"
-	configFromClass = "FromClass"
-)
-
-// OpaqueDeviceConfig holds the parameters for one driver. A claim that
-// pairs a screen with its speakers has entries for each driver, and
-// each driver reads only the entries with its own Driver name.
-type OpaqueDeviceConfig struct {
-	Driver     string          `json:"driver"`
-	Parameters json.RawMessage `json:"parameters"`
-}
-
+// codecChoice is one codec, and whether the claim selects it. A codec
+// from the claim takes precedence over one from the DeviceClass, because
+// the class sets the cluster's default and the claim is the workload's
+// own choice.
 type codecChoice struct {
 	Codec     string
 	FromClaim bool
@@ -301,60 +273,6 @@ func (s codecSelection) forRequest(request string) string {
 		return s.allRequests.Codec
 	}
 	return named.Codec
-}
-
-// claimCodecs reads the codec from each of this driver's opaque config
-// entries in an allocation. An entry for another driver is skipped,
-// because that driver validates it. Parameters that codecParameters
-// refuses fail the read, from the DeviceClass as well as from the claim.
-func claimCodecs(config []AllocatedConfig) (codecSelection, error) {
-	selection := codecSelection{}
-	for _, entry := range config {
-		if entry.Opaque == nil || entry.Opaque.Driver != DriverName {
-			continue
-		}
-		codec, err := codecParameters(entry.Opaque.Parameters)
-		if err != nil {
-			return codecSelection{}, err
-		}
-		if codec == "" {
-			continue
-		}
-		choice := codecChoice{Codec: codec, FromClaim: entry.Source == configFromClaim}
-		if len(entry.Requests) == 0 {
-			selection.record("", choice)
-			continue
-		}
-		for _, request := range entry.Requests {
-			selection.record(request, choice)
-		}
-	}
-	return selection, nil
-}
-
-// codecParameters returns the codec from the parameters of one opaque
-// entry, or "" when there are none. A key other than codec is an
-// error, because a typo that the driver ignored would play the wrong
-// codec with no message.
-func codecParameters(raw json.RawMessage) (string, error) {
-	if len(raw) == 0 {
-		return "", nil
-	}
-	var parameters map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &parameters); err != nil {
-		return "", fmt.Errorf("the claim's %s parameters are not an object: %w", DriverName, err)
-	}
-	codec := ""
-	for key, value := range parameters {
-		if key != codecParameter {
-			return "", fmt.Errorf("the claim's %s parameters name %q, and this driver reads only %q",
-				DriverName, key, codecParameter)
-		}
-		if err := json.Unmarshal(value, &codec); err != nil {
-			return "", fmt.Errorf("the claim's %s parameter is not a string: %s", codecParameter, value)
-		}
-	}
-	return codec, nil
 }
 
 // selectCodec switches the speaker to the claim's codec and returns the

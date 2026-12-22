@@ -1,8 +1,8 @@
 # 19, A device class can allow realtime priority
 
-Proposed on 2026-12-22. Nothing is built. Whether `audio-operator` may
-install a program that the container runtime runs as root is the
-maintainer's decision, and it isn't made yet.
+Proposed and built on 2026-12-22. The maintainer approved that
+`audio-operator` installs a program that the container runtime runs as
+root. The drills on `liken-1` and with a mixer haven't been run.
 
 ## The problem
 
@@ -57,7 +57,10 @@ a client can't hold up PipeWire.
 container's file system, so it has to be on the machine. The operator will copy
 its static binary into its directory under `/var/lib/kubelet/plugins/`, write
 it to a temporary file, and rename it, so a container that starts during an
-upgrade never finds half a file.
+upgrade never finds half a file. Then it runs the copy once. If no copy
+runs, the operator writes no hook, and the containers start at normal
+priority. The test can't find a `noexec` mount of the directory, because
+`runc` clears `noexec` from the mount in the operator's pod.
 
 **`recording-operator` uses it with no change to its code.** Its install
 guide's `DeviceClass` gets the parameter. The recorder keeps its request of one
@@ -68,8 +71,13 @@ CPU for its other threads.
 - The operator can already make the runtime run any program as root, because
   it writes to the directory of the CDI specs. With this plan it does so. A
   fault in the hook would keep each container of such a claim from starting, so
-  the hook logs an error and exits with 0. The container then runs at normal
-  priority, as it does without this plan.
+  the hook prints an error and exits with 0. The container then runs at normal
+  priority, as it does without this plan. `runc` discards what such a hook
+  prints, so the limits of the container's first process are the way to see
+  whether the hook worked.
+- `runc` ends a hook that runs longer than its timeout and then refuses the
+  container. The timeout is 10 seconds, so that a busy machine doesn't reach
+  it. With 64 busy loops on one CPU, the hook took less than a second.
 - A program with the limit can keep a CPU from other programs. By default,
   Linux leaves them 5% of it (`sched_rt_runtime_us`).
 
@@ -102,4 +110,4 @@ The recorder of `2026.12.22-003`, unchanged, ran its audio thread at
 - On `liken-1`, a pod in a namespace with the `restricted` level claims a
   `Source` through the class, and its audio thread runs at `SCHED_FIFO` 83. A pod
   of a class without the parameter gets nothing.
-- On a cluster with a mixer, a recording of two hours under CPU load.
+- On a cluster with a mixer, a recording of 15 minutes under CPU load.

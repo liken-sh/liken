@@ -97,7 +97,7 @@ func TestRefreshRewritesASinkThatCameBackUnderANewName(t *testing.T) {
 	}
 
 	refreshCDISpecs(testInventory(),
-		outputGraph(map[pcmAddress]string{{Card: 0, PCM: 3}: "alsa_output.new-name"}))
+		outputGraph(map[pcmAddress]string{{Card: 0, PCM: 3}: "alsa_output.new-name"}), hookProgram{})
 
 	spec := readSpec(t, filepath.Join(dir, "audio.liken.sh-claim-1.json"))
 	want := "PIPEWIRE_NODE=alsa_output.new-name"
@@ -117,7 +117,7 @@ func TestRefreshKeepsTheNameWhenTheSinkIsGone(t *testing.T) {
 		t.Fatalf("writing the spec: %v", err)
 	}
 
-	refreshCDISpecs(testInventory(), outputGraph(map[pcmAddress]string{}))
+	refreshCDISpecs(testInventory(), outputGraph(map[pcmAddress]string{}), hookProgram{})
 
 	spec := readSpec(t, filepath.Join(dir, "audio.liken.sh-claim-1.json"))
 	want := "PIPEWIRE_NODE=alsa_output.old-name"
@@ -139,7 +139,7 @@ func TestRefreshRewritesASpeakersNodeAfterAReconnect(t *testing.T) {
 
 	refreshCDISpecs(testInventory(), speakerGraph(map[string]bluezSink{
 		testSpeakerAddress: {Node: "bluez_output.A0_AB_51_33_B7_12.7", Codec: "sbc"},
-	}))
+	}), hookProgram{})
 
 	spec := readSpec(t, filepath.Join(dir, "audio.liken.sh-claim-1.json"))
 	want := "PIPEWIRE_NODE=bluez_output.A0_AB_51_33_B7_12.7"
@@ -156,7 +156,7 @@ func TestRefreshLeavesAnotherDriversSpecAlone(t *testing.T) {
 	}
 
 	refreshCDISpecs(testInventory(),
-		outputGraph(map[pcmAddress]string{{Card: 0, PCM: 3}: "alsa_output.new-name"}))
+		outputGraph(map[pcmAddress]string{{Card: 0, PCM: 3}: "alsa_output.new-name"}), hookProgram{})
 
 	raw, err := os.ReadFile(other)
 	if err != nil {

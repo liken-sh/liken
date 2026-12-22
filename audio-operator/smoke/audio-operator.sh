@@ -42,6 +42,10 @@
 # thread runs at SCHED_FIFO. That shows that the rt module loads and
 # that the capability is enough for it.
 #
+# The check also runs the hook that the container runtime runs for a
+# claim with realtime priority, and fails unless the hook raises the
+# limit of a container's process that has none.
+#
 # The two daemons run in separate containers that share one volume, as
 # in the pod. The image has no shell, so each container runs a binary
 # directly.
@@ -264,6 +268,20 @@ ps -L -o cls=,comm= -p "$pid" | grep -E '^ *FF +data-loop' >/dev/null || {
   ps -L -o tid,cls,rtprio,ni,comm -p "$pid"
   docker logs "$run-pipewire"
   echo "PipeWire's data thread does not run at SCHED_FIFO"
+  exit 1
+}
+
+# The hook runs as root with the machine's process ids, and reads the
+# container's process id from the state on its standard input. Any
+# process can stand for the consumer's, and WirePlumber's has no
+# realtime limit of its own.
+pid=$(docker inspect -f '{{.State.Pid}}' "$run-wireplumber")
+printf '{"pid": %s}' "$pid" | docker run --rm -i --pid=host \
+  --cap-drop ALL --cap-add SYS_RESOURCE \
+  --entrypoint /audio-operator "$image" allow-realtime
+grep -Eq '^Max realtime priority +83 +83 *$' "/proc/$pid/limits" || {
+  cat "/proc/$pid/limits"
+  echo "the hook did not raise the realtime limit of the process $pid"
   exit 1
 }
 

@@ -7,7 +7,8 @@ package main
 // each one to a container. Here the edits are a mount and two
 // environment variables, and no device node, because a consumer opens no
 // PCM device. It connects to PipeWire, and PipeWire routes its streams
-// to the named node.
+// to the named node. A device whose DeviceClass allows realtime priority
+// also has a hook (hookprogram.go).
 //
 // PipeWire's client library reads both variables. A PIPEWIRE_REMOTE that
 // starts with a slash is an absolute socket path, so the library does
@@ -32,6 +33,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -74,6 +76,17 @@ type cdiDevice struct {
 type cdiEdits struct {
 	Env    []string   `json:"env,omitempty"`
 	Mounts []cdiMount `json:"mounts,omitempty"`
+	Hooks  []cdiHook  `json:"hooks,omitempty"`
+}
+
+// cdiHook is a program that the container runtime runs on the machine.
+// Args includes the program's name as its first element. Timeout is in
+// seconds.
+type cdiHook struct {
+	HookName string   `json:"hookName"`
+	Path     string   `json:"path"`
+	Args     []string `json:"args,omitempty"`
+	Timeout  int      `json:"timeout,omitempty"`
 }
 
 type cdiMount struct {
@@ -175,7 +188,7 @@ func claimUIDFromSpecName(name string) (string, bool) {
 // a stale spec from reaching later pods. Without it, when a sink comes
 // back under a different node name, the next pod gets a PIPEWIRE_NODE
 // that names nothing, and its streams play to PipeWire's default sink.
-func refreshCDISpecs(endpoints *endpointInventory, graph pwGraph) {
+func refreshCDISpecs(endpoints *endpointInventory, graph pwGraph, program hookProgram) {
 	entries, err := os.ReadDir(cdiDir)
 	if err != nil {
 		// No directory means that no claim has been prepared on this
@@ -187,19 +200,25 @@ func refreshCDISpecs(endpoints *endpointInventory, graph pwGraph) {
 		if !ok {
 			continue
 		}
-		if err := refreshCDISpec(claimUID, endpoints, graph); err != nil {
+		if err := refreshCDISpec(claimUID, endpoints, graph, program); err != nil {
 			fmt.Fprintf(os.Stderr, "refreshing the spec for claim %s: %v\n", claimUID, err)
 		}
 	}
 }
 
-// refreshCDISpec writes nothing when no device's environment changed.
+// refreshCDISpec writes nothing when no device's environment or hook
+// changed.
+//
+// A device keeps its hook, because the file is the only record on the
+// machine that the claim's DeviceClass allows realtime priority. When
+// this machine has no program that runs, the refresh removes the hook,
+// so that the next container starts.
 //
 // A device whose node is gone keeps its old node name, because an empty
 // PIPEWIRE_NODE would start the next pod against PipeWire's default sink
 // with no error. The taints on the device keep that pod from scheduling
 // until the device can play again.
-func refreshCDISpec(claimUID string, endpoints *endpointInventory, graph pwGraph) error {
+func refreshCDISpec(claimUID string, endpoints *endpointInventory, graph pwGraph, program hookProgram) error {
 	cdiWrites.Lock()
 	defer cdiWrites.Unlock()
 
@@ -225,14 +244,17 @@ func refreshCDISpec(claimUID string, endpoints *endpointInventory, graph pwGraph
 		if !ok {
 			continue
 		}
+		current := device.ContainerEdits
+		edits := current
 		// A device that endpointNode cannot resolve keeps the node
 		// name in the file.
-		node, err := endpointNode(endpoints, allocated, graph)
-		if err != nil {
-			continue
+		if node, err := endpointNode(endpoints, allocated, graph); err == nil {
+			edits = endpointEdits(node)
 		}
-		edits := endpointEdits(node)
-		if slices.Equal(edits.Env, device.ContainerEdits.Env) {
+		if len(current.Hooks) > 0 {
+			edits.Hooks = program.realtimeHooks("the next container of claim " + claimUID)
+		}
+		if slices.Equal(edits.Env, current.Env) && reflect.DeepEqual(edits.Hooks, current.Hooks) {
 			continue
 		}
 		spec.Devices[i].ContainerEdits = edits

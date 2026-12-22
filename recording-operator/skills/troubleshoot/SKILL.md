@@ -105,6 +105,32 @@ session can't follow it. The message then says that the `Source` isn't
 ready. Plug the interface back in where it was, or disarm the `Recording`
 and create another one. The first part is archived as its own session.
 
+### An older `audio-operator` refuses the class
+
+The recorder's pod stays in `ContainerCreating`, and after two minutes the
+reason is `ContainerWaiting`. An event in
+`kubectl -n music describe pod tuesday-practice-recorder` names the
+parameter `realtime`. Your `DeviceClass`
+[allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority),
+and this version of `audio-operator` is too old to know that.
+
+Upgrade `audio-operator`, and the pod starts. If you want to stay on the
+old version, remove `realtime` from the class. The session's
+`ResourceClaim` still has the parameter, so delete the claim, and then the
+pod:
+
+```sh
+kubectl -n music delete resourceclaim tuesday-practice-source --wait=false
+kubectl -n music delete pod tuesday-practice-recorder
+```
+
+The operator creates both again, and the session goes on with the same
+files. The audio that is already in the outbox stays, and the time without
+a recorder is a gap. The names of the two objects start with the name of
+the `Recording`. If that name is long, they have a shorter form of it,
+which `kubectl -n music get pods,resourceclaims` shows. A session that you
+create after the change of the class needs none of this.
+
 ## The audio stopped
 
 The recorder runs, and `Capturing` is `False` with a reason of its own.
@@ -173,8 +199,11 @@ After the session, `session.yaml` lists each gap with its position, its
 length, its cause, and whether the length is exact or an estimate. Many
 gaps of a few milliseconds mean that the machine or the interface didn't
 keep up. The recorder requests one CPU, which gives it a large share of a
-busy machine, but not a guarantee that it always runs in time. Give the
-machine less other work during a session, or use another USB port.
+busy machine, but not a guarantee that it always runs in time. Claim the
+interface through a `DeviceClass` that
+[allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority),
+give the machine less other work during a session, or use another USB
+port.
 
 `Continuous` never becomes `True` again after a gap.
 

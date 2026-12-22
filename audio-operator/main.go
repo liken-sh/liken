@@ -26,6 +26,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
@@ -89,6 +91,9 @@ const (
 //   - capture is the audio-capture DaemonSet, which serves the taps
 //     that record a Sink or a Source.
 //   - api is the audio-api Deployment.
+//   - allow-realtime is a hook that the container runtime runs on the
+//     machine, from a copy of this binary, as a consumer's container
+//     starts.
 //   - With no argument, it is the operator.
 func main() {
 	if len(os.Args) > 1 {
@@ -113,6 +118,9 @@ func main() {
 			return
 		case apiMode:
 			serveAPI()
+			return
+		case allowRealtimeMode:
+			allowRealtime(os.Stdin, os.Stderr, unix.Prlimit)
 			return
 		}
 	}
@@ -203,6 +211,11 @@ func operate() {
 	// writes it, and the status of the Sinks and Sources reports it.
 	claims := &preparedClaims{}
 
+	// The program must be on the machine before the first prepare call
+	// can name it in a spec. Without it, sound still works and only the
+	// realtime priority is missing, so the operator goes on.
+	program := installHookProgram(ctx, runningProgram)
+
 	// The watches on Sinks, Sources and the slice start before the first pass,
 	// so a change that arrives during that pass still wakes the loop.
 	watcher, err := informer.InCluster()
@@ -237,6 +250,7 @@ func operate() {
 		// The reconcile pass writes the inventory and the DRA plugin
 		// reads it.
 		endpoints:   &endpointInventory{},
+		program:     program,
 		cards:       watchCards(ctx, wake),
 		control:     newEndpointControl(client, resources, nodeName, claims, feed, readings),
 		volumeAsks:  volumeAsks,
@@ -291,7 +305,7 @@ func operate() {
 	// responds, so the kubelet sends no prepare call before the driver
 	// can serve it.
 	go func() {
-		if err := serveDRAPlugin(ctx, client, operator.endpoints, claims, feed); err != nil {
+		if err := serveDRAPlugin(ctx, client, operator.endpoints, claims, feed, program); err != nil {
 			fatal("serving the DRA plugin: %v", err)
 		}
 	}()

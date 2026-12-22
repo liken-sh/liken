@@ -23,6 +23,11 @@ volume claims in the namespace of your studio. You need:
   It uses little of the CPU, but on a busy machine the kernel shares the CPU
   by the requests, and a recorder that waits too long for its turn loses
   audio.
+- For a machine that is busy during a session, a `DeviceClass` that
+  [allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority).
+  The recorder's audio thread then runs before every program at normal
+  priority. The recorder claims the audio interface through the class that
+  the `Studio` or its `Mixer` names in `class`, so name that class there.
 
 ## 1. Apply the base
 

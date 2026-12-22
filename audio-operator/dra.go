@@ -59,9 +59,11 @@ type draPlugin struct {
 	graph    func(context.Context) (pwGraph, error)
 	changes  func() <-chan struct{}
 	setCodec func(ctx context.Context, device, codec int) error
+	// program raises the realtime limit of a container.
+	program hookProgram
 }
 
-func newDRAPlugin(client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed) *draPlugin {
+func newDRAPlugin(client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed, program hookProgram) *draPlugin {
 	return &draPlugin{
 		client:    client,
 		endpoints: endpoints,
@@ -69,6 +71,7 @@ func newDRAPlugin(client *apiclient.Client, endpoints *endpointInventory, claims
 		graph:     feed.read,
 		changes:   feed.changes,
 		setCodec:  setDeviceCodec,
+		program:   program,
 	}
 }
 
@@ -104,7 +107,7 @@ func (r *draRegistrar) NotifyRegistrationStatus(ctx context.Context, status *reg
 // socket as soon as it finds the registration socket. A socket file
 // that a previous pod left is removed first, because binding a unix
 // socket fails when the file exists, even when nothing listens on it.
-func serveDRAPlugin(ctx context.Context, client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed) error {
+func serveDRAPlugin(ctx context.Context, client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed, program hookProgram) error {
 	if err := os.MkdirAll(draPluginDir, 0o755); err != nil {
 		return err
 	}
@@ -115,7 +118,7 @@ func serveDRAPlugin(ctx context.Context, client *apiclient.Client, endpoints *en
 		return fmt.Errorf("listening on the plugin socket: %w", err)
 	}
 	pluginServer := grpc.NewServer()
-	drav1.RegisterDRAPluginServer(pluginServer, newDRAPlugin(client, endpoints, claims, feed))
+	drav1.RegisterDRAPluginServer(pluginServer, newDRAPlugin(client, endpoints, claims, feed, program))
 
 	registrationSocket := filepath.Join(draRegistryDir, DriverName+"-reg.sock")
 	_ = os.Remove(registrationSocket)
@@ -174,7 +177,7 @@ func (p *draPlugin) prepareClaim(ctx context.Context, claim *drav1.Claim) *drav1
 	// The API server stores this driver's opaque config without parsing
 	// it, and the scheduler copies it into the allocation, so a bad
 	// parameter fails here first.
-	selection, err := claimCodecs(allocated.Status.Allocation.Devices.Config)
+	parameters, err := readClaimParameters(allocated.Status.Allocation.Devices.Config)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -200,7 +203,7 @@ func (p *draPlugin) prepareClaim(ctx context.Context, claim *drav1.Claim) *drav1
 		// Only a Bluetooth speaker has a codec to select. This check
 		// runs before the node lookup, so that the error names the
 		// mistake in the claim and not a missing node.
-		codec := selection.forRequest(result.Request)
+		codec := parameters.codecs.forRequest(result.Request)
 		address, isSpeaker := speakerFromDeviceName(result.Device)
 		if codec != "" && !isSpeaker {
 			return fail("the claim selects the codec %s for %s, which is not a Bluetooth speaker",
@@ -229,9 +232,13 @@ func (p *draPlugin) prepareClaim(ctx context.Context, claim *drav1.Claim) *drav1
 		}
 		held = append(held, result.Device)
 		name := claim.Uid + "-" + result.Device
+		edits := endpointEdits(node)
+		if parameters.realtime.forRequest(result.Request) {
+			edits.Hooks = p.program.realtimeHooks("claim " + claim.Namespace + "/" + claim.Name)
+		}
 		specDevices = append(specDevices, cdiDevice{
 			Name:           name,
-			ContainerEdits: endpointEdits(node),
+			ContainerEdits: edits,
 		})
 		devices = append(devices, &drav1.Device{
 			PoolName:     result.Pool,

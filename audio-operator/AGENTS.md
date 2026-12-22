@@ -30,6 +30,13 @@ of each `Sink` and `Source` on its node, and the CDI spec that mounts
 PipeWire's socket into a consumer pod. A consumer then plays through
 PipeWire directly.
 
+A `DeviceClass` can set the opaque parameter `realtime`. The CDI spec
+then also has a hook that raises the container's realtime limit. The
+container runtime runs the hook as root on the machine, from a copy of
+the operator's binary in its plugin directory. The runtime refuses to
+start a container when a hook fails or its file is missing, so
+`allowrealtime.go` and `hookprogram.go` must never let either happen.
+
 A capture request goes to the `audio-api` `Deployment`. `audio-api`
 checks authentication and authorization, reads `status.node` of the
 `Sink` or `Source`, and forwards the request to the pod of the

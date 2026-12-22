@@ -16,7 +16,11 @@ the operator in the `liken-system` namespace. You need:
 - A `DeviceClass` for capture devices. `audio-operator`'s guide shows
   how to create one named
   [`audio-source`](https://liken.sh/audio/docs/guides/install/#2-the-device-classes),
-  and the examples in this manual use that name.
+  and the examples in this manual use that name. If you record the
+  studio, create the class that
+  [allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority)
+  too, and name it in `class` instead. Without it, a recorder can lose
+  audio while the machine is busy.
 
 The example selectors in this manual find a USB interface by its
 `vendor` and `product` attributes. Your version of `audio-operator` has

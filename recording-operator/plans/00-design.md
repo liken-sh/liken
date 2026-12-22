@@ -4,9 +4,9 @@ Proposed on 2026-12-21, and built on 2026-12-21. On that day a `liken`
 cluster recorded short sessions from an XR18 connected by USB and archived
 them to an NFS share. They had no gaps, every file in the archive had the
 SHA-256 hash from `session.yaml`, and tones played in the room were on the
-channels of the microphones that heard them. The two-hour drill, the drills
-that interrupt a session, and the one that disconnects the archive haven't
-been run.
+channels of the microphones that heard them. The drill under CPU load, the
+drills that interrupt a session, and the one that disconnects the archive
+haven't been run.
 
 ## The problem
 
@@ -403,7 +403,7 @@ place. A silent graph of virtual PipeWire nodes checks that a
 distinct signal on each of 18 channels lands in the right file, bit
 for bit.
 
-On a cluster with an XR18, we'll record two hours under CPU load and
+On a cluster with an XR18, we'll record 15 minutes under CPU load and
 compare the length with the clock. We'll delete the pod, reboot the
 node, and power the mixer off and on during a session. We'll
 disconnect the archive, disarm, restart the operator, and check that
@@ -425,6 +425,11 @@ weight of the request in the first column. Each run took 300 seconds:
 | 64 CPUs | 1 CPU | 812 | 41.7 s |
 | 64 CPUs | 100m, with `SCHED_FIFO` set from outside | 0 | 0 |
 
+Two longer runs side by side, each with loops of the weight of 64 CPUs and a
+request of one CPU, were stopped after 38 minutes. The recorder at normal
+priority had 7803 gaps and had lost 367 seconds. The one that could set
+`SCHED_FIFO` itself, through `RLIMIT_RTPRIO`, had none.
+
 The scheduler of Kubernetes keeps the sum of the requests on a node within
 its CPUs, but the kernel can put several heavy pods on one CPU for a while. So
 the recorder requests one CPU, for the margin.
@@ -434,16 +439,13 @@ frames, left the thread waiting for as long as before and lost more audio with
 each miss. A shorter slice, which a program can ask for since Linux 6.12, made
 no clear difference.
 
-Realtime priority would close the rest. A program without root needs
+Realtime priority closes the rest. A program without root needs
 `CAP_SYS_NICE` or an `RLIMIT_RTPRIO` for it. A pod can't set the limit, and it
 gets the capability only through a file capability and
 `allowPrivilegeEscalation`, which a namespace with the `baseline` or
-`restricted` Pod Security level refuses.
+`restricted` Pod Security level refuses. So `audio-operator` raises the limit
+for the claims of a `DeviceClass` that allows it, as its plan 19 describes.
 
 ## Open questions
-
-- Does a session have gaps under CPU load on real hardware? The two-hour
-  drill will tell us. If it does, the next step is a way to give the recorder
-  realtime priority.
 
 - How much free space should arming require?

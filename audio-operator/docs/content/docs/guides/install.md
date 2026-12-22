@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install audio-operator on a liken cluster and confirm it publishes every physical audio output as a device, set the TLS and CA settings of audio-api, and read the Events of its signer. Use when a cluster has no audio devices yet, when a pod with a podCertificate volume of audio.liken.sh/api waits in ContainerCreating or has a CertificateDenied or CertificateFailed Event, when the CA must be rotated or its key is compromised, when running a development build, or when removing the operator."
+description: "Install audio-operator on a liken cluster and confirm it publishes every physical audio output as a device, create the DeviceClasses for workloads, allow realtime priority for a recorder, set the TLS and CA settings of audio-api, and read the Events of its signer. Use when a cluster has no audio devices yet, when a recorder loses audio on a busy machine, when a pod with a podCertificate volume of audio.liken.sh/api waits in ContainerCreating or has a CertificateDenied or CertificateFailed Event, when the CA must be rotated or its key is compromised, when running a development build, or when removing the operator."
 ---
 
 # Install the operator
@@ -114,6 +114,63 @@ on the attribute.
 Start with generic classes. Create a specific class when several
 workloads repeat the same selector, or when you want the choice in
 cluster policy and not in each workload's manifest.
+
+### Allow realtime priority
+
+A class can let the pods that claim through it use realtime priority.
+Then a busy CPU doesn't keep PipeWire's thread in the pod waiting. Give
+it to a recorder, because a recorder that waits too long loses audio for
+good. A player only has a short dropout, so leave it out of the class
+that your players use. A class of its own keeps the two apart:
+
+    apiVersion: resource.k8s.io/v1
+    kind: DeviceClass
+    metadata:
+      name: audio-source-realtime
+    spec:
+      selectors:
+        - cel:
+            expression: has(device.attributes["audio.liken.sh"].source)
+      config:
+        - opaque:
+            driver: audio.liken.sh
+            parameters:
+              realtime: true
+
+**A pod with this priority can keep a CPU from other programs.** A CPU
+limit on the pod doesn't restrict its realtime threads. By default, Linux
+leaves the other programs 5% of the CPU's time. So allow it only for
+programs that you trust. A claim can't set `realtime` itself. Anyone who
+can create a claim can name the class, so limit its claims in a namespace
+with a
+[`ResourceQuota`](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+if you need to.
+
+Upgrade `audio-operator` on every machine before you create the class. An
+older version refuses the parameter, and each pod that claims through the
+class stays in `ContainerCreating` with an error that names `realtime`.
+
+The same happens to each pod that starts after you go back to an older
+version. If you want to stay on that version, remove `realtime` from the
+class. The scheduler copied the parameters into each claim when it
+allocated the device, so the claims of the waiting pods still have it:
+
+* For a claim from a `ResourceClaimTemplate`, delete the pod. The pod that
+  replaces it gets a new claim.
+* For a `ResourceClaim` of your own, stop the pods that use it, delete the
+  claim, and create it and the pods again.
+* For a session of `recording-operator`, follow
+  [An older `audio-operator` refuses the class](https://liken.sh/recording/docs/guides/troubleshoot/#an-older-audio-operator-refuses-the-class).
+
+To raise the limit, the container runtime runs a program of the operator
+as root on the machine. The operator copies it to
+`/var/lib/kubelet/plugins/audio.liken.sh/audio-operator` and runs it once
+to test it. If no copy runs, sound still works, the pods of the class run
+at normal priority, and the operator's log says so. The test can't find a
+machine that mounts that directory with `noexec`. There, the runtime
+refuses to start the pods of the class. [Record from a
+source](/docs/guides/claim/#record-from-a-source) shows how to check that
+a pod has the limit.
 
 ## 3. Apply the manifests
 
@@ -673,6 +730,10 @@ claim names them. Deleting `crds.yaml` also deletes every `Sink` and
 
     kubectl delete deviceclass sound-card audio-sink audio-source
     kubectl delete -f https://liken.sh/audio/deploy/crds.yaml
+
+The program for [realtime priority](#allow-realtime-priority) stays on
+each machine. When no pod claims a device of the operator anymore, you
+can delete the directory `/var/lib/kubelet/plugins/audio.liken.sh`.
 
 You delete the slice yourself because the operator never deletes it. If
 a device left the slice while a claim still named it, the kubelet's

@@ -219,7 +219,7 @@ func claimConfig(t *testing.T, document string) []AllocatedConfig {
 	return claim.Status.Allocation.Devices.Config
 }
 
-func TestClaimCodecsReadsTheOpaqueEntries(t *testing.T) {
+func TestClaimParametersSelectACodec(t *testing.T) {
 	cases := []struct {
 		name    string
 		config  string
@@ -301,11 +301,11 @@ func TestClaimCodecsReadsTheOpaqueEntries(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			selection, err := claimCodecs(claimConfig(t, claimWith(testSpeakerName, c.config)))
+			parameters, err := readClaimParameters(claimConfig(t, claimWith(testSpeakerName, c.config)))
 			if err != nil {
 				t.Fatalf("reading the claim's codecs: %v", err)
 			}
-			if got := selection.forRequest(c.request); got != c.want {
+			if got := parameters.codecs.forRequest(c.request); got != c.want {
 				t.Errorf("codec = %q, want %q", got, c.want)
 			}
 		})
@@ -313,7 +313,7 @@ func TestClaimCodecsReadsTheOpaqueEntries(t *testing.T) {
 }
 
 // The DeviceClass's parameters are refused like the claim's.
-func TestClaimCodecsRefusesParametersItCannotRead(t *testing.T) {
+func TestClaimParametersRefuseWhatTheDriverCannotRead(t *testing.T) {
 	cases := []struct {
 		name        string
 		config      string
@@ -342,9 +342,9 @@ func TestClaimCodecsRefusesParametersItCannotRead(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := claimCodecs(claimConfig(t, claimWith(testSpeakerName, c.config)))
+			_, err := readClaimParameters(claimConfig(t, claimWith(testSpeakerName, c.config)))
 			if err == nil {
-				t.Fatal("claimCodecs returned no error, want a refusal of the parameters")
+				t.Fatal("readClaimParameters returned no error, want a refusal of the parameters")
 			}
 			if !strings.Contains(err.Error(), c.wantInError) {
 				t.Errorf("error = %q, want it to contain %q", err, c.wantInError)

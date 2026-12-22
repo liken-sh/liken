@@ -242,7 +242,7 @@ a codec to choose.
 
 A `config` entry with no `requests` list applies to every request in
 the claim, and a `requests` list limits it to the requests that it
-names. `codec` is the only parameter that the operator reads. Any
+names. `codec` is the only parameter that a claim can set. Any
 other key fails the prepare of the claim, so a misspelled key stops
 the pod instead of playing the wrong codec.
 
@@ -287,6 +287,36 @@ A recorder that uses PipeWire's stream API, such as `pw-record`,
 reads the two variables and captures from that node without a flag.
 `spec.mute` on the `Source` closes the microphone for every client,
 whether or not a claim holds it.
+
+On a busy machine, a recorder that waits too long for a CPU loses audio.
+The cluster's owner can create a `DeviceClass` that
+[allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority).
+Name that class in `deviceClassName`. PipeWire's client library then sets
+the priority of its own thread, if the image contains its `rt` module.
+Debian puts that module in `libpipewire-0.3-modules`. The pod still needs
+no capability and can run as any user.
+
+To check that the container has the limit, look at its first process,
+because a process that `kubectl exec` starts doesn't get it:
+
+    kubectl -n media exec <pod> -- cat /proc/1/limits
+
+The line `Max realtime priority` shows 83, and usually 0 without the
+class. If the image has no `cat`, as the recorder of `recording-operator`
+doesn't, read the same file from a debug container. `--target` lets it see
+the processes of the container that you name:
+
+    kubectl -n media debug -it <pod> --image=busybox --target=<container> \
+      -- cat /proc/1/limits
+
+In a namespace with the `restricted` Pod Security level, add
+`--profile=restricted`. The debug container stays listed in the pod until
+you delete the pod.
+
+In a pod that sets `shareProcessNamespace`, process 1 belongs to
+Kubernetes and not to your container, so both commands show the wrong
+process. Find the id of your program with `ps`, and read
+`/proc/<id>/limits` instead.
 
 ## Unplugged monitors, restarts, and a second claim
 

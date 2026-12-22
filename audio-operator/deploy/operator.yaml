@@ -292,7 +292,11 @@ spec:
             # The kubelet finds DRA plugins through the registry
             # directory, and the driver serves prepare calls on a socket
             # in its own plugin directory. The driver creates a socket in
-            # each, so both are writable.
+            # each, so both are writable. The operator also copies its
+            # binary into the plugin directory, where the container
+            # runtime runs it as a hook (hookprogram.go). The CDI spec has
+            # one path for that program, so the mountPath must stay the
+            # same as the hostPath.
             - name: kubelet-plugin
               mountPath: /var/lib/kubelet/plugins/audio.liken.sh
             - name: kubelet-plugins-registry
