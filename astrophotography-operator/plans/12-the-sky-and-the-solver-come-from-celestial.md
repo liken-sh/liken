@@ -89,13 +89,14 @@ fake gives, so the fake can't disagree with the server.
 
 - **`position`**: an ICRS position, a site, and a time. The answer has
   the position of date for INDI's `EQUATORIAL_EOD_COORD`, and the
-  observed altitude and azimuth.
+  altitude and azimuth, without refraction. A mount that corrects for
+  refraction does it itself.
 - **`rise`**: a set of positions, a site, a horizon profile, and a
   span. The answer has each target's next rise and set against the
   profile.
-- **`night`**: a site and a time. The answer has the sun's crossings of
-  the horizon and of 6, 12, and 18 degrees below it, the moment the sun
-  is lowest, and the moon's rise, set, position, and phase. A night at
+- **`night`**: a site and a time. The answer has the noon before, the
+  noon after, the sun's crossings of the horizon and of 6, 12, and 18
+  degrees below it, the moment the sun is lowest, and the moon's rise, set, position, and phase. A night at
   a high latitude that never gets astronomically dark says so.
 - **`body`**: a body's IAU name, a site, and a time. The answer is the
   same as for `position`, with the distance.
@@ -187,7 +188,7 @@ pinned crate, so the work here never waits on a review there.
 | The equator and equinox of date | Ours: the crates have the equation of the origins, and it takes ten lines |
 | The apparent place of a body | Ours: about thirty lines, with the light time from the site |
 | Rise, set, twilight, and phase | Ours |
-| Positions after the Earth orientation data ends, 2027-12-23 in 0.1.40 | Ours: UT1-UTC of 0, at most 13.5 arcseconds of error, and the answer says so |
+| Positions after the Earth orientation data ends, 2027-12-24T00:00Z in 0.1.40 | Ours: UT1-UTC of 0, at most 13.5 arcseconds of error, and the answer says so |
 | Solving from a list of stars | Upstream first: `match_field` is private to the crate |
 | Crowded fields and bright nebulae | Upstream |
 | The width of a star (FWHM) | Upstream, for autofocus and grading too |
