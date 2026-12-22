@@ -82,7 +82,7 @@ func (f *firstRead) hold(ctx context.Context, o *operator, t *tree) time.Time {
 // hold does not wait for it.
 func (f *firstRead) readDevice(ctx context.Context, o *operator, t *tree, d *device) bool {
 	ref, placed := t.server(d)
-	if _, _, hasPod := t.podOf(d); !hasPod || !placed {
+	if _, p, hasPod := t.podOf(d); !hasPod || !p.ready() || !placed {
 		return true
 	}
 	if p, ok := t.pods[ref.String()]; !ok || !p.ready() {

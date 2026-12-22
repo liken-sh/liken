@@ -38,7 +38,7 @@ off.
 
 | Component | Metric | Type | Why |
 | --- | --- | --- | --- |
-| observatory-operator | `observatory_device_connected{namespace, kind, name}` | gauge | 1 while the device's driver reports `CONNECTION` on, 0 otherwise |
+| observatory-operator | `observatory_device_connected{namespace, kind, name}` | gauge | 1 while the device's pod is ready and its driver reports `CONNECTION` on, 0 otherwise |
 | observatory-operator | `observatory_device_claimed{namespace, kind, name}` | gauge | 1 while a reservation's session holds the device. A device that is claimed and not connected should raise an alert |
 | observatory-operator | `observatory_device_disconnects_total{namespace, kind, name}` | counter | a driver that dropped its connection while a session held the device |
 | observatory-operator | `observatory_observation_valid{namespace, source}`, `observatory_observation_last_success_timestamp_seconds{namespace, source}` | gauge | whether the operator has a connection to each INDI server and each PHD2, and when the source last sent a message |

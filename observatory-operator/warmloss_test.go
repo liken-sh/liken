@@ -124,3 +124,76 @@ func TestACoolGoesOnWhenTheCameraReturns(t *testing.T) {
 		w.phase("east-tonight", observatory.ReservationReady, 5*time.Minute)
 	})
 }
+
+// A camera that the session cooled can come back with no sensor before
+// its warm starts. It is still cold, so the warm fails, and so does a
+// retry.
+func TestACooledCameraWithNoSensorIsNotTakenForOneWithNoCooler(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.withhold(camera, sensor)
+		w.api.recreate("east-main-camera")
+		w.wantConnected("east-telescope", camera, 2*time.Minute)
+		w.endIn("east-tonight", "east", time.Minute)
+		const want = "no temperature from Camera east-main: waiting for its driver to report one"
+		failed := func(when string) {
+			t.Helper()
+			r := w.phase("east-tonight", observatory.ReservationFailed, 30*time.Minute)
+			if text := stepText(stepOf(r, observatory.StepDeactivation)); !strings.Contains(text, want) {
+				t.Errorf("%s, Deactivation =\n%s\nwant %q", when, text, want)
+			}
+			if got := w.safeToPowerOff("east-tonight"); got != observatory.ConditionFalse {
+				t.Errorf("%s, SafeToPowerOff = %s, want False", when, got)
+			}
+		}
+		failed("at the end")
+		time.Sleep(time.Minute)
+		w.retry("east-tonight")
+		w.phase("east-tonight", observatory.ReservationDeactivating, time.Minute)
+		failed("after a retry")
+		w.indi.reveal(camera, sensor)
+		time.Sleep(time.Minute)
+		w.retry("east-tonight")
+		w.phase("east-tonight", observatory.ReservationReleased, 30*time.Minute)
+	})
+}
+
+// A trigger can cool a camera too, and a camera that was warmed after it
+// was cooled is not cold.
+func TestCooled(t *testing.T) {
+	t.Parallel()
+	night := time.Date(2026, 12, 22, 20, 0, 0, 0, time.UTC)
+	run := func(trigger, action string, state observatory.StepState, summary string, after time.Duration) observatory.ProcedureRun {
+		start, stop := night.Add(after), night.Add(after+time.Minute)
+		return observatory.ProcedureRun{Trigger: trigger, Actions: []observatory.ActionRun{
+			{Action: action, State: state, Summary: summary, StartTime: &start, StopTime: &stop}}}
+	}
+	const cool, warm = "cool: -10 °C within 0.5 °C", "warm: 5 °C within 0.5 °C"
+	waiting := run("triggers[0]", cool, observatory.StepPending, "", 0)
+	waiting.Actions[0].StartTime = nil
+	cases := []struct {
+		name string
+		runs []observatory.ProcedureRun
+		want bool
+	}{
+		{"no run", nil, false},
+		{"the activation cooled it", []observatory.ProcedureRun{run("activation", cool, observatory.StepDone, "", time.Hour)}, true},
+		{"a trigger cooled it", []observatory.ProcedureRun{run("triggers[0]", cool, observatory.StepDone, "", time.Hour)}, true},
+		{"a cool that timed out", []observatory.ProcedureRun{run("activation", cool, observatory.StepFailed, "Timed out", time.Hour)}, true},
+		{"a cool that the end of the session cut short", []observatory.ProcedureRun{run("activation", cool, observatory.StepSkipped, "Reservation ended", time.Hour)}, true},
+		{"it has no cooler", []observatory.ProcedureRun{run("activation", cool, observatory.StepSkipped, "No cooler on Camera east-main: no CCD_TEMPERATURE", time.Hour)}, false},
+		{"a cool that never started", []observatory.ProcedureRun{waiting}, false},
+		{"a cool of an earlier session", []observatory.ProcedureRun{run("activation", cool, observatory.StepDone, "", -time.Hour)}, false},
+		{"a warm after the cool", []observatory.ProcedureRun{run("activation", cool, observatory.StepDone, "", time.Hour), run("triggers[0]", warm, observatory.StepDone, "", 2*time.Hour)}, false},
+		{"a cool after the warm", []observatory.ProcedureRun{run("triggers[0]", warm, observatory.StepDone, "", time.Hour), run("triggers[1]", cool, observatory.StepDone, "", 2*time.Hour)}, true},
+		{"a warm that failed", []observatory.ProcedureRun{run("activation", cool, observatory.StepDone, "", time.Hour), run("deactivation", warm, observatory.StepFailed, "Timed out", 2*time.Hour)}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := cooled(c.runs, night); got != c.want {
+				t.Errorf("cooled = %t, want %t", got, c.want)
+			}
+		})
+	}
+}

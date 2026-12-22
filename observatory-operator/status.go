@@ -342,7 +342,12 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	// connected driver, and the operator can tell that without a read
 	// from its server.
 	observed := !hasPod || refused
-	if server, open := o.servers.get(at); readable && !refused && hasPod && open && server.client.Connected() {
+	// The INDI server can show a driver's last properties long after the
+	// driver's node went away. So while the pod is not ready, the status
+	// reads none of them, and the device is not Connected.
+	unready := hasPod && !p.ready() && p.Metadata.DeletionTimestamp == nil
+	observed = observed || unready
+	if server, open := o.servers.get(at); readable && !refused && hasPod && !unready && open && server.client.Connected() {
 		observed = true
 		if indiDevice := t.indiName(server.client, d); indiDevice != "" {
 			all := server.client.Properties(indiDevice)
@@ -390,6 +395,11 @@ func (o *operator) deviceStatus(t *tree, d *device) (deviceStatus, deviceReading
 	parent := t.parentFound(d)
 	message := deviceMessage(next, d.kind, at, name, fault, use)
 	switch {
+	case unready && next.Phase == observatory.DeviceStarting:
+		message = "Waiting for pod " + name + " to be ready"
+		if p.ended() {
+			message += " (" + p.Status.Phase + ")"
+		}
 	case detecting:
 		message = fmt.Sprintf("Waiting for %s to define %s", next.IndiDevice, strings.Join(observatory.Standards[d.kind].Detect, " or "))
 	case next.Phase == observatory.DeviceIdle && t.waits(d):

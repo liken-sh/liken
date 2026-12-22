@@ -71,7 +71,10 @@ night a `warm` can reach its timeout before the sensor reaches the
 setpoint. The action then still switches the cooler off and does not
 fail, and its summary gives the sensor's temperature at the timeout,
 such as `warmed Camera east-main to 2.5 °C by the timeout`. On a camera
-with no cooler, `warm` has nothing to do and is `Done`.
+with no cooler, `warm` has nothing to do and is `Done`. If the session
+cooled the camera and its driver no longer reports a temperature, the
+sensor can still be cold. `warm` then waits for a temperature until its
+timeout, and fails if none comes.
 
 A camera can go away while it cools or warms, such as when its driver
 restarts or its machine loses power. The action then waits, within its

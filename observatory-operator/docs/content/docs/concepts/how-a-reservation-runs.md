@@ -237,6 +237,16 @@ seconds from the command. The devices on that server are then
 `Starting`, and the operator connects to the server again once the
 server's pod is ready.
 
+When the machine of one device's driver goes away, the INDI server can
+go on showing the driver's last properties. So a device whose pod isn't
+ready is `Starting`, with the message `Waiting for pod <name> to be
+ready`, and it has no `Parked`, `Open`, `Lit`, or `Cooling` condition. A
+`requires` on one of them waits. When the pod is ready again, the
+condition returns with a new transition time, so a trigger on it runs
+again. A mount keeps its `lastPark`. The reservation stays `Ready`, and
+the `Telescope` lists the phase of each of its devices in
+`status.devices`.
+
 ## A pod that the kubelet ended
 
 The kubelet can end a pod for an eviction, a rejection at admission,
@@ -247,7 +257,8 @@ it again, while the reservation is `Ready` and while an activation
 step waits for the pod. A step that waits for a pod that is gone
 creates it again too. The reservation stays in its phase meanwhile.
 While a device's pod has ended, its driver is gone, so the device is
-`Starting` and its message reads `Waiting for its driver on <server>`.
+`Starting` and its message reads `Waiting for pod <name> to be ready
+(Failed)`.
 
 A device's claim, or the guide camera's place on its server's node,
 keeps the new pod on the same node, so the kubelet can reject it again
@@ -264,9 +275,9 @@ replacement has no count.
 During the wait, the ended pod stays, so you can read its status and
 the kubelet's reason with `kubectl describe pod`. While the
 reservation is `Ready`, the device whose pod ended is `Starting` with
-the message `Waiting for its driver on <server>`, a `Guider` whose pod
-ended reads `Waiting for pod <name> (Failed)` or `(Succeeded)`, and
-the operator's log has a line `keeping the pods of <server>: the
+the message `Waiting for pod <name> to be ready (Failed)`, a `Guider`
+whose pod ended reads `Waiting for pod <name> (Failed)` or
+`(Succeeded)`, and the operator's log has a line `keeping the pods of <server>: the
 replacement waits: waiting until <time> to replace the pod <name>,
 which the kubelet ended (<reason>)`. The runner goes on with the other
 devices and holds no lock during the wait. When the reservation ends,

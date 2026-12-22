@@ -9,11 +9,16 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
+
+// noCoolerOn starts each text that says that a camera has no cooler. The
+// record of a skipped cool has it, and cooled looks for it there.
+const noCoolerOn = "no cooler on "
 
 // noCooler returns why the operator cannot set the camera's cooler, or
 // "" when it can.
@@ -21,11 +26,62 @@ func noCooler(ctx context.Context, h handle) string {
 	p, ok := h.property(ctx, "CCD_TEMPERATURE")
 	switch {
 	case !ok:
-		return fmt.Sprintf("no cooler on %s: no CCD_TEMPERATURE", h)
+		return noCoolerOn + h.String() + ": no CCD_TEMPERATURE"
 	case p.Perm == indi.ReadOnly:
-		return fmt.Sprintf("no cooler on %s: CCD_TEMPERATURE is read-only", h)
+		return noCoolerOn + h.String() + ": CCD_TEMPERATURE is read-only"
 	}
 	return ""
+}
+
+// mayBeCold reports whether the session that has the camera cooled it and
+// did not warm it since, by the records of the camera's runs. An operator
+// that restarted knows it too, because it loads the runs.
+func (o *operator) mayBeCold(d *device) bool {
+	return cooled(o.runs.of(recordKey(d.kind, d.object.Metadata)), o.snapshot().sessionStart(d))
+}
+
+// cooled reports whether the last cool action that started after since
+// can have sent a setpoint, with no warm that was done after it. A cool
+// that failed, or that the end of the session cut short, counts, because
+// its record does not say how far it got.
+func cooled(runs []observatory.ProcedureRun, since time.Time) bool {
+	var cold, warmed time.Time
+	for _, run := range runs {
+		for _, a := range run.Actions {
+			switch {
+			case a.StartTime == nil || a.StartTime.Before(since):
+			case strings.HasPrefix(a.Action, "cool: "):
+				if !strings.HasPrefix(a.Summary, sentence(noCoolerOn)) && a.StartTime.After(cold) {
+					cold = *a.StartTime
+				}
+			case strings.HasPrefix(a.Action, "warm: "):
+				if a.State == observatory.StepDone && a.StartTime.After(warmed) {
+					warmed = *a.StartTime
+				}
+			}
+		}
+	}
+	return cold.After(warmed)
+}
+
+// sessionStart returns when the reservation that has the device took its
+// telescope. It returns the zero time for a device of an observatory,
+// because several reservations share it, and the one that cooled it can
+// be over.
+func (t *tree) sessionStart(d *device) time.Time {
+	if d.record == nil || d.recordedOn.kind != observatory.TelescopeKind {
+		return time.Time{}
+	}
+	for _, name := range sortedNames(t.reservations) {
+		res := t.reservations[name]
+		if !holds(res) || res.Spec.Telescope != d.recordedOn.name {
+			continue
+		}
+		if s := findStep(res.Status.Steps, observatory.StepWait); s.StopTime != nil {
+			return *s.StopTime
+		}
+	}
+	return time.Time{}
 }
 
 // coolerOffLimit is the deadline for switching off the cooler at the
@@ -181,14 +237,19 @@ func cool(ctx context.Context, h handle, t observatory.Temperature, report func(
 // setpoint, and the end of wait does not fail the action. wait has
 // the action's deadline and ctx does not, so the cooler is still
 // switched off after wait ends.
-func warm(ctx, wait context.Context, h handle, t observatory.Temperature, report func(string)) (string, error) {
-	// With no cooler, the sensor is as warm as warm can make it. That is
-	// Done and not Skipped, because Skipped says that nobody knows the
-	// device's state.
-	if why := noCooler(wait, h); why != "" {
+//
+// cold is true when the session cooled the camera. Its driver can come
+// back without CCD_TEMPERATURE, such as when it can't read the sensor,
+// and that must not pass for a camera with no cooler.
+func warm(ctx, wait context.Context, h handle, t observatory.Temperature, cold bool, report func(string)) (string, error) {
+	why := noCooler(wait, h)
+	now, ok := sensorTemperature(h.client(), h.name)
+	if why != "" && (ok || !cold) {
+		// With no cooler, the sensor is as warm as warm can make it. That
+		// is Done and not Skipped, because Skipped says that nobody knows
+		// the device's state.
 		return why, nil
 	}
-	now, ok := sensorTemperature(h.client(), h.name)
 	if !ok {
 		// The sensor can be cold, and switching the cooler off could
 		// crack it.

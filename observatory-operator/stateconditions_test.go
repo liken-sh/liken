@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -296,6 +297,56 @@ func TestANewOperatorKeepsTheSafeOfAStationInError(t *testing.T) {
 		w.settle()
 		if after := w.condition(observatory.WeatherStationKind, "lab", observatory.ConditionSafe); after != before {
 			t.Errorf("Safe = %s, want %s", after, before)
+		}
+	})
+}
+
+// A driver whose pod is not ready may be gone, whatever the INDI server
+// still shows. The mount's last park state stays, because the dome's lock
+// needs it.
+func TestADeviceWhosePodIsNotReadyIsNotConnected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		connects, unparks := w.indi.count("east-telescope", scope+".CONNECTION"), w.indi.count("east-telescope", scope+"."+mountPark)
+		w.indi.loseNode("east-mount")
+		w.settle()
+		mount, _ := decode[deviceObject](t, w.api, kindCollection(observatory.MountKind), "east")
+		if got, want := w.stateOf(observatory.MountKind, "east", observatory.ConditionReady), "False Starting: Waiting for pod east-mount to be ready"; got != want {
+			t.Errorf("Ready = %q, want %q", got, want)
+		}
+		if got := w.stateOf(observatory.MountKind, "east", observatory.ConditionParked); got != "" {
+			t.Errorf("Parked = %q, want no condition", got)
+		}
+		if mount.Status.Phase != observatory.DeviceStarting || mount.Status.LastPark != observatory.StateUnparked {
+			t.Errorf("phase = %s and lastPark = %s, want Starting and Unparked", mount.Status.Phase, mount.Status.LastPark)
+		}
+		telescope, _ := decode[observatory.Telescope](t, w.api, kindCollection(observatory.TelescopeKind), "east")
+		if text := mustJSON(telescope.Status.Devices); !strings.Contains(text, `"kind":"Mount","name":"east","phase":"Starting"`) {
+			t.Errorf("the Telescope's devices = %s, want Mount east Starting", text)
+		}
+
+		w.api.setPodReady("east-mount")
+		w.settle()
+		if got, want := w.stateOf(observatory.MountKind, "east", observatory.ConditionReady), "True Connected: Connected on east-telescope"; got != want {
+			t.Errorf("after the pod is ready, Ready = %q, want %q", got, want)
+		}
+		if c, u := w.indi.count("east-telescope", scope+".CONNECTION"), w.indi.count("east-telescope", scope+"."+mountPark); c != connects || u != unparks {
+			t.Errorf("the operator sent %d connects and %d parks to a driver that kept running, want none", c-connects, u-unparks)
+		}
+	})
+}
+
+// The Observatory names the device that it lacks.
+func TestAnObservatoryIsNotReadyWithoutItsDomesPod(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.loseNode("lab-dome")
+		w.settle()
+		site, _ := decode[observatory.Observatory](t, w.api, kindCollection(observatory.ObservatoryKind), "lab")
+		if got, want := conditionOf(site.Status.Conditions, observatory.ConditionReady).Message, "Waiting for Dome lab (Starting)"; got != want {
+			t.Errorf("Ready message = %q, want %q", got, want)
 		}
 	})
 }
