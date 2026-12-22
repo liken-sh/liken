@@ -169,6 +169,7 @@ group "default" {
     "media-operator-cli",
     "people-operator",
     "per-node-csi-driver",
+    "plate-solver",
     "studio-operator",
     "recording-operator",
     "recording-operator-recorder",
@@ -1441,6 +1442,24 @@ target "per-node-csi-driver" {
   tags       = ["ghcr.io/liken-sh/per-node-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "per-node-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/per-node-csi-driver:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "plate-solver" {
+  description = "plate-solver, which finds the stars of a frame and where it points, on a Unix socket, for a sidecar."
+  context    = "celestial/plate-solver"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/plate-solver:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache"]
+  cache-to   = CACHE_WRITE == "plate-solver" ? ["type=registry,ref=ghcr.io/liken-sh/plate-solver:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "studio-operator" {

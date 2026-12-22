@@ -1,0 +1,13 @@
+# The crate that fetch.sh downloads and patches, for the fetch, and for a
+# scan. latest.sh --bump writes the version, url, sha256, and purl, and
+# toolchains/pin.sh describes each field.
+#
+# Two patches change the crate, and no commit of the upstream project has
+# either change, so the entry has no backports.
+[celestial-solver]
+version = "0.5.0"
+url = "https://static.crates.io/crates/celestial-solver/celestial-solver-0.5.0.crate"
+sha256 = "54c263dc1475b9145f835a954e3d2a65c7b44509bec0d9d91c24f8e05e015b6c"
+purl = "pkg:cargo/celestial-solver@0.5.0"
+license = "MIT OR Apache-2.0"
+type = "library"

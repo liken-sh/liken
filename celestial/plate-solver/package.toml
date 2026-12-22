@@ -1,0 +1,42 @@
+# The server that finds the stars of a frame and where a frame points, and
+# its Go client. astrophotography-operator runs the image as a sidecar and
+# imports the client. No person installs it, so it has no deploy/ and no
+# manual.
+[package]
+name = "plate-solver"
+license = "MIT"
+
+# The image's build reads the script that copies the license files, and the
+# pin of cargo-auditable. Its rust image is an entry of toolchains.
+[depends]
+components = ["notices", "toolchains"]
+
+# cargo fmt, clippy, and the server's tests with their coverage floor.
+[[jobs]]
+name = "rust"
+toolchain = "rust"
+run = "make test-rust"
+timeout = 30
+coverage = ["coverage-plate-solver.xml"]
+
+# gofmt, go vet, go mod tidy, and the client's tests with the race detector
+# and the coverage threshold in .testcoverage.yml.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go"
+timeout = 15
+coverage = ["coverage.out"]
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The rust and go jobs already run these checks.
+skip = ["cargo-fmt", "gofmt", "go-vet", "go-mod-tidy"]
+
+[[outputs.images]]
+name = "plate-solver"
+description = "plate-solver, which finds the stars of a frame and where it points, on a Unix socket, for a sidecar."
+contexts = { notices = "notices", toolchains = "toolchains" }
+smoke = "celestial/plate-solver/smoke/plate-solver.sh"

@@ -69,6 +69,9 @@ machine at a time. Each component's README links to its manual on
   the star catalog that the plate solver `celestial-solver` matches
   frames against. They contain data only, which is not for commercial
   use.
+- [`celestial/plate-solver/`](celestial/plate-solver/) finds the stars
+  of a frame and where it points, for a program that runs it as a
+  sidecar.
 
 ## Messaging
 

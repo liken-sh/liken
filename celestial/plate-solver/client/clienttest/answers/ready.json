@@ -1,0 +1,12 @@
+{
+  "answer": {
+    "catalog": {
+      "epoch": 2017.5,
+      "limitingMagnitude": 16.0,
+      "release": "DR4",
+      "stars": 12000
+    },
+    "frames": true
+  },
+  "question": null
+}

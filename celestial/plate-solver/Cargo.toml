@@ -1,0 +1,79 @@
+# plate-solver finds the stars of a frame, and where a frame points, as
+# HTTP with JSON on a Unix socket. README.md documents both questions.
+#
+# The library has everything except the arguments of the command, so the
+# tests ask it questions with no process and no socket.
+[package]
+name = "plate-solver"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "plate_solver"
+path = "src/lib.rs"
+
+[[bin]]
+name = "plate-solver"
+path = "src/main.rs"
+
+[dependencies]
+# The detector and the solver. Every celestial crate of one release has
+# the same version.
+celestial-catalog = "=0.5.0"
+celestial-coords = "=0.5.0"
+celestial-core = "=0.5.0"
+celestial-solver = "=0.5.0"
+celestial-time = "=0.5.0"
+# celestial-solver runs its searches on rayon's threads, and the cones
+# around a hint share them.
+rayon = "=1.12.0"
+# The celestial crates call libm's functions and not f64's, so that an
+# answer is the same on every machine. This crate does the same.
+libm = "=0.2.16"
+
+# Opens a frame with openat2, and ends a search with its server. std has no
+# call for either.
+rustix = { version = "=1.1.6", default-features = false, features = ["fs", "process", "std"] }
+
+# jiff reads the RFC 3339 times. Every time is in UTC, so the binary
+# needs no time zone database.
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+# hyper serves HTTP/1.1, and tokio runs its connections on one thread.
+# The answers are computed in processes of their own.
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["http1", "server-graceful", "tokio"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+# Writes the small catalogs of the tests.
+celestial-catalog = { version = "=0.5.0", features = ["test-support"] }
+tempfile = "=3.27.0"
+
+# The published crate solves images only. celestial-solver/fetch.sh
+# downloads it and adds the function that solves a list of stars.
+[patch.crates-io]
+celestial-solver = { path = "celestial-solver/source" }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it, and the patched crate isn't a member of it.
+[workspace]
+resolver = "3"
+exclude = ["celestial-solver/source"]
+
+# The profile sets no `strip`, so the release binary keeps its
+# cargo-auditable record.
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# An unoptimized search takes minutes.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

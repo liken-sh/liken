@@ -1,0 +1,50 @@
+# Working on plate-solver
+
+`plate-solver` is a Rust server with a Go client. [README.md](README.md)
+documents each question, and it is the one description of the API. A change
+to a field changes the README, `src/stars.rs` or `src/solve.rs`, and
+`client/questions.go` in the same commit.
+
+## Design
+
+- **A wrong answer is far worse than no answer.** A mount moves to where
+  the answer says it is. `src/solution.rs` checks every match that
+  `celestial-solver` accepts, and `tests/solve.rs` asks about random stars,
+  about stars that are there several times, about stars from elsewhere,
+  about stars in one corner, and about optics that distort the frame. Add a
+  case there with every change to a parameter or to a check.
+- **A narrow width means a good focus, so it has to be true.** An autofocus
+  moves toward it. `tests/stars.rs` has rings of every size. A frame without
+  a width has a `null`.
+- **Each question has a process of its own.** `src/worker.rs` explains why.
+  Don't move the work to a thread: nothing can stop it there.
+- **The memory doesn't depend on the frame.** `src/stars.rs` searches a
+  tile at a time. Don't read a whole frame into memory.
+- **All the math goes through `libm`,** as in [`sky`](../sky/AGENTS.md), so
+  that the saved answers are the same on every machine.
+
+## The tests have a synthetic sky
+
+`tests/field/` makes a catalog, a camera, and frames from random numbers.
+Gaia's license doesn't let this repository have a part of a real catalog.
+So the tests prove the geometry, the refusals, and the rejection, and they
+don't prove that crowded fields solve. Before you change a parameter of the
+detector or the solver, measure it on real survey plates, as
+[the design](plans/00-design.md) describes, and on plates that you didn't
+tune it on.
+
+`client/clienttest/answers/` has the default answers of the Go fake.
+`make answers` writes them again. Read the diff before you commit it.
+
+## The patched crate
+
+`celestial-solver/` pins the published crate and patches it.
+`star-list.patch` adds one function, `solve_stars`. `one-star-once.patch`
+fixes a fault in how the crate decides that a match is real. Each applies
+without the other, and has the form that the upstream project asks of its
+own code, so that it can be offered there. Keep them that way, and keep
+changes that only this server needs out of them.
+
+The celestial crates release together, so give them one version in
+`Cargo.toml`, and move `celestial-solver/VERSION` with
+`celestial-solver/latest.sh --bump`.

@@ -1,0 +1,339 @@
+diff --git a/celestial-solver/src/fit_wcs/refine.rs b/celestial-solver/src/fit_wcs/refine.rs
+index f9e54d8..6dc355b 100644
+--- a/celestial-solver/src/fit_wcs/refine.rs
++++ b/celestial-solver/src/fit_wcs/refine.rs
+@@ -481,7 +481,7 @@ mod tests {
+             ),
+             (
+                 refine(&good, &nan_snr, epoch, tol, Some(4)),
+-                "InvalidParameter: invalid parameter stars: star 0 is not finite: pixel (512, 512), snr NaN",
++                "InvalidParameter: invalid parameter stars: star 0 is not finite: pixel (512, 512), flux 1000, snr NaN",
+             ),
+             (
+                 refine(&good, &stars, JulianDate::new(f64::NAN, 0.0), tol, Some(4)),
+diff --git a/celestial-solver/src/input.rs b/celestial-solver/src/input.rs
+index 40b8db9..56a4b61 100644
+--- a/celestial-solver/src/input.rs
++++ b/celestial-solver/src/input.rs
+@@ -69,14 +69,14 @@ pub(crate) fn epoch(epoch: JulianDate) -> Result<(), SolveError> {
+ }
+ 
+ pub(crate) fn stars(stars: &[DetectedStar]) -> Result<(), SolveError> {
+-    let finite = |s: &DetectedStar| [s.x, s.y, s.snr].iter().all(|v| v.is_finite());
++    let finite = |s: &DetectedStar| [s.x, s.y, s.flux, s.snr].iter().all(|v| v.is_finite());
+     match stars.iter().position(|s| !finite(s)) {
+         None => Ok(()),
+         Some(i) => {
+             let s = &stars[i];
+             let reason = format!(
+-                "star {i} is not finite: pixel ({}, {}), snr {}",
+-                s.x, s.y, s.snr
++                "star {i} is not finite: pixel ({}, {}), flux {}, snr {}",
++                s.x, s.y, s.flux, s.snr
+             );
+             Err(invalid("stars", reason))
+         }
+diff --git a/celestial-solver/src/match_field/mod.rs b/celestial-solver/src/match_field/mod.rs
+index e4840f7..48ad065 100644
+--- a/celestial-solver/src/match_field/mod.rs
++++ b/celestial-solver/src/match_field/mod.rs
+@@ -16,7 +16,6 @@ mod verify;
+ 
+ use celestial_catalog::query::quad::Quad;
+ use celestial_coords::frames::icrs::ICRSPosition;
+-use celestial_images::formats::image::Image;
+ use celestial_time::julian::JulianDate;
+ 
+ use crate::detect::DetectedStar;
+@@ -167,7 +166,7 @@ pub struct FieldMatch {
+ /// [`SolveError::NoMatch`] when no quad match passes verification.
+ pub(crate) fn match_field(
+     stars: &[DetectedStar],
+-    image: &Image,
++    size: (usize, usize),
+     catalog: &celestial_catalog::query::catalog::Catalog,
+     hint: &ICRSPosition,
+     scale_arcsec: f64,
+@@ -175,7 +174,6 @@ pub(crate) fn match_field(
+     params: &MatchParams,
+ ) -> Result<FieldMatch, SolveError> {
+     check_inputs(stars, scale_arcsec, epoch, params)?;
+-    let size = (image.width(), image.height());
+     let centre = (hint.ra().degrees(), hint.dec().degrees());
+     let side = search_catalog(
+         catalog,
+@@ -225,7 +223,6 @@ mod tests {
+     use super::*;
+ 
+     use celestial_catalog::query::catalog::Catalog;
+-    use celestial_images::formats::pixel_data::PixelData;
+     use celestial_time::julian::JulianDate;
+ 
+     use crate::detect::DetectedStar;
+@@ -245,9 +242,7 @@ mod tests {
+         }
+     }
+ 
+-    fn empty_image(w: usize, h: usize) -> Image {
+-        Image::new(PixelData::from(vec![0u16; w * h]), [w, h])
+-    }
++    const SIZE: (usize, usize) = (1024, 1024);
+ 
+     #[test]
+     fn match_params_default_values() {
+@@ -327,13 +322,12 @@ mod tests {
+         let file = build(4, &stars);
+         let catalog = Catalog::open(file.path()).unwrap();
+ 
+-        let img = empty_image(1024, 1024);
+         let hint = ICRSPosition::from_degrees(center_ra, center_dec).unwrap();
+         let epoch = JulianDate::new(2451545.0, 0.0);
+ 
+         let err = match_field(
+             &[],
+-            &img,
++            SIZE,
+             &catalog,
+             &hint,
+             2.0,
+@@ -351,7 +345,7 @@ mod tests {
+             let catalog = Catalog::open(scene.catalog.path()).unwrap();
+             let outcome = match_field(
+                 &scene.detections(),
+-                &empty_image(1024, 1024),
++                SIZE,
+                 &catalog,
+                 &crate::sky_scene::hint(),
+                 crate::sky_scene::SCALE_ARCSEC,
+@@ -434,13 +428,12 @@ mod tests {
+             })
+             .collect();
+ 
+-        let img = empty_image(1024, 1024);
+         let hint = ICRSPosition::from_degrees(center_ra, center_dec).unwrap();
+         let epoch = JulianDate::new(2451545.0, 0.0);
+ 
+         let err = match_field(
+             &detections,
+-            &img,
++            SIZE,
+             &catalog,
+             &hint,
+             2.0,
+@@ -462,7 +455,7 @@ mod tests {
+             let catalog = Catalog::open(scene.catalog.path()).unwrap();
+             let out = match_field(
+                 &scene.detections(),
+-                &empty_image(1024, 1024),
++                SIZE,
+                 &catalog,
+                 &crate::sky_scene::hint(),
+                 crate::sky_scene::SCALE_ARCSEC,
+@@ -486,7 +479,7 @@ mod tests {
+         };
+         let out = match_field(
+             &scene.detections(),
+-            &empty_image(1024, 1024),
++            SIZE,
+             &catalog,
+             &crate::sky_scene::hint(),
+             crate::sky_scene::SCALE_ARCSEC,
+@@ -520,7 +513,7 @@ mod tests {
+         };
+         match_field(
+             &scene.detections(),
+-            &empty_image(scene.size.0, scene.size.1),
++            scene.size,
+             &catalog,
+             &crate::sky_scene::hint(),
+             crate::sky_scene::SCALE_ARCSEC,
+@@ -573,9 +566,8 @@ mod tests {
+                 search_radius_deg: radius,
+                 ..MatchParams::default()
+             };
+-            let image = empty_image(1024, 1024);
+             let hint = crate::sky_scene::hint();
+-            let out = match_field(stars, &image, &catalog, &hint, scale, epoch, &params);
++            let out = match_field(stars, SIZE, &catalog, &hint, scale, epoch, &params);
+             out.err().map(|e| e.describe())
+         };
+         let cases = [
+@@ -597,7 +589,7 @@ mod tests {
+             ),
+             (
+                 run(&bad_star, scale, epoch, None),
+-                "InvalidParameter: invalid parameter stars: star 0 is not finite: pixel (NaN, 10), snr 20",
++                "InvalidParameter: invalid parameter stars: star 0 is not finite: pixel (NaN, 10), flux 5000, snr 20",
+             ),
+         ];
+         let (got, want): (Vec<_>, Vec<_>) = cases
+@@ -613,11 +605,10 @@ mod tests {
+         let catalog = Catalog::open(scene.catalog.path()).unwrap();
+         let stars = scene.detections();
+         let run = |stars: &[DetectedStar], params: MatchParams| {
+-            let image = empty_image(1024, 1024);
+             let hint = crate::sky_scene::hint();
+             let scale = crate::sky_scene::SCALE_ARCSEC;
+             let epoch = crate::sky_scene::epoch();
+-            let out = match_field(stars, &image, &catalog, &hint, scale, epoch, &params);
++            let out = match_field(stars, SIZE, &catalog, &hint, scale, epoch, &params);
+             out.err().map(|e| e.describe())
+         };
+         let defaults = MatchParams::default;
+diff --git a/celestial-solver/src/solve.rs b/celestial-solver/src/solve.rs
+index 84b16d7..b39a00b 100644
+--- a/celestial-solver/src/solve.rs
++++ b/celestial-solver/src/solve.rs
+@@ -207,6 +207,23 @@ pub fn solve<'a>(image: &'a Image, catalog: &'a Catalog) -> Solver<'a> {
+     }
+ }
+ 
++// Solves a list of stars instead of an image, for a caller that has its own detector or
++// no longer has the pixels. `size` is the width and height in pixels of the image the
++// stars come from, and their positions are detection pixels, with the centre of the first
++// pixel at (0, 0). The stars can come in any order, and `SolveResult::stars` has them
++// brightest first. The error is `InvalidDimensions` when a side of `size` is 0, `NoStars`
++// for an empty list, and otherwise as for `Solver::run`. `params.detection` is not used.
++pub fn solve_stars(
++    stars: &[DetectedStar],
++    size: (usize, usize),
++    catalog: &Catalog,
++    metadata: &ImageMetadata,
++    params: &SolveParams,
++) -> Result<SolveResult, SolveError> {
++    metadata.validate()?;
++    pipeline::run_star_list(stars, size, catalog, metadata, params)
++}
++
+ /// Builder for a single solve run.
+ ///
+ /// Construct with [`solve`]. Chain override methods to replace individual pieces of
+@@ -307,6 +324,70 @@ mod tests {
+         }
+     }
+ 
++    // A list of the stars that the detector found has the solution of their image.
++    #[test]
++    fn solve_stars_matches_solve_for_any_order_of_the_stars() {
++        for flip in [false, true] {
++            let scene = crate::sky_scene::star_field(3, 40, 30, flip);
++            let catalog = Catalog::open(scene.catalog.path()).unwrap();
++            let image = scene.image();
++            let meta = scene.metadata();
++            let expected = solve(&image, &catalog).with_metadata(meta).run().unwrap();
++            let mut faintest_first = expected.stars.clone();
++            faintest_first.reverse();
++            for stars in [&expected.stars, &faintest_first] {
++                let size = (image.width(), image.height());
++                let params = SolveParams::default();
++                let result = solve_stars(stars, size, &catalog, &scene.metadata(), &params)
++                    .unwrap_or_else(|e| panic!("flip={flip}: {e:#}"));
++                scene.assert_true_pairs(&result.pairs);
++                assert_eq!(result.log_odds, expected.log_odds, "flip={flip}");
++                let centre = |r: &SolveResult| r.pixel_to_sky(511.5, 511.5).unwrap();
++                assert_eq!(centre(&result), centre(&expected), "flip={flip}");
++                assert_eq!(result.stars[0].flux, expected.stars[0].flux);
++            }
++        }
++    }
++
++    #[test]
++    fn solve_stars_rejects_unrelated_star_fields() {
++        for seed in 2..=7 {
++            let scene = crate::sky_scene::unrelated_field(seed, 100);
++            let catalog = Catalog::open(scene.catalog.path()).unwrap();
++            let (meta, params) = (scene.metadata(), SolveParams::default());
++            let outcome = solve_stars(&scene.detections(), scene.size, &catalog, &meta, &params);
++            assert!(
++                matches!(outcome, Err(SolveError::NoMatch { .. })),
++                "seed {seed}: stars unrelated to the catalog solved"
++            );
++        }
++    }
++
++    #[test]
++    fn solve_stars_names_the_input_it_refuses() {
++        let scene = crate::sky_scene::star_field(3, 40, 30, false);
++        let catalog = Catalog::open(scene.catalog.path()).unwrap();
++        let stars = scene.detections();
++        let mut no_flux = stars.clone();
++        no_flux[2].flux = f64::NAN;
++        let cases = [
++            (&stars, (0, 1024), "InvalidDimensions: "),
++            (&stars, (1024, 0), "InvalidDimensions: "),
++            (
++                &no_flux,
++                scene.size,
++                "InvalidParameter: invalid parameter stars: star 2 is not finite",
++            ),
++            (&Vec::new(), scene.size, "NoStars: no stars detected"),
++        ];
++        for (stars, size, expected) in cases {
++            let (meta, params) = (scene.metadata(), SolveParams::default());
++            let outcome = solve_stars(stars, size, &catalog, &meta, &params);
++            let described = outcome.err().map(|e| e.describe()).unwrap_or_default();
++            assert!(described.starts_with(expected), "{described}");
++        }
++    }
++
+     // A caller tells no stars, bad metadata, no match and a failed fit apart by variant.
+     #[test]
+     fn solve_errors_name_their_cause() {
+diff --git a/celestial-solver/src/solve/pipeline.rs b/celestial-solver/src/solve/pipeline.rs
+index bd45a38..3b26b2e 100644
+--- a/celestial-solver/src/solve/pipeline.rs
++++ b/celestial-solver/src/solve/pipeline.rs
+@@ -11,6 +11,7 @@ use crate::error::SolveError;
+ use crate::fit_wcs::fit_wcs;
+ use crate::fit_wcs::refine::{refine_wcs, RefineParams};
+ use crate::fit_wcs::solution::WcsSolution;
++use crate::input;
+ use crate::match_field::{match_field, StarPair};
+ use crate::metadata::image_metadata::ImageMetadata;
+ use crate::verify_solution::{verify_outcome, Evidence};
+@@ -34,14 +35,40 @@ pub(super) fn run_pipeline(
+     params: &SolveParams,
+ ) -> Result<SolveResult, SolveError> {
+     check_params(params)?;
+-    let epoch = meta.catalog_epoch()?;
+-    let w = image.width();
+-    let h = image.height();
+-
+     let stars = time_stage!("detect", v => format!("({} stars)", v.len()),
+         detect_stars(image, &params.detection)?);
++    let size = (image.width(), image.height());
++    solve_detections(stars, size, catalog, meta, params)
++}
++
++pub(super) fn run_star_list(
++    stars: &[DetectedStar],
++    (width, height): (usize, usize),
++    catalog: &Catalog,
++    meta: &ImageMetadata,
++    params: &SolveParams,
++) -> Result<SolveResult, SolveError> {
++    check_params(params)?;
++    if width == 0 || height == 0 {
++        return Err(SolveError::InvalidDimensions { width, height });
++    }
++    input::stars(stars)?;
++    let mut stars = stars.to_vec();
++    stars.sort_by(|a, b| b.flux.total_cmp(&a.flux));
++    solve_detections(stars, (width, height), catalog, meta, params)
++}
++
++// The solution of `stars`, the detections of an image of `(w, h)` pixels, brightest first.
++fn solve_detections(
++    stars: Vec<DetectedStar>,
++    (w, h): (usize, usize),
++    catalog: &Catalog,
++    meta: &ImageMetadata,
++    params: &SolveParams,
++) -> Result<SolveResult, SolveError> {
++    let epoch = meta.catalog_epoch()?;
+     let field_match = time_stage!("match", fm => format!("({} quads, {} pairs)", fm.matches.len(), fm.pairs.len()),
+-        match_field(&stars, image, catalog, &meta.hint, meta.scale_arcsec, epoch, &params.matching)?);
++        match_field(&stars, (w, h), catalog, &meta.hint, meta.scale_arcsec, epoch, &params.matching)?);
+     let initial_wcs = time_stage!("fit_wcs", _w => "",
+         fit_initial_wcs(&field_match.pairs, w, h, meta, params)?);
+     let outcome = time_stage!(

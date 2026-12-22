@@ -1,0 +1,9 @@
+# The coverage gate of the Go client, which `make test-go` runs. The
+# threshold is just under the measured total, so a change that lowers
+# coverage fails. When a change raises coverage, raise the threshold to
+# match. The gate of the Rust server is COVERAGE_FLOOR in the Makefile.
+
+profile: coverage.out
+
+threshold:
+  total: 94

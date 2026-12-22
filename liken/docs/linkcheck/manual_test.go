@@ -41,6 +41,7 @@ var exceptions = []string{
 	"/coverage/kubernetes.html",
 	"/coverage/media-screen.html",
 	"/coverage/sky.html",
+	"/coverage/plate-solver.html",
 }
 
 // TestManualInternalLinks resolves every absolute link in the manual:
