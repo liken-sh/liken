@@ -8,6 +8,8 @@
 
 // The axis of a career: its span, its years, and its marks.
 mod axis;
+// The words beside the headshot, read off the library's volume.
+pub mod biography;
 // One credit: its poster, its year, and what the audience has seen of it.
 mod credit;
 // The dates of the life, and the ages they give each credit.
@@ -32,6 +34,7 @@ use iced_wgpu::Renderer;
 use iced_winit::core::{Element, Length, Theme};
 
 use self::axis::Axis;
+use self::biography::{Biographies, Biography};
 use self::credit::Credit;
 use self::life::Life;
 use self::walk::{Pressed, Walk};
@@ -50,10 +53,6 @@ pub use self::walk::Focus;
 // the file it holds their biography in.
 const HEADSHOT: &str = "headshot.jpg";
 const BIOGRAPHY: &str = "biography.txt";
-
-// How much of a biography file the page reads. The page draws a
-// few lines of it, so a file longer than this is cut before it is held.
-const BIOGRAPHY_CHARS: usize = 2_000;
 
 /// The person's page: the entry the page opened from, the files it
 /// draws, the credits, the axis over them, and where focus is.
@@ -83,8 +82,8 @@ pub struct Person {
     /// The path of the biography file, empty where no library holds
     /// one.
     pub biography_path: String,
-    /// The biography, once the page read it off the volume. The
-    /// page cuts it to a few lines.
+    /// The biography, once it arrived from the volume, and empty until
+    /// then. The page cuts it to a few lines.
     pub biography: String,
     /// Every credit, oldest first, with the undated ones last.
     pub credits: Vec<Credit>,
@@ -217,21 +216,32 @@ impl Person {
             .any(|credit| credit.item.library == library && credit.item.id == item)
     }
 
-    /// Read the biography off the library's volume. It is a file
-    /// beside the entry and not a column of the catalog, so it arrives
-    /// through the store that resolves every other path of that volume.
-    pub fn read_biography<A: Art>(&mut self, store: &A) {
-        self.biography = String::new();
-        if self.biography_path.is_empty() {
-            return;
+    /// Ask for the biography. It is a file beside the entry and not a
+    /// column of the catalog, so its path resolves through the store that
+    /// resolves every other path of that volume. A page that already draws
+    /// one keeps it until the new one arrives.
+    pub fn ask_biography<A: Art>(&mut self, store: &A, biographies: &mut Biographies) {
+        let file = (!self.biography_path.is_empty())
+            .then(|| store.file(&self.biography_library, &self.biography_path))
+            .flatten();
+        match file {
+            Some(file) => biographies.ask(self.biography_name(), file),
+            None => self.biography.clear(),
         }
-        let Some(file) = store.file(&self.biography_library, &self.biography_path) else {
-            return;
-        };
-        let Ok(text) = std::fs::read_to_string(file) else {
-            return;
-        };
-        self.biography = text.chars().take(BIOGRAPHY_CHARS).collect();
+    }
+
+    /// Take a biography that arrived. The answer is whether it changed what
+    /// the page draws, and it's false for the biography of somebody else.
+    pub fn take_biography(&mut self, landed: &Biography) -> bool {
+        if landed.name != self.biography_name() || landed.text == self.biography {
+            return false;
+        }
+        self.biography.clone_from(&landed.text);
+        true
+    }
+
+    fn biography_name(&self) -> biography::Name {
+        (self.biography_library.clone(), self.biography_path.clone())
     }
 
     /// Fold one press in. The arrows move along the axis and the row,

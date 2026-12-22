@@ -17,6 +17,8 @@ pub struct Graphics {
     pub renderer: Renderer,
     pub backend: String,
     pub adapter: String,
+    /// Whether wgpu draws with OpenGL.
+    pub gl: bool,
     pub size: (u32, u32),
 }
 
@@ -97,6 +99,13 @@ pub fn open(event_loop: &ActiveEventLoop, size: (u32, u32)) -> Option<Graphics> 
             }
         };
 
+        // The driver can say so before the guard sees that the frames stop.
+        device.set_device_lost_callback(|reason, message| {
+            if failed(reason) {
+                super::guard::end(&format!("the GPU device is lost: {message}"));
+            }
+        });
+
         // The brand's colors and alphas are sRGB-encoded values, tuned by
         // eye with blending on those encoded values. An sRGB surface
         // format converts on every read and write, so it blends in linear
@@ -166,8 +175,15 @@ pub fn open(event_loop: &ActiveEventLoop, size: (u32, u32)) -> Option<Graphics> 
         renderer: Renderer::new(engine, Font::default(), Pixels::from(16)),
         backend: format!("{:?}", info.backend),
         adapter: info.name.clone(),
+        gl: info.backend == wgpu::Backend::Gl,
         size: (physical.width.max(1), physical.height.max(1)),
     })
+}
+
+/// Whether a device was lost by a failure, and not because this program
+/// destroyed it.
+fn failed(reason: wgpu::DeviceLostReason) -> bool {
+    reason != wgpu::DeviceLostReason::Destroyed
 }
 
 /// Configures the surface for a window size, at start and on every
@@ -220,5 +236,16 @@ fn block_on<F: Future>(future: F) -> F::Output {
             std::task::Poll::Ready(output) => return output,
             std::task::Poll::Pending => std::thread::park(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_that_the_program_destroys_is_no_failure() {
+        assert!(failed(wgpu::DeviceLostReason::Unknown));
+        assert!(!failed(wgpu::DeviceLostReason::Destroyed));
     }
 }

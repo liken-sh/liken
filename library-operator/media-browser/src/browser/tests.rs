@@ -8,6 +8,7 @@ mod arrival;
 mod art_counts;
 mod audience;
 mod banner;
+mod biography;
 mod cleared;
 mod clock;
 mod doubles;
@@ -39,6 +40,7 @@ mod volume;
 mod walls;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -828,6 +830,9 @@ impl Source for Fake {
             headshot: true,
             headshot_library: library.to_string(),
             headshot_path: path.to_string(),
+            biography: true,
+            biography_library: library.to_string(),
+            biography_path: path.to_string(),
             ..Person::default()
         })
     }
@@ -894,6 +899,8 @@ struct NoArt {
     // Every ask the views and the prefetch made: the library, the art,
     // and the size they asked at.
     asked: Vec<(String, String, u32, u32)>,
+    // The root of every library's volume.
+    volume: Option<PathBuf>,
 }
 
 impl Art for NoArt {
@@ -913,6 +920,10 @@ impl Art for NoArt {
 
     fn cache_bytes(&self) -> Option<usize> {
         self.cache_bytes
+    }
+
+    fn file(&self, _library: &str, path: &str) -> Option<PathBuf> {
+        Some(self.volume.as_ref()?.join(path))
     }
 }
 

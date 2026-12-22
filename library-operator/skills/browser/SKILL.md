@@ -77,6 +77,21 @@ only as "a character":
     media-browser: press enter (KEY_OK): asked to play movie:tmdb:1001
     media-browser: the player went from idle to starting
 
+When the browser can't draw for 15 seconds, for example because its GPU
+device is lost, it exits with code 8, and the kubelet starts it again.
+Otherwise the display would keep the browser's last picture, and no key
+would change it. The time under a film doesn't count, so a browser that
+loses its device then exits after the film. The browser also waits for a
+compositor that is too busy to take a frame. On a machine where `wgpu`
+draws with OpenGL, the browser can't tell a hidden window from a driver
+that hangs, so it never exits with code 8 for an old picture, and its log
+says so once. Exit code 7 says that the compositor gave the browser no
+window for 15 seconds. `kubectl describe pod` shows the code under `Last
+State`.
+
+A biography on a person's page comes from the library's volume. When the
+volume doesn't answer, the page opens without it.
+
 When the default `MediaPreferences` states `spec.timeZone`, the
 browser draws its clock in that zone. Otherwise it runs on UTC.
 

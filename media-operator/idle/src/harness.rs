@@ -7,6 +7,7 @@
 
 pub mod frame;
 pub mod graphics;
+pub mod guard;
 pub mod options;
 pub mod respawn;
 pub mod timeline;
@@ -17,6 +18,8 @@ pub mod watchdog;
 // builds the image without the `measure` feature.
 #[cfg(feature = "measure")]
 pub mod capture;
+#[cfg(feature = "measure")]
+pub mod fault;
 #[cfg(feature = "measure")]
 pub mod stats;
 
@@ -34,6 +37,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 #[cfg(feature = "measure")]
 use capture::Captures;
 use graphics::Graphics;
+use guard::Marks;
 pub use options::{Invocation, Options};
 #[cfg(feature = "measure")]
 use stats::Stats;
@@ -136,8 +140,17 @@ pub fn run<S: Screen + 'static>(mut screen: S, options: Options) -> Result<(), S
         let _ = proxy.send_event(());
     }));
 
+    let marks = Marks::default();
+    if let Some(grace) = options.window_grace {
+        let proxy = event_loop.create_proxy();
+        guard::start(grace, marks.clone(), move || {
+            let _ = proxy.send_event(());
+        });
+    }
+
     let mut app = App {
         watchdog,
+        marks,
         stopped: false,
         state: State::Loading {
             screen: Some(screen),
@@ -193,6 +206,10 @@ pub struct Ready<S: Screen> {
     /// Without it, a bar that changes length while nothing animates is not
     /// redrawn until the next scheduled second.
     pub(crate) needs_redraw: bool,
+    /// The last try to draw a frame failed, so the window shows an older one.
+    pub(crate) failing: bool,
+    /// Tells the guard when the window is up to date.
+    pub(crate) marks: Marks,
     /// The frames this run writes to disk, from `--capture`. `None` when the
     /// flag is absent.
     #[cfg(feature = "measure")]
@@ -201,6 +218,9 @@ pub struct Ready<S: Screen> {
     /// absent, so a run without it records nothing.
     #[cfg(feature = "measure")]
     pub(crate) stats: Option<Stats>,
+    /// The failure of the GPU to act out, from `--fault`.
+    #[cfg(feature = "measure")]
+    pub(crate) fault: Option<fault::Fault>,
     pub(crate) finished: bool,
     /// Set by [`Ready::stop`]. `exiting` copies it to `App::stopped`.
     pub(crate) stopped: bool,
@@ -210,6 +230,7 @@ pub struct Ready<S: Screen> {
 /// exists and after it is destroyed.
 struct App<S: Screen> {
     watchdog: Watchdog,
+    marks: Marks,
     /// True when the run ended through [`Ready::stop`]. `run` reads it to
     /// tell a requested exit from a lost compositor.
     stopped: bool,
@@ -231,7 +252,10 @@ enum State<S: Screen> {
 impl<S: Screen> winit::application::ApplicationHandler for App<S> {
     fn resumed(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
         let App {
-            watchdog, state, ..
+            watchdog,
+            marks,
+            state,
+            ..
         } = self;
         let State::Loading {
             screen,
@@ -251,6 +275,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             return;
         };
         watchdog.present();
+        if graphics.gl && options.window_grace.is_some() {
+            marks.end_guard();
+        }
 
         let screen = screen.take().expect("one window per run");
         let viewport = Viewport::with_physical_size(
@@ -271,6 +298,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             std::mem::take(&mut options.capture_at),
         );
 
+        #[cfg(feature = "measure")]
+        let fault = options.fault.take();
+
         let Options {
             script, quit_after, ..
         } = std::mem::take(options);
@@ -289,10 +319,14 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             start: None,
             last_frame_at: 0.0,
             needs_redraw: false,
+            failing: false,
+            marks: marks.clone(),
             #[cfg(feature = "measure")]
             captures,
             #[cfg(feature = "measure")]
             stats,
+            #[cfg(feature = "measure")]
+            fault,
             finished: false,
             stopped: false,
         }));
@@ -359,6 +393,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
         // loop sleeps until the grace period ends and the check above runs.
         if let Some(deadline) = self.watchdog.deadline() {
             event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+            // Without a window there is no old picture, and the watchdog
+            // ends the process.
+            self.marks.mark();
             return;
         }
 

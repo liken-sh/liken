@@ -6,12 +6,13 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use super::fault::Fault;
 use crate::audience;
 use crate::tracks::{self, Preferences};
 
-/// The seconds the browser waits for a window before it exits. An unset
-/// or non-positive value leaves the watchdog off, so a run outside a pod never
-/// exits for a missing window. The operator sets it on the browser container of
+/// The seconds the browser waits for a window, or shows an old picture,
+/// before it exits. An unset or non-positive value leaves the watchdog and the
+/// guard off, so a run outside a pod never exits for either. The operator sets it on the browser container of
 /// every screen pod.
 pub const WINDOW_GRACE: &str = "WINDOW_GRACE_SECONDS";
 
@@ -58,6 +59,8 @@ media-browser [FLAGS]
   --quit-after SECONDS     when to exit
   --size WxH               the window size to ask for; the default is 1920x1080
   --scale FACTOR           the scale to lay out at, in place of the compositor's
+  --fault lost:SECONDS     lose the GPU device at that second, or with
+                           hung:SECONDS stop the frame loop, for a test
   --print-progress         print what the audience is watching, then exit
   --help                   print this and exit
 
@@ -127,8 +130,11 @@ pub struct Options {
     /// workstation turns to see a 4K panel's layout under a compositor that
     /// states 1.
     pub scale: Option<f32>,
-    /// How long the run waits for a window before it exits, from
-    /// [`WINDOW_GRACE`]. Nothing leaves the watchdog off.
+    /// A failure of the GPU to act out at a second of the run, for a test.
+    pub fault: Option<Fault>,
+    /// How long the run waits for a window, or shows an old picture, before
+    /// it exits, from [`WINDOW_GRACE`]. Nothing leaves the watchdog and the
+    /// guard off.
     pub window_grace: Option<Duration>,
     /// The play topic, from [`PLAY_TOPIC`]. A run that misses it browses
     /// and starts nothing.
@@ -169,6 +175,7 @@ impl Default for Options {
             quit_after: None,
             size: (1920, 1080),
             scale: None,
+            fault: None,
             window_grace: None,
             play_topic: String::new(),
             audience_topic: String::new(),
@@ -229,6 +236,7 @@ impl Options {
                 }
                 "--size" => options.size = parse_size(&value()?)?,
                 "--scale" => options.scale = Some(parse_scale(&value()?)?),
+                "--fault" => options.fault = Some(Fault::parse(&value()?)?),
                 other => return Err(format!("unknown flag {other}")),
             }
         }

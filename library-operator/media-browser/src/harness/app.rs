@@ -15,6 +15,7 @@ use winit::window::WindowId;
 
 use super::capture::Captures;
 use super::frame::logical;
+use super::guard::Marks;
 use super::stats::Stats;
 use super::timeline::Timeline;
 use super::watchdog::Watchdog;
@@ -24,6 +25,7 @@ use super::{Options, Ready, Screen, graphics, key_name};
 /// which runs before the first window and after the last one.
 pub(super) struct App<S: Screen> {
     pub(super) watchdog: Watchdog,
+    pub(super) marks: Marks,
     pub(super) state: State<S>,
 }
 
@@ -40,7 +42,11 @@ pub(super) enum State<S: Screen> {
 
 impl<S: Screen> winit::application::ApplicationHandler for App<S> {
     fn resumed(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
-        let App { watchdog, state } = self;
+        let App {
+            watchdog,
+            marks,
+            state,
+        } = self;
         let State::Loading {
             screen,
             options,
@@ -58,6 +64,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             return;
         };
         watchdog.present();
+        if graphics.gl && options.window_grace.is_some() {
+            marks.end_guard();
+        }
 
         let Options {
             script,
@@ -66,6 +75,7 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             stats: stats_path,
             quit_after,
             scale,
+            fault,
             // The binary reads the catalog flags before the run, so
             // the harness carries them and uses none of them.
             ..
@@ -104,7 +114,10 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             start: None,
             drawn: 0.0,
             stale: false,
+            failing: false,
+            marks: marks.clone(),
             captures: Captures::requested(capture_dir, capture_at),
+            fault,
             stats,
             finished: false,
         }));
@@ -116,7 +129,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
         id: WindowId,
         event: WindowEvent,
     ) {
-        let App { watchdog, state } = self;
+        let App {
+            watchdog, state, ..
+        } = self;
         let State::Ready(ready) = state else {
             return;
         };
@@ -167,6 +182,9 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
         // sends none.
         if self.watchdog.counting() {
             event_loop.set_control_flow(ControlFlow::Poll);
+            // Without a window there is no old picture, and the watchdog
+            // ends the process.
+            self.marks.mark();
             return;
         }
 

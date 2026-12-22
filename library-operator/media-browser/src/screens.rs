@@ -31,6 +31,7 @@ use iced_wgpu::Renderer;
 use iced_winit::core::{Element, Rectangle, Theme};
 
 use self::facts::Released;
+use self::person::biography::{Biographies, Biography};
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
@@ -299,12 +300,21 @@ impl Screen {
         }
     }
 
-    /// Read the files this screen draws that live on a library
+    /// Ask for the files this screen draws that live on a library
     /// volume and not in the catalog. Only a person's page holds one, and
-    /// every other screen reads nothing.
-    pub fn volume<A: Art>(&mut self, store: &A) {
+    /// every other screen asks for nothing.
+    pub fn volume<A: Art>(&mut self, store: &A, biographies: &mut Biographies) {
         if let Self::Person(screen) = self {
-            screen.read_biography(store);
+            screen.ask_biography(store, biographies);
+        }
+    }
+
+    /// Take a biography that arrived. The answer is whether it changed what
+    /// this screen draws.
+    pub fn take_biography(&mut self, landed: &Biography) -> bool {
+        match self {
+            Self::Person(screen) => screen.take_biography(landed),
+            _ => false,
         }
     }
 

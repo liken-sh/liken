@@ -311,7 +311,7 @@ fn the_page_draws_the_progress_of_every_work_it_credits() {
     assert!(!page.draws_progress_of(LIBRARY, "title:9"));
 }
 
-// A store over one volume, so a test reads the biography the way
+// A store over one volume, so a test asks for the biography the way
 // the browser does.
 #[derive(Default)]
 struct Volume {
@@ -332,12 +332,7 @@ impl Art for Volume {
 }
 
 #[test]
-fn the_biography_arrives_from_the_file_beside_the_entry() {
-    let dir = tempfile::TempDir::new().expect("a scratch volume");
-    let entry = dir.path().join(PATH);
-    std::fs::create_dir_all(&entry).expect("the entry's directory");
-    std::fs::write(entry.join("biography.txt"), "One line of a life.").expect("the file");
-
+fn the_page_draws_the_biography_that_arrives_for_it() {
     let (mut page, _) = opened(People {
         biography: true,
         works: 1,
@@ -345,18 +340,22 @@ fn the_biography_arrives_from_the_file_beside_the_entry() {
     });
     assert_eq!(page.biography_path, ".contributors/A Player/biography.txt");
 
-    let store = Volume {
-        roots: HashMap::from([(LIBRARY.to_string(), dir.path().to_path_buf())]),
+    let landed = |path: &str, text: &str| Biography {
+        name: (LIBRARY.into(), path.into()),
+        text: text.into(),
     };
-    page.read_biography(&store);
+    let own = landed(&page.biography_path, "One line of a life.");
+    assert!(!page.take_biography(&landed("another", "Another life.")));
+    assert!(page.take_biography(&own));
     assert_eq!(page.biography, "One line of a life.");
+    assert!(!page.take_biography(&own), "the page already draws it");
 }
 
 #[test]
 fn a_person_with_no_biography_file_reads_nothing() {
     let (mut page, _) = credited(1);
     page.biography = "stale".into();
-    page.read_biography(&Volume::default());
+    page.ask_biography(&Volume::default(), &mut Biographies::default());
     assert_eq!(page.biography, "");
 }
 

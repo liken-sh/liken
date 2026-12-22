@@ -358,6 +358,7 @@ fn help_names_the_progress_flags() {
     assert!(HELP.contains("--people FILE"));
     assert!(HELP.contains("--audience NAMES"));
     assert!(HELP.contains("--print-progress"));
+    assert!(HELP.contains("--fault lost:SECONDS"));
 }
 
 #[test]

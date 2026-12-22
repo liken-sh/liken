@@ -68,8 +68,10 @@ const displayClaimName = "devices"
 const screenGracePeriod = 15
 
 // The seconds the browser waits for a window before it exits 7 and the
-// container's first process starts it again. The container reads the variable; a run outside a pod
-// sets none and waits forever.
+// container's first process starts it again. It is also how long the browser
+// shows an old picture, because it can't draw, before it exits 8 and the
+// kubelet starts the container again. The container reads the variable; a run
+// outside a pod sets none and waits forever.
 const (
 	windowGraceVariable = "WINDOW_GRACE_SECONDS"
 	// The zone the browser's clock and its day's draw read, the standard

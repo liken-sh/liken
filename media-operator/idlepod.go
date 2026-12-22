@@ -26,8 +26,8 @@ const idleContainer = "idle"
 // screen's resolution.
 const idleDrawRequest = "draw"
 
-// idleWindowGraceSeconds is how long the idle client waits for a window
-// before it exits. It is longer than a compositor restart and shorter
+// idleWindowGraceSeconds is how long the idle client waits for a window,
+// or shows an old picture because it can't draw, before it exits. It is longer than a compositor restart and shorter
 // than the time a person would wait at a black screen.
 const idleWindowGraceSeconds = 15
 

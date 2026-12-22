@@ -169,6 +169,21 @@ resources that changes the idle pod replaces the rejected pod at once.
 
     kubectl describe player den
 
+When the `idle` container restarts, `kubectl describe pod den-idle`
+shows the exit code under `Last State`:
+
+- **Exit code 7.** The compositor gave the idle screen no window for 15
+  seconds.
+- **Exit code 8.** The idle screen couldn't draw for 15 seconds, or its
+  GPU device was lost. A display keeps the last picture of a program that
+  stops drawing, so the idle screen exits, and the kubelet starts it
+  again. The idle screen waits for a compositor that is too busy to take a
+  frame. On a machine where `wgpu` draws with OpenGL, the idle screen
+  can't tell a hidden window from a driver that hangs, so only a lost
+  device or a signal ends it with this code, and its log says so once. A
+  signal that stops the program, such as `SIGSTOP`, ends the container
+  with this code too.
+
 ## 5. Prove it plays
 
 Create a `Play` for the `Player`, with one file that the machine can

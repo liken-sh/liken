@@ -289,6 +289,24 @@ fn a_program_that_can_draw_no_more_ends_and_takes_its_picture_away() {
     }
 }
 
+/// The guard prints its reason from a thread. A pod at its limit of processes
+/// can't start one, and the program has to end all the same. The kernel
+/// applies the limit to every user but root.
+#[test]
+fn a_program_that_can_start_no_thread_still_ends_when_it_can_draw_no_more() {
+    let workspace = Workspace::new("no-threads");
+    let url = control(&[("recording", 20)]);
+
+    let run = run_beside(
+        r#"sleep 1; for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
+        &workspace,
+        &["--url", &url, "--quit-after", "19", "--fault", "lost:2"],
+        &[("IDLE_WINDOW_GRACE_SECONDS", "3")],
+    );
+
+    assert_eq!(run.exit, "8", "{}", workspace.read("log"));
+}
+
 /// Nobody sees the window then, and the program must not end for it. A new
 /// window could cover the one that somebody looks at.
 #[test]

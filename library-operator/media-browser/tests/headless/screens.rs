@@ -502,7 +502,7 @@ fn a_status_off_idle_dims_the_page_under_it() {
 }
 
 // The topic the operator names for the `Player`'s retained status.
-const STATUS_TOPIC: &str = "liken/media/players/house/den/status";
+pub(super) const STATUS_TOPIC: &str = "liken/media/players/house/den/status";
 
 // The band of rows under the strip, which the page draws in whole. The
 // strip keeps its own brightness over the dim, so a reading that started

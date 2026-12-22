@@ -61,8 +61,10 @@ pub fn end(reason: &str) -> ! {
         "studio-screen: {reason}, so the client exits with code {OLD_PICTURE} to start again"
     );
     // The thread that hangs can hold the lock of stderr, so the message gets
-    // a thread and a moment, and the exit doesn't wait for it.
-    std::thread::spawn(move || eprintln!("{text}"));
+    // a thread and a moment, and the exit doesn't wait for it. A pod at its
+    // limit of processes starts no thread. `thread::spawn` would panic then
+    // and end only the guard, so the error is ignored and the message is lost.
+    let _ = std::thread::Builder::new().spawn(move || eprintln!("{text}"));
     std::thread::sleep(Duration::from_millis(100));
     // SAFETY: _exit has no preconditions. `std::process::exit` would run the
     // exit handlers of the GPU driver, and they can wait for the thread that

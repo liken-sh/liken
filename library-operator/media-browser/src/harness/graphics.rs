@@ -19,6 +19,8 @@ pub struct Graphics {
     pub renderer: Renderer,
     pub backend: String,
     pub adapter: String,
+    /// Whether wgpu draws with OpenGL.
+    pub gl: bool,
     pub size: (u32, u32),
 }
 
@@ -81,6 +83,10 @@ pub fn open(event_loop: &ActiveEventLoop, size: (u32, u32)) -> Option<Graphics> 
             .await
             .expect("request device");
 
+        // There is no callback for a lost device. It would end the process at
+        // once, also under a film, and the new window could cover the film. The
+        // guard ends it when the browser has a picture to draw and can't.
+
         let format = capabilities
             .formats
             .iter()
@@ -131,6 +137,7 @@ pub fn open(event_loop: &ActiveEventLoop, size: (u32, u32)) -> Option<Graphics> 
         renderer: Renderer::new(engine, Font::default(), Pixels::from(16)),
         backend: format!("{:?}", info.backend),
         adapter: info.name.clone(),
+        gl: info.backend == wgpu::Backend::Gl,
         size: (physical.width.max(1), physical.height.max(1)),
     })
 }

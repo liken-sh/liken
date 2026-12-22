@@ -20,6 +20,9 @@
 //   same result.
 // - The child exits with any other status. The container exits with that
 //   status, so the kubelet's backoff still limits a crash loop.
+// - The window shows an old picture, and the child exits with `OLD_PICTURE`.
+//   A child that is stopped by a signal can't do that, so the first process
+//   kills it and exits with the same status.
 // - No compositor accepts a connection within `COMPOSITOR_RETURN_LIMIT`. The
 //   container exits with `NO_WINDOW`, and the kubelet's restarts do the
 //   waiting.
@@ -36,6 +39,7 @@ use std::process::{Child, Command, ExitStatus};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
+use super::guard::OLD_PICTURE;
 use super::watchdog::NO_WINDOW;
 
 /// Set in the child's environment, so the child runs the client instead of
@@ -111,6 +115,13 @@ pub fn respawn(
             }
         };
         CHILD.store(child.id() as i32, Ordering::SeqCst);
+        let stopped = wait_for_a_stop(&child);
+        if stopped {
+            eprintln!(
+                "idle-screen: a signal stopped the client process, and its window shows an old picture, so the container exits with status {OLD_PICTURE} and the kubelet restarts it"
+            );
+            let _ = child.kill();
+        }
         let status = child.wait();
         CHILD.store(0, Ordering::SeqCst);
         let code = match status {
@@ -120,6 +131,9 @@ pub fn respawn(
                 return 1;
             }
         };
+        if stopped {
+            return OLD_PICTURE;
+        }
         if code != NO_WINDOW || STOPPING.load(Ordering::SeqCst) {
             return code;
         }
@@ -132,6 +146,27 @@ pub fn respawn(
         eprintln!(
             "idle-screen: the client lost its window, and the supervisor starts it again when the compositor responds"
         );
+    }
+}
+
+/// Waits until the child ends or a signal such as SIGSTOP stops it, and
+/// returns whether it is stopped. The child stays for [`Child::wait`]. An
+/// error counts as an end, and `Child::wait` reports it.
+fn wait_for_a_stop(child: &Child) -> bool {
+    loop {
+        // SAFETY: waitid writes only to `info`, which is valid as zeros.
+        let (result, info) = unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            let events = libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT;
+            let result = libc::waitid(libc::P_PID, child.id(), &mut info, events);
+            (result, info)
+        };
+        if result == 0 {
+            return info.si_code == libc::CLD_STOPPED;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return false;
+        }
     }
 }
 
@@ -392,5 +427,33 @@ mod tests {
     #[test]
     fn a_run_by_hand_runs_the_client_in_place() {
         assert_eq!(supervise(false), None);
+    }
+
+    #[test]
+    fn a_child_that_a_signal_stops_is_killed_and_ends_the_container() {
+        let mut starts = 0;
+
+        let status = respawn(
+            || {
+                starts += 1;
+                Command::new("sh").args(["-c", "kill -STOP $$"]).spawn()
+            },
+            || true,
+            || Some((1, 1, 0, 0)),
+        );
+
+        assert_eq!(status, OLD_PICTURE);
+        assert_eq!(starts, 1);
+    }
+
+    #[test]
+    fn a_child_with_an_old_picture_ends_the_container_with_its_status() {
+        let status = respawn(
+            || exits(OLD_PICTURE),
+            || true,
+            compositors(vec![Some((1, 1, 0, 0)), Some((1, 2, 0, 0))]),
+        );
+
+        assert_eq!(status, OLD_PICTURE);
     }
 }

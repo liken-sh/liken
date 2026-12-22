@@ -6,6 +6,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[cfg(feature = "measure")]
+use super::fault::Fault;
+
 /// The text printed for `--help`.
 pub fn help() -> String {
     [HEAD, MEASURE, TAIL].concat()
@@ -24,6 +27,8 @@ const MEASURE: &str = "  --capture DIR            where captured PNGs go
   --capture-at \"0.5,3.2\"   one PNG of the rendered frame at each second listed;
                            the run ends after the last one
   --stats FILE             the JSON measurements, written at exit
+  --fault lost:SECONDS     lose the GPU device at that second, or with
+                           hung:SECONDS stop the frame loop, for a test
 ";
 
 #[cfg(not(feature = "measure"))]
@@ -65,12 +70,16 @@ pub struct Options {
     /// The file the JSON measurements are written to at exit.
     #[cfg(feature = "measure")]
     pub stats: Option<PathBuf>,
+    /// A failure of the GPU to act out at a second of the run.
+    #[cfg(feature = "measure")]
+    pub fault: Option<Fault>,
     /// The second at which to exit. A run with captures also exits after
     /// the last capture.
     pub quit_after: Option<f64>,
     pub size: (u32, u32),
-    /// How long the run waits for a window before it exits, from
-    /// `IDLE_WINDOW_GRACE_SECONDS`. `None` disables the watchdog.
+    /// How long the run waits for a window, or shows an old picture, before
+    /// it exits, from `IDLE_WINDOW_GRACE_SECONDS`. `None` disables the
+    /// watchdog and the guard.
     pub window_grace: Option<Duration>,
 }
 
@@ -84,6 +93,8 @@ impl Default for Options {
             capture_at: Vec::new(),
             #[cfg(feature = "measure")]
             stats: None,
+            #[cfg(feature = "measure")]
+            fault: None,
             quit_after: None,
             size: (1920, 1080),
             window_grace: None,
@@ -114,6 +125,8 @@ impl Options {
                 "--capture-at" => options.capture_at = parse_times(&value()?)?,
                 #[cfg(feature = "measure")]
                 "--stats" => options.stats = Some(PathBuf::from(value()?)),
+                #[cfg(feature = "measure")]
+                "--fault" => options.fault = Some(Fault::parse(&value()?)?),
                 "--quit-after" => {
                     let raw = value()?;
                     options.quit_after = Some(raw.trim().parse().map_err(|_| {
@@ -238,7 +251,7 @@ mod tests {
     #[cfg(feature = "measure")]
     #[test]
     fn the_help_lists_every_flag_of_the_measure_feature() {
-        assert_the_help_lists(&["--capture", "--capture-at", "--stats"]);
+        assert_the_help_lists(&["--capture", "--capture-at", "--stats", "--fault"]);
     }
 
     #[test]

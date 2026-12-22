@@ -68,6 +68,12 @@ fn headless(dir: &Path, flags: &[&str]) -> Run {
 // The same run, with the environment variables that the operator sets on the
 // idle container.
 fn wired(dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
+    beside(":", dir, flags, wiring)
+}
+
+// The same run, beside a shell script that changes something about the
+// compositor. In the script, `$1` is the idle screen's binary.
+fn beside(script: &str, dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
     let log_path = dir.join("log");
     let exit_path = dir.join("exit");
     let log_file = std::fs::File::create(&log_path).expect("creating the log file");
@@ -86,7 +92,13 @@ fn wired(dir: &Path, flags: &[&str], wiring: &[(&str, String)]) -> Run {
             "--",
             "sh",
             "-c",
-            r#"wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 && "$@"; exit $?"#,
+        ])
+        .arg(format!(
+            r#"wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 || exit 1
+               (shift 5; {script}) &
+               "$@""#
+        ))
+        .args([
             "mode",
             "sh",
             "-c",
@@ -463,6 +475,228 @@ fn a_client_with_no_window_sleeps_through_its_grace() {
         run.cpu < 1.0,
         "the client used {} s of processor time in a 3 s grace period, want under 1 s\n{}",
         run.cpu,
+        run.log
+    );
+}
+
+// A compositor keeps the last picture of a client that draws no more, so the
+// client has to end. The key at 2 s changes the picture after the fault. The
+// CPU time shows that the loop doesn't spin until the client ends.
+#[test]
+fn a_client_that_can_draw_no_more_ends_and_takes_its_picture_away() {
+    for fault in ["lost:1", "hung:1"] {
+        let dir = workspace(&fault.replace(':', "-"));
+
+        let run = wired(
+            &dir,
+            &[
+                "--fault",
+                fault,
+                "--script",
+                "2:p",
+                "--size",
+                "1920x1080",
+                "--quit-after",
+                "20",
+            ],
+            &[
+                ("IDLE_WINDOW_GRACE_SECONDS", "3".into()),
+                ("IDLE_PREVIEW", "1".into()),
+            ],
+        );
+
+        assert_eq!(
+            run.exit, "8",
+            "{fault}: the client exited with {}, want 8\n{}",
+            run.exit, run.log
+        );
+        assert!(
+            run.log.contains("an old picture for 3 seconds"),
+            "{fault}: the log doesn't say why the client ended\n{}",
+            run.log
+        );
+        assert!(
+            run.cpu < 3.0,
+            "{fault}: the client used {} s of processor time, want under 3 s\n{}",
+            run.cpu,
+            run.log
+        );
+    }
+}
+
+// The idle screen stays open under a film and while the display is off, so
+// it must not end then. A new window could cover the film. The key keeps the
+// mark in motion, so the client has a frame to draw the whole time.
+#[test]
+fn a_window_that_nobody_sees_stays_for_longer_than_the_grace() {
+    let cases = [
+        (
+            "output-off",
+            "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+        ),
+        ("covered", r#"sleep 1; "$1" --quit-after 6"#),
+    ];
+    for (name, script) in cases {
+        let dir = workspace(name);
+
+        let run = beside(
+            script,
+            &dir,
+            &[
+                "--script",
+                "0.5:p",
+                "--size",
+                "1920x1080",
+                "--quit-after",
+                "9",
+            ],
+            &[
+                ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+                ("IDLE_PREVIEW", "1".into()),
+            ],
+        );
+
+        assert_eq!(
+            run.exit, "0",
+            "{name}: the client exited with {}, want 0\n{}",
+            run.exit, run.log
+        );
+    }
+}
+
+// A busy compositor holds every buffer for a while, and the client then has
+// no frame to draw into. A new client couldn't draw either, so this one waits.
+// The parent of the shell is cage, and it stops only once the client had the
+// time to draw its first frame.
+#[test]
+fn a_compositor_that_stalls_for_longer_than_the_grace_keeps_its_client() {
+    let dir = workspace("stalled");
+
+    let run = beside(
+        "sleep 4; kill -STOP $PPID; sleep 6; kill -CONT $PPID",
+        &dir,
+        &[
+            "--script",
+            "0.5:p",
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "12",
+        ],
+        &[
+            ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+            ("IDLE_PREVIEW", "1".into()),
+        ],
+    );
+
+    assert_eq!(
+        run.exit, "0",
+        "the client exited with {}, want 0\n{}",
+        run.exit, run.log
+    );
+}
+
+// On wgpu's GL backend, presenting a frame waits until somebody can see the
+// window, which looks like a hung driver to the guard.
+#[test]
+fn a_hidden_window_on_the_gl_backend_stays_for_longer_than_the_grace() {
+    let dir = workspace("gl");
+
+    let run = beside(
+        "sleep 1; wlr-randr --output HEADLESS-1 --off; sleep 6; wlr-randr --output HEADLESS-1 --on",
+        &dir,
+        &[
+            "--script",
+            "0.5:p",
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "9",
+        ],
+        &[
+            ("IDLE_WINDOW_GRACE_SECONDS", "2".into()),
+            ("IDLE_PREVIEW", "1".into()),
+            ("WGPU_BACKEND", "gl".into()),
+        ],
+    );
+
+    assert_eq!(
+        run.exit, "0",
+        "the client exited with {}, want 0\n{}",
+        run.exit, run.log
+    );
+    assert_eq!(
+        run.log.matches("draws with OpenGL").count(),
+        1,
+        "the log doesn't say once that the guard is off\n{}",
+        run.log
+    );
+}
+
+// The guard prints its reason from a thread. A pod at its limit of processes
+// can't start one, and the client has to end all the same. The kernel applies
+// the limit to every user but root, so as root this test proves nothing more
+// than the one above it.
+#[test]
+fn a_client_that_can_start_no_thread_still_ends_when_it_can_draw_no_more() {
+    let dir = workspace("no-threads");
+
+    let run = beside(
+        r#"sleep 1; for pid in $(pgrep -f "^$1 .*--quit-after 19"); do prlimit --pid "$pid" --nproc=1; done"#,
+        &dir,
+        &[
+            "--fault",
+            "lost:2",
+            "--script",
+            "2.5:p",
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "19",
+        ],
+        &[
+            ("IDLE_WINDOW_GRACE_SECONDS", "3".into()),
+            ("IDLE_PREVIEW", "1".into()),
+        ],
+    );
+
+    assert_eq!(
+        run.exit, "8",
+        "the client exited with {}, want 8\n{}",
+        run.exit, run.log
+    );
+}
+
+// A run on a workstation sets no grace period, and nothing would start the
+// client again. So it stays, and it says once that it can't draw.
+#[test]
+fn a_client_with_no_grace_stays_when_it_can_draw_no_more() {
+    let dir = workspace("lost-without-a-grace");
+
+    let run = wired(
+        &dir,
+        &[
+            "--fault",
+            "lost:1",
+            "--script",
+            "2:p",
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "4",
+        ],
+        &[("IDLE_PREVIEW", "1".into())],
+    );
+
+    assert_eq!(
+        run.exit, "0",
+        "the client exited with {}, want 0\n{}",
+        run.exit, run.log
+    );
+    assert_eq!(
+        run.log.matches("getting a frame to draw").count(),
+        1,
+        "the log doesn't say once that the client can't draw\n{}",
         run.log
     );
 }

@@ -58,6 +58,30 @@ stays with its program:
 - **A shared harness.** The programs also copy their window, frame loop, and
   supervisor. This plan covers only the style.
 
+## A picture that is out of date
+
+The same change ends the idle screen and the browser when they can't draw,
+as `studio-screen` already does. A compositor keeps the last picture of a
+program that stops drawing, so after a lost GPU device the old picture would
+stay on the panel. Each program will exit with code 8 when its picture has
+been out of date for the grace period, and the kubelet will start it again.
+
+- **A compositor that stalls.** It holds every buffer, and the wait for the
+  next one times out. The idle screen and the browser will wait, because a new
+  program couldn't draw either. The price is that a swapchain that times out
+  forever, under a compositor that works, no longer ends the process.
+  `studio-screen` will exit, because its old picture can say Ready while a
+  session runs.
+- **A film over the browser.** The browser draws nothing then, so the time
+  doesn't count. A browser that loses its device under a film exits after the
+  film.
+- **OpenGL.** `wgpu`'s GL backend waits in the driver while the window is
+  hidden, which looks like a driver that hangs. The idle screen and the
+  browser will not watch for an old picture there.
+- **Files on a library volume.** A read of a network share can wait for as
+  long as the server is away. The browser will read a person's biography on a
+  thread of its own, as it does with art, so its frame loop doesn't wait.
+
 ## How we proved it
 
 We captured the screens of the three programs before and after the change with

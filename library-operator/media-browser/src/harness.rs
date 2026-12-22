@@ -11,8 +11,10 @@
 
 mod app;
 pub mod capture;
+pub mod fault;
 pub mod frame;
 pub mod graphics;
+pub mod guard;
 pub mod options;
 pub mod respawn;
 pub mod stats;
@@ -34,6 +36,8 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use app::{App, State};
 use capture::Captures;
+use fault::Fault;
+use guard::Marks;
 pub use options::{Invocation, Options};
 use stats::Stats;
 use timeline::Timeline;
@@ -196,8 +200,17 @@ pub fn run<S: Screen + 'static>(mut screen: S, options: Options) -> Result<(), S
         let _ = proxy.send_event(());
     }));
 
+    let marks = Marks::default();
+    if let Some(grace) = options.window_grace {
+        let proxy = event_loop.create_proxy();
+        guard::start(grace, marks.clone(), move || {
+            let _ = proxy.send_event(());
+        });
+    }
+
     let mut app = App {
         watchdog,
+        marks,
         state: State::Loading {
             screen: Some(screen),
             // The options are boxed so the state of a run that has not
@@ -261,9 +274,16 @@ pub struct Ready<S: Screen> {
     /// otherwise wait for the next scheduled second, and a press must show
     /// on the next frame.
     pub(crate) stale: bool,
+    /// Whether the last try to draw a frame failed, so the window shows an
+    /// older one.
+    pub(crate) failing: bool,
+    /// Tells the guard when the window is up to date.
+    pub(crate) marks: Marks,
     /// The frames this run writes to disk, from `--capture`. A run that named
     /// no directory captures nothing.
     pub(crate) captures: Option<Captures>,
+    /// The failure of the GPU to act out, from `--fault`.
+    pub(crate) fault: Option<Fault>,
     pub(crate) stats: Stats,
     pub(crate) finished: bool,
 }

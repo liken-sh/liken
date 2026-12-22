@@ -88,8 +88,9 @@ const (
 	timeZoneVariable = "TZ"
 
 	// idleWindowGraceVariable is the number of seconds a client waits
-	// for its window before it exits non-zero. Without it, a client
-	// never exits for a missing window. The operator sets it only on
+	// for its window, or shows an old picture because it can't draw,
+	// before it exits non-zero. Without it, a client never exits for
+	// either. The operator sets it only on
 	// the idle container, because a playback pod can be audio-only.
 	idleWindowGraceVariable = "IDLE_WINDOW_GRACE_SECONDS"
 

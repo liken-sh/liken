@@ -115,7 +115,10 @@ impl<S: Screen> Ready<S> {
             }
             // The surface no longer fits the window, or the GPU is gone. The
             // next frame configures the surface again, one `STEP` later. If
-            // that never helps, the guard ends the process.
+            // that never helps, the guard ends the process. That includes a
+            // timeout, when a stalled compositor holds every buffer. The other
+            // screens wait for it, but an old picture here can say Ready while a
+            // session runs, so this one starts again.
             Err(error) => {
                 if !self.failing {
                     eprintln!("studio-screen: getting a frame to draw: {error}");

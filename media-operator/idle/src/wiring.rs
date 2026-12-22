@@ -13,9 +13,9 @@ use std::time::Duration;
 pub const PLAYER_NAME: &str = "IDLE_PLAYER_NAME";
 pub const PLAYER_COMPONENTS: &str = "IDLE_PLAYER_COMPONENTS";
 
-/// The seconds the client waits for a window before it exits. An unset
-/// or non-positive value turns the watchdog off, so a run outside a pod
-/// does not exit when it has no window.
+/// The seconds the client waits for a window, or shows an old picture,
+/// before it exits. An unset or non-positive value turns the watchdog and
+/// the guard off, so a run outside a pod does not exit for either.
 pub const WINDOW_GRACE: &str = "IDLE_WINDOW_GRACE_SECONDS";
 
 /// Set to `1` to bind the preview keys, which change the screen's state

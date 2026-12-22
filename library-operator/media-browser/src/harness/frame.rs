@@ -127,11 +127,30 @@ impl<S: Screen> Ready<S> {
                 self.stop(event_loop);
                 return;
             }
-            Err(_) => {
+            // The compositor holds every buffer, because it is busy or stopped.
+            // A new client would get no frame either, so this one keeps its
+            // picture and tries again. The price is that a swapchain that times
+            // out forever, under a compositor that works, never ends the
+            // process. wgpu waited for a second, so the tries don't spin.
+            Err(wgpu::SurfaceError::Timeout) => {
+                self.marks.mark();
+                self.stale = true;
+                return;
+            }
+            // The surface no longer fits the window, or the GPU is gone. The
+            // next frame configures the surface again. If that never helps,
+            // the guard ends the process.
+            Err(error) => {
+                if !self.failing {
+                    eprintln!("media-browser: getting a frame to draw: {error}");
+                }
+                self.failing = true;
                 self.resized = true;
+                self.stale = true;
                 return;
             }
         };
+        self.failing = false;
 
         // The clock starts after the swapchain image is in hand, so the frame
         // time measures the work of a frame and not the wait for the display.
@@ -192,6 +211,7 @@ impl<S: Screen> Ready<S> {
         let build_ms = drawn_ms + millis(submit_start.elapsed());
 
         frame.present();
+        self.marks.mark();
 
         // A captured frame draws twice and blocks on a readback, so it says
         // nothing about the cost of a frame and stays out of the numbers.
@@ -225,6 +245,9 @@ impl<S: Screen> Ready<S> {
         };
 
         let at = start.elapsed().as_secs_f64();
+        if let Some(fault) = self.fault.take_if(|fault| at >= fault.at) {
+            fault.strike(&self.device);
+        }
         // A covered screen's own schedule is not asked for, and the stale
         // glass does not wake the loop: a frame under the cover reaches
         // nobody. The script, the deadline, and the captures still do.
@@ -246,13 +269,23 @@ impl<S: Screen> Ready<S> {
             screen_next,
             self.timeline.next_due(),
             self.next_capture(),
+            self.fault.map(|fault| fault.at),
         ]
         .into_iter()
         .flatten()
         .min_by(f64::total_cmp)
         .map(|next| next.max(self.drawn + STEP));
 
-        match timeline::wake(self.resized, at, next) {
+        // After a failed try the surface is configured again, but not at once.
+        // A lost device fails every try, and without `STEP` between them the
+        // loop would use a whole core until the guard ends the process.
+        let wake = timeline::wake(self.resized && !self.failing, at, next);
+        // Under a film the browser draws nothing on purpose, so its picture
+        // can be out of date for hours and is still not an old one.
+        if covered || (wake != Wake::Now && !self.failing) {
+            self.marks.mark();
+        }
+        match wake {
             Wake::Now => {
                 event_loop.set_control_flow(ControlFlow::Poll);
                 self.window.request_redraw();

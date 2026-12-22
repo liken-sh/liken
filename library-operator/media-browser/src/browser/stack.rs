@@ -26,7 +26,20 @@ impl<S: Source, A: Art> Browser<S, A> {
         };
         top.reread(&mut self.source);
         top.read_progress(&mut self.source, &people, &viewers);
-        top.volume(&*self.store.borrow());
+        top.volume(&*self.store.borrow(), &mut self.biographies);
+    }
+
+    // Give the biographies that arrived to the pages that draw them. A page
+    // that was left takes nothing. The answer is whether a page changed.
+    pub(super) fn landed_biographies(&mut self) -> bool {
+        let landed = self.biographies.take();
+        let mut changed = false;
+        for biography in &landed {
+            for screen in &mut self.stack {
+                changed |= screen.take_biography(biography);
+            }
+        }
+        changed
     }
 
     // Do what the screen that took the press asked for. Only the browser
@@ -96,14 +109,14 @@ impl<S: Source, A: Art> Browser<S, A> {
     }
 
     // Push a screen, read how far the audience reached in what it draws,
-    // and read the files it draws off the volume. A screen reaches neither
+    // and ask for the files it draws off the volume. A screen reaches neither
     // for itself: only the browser holds the audience and the store that
     // resolves a library's root.
     pub(super) fn opened(&mut self, mut screen: screens::Screen) {
         let people = self.audience.current(self.clock).to_vec();
         let viewers = self.audience.viewers(self.clock);
         screen.read_progress(&mut self.source, &people, &viewers);
-        screen.volume(&*self.store.borrow());
+        screen.volume(&*self.store.borrow(), &mut self.biographies);
         self.stack.push(screen);
         self.on_strip = false;
         self.pages += 1;

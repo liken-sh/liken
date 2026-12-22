@@ -27,6 +27,7 @@ use crate::harness::{Screen, Waker};
 use crate::log::Log;
 use crate::look;
 use crate::motion::{Breath, Outline, Pace};
+use crate::screens::person::biography::Biographies;
 use crate::screens::upnext::{self, Next};
 use crate::screens::{self, Step, home, lights, loading, volume};
 use crate::views;
@@ -72,6 +73,8 @@ pub struct Browser<S: Source, A: Art> {
     // Where the home page's reads run. Every read after the first goes
     // through here, so the frame thread draws while the read runs.
     reader: reader::Reader,
+    // Where a person's biography is read, off the frame thread too.
+    biographies: Biographies,
     // Whether the home page is behind the catalog. A change the source
     // reports marks it, whether or not a page covers the home page,
     // because back pops to the home page with no read of its own.
@@ -221,6 +224,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             home,
             stack: Vec::new(),
             reader,
+            biographies: Biographies::default(),
             home_stale: false,
             row_stale: false,
             home_date,
@@ -1021,6 +1025,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let relisted = self.follow_people();
         let delivered = self.store.get_mut().delivered();
         let landed = self.landed_home();
+        let told = self.landed_biographies();
         // The source names what changed. A catalog change, and a progress
         // change no play names, go through the policy, which reads the whole
         // screen at once on a shown screen and holds the read on a hidden
@@ -1052,7 +1057,16 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let refreshed = self.refresh.shown() && !self.reader.reading() && self.refresh_home();
         let row = self.refresh.shown() && !self.reader.reading() && self.refresh_row();
         let asked = self.ask();
-        folded || relisted || delivered || landed || caught_up || live || refreshed || row || asked
+        folded
+            || relisted
+            || delivered
+            || landed
+            || told
+            || caught_up
+            || live
+            || refreshed
+            || row
+            || asked
     }
 
     // The page's backdrop is decoded at the logical size of the window,
@@ -1070,9 +1084,9 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         self.recut();
     }
 
-    // The source, the art store, the home page's reader, the bus, and the
-    // watch on the `Person` list deliver on threads of their own, so all
-    // five take the handle that wakes the loop.
+    // The source, the art store, the home page's reader, the reader of the
+    // biographies, the bus, and the watch on the `Person` list deliver on
+    // threads of their own, so each takes the handle that wakes the loop.
     fn wake_by(&mut self, wake: Waker) {
         self.source.wake_by(wake.clone());
         if let Some(people) = &self.people {
@@ -1082,6 +1096,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             bus.wake_on_delivery(wake.clone());
         }
         self.reader.wake_by(wake.clone());
+        self.biographies.wake_by(wake.clone());
         self.store.get_mut().wake_by(wake);
     }
 

@@ -9,6 +9,7 @@ mod cache;
 mod faces;
 mod flags;
 mod ground;
+mod old_picture;
 mod picker;
 mod progress;
 mod screens;
@@ -28,6 +29,9 @@ struct Run {
     exit: String,
     log: String,
     seconds: f64,
+    // The user and system CPU time of the browser, in seconds, from the
+    // shell's `times`.
+    cpu: f64,
 }
 
 // A directory of this run's own, so one run never reads another's
@@ -75,8 +79,15 @@ fn headless(dir: &Path, flags: &[&str]) -> Run {
 // window grace arrive that way in a pod, so a test that reads them states
 // them here and not on the command line.
 fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Run {
+    headless_beside(":", dir, environment, flags)
+}
+
+// The same run, beside a shell script that changes something about the
+// compositor. In the script, `$BROWSER` is the browser's binary.
+fn headless_beside(script: &str, dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Run {
     let log_path = dir.join("log");
     let exit_path = dir.join("exit");
+    let times_path = dir.join("times");
     let log_file = std::fs::File::create(&log_path).expect("create the log");
 
     // Cage sets WAYLAND_DISPLAY for its child. Set the mode there before
@@ -85,17 +96,23 @@ fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Ru
     // its own.
     let started = Instant::now();
     let status = bounded("cage")
-        .args([
-            "--",
-            "sh",
-            "-c",
+        .args(["--", "sh", "-c"])
+        // A shell of its own runs the browser, so `times` counts neither
+        // wlr-randr nor the script.
+        .arg(format!(
             r#"
             wlr-randr --output HEADLESS-1 --custom-mode 1920x1080 || exit 1
-            env POD_NAMESPACE=house "$@"
-            echo $? > "$0"
-        "#,
-        ])
+            ({script}) &
+            exec sh -c '
+                times_path=$1; shift
+                env POD_NAMESPACE=house "$@"
+                echo $? > "$0"
+                times > "$times_path"
+            ' "$0" "$@"
+        "#
+        ))
         .arg(&exit_path)
+        .arg(&times_path)
         .args(
             environment
                 .iter()
@@ -103,6 +120,7 @@ fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Ru
         )
         .arg(BINARY)
         .args(flags)
+        .env("BROWSER", BINARY)
         .env_remove("WAYLAND_DISPLAY")
         .env("WLR_BACKENDS", "headless")
         .env("WLR_LIBINPUT_NO_DEVICES", "1")
@@ -120,7 +138,24 @@ fn headless_with(dir: &Path, environment: &[(&str, &str)], flags: &[&str]) -> Ru
         exit: read(&exit_path).trim().to_string(),
         seconds: started.elapsed().as_secs_f64(),
         log: read(&log_path),
+        cpu: children_cpu(&read(&times_path)),
     }
+}
+
+// The second line of the shell's `times` is the time of its children, such
+// as `0m0.12s 0m0.05s`.
+fn children_cpu(times: &str) -> f64 {
+    times
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|field| field.strip_suffix('s')?.split_once('m'))
+        .map(|(minutes, seconds)| {
+            minutes.parse::<f64>().unwrap_or(f64::NAN) * 60.0
+                + seconds.parse::<f64>().unwrap_or(f64::NAN)
+        })
+        .sum()
 }
 
 // One captured frame carries a drawing. The elements are light on a

@@ -175,6 +175,14 @@ again. The container exits when the client exits with any other code,
 when the same compositor is still running, or when no compositor
 accepts a connection within a time limit.
 
+A display also keeps the last picture of a client that stops drawing,
+for example after its GPU device is lost. So exit when your picture has
+been out of date for longer than the grace period. The operator's own
+client exits with code 8 then. Don't count the time that a film covers
+your window if your client draws nothing while it's covered. Don't count
+the time that the compositor holds all of your buffers either, because a
+new client couldn't draw then.
+
 ## Read the presses
 
 The program that draws the screen also handles the controllers. The

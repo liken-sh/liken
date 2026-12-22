@@ -10,6 +10,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use rustix::event::{PollFd, PollFlags, poll};
 
@@ -32,13 +33,22 @@ impl Drop for Broker {
 
 /// Publish one message when the browser subscribes.
 pub fn publishing(topic: &str, payload: &str) -> Broker {
+    publishing_in_turn(topic, &[(0, payload)])
+}
+
+/// Publish these messages after the browser subscribes. Each one comes with
+/// the seconds to wait before it.
+pub fn publishing_in_turn(topic: &str, payloads: &[(u64, &str)]) -> Broker {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on loopback");
     listener.set_nonblocking(true).unwrap();
     let address = format!(
         "mqtt://{}",
         listener.local_addr().expect("the port the kernel gave")
     );
-    let message = publish(topic, payload);
+    let messages: Vec<_> = payloads
+        .iter()
+        .map(|(wait, payload)| (Duration::from_secs(*wait), publish(topic, payload)))
+        .collect();
     let worker = thread::spawn(move || {
         let mut ready = [PollFd::new(&listener, PollFlags::IN)];
         if poll(&mut ready, Some(&CAP.try_into().unwrap())).unwrap() == 0 {
@@ -53,7 +63,15 @@ pub fn publishing(topic: &str, payload: &str) -> Broker {
                 CONNECT => vec![0x20, 0x02, 0x00, 0x00],
                 SUBSCRIBE => {
                     let mut reply = suback(&body);
-                    reply.extend(&message);
+                    for (wait, message) in &messages {
+                        if !wait.is_zero() {
+                            if stream.write_all(&std::mem::take(&mut reply)).is_err() {
+                                return;
+                            }
+                            thread::sleep(*wait);
+                        }
+                        reply.extend(message);
+                    }
                     reply
                 }
                 PINGREQ => vec![0xD0, 0x00],
