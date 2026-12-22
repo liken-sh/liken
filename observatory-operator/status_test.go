@@ -258,20 +258,19 @@ func TestADeviceThatComesBackIsSetUpAgain(t *testing.T) {
 			return slices.Contains(w.indi.connected("east-telescope"), "CCD Simulator") &&
 				w.indi.count("east-telescope", "CCD Simulator.CCD_GAIN") == gains+1
 		})
-		// A device that a person disconnects stays disconnected.
+		// A device that a person disconnects stays disconnected for long
+		// enough to change its port, and then connects again.
 		connects := w.indi.count("east-telescope", "Focuser Simulator.CONNECTION")
 		client, _ := w.indi.DialContext(t.Context(), "tcp", "east-telescope.observatory.svc:7624")
 		defer client.Close()
 		go func() { _, _ = io.Copy(io.Discard, client) }()
 		_, _ = client.Write([]byte(`<newSwitchVector device="Focuser Simulator" name="CONNECTION"><oneSwitch name="CONNECT">Off</oneSwitch><oneSwitch name="DISCONNECT">On</oneSwitch></newSwitchVector>`))
-		time.Sleep(time.Minute)
+		time.Sleep(reconnectFirst - time.Second)
 		synctest.Wait()
-		if slices.Contains(w.indi.connected("east-telescope"), "Focuser Simulator") {
-			t.Error("the focuser connected again, want it left disconnected")
-		}
 		if n := w.indi.count("east-telescope", "Focuser Simulator.CONNECTION"); n != connects+1 {
 			t.Errorf("CONNECTION changes = %d, want only the person's", n-connects)
 		}
+		w.wantConnected("east-telescope", "Focuser Simulator", 10*time.Second)
 	})
 }
 

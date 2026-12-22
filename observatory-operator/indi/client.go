@@ -379,6 +379,23 @@ func (c *Client) Revision(device, name string) uint64 {
 	return 0
 }
 
+// DefinedAt identifies the driver process behind a property. defined is
+// the revision at which the device first defined the property on this
+// connection, or 0 when it defines none. A driver that answers a
+// getProperties defines its properties again and defined stays the
+// same. A driver that restarts gets a higher number, because
+// indiserver deletes its device first. connection counts the client's
+// connections: a new one reads every definition again, so a higher
+// number there does not mean that the driver restarted.
+func (c *Client) DefinedAt(device, name string) (defined, connection uint64) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if e := c.store.entry(device, name); e != nil {
+		return e.defined, c.store.connection
+	}
+	return 0, c.store.connection
+}
+
 // write sends one message on the current connection, or returns
 // ErrNotConnected.
 func (c *Client) write(message []byte) error {

@@ -46,6 +46,10 @@ type indiServer struct {
 	// epoch is the number of the server's last structural change, from
 	// epochs (locks.go).
 	epoch atomic.Uint64
+	// links holds the operator's connection to each INDI device, by the
+	// device's name (connections.go).
+	linksMu sync.Mutex
+	links   map[string]*link
 }
 
 type servers struct {
@@ -114,7 +118,7 @@ func (s *servers) open(parent context.Context, name, source string) *indiServer 
 	if s.o.dialer != nil {
 		options = append(options, indi.WithDialer(s.o.dialer))
 	}
-	server := &indiServer{name: name, source: source, client: indi.NewClient(address, options...), lock: newLock(), cancel: cancel, done: make(chan struct{})}
+	server := &indiServer{name: name, source: source, client: indi.NewClient(address, options...), lock: newLock(), links: map[string]*link{}, cancel: cancel, done: make(chan struct{})}
 	server.epoch.Store(epochs.Add(1))
 	events := server.client.Subscribe(ctx)
 	s.o.series.observation(source, false)
@@ -123,13 +127,18 @@ func (s *servers) open(parent context.Context, name, source string) *indiServer 
 	// waiting for a property and the status writer reports it. An
 	// Updated or Message event cannot change which properties the server
 	// defines, so it only notifies o.changed. Any other event can, so it
-	// also advances the server's epoch and notifies o.structure.
+	// also advances the server's epoch and notifies o.structure. An
+	// update of CONNECTION notifies o.structure too, because a device
+	// that disconnects must be connected again (connections.go).
 	group.Go(func() {
 		for e := range events {
 			s.o.series.observation(source, e.Kind != indi.Disconnected)
-			if e.Kind == indi.Updated || e.Kind == indi.Message {
+			switch {
+			case e.Kind == indi.Updated && e.Property == "CONNECTION":
+				s.o.structure.notify()
+			case e.Kind == indi.Updated || e.Kind == indi.Message:
 				s.o.changed.notify()
-			} else {
+			default:
 				server.epoch.Store(epochs.Add(1))
 				s.o.structure.notify()
 			}

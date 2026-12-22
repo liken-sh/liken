@@ -123,10 +123,9 @@ is `Starting`, and the `Ready` message of the device or its `Guider`
 reads `Creating pod <name>`. When the operator creates the pod, it
 posts a `PodCreated` Event on the device, the `Guider`, or the
 `Telescope` or `Observatory` whose INDI server the pod runs. A new INDI
-server starts each driver disconnected, so the operator connects each
-device and writes its settings again. It does the same for a driver
-that restarts. A device that a person disconnects in KStars stays
-disconnected. A new PHD2 starts idle and not calibrated. The operator
+server starts each driver disconnected, and so does a driver that
+restarts, so the operator [connects each device
+again](#a-device-that-disconnects). A new PHD2 starts idle and not calibrated. The operator
 connects its camera and mount once, and the holder must calibrate and
 start guiding again. During activation, before its step creates the
 pod, the device's message reads `Waiting for activation to create pod
@@ -155,6 +154,27 @@ and message. The transition is a `Warning` Event when `ParentFound` is
 `AttentionNeeded` is `True`. `kubectl describe` lists Events for an
 hour. Your own write of `SetUp` posts no Event, and its expiry posts a
 `Normal` Event with the reason `Expired`.
+
+## A device that disconnects
+
+From the step that first connects a device until the step that
+disconnects it, the operator keeps the device connected. It does this in
+every phase, including a reservation that is `Failed`, because a mount
+or a dome that is disconnected can't park.
+
+When a driver restarts, the operator connects the device at once. When
+the driver kept running, because the hardware dropped out or a person
+disconnected the device in KStars, the operator waits 10 seconds first,
+so you can disconnect a device to change its port and connect it again.
+It asks a device that doesn't connect again after 10 seconds, and
+doubles the wait up to 2 minutes. Meanwhile the device's `Ready` message
+gives the error.
+
+After it connects a device, the operator writes the device's settings
+again. A dome gets its lock policies first, because without them it
+would close on a mount that isn't parked. No procedure moves a device
+until this is done. When a driver refuses one of the settings, the
+device is `Error`, and its procedures still run.
 
 ## A pod that the kubelet ended
 

@@ -519,6 +519,12 @@ func (o *operator) deviceHandle(ctx context.Context, c procCall, report func(str
 			return handle{}, fmt.Errorf("%s is not connected", c.res)
 		}
 	}
+	// A driver that has just restarted may be connected and still lack
+	// the policies that keep a roof off a telescope.
+	h, err := o.awaitSetUp(ctx, report, ref, h)
+	if err != nil {
+		return handle{}, err
+	}
 	// After an operator restart, the server sends each device's
 	// definitions again, and an interface's properties can arrive after
 	// CONNECTION, so detect waits for them.

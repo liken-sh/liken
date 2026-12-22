@@ -243,3 +243,35 @@ func (o *operator) needsInterfaceCheck(h handle) bool {
 	}
 	return !checked || v.lacking == ""
 }
+
+// checkLimit bounds one check of a server's interfaces, including the
+// wait for the locks (withLocks).
+const checkLimit = 2 * time.Minute
+
+// locksOf returns the locks that a runner takes to change the devices
+// on a server. The observatory's server is shared by the runners of
+// several telescopes, so it takes the site's lock and then the
+// server's. A telescope's server takes the server's lock alone.
+func (o *operator) locksOf(ref serverRef, server *indiServer) []lock {
+	if ref.kind == observatory.ObservatoryKind {
+		return []lock{o.siteLock(ref.name), server.lock}
+	}
+	return []lock{server.lock}
+}
+
+// withLocks takes the locks in order, runs work, and releases them, with
+// a deadline of checkLimit over the waits and the work. Every caller
+// that takes a site's lock and its server's lock takes the site's
+// first, so two runners cannot deadlock. The deadline keeps a driver
+// that never responds from blocking the runner and the locks.
+func withLocks(ctx context.Context, locks []lock, work func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
+	defer cancel()
+	for _, l := range locks {
+		if err := l.acquire(ctx); err != nil {
+			return err
+		}
+		defer l.release()
+	}
+	return work(ctx)
+}

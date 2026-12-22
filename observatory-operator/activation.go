@@ -270,6 +270,9 @@ func (r *runner) startSite(ctx context.Context, w *stepWork) (outcome, error) {
 	if err != nil {
 		return outcome{}, err
 	}
+	for _, h := range handles {
+		h.markReady()
+	}
 	notes = append(notes, configured...)
 	return done("%s", strings.Join(append([]string{fmt.Sprintf("connected %s on %s", names(devices), ref)}, notes...), "; "))
 }

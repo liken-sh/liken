@@ -271,6 +271,6 @@ func capturing(s phd2.State) bool {
 }
 
 // guiderLimit is the deadline for the steady runner to create a
-// guider's pod again and connect PHD2, as reapplyLimit is for one
+// guider's pod again and connect PHD2, as setUpLimit is for one
 // device.
 const guiderLimit = 2 * time.Minute

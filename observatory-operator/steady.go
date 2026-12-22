@@ -11,14 +11,9 @@ package main
 //     the session waits for the next session (tree.server).
 //     None of this waits for a pod that is terminating.
 //   - It keeps the telescope's guider running (guidersteady.go).
-//   - When a driver defines CONNECTION again and the device is
-//     disconnected, it connects and configures the device again. A
-//     driver does that after its pod restarts, and every driver does
-//     after the server restarts, with its settings lost. The driver of
-//     a device that KStars disconnects on purpose does not define
-//     CONNECTION again, so the device stays disconnected.
 //
-// All of it ends at once at spec.end and at a delete.
+// All of it ends at once at spec.end and at a delete. The connections to
+// the devices are kept in every phase, so connections.go keeps them.
 
 import (
 	"context"
@@ -27,21 +22,15 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/events"
-	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
-// reapplyLimit bounds reconnecting and configuring one device,
-// including the wait for the locks (withLocks).
-const reapplyLimit = 2 * time.Minute
-
 // steady runs the loop described at the top of the file until the
 // reservation ends or is deleted. It runs a pass each time the tree
-// changes or a device defines CONNECTION.
+// changes or a server's drivers do.
 func (r *runner) steady(ctx context.Context) {
 	// The work of a pass runs under a context that ends with the
 	// reservation, so spec.end and a delete never wait for a device that
@@ -50,11 +39,6 @@ func (r *runner) steady(ctx context.Context) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go r.cancelOnEnding(ctx, cancel)
-	returned := newAppearances()
-	// subscribed records the client of each server that returned
-	// subscribes to, so the runner subscribes again when a server gets a
-	// new client.
-	subscribed := map[string]*indi.Client{}
 	// lastInputs is the podInputs of the last keepPods that succeeded.
 	lastInputs := ""
 	// kept holds the replacements of the pods that the kubelet ended.
@@ -80,12 +64,6 @@ func (r *runner) steady(ctx context.Context) {
 			continue
 		}
 		site := serverRef{observatory.ObservatoryKind, telescope.Spec.Observatory}
-		for _, s := range []serverRef{ref, site} {
-			if server, ok := r.o.servers.get(s.String()); ok && subscribed[s.String()] != server.client {
-				subscribed[s.String()] = server.client
-				returned.subscribe(ctx, server, r.o.structure)
-			}
-		}
 		if inputs := podInputs(t, ref, telescope); inputs != lastInputs {
 			if err := r.keepPods(ctx, t, ref, telescope, devices); err != nil {
 				r.o.logf("keeping the pods of %s: %v", ref, err)
@@ -93,11 +71,7 @@ func (r *runner) steady(ctx context.Context) {
 				lastInputs = inputs
 			}
 		}
-		r.reapply(ctx, t, ref, returned)
 		r.keepGuider(ctx, r.o.snapshot(), ref, telescope)
-		if site, ok := t.observatories[telescope.Spec.Observatory]; ok {
-			r.reapplySite(ctx, t, site, returned)
-		}
 		for _, s := range []serverRef{ref, site} {
 			r.checkInterfaces(ctx, t, s)
 		}
@@ -156,9 +130,9 @@ func (r *runner) keepPods(ctx context.Context, t *tree, ref serverRef, telescope
 
 // keepServer creates the server's pod and each device's pod when they
 // are gone, and releases the devices that left the server
-// (releaseLeft). It does not switch a Switch's outputs on, because a
-// new server pod starts every driver disconnected. reapply switches
-// them on when the Switch's driver defines CONNECTION.
+// (releaseLeft). It connects no device and switches no output on,
+// because a new pod's driver takes a while to define its device.
+// keepConnections does both when it has.
 func (r *runner) keepServer(ctx context.Context, t *tree, ref serverRef, owner observatory.ObjectMeta, devices []*device) error {
 	about := reference(ref.kind, owner)
 	// A pod that waits for its replacement (errReplaceLater) does not
@@ -253,225 +227,4 @@ func podInputs(t *tree, ref serverRef, telescope *observatory.Telescope) string 
 		fmt.Fprintf(&b, "service %s %s\n", name, t.services[name].Metadata.ResourceVersion)
 	}
 	return b.String()
-}
-
-// appearances records which INDI devices defined CONNECTION on each
-// server since the runner last checked them (take).
-type appearances struct {
-	mu      sync.Mutex
-	devices map[string]bool
-	// counted records, for each subscribed server, the devices that take
-	// has checked since the subscription opened. The client can receive
-	// a server's definitions before the subscription opens, so take
-	// reports each device once on its first check. The runner finds a
-	// device only after its driver defines DRIVER_INFO, which can be
-	// several passes later, so each device is counted at its own first
-	// check.
-	counted map[string]map[string]bool
-}
-
-func newAppearances() *appearances {
-	return &appearances{devices: map[string]bool{}, counted: map[string]map[string]bool{}}
-}
-
-func (a *appearances) opened(server string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.counted[server] = map[string]bool{}
-}
-
-// subscribe records each CONNECTION definition that the server's client
-// receives, and notifies changed so the runner runs another pass.
-func (a *appearances) subscribe(ctx context.Context, server *indiServer, changed *changeNotifier) {
-	events := server.client.Subscribe(ctx)
-	a.opened(server.name)
-	go func() {
-		for e := range events {
-			if e.Kind == indi.Defined && e.Property == "CONNECTION" {
-				a.mu.Lock()
-				a.devices[server.name+"/"+e.Device] = true
-				a.mu.Unlock()
-				changed.notify()
-			}
-		}
-	}()
-}
-
-// take reports whether the device defined CONNECTION since the last
-// call, or is checked for the first time since the subscription
-// opened, and clears the record.
-func (a *appearances) take(server, device string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	key := server + "/" + device
-	defined := a.devices[key]
-	delete(a.devices, key)
-	if counted, open := a.counted[server]; open && !counted[device] {
-		counted[device] = true
-		defined = true
-	}
-	return defined
-}
-
-// reapply reconnects and configures again each of the telescope's
-// devices whose driver came back disconnected, and switches a Switch's
-// outputs on again. An INDI device can serve several resources, so the
-// resource that runs its driver connects it, and then each resource of
-// the device is checked and configured.
-func (r *runner) reapply(ctx context.Context, t *tree, ref serverRef, returned *appearances) {
-	devices := t.devicesOn(ref)
-	switches, others := t.partition(devices)
-	all := r.o.handlesOf(t, ref, inOrder(others, connectOrder))
-	_, site, err := r.siteOf(t)
-	if err != nil {
-		return
-	}
-	for _, group := range byDevice(r.o.handlesOf(t, ref, switches)) {
-		if !returned.take(ref.String(), group[0].name) || group[0].connected() {
-			continue
-		}
-		r.reapplyDevice(ctx, ref, group, func(ctx context.Context) error {
-			if err := connectGroup(ctx, r.o, group); err != nil {
-				return err
-			}
-			_, err := r.o.setOutputs(ctx, r.o.snapshot(), devices, true)
-			return err
-		})
-	}
-	for _, group := range byDevice(all) {
-		if !returned.take(ref.String(), group[0].name) || group[0].connected() {
-			continue
-		}
-		r.reapplyDevice(ctx, ref, group, func(ctx context.Context) error {
-			if err := connectGroup(ctx, r.o, group); err != nil {
-				return err
-			}
-			var notes []string
-			for _, h := range group {
-				if _, err := r.o.configureDevice(ctx, t, site, h, all, &notes); err != nil {
-					return err
-				}
-				if setpoint := coolSetpoint(h.d); interfaces[h.d.kind].cooler && setpoint != nil && h.serving() {
-					// Write the setpoint from the camera's activation
-					// again, without waiting for the sensor to reach it.
-					if _, err := optional(ctx, h, "CCD_TEMPERATURE", map[string]float64{"CCD_TEMPERATURE_VALUE": *setpoint}, &notes); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		})
-	}
-}
-
-// reapplySite reconnects each of the observatory's devices whose driver
-// came back disconnected. For a Switch it switches the outputs on
-// again. It configures every other device again and sets the dome
-// lock policies again (domePolicies).
-func (r *runner) reapplySite(ctx context.Context, t *tree, site *observatory.Observatory, returned *appearances) {
-	ref := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
-	devices := t.devicesOn(ref)
-	switches, others := t.partition(devices)
-	ordered := append(switches, inOrder(others, siteOrder)...)
-	for _, group := range byDevice(r.o.handlesOf(t, ref, ordered)) {
-		if !returned.take(ref.String(), group[0].name) || group[0].connected() {
-			continue
-		}
-		r.reapplyDevice(ctx, ref, group, func(ctx context.Context) error {
-			if err := connectGroup(ctx, r.o, group); err != nil {
-				return err
-			}
-			if t.powers(group[0].d) {
-				_, err := r.o.setOutputs(ctx, r.o.snapshot(), devices, true)
-				return err
-			}
-			var notes []string
-			byKey := map[string]handle{}
-			for _, h := range group {
-				if _, err := r.o.configureDevice(ctx, t, site, h, nil, &notes); err != nil {
-					return err
-				}
-				byKey[h.d.key()] = h
-			}
-			_, err := domePolicies(ctx, t, site, byKey)
-			return err
-		})
-	}
-}
-
-// byDevice groups handles by their INDI device. The groups follow the
-// order of the first handle of each, and in each group the handle of
-// the resource that runs the driver comes first. A handle of a served
-// resource whose owner is not among the handles is left out, because
-// the owner's group is the one that connects the device.
-func byDevice(handles []handle) [][]handle {
-	var out [][]handle
-	at := map[string]int{}
-	for _, h := range owners(handles) {
-		at[h.name] = len(out)
-		out = append(out, []handle{h})
-	}
-	for _, h := range handles {
-		if i, ok := at[h.name]; ok && !h.d.runsDriver() {
-			out[i] = append(out[i], h)
-		}
-	}
-	return out
-}
-
-// connectGroup connects one INDI device through the resource that runs
-// its driver, and then checks each resource of the group (detect).
-func connectGroup(ctx context.Context, o *operator, group []handle) error {
-	if err := group[0].connect(ctx); err != nil {
-		return err
-	}
-	for _, h := range group {
-		o.detect(ctx, h)
-	}
-	return nil
-}
-
-// reapplyDevice runs work for one INDI device under the server's locks
-// (withLocks). It records a failure as a fault on the resource that runs
-// the driver and does not end the reservation, because the holder can
-// still use the other devices. A success clears the fault of each
-// resource on the device.
-func (r *runner) reapplyDevice(ctx context.Context, ref serverRef, group []handle, work func(context.Context) error) {
-	h := group[0]
-	if err := withLocks(ctx, r.o.locksOf(ref, h.server), work); err != nil {
-		r.o.fault(h.d, err)
-		r.o.logf("setting up %s again: %v", h, err)
-		return
-	}
-	for _, member := range group {
-		r.o.fault(member.d, nil)
-	}
-}
-
-// locksOf returns the locks that a runner takes to change the devices
-// on a server. The observatory's server is shared by the runners of
-// several telescopes, so it takes the site's lock and then the
-// server's. A telescope's server takes the server's lock alone.
-func (o *operator) locksOf(ref serverRef, server *indiServer) []lock {
-	if ref.kind == observatory.ObservatoryKind {
-		return []lock{o.siteLock(ref.name), server.lock}
-	}
-	return []lock{server.lock}
-}
-
-// withLocks takes the locks in order, runs work, and releases them, with
-// a deadline of reapplyLimit over the waits and the work. Every caller
-// that takes a site's lock and its server's lock takes the site's
-// first, so two runners cannot deadlock. The deadline keeps a driver
-// that never responds from blocking the runner and the locks.
-func withLocks(ctx context.Context, locks []lock, work func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(ctx, reapplyLimit)
-	defer cancel()
-	for _, l := range locks {
-		if err := l.acquire(ctx); err != nil {
-			return err
-		}
-		defer l.release()
-	}
-	return work(ctx)
 }

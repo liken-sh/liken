@@ -70,11 +70,11 @@ func (r *runner) keepGuider(ctx context.Context, t *tree, ref serverRef, telesco
 }
 
 // gearConnected reports whether every device that the guider uses is
-// connected on the INDI server. The runner waits for this, or PHD2
-// would connect a device before the runner configures it (steady.go).
+// connected on the INDI server and set up. The runner waits for this, or
+// PHD2 would connect a device before it is configured (connections.go).
 func gearConnected(handles map[string]handle) bool {
 	for _, h := range handles {
-		if !h.connected() {
+		if !h.ready() {
 			return false
 		}
 	}

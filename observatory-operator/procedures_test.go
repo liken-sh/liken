@@ -299,9 +299,9 @@ func TestAfterWaitsForTheRunsOfTheSameStep(t *testing.T) {
 	}
 }
 
-// Deactivation skips the action of a device that is not connected,
-// such as a camera that a person disconnected in KStars.
-func TestDeactivationSkipsADeviceThatIsNotConnected(t *testing.T) {
+// A camera that a person disconnected in KStars is connected again, so
+// deactivation warms it.
+func TestDeactivationWarmsACameraThatAPersonDisconnected(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := readyWorld(t)
@@ -309,7 +309,7 @@ func TestDeactivationSkipsADeviceThatIsNotConnected(t *testing.T) {
 		at := time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
 		w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop", "end": at})
 		r := w.phase("east-tonight", observatory.ReservationReleased, 10*time.Minute)
-		want := "Camera east-main warm: 5 °C within 0.5 °C Skipped: Camera east-main is not connected"
+		want := "Camera east-main warm: 5 °C within 0.5 °C Done"
 		if text := stepText(stepOf(r, observatory.StepDeactivation)); !strings.Contains(text, want) {
 			t.Errorf("Deactivation =\n%s\nwant %q", text, want)
 		}

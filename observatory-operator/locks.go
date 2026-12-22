@@ -218,20 +218,20 @@ func (o *operator) explainRefusal(c procCall, h handle, a action, err error) err
 // keepLocks relays the park reports after each change, and writes each
 // mount's DOME_POLICY to match its observatory's domes (domepolicy.go).
 func (o *operator) keepLocks(ctx context.Context) {
-	policies := &mountPolicies{tried: map[string]string{}}
+	policies := &mountPolicies{tried: map[string]*policyWrite{}}
 	defer policies.group.Wait()
 	for {
 		wake := o.changed.wait()
+		var due time.Time
 		if o.stores.ready() {
 			began := time.Now()
 			failed := o.relayLocks(o.snapshot())
-			o.keepDomePolicies(ctx, policies)
+			due = o.keepDomePolicies(ctx, policies)
 			o.series.m.observePass(observatory.ObservatoryKind.Name, time.Since(began), failed)
 		}
-		select {
-		case <-ctx.Done():
+		awaitChangeOr(ctx, wake, due)
+		if ctx.Err() != nil {
 			return
-		case <-wake:
 		}
 	}
 }

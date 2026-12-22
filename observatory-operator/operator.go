@@ -199,6 +199,7 @@ func (o *operator) run(ctx context.Context, s *stores) {
 	var group sync.WaitGroup
 	group.Go(func() { o.writeStatuses(ctx) })
 	group.Go(func() { o.keepLocks(ctx) })
+	group.Go(func() { o.keepConnections(ctx) })
 	group.Go(func() { o.keepTriggers(ctx) })
 	defer func() {
 		group.Wait()
@@ -397,8 +398,9 @@ func (o *operator) sleepUntil(ctx context.Context, when time.Time) {
 }
 
 // awaitChangeOr waits for wake to fire, for ctx to end, or for when to
-// pass. A zero when sets no time limit. The timer is a clock for the
-// dawn that ends a gate's wait (requires.go).
+// pass. A zero when sets no time limit. The timer is a clock for a time
+// that no event marks: the dawn that ends a gate's wait (requires.go),
+// or the next try of a backoff.
 func awaitChangeOr(ctx context.Context, wake <-chan struct{}, when time.Time) {
 	var at <-chan time.Time
 	if !when.IsZero() {

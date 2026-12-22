@@ -20,7 +20,7 @@ import (
 // unparks it.
 //
 // The operator writes the settings again only after a device's driver
-// restarts (steady.go). So a client such as a sequencer can change a
+// restarts (connections.go). So a client such as a sequencer can change a
 // camera's gain for one frame, and the operator does not undo it.
 func (r *runner) configure(ctx context.Context, w *stepWork) (outcome, error) {
 	t, handles, err := r.telescopeHandles(ctx, w)
@@ -55,6 +55,9 @@ func (r *runner) configure(ctx context.Context, w *stepWork) (outcome, error) {
 		}
 	}
 	r.o.relayLocks(r.o.snapshot())
+	for _, h := range owners(all) {
+		h.markReady()
+	}
 	if len(wrote) == 0 && len(notes) == 0 {
 		return skipped("found every setting in place")
 	}
@@ -176,23 +179,33 @@ func domePolicies(ctx context.Context, t *tree, site *observatory.Observatory, h
 		if !ok {
 			continue
 		}
-		changed, err := h.setSwitches(ctx, "DOME_SHUTTER_PARK_POLICY", map[string]bool{
-			"SHUTTER_CLOSE_ON_PARK":  true,
-			"SHUTTER_OPEN_ON_UNPARK": true,
-		})
+		wrote, err := domePolicy(ctx, h)
 		if err != nil {
 			return nil, err
 		}
-		if changed {
-			notes = append(notes, "wrote the shutter policy of "+d.kind.Name+" "+d.name())
-		}
-		changed, err = lockPolicy(ctx, h, "MOUNT_POLICY", "MOUNT_LOCKS", "MOUNT_IGNORED", true, &notes)
-		if err != nil {
-			return nil, err
-		}
-		if changed {
-			notes = append(notes, "wrote the mount policy of "+d.kind.Name+" "+d.name())
-		}
+		notes = append(notes, wrote...)
+	}
+	return notes, nil
+}
+
+func domePolicy(ctx context.Context, h handle) ([]string, error) {
+	var notes []string
+	changed, err := h.setSwitches(ctx, "DOME_SHUTTER_PARK_POLICY", map[string]bool{
+		"SHUTTER_CLOSE_ON_PARK":  true,
+		"SHUTTER_OPEN_ON_UNPARK": true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		notes = append(notes, "wrote the shutter policy of "+h.String())
+	}
+	changed, err = lockPolicy(ctx, h, "MOUNT_POLICY", "MOUNT_LOCKS", "MOUNT_IGNORED", true, &notes)
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		notes = append(notes, "wrote the mount policy of "+h.String())
 	}
 	return notes, nil
 }

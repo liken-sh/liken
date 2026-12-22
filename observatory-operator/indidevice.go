@@ -67,14 +67,30 @@ func isConnected(p indi.Property) bool {
 	return p.State != indi.Alert && slices.Equal(p.On(), []string{"CONNECT"})
 }
 
+// connect connects the device for a step. The caller writes the settings
+// afterward and then calls markReady.
 func (h handle) connect(ctx context.Context) error {
+	l := h.link()
+	if err := l.lock.acquire(ctx); err != nil {
+		return err
+	}
+	defer l.lock.release()
+	h.changeLink(func(l *link) { l.released = false })
 	if err := h.client().ConnectDevice(ctx, h.name); err != nil {
 		return fmt.Errorf("%s: connecting %s: %w", h, h.name, err)
 	}
 	return nil
 }
 
+// disconnect disconnects the device for a step, and marks it released
+// first, so keepConnections leaves it disconnected.
 func (h handle) disconnect(ctx context.Context) error {
+	h.changeLink(func(l *link) { l.released, l.ready = true, false })
+	l := h.link()
+	if err := l.lock.acquire(ctx); err != nil {
+		return err
+	}
+	defer l.lock.release()
 	if err := h.client().DisconnectDevice(ctx, h.name); err != nil {
 		return fmt.Errorf("%s: disconnecting %s: %w", h, h.name, err)
 	}

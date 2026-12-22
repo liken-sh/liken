@@ -213,8 +213,8 @@ again within the action's timeout, and the action fails if it can't.
 - A `DOME_POLICY` write that timed out or lost its connection is tried
   again the same way. A write that the driver refused with an `Alert`
   isn't, until the policy or the driver changes. This settles the open
-  problem [A failed `DOME_POLICY` write is not
-  retried](open-problems/a-failed-dome-policy-write-is-not-retried.md).
+  problem "A failed `DOME_POLICY` write is not retried", which part one
+  deleted.
 - A step that an operator restart interrupted keeps its original
   deadline, or gets one minute from the restart if that is later.
 

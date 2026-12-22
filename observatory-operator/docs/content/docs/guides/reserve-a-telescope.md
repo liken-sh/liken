@@ -117,8 +117,9 @@ While the reservation is `Ready`, you drive the telescope from KStars.
 The operator acts on the equipment only in these cases:
 
 * When a device's pod is deleted, it starts the pod again and
-  connects the device when its driver is back. A device that you
-  disconnect in KStars stays disconnected.
+  connects the device when its driver is back. It also connects a
+  device again 10 seconds after you disconnect it in KStars, because a
+  device that isn't connected can't park at the end of the night.
 * It runs the triggers you declared, such as parking the dome when the
   weather station reports unsafe weather.
 * It sends the park state of the dome to the mounts, and the park
