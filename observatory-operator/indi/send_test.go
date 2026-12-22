@@ -437,6 +437,9 @@ func TestCompletedAt(t *testing.T) {
 		{"a move that is still running", []string{update("Busy", "On", "Off")}, false},
 		{"a move that ended well", []string{update("Busy", "On", "Off"), update("Ok", "On", "Off")}, true},
 		{"a move with no Busy", []string{update("Ok", "On", "Off")}, true},
+		{"a driver that starts and reports its state", []string{update("Idle", "Off", "Off"), update("Ok", "On", "Off")}, false},
+		{"a stopped move that a person finished by hand", []string{update("Alert", "Off", "Off"), update("Ok", "On", "Off")}, true},
+		{"an error that the driver took back", []string{update("Alert", "Off", "On"), update("Ok", "Off", "On")}, false},
 		{"a move that stopped", []string{update("Busy", "On", "Off"), update("Alert", "Off", "Off")}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -413,10 +413,11 @@ func (c *Client) Sequence() uint64 {
 }
 
 // CompletedAt returns the sequence number of the last update that
-// completed a change of a switch property, whoever sent the change: an
-// update to Ok after Busy, or to Ok with other switches On. A definition
-// completes nothing, because a driver that starts also defines its
-// property. It returns 0 when no update did.
+// completed a change of a switch property, whoever made the change: an
+// update to Ok after Busy, or to Ok with other switches On, as when a
+// person closes a stopped roof by hand and its end switch reports that.
+// What a driver reports when it starts completes nothing. It returns 0
+// when no update did.
 func (c *Client) CompletedAt(device, name string) uint64 {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()

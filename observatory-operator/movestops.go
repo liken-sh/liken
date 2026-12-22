@@ -7,9 +7,11 @@ package main
 // looked.
 //
 // A person clears it in one of two ways. The retry annotation on the
-// device says that the operator can move it again. A move that completes
-// from another client, such as KStars, says that the person has the
-// device in hand.
+// device says that the operator can move it again. When the move that
+// stopped then ends well, from another client such as KStars or by hand,
+// the person has the device in hand. Only the property that stopped
+// counts: a shutter that moves says nothing about a dome that stopped on
+// its way to its park.
 //
 // The operator keeps the records in memory, and the status writer copies
 // them to the condition, as it does with the runs (runs.go). A run that
@@ -18,7 +20,6 @@ package main
 import (
 	"errors"
 	"maps"
-	"slices"
 	"strings"
 	"sync"
 
@@ -55,11 +56,23 @@ func newMoveStops(changed *changeNotifier) *moveStops {
 	return &moveStops{stops: map[string]moveStop{}, interrupted: map[string]map[string][]string{}, changed: changed}
 }
 
-// stop records that a device stopped short. why is the start of the
-// condition's message.
-func (s *moveStops) stop(key, why string) {
+// property returns the property whose move stopped.
+func (s moveStop) property(kind observatory.Kind) string {
+	if s.reason == observatory.ReasonShutterStoppedShort {
+		return shutterTargets[string(observatory.StateParked)].property
+	}
+	return moveProperty(kind)
+}
+
+// stop records that the move of a device's property stopped short. why
+// is the start of the condition's message.
+func (s *moveStops) stop(key, property, why string) {
+	reason := observatory.ReasonStoppedShort
+	if property == shutterTargets[string(observatory.StateParked)].property {
+		reason = observatory.ReasonShutterStoppedShort
+	}
 	s.mu.Lock()
-	s.stops[key] = moveStop{stopped: true, reason: observatory.ReasonStoppedShort, message: why}
+	s.stops[key] = moveStop{stopped: true, reason: reason, message: why}
 	s.mu.Unlock()
 	s.changed.notify()
 }
@@ -134,19 +147,13 @@ func (s *moveStops) forget(snapshot func() *tree) {
 	maps.DeleteFunc(s.interrupted, func(key string, _ map[string][]string) bool { return gone(key) })
 }
 
-// moveProperties returns the switch properties that move a kind of
-// device.
-func moveProperties(kind observatory.Kind) []string {
-	properties := map[string]bool{}
-	for state, target := range interfaces[kind].states {
-		if (action{State: state}).moves(kind) {
-			properties[target.property] = true
-		}
+// moveProperty returns the switch property that every state of a kind
+// that moves shares. A dome's shutter has a property of its own.
+func moveProperty(kind observatory.Kind) string {
+	for _, target := range interfaces[kind].states {
+		return target.property
 	}
-	if kind == observatory.DomeKind {
-		properties[shutterTargets[string(observatory.StateParked)].property] = true
-	}
-	return slices.Sorted(maps.Keys(properties))
+	return ""
 }
 
 // stopOf returns the record of a device's stop. It first clears a stop
@@ -180,11 +187,9 @@ func (o *operator) stopOf(t *tree, d *device) (moveStop, bool) {
 			o.stops.mu.Unlock()
 			continue
 		}
-		for _, property := range moveProperties(d.kind) {
-			if h.client().CompletedAt(h.name, property) > s.after {
-				o.stops.clear(key, observatory.ReasonMoveComplete, "Another INDI client moved "+h.String()+", and the move ended well")
-				return o.stopOf(t, d)
-			}
+		if h.client().CompletedAt(h.name, s.property(d.kind)) > s.after {
+			o.stops.clear(key, observatory.ReasonMoveComplete, h.String()+" completed the move that had stopped")
+			return o.stopOf(t, d)
 		}
 	}
 	return s, ok
@@ -193,7 +198,7 @@ func (o *operator) stopOf(t *tree, d *device) (moveStop, bool) {
 // howToMoveAgain ends the message of a stop.
 func howToMoveAgain(d *device) string {
 	return "Look at the equipment first. Then set the annotation " + annotationRetry + "=1 on " + d.kind.Name + " " + d.name() +
-		", or complete a move from another INDI client. Until then, the operator does not move it"
+		", or complete the move from another INDI client. Until then, the operator does not move it"
 }
 
 // moveStopped returns the MoveStopped condition of a device, and false

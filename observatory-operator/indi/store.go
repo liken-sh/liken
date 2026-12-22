@@ -143,7 +143,14 @@ func (s *Store) define(p Property) {
 
 func (s *Store) update(e *entry, p Property) {
 	s.sequence++
-	if p.State == Ok && (e.property.State == Busy || !slices.Equal(e.property.On(), p.On())) {
+	// A driver that starts can define a switch with no member On and set it
+	// right after, as libindi's InitPark does. That update is no move. A
+	// driver can also end a move at once and never report Busy, and then
+	// another member is On than before.
+	from := e.property.On()
+	changed := !slices.Equal(from, p.On()) && (len(from) > 0 || e.property.State == Alert)
+	arrived := e.property.State == Busy || changed
+	if p.State == Ok && arrived {
 		e.completed = s.sequence
 	}
 	e.set(p, s.sequence)

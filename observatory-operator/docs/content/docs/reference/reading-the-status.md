@@ -58,11 +58,11 @@ conditions.
 
 `MoveStopped` is `True` with the reason `StoppedShort` on a `Dome`, a
 `Mount`, or a `DustCap` whose move started and did not reach its target.
+For a dome whose shutter stopped, the reason is `ShutterStoppedShort`.
 The operator does not move the device while it is `True`. It becomes
 `False` with the reason `Retried` when you set the annotation
 `observatory.liken.sh/retry` on the device, or with the reason
-`MoveCompleted` when the device completes a move that another INDI
-client sent. A `Reservation` has the condition too, and its message
+`MoveCompleted` when the move that stopped ends well after all. A `Reservation` has the condition too, and its message
 names the devices of its session that stopped. It becomes `False` with
 the reason `NoneStopped`. An object on which nothing stopped has no
 `MoveStopped`. [Moves that stop

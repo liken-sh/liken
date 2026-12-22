@@ -64,6 +64,9 @@ type moveLog struct {
 	resumed bool
 	// stored is true once the API server has `moved` for this action.
 	stored bool
+	// property is the one that the action moves now: a dome has its own
+	// park, and then its shutter.
+	property string
 	// changed is true once the operator watched the device move.
 	changed bool
 	// store records `moved`, and returns when the API server has it.
@@ -151,6 +154,7 @@ var shutterTargets = map[string]switchTarget{
 // so a change that arrives during a wait is never missed.
 func (o *operator) move(ctx context.Context, c procCall, h handle, target switchTarget, report func(string)) (handle, error) {
 	m := c.move
+	m.property = target.property
 	key := c.res.record()
 	// before is where a move that this action did not start was going.
 	before := o.stops.takeInterrupted(key, target.property)

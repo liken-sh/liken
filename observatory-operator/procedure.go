@@ -355,7 +355,7 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 		// `moved`.
 		return o.life.Err()
 	case stopped:
-		o.stops.stop(key, short.why)
+		o.stops.stop(key, c.move.property, short.why)
 	default:
 		record.Moved = err == nil && c.move.changed
 	}

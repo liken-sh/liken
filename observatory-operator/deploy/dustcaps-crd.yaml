@@ -1082,9 +1082,10 @@ spec:
                     reach its target. A person may have stopped it, so
                     the operator does not move the device again until
                     someone sets the annotation
-                    `observatory.liken.sh/retry` on it, or completes a
-                    move from another INDI client. A device that never
-                    stopped short has no such condition.
+                    `observatory.liken.sh/retry` on it, or completes the
+                    move that stopped, from another INDI client or by
+                    hand. A device that never stopped short has no such
+                    condition.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

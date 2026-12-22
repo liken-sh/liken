@@ -211,6 +211,16 @@ These details make it work:
   above runs then, so the roof stays as it is. The count of `for: 20m`
   starts again when the station reports `Safe`.
 
+**No trigger runs while the operator or the API server is down.** The
+operator stops about 15 seconds after it loses the API server, so that
+two copies of it never move your equipment. A roof that already closes
+goes on, and so does a move that the operator sends in those seconds.
+Rain that starts after that closes nothing until the API server is back.
+INDI's dome driver has no weather rule of its own that could take over:
+only a controller of a roof with its own rain sensor closes without the
+cluster. If your roof has such a controller, leave its rain rule on. The
+operator doesn't change it.
+
 If the weather is already unsafe when activation ends, the trigger
 runs then. The mount stays parked when the weather clears, because
 its trigger only parks. You decide when to unpark it again.

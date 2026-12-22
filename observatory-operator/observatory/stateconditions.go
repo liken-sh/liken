@@ -29,7 +29,7 @@ const (
 // not reach its target. A person may have stopped it, so the operator
 // sends the device no other move while the condition is True. It turns
 // False when a person sets the retry annotation on the device, and when
-// the device completes a move that another client sent. A device whose
+// the move that stopped ends well after all. A device whose
 // moves all ended well does not have this condition.
 const ConditionMoveStopped = "MoveStopped"
 
@@ -37,6 +37,10 @@ const ConditionMoveStopped = "MoveStopped"
 const (
 	// ReasonStoppedShort is the reason while the condition is True.
 	ReasonStoppedShort = "StoppedShort"
-	ReasonRetried      = "Retried"
-	ReasonMoveComplete = "MoveCompleted"
+	// ReasonShutterStoppedShort is the reason when a dome's shutter
+	// stopped, and not the park of the dome itself. A new operator reads
+	// from the reason which of the two moves clears the condition.
+	ReasonShutterStoppedShort = "ShutterStoppedShort"
+	ReasonRetried             = "Retried"
+	ReasonMoveComplete        = "MoveCompleted"
 )

@@ -504,6 +504,16 @@ func (w *indiWorld) respond(name string, s *fakeServer, c *inditest.Conn, v indi
 			added := prop.Clone()
 			w.applyPreset(added)
 			d.props = append(d.props, added)
+			if prop.Name == "DOME_PARK" || prop.Name == "TELESCOPE_PARK" {
+				// libindi defines both switches Off, and InitPark reports
+				// the park state after that, as connect.xml of the dome
+				// and the telescope shows.
+				defined := added.Clone()
+				defined.Switch("")
+				s.broadcast(defined.Def())
+				s.broadcast(added.Set())
+				continue
+			}
 			s.broadcast(added.Def())
 		}
 	case !connect && d.connected:

@@ -114,7 +114,7 @@ func TestMoveStoppedSaysHowToClearIt(t *testing.T) {
 		w.settle()
 		want := []string{
 			"Warning StoppedShort: Dome lab stopped before it was parked. Look at the equipment first. " +
-				"Then set the annotation observatory.liken.sh/retry=1 on Dome lab, or complete a move from another INDI client. " +
+				"Then set the annotation observatory.liken.sh/retry=1 on Dome lab, or complete the move from another INDI client. " +
 				"Until then, the operator does not move it x1",
 			"Normal Retried: A person set the retry annotation on Dome lab x1",
 		}
@@ -384,7 +384,7 @@ func TestAMoveThatAPersonStoppedWhileNoOperatorRanIsNotSentAgain(t *testing.T) {
 				if n := w.indi.count(c.server, c.device+"."+c.property) - sent; n != 0 {
 					t.Errorf("%s was sent %d times after a person stopped the move, want none", c.property, n)
 				}
-				if got := w.moveStopped(c.kind, c.object); !strings.HasPrefix(got, "True StoppedShort") {
+				if got := w.moveStopped(c.kind, c.object); !strings.HasPrefix(got, "True ") {
 					t.Errorf("MoveStopped = %q, want it True", got)
 				}
 			})
@@ -492,5 +492,91 @@ func TestAMoveThatCannotBeStored(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// Only the move that stopped, once it ends well, says that a person has
+// the dome in hand.
+func TestWhatClearsAStop(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, want string
+		happens    func(*world)
+	}{
+		{"the dome's driver restarts and reports UNPARK", "True StoppedShort", func(w *world) {
+			w.api.deleteNamed(podsCollection, "lab-dome")
+			w.wantConnected(site, dome, 10*time.Minute)
+		}},
+		{"the shutter moves", "True StoppedShort", func(w *world) {
+			w.indi.setState(site, dome, "DOME_SHUTTER", "Busy")
+			time.Sleep(time.Second)
+			w.indi.setState(site, dome, "DOME_SHUTTER", "Ok")
+		}},
+		{"a person parks the dome from KStars", "False MoveCompleted", func(w *world) {
+			w.indi.ask(site, dome, domePark, "PARK=On", "UNPARK=Off")
+		}},
+		// The driver reads the end switch of the roof, and no motor ran.
+		{"a person closes the dome by hand", "False MoveCompleted", func(w *world) {
+			w.indi.reports(site, dome, domePark, "PARK", "Ok")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := domeStopsInTheRain(t)
+				w.indi.still(dome, domePark)
+				w.wantMoveStopped(observatory.DomeKind, "lab", "True StoppedShort")
+				parks := w.indi.count(site, dome+"."+domePark)
+				c.happens(w)
+				w.wantMoveStopped(observatory.DomeKind, "lab", c.want)
+				if strings.HasPrefix(c.want, "False") {
+					return
+				}
+				w.endIn("east-tonight", "east", time.Minute)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if n := w.indi.count(site, dome+"."+domePark) - parks; n != 0 {
+					t.Errorf("the dome was asked to move %d times, want none before a person has looked", n)
+				}
+			})
+		})
+	}
+}
+
+// The shutter stopped, and not the dome's park. A new operator still
+// knows that, so a move of the dome does not clear the stop.
+func TestAStoppedShutterIsClearedByTheShutter(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask(site, dome, "DOME_SHUTTER_PARK_POLICY", "SHUTTER_CLOSE_ON_PARK=Off", "SHUTTER_OPEN_ON_UNPARK=Off")
+		w.indi.move(dome, "DOME_SHUTTER")
+		w.weather("Alert")
+		w.until(5*time.Minute, "the shutter does not start to close", func() bool { return w.indi.state(site, dome, "DOME_SHUTTER") == "Busy" })
+		w.stopHalfway(site, dome, "DOME_SHUTTER")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True ShutterStoppedShort")
+		w.restart()
+		w.settle()
+		w.indi.setState(site, dome, domePark, "Busy")
+		time.Sleep(time.Second)
+		w.indi.setState(site, dome, domePark, "Ok")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "True ShutterStoppedShort")
+		w.indi.still(dome, "DOME_SHUTTER")
+		w.indi.ask(site, dome, "DOME_SHUTTER", "SHUTTER_CLOSE=On", "SHUTTER_OPEN=Off")
+		w.wantMoveStopped(observatory.DomeKind, "lab", "False MoveCompleted")
+	})
+}
+
+// reports makes a driver report a switch property by itself.
+func (w *indiWorld) reports(server, device, property, member, state string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s := w.servers[server]
+	for _, d := range s.drivers {
+		if p := d.find(property); d.device == device && p != nil {
+			p.Switch(member)
+			p.State = state
+			s.broadcast(p.Set())
+		}
 	}
 }
