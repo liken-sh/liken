@@ -104,7 +104,9 @@ func scanSeriesFolder(scan folderScan, dir string, result *walkResult) {
 	}
 	seriesShows, folderShowsByName := seriesFolderShows(seasons)
 	alternates := readLikenDir(likenDir{root: root, dir: dir, library: library, item: seriesID,
-		shows: seriesShows}, result)
+		shows:    seriesShows,
+		emptyNFO: meta.NFOFacts == "" && nfoHoldsNoFact(filepath.Join(dir, seriesNFOName)),
+		unnamed:  len(meta.ProviderIDs) == 0}, result)
 	result.series[series].Body.AlternateTitles = alternatesOf(alternates, title)
 	result.titles++
 	if !identified {

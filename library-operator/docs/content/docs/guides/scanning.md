@@ -262,6 +262,15 @@ thumbnail beside an episode, poster, season art, trailer file, headshot,
 or biography that its fact recorded, that fact's gap opens. So a person
 who deletes an output gets it back on the next walk or webhook rescan.
 
+The same is true of a title's `.nfo` file when it is gone, or when it
+holds nothing the `.nfo` facts write: no overview, certification,
+rating, or cast. Radarr deletes `movie.nfo` when it upgrades a movie's
+file, for example. The gaps of the overview, the certification, and the
+ratings open again, and so does the `identity` gap if the title has no
+provider id left. A file that lost only some of these keeps its attempts,
+because a program that drops the same element each time it saves the file
+would otherwise make the facts ask again on every walk.
+
 An upgrade can also import the new file under a new name and delete the
 old one, and a person can delete a video. The folder's ledgers then
 still hold the entries of the file that is gone. The walk counts none

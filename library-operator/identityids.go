@@ -270,6 +270,17 @@ func (e *enricher) restoreIDs(folder string, item identityItem, held providerIDs
 	return true
 }
 
+// A title whose .nfo file lost everything gets the ids of its ledger back
+// before any search by name. The file that replaced it can hold a title and
+// no year, and a search without the year can name several films. A file that
+// still holds other facts lost its ids alone, which is how a person rejects a
+// wrong match, so that title climbs the ladder.
+func (e *enricher) restoreLostIDs(item identityItem) bool {
+	folder := filepath.Join(e.root, item.path)
+	nfoPath, _ := identityNFO(e.kind, folder)
+	return nfoHoldsNoFact(nfoPath) && e.restoreIDs(folder, item, providerIDs{})
+}
+
 // The default mark tells a reader which id to take first. The TMDb id takes
 // it only where no uniqueid in the .nfo file carries it, so a file never
 // holds two, and a file Sonarr wrote keeps its TheTVDB id first.

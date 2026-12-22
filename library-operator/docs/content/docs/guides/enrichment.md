@@ -947,6 +947,14 @@ without asking TMDb, as long as every id the ledger and the `.nfo` file
 share still agrees. An id a person changed means a different title, so
 the fact asks the find call again.
 
+A movie can lose its whole `.nfo` file, as when Radarr upgrades the
+movie's video and deletes `movie.nfo`. When the file is gone or holds
+none of the facts, the next walk opens the `identity` gap, and the fact
+writes back the ids from its ledger without a search by name. To reject a
+wrong match, change the id in the `.nfo` file to the right one. If you
+delete the ids and leave the plot, the fact doesn't write them back from
+the ledger.
+
 OMDb uses the IMDb id to look up the title. Fanart.tv uses the TMDb id
 for a movie and the TVDB id for a series. These ids identify the title;
 OMDb and Fanart.tv still require their own API keys, configured through
@@ -1037,7 +1045,12 @@ fact records a fight and does not write the group. `status.fights`
 counts the fights. A group that has no element left is not a fight:
 no writer holds it, so the fact writes it again. Radarr deletes
 `movie.nfo` when it upgrades a movie's file, and this rule lets each
-fact fill the new file.
+fact fill the new file. The next walk opens the gaps of the overview,
+the certification, and the ratings, as
+[A file replaced at the same path](/docs/guides/scanning/#a-file-replaced-at-the-same-path)
+describes. The cast on the screens stays, because it comes from
+`.liken/credits.yaml`. To write the cast into the new `.nfo` file as well,
+refresh `credits`.
 
 A series' creators are the people TMDb names under `created_by` and the
 people TVmaze names in the show's crew with the type `Creator`. The

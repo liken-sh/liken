@@ -147,6 +147,11 @@ type likenDir struct {
 	// The season mapping each entry of a season fact is due to be asked
 	// under. A folder of no series maps nothing.
 	shows folderShows
+	// Whether the title's .nfo file holds nothing the nfo facts write, and
+	// whether the title holds no provider id. A folder that is not a title's
+	// own leaves both false (lostnfo.go).
+	emptyNFO bool
+	unnamed  bool
 }
 
 // The facts this folder is read for, which is the title list where the caller
@@ -223,6 +228,8 @@ type likenRows struct {
 	// The art files a fact wrote under a season mapping that is no longer the
 	// season's, relative to the root.
 	reshown []string
+	// The attempts left out because the .nfo file lost what they wrote.
+	lost int
 }
 
 // Reads every .liken file the folder holds into attempts rows. A folder that
@@ -283,6 +290,10 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 			if item == "" || attempt.Result == "" || reshown[attempt.Path] {
 				continue
 			}
+			if s.lostAttempt(fact, ledger, attempt) {
+				held.lost++
+				continue
+			}
 			held.attempts = append(held.attempts, attemptRow{
 				Library:         s.library,
 				Item:            item,
@@ -328,6 +339,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.noteReadError(err)
 	result.stalePartials = append(result.stalePartials, held.stale...)
 	result.attempts = append(result.attempts, held.attempts...)
+	result.reopened.missing += held.lost
 	result.credits = append(result.credits, held.credits...)
 	result.trailers = append(result.trailers, held.trailers...)
 	result.marks = append(result.marks, held.marks...)

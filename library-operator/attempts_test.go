@@ -285,6 +285,7 @@ func TestAnNFOLedgerYieldsAnAttemptsRowWithItsProvider(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "Long Voyage (1977)")
 	writeFile(t, filepath.Join(dir, "Long Voyage (1977).mkv"), "video")
+	writeFile(t, filepath.Join(dir, movieNFOName), `<movie><title>Long Voyage</title><plot>Two probes leave home.</plot></movie>`)
 	writeFile(t, filepath.Join(dir, likenDirectory, likenLedgerName(factOverview)), overviewLedger)
 
 	result := walkMovies(root, "house/movies", nil)

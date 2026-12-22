@@ -48,9 +48,11 @@ func (e *enricher) identityGap(ctx context.Context, client *tmdbClient) error {
 		if err != nil {
 			return err
 		}
-		if e.holdsAnID(heldIDs) {
+		switch {
+		case e.holdsAnID(heldIDs):
 			e.fillIDs(ctx, client, item, heldIDs)
-		} else {
+		case len(heldIDs) == 0 && e.restoreLostIDs(item):
+		default:
 			e.identifyOne(ctx, client, item)
 		}
 		asked++
