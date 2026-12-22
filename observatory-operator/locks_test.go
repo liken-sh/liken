@@ -130,16 +130,14 @@ func TestAMountDoesNotUnparkWhileTheDomeIsParked(t *testing.T) {
 	})
 }
 
-// A mount whose driver stops reporting may be unparked, so the dome's
-// lock stays in force and the dome does not park.
-func TestAMountThatStopsReportingKeepsTheDomeUnparked(t *testing.T) {
+// An unparked mount whose driver stops reporting is still unparked as far
+// as anybody knows, so the dome's lock stays in force.
+func TestAnUnparkedMountThatStopsReportingKeepsTheDomeUnparked(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := bothReady(t)
-		for _, server := range []string{"east-telescope", "west-telescope"} {
-			w.indi.ask(server, "Telescope Simulator", "TELESCOPE_PARK", "PARK=On", "UNPARK=Off")
-		}
-		w.relayedLast("lab-observatory", "TELESCOPE_PARK", mountsParkedToLab)
+		w.indi.ask("east-telescope", "Telescope Simulator", "TELESCOPE_PARK", "PARK=On", "UNPARK=Off")
+		w.settle()
 		w.api.holdPending("west-mount")
 		w.api.deleteNamed(podsCollection, "west-mount")
 		w.relayedLast("lab-observatory", "TELESCOPE_PARK", mountsUnparkedToLab)

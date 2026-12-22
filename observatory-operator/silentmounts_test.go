@@ -5,6 +5,7 @@ package main
 // dome does in the rain, or when it is asked to park.
 
 import (
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -166,5 +167,159 @@ func TestAMountThatIsNeverAskedToParkLeavesTheDomeFreeAtTheEnd(t *testing.T) {
 		w.weather("Alert")
 		w.wantParked("east-telescope", scope, mountPark)
 		w.wantParked(site, dome, domePark)
+	})
+}
+
+// losesTheMount takes the pod of telescope east's mount away, and no new
+// one starts.
+func (w *world) losesTheMount() {
+	w.t.Helper()
+	w.api.holdPending("east-mount")
+	w.api.deleteNamed(podsCollection, "east-mount")
+}
+
+// The mount's driver goes away during the session, and then it rains. The
+// last report of the mount decides whether the dome closes.
+func TestTheLastReportOfASilentMountDecidesInTheRain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		last  func(w *world)
+		again bool
+		shuts bool
+	}{
+		{"parked", func(w *world) { w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off") }, false, true},
+		{"parked, and a new operator", func(w *world) { w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off") }, true, true},
+		{"unparked", func(*world) {}, false, false},
+		{"unparked, and a new operator", func(*world) {}, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := readyWorld(t)
+				c.last(w)
+				w.settle()
+				w.losesTheMount()
+				w.settle()
+				if c.again {
+					w.restart()
+				}
+				w.weather("Alert")
+				time.Sleep(2 * time.Minute)
+				if got := w.indi.parked(site, dome, domePark); (got == "Ok PARK") != c.shuts {
+					t.Errorf("DOME_PARK = %q after 2 minutes of rain, want it closed: %t", got, c.shuts)
+				}
+			})
+		})
+	}
+}
+
+// The mount begins to move, and its driver goes away before the operator
+// has written that to the API server.
+func TestAParkedMountThatBeganToMoveKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.indi.reports("east-telescope", scope, mountPark, "UNPARK", "Busy")
+		synctest.Wait()
+		w.losesTheMount()
+		w.weather("Alert")
+		time.Sleep(20 * time.Minute)
+		if got := w.indi.parked(site, dome, domePark); got == "Ok PARK" {
+			t.Errorf("DOME_PARK = %q over a mount that began to move, want the dome open", got)
+		}
+	})
+}
+
+// The operator sent the unpark, and the mount's driver went away before it
+// answered. The last report says that the mount is parked, and nobody knows
+// whether it moved.
+func TestAMountWhoseUnparkHadNoAnswerKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		hangs time.Duration
+		again bool
+	}{
+		{"the same operator", 0, false},
+		{"a new operator", 0, true},
+		{"after the unpark's timeout", 3 * time.Hour, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := sendsTheUnpark(t, slowMount)
+				time.Sleep(c.hangs)
+				if c.again {
+					w.halt()
+				}
+				w.losesTheMount()
+				if c.again {
+					time.Sleep(15 * time.Minute)
+					w.start()
+				}
+				w.weather("Alert")
+				time.Sleep(20 * time.Minute)
+				if got := w.indi.parked(site, dome, domePark); got == "Ok PARK" {
+					t.Errorf("DOME_PARK = %q over a mount that may have unparked, want the dome open", got)
+				}
+			})
+		})
+	}
+}
+
+// Another client unparks the mount while no operator runs. The new
+// operator reads the mount before the dome may close.
+func TestANewOperatorReadsTheMountBeforeTheDomeCloses(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.halt()
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=Off", "UNPARK=On")
+		w.weather("Alert")
+		w.indi.listenLate("east-telescope", 8)
+		relays := len(w.indi.relays())
+		w.start()
+		time.Sleep(3 * time.Second)
+		for _, r := range w.indi.relays()[relays:] {
+			if r == mountsParkedToLab {
+				t.Errorf("the operator relayed %q before it had read the mount", r)
+			}
+		}
+	})
+}
+
+// The mount went silent parked, somebody moved it, and its driver comes back
+// while the dome closes. The dome's move goes to its end, and the summary
+// says what happened.
+func TestAMountThatComesBackUnparkedWhileTheDomeCloses(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.ask("east-telescope", scope, mountPark, "PARK=On", "UNPARK=Off")
+		w.settle()
+		w.losesTheMount()
+		w.settle()
+		w.indi.move(dome, domePark)
+		w.weather("Alert")
+		w.until(5*time.Minute, "the dome does not start to close", func() bool { return w.indi.parked(site, dome, domePark) == "Busy PARK" })
+		w.indi.preset(scope, mountPark, "UNPARK")
+		w.indi.hold(scope, mountPark)
+		w.api.setPodReady("east-mount")
+		time.Sleep(20 * time.Second)
+		sent := w.indi.count(site, dome+"."+domePark)
+		w.indi.setState(site, dome, domePark, "Ok")
+		w.settle()
+		if n := w.indi.count(site, dome+"."+domePark); n != sent || w.indi.parked(site, dome, domePark) != "Ok PARK" {
+			t.Errorf("DOME_PARK = %q after %d more changes, want Ok PARK and none", w.indi.parked(site, dome, domePark), n-sent)
+		}
+		run := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]")
+		if want := "parked Dome lab, but Mount east reported before the end that it is not parked"; run.State != observatory.StepDone || !strings.Contains(run.Summary, want) {
+			t.Errorf("the dome's closing run is %s %q, want Done with %q", run.State, run.Summary, want)
+		}
 	})
 }

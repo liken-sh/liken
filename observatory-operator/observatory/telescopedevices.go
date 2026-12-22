@@ -26,7 +26,8 @@ type MountStatus struct {
 	Display  MountDisplay  `json:"display,omitzero"`
 	// LastPark is the last park state that the driver reported:
 	// StateParked, or StateUnparked for every other report, such as a
-	// move. It stays after the driver stops.
+	// move. It is also StateUnparked while an unpark that the operator sent
+	// is on its way. It stays after the driver stops.
 	LastPark ParkState `json:"lastPark,omitempty"`
 	// LastObservatory is the Observatory where the driver last ran. The
 	// mount stands there until its driver runs somewhere else, whatever

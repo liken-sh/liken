@@ -310,6 +310,7 @@ func (o *operator) planLocks(t *tree, site *observatory.Observatory) sitePlan {
 	mounts := parkStates(mountHandles, mountDevices, "TELESCOPE_PARK", "PARK", func(d *device) bool { return silentLocks[d.key()] })
 	for i := range mounts {
 		mounts[i].wayOut = wayOut[mounts[i].d.key()]
+		mounts[i].last = o.parks.get(recordKey(mounts[i].d.kind, mounts[i].d.object.Metadata)).state
 	}
 	done, waiting := plan.domeLocksMount(site, domes, mountHandles)
 	d, w := plan.mountLocksDome(site, domeHandles, mounts)
@@ -406,6 +407,8 @@ type parkState struct {
 	// silent is true when the device reports no park state, so locks
 	// comes from parkStates' silentLocks.
 	silent bool
+	// last is the last park state that a silent mount reported, or "".
+	last observatory.ParkState
 	// wayOut says what a person can do about a mount whose driver will
 	// not start by itself, so waiting does not help.
 	wayOut string
@@ -413,7 +416,11 @@ type parkState struct {
 
 func (s parkState) String() string {
 	if s.silent {
-		return s.d.kind.Name + " " + s.d.name() + " (no report)"
+		report := " (no report)"
+		if s.last != "" {
+			report = " (no report since it was " + strings.ToLower(string(s.last)) + ")"
+		}
+		return s.d.kind.Name + " " + s.d.name() + report
 	}
 	return s.d.kind.Name + " " + s.d.name()
 }

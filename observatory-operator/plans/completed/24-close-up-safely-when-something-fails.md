@@ -207,7 +207,14 @@ again within the action's timeout, and the action fails if it can't.
 - `SafeToPowerOff` is `True` when every deactivation action is `Done`,
   or is `Skipped` on a device that the session never connected. A `warm`
   on a camera with no cooler is `Done`.
-- **A silent mount stops holding the dome** when its session never
+- **The last report of a silent mount counts.** The maintainer decided
+  this on 2026-12-22. A mount that last reported `Parked` and then goes
+  silent counts as parked, so the dome may close over it. One that was
+  unparked or moving, or that has an unpark on its way to it, keeps the
+  roof open. The risk that remains: someone can have moved the mount with
+  its hand controller or another INDI client after the last report, and the
+  roof then closes over it.
+- **A mount that never reported stops holding the dome** when its session never
   connected it, when its own `Parked` run is `Done`, or when its
   deactivation ended and never asked it to park. The second replaces
   today's rule, which reads the end of the whole step.

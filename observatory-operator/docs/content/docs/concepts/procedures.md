@@ -433,6 +433,10 @@ trigger, so the operator treats it differently:
   not wait that long when the device becomes `Ready` or a mount of the
   observatory parks. `attempts` in the run's record counts the tries.
   Only the first failure and the success post an `Event`.
+- **A silent mount doesn't delay the dome.** When `after` names a mount
+  whose driver is down, and the mount was parked in its [last
+  report](/docs/concepts/dome-and-mount-locks/), the dome closes without
+  it.
 - **A move that started is never sent again.** When the device stops
   before it arrives, its condition `MoveStopped` turns `True`, and the
   roof can stay open until a person has looked. [Moves that stop

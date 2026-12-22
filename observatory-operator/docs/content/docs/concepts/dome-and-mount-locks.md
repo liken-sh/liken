@@ -64,11 +64,34 @@ the servers:
   its `ACTIVE_DEVICES.ACTIVE_DOME`.
 - The dome receives one combined state for all the mounts, under the
   device name in its `ACTIVE_DEVICES.ACTIVE_TELESCOPE`. The state is
-  unparked while any mount is unparked, moving, or not reporting.
+  unparked while any mount is unparked or moving. The rules below say what
+  counts for a mount that doesn't report.
 
-A dome that does not report its park state counts as parked. A mount
-that does not report counts as unparked, because it can be in any
-position, until one of these is true:
+A dome that does not report its park state counts as parked. For a mount
+that does not report, the last report counts. The operator keeps it in
+the `Mount`'s `status.lastPark`:
+
+- **`Parked`.** The mount counts as parked, so the dome can close over it.
+  The machine of a mount can lose its power just before the rain, and the
+  roof must not stay open for that.
+- **`Unparked`.** The mount keeps the dome open. This is also what
+  `lastPark` says for a mount that moves, and from when the operator
+  sends an unpark until the driver reports where the mount is.
+
+**One risk remains.** Somebody can move a mount with its hand controller,
+or with another INDI client, after its last report. `lastPark` still says
+`Parked`, and the roof then closes over a mount that isn't parked. So when
+a mount's driver is down, leave the mount parked, or switch off the power
+of the roof's motor before you move the mount.
+
+When the driver comes back during the closing and reports that the mount is
+unparked, the dome's move still goes to its end, because a roof that turns
+round halfway can stop anywhere. The summary of the dome's run then names
+the mount, such as `parked Dome lab, but Mount east reported before the end
+that it is not parked`.
+
+A mount that never reported a park state counts as unparked, because it
+can be in any position, until one of these is true:
 
 - The session never connected the mount, for example because its
   reservation still waits in `Requires`, or because the mount's pod
@@ -83,9 +106,8 @@ INDI server. Its state still counts on the first server while its
 driver's pod runs there, because the device can move until its
 `deactivation` parks it.
 
-A mount's driver stops with its session, and then reports nothing. So the
-operator keeps the driver's last report in the `Mount`'s
-`status.lastPark`, and the `Observatory` where the driver ran in
+A mount's driver stops with its session, and then reports nothing. The
+operator keeps the `Observatory` where the driver ran in
 `status.lastObservatory`. While `lastPark` is `Unparked`, the mount keeps
 that observatory's domes open, also after you delete its `Telescope`,
 give the `Telescope` another `spec.observatory`, or give the `Mount`

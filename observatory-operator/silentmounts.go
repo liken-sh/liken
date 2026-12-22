@@ -1,17 +1,22 @@
 package main
 
 // The park locks (locks.go) keep the dome open while a mount reports
-// that it is unparked. A mount whose driver reports no park state can be
-// in any position, so it also keeps the dome open. When the last thing
-// that it reported was that it is not parked (parkReports), only the
-// mount's next park frees the dome. Otherwise one of these does:
+// that it is unparked. For a mount whose driver reports no park state, the
+// last report decides (parkReports). A mount that was parked frees the
+// dome, because the machine of a mount can lose its power in the rain, and
+// a roof that then stays open is the greater danger. Somebody can have
+// moved the mount with its hand controller since, and the roof then closes
+// over it. A mount that was not parked, or that moved, keeps the dome open
+// until its next park.
+//
+// A mount that never reported a park state can be in any position, so it
+// keeps the dome open too, unless one of these is true:
 //
 //   - The session never connected the mount, so the session never moved
 //     it. A telescope that waits in Requires, or whose mount's pod never
 //     started, is such a case.
 //   - The mount's own deactivation parked it: the action `state: Parked`
-//     is Done, or the mount reported that it was parked after the step
-//     ended. The end of the reservation's Deactivation step alone says
+//     is Done. The end of the reservation's Deactivation step alone says
 //     less, because a step can end while the mount's park was Skipped.
 //   - The mount's deactivation ended and has no `state: Parked`. Its
 //     owner leaves it where it is on purpose.
@@ -27,6 +32,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -43,6 +49,13 @@ func (o *operator) silentMountLocks(t *tree, res *observatory.Reservation, d *de
 		return true
 	}
 	park, asked := o.sessionPark(res, d)
+	if o.parks.get(recordKey(d.kind, d.object.Metadata)).state == observatory.StateParked {
+		// Another client can have moved the mount while no operator ran.
+		// Its driver says so once the operator has read it, and until then
+		// only the park of this session counts.
+		_, running := t.runningOn(d)
+		return running && !o.read.Load() && park != observatory.StepDone
+	}
 	switch {
 	case res == nil:
 		// The session's record went away with the reservation, so only
@@ -50,11 +63,6 @@ func (o *operator) silentMountLocks(t *tree, res *observatory.Reservation, d *de
 		// only of a mount that the session never connected.
 		return asked && !ended(park)
 	case !d.touched(t):
-		return false
-	case deactivationEnded(res) && o.parks.get(recordKey(d.kind, d.object.Metadata)).state == observatory.StateParked:
-		// The mount's own report counts for more than its run. An
-		// operator that stopped before it stored the end of the run
-		// leaves the run unfinished for good.
 		return false
 	case asked:
 		return park != observatory.StepDone
@@ -120,33 +128,93 @@ func (p *parkReports) forget(snapshot func() *tree) {
 // readParks records the observatory of each mount with a driver, also of
 // one whose reservation is gone, and the park state of each that reports
 // one. A mount that moves counts as unparked, because it can stop
-// anywhere.
+// anywhere. So does a mount that still reports that it is parked while an
+// unpark is on its way to it: its driver can end before it answers.
 func (o *operator) readParks(t *tree) {
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind {
 			continue
 		}
-		on, running := t.runningOn(d)
-		if !running {
-			continue
-		}
 		key := recordKey(d.kind, d.object.Metadata)
 		last := o.parks.get(key)
-		last.observatory = t.startedAt(d, on, last.observatory)
-		for _, h := range o.handlesOf(t, on, []*device{d}) {
-			p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
-			if !ok {
-				continue
+		_, unparks := o.opening(t, d)
+		unparks = unparks || o.stops.waitsToUnpark(key)
+		if on, running := t.runningOn(d); running {
+			last.observatory = t.startedAt(d, on, last.observatory)
+			for _, h := range o.handlesOf(t, on, []*device{d}) {
+				p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
+				if !ok {
+					continue
+				}
+				last.state = observatory.StateUnparked
+				if parkedMember(p, "PARK") {
+					last.state = observatory.StateParked
+				}
 			}
+		}
+		if unparks {
 			last.state = observatory.StateUnparked
-			if parkedMember(p, "PARK") {
-				last.state = observatory.StateParked
-			}
+		}
+		if last == (mountReport{}) {
+			continue
 		}
 		o.parks.mu.Lock()
 		o.parks.last[key] = last
 		o.parks.mu.Unlock()
 	}
+}
+
+// silentAndParked reports whether a mount reports no park state, and still
+// doesn't keep the dome open.
+func (o *operator) silentAndParked(t *tree, name string) bool {
+	d, ok := t.device(observatory.MountKind, name)
+	if !ok || o.silentMountLocks(t, o.holderOf(t, d), d) {
+		return false
+	}
+	on, running := t.runningOn(d)
+	return !running || !slices.ContainsFunc(o.handlesOf(t, on, []*device{d}), func(h handle) bool {
+		_, reports := h.client().Property(h.name, "TELESCOPE_PARK")
+		return reports
+	})
+}
+
+// closedOver returns the end of the summary of a dome that has closed: the
+// mounts that report that they are not parked, or "". A mount can go silent
+// parked, and its driver can come back while the dome closes and say that
+// somebody has moved it since. The dome goes on, because a move that turns
+// round halfway can stop anywhere.
+func (o *operator) closedOver(t *tree, site string) string {
+	var names []string
+	for _, d := range t.devices {
+		on, running := t.runningOn(d)
+		if d.kind != observatory.MountKind || !running || !o.runsAt(t, d, site) {
+			continue
+		}
+		for _, h := range o.handlesOf(t, on, []*device{d}) {
+			if p, ok := h.client().Property(h.name, "TELESCOPE_PARK"); ok && !parkedMember(p, "PARK") {
+				names = append(names, h.String())
+			}
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	slices.Sort(names)
+	return ", but " + strings.Join(names, " and ") + " reported before the end that it is not parked, so look at the equipment before you move anything"
+}
+
+// waitsToUnpark reports whether the mount's driver can still answer an
+// unpark that a run gave up on.
+func (s *moveStops) waitsToUnpark(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unpark := interfaces[observatory.MountKind].states[string(observatory.StateUnparked)]
+	change := s.unanswered[key][unpark.property]
+	if change == nil || change.to != unpark.member {
+		return false
+	}
+	_, waiting := change.client.Unanswered(change.sent)
+	return waiting
 }
 
 // startedAt returns the observatory where a mount's driver started. The

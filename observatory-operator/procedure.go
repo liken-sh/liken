@@ -728,6 +728,10 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 					return false, "", fmt.Errorf("after[%d]: %s failed: %s", i, g, lowerFirst(run.Summary))
 				case recorded && ended(run.State):
 					continue
+				case c.closing && g.kind == observatory.MountKind && o.silentAndParked(t, g.name):
+					// The mount's own run waits for its driver until its
+					// timeout, and the rain must not wait for that.
+					continue
 				case !recorded && c.event.over != nil && c.event.over(t) != nil:
 					// The event ended before this resource's run began,
 					// so that run never begins.

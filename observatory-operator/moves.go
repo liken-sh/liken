@@ -178,7 +178,7 @@ func (m *moveLog) neverBegan(p indi.Property) bool {
 }
 
 // moveTo carries out the state action of a device that moves.
-func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (string, error) {
+func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, report func(string)) (summary string, err error) {
 	target := interfaces[h.d.kind].states[a.State]
 	if h.d.kind == observatory.DomeKind && !c.move.resumed {
 		if a.leavesSafe() {
@@ -190,11 +190,18 @@ func (o *operator) moveTo(ctx context.Context, c procCall, h handle, a action, r
 			return "", err
 		}
 	}
-	h, err := o.move(c, h, target, report)
+	if h.d.kind == observatory.DomeKind && a.leavesSafe() {
+		defer func() {
+			if err == nil && c.move.changed {
+				summary += o.closedOver(o.snapshot(), c.res.observatory)
+			}
+		}()
+	}
+	h, err = o.move(c, h, target, report)
 	if err != nil {
 		return "", err
 	}
-	summary := "found " + h.String() + " " + target.found
+	summary = "found " + h.String() + " " + target.found
 	if c.move.changed {
 		summary = target.did + " " + h.String()
 	}
@@ -510,7 +517,14 @@ func (o *operator) returned(ctx context.Context, c procCall, m *moveLog, h handl
 
 // storedMove reports whether the API server has `moved` for action i of
 // the run, and what the device does. An object that is gone keeps no record.
+// An unpark of a mount also waits until lastPark no longer says Parked. If
+// the operator and the mount's driver both ended right after the change, the
+// dome would otherwise close over a mount that unparks (silentmounts.go).
 func storedMove(t *tree, c procCall, run observatory.ProcedureRun, i int) bool {
+	if d, ok := t.device(c.res.kind, c.res.name()); ok && d.kind == observatory.MountKind && d.object.Metadata.UID == c.res.meta.UID &&
+		c.actions[i].opens() && d.object.Status.LastPark == observatory.StateParked {
+		return false
+	}
 	return storedAction(t, c, run, i, func(a observatory.ActionRun) bool {
 		return a.Moved && a.Summary == run.Actions[i].Summary
 	})

@@ -135,7 +135,9 @@ status of the `FilterWheel` and not of the `Camera`.
   `status.limits.CCD_TEMPERATURE.CCD_TEMPERATURE_VALUE` with its `min`
   and `max`.
 - `lastPark`: on a `Mount` only, `Parked` or `Unparked`, as its driver
-  reported last. It stays after the driver stops. A mount that was left
+  reported last. It is also `Unparked` from when the operator sends an
+  unpark until the driver reports where the mount is. It stays after the
+  driver stops. A mount that was left
   `Unparked` [keeps the dome
   open](/docs/concepts/dome-and-mount-locks/).
 - `lastObservatory`: on a `Mount` only, the `Observatory` where its
