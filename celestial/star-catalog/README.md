@@ -17,11 +17,15 @@ license](#the-license) before you choose an image.
 
 ## Choose a size
 
-| Image | Download | On disk | For |
+| Image | Download | Unpacked | For |
 |---|---|---|---|
 | `star-catalog-small` | 236 MB | 276 MB | Fields 1° across or more |
 | `star-catalog-standard` | 1.9 GB | 2.2 GB | Fields 20′ across or more |
 | `star-catalog-full` | 5.4 GB | 6.2 GB | Fields narrower than 20′, and crowded fields along the Milky Way |
+
+A node needs space for both columns together, because containerd keeps
+the compressed layer beside the unpacked one. `standard` takes 4.1 GB of
+a node's image space.
 
 If you aren't sure, choose `standard`. We tested the three on 18 survey
 plates, each 20′ across. `small` solved none of them, and `standard`
