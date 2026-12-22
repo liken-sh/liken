@@ -282,25 +282,52 @@ func TestADeactivationWaitsForTheMoveInProgress(t *testing.T) {
 	}
 }
 
-// libindi reports the mount's coordinates Busy during a park, as during
-// a slew. StopWork leaves such a mount alone.
-func TestStopWorkLeavesAMountThatParks(t *testing.T) {
+// libindi reports the mount's coordinates Busy during a park and an
+// unpark, as during a slew. An abort would stop the mount short, and the
+// roof could not close, so StopWork lets both of them end.
+func TestStopWorkLetsAParkOrAnUnparkEnd(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		w := readyWorld(t)
-		w.indi.move(scope, mountPark)
-		w.weather("Alert")
-		w.until(5*time.Minute, "the mount does not start to park", func() bool {
-			return w.indi.parked("east-telescope", scope, mountPark) == "Busy PARK"
+	for _, c := range []struct {
+		name, moving string
+		begin        func(*testing.T) *world
+	}{
+		{"the mount parks", "Busy PARK", func(t *testing.T) *world {
+			w := readyWorld(t)
+			w.indi.move(scope, mountPark)
+			w.weather("Alert")
+			return w
+		}},
+		{"the mount unparks", "Busy UNPARK", func(t *testing.T) *world {
+			w := startWorld(t)
+			w.indi.preset(scope, mountPark, "PARK")
+			w.indi.move(scope, mountPark)
+			w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+			return w
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := c.begin(t)
+				w.until(20*time.Minute, "the mount does not start to move", func() bool {
+					return w.indi.parked("east-telescope", scope, mountPark) == c.moving
+				})
+				w.indi.setState("east-telescope", scope, "EQUATORIAL_EOD_COORD", "Busy")
+				w.endIn("east-tonight", "east", time.Minute)
+				time.Sleep(3 * time.Minute)
+				w.indi.still(scope, mountPark)
+				w.indi.setState("east-telescope", scope, "EQUATORIAL_EOD_COORD", "Idle")
+				w.indi.setState("east-telescope", scope, mountPark, "Ok")
+				w.phase("east-tonight", observatory.ReservationReleased, time.Hour)
+				if n := w.indi.count("east-telescope", scope+".TELESCOPE_ABORT_MOTION"); n != 0 {
+					t.Errorf("the mount was aborted %d times, want none", n)
+				}
+				if last := w.lastSent("east-telescope", scope, mountPark); !strings.Contains(last, "PARK=On") || strings.Contains(last, "UNPARK=On") {
+					t.Errorf("the last change of the mount's park was %q, want a park", last)
+				}
+			})
 		})
-		w.indi.setState("east-telescope", scope, "EQUATORIAL_EOD_COORD", "Busy")
-		w.endIn("east-tonight", "east", time.Minute)
-		time.Sleep(3 * time.Minute)
-		synctest.Wait()
-		if n := w.indi.count("east-telescope", scope+".TELESCOPE_ABORT_MOTION"); n != 0 {
-			t.Errorf("the mount was aborted %d times during its park, want none", n)
-		}
-	})
+	}
 }
 
 // A person who watches only the reservation sees there that the dome can

@@ -235,15 +235,17 @@ func (r *runner) stopWork(ctx context.Context, w *stepWork) (outcome, error) {
 	return done("%s", strings.Join(slices.Concat(why, did, notes), "; "))
 }
 
-// parking reports whether a mount is on its way to its park. libindi
-// reports EQUATORIAL_EOD_COORD Busy during a park too, and an abort would
-// leave the mount short of the park that the Deactivation step asks for.
+// parking reports whether a mount parks or unparks. libindi reports
+// EQUATORIAL_EOD_COORD Busy during both. An abort would stop the mount
+// short, and then nothing parks it until a person has looked at it
+// (movestops.go), so the roof would stay open. The Deactivation step waits
+// for the end of the move and parks the mount after it.
 func parking(h handle) bool {
 	if h.d.kind != observatory.MountKind {
 		return false
 	}
 	p, ok := h.client().Property(h.name, "TELESCOPE_PARK")
-	return ok && p.State == indi.Busy && isOn(p, "PARK")
+	return ok && p.State == indi.Busy
 }
 
 // abortLimit limits the stop of one device, and of PHD2. The devices
