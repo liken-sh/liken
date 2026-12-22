@@ -71,11 +71,13 @@ func (c *closingRuns) runTiers(ctx context.Context, from, to int) {
 func (c *closingRuns) follow(members []stepRun, until func(stepRun) bool) {
 	for {
 		wake := c.r.o.changed.wait()
-		c.r.copyActions(c.w, c.plan)
 		all := true
 		for _, m := range members {
 			all = all && until(m)
 		}
+		// The copy comes after the check. A run can write its last action
+		// between the two, and follow returns without another copy.
+		c.r.copyActions(c.w, c.plan)
 		if all {
 			return
 		}

@@ -27,6 +27,34 @@ func (w *world) wantFailed(name string, step observatory.StepName, texts ...stri
 	}
 }
 
+// A run writes its last action and then ends, and both can happen while
+// follow copies the actions. The step's record still gets the last action,
+// and doesn't say of a camera in a Released reservation that it warms.
+func TestTheStepHasTheEndOfItsLastAction(t *testing.T) {
+	t.Parallel()
+	o := &operator{changed: newChangeNotifier(nil)}
+	o.runs = newRunRecords(o.changed)
+	cam := resource{kind: observatory.CameraKind, meta: observatory.ObjectMeta{Name: "east-main"},
+		procedures: observatory.Procedures[action]{Deactivation: []action{{}}}}
+	since := time.Now()
+	record := func(state observatory.StepState) {
+		o.runs.put(cam.record(), observatory.ProcedureRun{Trigger: observatory.TriggerDeactivation, Since: &since, State: state,
+			Actions: []observatory.ActionRun{{Action: "warm: 5 °C", State: state}}})
+	}
+	record(observatory.StepRunning)
+	r := &runner{o: o, status: observatory.ReservationStatus{Steps: []observatory.Step{{Name: observatory.StepDeactivation}}}}
+	members := []stepRun{{res: cam, since: since}}
+	runs := &closingRuns{r: r, w: &stepWork{r: r, name: observatory.StepDeactivation, report: func(string) {}},
+		plan: &stepPlan{trigger: observatory.TriggerDeactivation, tiers: [][]stepRun{members}}}
+	runs.follow(members, func(stepRun) bool {
+		record(observatory.StepDone)
+		return true
+	})
+	if got := r.step(observatory.StepDeactivation).Actions; len(got) != 1 || got[0].State != observatory.StepDone {
+		t.Errorf("the step's actions are %+v, want one that is Done", got)
+	}
+}
+
 func TestADustCapThatSticksKeepsNothingElseOpen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

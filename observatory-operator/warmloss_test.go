@@ -152,7 +152,9 @@ func TestAWarmHasItsFullTimeoutAfterTheCameraReturns(t *testing.T) {
 				w.phase("east-tonight", observatory.ReservationReleased, 5*time.Minute)
 				w.settle()
 				r, _ := w.reservation("east-tonight")
-				t.Log(stepText(stepOf(r, observatory.StepDeactivation)))
+				if text := stepText(stepOf(r, observatory.StepDeactivation)); !strings.Contains(text, c.want) || strings.Contains(text, "Running") {
+					t.Errorf("Deactivation =\n%s\nwant %q in it, and no action that is Running", text, c.want)
+				}
 				if got := lastRun(t, w, observatory.CameraKind, "east-main", observatory.TriggerDeactivation).Summary; !strings.Contains(got, c.want) || !w.coolerOff() {
 					t.Errorf("the run is %q and the cooler is off: %t, want %q and the cooler off", got, w.coolerOff(), c.want)
 				}
