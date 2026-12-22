@@ -1,7 +1,12 @@
 # 02, A dark screen between sessions
 
-Proposed and built on 2026-12-21. The tests cover each case below, and no
-drill on a laptop has run.
+Proposed and built on 2026-12-21. The tests cover each case below. A drill
+on a laptop ran on the same day, with the default `darkAfter`. The screen was
+lit nine and a half minutes after its pod started, and every pixel was black
+at ten minutes and a quarter. A press of the space bar on the black screen
+started a session. The first picture after it, the full Ready page, was there
+within 0.2 seconds, and Recording followed after about four seconds. The next
+press ended the session, and it was archived.
 
 ## The problem
 
