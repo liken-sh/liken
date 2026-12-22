@@ -142,7 +142,8 @@ func (o *operator) withoutLacking(tiers [][]stepRun) [][]stepRun {
 // in parallel, and their actions are copied into
 // the step's record as they change. When every run of a tier has ended,
 // runTiers returns the first error of the tier and starts no later tier.
-func (r *runner) runTiers(ctx context.Context, w *stepWork, plan *stepPlan, from, to int, ending bool) error {
+// Only Activation runs this way (closingtiers.go has Deactivation).
+func (r *runner) runTiers(ctx context.Context, w *stepWork, plan *stepPlan, from, to int) error {
 	ev := plan.event()
 	for _, members := range plan.tiers[from:to] {
 		errs := make([]error, len(members))
@@ -151,7 +152,7 @@ func (r *runner) runTiers(ctx context.Context, w *stepWork, plan *stepPlan, from
 			group.Go(func() {
 				errs[i] = r.o.runProcedure(ctx, procCall{
 					res: m.res, trigger: plan.trigger, actions: m.res.actionsOf(plan.trigger),
-					since: m.since, rerun: true, ending: ending, on: m.on, event: ev,
+					since: m.since, rerun: true, on: m.on, event: ev,
 				})
 			})
 		}
@@ -253,13 +254,13 @@ func (r *runner) activation(ctx context.Context, w *stepWork) (outcome, error) {
 	siteRuns := siteTiers(t, site, t.devicesOn(serverRef{observatory.ObservatoryKind, site.Metadata.Name}), siteSince)
 	scopeRuns := telescopeTiers(t, telescope, t.devicesOn(serverRef{observatory.TelescopeKind, telescope.Metadata.Name}), scopeSince)
 	plan := &stepPlan{trigger: observatory.TriggerActivation, tiers: r.o.withoutLacking(append(siteRuns, scopeRuns...))}
-	err = r.runTiers(ctx, w, plan, 0, len(siteRuns), false)
+	err = r.runTiers(ctx, w, plan, 0, len(siteRuns))
 	lock.release()
 	if err != nil {
 		return outcome{}, err
 	}
 	r.o.activity.set(scopeKey, true, scopeSince, r.name)
-	if err := r.runTiers(ctx, w, plan, len(siteRuns), len(plan.tiers), false); err != nil {
+	if err := r.runTiers(ctx, w, plan, len(siteRuns), len(plan.tiers)); err != nil {
 		return outcome{}, err
 	}
 	return ran(plan, r.coolerNotes(t, telescope))
@@ -297,10 +298,10 @@ func coolSetpoint(d *device) *float64 {
 // still connected. It ends the Telescope's activity from the start of
 // the step, and runs the telescope's tiers in reverse. Then it takes the
 // observatory's lock. When every other telescope in the observatory has
-// ended its activity and run its tiers, it ends the Observatory's
-// activity and runs the observatory's tiers in reverse. An action on a
-// device that the session never connected is Skipped, as happens when an
-// activation failed before it connected the device.
+// ended its activity and let go of the roof, it ends the Observatory's
+// activity and runs the observatory's tiers in reverse, also when an
+// action of the telescope failed. At the end it waits for the cameras
+// that still warm, and reports every failure.
 func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error) {
 	t := r.o.snapshot()
 	telescope, site, err := r.siteOf(t)
@@ -309,54 +310,72 @@ func (r *runner) deactivation(ctx context.Context, w *stepWork) (outcome, error)
 	}
 	start := *r.step(observatory.StepDeactivation).StartTime
 	plan := &stepPlan{trigger: observatory.TriggerDeactivation}
+	runs := &closingRuns{r: r, w: w, plan: plan, ended: map[string]bool{}}
 	var notes []string
 	if activated := r.step(observatory.StepActivation); activated != nil && activated.StartTime != nil {
-		since := r.o.activity.set(telescopeKey(telescope.Metadata.Name), false, start, r.name)
+		since := r.o.activity.end(telescopeKey(telescope.Metadata.Name), r.tookAt(), start, r.name)
 		ref := serverRef{observatory.TelescopeKind, telescope.Metadata.Name}
 		plan.tiers = reversed(telescopeTiers(t, telescope, t.deactivatedOn(ref), since))
+		stop := r.keepPodsToDeactivate(ctx, ref, telescope.Metadata)
+		defer stop()
 	} else {
 		notes = append(notes, "Telescope "+telescope.Metadata.Name+" was not activated")
 	}
-	if len(plan.tiers) > 0 {
-		stop := r.keepPodsToDeactivate(ctx, serverRef{observatory.TelescopeKind, telescope.Metadata.Name}, telescope.Metadata)
-		err = r.runTiers(ctx, w, plan, 0, len(plan.tiers), true)
-		stop()
+	runs.runTiers(ctx, 0, len(plan.tiers))
+	runs.follow(runs.all(), runs.movesEnded)
+	if ctx.Err() == nil {
+		r.o.activity.settle(telescopeKey(telescope.Metadata.Name))
+		stays, err := r.deactivateSite(ctx, runs, site)
 		if err != nil {
+			_ = runs.finish()
 			return outcome{}, err
 		}
+		if stays != "" {
+			notes = append(notes, stays)
+		}
 	}
-	r.o.activity.settle(telescopeKey(telescope.Metadata.Name))
+	if err := runs.finish(); err != nil {
+		return outcome{}, err
+	}
+	return ran(plan, notes)
+}
+
+// deactivateSite runs the observatory's tiers when this reservation ends
+// the observatory's activity. Otherwise it returns a note when another
+// telescope keeps the observatory active. It holds the site's lock only
+// while the tiers run, so a reservation that starts does not wait for a
+// camera that warms.
+func (r *runner) deactivateSite(ctx context.Context, runs *closingRuns, site *observatory.Observatory) (stays string, err error) {
 	lock := r.o.siteLock(site.Metadata.Name)
 	if err := lock.acquire(ctx); err != nil {
-		return outcome{}, err
+		return "", err
 	}
 	defer lock.release()
 	if other := r.otherTelescope(site.Metadata.Name); other != "" {
-		return ran(plan, append(notes, "Observatory "+site.Metadata.Name+" stays active for Telescope "+other))
+		return "Observatory " + site.Metadata.Name + " stays active for Telescope " + other, nil
 	}
 	key := observatoryKey(site.Metadata.Name)
 	// Run the observatory's tiers when the Observatory is still Active,
 	// or when this reservation already ended it before an operator
 	// restart. Skip them when another reservation ended it.
 	if state := r.o.activity.get(key); !state.active && state.by != r.name {
-		return ran(plan, notes)
+		return "", nil
 	}
-	since := r.o.activity.set(key, false, stamp(), r.name)
+	since := r.o.activity.end(key, r.tookAt(), stamp(), r.name)
+	plan := runs.plan
 	first := len(plan.tiers)
 	now := r.o.snapshot()
-	siteRef := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
-	plan.tiers = append(plan.tiers, reversed(siteTiers(now, site, now.deactivatedOn(siteRef), since))...)
-	stop := r.keepPodsToDeactivate(ctx, siteRef, site.Metadata)
+	ref := serverRef{observatory.ObservatoryKind, site.Metadata.Name}
+	plan.tiers = append(plan.tiers, reversed(siteTiers(now, site, now.deactivatedOn(ref), since))...)
+	stop := r.keepPodsToDeactivate(ctx, ref, site.Metadata)
 	defer stop()
-	if err := r.runTiers(ctx, w, plan, first, len(plan.tiers), true); err != nil {
-		return outcome{}, err
-	}
-	return ran(plan, notes)
+	runs.runTiers(ctx, first, len(plan.tiers))
+	return "", nil
 }
 
 // otherTelescope returns the name of another telescope in the
-// observatory that is Active or has not finished its deactivation
-// tiers, or "" when there is none. It reads the telescopes' activity,
+// observatory that is Active or has not let go of the roof (settled), or
+// "" when there is none. It reads the telescopes' activity,
 // not their holders, because two reservations that end together both
 // still hold their telescopes during Deactivation. Each would find the
 // other, and neither would end the observatory's activity.

@@ -36,7 +36,7 @@ on.
 | `Configure` | Writes each setting in a device's spec, such as a camera's gain and offset and the filter names. It also writes the observatory's location and `DOME_POLICY` to the mount, the location to the GPS, each camera's `ACTIVE_DEVICES` from its train, the tube's focal length and aperture, the upload settings of each camera that mounts the [outbox](#the-outbox), and the [FITS keywords](/docs/concepts/fits-keywords/) of each imaging camera. Then it copies the dome's park state to the mount, before a procedure unparks it. | 2 min |
 | `Activation` | Runs the activation procedures from the top down: those of the `Observatory` and its devices, unless another reservation in the observatory already ran them, then those of the `Telescope` and its devices, then those of the devices of its trains. [Procedures](/docs/concepts/procedures/) describes them. | none, but each action has a timeout |
 | `StartGuider` | Starts the guider's pod, waits for PHD2's event server, sends `set_connected`, and waits until PHD2 reports its camera and mount connected. `Skipped` for a telescope with no `Guider`. | 10 min |
-| `StopWork` | Stops whatever the equipment is still doing: PHD2's exposures and guiding with `stop_capture`, then each exposure, then the mount if it moves. `Skipped` when nothing runs. | 2 min |
+| `StopWork` | Stops whatever the equipment is still doing: PHD2's exposures and guiding with `stop_capture`, then the exposures and the mount's motion, all at the same time. Each device has 30 seconds to stop. `Skipped` when nothing runs. | 2 min |
 | `Deactivation` | Runs the deactivation procedures from the bottom up: those of the devices of the telescope's trains, then those of the `Telescope`'s own devices and the `Telescope`. When the last active telescope in the observatory ends, it then runs those of the observatory's devices and the `Observatory`. Every device is still connected. | none, but each action has a timeout |
 | `StopGuider` | Deletes the guider's pod, `Service`, and `ConfigMap`, while its camera and mount are still connected. | 2 min |
 | `Disconnect` | Disconnects the devices in the reverse order of `Connect`. | 2 min |
@@ -64,6 +64,16 @@ device's pod is gone, the operator creates it again. An action is
 driver doesn't serve its kind. So a reservation with a mount that nobody
 parked, or a cold camera that nobody warmed, is `Failed` and its
 `SafeToPowerOff` stays `False`.
+
+`Deactivation` attempts everything, because it is the last chance to
+leave the equipment safe. A dust cap that sticks fails its own run, and
+the mount and the dome still park. The dome's lock keeps the roof open
+when the mount didn't park. A camera's `warm` holds up neither the mount
+nor the dome, and `Deactivation` waits for it at the end, while the
+camera is still connected. When something failed, the step is `Failed`
+and its summary names each failure. `Deactivation` also runs after a
+`StopWork` that failed. The steps after `Deactivation` then don't run, so
+the devices keep their connection and their power while you look at them.
 
 When a step passes its deadline, or a device sets a property to Alert
 after a change, the step fails and the reservation is `Failed`. The

@@ -330,8 +330,8 @@ func TestADeviceThatRefusesAChangeFailsItsStep(t *testing.T) {
 	}
 }
 
-// A camera whose exposure does not abort fails StopWork at the step's
-// deadline.
+// A camera whose exposure does not abort fails StopWork at the camera's
+// own limit. The deactivation runs all the same.
 func TestAnExposureThatDoesNotAbortFailsStopWork(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -341,8 +341,9 @@ func TestAnExposureThatDoesNotAbortFailsStopWork(t *testing.T) {
 		synctest.Wait()
 		w.api.deleteNamed(kindCollection(observatory.ReservationKind), "east-tonight")
 		r := w.phase("east-tonight", observatory.ReservationFailed, 10*time.Minute)
-		if step := stepOf(r, observatory.StepStopWork); step.State != observatory.StepFailed || step.Summary != "Timed out after 2 min: aborting Camera east-main" {
-			t.Errorf("the StopWork step is %+v, want Failed with Summary \"Timed out after 2 min: aborting Camera east-main\"", step)
+		want := "Failed: timed out after 30 s: aborting Camera east-main, which still reports CCD_EXPOSURE Busy"
+		if step := stepOf(r, observatory.StepStopWork); step.State != observatory.StepFailed || step.Summary != want {
+			t.Errorf("the StopWork step is %+v, want Failed with Summary %q", step, want)
 		}
 	})
 }

@@ -275,7 +275,7 @@ func TestADeviceDeletedWithItsReservationRunsItsDeactivation(t *testing.T) {
 					return w.indi.count("east-telescope", "CCD Simulator.CCD_ABORT_EXPOSURE") > 0
 				})
 				w.api.deleteNamed(kindCollection(observatory.DustCapKind), "east")
-				time.Sleep(time.Minute)
+				time.Sleep(abortLimit / 2)
 				synctest.Wait()
 				w.indi.setState("east-telescope", "CCD Simulator", "CCD_EXPOSURE", "Ok")
 				w.gone(observatory.DustCapKind, "east", 10*time.Minute)
@@ -312,7 +312,7 @@ func (w *world) deleteDuringAbort(resources ...named) {
 	for _, r := range resources {
 		w.api.deleteNamed(kindCollection(r.kind), r.name)
 	}
-	time.Sleep(time.Minute)
+	time.Sleep(abortLimit / 2)
 	synctest.Wait()
 	w.indi.setState("east-telescope", "CCD Simulator", "CCD_EXPOSURE", "Ok")
 }

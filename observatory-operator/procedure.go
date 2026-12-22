@@ -72,10 +72,14 @@ type procCall struct {
 	// belongs to an earlier activity, so the trigger runs again.
 	period time.Time
 	// rerun starts a Failed run of the same transition again. The
-	// lifecycle steps always set it, because the session decides when a
-	// step runs again. A trigger and a late activation set it only when
+	// Activation step always sets it, because the session decides when
+	// the step runs again. A trigger and a late activation set it only when
 	// the resource has the retry annotation.
 	rerun bool
+	// rerunBefore starts a Failed run of the same transition again when
+	// it stopped before this time. The Deactivation step sets it to its
+	// start (closingRuns).
+	rerunBefore time.Time
 	// ending makes the run skip each action on a device that the session
 	// never connected. Deactivation sets it, because an activation can
 	// fail before it connects every device. For a device that the
@@ -138,8 +142,8 @@ func sameActions(run observatory.ProcedureRun, actions []action) bool {
 }
 
 // settled reports whether the run for the call's transition needs no
-// more work: it ended, or it failed and rerun is false. For a failed
-// run it returns the failure.
+// more work: it ended, or it failed and neither rerun nor rerunBefore
+// starts it again. For a failed run it returns the failure.
 func (o *operator) settled(c procCall) (bool, error) {
 	run, found := o.runs.get(c.res.record(), c.trigger)
 	if !found || !isRunFor(run, c.since, c.period) || !sameActions(run, c.actions) {
@@ -148,7 +152,7 @@ func (o *operator) settled(c procCall) (bool, error) {
 	switch {
 	case ended(run.State):
 		return true, nil
-	case run.State == observatory.StepFailed && !c.rerun:
+	case run.State == observatory.StepFailed && !c.rerun && !(run.StopTime != nil && run.StopTime.Before(c.rerunBefore)):
 		return true, fmt.Errorf("%s: %s", c.res, lowerFirst(run.Summary))
 	}
 	return false, nil
@@ -445,7 +449,7 @@ func (o *operator) requirements(ctx context.Context, c procCall, a action, repor
 // predecessors waits until the run of each resource in the action's
 // `after` has ended, for the same event. It skips the resource itself
 // and each resource with no run for the event, and fails the action
-// when one of those runs failed.
+// when one of those runs failed, except in a deactivation.
 func (o *operator) predecessors(ctx context.Context, c procCall, a action, report func(string)) error {
 	if len(a.After) == 0 || c.event.member == nil {
 		return nil
@@ -466,6 +470,10 @@ func (o *operator) predecessors(ctx context.Context, c procCall, a action, repor
 				run, found := o.runs.get(x.record(), m.trigger)
 				recorded := found && isRunFor(run, m.since, m.period)
 				switch {
+				case recorded && run.State == observatory.StepFailed && c.ending:
+					// The order holds in a deactivation too, but a dust cap
+					// that sticks must not keep the mount from its park.
+					continue
 				case recorded && run.State == observatory.StepFailed:
 					return false, "", fmt.Errorf("after[%d]: %s failed: %s", i, g, lowerFirst(run.Summary))
 				case recorded && ended(run.State):

@@ -28,10 +28,12 @@ type activeState struct {
 	since time.Time
 	// by is the name of the Reservation whose step set the state.
 	by string
-	// settled is true when a resource that is not Active has finished
-	// its deactivation tiers, or was never Active. An Observatory's
-	// deactivation waits until every Telescope in it is settled, so
-	// the dome parks after every mount.
+	// settled is true when a resource that is not Active has let go of
+	// the roof, or was never Active: each action of its deactivation
+	// except warm has ended, well or not. An Observatory's deactivation
+	// waits until every Telescope in it is settled, so the dome parks
+	// after every mount. A mount whose park failed settles too, and the
+	// park lock keeps the dome open over it.
 	settled bool
 }
 
@@ -70,8 +72,28 @@ func (a *activity) set(key string, active bool, since time.Time, by string) time
 	return since
 }
 
-// settle records that a resource that is not Active has finished its
-// deactivation.
+// end records that a resource is not Active, and returns the time from
+// which its deactivation runs. A step that runs again, after a restart or
+// a retry, gets the time it recorded before, so the actions that are Done
+// stay Done. began is when the reservation took its telescope. A time
+// from before that belongs to an earlier session, and its runs say
+// nothing about this one. That happens when the reservation ended before
+// its telescope became Active.
+func (a *activity) end(key string, began, since time.Time, by string) time.Time {
+	a.mu.Lock()
+	held := a.states[key]
+	if !held.active && !held.since.IsZero() && !held.since.Before(began) {
+		a.mu.Unlock()
+		return held.since
+	}
+	a.states[key] = activeState{since: since, by: by}
+	a.mu.Unlock()
+	a.changed.notify()
+	return since
+}
+
+// settle records that a resource that is not Active has let go of the
+// roof.
 func (a *activity) settle(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -128,8 +150,31 @@ func (a *activity) load(t *tree, c *claims) {
 				}
 			}
 		}
+		if !state.active {
+			state.by = endedBy(t, name, state.since)
+		}
 		a.states[observatoryKey(name)] = state
 	}
+}
+
+// endedBy returns the reservation whose Deactivation step ended an
+// Observatory's activity at since and has not finished. The Active
+// condition doesn't record it, and without it no runner would go on with
+// the dome's park after a restart.
+func endedBy(t *tree, site string, since time.Time) string {
+	for _, state := range []observatory.StepState{observatory.StepRunning, observatory.StepFailed} {
+		for _, name := range sortedNames(t.reservations) {
+			res := t.reservations[name]
+			s := findStep(res.Status.Steps, observatory.StepDeactivation)
+			if !holds(res) || s == nil || s.State != state || s.StartTime == nil || since.Before(*s.StartTime) {
+				continue
+			}
+			if observatoryOf(t.telescopes[res.Spec.Telescope]) == site {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // recordedActivity returns a telescope's state from its holder's steps.
@@ -138,7 +183,9 @@ func (a *activity) load(t *tree, c *claims) {
 // when neither step has started.
 func recordedActivity(r *observatory.Reservation) (activeState, bool) {
 	if s := findStep(r.Status.Steps, observatory.StepDeactivation); s != nil && s.StartTime != nil {
-		return activeState{since: *s.StartTime, by: r.Metadata.Name, settled: ended(s.State)}, true
+		// While the step is Running, its runner settles the telescope
+		// again once it has read its runs.
+		return activeState{since: *s.StartTime, by: r.Metadata.Name, settled: ended(s.State) || s.State == observatory.StepFailed}, true
 	}
 	if s := findStep(r.Status.Steps, observatory.StepActivation); s != nil && s.StartTime != nil {
 		return activeState{active: true, since: *s.StartTime, by: r.Metadata.Name}, true

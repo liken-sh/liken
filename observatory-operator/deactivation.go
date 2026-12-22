@@ -10,9 +10,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -20,8 +22,11 @@ import (
 
 // deactivate appends the deactivation steps on its first call, and
 // skips any activation step that has not finished. Then it runs each
-// deactivation step that has not finished. A Reservation that never
-// took its Telescope is released without running any step.
+// deactivation step that has not finished. After a StopWork that failed,
+// it still runs Deactivation, and then stops, so the devices keep their
+// connection and their power for the person who looks at them. A
+// Reservation that never took its Telescope is released without running
+// any step.
 func (r *runner) deactivate(ctx context.Context) {
 	if !r.tookTelescope() {
 		r.endUnstarted(ctx)
@@ -58,6 +63,9 @@ func (r *runner) deactivate(ctx context.Context) {
 		case observatory.StepDone, observatory.StepSkipped:
 			continue
 		case observatory.StepFailed:
+			if r.parksNext(name) {
+				continue
+			}
 			return
 		}
 		if name == observatory.StepStopSite {
@@ -68,7 +76,13 @@ func (r *runner) deactivate(ctx context.Context) {
 			}
 			continue
 		}
-		if err := r.runStep(ctx, name, steps[name]); err != nil {
+		err := r.runStep(ctx, name, steps[name])
+		if err != nil && !(r.step(name).State == observatory.StepFailed && r.parksNext(name)) {
+			return
+		}
+		if name == observatory.StepDeactivation && r.step(observatory.StepStopWork).State == observatory.StepFailed {
+			r.status.Phase, r.status.Step = observatory.ReservationFailed, observatory.StepStopWork
+			r.save(ctx)
 			return
 		}
 	}
@@ -161,7 +175,8 @@ func (o *operator) connectedHandles(ctx context.Context, report func(string), t 
 	return out, notes
 }
 
-// stopWork stops PHD2, then aborts each exposure or slew in progress.
+// stopWork stops PHD2, then aborts each exposure or slew in progress, all
+// at the same time. It attempts every one of them before it fails.
 // It sends ABORT only to a device whose property reports Busy, because
 // the simulators send no update when they abort an idle device. When a
 // person deleted the Telescope or its Observatory, the summary starts
@@ -172,45 +187,71 @@ func (r *runner) stopWork(ctx context.Context, w *stepWork) (outcome, error) {
 		why = append(why, parent+" was deleted")
 	}
 	// PHD2 stops first, so no guide pulse follows the mount's stop.
-	stopped, err := r.stopCapture(ctx, w)
+	limited, cancel := context.WithTimeout(ctx, abortLimit)
+	stopped, err := r.stopCapture(limited, w)
+	cancel()
+	var did, failed []string
 	if err != nil {
-		return outcome{}, err
+		failed = append(failed, err.Error())
 	}
-	var did []string
 	if stopped != "" {
 		did = append(did, stopped)
 	}
 	handles, notes := r.liveHandles(ctx, w)
-	if len(handles) == 0 && len(did) == 0 {
+	if len(handles) == 0 && len(did) == 0 && len(failed) == 0 {
 		return skipped("%s", strings.Join(slices.Concat(why, []string{"no device connected"}, notes), "; "))
 	}
-	stop := func(h handle, watched, property string) error {
-		if !busy(h, watched) {
-			return nil
-		}
-		w.report("aborting " + h.String())
-		if _, err := h.client().SetSwitches(h.name, property, map[string]bool{"ABORT": true}); err != nil {
-			return fmt.Errorf("aborting %s: %w", h, err)
-		}
-		if err := r.o.waitFor(ctx, nil, func(*tree) (bool, string, error) { return !busy(h, watched), "", nil }); err != nil {
-			return fmt.Errorf("waiting for %s to stop reporting %s Busy: %w", h, watched, err)
-		}
-		did = append(did, "aborted "+h.String())
-		return nil
-	}
-	for _, h := range handles {
+	handles = slices.DeleteFunc(handles, func(h handle) bool {
 		of := interfaces[h.d.kind]
-		if of.abort == "" || !h.serving() {
-			continue
+		return of.abort == "" || !h.serving() || !busy(h, of.watched)
+	})
+	if len(handles) > 0 {
+		var names []string
+		for _, h := range handles {
+			names = append(names, h.String())
 		}
-		if err := stop(h, of.watched, of.abort); err != nil {
-			return outcome{}, err
+		w.report("aborting " + strings.Join(names, ", "))
+	}
+	errs := make([]error, len(handles))
+	var group sync.WaitGroup
+	for i, h := range handles {
+		group.Go(func() { errs[i] = r.o.abort(ctx, h) })
+	}
+	group.Wait()
+	for i, h := range handles {
+		if errs[i] != nil {
+			failed = append(failed, errs[i].Error())
+		} else {
+			did = append(did, "aborted "+h.String())
 		}
 	}
-	if len(did) == 0 {
+	switch {
+	case len(failed) > 0:
+		return outcome{}, errors.New(strings.Join(slices.Concat(failed, did), "; "))
+	case len(did) == 0:
 		return skipped("%s", strings.Join(slices.Concat(why, []string{"found no exposure or slew to abort"}, notes), "; "))
 	}
 	return done("%s", strings.Join(slices.Concat(why, did, notes), "; "))
+}
+
+// abortLimit limits the stop of one device, and of PHD2. The devices
+// abort at the same time, so a camera that does not answer can't use up
+// the mount's time.
+const abortLimit = 30 * time.Second
+
+// abort stops the exposure or the slew of one device.
+func (o *operator) abort(ctx context.Context, h handle) error {
+	ctx, cancel := context.WithTimeout(ctx, abortLimit)
+	defer cancel()
+	of := interfaces[h.d.kind]
+	if _, err := h.client().SetSwitches(h.name, of.abort, map[string]bool{"ABORT": true}); err != nil {
+		return fmt.Errorf("aborting %s: %w", h, err)
+	}
+	err := o.waitFor(ctx, nil, func(*tree) (bool, string, error) { return !busy(h, of.watched), "", nil })
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("timed out after %s: aborting %s, which still reports %s Busy", duration(abortLimit), h, of.watched)
+	}
+	return err
 }
 
 // disconnect disconnects the telescope's devices in the reverse of the

@@ -191,7 +191,7 @@ func (r *runner) stage() stage {
 		if isDeactivation(s.Name) {
 			deactivating = true
 		}
-		if s.State == observatory.StepFailed && (deactivating || !ending(t, r.res, time.Now())) {
+		if s.State == observatory.StepFailed && (deactivating || !ending(t, r.res, time.Now())) && !r.parksNext(s.Name) {
 			return stageFailed
 		}
 	}
@@ -204,6 +204,15 @@ func (r *runner) stage() stage {
 		return stageReady
 	}
 	return stageActivate
+}
+
+// parksNext reports whether the step is a StopWork that failed before
+// the Deactivation step ran. An exposure that doesn't abort is no reason
+// to leave the mount and the roof where they are.
+func (r *runner) parksNext(failed observatory.StepName) bool {
+	next := r.step(observatory.StepDeactivation)
+	return failed == observatory.StepStopWork && next != nil &&
+		(next.State == observatory.StepPending || next.State == observatory.StepRunning)
 }
 
 func isDeactivation(name observatory.StepName) bool {
@@ -423,6 +432,14 @@ func (r *runner) took(name observatory.StepName) time.Duration {
 		return s.StopTime.Sub(*s.StartTime)
 	}
 	return 0
+}
+
+// tookAt returns when the reservation took its telescope.
+func (r *runner) tookAt() time.Time {
+	if s := r.step(observatory.StepWait); s != nil && s.StopTime != nil {
+		return *s.StopTime
+	}
+	return time.Time{}
 }
 
 // phaseOf returns the reservation's phase while the step runs.

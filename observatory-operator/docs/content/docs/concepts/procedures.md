@@ -154,7 +154,9 @@ devices, then the `Telescope`, then the telescope's own devices, then
 the devices of its trains. Deactivation runs the same tiers in
 reverse. The runs within one tier run in parallel. So the dome
 unparks before the mount and the mount parks before the dome, with no
-`after`. An `after` that names a resource in a later tier waits until
+`after`. In a deactivation, a failed run holds up no other run, and a
+tier starts when each run before it has ended or is at a `warm`. An
+`after` that names a resource in a later tier waits until
 the action's timeout, and then the action fails.
 
 The observatory's tiers run once, when the first reservation in it
@@ -165,7 +167,10 @@ A `Telescope` and an `Observatory` report the condition `Active`. A
 telescope is `Active` from the start of its reservation's `Activation`
 step until the start of its `Deactivation` step. An observatory is
 `Active` from the `Activation` step of the first reservation in it
-until the `Deactivation` step of the last one. The `Observatory`'s
+until the `Deactivation` step of the last one. It waits for each
+telescope in it to let go of the roof, which a telescope has done when
+every action of its deactivation except `warm` has ended, also when one
+of them failed. The `Observatory`'s
 `Active` message names the reservations that currently hold
 telescopes in it, such as `Active for Reservation west-tonight`, and
 a change of holders keeps its `lastTransitionTime`. Each run records
@@ -180,7 +185,7 @@ into `status.steps[].actions`, each with its resource, so
 `kubectl describe reservation` shows the whole activation. When an
 operator restart interrupts a run, the run resumes from its record and
 runs each action that is not `Done` again. A failed action fails its
-run and the step. The retry annotation runs a failed run again, and a
+run and the step, and the later actions of that run don't start. The retry annotation runs a failed run again, and a
 run that is `Done` stays `Done`. Each run posts an Event on its
 resource when it starts and when it ends: `ProcedureStarted`,
 `ProcedureDone`, or the Warning `ProcedureFailed`.
