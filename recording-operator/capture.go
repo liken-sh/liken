@@ -227,6 +227,9 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		why := waiting{reasonRecorderUnreachable, fmt.Sprintf("The operator can't read the state of the recorder in the pod %s: %v. The recorder may still be recording", running.Name, heard.failure)}
 		return o.reportSession(r, capturing(conditions.Unknown, why), heard)
 	case heard.state == nil:
+		if held, usable := lastHeard(r, status.State.Running.StartedAt.Time); usable {
+			return o.reportSession(r, held, heard)
+		}
 		return o.waitToCapture(r, &waiting{reasonRecorderStarting, fmt.Sprintf("The recorder in the pod %s hasn't reported its state yet", running.Name)})
 	case !heard.state.Capturing:
 		why := waiting{heard.state.Reason, heard.state.Message + c.sourceHint(source)}
@@ -239,6 +242,22 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 	saving := waiting{reasonSavingAudio, fmt.Sprintf("The recorder saves %s of the Source %s", count(len(r.Status.Snapshot.Tracks), "channel"), source)}
 	saving.message += o.warnOfOutbox(r, heard)
 	return o.reportSession(r, capturing(conditions.True, saving), heard)
+}
+
+// lastHeard returns the condition that another process of the operator wrote
+// from the state of the recorder that runs now, and false when there is
+// none. A process that has just started has heard nothing yet. The session
+// can be fine, so the condition stays until the recorder answers, or until
+// the operator reports RecorderUnreachable.
+//
+// A recorder that started after Capturing became True isn't the one that it
+// was about. No operator was there to report the interruption between them.
+func lastHeard(r *recording.Recording, started time.Time) (conditions.Condition, bool) {
+	held, found := conditions.Find(r.Status.Conditions, conditionCapturing)
+	if !found || unanswered[held.Reason] || held.Status == conditions.True && held.LastTransitionTime.Before(started) {
+		return conditions.Condition{}, false
+	}
+	return held, true
 }
 
 // notRunning returns why a pod's recorder doesn't run: what the kubelet

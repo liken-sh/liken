@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -257,6 +258,130 @@ func TestAShortCutOfTheStreamChangesNothing(t *testing.T) {
 		if w.recorders.opened != 2 {
 			t.Errorf("the operator opened %d streams, want 2", w.recorders.opened)
 		}
+	})
+}
+
+// posted returns the reasons of all Events, in order.
+func (w *world) posted() []string {
+	var reasons []string
+	for _, event := range w.api.recorded.List() {
+		reasons = append(reasons, event.Reason)
+	}
+	return reasons
+}
+
+// A new process knows nothing about a recorder until the first line, and
+// that says nothing about the session. A person or a controller that reads
+// False could end one that is being recorded.
+func TestANewOperatorKeepsWhatTheLastOneKnew(t *testing.T) {
+	cases := []struct {
+		name   string
+		line   int
+		status conditions.Status
+		reason string
+	}{
+		{"a session that is recorded", lineCapturing, conditions.True, reasonSavingAudio},
+		{"a session without a signal", lineSignalLost, conditions.False, "SignalLost"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.record(t)
+				w.say(c.line)
+				w.wait(time.Minute)
+				before, writes := w.posted(), w.api.count("status ")
+
+				w.recorders.setDown(true)
+				w.restart(t)
+				expect(t, w.recording(t), conditionCapturing, c.status, c.reason)
+				w.recorders.setDown(false)
+				w.wait(5 * second)
+				expect(t, w.recording(t), conditionCapturing, c.status, c.reason)
+				if got := w.posted(); !slices.Equal(got, before) {
+					t.Errorf("the restart changed the Events from %v to %v, want the same", before, got)
+				}
+				if got := w.api.count("status "); got != writes {
+					t.Errorf("the restart caused %d status writes, want none", got-writes)
+				}
+			})
+		})
+	}
+}
+
+// What the last process knew is too old when the recorder never answers.
+func TestANewOperatorThatNeverHearsTheRecorderSaysUnknown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.record(t)
+		w.recorders.setDown(true)
+		w.restart(t)
+		w.wait(unreachableAfter + 10*second)
+		expect(t, w.recording(t), conditionCapturing, conditions.Unknown, reasonRecorderUnreachable, "may still be recording")
+	})
+}
+
+// No operator saw how the recorder ended, and the audio of that time is
+// missing.
+func TestARecorderThatStartedAgainWithoutAnOperatorIsAnInterruption(t *testing.T) {
+	cases := []struct {
+		name  string
+		event func(*world)
+	}{
+		{"in the same pod", func(w *world) {
+			w.api.edit(podsKind, recorderKey, func(p object) {
+				container := p["status"].(object)["containerStatuses"].([]any)[0].(object)
+				container["restartCount"] = 1
+				container["state"] = object{"running": object{"startedAt": time.Now().UTC().Format(time.RFC3339)}}
+			})
+		}},
+		{"in a new pod", func(w *world) {
+			w.api.change(func(a *fakeAPI) { a.requestDelete(podsKind, recorderKey) })
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.record(t)
+				w.stop()
+				w.wait(time.Minute)
+				w.recorders.setDown(true)
+				c.event(w)
+				w.run(t)
+				expect(t, w.recording(t), conditionCapturing, conditions.False, reasonRecorderStarting)
+				w.recorders.setDown(false)
+				w.wait(5 * second)
+				expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
+			})
+		})
+	}
+}
+
+// A reason such as RecorderRestarting is about a recorder that didn't run.
+// When the next operator starts, the recorder runs, so the reason is no
+// longer true.
+func TestANewOperatorDropsAReasonOfARecorderThatDidntRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.arm(t)
+		w.api.edit(podsKind, recorderKey, func(p object) {
+			p["status"] = object{"phase": "Running", "podIP": "music.pod", "containerStatuses": []any{object{
+				"name": recorderContainer, "state": object{"waiting": object{"reason": "CrashLoopBackOff", "message": "back-off 10s"}},
+				"lastState": object{"terminated": object{"exitCode": 1, "message": "The node is gone"}},
+			}}}
+		})
+		w.wait(second)
+		expect(t, w.recording(t), conditionCapturing, conditions.False, reasonRecorderRestarting)
+
+		w.stop()
+		w.recorders.setDown(true)
+		w.api.edit(podsKind, recorderKey, func(p object) {
+			container := p["status"].(object)["containerStatuses"].([]any)[0].(object)
+			container["state"] = object{"running": object{"startedAt": time.Now().UTC().Format(time.RFC3339)}}
+		})
+		w.run(t)
+		expect(t, w.recording(t), conditionCapturing, conditions.False, reasonRecorderStarting)
 	})
 }
 

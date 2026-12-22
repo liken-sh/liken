@@ -156,6 +156,10 @@ recorders](/docs/guides/install/#3-let-the-operator-reach-the-recorders)
 has the rule. If it happens in one session, look at the machine that runs
 the pod.
 
+An operator that has just started keeps the last `Capturing` until the
+recorder answers. If that takes longer than 10 seconds, it reports
+`RecorderUnreachable`.
+
 ## The session has gaps
 
 `Continuous` is `True` with the reason `NoGaps` until the first gap, and

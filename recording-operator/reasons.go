@@ -92,6 +92,15 @@ const (
 	eventUnreadable      = "Unreadable"
 )
 
+// unanswered has the reasons of Capturing for a session that has its
+// snapshot and whose recorder doesn't run or hasn't answered. They say
+// nothing about a recorder that runs.
+var unanswered = map[string]bool{
+	reasonSourceHeldByRecording: true, reasonNameTaken: true, reasonCreateRefused: true, reasonUnschedulable: true,
+	reasonDeviceMismatch: true, reasonRecorderStarting: true, reasonContainerWaiting: true, reasonRecorderRestarting: true,
+	reasonRecorderEnded: true, reasonRecorderStopping: true,
+}
+
 // ordinary has the reasons that are part of every session, or of one that
 // waits its turn. The Event of a condition that is False for one of them
 // is Normal and not a Warning.
