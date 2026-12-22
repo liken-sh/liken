@@ -127,7 +127,7 @@ impl<'a> Meters<'a> {
                 self.size,
                 f32::INFINITY,
                 match track.silent {
-                    true => look::AMBER,
+                    true => look::amber(),
                     false => look::text(),
                 },
             );
@@ -187,7 +187,7 @@ impl<'a> Meters<'a> {
         let (text, color) = match mark {
             Mark::Unmeasured | Mark::BelowScale => ("–".into(), look::muted()),
             Mark::Peak(level) => (format!("{level} dB"), look::muted()),
-            Mark::NoSignal => (NO_SIGNAL.into(), look::AMBER),
+            Mark::NoSignal => (NO_SIGNAL.into(), look::amber()),
             Mark::Clipping => (CLIPPING.into(), iced_winit::core::Color::WHITE),
         };
         if mark == Mark::Clipping {

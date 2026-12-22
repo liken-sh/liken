@@ -42,7 +42,9 @@ Screens such as the media browser depend on the Rust crate
 `liken-iced` in `iced/`. Their image builds use this directory as
 the `brand` build context. The crate reads the palette from the
 stylesheet, draws and animates the mark, and embeds the upright and
-italic Source Sans 3 fonts from `fonts/`. The variable fonts are
+italic Source Sans 3 fonts from `fonts/`. Its `screen` module has the
+canvas, margins, type sizes, and opacities that the full-screen
+programs share. The variable fonts are
 available for web pages, although the sites use system fonts.
 
 ### Manual tools

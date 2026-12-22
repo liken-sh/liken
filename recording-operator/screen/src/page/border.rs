@@ -32,8 +32,8 @@ fn border(status: Status) -> Option<Border> {
         Status::Starting => (look::muted(), look::BORDER / 4.0, false),
         Status::Recording => (look::RED, look::BORDER, false),
         Status::Stopping => (look::RED, look::BORDER, true),
-        Status::Interrupted => (look::AMBER, look::BORDER, false),
-        Status::Unknown(_) => (look::AMBER, look::BORDER, true),
+        Status::Interrupted => (look::amber(), look::BORDER, false),
+        Status::Unknown(_) => (look::amber(), look::BORDER, true),
     };
     Some(Border {
         color,

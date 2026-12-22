@@ -54,7 +54,7 @@ pub fn draw(frame: &mut Frame<Renderer>, layout: &Layout, words: &Words) {
             size,
             f32::INFINITY,
             match fact.tone {
-                Tone::Warning => look::AMBER,
+                Tone::Warning => look::amber(),
                 _ => quiet,
             },
         );

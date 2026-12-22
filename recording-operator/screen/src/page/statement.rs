@@ -136,7 +136,7 @@ fn head(frame: &mut Frame<Renderer>, layout: &Layout, words: &Words) {
             f32::INFINITY,
             match words.status {
                 Status::Recording | Status::Stopping => look::RED_TEXT,
-                _ => look::AMBER,
+                _ => look::amber(),
             },
         );
         room -= pen::measure(words.state, title, f32::INFINITY).width + layout.of(40.0);
@@ -278,7 +278,7 @@ fn sizes(sentence: &Sentence) -> [f32; 5] {
 fn color(tone: Tone, status: Status) -> Color {
     match tone {
         Tone::Loud | Tone::Plain => look::text(),
-        Tone::Warning => look::AMBER,
+        Tone::Warning => look::amber(),
         Tone::Quiet if status == Status::Ready => look::quiet(),
         Tone::Quiet => look::muted(),
     }

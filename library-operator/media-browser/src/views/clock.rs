@@ -12,8 +12,8 @@
 // player's `mpv` display, and the idle screen between films. One
 // replaces another while a person watches. The reading holds one box
 // across all three, so the hour stays where it is when the screen
-// changes. The media operator states the same numbers in
-// `display/src/theme.rs` and in `idle/src/look.rs`.
+// changes. The idle screen takes the box from `liken-iced` too, and the
+// player states the same numbers in `media-operator/display/src/theme.rs`.
 //
 // The box's height and type size are below. The top margin the box hangs
 // from and the side margin the reading ends on are the margins every
@@ -33,14 +33,10 @@ use crate::look;
 /// scales the face until its bounding height fills the size an ASS
 /// `\fs` states. So the player's `\fs34` is 34 rows of canvas, and it
 /// is not a 34-pixel glyph.
-pub const BOX: f32 = 34.0;
+pub use liken_iced::screen::SMALL_BOX as BOX;
 
-/// The type size that fills that box. The brand face measures 1326
-/// units of bounding height over an em of 1000. Those numbers come from
-/// the `OS/2` and `head` tables of `SourceSans3-Regular.otf`. So the
-/// size is the box over that metric, rounded to a whole pixel. The idle
-/// screen rounds it the same way.
-pub const SIZE: f32 = 26.0;
+/// The type size that fills that box, rounded to a whole pixel.
+pub use liken_iced::screen::SMALL as SIZE;
 
 // The strip module: the browser's layer over every screen, which draws
 // the search icon, the field it expands into, and the reading.

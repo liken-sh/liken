@@ -1,10 +1,11 @@
-//! Five color tokens of `liken.css`, in its light and dark schemes.
+//! Six color tokens of `liken.css`, in its light and dark schemes.
 //!
 //! The stylesheet has other tokens, such as `--panel`, the background
 //! of a code block, but they style parts of a web page that a canvas
 //! does not have. The crate also reads `--rule`, a table border on a
 //! page, because a display can use it for a line under a heading or
-//! between groups of rows.
+//! between groups of rows, and `--warm`, the orange of the mark, for a
+//! warning.
 //!
 //! `liken.css` is the source of the values. Its `:root` block is the
 //! light scheme, and the `:root` block inside the
@@ -12,10 +13,9 @@
 //! module parses those blocks instead of copying the values, so each
 //! color is defined only in the stylesheet.
 //!
-//! The crate does not assign roles to tokens. Each display decides
-//! which token it uses for what. `liken`'s idle screen draws text in
-//! the dark scheme's `ink`, fills its bar with the dark scheme's `link`,
-//! and draws the bar's track in the light scheme's `link`.
+//! This module does not assign roles to tokens. [`crate::screen`] has the
+//! roles that the full-screen programs share, such as the color of text,
+//! and each program decides the rest.
 
 use std::sync::LazyLock;
 
@@ -40,6 +40,9 @@ pub struct Palette {
     /// `--rule`, the color of thin dividing lines, such as table
     /// borders.
     pub rule: Color,
+    /// `--warm`, the orange of the mark. The light scheme has it darker, so
+    /// that it is legible as text.
+    pub warm: Color,
 }
 
 static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette::read(&root_block(&stripped(), 0)));
@@ -62,7 +65,7 @@ pub fn dark() -> &'static Palette {
 }
 
 impl Palette {
-    /// Reads the five tokens from the declarations of one block.
+    /// Reads the six tokens from the declarations of one block.
     fn read(block: &str) -> Self {
         Self {
             ink: token(block, "--ink"),
@@ -70,6 +73,7 @@ impl Palette {
             page: token(block, "--page"),
             link: token(block, "--link"),
             rule: token(block, "--rule"),
+            warm: token(block, "--warm"),
         }
     }
 }

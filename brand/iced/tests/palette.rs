@@ -17,13 +17,14 @@ fn hex(color: iced_widget::core::Color) -> String {
     )
 }
 
-fn tokens(palette: &Palette) -> [String; 5] {
+fn tokens(palette: &Palette) -> [String; 6] {
     [
         hex(palette.ink),
         hex(palette.ink_muted),
         hex(palette.page),
         hex(palette.link),
         hex(palette.rule),
+        hex(palette.warm),
     ]
 }
 
@@ -31,7 +32,9 @@ fn tokens(palette: &Palette) -> [String; 5] {
 fn the_light_palette_matches_the_root_block() {
     assert_eq!(
         tokens(palette::light()),
-        ["#1a1a1a", "#555555", "#ffffff", "#4a5d3a", "#cccccc"]
+        [
+            "#1a1a1a", "#555555", "#ffffff", "#4a5d3a", "#cccccc", "#8a5316"
+        ]
     );
 }
 
@@ -39,7 +42,9 @@ fn the_light_palette_matches_the_root_block() {
 fn the_dark_palette_matches_the_dark_scheme_media_query() {
     assert_eq!(
         tokens(palette::dark()),
-        ["#e8e8e8", "#a0a6ad", "#16181c", "#b4c49a", "#333940"]
+        [
+            "#e8e8e8", "#a0a6ad", "#16181c", "#b4c49a", "#333940", "#e0872f"
+        ]
     );
 }
 

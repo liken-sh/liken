@@ -4,9 +4,9 @@
 // the room is on and which controllers it has, and how charged they are.
 //
 // The idle screen draws the same block between films, so the layout and
-// the colours copy that screen's. The media operator states them in
-// `idle/src/idle/identity.rs` and `idle/src/look.rs`, and the numbers here
-// are those numbers. The idle screen's block eases a part between dim and
+// the colours copy that screen's. The type sizes and the opacities are
+// `liken-iced`'s, which both screens draw with. The other numbers are copies
+// of the ones in the media operator's `idle/src/idle/identity.rs`. The idle screen's block eases a part between dim and
 // full, and flashes a part that returns or takes focus. This block is
 // static, because the picker is a short question and a frame here costs a
 // redraw of the whole browser. A part draws at the brightness its last
@@ -27,6 +27,8 @@ use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::{Alignment, LineHeight, Shaping};
 use iced_winit::core::{Color, Font, Pixels, Point, Rectangle};
+pub use liken_iced::screen::{DIM, TRACK_OPACITY};
+use liken_iced::screen::{LABEL, line_box, type_size};
 use media_screen::status::{Component, Status};
 
 use crate::look;
@@ -60,33 +62,17 @@ impl Unit {
     }
 }
 
-// The face's metric: its bounding height over its em, 1326 units over
-// 1000, from the `OS/2` and `head` tables of `SourceSans3-Regular.otf`.
-// The idle screen draws through `libass`, which fills a line box of the
-// size an ASS `\fs` states with the face's bounding height. One `\fs`
-// number is therefore a line box in pixels and, through this metric, a
-// type size. The block keeps the two measures apart the way the idle
-// screen does.
-const FACE_METRIC: f32 = 1326.0 / 1000.0;
-
-// The line box one type size draws in.
-fn line_box(size: f32) -> f32 {
-    size * FACE_METRIC
-}
-
-// The header's type size: the idle screen's label size, `\fs40` through
-// the metric. It is one step larger than the parts, so the unit's name
+// The header's type size. It is one step larger than the parts, so the unit's name
 // reads as the title of the list.
-const HEADER_SIZE: f32 = 30.0;
+const HEADER_SIZE: f32 = LABEL;
 
 /// The line box a part's name draws in. It is four pixels under the
 /// clock's box, which is the idle screen's small box, so the parts read a
 /// little lighter than the clock.
 pub const ITEM_BOX: f32 = clock::BOX - 4.0;
 
-// The type size a part's name draws at, which is `ITEM_BOX` through the
-// face metric.
-const ITEM_SIZE: f32 = ITEM_BOX / FACE_METRIC;
+// The type size a part's name draws at.
+const ITEM_SIZE: f32 = type_size(ITEM_BOX);
 
 /// The drop from one part's line to the next: 1.1 line boxes.
 pub const ITEM_STEP: f32 = 1.1 * ITEM_BOX;
@@ -131,18 +117,10 @@ const BAR_RADIUS: f32 = BAR_HEIGHT / 2.0;
 // The charge the bar fills at, the top of the range a part reports.
 const FULL_CHARGE: f32 = 100.0;
 
-/// The opacity of a part that is away. It is the idle screen's dim, the
-/// ASS alpha byte 0xA8, and not the browser's `look::DIM`, which is the
-/// opacity of art a person did not choose.
-pub const DIM: f32 = 87.0 / 255.0;
-
-/// The opacity of a bar's track under its line's own colour, the ASS alpha
-/// byte 0x50. The track draws in the colour of the line, so it reads as
-/// the charge the part has used.
-pub const TRACK_OPACITY: f32 = 175.0 / 255.0;
-
 /// The marker's opacity on a line at full brightness, one step under the
-/// name beside it.
+/// name beside it. This `DIM` is the shared one, which is also the opacity
+/// of a part that is away. The browser's `look::DIM` is the opacity of art a
+/// person did not choose.
 pub const MARKER_REST: f32 = DIM;
 
 /// The marker's opacity on a dim line. It keeps the same fraction of a dim

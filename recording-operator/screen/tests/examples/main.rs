@@ -41,7 +41,7 @@ fn kind(pixel: Rgb<u8>) -> Kind {
     };
     match () {
         () if near(look::RED) => Kind::Red,
-        () if near(look::AMBER) => Kind::Amber,
+        () if near(look::amber()) => Kind::Amber,
         () if near(look::muted()) => Kind::Pale,
         () => Kind::Ground,
     }

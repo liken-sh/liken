@@ -2,11 +2,13 @@
 // from here, so a change to either lands in one file.
 //
 // The colors are the brand's, through the liken-iced crate, which parses them
-// out of liken.css. The one measure below is this screen's own: a size for a
-// person reading from a couch, which no stylesheet for a page states.
+// out of liken.css. Its `screen` module also has the measures and the colors
+// that this browser shares with the idle screen. The measures below are the
+// browser's own: sizes for a person reading from a couch, which no stylesheet
+// for a page states.
 
 use iced_winit::core::Color;
-use liken_iced::palette;
+use liken_iced::{palette, screen};
 
 /// The ground the client fills. It is the clear color of every frame and every
 /// capture.
@@ -16,15 +18,7 @@ use liken_iced::palette;
 /// to be the same black, or the panel shows a seam where one ends.
 pub const BACKGROUND: Color = Color::BLACK;
 
-/// The color of every line of text on the screen, the dark scheme's `--ink`.
-pub fn text() -> Color {
-    palette::dark().ink
-}
-
-/// The color of secondary text, the dark scheme's `--ink-muted`.
-pub fn muted() -> Color {
-    palette::dark().ink_muted
-}
+pub use liken_iced::screen::{muted, text, track};
 
 /// The color of the part under a name in a stripe: the muted ink at a
 /// lower opacity, so a character's name reads as an aside to the
@@ -33,22 +27,15 @@ pub fn faint() -> Color {
     Color { a: 0.72, ..muted() }
 }
 
-/// The accent that marks focus, the dark scheme's `--link`.
-pub fn accent() -> Color {
-    palette::dark().link
-}
+/// The accent that marks focus. It is also the fill of a bar, the way the
+/// other screens draw one.
+pub use liken_iced::screen::fill as accent;
 
 /// The thin line under a block's heading and between the groups of a
 /// table, the dark scheme's `--rule`, the color a page draws a table's
 /// borders in.
 pub fn rule() -> Color {
     palette::dark().rule
-}
-
-/// The track the volume row's fill runs over: the light scheme's `--link`,
-/// the darkest green of the family, so the fill over it reads at a glance.
-pub fn track() -> Color {
-    palette::light().link
 }
 
 /// The fill of a placeholder art slot and a focused row's ground: the
@@ -74,6 +61,9 @@ pub fn picker_shade() -> Color {
 /// choose it, such as the siblings in a set strip. The dim is the image's
 /// own opacity and not a veil over it, because a veil is a fill and a fill
 /// draws under every image of its layer.
+///
+/// `liken_iced::screen::DIM` is a lower opacity, for text. The person picker
+/// draws the name of a part that is away with that one.
 pub const DIM: f32 = 0.42;
 
 /// The width of the stroke that marks focus, in logical pixels, thick
@@ -148,7 +138,7 @@ impl Step {
             Step::Title => 39.0,
             Step::Body => 25.0,
             Step::Label => 22.0,
-            Step::Caption => 21.0,
+            Step::Caption => screen::TINY,
         }
     }
 }

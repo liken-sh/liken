@@ -14,9 +14,9 @@ Plan 23 built the focus outline's glide and breath, the eased scroll of
 every row and wall, and the fades of the lights, the loading curtain,
 and the volume row. Each motion is a pure function of the clock: it
 takes its share of its length from `look::share` and eases it with
-`look::eased`, a smoothstep (`media-browser/src/look.rs:367` and
-`:373`). The lengths are constants in `look.rs`, such as `GLIDE` (110
-ms, `look.rs:248`), `SCROLL`, `DEPARTURE`, and the breath's constants.
+`look::eased`, a smoothstep (`media-browser/src/look.rs:357` and
+`:363`). The lengths are constants in `look.rs`, such as `GLIDE` (110
+ms, `look.rs:238`), `SCROLL`, `DEPARTURE`, and the breath's constants.
 `next_frame` (`browser.rs:1206`) asks for frames only while a motion
 runs.
 

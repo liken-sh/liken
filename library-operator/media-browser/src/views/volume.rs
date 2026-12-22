@@ -19,9 +19,11 @@ use super::{area, label, rounded, screen, text};
 use crate::look;
 
 // The row ends on the side margin every screen keeps, which
-// `views::screen` states. MARGIN_Y is how far below the top edge the row
-// starts.
-const MARGIN_Y: f32 = 56.0;
+// `views::screen` states. TOP is how far below the top edge the row starts.
+// It isn't the top margin of 90 that every screen keeps, so the row's dark
+// surface covers the top of the clock. The idle screen draws its row two
+// lines under the clock.
+const TOP: f32 = 56.0;
 
 // The width the number reserves at the right margin, so the bar and the
 // glyph hold their place as the number moves between one and three digits.
@@ -51,6 +53,9 @@ const PAD_Y: f32 = 12.0;
 const SURFACE_RADIUS: f32 = 14.0;
 
 // The opacity of that surface, and of the track the bar's fill runs over.
+// They are rounded, so each is within 0.004 of `SURFACE` and `TRACK_OPACITY`
+// in `liken_iced::screen`. They stay as they are because the shared values
+// can change a pixel of the row by one level.
 const SURFACE: f32 = 0.8;
 const TRACK: f32 = 0.69;
 
@@ -183,7 +188,7 @@ struct Places {
 }
 
 fn places(bounds: Rectangle) -> Places {
-    let top = bounds.y + MARGIN_Y;
+    let top = bounds.y + TOP;
     let right = bounds.x + bounds.width - screen::MARGIN_X;
     // The bar and the glyph centre on the middle of the number's line, so
     // the three parts read as one row.
@@ -242,7 +247,7 @@ mod tests {
     fn the_row_stands_at_the_top_right_margin() {
         let row = places(bounds());
         assert_eq!(row.number.x, 1920.0 - screen::MARGIN_X);
-        assert_eq!(row.number.y, MARGIN_Y);
+        assert_eq!(row.number.y, TOP);
         assert_eq!(row.bar.x, row.number.x - NUMBER_WIDTH - BAR_WIDTH);
         assert_eq!(row.glyph.x, row.bar.x - GLYPH_GAP - GLYPH_WIDTH);
     }
