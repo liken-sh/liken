@@ -74,6 +74,9 @@ type fakeAPI struct {
 	// statusRefusals is how many of the next status writes the server
 	// refuses.
 	statusRefusals int
+	// prunesMoved makes the server drop `moved` from each action, as a CRD
+	// from before that field does.
+	prunesMoved bool
 	// jobs acts as the Job controller (fakejobs_test.go).
 	jobs fakeJobController
 	// onRequest, when a test sets it with onEachRequest, receives each request
@@ -243,6 +246,9 @@ func (a *fakeAPI) store(collection, name string, object map[string]any, kind str
 	a.version++
 
 	object = normalize(object)
+	if a.prunesMoved {
+		pruneMoved(object)
+	}
 	metadata := object["metadata"].(map[string]any)
 	metadata["resourceVersion"] = strconv.Itoa(a.version)
 	if a.objects[collection] == nil {

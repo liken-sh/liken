@@ -328,7 +328,7 @@ func (o *operator) runAction(ctx context.Context, c procCall, run *observatory.P
 	summary := ""
 	var short stoppedShort
 	stopped := false
-	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, run: ctx, left: c.left}
+	c.move = &moveLog{sent: mayHaveMoved, resumed: mayHaveMoved, stored: mayHaveMoved, closes: a.leavesSafe(), run: ctx, left: c.left}
 	c.move.store = func(ctx context.Context) error {
 		record.Moved = true
 		o.runs.put(key, *run)

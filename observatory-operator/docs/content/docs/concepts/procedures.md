@@ -242,6 +242,13 @@ moving, the operator waits for it. If it is at its target, the action is
 `Done`. Otherwise the action fails, and the device counts as stopped
 short.
 
+A move that parks or closes waits at most 5 seconds for the API server,
+and then the operator sends it anyway, because an open roof in the rain
+can't wait. An unpark or an opening always waits. When a person stops a
+park or a close, and the operator ends before the API server has `moved`,
+the next copy of the operator can send that move once more. If you work
+on a roof while the API server is away, switch off the motor's power.
+
 A run that is canceled while its device moves watches the move to its
 end. The next run of that device waits for it, because a second change
 during a move makes many drivers stop where they are.

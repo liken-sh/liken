@@ -415,3 +415,82 @@ func TestAMoveStoppedBetweenTwoRunsIsNotSentAgain(t *testing.T) {
 		}
 	})
 }
+
+// pruneMoved removes `moved` from the runs in an object's status.
+func pruneMoved(object map[string]any) {
+	status, _ := object["status"].(map[string]any)
+	runs, _ := status["procedures"].([]any)
+	for _, run := range runs {
+		actions, _ := run.(map[string]any)["actions"].([]any)
+		for _, action := range actions {
+			delete(action.(map[string]any), "moved")
+		}
+	}
+}
+
+// The API server goes away while the mount parks for the rain, so the
+// dome's turn comes when nothing can be stored. The operator exits about
+// 15 seconds after its last renewal of the Lease, so the dome has to be on
+// its way before that.
+func TestTheRoofClosesWhileTheAPIServerIsAway(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := readyWorld(t)
+		w.indi.move(scope, mountPark)
+		w.indi.move(dome, domePark)
+		w.weather("Alert")
+		w.until(5*time.Minute, "the mount does not start to park", func() bool {
+			return w.indi.parked("east-telescope", scope, mountPark) == "Busy PARK"
+		})
+		w.settle()
+		w.api.server.SetDown(true)
+		w.indi.setState("east-telescope", scope, mountPark, "Ok")
+		w.until(10*time.Second, "the dome does not start to park without the API server", func() bool {
+			return w.indi.parked(site, dome, domePark) == "Busy PARK"
+		})
+
+		// The operator still stores `moved` when the API server is back.
+		w.api.server.SetDown(false)
+		w.until(2*time.Minute, "the record does not say that the dome moved", func() bool {
+			run := lastRun(t, w, observatory.DomeKind, "lab", "triggers[0]")
+			return len(run.Actions) == 1 && run.Actions[0].Moved
+		})
+	})
+}
+
+// CRDs from before `moved` never store it.
+func TestAMoveThatCannotBeStored(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		moves func(*world)
+		first string
+		want  string
+	}{
+		{"a close is sent all the same", func(w *world) { w.weather("Alert") }, "UNPARK", "Ok PARK"},
+		{"an opening is not sent", func(w *world) {}, "PARK", "Ok PARK"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := startWorld(t)
+				w.indi.preset(dome, domePark, c.first)
+				w.indi.preset(scope, mountPark, "PARK")
+				w.amend(observatory.MountKind, "east", func(spec map[string]any) { delete(spec, "activation") })
+				if c.first == "UNPARK" {
+					w.amend(observatory.DomeKind, "lab", func(spec map[string]any) { delete(spec, "activation") })
+				}
+				w.api.mu.Lock()
+				w.api.prunesMoved = true
+				w.api.mu.Unlock()
+				w.reserve("east-tonight", map[string]any{"telescope": "east", "holder": "desktop"})
+				time.Sleep(2 * time.Minute)
+				c.moves(w)
+				time.Sleep(30 * time.Minute)
+				if got := w.indi.parked(site, dome, domePark); got != c.want {
+					t.Errorf("DOME_PARK = %q, want %q", got, c.want)
+				}
+			})
+		})
+	}
+}

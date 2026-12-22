@@ -13,6 +13,15 @@ package main
 // Only a refusal takes `moved` back: the driver replied with Alert and
 // was never Busy, as it does when a park lock is in force.
 //
+// A move that closes or parks does not wait for the API server for longer
+// than closeStoreWait. With the API server away, the operator exits about
+// 15 seconds after it last renewed its Lease (kubernetes/election), so a
+// longer wait would leave the roof open in the rain. The price is that
+// the rule has one gap: when a person stops such a move, and the operator
+// ends before the API server has `moved`, the next operator can send the
+// park or the close once more. An open roof in the rain is certain damage,
+// and that gap needs an outage, a person, and a few seconds to meet.
+//
 // A lost connection is not the end of a move. The operator waits for the
 // driver to return, and reads whether the device is still on its way, at
 // its target, or neither.
@@ -39,8 +48,14 @@ func (a action) moves(kind observatory.Kind) bool {
 	return a.State != "" && kind != observatory.FlatPanelKind
 }
 
+// closeStoreWait limits how long a move that closes or parks waits for
+// the API server to have `moved`.
+const closeStoreWait = 5 * time.Second
+
 // moveLog connects a move to the record of its action.
 type moveLog struct {
+	// closes is true for a move that leaves the equipment closed or parked.
+	closes bool
 	// sent is true while the change may have reached the driver and the
 	// device is not known to be at the target.
 	sent bool
@@ -197,7 +212,7 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 			return h, err
 		}
 		if !m.stored {
-			if err := m.store(ctx); err != nil {
+			if err := o.storeMoved(ctx, m); err != nil {
 				return h, fmt.Errorf("the API server did not store that %s starts to move: %w", h, err)
 			}
 			m.stored = true
@@ -231,6 +246,21 @@ func (o *operator) move(ctx context.Context, c procCall, h handle, target switch
 		}
 		m.changed = true
 	}
+}
+
+// storeMoved records `moved` before a change is sent. After
+// closeStoreWait, a move that closes goes ahead without the record, and
+// the status writer goes on trying to store it.
+func (o *operator) storeMoved(ctx context.Context, m *moveLog) error {
+	if !m.closes {
+		return m.store(ctx)
+	}
+	limited, cancel := context.WithTimeout(ctx, closeStoreWait)
+	defer cancel()
+	if err := m.store(limited); ctx.Err() != nil {
+		return err
+	}
+	return nil
 }
 
 // endOfWait returns the error of a wait that its context ended. A move
