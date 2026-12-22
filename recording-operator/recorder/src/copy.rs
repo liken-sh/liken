@@ -15,6 +15,15 @@ use sha2::{Digest, Sha256};
 /// How much is read and written at one time.
 const CHUNK_BYTES: usize = 1024 * 1024;
 
+/// How much of a copy can wait in memory for the storage.
+///
+/// Written pages count against the container's memory limit until the
+/// storage has them. The kernel doesn't slow down a program that writes
+/// to NFS faster than the server takes the data. It kills the program at
+/// the limit. So the copy itself waits for the storage, and this must
+/// stay far below the limit in the operator's sessionjob.go.
+const UNSYNCED_BYTES: usize = 16 * CHUNK_BYTES;
+
 /// Direct reads need a buffer, an offset, and a length that are
 /// multiples of the storage's block size. No common device has a larger
 /// block than this.
@@ -28,6 +37,15 @@ pub type Sha = [u8; 32];
 /// A stretch of zeros becomes a hole in the copy, because the silence of
 /// a long gap would otherwise take hours to send over a network.
 pub fn copy(from: &Path, to: &Path) -> io::Result<Sha> {
+    copy_in_parts(from, to, File::sync_data)
+}
+
+/// `sync` returns when the storage has what was written to the file.
+fn copy_in_parts(
+    from: &Path,
+    to: &Path,
+    mut sync: impl FnMut(&File) -> io::Result<()>,
+) -> io::Result<Sha> {
     // An earlier run can have left part of a copy.
     remove_if_exists(to)?;
     let mut source = File::open(from)?;
@@ -35,6 +53,7 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<Sha> {
     let mut hash = Sha256::new();
     let mut chunk = vec![0; CHUNK_BYTES];
     let mut length = 0;
+    let mut unsynced = 0;
     loop {
         let bytes = source.read(&mut chunk)?;
         if bytes == 0 {
@@ -45,6 +64,11 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<Sha> {
         if read.iter().any(|byte| *byte != 0) {
             io::Seek::seek(&mut target, io::SeekFrom::Start(length))?;
             target.write_all(read)?;
+            unsynced += bytes;
+        }
+        if unsynced >= UNSYNCED_BYTES {
+            sync(&target)?;
+            unsynced = 0;
         }
         length += bytes as u64;
     }
@@ -210,6 +234,21 @@ mod tests {
             ],
             [hash; 3]
         );
+    }
+
+    #[test]
+    fn a_long_copy_waits_for_the_storage_before_it_fills_the_memory() {
+        let directory = tempfile::tempdir().unwrap();
+        let (from, to) = (directory.path().join("a"), directory.path().join("b"));
+        fs::write(&from, vec![1; 2 * UNSYNCED_BYTES + 12_345]).unwrap();
+        let mut synced = Vec::new();
+        copy_in_parts(&from, &to, |file| {
+            synced.push(file.metadata()?.len());
+            Ok(())
+        })
+        .unwrap();
+        let part = UNSYNCED_BYTES as u64;
+        assert_eq!(synced, [part, 2 * part]);
     }
 
     #[test]

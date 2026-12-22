@@ -250,6 +250,14 @@ the cached pages and reads normally. An archived file with the same
 hash counts as done, so a run after a crash finishes the last one's
 work. `session.yaml` is replaced atomically, because markers change it.
 
+The `Job` waits for the archive after every 16 MiB that it writes. Until
+the server has a page, the page counts against the container's memory
+limit, and the kernel kills a program that reaches the limit instead of
+slowing it down. On 2026-12-22, a `Job` without that wait was killed at
+its limit of 256 MiB on every attempt to archive a session of 35 minutes,
+whose tracks are 302 MB each. A session of 20 minutes, with tracks of
+177 MB, had passed.
+
 The `Job` runs the recorder's image, so one program understands
 the WAV headers. The operator starts another one with a growing delay,
 up to an hour, for as long as the `Recording` exists, because a finished
