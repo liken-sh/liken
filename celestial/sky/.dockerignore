@@ -1,7 +1,9 @@
-# The image is the Rust program, so a change to a test or to the Go client
-# doesn't build it again.
+# The images of the operators that import the Go client build with this
+# directory as the context named sky, and read only the client from it.
+# sky's own image reads Dockerfile.dockerignore instead.
 *
-!Cargo.toml
-!Cargo.lock
-!src/
-!static-libc.sh
+!go.mod
+!go.sum
+!client/
+client/clienttest/
+client/*_test.go

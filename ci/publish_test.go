@@ -624,9 +624,7 @@ images:
 `,
 		"monitoring/kustomization.yaml": "resources:\n  - rules.yaml\n",
 	})
-	c := &Component{Outputs: Outputs{Images: []Image{{Name: "operator", Aliases: []string{"operator-sidecar"}}}}}
-	c.Package.Name = "operator"
-	if err := StampImages(root, c, "2026.10.02-001"); err != nil {
+	if err := StampImages(root, map[string]string{imagePrefix + "operator": "2026.10.02-001", imagePrefix + "operator-sidecar": "2026.10.02-001"}); err != nil {
 		t.Fatalf("stamping the images: %v", err)
 	}
 	got, _ := os.ReadFile(filepath.Join(root, "kustomization.yaml"))

@@ -434,6 +434,28 @@ the deploy artifact is on ghcr.io with
 `docker buildx imagetools inspect --raw ghcr.io/liken-sh/<component>-deploy:<version>`.
 The artifact is not an image, so `--raw` prints its manifest as JSON.
 
+### An image of another component
+
+The `deploy/` of an operator can run the image of another component that
+releases by CalVer, as `observatory-operator` runs `sky`. In the
+repository, both images have `newTag: latest`. The publish writes the
+versions into the deploy artifact (`ci/siblingimages.go`):
+
+* The component's own images get the version of the artifact.
+* The other component's image gets its newest published version that is
+  not newer than the artifact's. A release takes only releases, and a
+  development build also takes development builds.
+
+The operator's publish job waits for the other component's, so both can
+be new in one run. The publish fails when the other component has no
+such version, and pushes no deploy artifact. The operator must list the
+other component in `[depends]`, so that a new version of the image also
+publishes a new artifact. `ci generate` fails when it doesn't.
+
+A person who applies the base from git, and not from the artifact, sets
+both tags in their own `kustomization.yaml`, as the install guide of the
+operator shows.
+
 ## The liken OS
 
 The OS is the `liken/` component. The steps of a release session are

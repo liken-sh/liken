@@ -54,6 +54,11 @@ spec:
       emptyDir: {}
 ```
 
+The kubelet doesn't start the program while a native sidecar can't start,
+such as when its image can't be pulled. A program that must run without
+`sky`, as `observatory-operator` must to close a roof, declares `sky`
+under `containers` instead, with no startup probe.
+
 The kubelet can't send an HTTP probe to a Unix socket, so `sky ready`
 asks the server and exits with 0 when it is ready. Both commands take
 `--socket <path>`, and the default is `/run/sky/sky.sock`. Every user in

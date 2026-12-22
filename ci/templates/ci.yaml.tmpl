@@ -290,7 +290,7 @@ jobs:
       id-token: write{% end %}
 {% if .Publishes %}
   {% .Name %}-publish:
-    needs: [plan, {% .Name %}{% range .PublishNeeds %}, {% . %}{% end %}{% if and .Images (not .Channel) %}, trivy-db{% end %}]
+    needs: [plan, {% .Name %}{% range .PublishNeeds %}, {% . %}{% end %}{% range .PublishAfter %}, {% . %}-publish{% end %}{% if and .Images (not .Channel) %}, trivy-db{% end %}]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['{% .Name %}'].publish != 'none' }}
     uses: ./.github/workflows/component-{% .Name %}.yaml
     with:

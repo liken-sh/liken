@@ -288,7 +288,11 @@ func (p Publisher) deploy(c *Component, version, mode string) error {
 		if err := os.CopyFS(dir, os.DirFS(filepath.Join(p.Root, c.Dir, c.Outputs.Deploy))); err != nil {
 			return err
 		}
-		if err := StampImages(dir, c, version); err != nil {
+		images, err := p.deployTags(c, version, mode)
+		if err != nil {
+			return err
+		}
+		if err := StampImages(dir, images); err != nil {
 			return err
 		}
 		args := []string{"push", "artifact", artifact,
@@ -348,17 +352,13 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// StampImages sets newTag to the version for each of the component's
-// own images in every kustomization.yaml under dir. The published
-// manifests then name the images that were pushed with them, so a
-// cluster that follows the deploy artifact updates its manifests and
-// its images together. An image from another project, such as
-// mosquitto, keeps the tag in its manifest.
-func StampImages(dir string, c *Component, version string) error {
-	own := map[string]bool{}
-	for _, name := range c.Packages() {
-		own["ghcr.io/liken-sh/"+name] = true
-	}
+// StampImages sets newTag for each image that tags has, by the image's
+// name, in every kustomization.yaml under dir. The published manifests
+// then name the images that were pushed with them, so a cluster that
+// follows the deploy artifact updates its manifests and its images
+// together. An image from another project, such as mosquitto, keeps the
+// tag in its manifest.
+func StampImages(dir string, tags map[string]string) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() != "kustomization.yaml" {
 			return err
@@ -371,7 +371,7 @@ func StampImages(dir string, c *Component, version string) error {
 		if err := yaml.Unmarshal(data, &doc); err != nil {
 			return fmt.Errorf("parsing %s: %w", path, err)
 		}
-		if !stampNode(&doc, own, version) {
+		if !stampNode(&doc, tags) {
 			return nil
 		}
 		var out strings.Builder
@@ -385,9 +385,8 @@ func StampImages(dir string, c *Component, version string) error {
 }
 
 // stampNode sets newTag on each entry of the kustomization's images
-// list whose name is one of the component's images, and reports
-// whether it changed anything.
-func stampNode(doc *yaml.Node, own map[string]bool, version string) bool {
+// list whose image tags has, and reports whether it changed anything.
+func stampNode(doc *yaml.Node, tags map[string]string) bool {
 	if len(doc.Content) == 0 {
 		return false
 	}
@@ -398,10 +397,11 @@ func stampNode(doc *yaml.Node, own map[string]bool, version string) bool {
 			continue
 		}
 		for _, entry := range root.Content[i+1].Content {
-			if !own[mappingValue(entry, "name")] {
+			tag := tags[mappingValue(entry, "name")]
+			if tag == "" {
 				continue
 			}
-			setMappingValue(entry, "newTag", version)
+			setMappingValue(entry, "newTag", tag)
 			changed = true
 		}
 	}

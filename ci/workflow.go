@@ -72,7 +72,11 @@ var templates = template.Must(template.New("").
 // the repository root.
 func Workflows(root string, components map[string]*Component) (map[string][]byte, error) {
 	files := map[string][]byte{}
-	top, err := render("ci.yaml.tmpl", rootData(components))
+	data, err := rootData(root, components)
+	if err != nil {
+		return nil, err
+	}
+	top, err := render("ci.yaml.tmpl", data)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +126,10 @@ type rootComponent struct {
 	Needs []string
 	// PublishNeeds lists the other components of its closure, whose
 	// checks must pass before the component publishes.
-	PublishNeeds               []string
+	PublishNeeds []string
+	// PublishAfter lists the components whose images the component's
+	// deploy/ runs (siblingimages.go).
+	PublishAfter               []string
 	Channel, Images, Publishes bool
 	// SecurityEvents is true when a job of the component's workflow
 	// uploads to code scanning: a CodeQL job, a job with grype = true,
@@ -138,7 +145,7 @@ type coverageDownload struct{ Component, Job, Dir string }
 
 type site struct{ Component, Prefix string }
 
-func rootData(components map[string]*Component) map[string]any {
+func rootData(root string, components map[string]*Component) (map[string]any, error) {
 	var list []rootComponent
 	var coverage []coverageDownload
 	var sites []site
@@ -149,11 +156,16 @@ func rootData(components map[string]*Component) map[string]any {
 				needs = append(needs, dep)
 			}
 		}
+		after, err := publishAfter(root, components, c)
+		if err != nil {
+			return nil, err
+		}
 		list = append(list, rootComponent{
 			Name:         c.Name(),
 			Dir:          c.Dir,
 			Needs:        needs,
 			PublishNeeds: slices.DeleteFunc(Closure(components, c.Name()), func(n string) bool { return n == c.Name() }),
+			PublishAfter: after,
 			Channel:      c.Outputs.Channel,
 			Images:       len(c.Outputs.Images) > 0,
 			Publishes:    c.HasOutputs(),
@@ -169,7 +181,7 @@ func rootData(components map[string]*Component) map[string]any {
 			sites = append(sites, site{c.Name(), c.Docs.Prefix})
 		}
 	}
-	return map[string]any{"Components": list, "Coverage": coverage, "Sites": sites, "TrivyCache": trivyCache}
+	return map[string]any{"Components": list, "Coverage": coverage, "Sites": sites, "TrivyCache": trivyCache}, nil
 }
 
 // dependencyOrder lists the components with each one after everything

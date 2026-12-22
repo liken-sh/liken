@@ -7,7 +7,7 @@ same commit.
 
 ## How it runs
 
-The server is a native sidecar in the pods of other components, so a
+The server is a container in the pods of other components, so a
 change here affects each operator that imports `client` or runs the image.
 Run their tests too when you change the client or the fake.
 
