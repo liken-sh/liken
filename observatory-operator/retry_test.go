@@ -34,9 +34,12 @@ func TestTheRetryAnnotationRerunsAFailedTriggersRun(t *testing.T) {
 				if run := w.runEnds(observatory.DomeKind, "lab", "triggers[0]", time.Minute); run.State != observatory.StepFailed {
 					t.Fatalf("the dome's park = %s %q, want Failed", run.State, run.Summary)
 				}
-				w.indi.accept("Dome Simulator", "DOME_PARK")
 				w.weather(c.weather)
 				w.settle()
+				// The operator tries again by itself too, at once when the
+				// mount reports its park. So the driver accepts the park
+				// only now.
+				w.indi.accept("Dome Simulator", "DOME_PARK")
 				w.annotateRetry(observatory.DomeKind, "lab")
 				w.until(time.Minute, "the operator does not remove the annotation", func() bool {
 					object, _ := w.api.object(kindCollection(observatory.DomeKind), "lab")
