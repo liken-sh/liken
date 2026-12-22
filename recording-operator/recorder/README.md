@@ -344,9 +344,11 @@ marker is as exact as the lengths of the gaps. The detector can be wrong by
 100 ms in each length that it measures, or by two of PipeWire's cycles if
 that's longer.
 
-The first `session.yaml` decides `endedAt` for good, also when it has none.
-A later run copies it, even while the outbox still has a `position.json`, so
-a marker keeps its offset when other markers change.
+The first `session.yaml` decides `endedAt`, also when it has none. A later
+run copies it, even while the outbox still has a `position.json`, so a marker
+keeps its offset when other markers change. A release from before `endedAt`
+drops it when it writes the file again, and the markers then have the rate in
+`sampleRate`.
 
 Each track has the size of its file in `bytes`, and its hash in `sha256`.
 Both come from the file in the outbox, so they describe what was recorded.

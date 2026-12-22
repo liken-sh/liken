@@ -409,9 +409,41 @@ node, and power the mixer off and on during a session. We'll
 disconnect the archive, disarm, restart the operator, and check that
 every file arrives once.
 
+### The recorder on a busy CPU
+
+Measured on 2026-12-22 on a workstation that was also busy with other work.
+The recorder, 18 virtual channels, and 16 busy loops shared one CPU, and
+PipeWire's cycle was 1024 frames, or 21 ms. The loops' container had the CPU
+weight of the request in the first column. Each run took 300 seconds:
+
+| The loops request | The recorder requests | Gaps | Lost |
+| --- | --- | --- | --- |
+| 1 CPU | 100m | 0 | 0 |
+| 1 CPU | 1 CPU | 0 | 0 |
+| 8 CPUs | 100m | 402 | 18.5 s |
+| 8 CPUs | 1 CPU | 1 | 21 ms |
+| 64 CPUs | 1 CPU | 812 | 41.7 s |
+| 64 CPUs | 100m, with `SCHED_FIFO` set from outside | 0 | 0 |
+
+The scheduler of Kubernetes keeps the sum of the requests on a node within
+its CPUs, but the kernel can put several heavy pods on one CPU for a while. So
+the recorder requests one CPU, for the margin.
+
+Two other remedies didn't help in shorter runs. A longer cycle, up to 8192
+frames, left the thread waiting for as long as before and lost more audio with
+each miss. A shorter slice, which a program can ask for since Linux 6.12, made
+no clear difference.
+
+Realtime priority would close the rest. A program without root needs
+`CAP_SYS_NICE` or an `RLIMIT_RTPRIO` for it. A pod can't set the limit, and it
+gets the capability only through a file capability and
+`allowPrivilegeEscalation`, which a namespace with the `baseline` or
+`restricted` Pod Security level refuses.
+
 ## Open questions
 
-- Can the recorder keep up without realtime priority on a busy
-  machine? The two-hour drill will tell us. A larger buffer is the
-  first remedy.
+- Does a session have gaps under CPU load on real hardware? The two-hour
+  drill will tell us. If it does, the next step is a way to give the recorder
+  realtime priority.
+
 - How much free space should arming require?

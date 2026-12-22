@@ -51,10 +51,17 @@ func newRecorderPod(r *recording.Recording, image, session string) *pod {
 	}
 	container := &object.Spec.Containers[0]
 	container.Ports = []corev1.ContainerPort{{Name: "state", ContainerPort: statePort, Protocol: corev1.ProtocolTCP}}
-	// The recorder allocates its buffer of 59 MiB when it starts. There is
-	// no CPU limit, because a throttled recorder loses audio.
+	// The recorder allocates its buffer of 59 MiB when it starts.
+	//
+	// It uses little CPU time, but PipeWire's audio thread in it has to run
+	// in each cycle, which is 21 ms long by default. Nothing keeps the audio
+	// of a cycle that it misses. The request sets the container's weight in
+	// the kernel's scheduler, and with a low weight the thread waits longer
+	// than a cycle on a busy CPU. The kernel refuses realtime priority to a
+	// program with this pod's security settings. There is no CPU limit,
+	// because a throttled recorder loses audio.
 	container.Resources = corev1.ResourceRequirements{
-		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("128Mi")},
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("128Mi")},
 		Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
 		Claims:   []corev1.ResourceClaim{{Name: claimVolume}},
 	}

@@ -81,7 +81,7 @@ the recorder continues to save what it gets.
 
 | Reason | What to do |
 | --- | --- |
-| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. Most often, another pod uses the interface, the interface is unplugged, or a volume claim doesn't exist. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. Most often, another pod uses the interface, the interface is unplugged, or a volume claim doesn't exist. With `Insufficient cpu`, the other pods on the machine of the interface request so much that there isn't one CPU left for the recorder. Move one of them or lower its request, and the session starts by itself. |
 | `RecorderStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting`. |
 | `ContainerWaiting` | The kubelet can't start the container. The message has its reason, such as an image that it can't pull. For a volume or a device that isn't ready, the kubelet gives the reason only in an `Event` of the pod, so run `kubectl -n music describe pod tuesday-practice-recorder`. |
 | `RecorderRestarting` | The recorder ended, and the message has its last line. The kubelet starts it again. |
@@ -171,8 +171,9 @@ same length there, so everything after it is still in the right place.
 After the session, `session.yaml` lists each gap with its position, its
 length, its cause, and whether the length is exact or an estimate. Many
 gaps of a few milliseconds mean that the machine or the interface didn't
-keep up. Give the machine less other work during a session, or use
-another USB port.
+keep up. The recorder requests one CPU, which gives it a large share of a
+busy machine, but not a guarantee that it always runs in time. Give the
+machine less other work during a session, or use another USB port.
 
 `Continuous` never becomes `True` again after a gap.
 

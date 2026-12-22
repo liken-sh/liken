@@ -18,6 +18,11 @@ volume claims in the namespace of your studio. You need:
 - [`studio-operator`](https://liken.sh/studio/docs/guides/install/), and
   a [`Studio`](https://liken.sh/studio/docs/guides/describe-the-wiring/)
   that is ready.
+- One CPU and 128 MiB of memory on the machine of the audio interface that
+  no other pod requests. The recorder requests that much during a session.
+  It uses little of the CPU, but on a busy machine the kernel shares the CPU
+  by the requests, and a recorder that waits too long for its turn loses
+  audio.
 
 ## 1. Apply the base
 
@@ -352,10 +357,15 @@ images:
 ## Upgrade
 
 An upgrade of the operator doesn't interrupt a session. A recorder's pod
-keeps its image until the session ends, and the archive's `Job` runs the
-new one. A screen restarts with its new image at once. The space bar
-doesn't work and the monitor shows nothing during that restart, so upgrade
-between sessions.
+keeps its image and its CPU request until the session ends, and the
+archive's `Job` runs the new image. A screen restarts with its new image at
+once. The space bar doesn't work and the monitor shows nothing during that
+restart, so upgrade between sessions.
+
+Releases up to `2026.12.22-002` requested a tenth of a CPU for the recorder.
+Before you upgrade from one of them, check that the machine of the audio
+interface has one CPU to spare. Otherwise the next session waits with the
+reason `Unschedulable`.
 
 You can run more than one replica. Only the copy that holds the `Lease`
 acts, and the others wait to take it over.

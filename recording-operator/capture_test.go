@@ -63,6 +63,22 @@ func TestTheRecordersPodHasNoPrivileges(t *testing.T) {
 	})
 }
 
+// The kernel shares a busy CPU by the requests, and it throttles a
+// container that has a limit.
+func TestTheRecorderRequestsOneCPUWithoutALimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.arm(t)
+		resources := stored[pod](t, w.api, podsKind, recorderKey).Spec.Containers[0].Resources
+		if got := resources.Requests.Cpu().String(); got != "1" {
+			t.Errorf("the recorder requests %s CPU, want 1", got)
+		}
+		if limit, limited := resources.Limits[corev1.ResourceCPU]; limited {
+			t.Errorf("the recorder has a limit of %s CPU, want none", limit.String())
+		}
+	})
+}
+
 // The recorder's own reasons and messages reach the condition unchanged.
 func TestTheRecordersReasonsAreReported(t *testing.T) {
 	cases := []struct {
