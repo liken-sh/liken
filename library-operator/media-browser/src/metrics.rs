@@ -125,18 +125,24 @@ pub fn set_art_cache_bytes(bytes: Option<usize>) {
     }
 }
 
-/// What the dialogue index holds after a pass over the catalog's rows: the
-/// videos it can find by a line, and the ones whose text could not be read
-/// yet, which the next pass tries again.
+/// What the dialogue index holds, after each commit: the videos it can find
+/// by a line, and the ones whose text is not in it yet. A count of pending
+/// videos that stands still is a pass that waits or that left them out.
 pub fn record_dialogue_index(videos: usize, pending: usize) {
     metrics::gauge!("library_browser_dialogue_videos").set(videos as f64);
     metrics::gauge!("library_browser_dialogue_pending_videos").set(pending as f64);
 }
 
 /// Whether the index's volume is below the free space the browser leaves
-/// there, so a search reads titles only.
+/// there, so the index does not grow.
 pub fn record_dialogue_short(short: bool) {
     metrics::gauge!("library_browser_dialogue_volume_short").set(f64::from(u8::from(short)));
+}
+
+/// Whether a read of this library's volume has not come back.
+pub fn record_dialogue_hung(library: &str, hung: bool) {
+    metrics::gauge!("library_browser_dialogue_library_hung", "library" => library.to_string())
+        .set(f64::from(u8::from(hung)));
 }
 
 #[cfg(test)]
@@ -200,11 +206,13 @@ mod tests {
             ("library_browser_dialogue_videos", 40.0),
             ("library_browser_dialogue_pending_videos", 2.0),
             ("library_browser_dialogue_volume_short", 1.0),
+            ("library_browser_dialogue_library_hung", 1.0),
         ];
         for (name, held) in cases {
             let (_, recorded) = value(name, || {
                 record_dialogue_index(40, 2);
                 record_dialogue_short(true);
+                record_dialogue_hung("screening/features", true);
             })
             .expect("the gauge was recorded");
             assert_eq!(recorded, DebugValue::Gauge(held.into()), "{name}");

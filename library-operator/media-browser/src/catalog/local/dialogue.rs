@@ -1,8 +1,8 @@
 // Dialogue search over the agent's replica. The catalog's `dialogue` rows
 // say which text file each video has, the library volumes hold the files,
-// and this source keeps an index of its own over them. Two threads do the
-// work, and neither ever holds a frame: one keeps the index current, and
-// one answers what a person types.
+// and this source keeps an index of its own over them. No thread
+// that does the work ever holds a frame: one keeps the index current, one
+// for each library reads its files, and one answers what a person types.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,6 +18,10 @@ use crate::catalog::dialogue::ask::Ask;
 mod answer;
 // The keep module: the thread that reads the files and writes the index.
 mod keep;
+// The room module: how large the index may grow on the volume it shares.
+mod room;
+// The roots module: the threads that read the libraries' files.
+mod roots;
 // The titles module: the film or the episode behind each video that says
 // a line.
 mod titles;
@@ -32,9 +36,10 @@ pub struct Dialogue {
     /// The languages of the screen, the most preferred first, which choose
     /// between two texts of one video that say a line as well.
     pub languages: Vec<String>,
-    /// The free space the index leaves on its volume, in bytes. The
-    /// catalog's agent writes to the same volume, and an agent on a full
-    /// volume cannot run.
+    /// The free space on its volume, in bytes, at which the index stops
+    /// growing. The catalog's agent writes to the same volume, and an agent
+    /// on a full volume cannot run. Below a quarter of this, the index is
+    /// deleted.
     pub reserve: u64,
 }
 
@@ -43,19 +48,18 @@ pub struct Dialogue {
 /// still holds a catalog of 1 GiB and the index of a large library.
 pub const RESERVE: u64 = 512 << 20;
 
-// What both threads read: the files, and whether the index may answer.
+// What the threads share.
 struct Files {
     database: PathBuf,
     dialogue: Dialogue,
-    // Whether the volume is below the reserve, so a search reads titles
-    // only.
-    short: AtomicBool,
+    // The free bytes of the index's volume, where it says.
+    free: Box<dyn Fn() -> Option<u64> + Send + Sync>,
     // Whether a read found the index damaged, which the thread that writes
     // it answers by building it again.
     torn: AtomicBool,
 }
 
-/// The two threads, as the source holds them.
+/// The threads, as the source holds them.
 pub(super) struct Threads {
     // The changes of the `dialogue` table. They are apart from the
     // catalog's own, because a row that names a text file changes nothing a
@@ -65,7 +69,7 @@ pub(super) struct Threads {
 }
 
 impl Threads {
-    /// Start both. `window` holds the waker of the browser's loop, which an
+    /// Start them. `window` holds the waker of the browser's loop, which an
     /// answer wakes.
     pub fn start(
         database: PathBuf,
@@ -82,10 +86,11 @@ impl Threads {
             Change::Catalog,
             clock.clone(),
         );
+        let index = dialogue.index.clone();
         let files = Arc::new(Files {
             database,
             dialogue,
-            short: AtomicBool::new(false),
+            free: Box::new(move || room::free(&index)),
             torn: AtomicBool::new(false),
         });
         let asks = Arc::new(answer::Asks::new(window));

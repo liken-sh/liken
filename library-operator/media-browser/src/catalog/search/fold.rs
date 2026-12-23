@@ -45,6 +45,22 @@ pub fn joined(text: &str, found: &mut Vec<String>) {
     each(text, |word, _| found.push(word));
 }
 
+/// The words on each side of the apostrophes of a word that [`spelled`]
+/// answered, where the last of them is a whole word: "rock'n'roll" is also
+/// "rock", "n", and "roll", which is how "Rock 'n' Roll" is indexed. The end
+/// of "don't" is no word, so it is never "don" and "t".
+pub fn parts(spelled: &str) -> Vec<String> {
+    let parts: Vec<String> = spelled
+        .split('\'')
+        .filter(|part| !part.is_empty())
+        .map(str::to_string)
+        .collect();
+    match parts.last() {
+        Some(last) if parts.len() > 1 && last.len() > ENDING => parts,
+        _ => Vec::new(),
+    }
+}
+
 /// The words of a text with their apostrophes on, each one the word of
 /// [`asked`] in the same place. They tell "marvels" from "marvel's", which
 /// every other fold makes one word.

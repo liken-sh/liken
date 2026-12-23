@@ -37,7 +37,7 @@ fn an_indexed_line_is_found_by_its_folded_words_and_quoted_as_it_is_written() {
     let path = dir.path().join("index.db");
     let mut index = Index::open(&path).unwrap();
     let lines = said("KEEPER: We're gonna need\na lantern! [thunder]");
-    index.put(&[(video("a.mkv", 1), lines)]).unwrap();
+    index.put([(video("a.mkv", 1), lines)]).unwrap();
 
     let reader = Reader::open(&path).unwrap();
     let found = reader.matching("\"were going to need a lan\" *", 25);
@@ -55,9 +55,9 @@ fn films_answer_before_episodes_whatever_order_they_were_indexed_in() {
     let path = dir.path().join("index.db");
     let mut index = Index::open(&path).unwrap();
     for name in ["serial-1.mkv", "b.mkv", "serial-2.mkv", "a.mkv"] {
-        index.put(&[(video(name, 1), said("Ahoy there."))]).unwrap();
+        index.put([(video(name, 1), said("Ahoy there."))]).unwrap();
     }
-    index.settle().unwrap();
+    index.trim().unwrap();
     assert_eq!(
         paths(&path, "\"ahoy there\""),
         ["b.mkv", "a.mkv", "serial-1.mkv", "serial-2.mkv"]
@@ -70,10 +70,10 @@ fn a_video_indexed_again_answers_by_its_new_text_alone() {
     let path = dir.path().join("index.db");
     let mut index = Index::open(&path).unwrap();
     index
-        .put(&[(video("a.mkv", 1), said("Bring the lantern."))])
+        .put([(video("a.mkv", 1), said("Bring the lantern."))])
         .unwrap();
     index
-        .put(&[(video("a.mkv", 2), said("Bring the rope."))])
+        .put([(video("a.mkv", 2), said("Bring the rope."))])
         .unwrap();
 
     assert!(paths(&path, "\"lantern\"").is_empty());
@@ -91,7 +91,7 @@ fn an_index_survives_being_opened_again() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("index.db");
     let mut index = Index::open(&path).unwrap();
-    index.put(&[(video("a.mkv", 1), said("Ahoy."))]).unwrap();
+    index.put([(video("a.mkv", 1), said("Ahoy."))]).unwrap();
     drop(index);
     assert_eq!(Index::open(&path).unwrap().held().unwrap().len(), 1);
 }
@@ -115,14 +115,14 @@ fn a_file_that_is_no_index_of_this_version_is_built_again() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("index.db");
         let mut index = Index::open(&path).unwrap();
-        index.put(&[(video("a.mkv", 1), said("Ahoy."))]).unwrap();
-        index.settle().unwrap();
+        index.put([(video("a.mkv", 1), said("Ahoy."))]).unwrap();
+        index.trim().unwrap();
         drop(index);
         damaged(&path, &damage);
 
         let mut index = Index::open(&path).unwrap();
         assert!(index.held().unwrap().is_empty());
-        index.put(&[(video("b.mkv", 1), said("Ahoy."))]).unwrap();
+        index.put([(video("b.mkv", 1), said("Ahoy."))]).unwrap();
         assert_eq!(paths(&path, "\"ahoy\""), ["b.mkv"]);
     }
 }

@@ -683,6 +683,10 @@ You don't need the exact words:
   one word wrong. From six words on, two wrong words that stand together
   are forgiven too. Two wrong words in different places are not.
 - The last word can be unfinished.
+- Chinese, Japanese, Thai, Lao, Burmese, and Khmer put no space between
+  words, so the search takes each letter of them as a word. You can start
+  from the middle of a line, and two letters are enough where no title
+  holds them.
 
 A search of one or two words finds titles alone, unless no title holds
 them. From three words on, it reads the dialogue too. The titles land
@@ -723,11 +727,33 @@ tried again, first after a minute and then less often, up to once an
 hour. You can delete the index at any time, and the browser builds it
 again when it next starts.
 
-The index leaves 512 MiB of its volume free for the catalog. On a volume
-with less free space than that, a search finds titles only, the browser's
-log says so, and the metric
+The browser reads each library apart from the others. When the volume of
+one does not answer for a minute, the rest are still indexed, the
+browser's log names the library, and the metric
+[`library_browser_dialogue_library_hung`](https://liken.sh/library/docs/reference/metrics/)
+reads 1 for it. The browser goes on with that library when the volume
+answers again.
+
+A video that leaves the catalog leaves the index, and the file gets
+smaller. When the catalog names less than half of the videos in the
+index, the browser first waits 30 minutes, because a new copy of the
+catalog starts empty and fills. A library with no subtitles has no index
+file.
+
+The index shares its volume with the catalog, and gives way to it:
+
+| Free space on the volume | What the index does |
+|---|---|
+| 512 MiB or more | It grows. |
+| less than 512 MiB | It stops growing. A search still finds the videos that are in it, and videos that leave the catalog still leave it. |
+| less than 128 MiB | The browser deletes it, and a search finds titles only. |
+
+It starts to grow again when 528 MiB are free. The browser's log says
+when one of these changes, and the metric
 [`library_browser_dialogue_volume_short`](https://liken.sh/library/docs/reference/metrics/)
-reads 1.
+reads 1 below 512 MiB. The highest rated films are indexed first, so an
+index that stopped holds those. To index the rest, give the screen's
+catalog claim more space.
 
 ### The on-screen keyboard
 

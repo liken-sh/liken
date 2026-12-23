@@ -1,26 +1,26 @@
 // The thread that keeps the index current. It compares the catalog's rows
-// with what the index holds, reads the files that differ, and writes them
-// in small commits, so a search reads the first films while the rest are
-// still being read. A library volume can be slow or away, and only this
-// thread waits for one.
+// with what the index holds, has the files that differ read, and writes
+// them in small commits, so a search reads the first films while the rest
+// are still being read.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::Read;
-use std::path::{Component, Path};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, OpenFlags};
 
 use super::Files;
+use super::room::{Room, Volume};
+use super::roots::{self, Job, Reading, Roots};
 use crate::catalog::dialogue::index::{self, Index, Key, Video};
-use crate::catalog::dialogue::srt::{self, Line};
+use crate::catalog::dialogue::srt::Line;
 use crate::catalog::local::clock::Clock;
 use crate::catalog::local::collect;
 use crate::catalog::local::updates::Shared;
+use crate::metrics::record_dialogue_index;
 
 // How long the rows must be quiet before a pass, and how long a pass
 // waits at most. An operator that extracts text names one more video every
@@ -33,19 +33,23 @@ const LONGEST: Duration = Duration::from_secs(30);
 // a volume came back or that its server shows a file's new bytes, so a
 // timer is the only way to find out. Each pass that leaves something out
 // doubles the wait.
-const RETRY: Duration = Duration::from_secs(60);
+pub(super) const RETRY: Duration = Duration::from_secs(60);
 const RETRY_CEILING: Duration = Duration::from_secs(60 * 60);
 
-// How many videos one commit holds, which bounds the memory of a pass and
-// what a stop loses.
+// How often the free space of the index's volume is read between passes.
+// Nothing tells a program that a volume fills, and a catalog can grow with
+// no new row of dialogue. The read is one system call.
+pub(super) const LOOK: Duration = Duration::from_secs(60);
+
+// How long a catalog that names less than half of what the index holds is
+// taken for a copy that is still filling. A first sync of a large catalog
+// takes minutes.
+pub(super) const FILLING: Duration = Duration::from_secs(30 * 60);
+
+// How many videos one commit holds, and how many bytes of their files,
+// which together bound the memory of a pass and what a stop loses.
 const BATCH: usize = 32;
-
-// How many videos a pass writes before the index is worth merging.
-const MERGE: usize = 256;
-
-// The most of one text file that is read. The longest films hold a few
-// hundred KiB of text, so a larger file is not one.
-const FILE_BYTES: u64 = 8 << 20;
+const BATCH_BYTES: usize = 4 << 20;
 
 /// How a pass ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,24 +60,35 @@ pub(super) enum Pass {
     Pending,
 }
 
+/// The thread's own state from one pass to the next.
+pub(super) struct Keeper {
+    files: Arc<Files>,
+    shared: Arc<Shared>,
+    volume: Volume,
+    roots: Roots,
+    // When the catalog first named less than half of what the index holds.
+    thin: Option<Instant>,
+}
+
 pub(super) fn follow(files: Arc<Files>, shared: Arc<Shared>, mut clock: impl Clock) {
     thread::spawn(move || {
         // Reading and folding a library's text takes minutes of one core.
         // On Linux the priority is the calling thread's own, so the frame
         // keeps its share of a small machine.
         let _ = rustix::process::nice(19);
+        let mut keeper = Keeper::new(files, shared.clone(), roots::PATIENCE);
         let mut seen = 0;
         let mut retry = RETRY;
         loop {
-            let ended = pass(&files, &shared).unwrap_or_else(|error| {
+            let ended = keeper.pass(clock.now()).unwrap_or_else(|error| {
                 eprintln!("media-browser: cannot index the dialogue: {error}");
                 Pass::Pending
             });
-            let after = match ended {
+            let due = match ended {
                 Pass::Done => None,
-                Pass::Pending => Some(retry),
+                Pass::Pending => Some(clock.now() + retry),
             };
-            let Some(revision) = rest(&shared, seen, after, &mut clock) else {
+            let Some(revision) = idle(&mut keeper, seen, due, &mut clock) else {
                 return;
             };
             retry = match revision == seen && ended == Pass::Pending {
@@ -83,6 +98,27 @@ pub(super) fn follow(files: Arc<Files>, shared: Arc<Shared>, mut clock: impl Clo
             seen = revision;
         }
     });
+}
+
+// Wait for the next pass, and look at the free space on the way. An index
+// that was deleted for its space waits for the next retry.
+pub(super) fn idle(
+    keeper: &mut Keeper,
+    seen: u64,
+    mut due: Option<Instant>,
+    clock: &mut impl Clock,
+) -> Option<u64> {
+    let shared = keeper.shared.clone();
+    loop {
+        let left = due.map(|due| due.saturating_duration_since(clock.now()));
+        let revision = rest(&shared, seen, Some(left.unwrap_or(LOOK).min(LOOK)), clock)?;
+        if revision != seen || due.is_some_and(|due| due <= clock.now()) {
+            return Some(revision);
+        }
+        if keeper.look() == Room::Gone && due.is_none() {
+            due = Some(clock.now() + RETRY);
+        }
+    }
 }
 
 // Wait for the next pass: a change and the quiet after it, or the retry
@@ -124,145 +160,189 @@ fn rest(
     }
 }
 
-// One pass over the rows. An index that turns out to be damaged on the way
-// is removed, and the pass runs again over an empty one.
-pub(super) fn pass(files: &Files, shared: &Shared) -> rusqlite::Result<Pass> {
-    // A catalog that cannot be read, or that has no `dialogue` table yet,
-    // is an error and not an empty list, so the index keeps what it holds.
-    let rows = rows(&files.database)?;
-    if files.torn.swap(false, Ordering::AcqRel) {
-        index::remove(&files.dialogue.index);
-    }
-    match write(files, shared, &rows) {
-        Err(error) if index::torn(&error) => {
-            index::remove(&files.dialogue.index);
-            write(files, shared, &rows)
+impl Keeper {
+    pub fn new(files: Arc<Files>, shared: Arc<Shared>, patience: Duration) -> Self {
+        Self {
+            volume: Volume::new(files.dialogue.reserve),
+            roots: Roots::new(patience, shared.clone()),
+            thin: None,
+            files,
+            shared,
         }
-        ended => ended,
     }
-}
 
-fn write(files: &Files, shared: &Shared, rows: &[Video]) -> rusqlite::Result<Pass> {
-    if !roomy(files) {
-        return Ok(Pass::Pending);
+    // One pass over the rows. An index that turns out to be damaged on the
+    // way is removed, and the pass runs again over an empty one.
+    pub fn pass(&mut self, now: Instant) -> rusqlite::Result<Pass> {
+        // A catalog that cannot be read, or that has no `dialogue` table
+        // yet, is an error and not an empty list, so the index keeps what
+        // it holds.
+        let rows = rows(&self.files.database)?;
+        if self.files.torn.swap(false, Ordering::AcqRel) {
+            index::remove(&self.files.dialogue.index);
+        }
+        match self.write(&rows, now) {
+            Err(error) if index::torn(&error) => {
+                index::remove(&self.files.dialogue.index);
+                self.write(&rows, now)
+            }
+            ended => ended,
+        }
     }
-    let mut index = Index::open(&files.dialogue.index)?;
-    let held = index.held()?;
-    let named: HashSet<Key> = rows.iter().map(Video::key).collect();
-    let gone: Vec<Key> = held
-        .keys()
-        .filter(|key| !named.contains(*key))
-        .cloned()
-        .collect();
-    index.remove(&gone)?;
 
-    let roots: HashMap<&str, &Path> = files
-        .dialogue
-        .roots
-        .iter()
-        .map(|(library, root)| (library.as_str(), root.as_path()))
-        .collect();
-    let mut written = gone.len();
-    let stale: Vec<&Video> = rows
-        .iter()
-        .filter(|row| roots.contains_key(row.library.as_str()))
-        .filter(|row| held.get(&row.key()) != Some(&(row.text.clone(), row.modified)))
-        .collect();
-    let mut pending = stale.len();
-    for batch in stale.chunks(BATCH) {
-        if shared.stopping() {
+    // What the index's volume allows now. An index with no room at all is
+    // deleted here.
+    pub fn look(&mut self) -> Room {
+        let room = self.volume.look((self.files.free)());
+        if room == Room::Gone {
+            index::remove(&self.files.dialogue.index);
+        }
+        room
+    }
+
+    fn write(&mut self, rows: &[Video], now: Instant) -> rusqlite::Result<Pass> {
+        if self.look() == Room::Gone {
+            record_dialogue_index(0, rows.len());
             return Ok(Pass::Pending);
         }
-        if !roomy(files) {
-            break;
-        }
-        let mut read = Vec::new();
-        for row in batch {
-            let known = held
-                .get(&row.key())
-                .filter(|(text, _)| *text == row.text)
-                .map(|(_, modified)| *modified);
-            // A file that is missing, or that is the one the index already
-            // holds, leaves its row pending.
-            if let Some(Text::Read(modified, lines)) =
-                text(roots[row.library.as_str()], &row.text, known)
-            {
-                // The file that was read can be older than the one the
-                // row names, because a network volume can answer with
-                // what it held before. The index keeps the time of what
-                // it read, so such a row stays pending.
-                pending -= usize::from(modified == row.modified);
-                let video = Video {
-                    modified,
-                    ..(*row).clone()
-                };
-                read.push((video, lines));
+        let files = self.files.clone();
+        let mut index = Index::open(&files.dialogue.index)?;
+        let held = index.held()?;
+        let filling = self.filling(rows.len(), held.len(), now);
+        let mut videos = held.len();
+        if !filling {
+            let named: HashSet<Key> = rows.iter().map(Video::key).collect();
+            let gone: Vec<Key> = held
+                .keys()
+                .filter(|key| !named.contains(*key))
+                .cloned()
+                .collect();
+            videos -= gone.len();
+            if videos == 0 {
+                // To delete the file needs no space, and to empty it does.
+                drop(index);
+                index::remove(&files.dialogue.index);
+                index = Index::open(&files.dialogue.index)?;
+            } else {
+                index.remove(&gone)?;
             }
         }
-        index.put(&read)?;
-        written += read.len();
+
+        let roots: HashMap<&str, &Path> = files
+            .dialogue
+            .roots
+            .iter()
+            .map(|(library, root)| (library.as_str(), root.as_path()))
+            .collect();
+        let mut pending = 0;
+        let mut work: HashMap<String, (PathBuf, Vec<Job>)> = HashMap::new();
+        for (place, row) in rows.iter().enumerate() {
+            let known = held.get(&row.key());
+            let Some(root) = roots.get(row.library.as_str()) else {
+                continue;
+            };
+            if known.is_some_and(|(text, at)| *text == row.text && *at == row.modified) {
+                continue;
+            }
+            pending += 1;
+            let (_, jobs) = work
+                .entry(row.library.clone())
+                .or_insert_with(|| (root.to_path_buf(), Vec::new()));
+            jobs.push(Job {
+                place,
+                text: row.text.clone(),
+                known: known
+                    .filter(|(text, _)| *text == row.text)
+                    .map(|(_, at)| *at),
+            });
+        }
+        record_dialogue_index(videos, pending);
+
+        let mut room = self.volume.look((files.free)());
+        if room == Room::Ample {
+            let mut reading = self.roots.read(work);
+            loop {
+                let read = batch(&mut reading, rows);
+                if self.shared.stopping() {
+                    return Ok(Pass::Pending);
+                }
+                room = self.volume.look((files.free)());
+                if read.is_empty() || room != Room::Ample {
+                    break;
+                }
+                // The file that was read can be older than the one the row
+                // names, because a network volume can answer with what it
+                // held before. The index keeps the time of what it read, so
+                // such a row stays pending.
+                pending -= read.iter().filter(|text| text.current).count();
+                videos += read
+                    .iter()
+                    .filter(|text| !held.contains_key(&text.video.key()))
+                    .count();
+                index.put(read.into_iter().map(|text| (text.video, text.lines)))?;
+                record_dialogue_index(videos, pending);
+            }
+        }
+        if room != Room::Gone {
+            index.trim()?;
+        }
+        drop(index);
+        // An index of nothing is no file at all.
+        if room == Room::Gone || videos == 0 {
+            index::remove(&files.dialogue.index);
+            record_dialogue_index(0, pending);
+        }
+        Ok(match pending == 0 && !filling {
+            true => Pass::Done,
+            false => Pass::Pending,
+        })
     }
-    if written >= MERGE {
-        index.settle()?;
+
+    // Whether the catalog may be a copy that has only started to fill: it
+    // names less than half of the videos the index holds, and has not done
+    // so for long. An index that dropped the others would read every one of
+    // them again minutes later.
+    fn filling(&mut self, named: usize, held: usize, now: Instant) -> bool {
+        if named * 2 >= held {
+            self.thin = None;
+            return false;
+        }
+        let since = *self.thin.get_or_insert(now);
+        now.saturating_duration_since(since) < FILLING
     }
-    crate::metrics::record_dialogue_index(index.held()?.len(), pending);
-    Ok(match pending {
-        0 => Pass::Done,
-        _ => Pass::Pending,
-    })
 }
 
-// Whether the index's volume has more than the reserve free. The answer is
-// kept for the search and logged when it changes, because a search that
-// finds titles only looks the same whether nothing says the line or
-// nothing could be indexed.
-fn roomy(files: &Files) -> bool {
-    let dialogue = &files.dialogue;
-    let directory = dialogue.index.parent().unwrap_or(Path::new("/"));
-    let free = rustix::fs::statvfs(directory)
-        .map(|volume| volume.f_bavail.saturating_mul(volume.f_frsize));
-    // A volume that does not say is written to, and a write that fails is
-    // an error of its own.
-    let short = free.is_ok_and(|free| free < dialogue.reserve);
-    if short != files.short.swap(short, Ordering::AcqRel) {
-        eprintln!(
-            "media-browser: the volume of the dialogue index has {} the {} MiB it must keep \
-             free, so a search reads {}",
-            if short { "less than" } else { "again" },
-            dialogue.reserve >> 20,
-            if short { "titles only" } else { "dialogue too" },
-        );
-    }
-    crate::metrics::record_dialogue_short(short);
-    !short
+// One text that was read, on its way into the index.
+struct Fresh {
+    video: Video,
+    lines: Vec<Line>,
+    // Whether it is the file the catalog's row names.
+    current: bool,
 }
 
-enum Text {
-    // The file's own modified time, and its lines.
-    Read(i64, Vec<Line>),
-    // The file is the one the index already holds.
-    Known,
-}
-
-// One text file. Nothing where it cannot be read, or where its path would
-// leave the library's root.
-fn text(root: &Path, relative: &str, known: Option<i64>) -> Option<Text> {
-    let relative = Path::new(relative);
-    let inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)));
-    if !inside {
-        return None;
+// The texts of the next commit. A file that is missing, or that is the one
+// the index already holds, is in none, and its row stays pending.
+fn batch(reading: &mut Reading, rows: &[Video]) -> Vec<Fresh> {
+    let (mut read, mut bytes) = (Vec::new(), 0);
+    for told in reading {
+        let Some(text) = told.text else {
+            continue;
+        };
+        let row = &rows[told.place];
+        bytes += text.bytes;
+        read.push(Fresh {
+            current: text.modified == row.modified,
+            video: Video {
+                modified: text.modified,
+                ..row.clone()
+            },
+            lines: text.lines,
+        });
+        if read.len() >= BATCH || bytes >= BATCH_BYTES {
+            break;
+        }
     }
-    let file = File::open(root.join(relative)).ok()?;
-    let modified = file.metadata().ok()?.modified().ok()?;
-    let modified = modified.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
-    if known == Some(modified) {
-        return Some(Text::Known);
-    }
-    let mut bytes = Vec::new();
-    file.take(FILE_BYTES).read_to_end(&mut bytes).ok()?;
-    Some(Text::Read(modified, srt::lines(&bytes)))
+    read
 }
 
 // The catalog's rows: films first, the best rated of them first of all,
@@ -318,21 +398,36 @@ mod tests {
         assert_eq!(clock.elapsed(), RETRY);
     }
 
+    // A clock in a catalog that never rests: one change each second.
+    struct Restless(Manual);
+
+    impl Clock for Restless {
+        fn now(&self) -> Instant {
+            self.0.now()
+        }
+
+        fn wait<'a>(
+            &mut self,
+            shared: &'a Shared,
+            mut revision: std::sync::MutexGuard<'a, u64>,
+            _: Option<Duration>,
+        ) -> std::sync::MutexGuard<'a, u64> {
+            *revision += 1;
+            self.0.wait(shared, revision, Some(Duration::from_secs(1)))
+        }
+    }
+
+    #[test]
+    fn a_pass_comes_though_the_changes_never_stop() {
+        let mut clock = Restless(Manual::stopping_after(LONGEST * 2));
+        assert!(rest(&Shared::default(), 0, None, &mut clock).is_some());
+        assert_eq!(clock.0.elapsed(), LONGEST + Duration::from_secs(1));
+    }
+
     #[test]
     fn a_stopped_source_ends_the_rest() {
         let shared = Shared::default();
         let mut clock = Manual::stopping_after(QUIET);
         assert_eq!(rest(&shared, 0, None, &mut clock), None);
-    }
-
-    #[test]
-    fn a_path_that_leaves_the_root_is_not_read() {
-        let dir = tempfile::TempDir::new().unwrap();
-        std::fs::create_dir(dir.path().join("root")).unwrap();
-        std::fs::write(dir.path().join("a.srt"), "").unwrap();
-        let root = dir.path().join("root");
-        let outside = dir.path().join("a.srt");
-        assert!(text(&root, "../a.srt", None).is_none());
-        assert!(text(&root, outside.to_str().unwrap(), None).is_none());
     }
 }

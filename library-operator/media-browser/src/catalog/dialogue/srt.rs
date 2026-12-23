@@ -69,19 +69,25 @@ fn stamp(text: &str) -> Option<i64> {
 fn clean(block: &str) -> String {
     let block = block.split('\0').next().unwrap_or_default();
     let mut text = String::with_capacity(block.len());
-    let mut letters = block.chars().peekable();
-    while let Some(letter) = letters.next() {
+    let mut letters = block.char_indices().peekable();
+    // Where the last end of each kind of mark stands. A mark that starts
+    // after it has no end, and the rest of the block is not read to find out.
+    let last = |end: char| block.rfind(end).unwrap_or_default();
+    let ends = (last('>'), last('}'));
+    while let Some((at, letter)) = letters.next() {
         let closes = match letter {
-            '<' => Some('>'),
-            '{' if letters.peek() == Some(&'\\') => Some('}'),
+            '<' if at < ends.0 => Some('>'),
+            '{' if at < ends.1 && letters.peek().is_some_and(|(_, next)| *next == '\\') => {
+                Some('}')
+            }
+            // A mark with no end is text, such as "x < y".
             _ => None,
         };
         match closes {
-            // A mark with no end is text, such as "x < y".
-            Some(end) if letters.clone().any(|letter| letter == end) => {
-                letters.by_ref().find(|letter| *letter == end);
+            Some(end) => {
+                letters.by_ref().find(|(_, letter)| *letter == end);
             }
-            _ => text.push(letter),
+            None => text.push(letter),
         }
     }
     for (code, letter) in ENTITIES {
@@ -105,26 +111,48 @@ const ENTITIES: [(&str, &str); 10] = [
     ("&amp;", "&"),
 ];
 
-// The file's text. A byte order mark names UTF-16. Everything else is
-// UTF-8 where it reads as that, and otherwise Windows-1252, the code page
-// of the older files.
+// The file's text. A byte order mark names UTF-16, and so does the arrow of
+// a timing row written in two bytes a letter, because some writers leave the
+// mark out. Everything else is one byte or UTF-8.
 fn decoded(bytes: &[u8]) -> String {
+    let pairs = bytes.as_chunks::<2>().0;
     let wide = |pair: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = bytes[2..]
-            .as_chunks()
-            .0
-            .iter()
-            .map(|two| pair(*two))
-            .collect();
+        let units: Vec<u16> = pairs.iter().map(|two| pair(*two)).collect();
         String::from_utf16_lossy(&units)
     };
-    match bytes {
+    let arrow = |pair: fn(u16) -> [u8; 2]| {
+        let arrow = ['-', '-', '>'].map(|letter| pair(letter as u16));
+        pairs.windows(3).any(|three| three == arrow)
+    };
+    let text = match bytes {
         [0xff, 0xfe, ..] => wide(u16::from_le_bytes),
         [0xfe, 0xff, ..] => wide(u16::from_be_bytes),
-        _ => match std::str::from_utf8(bytes) {
-            Ok(text) => text.trim_start_matches('\u{feff}').to_string(),
-            Err(_) => bytes.iter().map(|byte| western(*byte)).collect(),
-        },
+        _ if arrow(u16::to_le_bytes) => wide(u16::from_le_bytes),
+        _ if arrow(u16::to_be_bytes) => wide(u16::from_be_bytes),
+        _ => narrow(bytes),
+    };
+    text.trim_start_matches('\u{feff}').to_string()
+}
+
+// Text of one byte a letter or of UTF-8. A file that is not all UTF-8 is a
+// damaged UTF-8 file where more of its accents read as UTF-8 than do not,
+// and only the damage is lost. Otherwise it is Windows-1252, the code page
+// of the older files, in which an accent and the letter after it are almost
+// never two bytes of UTF-8.
+fn narrow(bytes: &[u8]) -> String {
+    let (mut text, mut read, mut lost) = (String::with_capacity(bytes.len()), 0, 0);
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        read += chunk
+            .valid()
+            .chars()
+            .filter(|letter| !letter.is_ascii())
+            .count();
+        lost += usize::from(!chunk.invalid().is_empty());
+    }
+    match lost > read {
+        true => bytes.iter().map(|byte| western(*byte)).collect(),
+        false => text,
     }
 }
 
@@ -197,8 +225,42 @@ mod tests {
             .chain(text.encode_utf16().flat_map(u16::to_be_bytes))
             .collect();
         let western = b"1\n00:00:01,000 --> 00:00:02,000\nCaf\xe9\x92s\n".to_vec();
-        for bytes in [text.as_bytes().to_vec(), little, big, western] {
+        let (bare_little, bare_big) = (little[2..].to_vec(), big[2..].to_vec());
+        for bytes in [
+            text.as_bytes().to_vec(),
+            little,
+            big,
+            bare_little,
+            bare_big,
+            western,
+        ] {
             assert_eq!(lines(&bytes)[0].text, "Café’s");
         }
+    }
+
+    #[test]
+    fn a_damaged_byte_in_a_utf_8_file_costs_that_byte_and_no_more() {
+        let text = "1\n00:00:01,000 --> 00:00:02,000\nCafé\n\n2\n00:00:03,000 --> 00:00:04,000\n";
+        let whole = [text.as_bytes(), "Allée".as_bytes()].concat();
+        let cut = [text.as_bytes(), b"All\xc3"].concat();
+        let junk = [text.as_bytes(), b"All\xff\xc3\xa9e"].concat();
+        for (bytes, last) in [(whole, "Allée"), (cut, "All"), (junk, "Allée")] {
+            let found = lines(&bytes);
+            assert_eq!(
+                (found[0].text.as_str(), found[1].text.as_str()),
+                ("Café", last)
+            );
+        }
+    }
+
+    // Each mark with no end was once a read of the whole rest of its block.
+    // At this size that is minutes, and one read of the block is no time.
+    #[test]
+    fn a_block_of_marks_with_no_end_is_read_once() {
+        let marks = "<{\\".repeat(200_000);
+        let began = std::time::Instant::now();
+        let found = read(&format!("1\n00:00:01,000 --> 00:00:02,000\n{marks}\n"));
+        assert_eq!(found, [(1_000, marks)]);
+        assert!(began.elapsed() < std::time::Duration::from_secs(5));
     }
 }

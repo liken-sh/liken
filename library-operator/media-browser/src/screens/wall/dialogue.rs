@@ -106,7 +106,13 @@ impl Wall {
         lines.pending = heard.more;
         let on = self.slots.items.get(self.slots.focus);
         let settled = lines.moved && self.focus == Focus::Slots;
+        // The lines stand over a title that only a plot matched.
+        let over =
+            |item: &Item| item.aside && !lines.slots.is_empty() && lines.place == Place::Named;
         match on.filter(|_| settled) {
+            // The person is on a title under the lines, so the lines stay as
+            // they are: one more or one less could move the card.
+            Some(item) if over(item) => {}
             // The person is on a line, so every line on the wall keeps its
             // place and the new ones go after them.
             Some(item) if item.said.is_some() => {

@@ -197,6 +197,36 @@ fn a_late_answer_never_moves_the_card_a_person_is_on() {
     }
 }
 
+// The first answer puts its lines over the titles that only a plot matched.
+// Once a person is on one of those, nothing over it may grow or leave.
+#[test]
+fn a_wider_answer_leaves_the_lines_over_a_title_a_person_is_on() {
+    let wider = [
+        vec![line(8), line(9)],
+        vec![line(9)],
+        vec![line(4), line(5), line(6), line(7), line(8)],
+        Vec::new(),
+    ];
+    for lines in wider {
+        let mut browser = listening(3);
+        browser.source.aside_from = 2;
+        browser.key("e");
+        asks(&mut browser);
+        answer(&mut browser, vec![line(8)], How::Exact, true);
+        for _ in 0..2 {
+            browser.key("right");
+        }
+        assert_eq!(focused(&browser), "2");
+        let stood = wall(&browser).marked(views::screen::FRAME);
+
+        answer(&mut browser, lines, How::Exact, false);
+
+        assert_eq!(cards(&browser), ["1", "\"8\"", "2", "3"]);
+        assert_eq!(focused(&browser), "2");
+        assert_eq!(wall(&browser).marked(views::screen::FRAME), stood);
+    }
+}
+
 #[test]
 fn a_wider_answer_adds_its_lines_after_the_one_a_person_is_on() {
     let mut browser = listening(0);
@@ -390,6 +420,7 @@ fn a_line_of_an_episode_opens_its_row_and_back_returns_to_the_search() {
         ..Slot::default()
     };
     let (mut browser, bus) = on_the_page(slot);
+    browser.source.identity = aliased();
     let page = showing_series(&browser);
     let words: Vec<_> = page.buttons().iter().map(|button| button.word()).collect();
     assert!(words.contains(&"Play from 10:05".into()), "{words:?}");
@@ -408,6 +439,7 @@ fn a_line_of_an_episode_opens_its_row_and_back_returns_to_the_search() {
     browser.key("enter");
     let sent = published(&bus);
     assert_eq!(sent["start"], "600");
+    assert_eq!(sent.get("aliases"), None);
 }
 
 #[test]

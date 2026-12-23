@@ -228,6 +228,56 @@ fn a_title_spelled_as_typed_comes_before_one_that_only_folds_to_it() {
 }
 
 #[test]
+fn a_title_with_an_apostrophe_on_each_side_of_a_word_is_found_typed_either_way() {
+    let mut builder = Builder::new();
+    let films = [
+        ("Rock 'n' Roll Quay", "1957"),
+        ("Rock'n'Roll Harbour", "1956"),
+        ("Don't Wake the Harbour", "1951"),
+        ("Don the Tinker", "1950"),
+        ("L'Isola", "1949"),
+    ];
+    for (title, released) in films {
+        movie(&mut builder, title, title, released, &[]);
+    }
+    let index = builder.finish();
+    let cases: [(&str, &[&str]); 8] = [
+        (
+            "rock'n'roll",
+            &["Rock'n'Roll Harbour", "Rock 'n' Roll Quay"],
+        ),
+        ("rock'n'roll quay", &["Rock 'n' Roll Quay"]),
+        ("rock n roll quay", &["Rock 'n' Roll Quay"]),
+        ("dont", &["Don't Wake the Harbour"]),
+        ("don't", &["Don't Wake the Harbour"]),
+        ("l'isola", &["L'Isola"]),
+        ("lisola", &["L'Isola"]),
+        ("isola", &["L'Isola"]),
+    ];
+    for (text, found) in cases {
+        assert_eq!(titles(&index.find(text)), found, "{text}");
+    }
+}
+
+// A title in a script with no spaces is one word of the index, and a text
+// from the middle of it is found inside that word.
+#[test]
+fn a_title_with_no_spaces_is_found_from_its_middle() {
+    let mut builder = Builder::new();
+    movie(
+        &mut builder,
+        "movie:1",
+        "\u{706f}\u{53f0}\u{5b88}\u{306e}\u{6b4c}",
+        "1950",
+        &[],
+    );
+    let index = builder.finish();
+    for text in ["\u{5b88}\u{306e}", "\u{6b4c}", "\u{706f}\u{53f0}"] {
+        assert_eq!(index.find(text).len(), 1, "{text}");
+    }
+}
+
+#[test]
 fn a_substring_inside_a_word_is_the_last_kind_of_match() {
     let mut builder = Builder::new();
     movie(&mut builder, "movie:5", "Wing of Salt", "2013", &[]);

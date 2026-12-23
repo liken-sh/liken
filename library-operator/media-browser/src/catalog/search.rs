@@ -143,9 +143,21 @@ impl Index {
             return Vec::new();
         }
         let mut found = Found::new(self.count(), self.texts.len());
-        for word in &asked {
+        for (word, spelled) in asked.iter().zip(fold::spelled(text)) {
             self.walk(word, &mut found);
-            found.close(&self.texts);
+            let whole = found.close(&self.texts);
+            let parts = fold::parts(&spelled);
+            let apart = parts.iter().map(|part| {
+                self.walk(part, &mut found);
+                found.close(&self.texts)
+            });
+            // A word with an apostrophe in it is met whole, or by every one
+            // of its parts.
+            let apart = apart.reduce(|one, other| paired(&one, &other, u16::max));
+            found.take(&match apart {
+                Some(apart) => paired(&whole, &apart, u16::min),
+                None => whole,
+            });
         }
         found.settle(&self.texts);
         let typed = Asked::new(text);
@@ -396,6 +408,14 @@ struct Found {
     text: Vec<u32>,
 }
 
+// Two sets of ranks as one, text by text.
+fn paired(one: &[u16], other: &[u16], of: fn(u16, u16) -> u16) -> Vec<u16> {
+    one.iter()
+        .zip(other)
+        .map(|(one, other)| of(*one, *other))
+        .collect()
+}
+
 // The rank of a word that is not there, which is weaker than every other.
 const NOWHERE: u16 = u16::MAX;
 
@@ -422,16 +442,26 @@ impl Found {
         *best = rank.min(*best);
     }
 
-    // Fold the word just finished into every text's rank. The names of an
-    // item count with each of its texts, so "the serial, the coppice" finds
-    // the episode. A word that is in neither leaves the text out for good.
-    fn close(&mut self, texts: &[Text]) {
-        for (at, text) in texts.iter().enumerate() {
-            let word = self.words[at].min(self.names[text.item as usize]);
-            self.texts[at] = self.texts[at].max(word);
-        }
+    // The rank of the word just finished in every text. The names of an item
+    // count with each of its texts, so "the serial, the coppice" finds the
+    // episode.
+    fn close(&mut self, texts: &[Text]) -> Vec<u16> {
+        let ranks = texts
+            .iter()
+            .zip(&self.words)
+            .map(|(text, word)| *word.min(&self.names[text.item as usize]))
+            .collect();
         self.names.fill(NOWHERE);
         self.words.fill(NOWHERE);
+        ranks
+    }
+
+    // Fold the ranks of one query word into every text's own. A word that is
+    // nowhere in a text leaves the text out for good.
+    fn take(&mut self, word: &[u16]) {
+        for (text, word) in self.texts.iter_mut().zip(word) {
+            *text = (*text).max(*word);
+        }
     }
 
     // Take each item's best text. The first of equals is the item's own.

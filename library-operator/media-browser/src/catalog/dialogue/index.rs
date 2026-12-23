@@ -20,7 +20,7 @@ use super::srt::Line;
 // What the file holds and how its words fold. A change to the tables, to
 // `spoken`, or to the search fold raises it, because an index folded one
 // way answers nothing to a query folded another.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 // contentless: the words table keeps no copy of the text, and
 // contentless_delete lets a row go without it. The tokenizer only splits,
@@ -48,6 +48,12 @@ const CACHE_KIB: i64 = 8_192;
 
 // How large the write-ahead log may stay after a build.
 const LOG_BYTES: i64 = 8 << 20;
+
+// How many videos one commit takes out, and how many free pages one step
+// gives back. A step goes through the log before the file shrinks, so its
+// size is the space that a removal needs first: 4 MiB of pages.
+const REMOVED: usize = 128;
+const PAGES: i64 = 1_024;
 
 // How long one connection waits for the other's write.
 const BUSY: Duration = Duration::from_secs(5);
@@ -125,6 +131,9 @@ impl Index {
     fn connect(path: &Path) -> rusqlite::Result<Connection> {
         let connection = Connection::open(path)?;
         connection.busy_timeout(BUSY)?;
+        // Free pages can leave the end of the file. SQLite takes this only
+        // before the file holds anything, the log's mark included.
+        connection.pragma_update(None, "auto_vacuum", "incremental")?;
         connection.pragma_update(None, "journal_mode", "wal")?;
         connection.pragma_update(None, "synchronous", "normal")?;
         connection.pragma_update(None, "journal_size_limit", LOG_BYTES)?;
@@ -148,7 +157,10 @@ impl Index {
 
     /// Index these videos, each with the lines of its text, in one commit.
     /// A search sees the whole commit or none of it.
-    pub fn put(&mut self, videos: &[(Video, Vec<Line>)]) -> rusqlite::Result<()> {
+    pub fn put(
+        &mut self,
+        videos: impl IntoIterator<Item = (Video, Vec<Line>)>,
+    ) -> rusqlite::Result<()> {
         let commit = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -198,24 +210,71 @@ impl Index {
         commit.commit()
     }
 
-    /// Take these videos out.
+    /// Take these videos out, and give their space back on the way, so a
+    /// large removal needs no more free space than a small one.
     pub fn remove(&mut self, videos: &[Key]) -> rusqlite::Result<()> {
-        let commit = self
-            .connection
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        for video in videos {
-            drop_video(&commit, video)?;
+        for some in videos.chunks(REMOVED) {
+            let commit = self
+                .connection
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            for video in some {
+                drop_video(&commit, video)?;
+            }
+            commit.commit()?;
+            self.trim()?;
         }
-        commit.commit()
+        match videos.is_empty() {
+            true => Ok(()),
+            false => self.merge(),
+        }
     }
 
-    /// Merge what a build wrote in pieces into one, so a phrase reads each
-    /// word's list once, and give the log's space back.
-    pub fn settle(&self) -> rusqlite::Result<()> {
+    // Take the words of the videos that left out of the file. FTS5 only
+    // marks them as gone, and drops them when it merges the pieces they are
+    // in, which it does on its own only as new words come. Each step writes
+    // a bounded number of pages, and one that had nothing to merge changes
+    // no row but its own.
+    fn merge(&self) -> rusqlite::Result<()> {
+        loop {
+            let before = self.connection.total_changes();
+            self.connection.execute(
+                "INSERT INTO words (words, rank) VALUES ('merge', ?)",
+                [PAGES / 2],
+            )?;
+            let changed = self.connection.total_changes() - before;
+            self.trim()?;
+            if changed < 2 {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Give the free pages of the file and the space of its log back to the
+    /// volume. The words are not merged into one piece here. FTS5 merges
+    /// them as they are written, and a phrase reads as fast that way, while
+    /// a full merge writes the whole index a second time first.
+    pub fn trim(&self) -> rusqlite::Result<()> {
+        loop {
+            self.connection
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", (), |_| Ok(()))?;
+            let free = self.free()?;
+            if free == 0 {
+                return Ok(());
+            }
+            let mut step = self
+                .connection
+                .prepare_cached(&format!("PRAGMA incremental_vacuum({PAGES})"))?;
+            let mut pages = step.query(())?;
+            while pages.next()?.is_some() {}
+            if self.free()? >= free {
+                return Ok(());
+            }
+        }
+    }
+
+    fn free(&self) -> rusqlite::Result<i64> {
         self.connection
-            .execute("INSERT INTO words (words) VALUES ('optimize')", ())?;
-        self.connection
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", (), |_| Ok(()))
+            .query_row("PRAGMA freelist_count", (), |row| row.get(0))
     }
 }
 

@@ -47,6 +47,8 @@ impl Ask {
         let last = words.last()?.chars().count();
         let reads = match words.len() >= ENOUGH {
             true => true,
+            // Two letters of a script with no spaces can be a whole word.
+            false if spoken::runs(words.last()?) => self.named.is_empty() && words.len() > 1,
             false => self.named.is_empty() && last >= LETTERS,
         };
         reads.then(|| Words {
@@ -61,11 +63,8 @@ impl Words {
     /// is on its way to a word, and what it finds is gone at the next key,
     /// so the answer before it stands until the typing pauses.
     pub fn starting(&self) -> bool {
-        self.open && self.last() < 3
-    }
-
-    fn last(&self) -> usize {
-        self.words.last().map_or(0, |word| word.chars().count())
+        let begun = |word: &String| word.chars().count() < 3 && !spoken::runs(word);
+        self.open && self.words.last().is_some_and(begun)
     }
 
     /// The words as they were typed, side by side.
@@ -166,6 +165,11 @@ mod tests {
             ("lantern", false, true),
             ("", false, false),
             ("?!", false, false),
+            // Two letters of a script with no spaces are a word or two.
+            ("\u{706f}\u{5854}", false, true),
+            ("\u{706f}\u{5854}", true, false),
+            ("\u{706f}", false, false),
+            ("\u{706f}\u{5854}\u{306e}", true, true),
         ];
         for (text, named, reads) in cases {
             assert_eq!(ask(text, named).words().is_some(), reads, "{text} {named}");
@@ -178,6 +182,7 @@ mod tests {
             ("bring the la", true),
             ("bring the lan", false),
             ("bring it to ", false),
+            ("\u{706f}\u{3092}\u{8239}", false),
         ];
         for (text, waits) in cases {
             assert_eq!(words(text).starting(), waits, "{text}");

@@ -38,8 +38,9 @@ browser, the catalog copies, and the progress copies.
 | media-browser | `library_browser_frame_seconds` | histogram | the covered-spin problem as a graph |
 | media-browser | `library_browser_art_cache_bytes` | gauge | the RSS problem as a graph |
 | media-browser | `library_browser_dialogue_videos` | gauge | how many videos a search finds by what is said in them |
-| media-browser | `library_browser_dialogue_pending_videos` | gauge | text files the browser cannot read, or that are older than the catalog says |
-| media-browser | `library_browser_dialogue_volume_short` | gauge | 1 while the volume of the dialogue index is too full, so a search reads titles only |
+| media-browser | `library_browser_dialogue_pending_videos` | gauge | videos whose subtitle file is not in the index: not read yet, not readable, or older than the catalog says. A count that stands still is a file or a volume to look at |
+| media-browser | `library_browser_dialogue_volume_short` | gauge | 1 while the volume of the dialogue index has less than 512 MiB free, so the index does not grow. With `library_browser_dialogue_videos` at 0, the index is deleted |
+| media-browser | `library_browser_dialogue_library_hung{library}` | gauge | 1 while a read of a library's volume does not come back, so its new subtitle files are not indexed |
 | catalog | upstream `corro_*` | upstream | sync and change health |
 | progress | upstream `corro_*` | upstream | sync and change health of each durable copy of the progress store |
 | catchup | `library_store_copy_state{state}` | gauge | which catch-up state a durable copy is in: 1 for its state and 0 for the others, so a copy in `GapsNoPeerHolds` or `NotQuiet`, which reads ready, can still be found |

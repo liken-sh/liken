@@ -43,7 +43,13 @@ impl Asked {
     pub fn names(&self, title: &str) -> Named {
         let title = fold::asked(title).join(" ");
         let (bare, asked) = (bare(&title), bare(&self.folded));
-        if bare == asked {
+        // "rock'n'roll" is one word of what a person typed, and three of a
+        // title that puts a space on each side of the apostrophes.
+        let whole = |one: &str, other: &str| match self.marked {
+            true => one.replace(' ', "") == other.replace(' ', ""),
+            false => one == other,
+        };
+        if whole(bare, asked) {
             Named::Whole
         } else if title.starts_with(&self.folded) || bare.starts_with(&self.folded) {
             Named::Start
@@ -90,6 +96,7 @@ mod tests {
             ("the undertow", "Undertow", Named::Whole),
             ("an undertow", "The Undertow", Named::Whole),
             ("herons rest", "Heron's Rest", Named::Whole),
+            ("rock'n'roll", "Rock 'n' Roll", Named::Whole),
             ("the", "The", Named::Whole),
             ("undertow", "The Undertow: Low Water", Named::Start),
             ("the undertow", "The Undertow: Low Water", Named::Start),

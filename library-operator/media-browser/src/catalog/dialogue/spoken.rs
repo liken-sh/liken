@@ -49,12 +49,14 @@ fn unnamed(row: &str) -> &str {
 
 /// The folded words of text that is already spoken, or that a person
 /// typed. "gonna" is the two words "going to", because a person who quotes
-/// a line writes either one.
+/// a line writes either one. A script that puts no space between its words
+/// is a word for each letter, because nothing in the text says where a word
+/// of it starts.
 pub fn words(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     fold::joined(text, &mut found);
     let short = |word: &String| CONTRACTIONS.iter().any(|(short, _)| short == word);
-    if !found.iter().any(short) {
+    if !found.iter().any(|word| short(word) || runs(word)) {
         return found;
     }
     found
@@ -62,17 +64,61 @@ pub fn words(text: &str) -> Vec<String> {
         .flat_map(
             |word| match CONTRACTIONS.iter().find(|(short, _)| *short == word) {
                 Some((_, long)) => long.iter().map(|word| (*word).to_string()).collect(),
+                None if runs(&word) => letters(&word),
                 None => vec![word],
             },
         )
         .collect()
 }
 
-const CONTRACTIONS: [(&str, [&str; 2]); 3] = [
-    ("gonna", ["going", "to"]),
-    ("wanna", ["want", "to"]),
-    ("gotta", ["got", "to"]),
+const CONTRACTIONS: [(&str, &[&str]); 4] = [
+    ("gonna", &["going", "to"]),
+    ("wanna", &["want", "to"]),
+    ("gotta", &["got", "to"]),
+    ("rocknroll", &["rock", "n", "roll"]),
 ];
+
+/// Whether the word holds a letter of a script that puts no space between
+/// its words.
+pub fn runs(word: &str) -> bool {
+    word.chars().any(unspaced)
+}
+
+// Thai, Lao, Burmese, Khmer, the kana, and the Han characters. Korean is not
+// here, because it puts spaces between its words.
+fn unspaced(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{0e00}'..='\u{0eff}'
+            | '\u{1000}'..='\u{109f}'
+            | '\u{1780}'..='\u{17ff}'
+            | '\u{2e80}'..='\u{2fdf}'
+            | '\u{3005}'..='\u{3007}'
+            | '\u{3040}'..='\u{30ff}'
+            | '\u{31f0}'..='\u{31ff}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{ff66}'..='\u{ff9f}'
+            | '\u{20000}'..='\u{3ffff}'
+    )
+}
+
+// Each letter of such a script on its own, and each run of other letters
+// between them as the word it is.
+fn letters(word: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut open = false;
+    for letter in word.chars() {
+        let alone = unspaced(letter);
+        match found.last_mut() {
+            Some(last) if open && !alone => last.push(letter),
+            _ => found.push(letter.to_string()),
+        }
+        open = !alone;
+    }
+    found
+}
 
 #[cfg(test)]
 mod tests {
@@ -104,6 +150,26 @@ mod tests {
             ("were going to need a rope", "were going to need a rope"),
             ("I WANNA go, I gotta go", "i want to go i got to go"),
             ("Caf\u{e9}\u{2019}s closed", "cafes closed"),
+            (
+                "Rock 'n' roll, rock'n'roll, rocknroll",
+                "rock n roll rock n roll rock n roll",
+            ),
+            ("I don't, O'Hara", "i dont ohara"),
+            // Scripts that put no space between words are a word for each
+            // letter, so a phrase from the middle of a run is one of the run.
+            (
+                "\u{706f}\u{3092}\u{8239}\u{307e}\u{3067}",
+                "\u{706f} \u{3092} \u{8239} \u{307e} \u{3066}",
+            ),
+            ("NHK\u{653e}\u{9001}9", "nhk \u{653e} \u{9001} 9"),
+            (
+                "\u{0e40}\u{0e23}\u{0e37}\u{0e2d}",
+                "\u{0e40} \u{0e23} \u{0e2d}",
+            ),
+            (
+                "\u{05d4}\u{05d1}\u{05d0} \u{05d0}\u{05ea}",
+                "\u{05d4}\u{05d1}\u{05d0} \u{05d0}\u{05ea}",
+            ),
         ];
         for (text, folded) in cases {
             assert_eq!(words(text).join(" "), folded);

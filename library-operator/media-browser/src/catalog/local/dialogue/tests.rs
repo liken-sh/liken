@@ -3,13 +3,14 @@
 // answers to the text a person types.
 
 use std::fs;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use super::keep::{Pass, pass};
+use super::keep::{Keeper, Pass};
 use super::*;
 use crate::catalog::dialogue::How;
 use crate::catalog::dialogue::index::{Index, Reader};
@@ -27,16 +28,26 @@ const SCHEMA: &str = concat!(
 // The second every fixture's text file was written at.
 const WRITTEN: i64 = 1_000_000;
 
+// How long a library answers nothing before a pass goes on without it.
+const PATIENCE: Duration = Duration::from_secs(1);
+
+// The space tests: what the index does on a volume that fills.
+mod space;
+// The volume tests: libraries that do not answer.
+mod volumes;
+
 // One screen's files: the replica, a library root, and a place for the
-// index.
+// index, on a volume with this much free.
 struct Screen {
     dir: TempDir,
+    free: Arc<AtomicU64>,
 }
 
 impl Screen {
     fn new() -> Self {
         let screen = Self {
             dir: TempDir::new().unwrap(),
+            free: Arc::new(AtomicU64::new(u64::MAX)),
         };
         fs::create_dir(screen.root()).unwrap();
         screen
@@ -59,12 +70,19 @@ impl Screen {
     }
 
     fn files_with(&self, reserve: u64) -> Files {
+        let free = self.free.clone();
         Files {
             database: self.dir.path().join("catalog.db"),
             dialogue: self.dialogue(reserve),
-            short: AtomicBool::new(false),
+            free: Box::new(move || Some(free.load(Ordering::Acquire))),
             torn: AtomicBool::new(false),
         }
+    }
+
+    // What keeps the index, with nothing known from an earlier pass.
+    fn keeper(&self, reserve: u64) -> Keeper {
+        let files = Arc::new(self.files_with(reserve));
+        Keeper::new(files, Arc::new(Shared::default()), PATIENCE)
     }
 
     fn dialogue(&self, reserve: u64) -> Dialogue {
@@ -145,11 +163,21 @@ impl Screen {
                 )
                 .unwrap();
         }
-        catalog
+        self.named(library, base);
+    }
+
+    // The catalog's row for a video's text.
+    fn named(&self, library: &str, base: &str) {
+        self.catalog()
             .execute(
                 "INSERT INTO dialogue (library, path, language, text, source, modified) \
                  VALUES (?, ?, 'en', ?, 'sidecar', ?)",
-                (library, &path, format!("{base}.srt"), WRITTEN),
+                (
+                    library,
+                    format!("{base}.mkv"),
+                    format!("{base}.srt"),
+                    WRITTEN,
+                ),
             )
             .unwrap();
     }
@@ -186,8 +214,24 @@ impl Screen {
         index.held().unwrap().len()
     }
 
-    // The whole answer to one text, as the source's own threads give it.
+    // Whether a line of the fixtures is found.
+    fn finds(&self, text: &str) -> bool {
+        !self.answer(text, &[]).lines.is_empty()
+    }
+
     fn answer(&self, text: &str, named: &[(&str, &str)]) -> Heard {
+        self.answered(text, named, Arc::default())
+    }
+
+    // Take rows of text out of the catalog.
+    fn forget(&self, which: &str) {
+        self.catalog()
+            .execute(&format!("DELETE FROM dialogue WHERE {which}"), ())
+            .unwrap();
+    }
+
+    // The whole answer to one text, as the source's own threads give it.
+    fn answered(&self, text: &str, named: &[(&str, &str)], changes: Arc<Shared>) -> Heard {
         let window = Arc::new(Shared::default());
         let bell = Arc::new((Mutex::new(0), Condvar::new()));
         let rung = bell.clone();
@@ -196,7 +240,6 @@ impl Screen {
             rung.1.notify_all();
         }));
         let asks = Arc::new(answer::Asks::new(window));
-        let changes = Arc::new(Shared::default());
         answer::follow(Arc::new(self.files()), asks.clone(), changes, Monotonic);
         asks.ask(Some(Ask {
             text: text.into(),
@@ -229,7 +272,7 @@ fn said(slot: &Slot) -> &crate::catalog::dialogue::Said {
 }
 
 fn passed(screen: &Screen) -> Pass {
-    pass(&screen.files(), &Shared::default()).unwrap()
+    screen.keeper(0).pass(Instant::now()).unwrap()
 }
 
 #[test]
@@ -396,6 +439,20 @@ fn a_line_that_many_videos_say_is_common_and_fills_one_wall() {
     assert_eq!(heard.lines.len(), titles::CARDS);
 }
 
+// The read of a common line stops long before it has met every film.
+#[test]
+fn a_line_that_many_films_say_is_shown_from_the_best_rated() {
+    let screen = Screen::new();
+    for number in 1..=40 {
+        screen.film(number, number as f64 / 4.0, "I love you.");
+    }
+    passed(&screen);
+    let best: Vec<String> = (0..titles::CARDS as i64)
+        .map(|place| format!("movie:{}", 40 - place))
+        .collect();
+    assert_eq!(ids(&screen.answer("i love you", &[])), best);
+}
+
 #[test]
 fn a_text_that_nothing_says_answers_with_no_lines() {
     let screen = Screen::new();
@@ -436,13 +493,12 @@ fn a_file_older_than_its_row_answers_and_stays_pending() {
 fn a_row_that_left_the_catalog_leaves_the_index() {
     let screen = Screen::new();
     screen.film(1, 5.0, "Bring the lantern.");
+    screen.film(2, 5.0, "Bring the rope.");
     passed(&screen);
-    screen
-        .catalog()
-        .execute("DELETE FROM dialogue", ())
-        .unwrap();
+    screen.forget("path = 'film-1.mkv'");
     assert_eq!(passed(&screen), Pass::Done);
-    assert_eq!(screen.indexed(), 0);
+    assert_eq!(screen.indexed(), 1);
+    assert!(screen.finds("bring the rope"));
 }
 
 #[test]
@@ -451,19 +507,8 @@ fn a_catalog_with_no_dialogue_table_leaves_the_index_as_it_is() {
     screen.film(1, 5.0, "Bring the lantern.");
     passed(&screen);
     screen.catalog().execute("DROP TABLE dialogue", ()).unwrap();
-    assert!(pass(&screen.files(), &Shared::default()).is_err());
+    assert!(screen.keeper(0).pass(Instant::now()).is_err());
     assert_eq!(screen.indexed(), 1);
-}
-
-#[test]
-fn a_volume_below_the_reserve_takes_no_index_and_a_search_reads_titles_only() {
-    let screen = Screen::new();
-    screen.film(1, 5.0, "Bring the lantern.");
-    let files = screen.files_with(u64::MAX);
-    assert_eq!(pass(&files, &Shared::default()).unwrap(), Pass::Pending);
-    assert!(files.short.load(Ordering::Acquire));
-    assert!(!files.dialogue.index.exists());
-    assert!(screen.answer("bring the lantern", &[]).lines.is_empty());
 }
 
 #[test]
@@ -480,11 +525,17 @@ fn an_index_a_read_found_damaged_is_built_again() {
     fs::write(index, bytes).unwrap();
     assert!(Reader::open(index).is_ok());
 
-    let changes = Shared::default();
-    files.damaged(&changes);
+    // The search that meets the damage finds nothing and says so to the
+    // thread that builds the index.
+    let changes = Arc::new(Shared::default());
+    let heard = screen.answered("bring the lantern", &[], changes.clone());
+    assert!(heard.lines.is_empty());
     assert_eq!(*changes.revision.lock().unwrap(), 1);
-    assert_eq!(pass(&files, &changes).unwrap(), Pass::Done);
-    assert_eq!(ids(&screen.answer("bring the lantern", &[])), ["movie:1"]);
+
+    files.torn.store(true, Ordering::Release);
+    let mut keeper = Keeper::new(Arc::new(files), changes, PATIENCE);
+    assert_eq!(keeper.pass(Instant::now()).unwrap(), Pass::Done);
+    assert!(screen.finds("bring the lantern"));
 }
 
 #[test]
@@ -521,9 +572,9 @@ fn a_source_indexes_on_a_thread_of_its_own_and_answers_through_the_waker() {
     // The first ask can come before the first pass ends, and each answer
     // wakes the loop, so a fresh ask follows each empty one.
     assert!(source.listen(ask()));
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let left = deadline.saturating_duration_since(Instant::now());
         woken.recv_timeout(left).expect("the line is found");
         if let Some(heard) = source.heard() {
             if ids(&heard) == ["movie:1"] {

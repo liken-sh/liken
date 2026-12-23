@@ -2,7 +2,6 @@
 // ends the read of the one before it, so the answer on the wall is always
 // for the newest text, and a slow read never holds back a fast one.
 
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
@@ -174,10 +173,6 @@ fn answer(
     words: &Words,
     clock: &mut impl Clock,
 ) -> rusqlite::Result<()> {
-    if files.short.load(Ordering::Acquire) {
-        asks.publish(turn, none(ask));
-        return Ok(());
-    }
     // The connection is this read's own, because the index can be a new
     // file since the last one.
     let reader = Reader::open(&files.dialogue.index)?;
@@ -232,4 +227,58 @@ fn answer(
         },
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use rusqlite::Connection;
+
+    use super::*;
+
+    fn typed(text: &str) -> Option<Ask> {
+        Some(Ask {
+            text: text.into(),
+            named: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn the_answer_to_a_text_that_was_typed_over_is_thrown_away() {
+        let asks = Asks::new(Arc::new(Shared::default()));
+        asks.ask(typed("bring the lantern"));
+        let turn = asks.turn();
+        asks.publish(turn, none(&typed("bring the lantern").unwrap()));
+        assert_eq!(asks.heard().unwrap().text, "bring the lantern");
+
+        asks.ask(typed("bring the rope"));
+        asks.publish(turn, none(&typed("bring the lantern").unwrap()));
+        assert!(asks.heard().is_none());
+    }
+
+    // The read counts for ever, so only an interrupt ends it. One that
+    // comes before the read starts ends nothing, so the asks go on until
+    // it does.
+    #[test]
+    fn a_new_text_ends_the_read_of_the_one_before() {
+        let asks = Asks::new(Arc::new(Shared::default()));
+        let connection = Connection::open_in_memory().unwrap();
+        *held(&asks.reading) = Some(connection.get_interrupt_handle());
+        let read = thread::spawn(move || {
+            connection.query_row(
+                "WITH RECURSIVE count (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM count) \
+                 SELECT MAX(n) FROM count",
+                (),
+                |row| row.get::<_, i64>(0),
+            )
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !read.is_finished() {
+            assert!(Instant::now() < deadline, "the read goes on");
+            asks.ask(typed("bring the lantern"));
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(read.join().unwrap().is_err());
+    }
 }
