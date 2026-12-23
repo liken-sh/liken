@@ -61,6 +61,7 @@ The storage this library covers, the kind of media it holds, and the settings fo
 | <span id="spec--trailers"></span>`trailers` | [object](#spectrailers) | no | The trailer files this library pulls beside its titles, from the links the trailer fact recorded. |
 | <span id="spec--appearances"></span>`appearances` | [object](#specappearances) | no | Which credited actor is on screen at each second of each feature, found by matching the faces in the video with the actors' headshots, and written to a file beside the feature. The fact asks no provider. |
 | <span id="spec--color"></span>`color` | [object](#speccolor) | no | Which films are in black and white, measured from the trickplay tiles beside each film. The fact asks no provider and opens no video. |
+| <span id="spec--dialogue"></span>`dialogue` | [object](#specdialogue) | no | The words spoken in each video, as a text file beside it that a screen can search. The fact asks no provider and decodes nothing. |
 | <span id="spec--titles"></span>`titles` | [object](#spectitles) | no | The text on screen in each second of the end of each video, written to a file beside the video. The second that a video's end titles start is placed from this reading. The fact asks no provider. |
 | <span id="spec--languages"></span>`languages` | []string | no | The languages this library prefers, most preferred first, as tags such as en or en-US. Enrichment ranks a trailer in one of these languages above one in another. The list goes before the household's audio languages from MediaPreferences, and a library that names none takes the household's list alone. |
 | <span id="spec--ignore"></span>`ignore` | []string | no | Path components to skip. The scanner leaves out any folder whose name matches an entry, and everything under it, so a volume's non-media folders such as a recycle bin or a staging directory stay out of the catalog. |
@@ -157,6 +158,14 @@ Which films are in black and white, measured from the trickplay tiles beside eac
 | --- | --- | --- | --- |
 | <span id="speccolor--enabled"></span>`enabled` | boolean | no | On by default. The Job of a library of movies reads the narrowest tiles of each film, about 4 MB for each film, once, and writes what it measured to .liken/color.yaml in the folder of the film. Turned off, the fact reads no tiles and writes no record, status.gaps does not count it, and the catalog still uses the records that another cluster wrote to the volume. Turn it off where two clusters read one volume and only one of them writes to it. Default: `true`. |
 
+### spec.dialogue
+
+The words spoken in each video, as a text file beside it that a screen can search. The fact asks no provider and decodes nothing.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specdialogue--enabled"></span>`enabled` | boolean | no | On by default. For a video with no subtitle file beside it, the Job of this library reads a text subtitle track out of the video, in each language that the household reads subtitles in, and writes it under .liken/dialogue in the folder of the video. This costs a few megabytes of reads for each video, once. Turned off, the fact writes no text and no record, status.gaps does not count it, and the catalog still lists the texts that another cluster wrote to the volume, so a screen can search them. Turn it off where two clusters read one volume and only one of them writes to it. Default: `true`. |
+
 ### spec.titles
 
 The text on screen in each second of the end of each video, written to a file beside the video. The second that a video's end titles start is placed from this reading. The fact asks no provider.
@@ -201,6 +210,7 @@ The CPU and memory of each container that the `Job`s of this library run, under 
 | <span id="speccontainers--trailer"></span>`trailer` | [object](#speccontainerstrailer) | no | Asks the providers for trailer links. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--marks"></span>`marks` | [object](#speccontainersmarks) | no | Reads the marks for where the end titles and the intro start. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--color"></span>`color` | [object](#speccontainerscolor) | no | Measures from the trickplay tiles of each film whether it is in black and white, in a library of movies. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 128Mi. |
+| <span id="speccontainers--dialogue"></span>`dialogue` | [object](#speccontainersdialogue) | no | Reads the words spoken in each video into a text file that a screen can search. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 128Mi. |
 | <span id="speccontainers--contributors"></span>`contributors` | [object](#speccontainerscontributors) | no | Writes the credited people. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--trailer-files"></span>`trailer-files` | [object](#speccontainerstrailer-files) | no | Downloads one trailer file beside each title and holds it while it writes it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 256Mi. |
 | <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time and posts it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
@@ -445,6 +455,32 @@ The ceiling the kernel ends the container at.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="speccontainerscolorlimits--memory"></span>`memory` | string | no | The memory limit, such as 128Mi. |
+
+#### spec.containers.dialogue
+
+Reads the words spoken in each video into a text file that a screen can search. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 128Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersdialogue--requests"></span>`requests` | [object](#speccontainersdialoguerequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainersdialogue--limits"></span>`limits` | [object](#speccontainersdialoguelimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.dialogue.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersdialoguerequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainersdialoguerequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.dialogue.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainersdialoguelimits--memory"></span>`memory` | string | no | The memory limit, such as 128Mi. |
 
 #### spec.containers.contributors
 

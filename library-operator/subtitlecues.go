@@ -6,9 +6,10 @@ package main
 // quiet stretch at the end of a file is a hint of the credits, and a shorter
 // one near the start is a hint of the intro. The probe reads the file once
 // when it appears or changes, records the stretches in the probe ledger, and
-// the marks estimate reads them from the catalog. The probe never extracts a
-// subtitle stream from inside a video, because that reads the whole video
-// over the network.
+// the marks estimate reads them from the catalog. The probe extracts no
+// subtitle stream from inside a video, because ffmpeg reads the whole video
+// over the network for that. The dialogue fact extracts one through the index
+// of the file (dialoguefact.go), and the marks estimate does not read it.
 
 import (
 	"encoding/json"
@@ -55,14 +56,9 @@ func textSubtitleClause() string {
 // lines alone would make an external track look smaller than an embedded copy
 // of the same text, and a short track reads as a forced one.
 func readSubtitleRecord(absolute string) (probedFile, error) {
-	file, err := os.Open(absolute)
+	data, err := readSubtitleFile(absolute)
 	if err != nil {
 		return probedFile{}, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, subtitleReadLimit))
-	if err != nil {
-		return probedFile{}, fmt.Errorf("reading the subtitle file %s: %w", absolute, err)
 	}
 	cues := readSubtitleCues(absolute, data)
 	events := int64(len(cues))
@@ -73,9 +69,22 @@ func readSubtitleRecord(absolute string) (probedFile, error) {
 	return record, nil
 }
 
-// The most of one subtitle file the probe reads. A feature's subtitles take
+// The most of one subtitle file an enricher reads. A feature's subtitles take
 // well under a megabyte, so a larger file is not a subtitle file to trust.
 const subtitleReadLimit = 8 << 20
+
+func readSubtitleFile(absolute string) ([]byte, error) {
+	file, err := os.Open(absolute)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, subtitleReadLimit))
+	if err != nil {
+		return nil, fmt.Errorf("reading the subtitle file %s: %w", absolute, err)
+	}
+	return data, nil
+}
 
 // The lengths of quiet that the rules read, in milliseconds.
 const (

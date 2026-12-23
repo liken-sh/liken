@@ -289,7 +289,7 @@ func (m *metrics) observeLibraryReport(library *Library, report *libraryReport) 
 
 // libraryRunsFact reports whether the Library runs the Job that fills one
 // fact. The trickplay sheets, the trailer files, the appearances, the titles, and the
-// color each have a switch of their own, and every other fact runs in the enricher, which every Library runs.
+// color, and the dialogue each have a switch of their own, and every other fact runs in the enricher, which every Library runs.
 func libraryRunsFact(library *Library, fact string) bool {
 	switch fact {
 	case factTrickplay:
@@ -302,6 +302,8 @@ func libraryRunsFact(library *Library, fact string) bool {
 		return library.Spec.Titles.Enabled
 	case factColor:
 		return library.Spec.Color.runs()
+	case factDialogue:
+		return library.Spec.Dialogue.runs()
 	}
 	return true
 }

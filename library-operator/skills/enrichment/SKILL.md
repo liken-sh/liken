@@ -221,10 +221,13 @@ title, `nfo`, which fills the `.nfo` file, `art`, which downloads the
 images, `trailer`, which records where each title's trailers are,
 `marks`, which records where each video's intro and credits are,
 `color`, which finds the films in black and white, in a library of movies,
-`contributors`, which fills the people, and, where the `Library` turns
-it on, `trailer-files`. A phase runs only where a Ready source of the
-`Library` serves one of its facts. `probe`, `arrival`, and `color` ask no
-provider, so they always run. The trickplay, appearances, and titles
+unless the `Library` turns it off, `dialogue`, which reads the words of
+each video into a text file that a screen can search, unless the `Library`
+turns it off, `contributors`, which fills the people, and, where the
+`Library` turns it on, `trailer-files`. A phase runs only where a Ready
+source of the `Library` serves one of its facts. `probe`, `arrival`,
+`color`, and `dialogue` ask no provider, so they need no source. The
+trickplay, appearances, and titles
 facts are no phases: each runs in a worker `Job` of its own, which the
 [trickplay](#trickplay), [appearances](#appearances), and
 [titles](#titles) sections describe.
@@ -233,7 +236,8 @@ All the phases start together, and each one reads its gap again
 whenever the rows it reads change. So a phase works on a title as soon
 as the phases before it have written that title's rows: `nfo`, `art`,
 and `trailer` wait for the id `identity` writes, `marks` for the id and
-the length `probe` measures, `contributors` for the people the credits
+the length `probe` measures, `dialogue` for the subtitle tracks `probe`
+finds, `contributors` for the people the credits
 fact writes, and `trailer-files` for the addresses `trailer` records. The art of the first title lands while
 `identity` still works on the rest.
 
@@ -1599,6 +1603,103 @@ run `kubectl liken library rescan <name>`.
 When a sample fails, the probe records what the other reads found and
 an error, which lasts its day as any other error does.
 
+### Dialogue
+
+The `dialogue` fact makes the words of a video searchable. Its result is
+one text file per language, and a screen that searches dialogue reads
+those files.
+
+A subtitle file beside the video, such as `Quiet Harbor (1974).en.srt`,
+is the text of its language as it is. For a video with no such file, the
+fact reads a text subtitle track out of the video and writes it as a
+SubRip file in the `.liken/` directory beside it:
+
+    Quiet Harbor (1974)/.liken/dialogue/Quiet Harbor (1974).mkv.en.srt
+
+It takes the subtitle languages of the household's `MediaPreferences`,
+and where the household states none, the languages the `Library` prefers.
+A video with text in none of them gives a track that names no language,
+in a file with `und` in its name. In each language it takes the full
+track, then the one for the hearing impaired, then a forced one, and
+never a commentary. Beside the video it takes a `.srt` file alone, and
+never a forced one. An image subtitle track, such as PGS or VobSub, holds
+pictures and no words, so it gives no text.
+
+The fact does not read the whole video. It finds each line through the
+index of a Matroska or MP4 file, so a film costs one or two thousand
+small reads, about 1 MB in all. The time is the time the disk under the
+volume takes to seek: seconds on a disk that has nothing else to do, and
+up to a minute on one that is busy. The fact has at most four reads in
+flight, so that a person who watches a film from the same disk is not
+held up.
+
+Each result is an attempt in `.liken/dialogue.yaml`, with an entry for
+each text and its count of lines. A video whose index does not locate its
+subtitle track, which some older files do not, is a miss with that
+reason. The fact does not read such a file from end to end. A track with a
+few damaged lines gives the rest of its text.
+
+The entry also counts the lines that name a holiday or a season, and in
+how many tenths of the video they are. The themes of a film or an episode
+take points from that count, so a film that speaks of Christmas from its
+start to its end is a Christmas film even where nothing else says so.
+
+**The fact is on by default.** Turn it off where two clusters read one
+volume and only one of them writes to it:
+
+    spec:
+      dialogue:
+        enabled: false
+
+The cluster then writes no text and no `dialogue.yaml`, and its
+`status.gaps` has no `dialogue` count. Its walks still put the texts that
+the other cluster wrote in its own catalog, so its screens can search
+them. The `probe` and `arrival` phases have no such field and still write
+their records.
+
+Two clusters that both write to one volume can look for different
+languages. Each one keeps the texts of the other. When a cluster looks
+for a language that `dialogue.yaml` has no answer for, its next walk opens
+the gap of each video.
+
+**A read that does not end.** The fact writes an `error` attempt with the
+reason `the last read of this video did not finish` before it opens a
+video, and replaces it with the result. If the container stops in the
+middle, that video waits a day and the next run goes on with the others.
+A folder that does not take that attempt has its video left unread, and on
+a read-only volume the phase ends at the first one. One video has five
+minutes. A language that is finished by then keeps its text, the rest is
+tried again the next day, and a second try that is too slow is a miss.
+
+A video that is a symbolic link is read like any other, and its text goes
+in the folder of the link. The fact writes and reads no text through a
+symbolic link in `.liken/`.
+
+**A backlog drains over several `Job`s.** The phase starts no new video 15
+minutes into a run, and the next `Job` starts as soon as the last one
+ends, for as long as the gap holds a video. The newest arrival is first,
+and the phase reads its gap again every 30 seconds, so a film that
+arrives during the backlog is read before the rest of it. A webhook's
+`Job` reads only the folders the webhook named. While a backlog drains,
+`status.gaps.dialogue` and the metric `library_fact_gap{fact="dialogue"}`
+fall from one `Job` to the next, `kubectl get jobs` shows one `gaps`
+`Job` after another, and the phase logs one line for each read of its
+gap:
+
+    read the dialogue of 6 videos and found text for 5
+
+A new file at a video's path, a subtitle file that arrives, changes, or
+leaves, and an extracted file that is gone each open the gap for that
+video at the next walk. The gap also opens when a new release of the
+operator knows more words for a theme, and the fact then reads the text
+files again and not the videos. A change that a person makes to an extracted file
+stays until the video is replaced or the fact is refreshed. The extracted
+files take about 80 KB per video.
+
+The [catalog](https://liken.sh/library/docs/guides/catalog/) holds no text. Its `dialogue` table
+has one row per video and language, with the path of the text file, where
+the text came from (`sidecar` or `track`), and the file's modified time.
+
 ### Trailer files
 
 The `trailerfile` fact pulls one video file per title. It is off unless
@@ -1995,8 +2096,9 @@ The appearances worker takes them in the order of its list, newest
 arrival first. For a video whose detections record is on the volume, it runs
 only the match and skips the detect pass. The titles worker reads the
 end of each video again. The `color` key measures the tiles of every
-movie again, which is a read of all of them. The `trailerfile` key reopens only the titles that hold no
-trailer file.
+movie again, which is a read of all of them. The `trailerfile` key
+reopens only the titles that hold no trailer file. The `dialogue` key
+reads the track of every video again and replaces the extracted files.
 
 To ask a fact again only for the titles it missed, set its time in
 `spec.retry` instead. Use it when a fault made a fact record misses and
@@ -2020,12 +2122,14 @@ title the fact still cannot answer waits for its window again.
 `kubectl liken library reenrich movies` writes `spec.refresh` for you and
 asks again every fact that a provider serves. Add `--only overview` to
 reopen one fact, and `-n` to select the namespace. With no `--only`,
-`reenrich` leaves out `trailerfile`, `appearances`, `titles`, and
-`color`, because a refresh of the appearances or the titles worker decodes
-every video again, and a refresh of the color reads every tile again. Name one of them with `--only` to refresh it.
+`reenrich` leaves out `trailerfile`, `appearances`, `titles`, `color`, and
+`dialogue`, because a refresh of the appearances or the titles
+worker decodes every video again, a refresh of the color reads every tile
+again, and a refresh of the dialogue opens every video again. Name one of
+them with `--only` to refresh it.
 `kubectl liken library retry movies --only trickplay` writes
 `spec.retry` the same way, and with no `--only` it retries every fact,
-those four too, because a retry reopens only what a fact missed or
+those five too, because a retry reopens only what a fact missed or
 failed on. Both commands read your kubeconfig, and in bash they
 complete the library names and the facts.
 
@@ -2050,8 +2154,8 @@ the file to Jellyfin.
 `status.gaps` counts, per fact, the rows still to fill. Between walks,
 the operator starts a `Job` that fills gaps with the phases whose counts
 are above zero, once a refresh time or a source provider that turned
-`Ready` has given them work since the last `Job` started. `trailer-files`
-runs in such a `Job` while its count is above zero, because each run
-stops at its time limit. The `trickplay`, `appearances`, and `titles`
+`Ready` has given them work since the last `Job` started. `probe`,
+`dialogue`, and `trailer-files` run in such a `Job` while their counts
+are above zero, because each run stops at its time limit. The `trickplay`, `appearances`, and `titles`
 counts start no `Job` that fills gaps: each starts its fact's worker when a
 `Job` of the `Library` ends.

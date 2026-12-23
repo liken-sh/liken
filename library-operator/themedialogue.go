@@ -12,7 +12,7 @@ const dialogueTenths = 10
 // no line has no entry.
 type dialogueEvidence struct {
 	// The version of the vocabulary the lines were counted with. A reader that
-	// stores the count makes it again where this is not themeVocabularyVersion.
+	// stores the count makes it again where this is before themeVocabularyVersion.
 	Vocabulary int                       `yaml:"vocabulary"`
 	Themes     map[string]dialogueSpread `yaml:"themes,omitempty"`
 }

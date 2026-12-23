@@ -105,7 +105,7 @@ func scanSeriesFolder(scan folderScan, dir string, result *walkResult) {
 	}
 	seriesShows, folderShowsByName := seriesFolderShows(seasons)
 	alternates := readLikenDir(likenDir{root: root, dir: dir, library: library, item: seriesID,
-		shows:    seriesShows,
+		shows: seriesShows, dialogueLanguages: scan.dialogueLanguages,
 		emptyNFO: meta.NFOFacts == "" && nfoHoldsNoFact(filepath.Join(dir, seriesNFOName)),
 		unnamed:  len(meta.ProviderIDs) == 0}, result)
 	result.series[series].Body.AlternateTitles = alternatesOf(alternates, title)
@@ -133,7 +133,7 @@ func scanSeriesFolder(scan folderScan, dir string, result *walkResult) {
 		}
 	}
 
-	scanSeriesFiles(root, dir, library, seriesID, ignore, folders, ledgers, folderShowsByName, result)
+	scanSeriesFiles(scan, dir, seriesID, folders, ledgers, folderShowsByName, result)
 	if scan.sweep {
 		result.swept = result.swept.add(scan.sweepTitle(dir, time.Now()))
 	}
@@ -204,8 +204,9 @@ func (f seriesFolders) note(episode episodeFile, episodeItemIDs []string) {
 // Every folder this pass reads files from has its .liken lifted here, because
 // the probe records an attempt beside every file it opens, an extras folder's
 // among them.
-func scanSeriesFiles(root, dir, library, seriesID string, ignore ignoreSet, folders seriesFolders,
+func scanSeriesFiles(scan folderScan, dir, seriesID string, folders seriesFolders,
 	ledgers *probeLedgers, shows map[string]string, result *walkResult) {
+	root, library, ignore := scan.root, scan.library, scan.ignore
 	probes, err := ledgers.of(dir)
 	result.noteReadError(err)
 	rows, streams, subdirectories, err := folderFiles{
@@ -251,7 +252,7 @@ func scanSeriesFiles(root, dir, library, seriesID string, ignore ignoreSet, fold
 		readLikenDir(likenDir{
 			root: root, dir: child, library: library,
 			item: seriesID, items: folders.items[child],
-			shows: folderShows{folder: shows[name]},
+			shows: folderShows{folder: shows[name]}, dialogueLanguages: scan.dialogueLanguages,
 		}, result)
 	}
 }

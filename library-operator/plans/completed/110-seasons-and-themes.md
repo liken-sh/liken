@@ -2,8 +2,8 @@
 
 Proposed and built on 2026-12-22, in the operator and in the media
 browser. The operator's tests pass. No drill has run on a cluster. The
-count of the dialogue in subtitle files is written and tested, and
-nothing calls it yet, as "What stays open" says.
+count of the dialogue reached the score with
+[plan 111](111-search-in-the-dialogue.md).
 
 ## The problem
 
@@ -164,13 +164,5 @@ psychological thriller, whose members on Wikidata are too mixed.
 
 ## What stays open
 
-- **The dialogue.** The function that counts a subtitle file and the
-  points for the count are here and tested. Nothing calls them yet.
-  The walk can't read the files itself: a library of a few thousand
-  subtitle files would read all of them over the network on every walk.
-  The phase that reads the text of the subtitles counts each file once and
-  keeps the count in its ledger, with the version of the vocabulary beside
-  it, so that a change of the words makes the count again. The walk hands
-  the stored counts to the score.
 - **TMDb's keywords against the live service.** The tests use the shapes
   of TMDb's reference.

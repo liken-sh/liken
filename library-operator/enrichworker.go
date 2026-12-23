@@ -63,6 +63,12 @@ type enricher struct {
 	// Whether the rating.imdb gap holds episodes, and which old ratings it
 	// opens, from the environment.
 	ratingScope ratingGapScope
+	// The languages the dialogue fact looks for, and the ones the providers
+	// answer in.
+	dialogueLanguages []string
+	languages         []string
+	// How long the dialogue fact gives one video.
+	dialogueTime time.Duration
 	// The transport every provider client of this container sends through,
 	// and the transport of the IMDb dataset reads. A test names the transport
 	// of its own fake server here.
@@ -141,6 +147,9 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		syncTimeout:       syncTimeout(os.Getenv(syncTimeoutVariable)),
 		worker:            worker,
 		ratingScope:       ratingScopeFromEnvironment(time.Now().UTC()),
+		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
+		dialogueTime:      dialogueVideoTimeout,
+		languages:         commaNames(os.Getenv(libraryLanguagesVariable)),
 		providerTransport: http.DefaultTransport,
 		// The dataset reads wait a minute for the headers of an answer, and
 		// set no bound on the body, because the largest file downloads in

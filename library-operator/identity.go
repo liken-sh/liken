@@ -74,9 +74,13 @@ type walkResult struct {
 	faceless []facelessAnswer
 	// The measurements in the color ledger, which the settle turns into the
 	// evidence of each film whose tiles they still describe, by its id.
-	notedColors  []notedColor
-	pictures     map[string][]pictureEvidence
-	contributors []contributorRow
+	notedColors []notedColor
+	pictures    map[string][]pictureEvidence
+	// The texts of each video, and what the dialogue ledgers name, which the
+	// settle makes the rows from and then drops.
+	dialogue      []dialogueRow
+	dialogueTexts []notedText
+	contributors  []contributorRow
 	// The ids of the people. Each row becomes one row of contributor_aliases
 	// and one row of contributor_ids.
 	contributorAliases []contributorAliasRow
@@ -161,6 +165,7 @@ func appendFolder(buffer, folder *walkResult) {
 	buffer.credits = append(buffer.credits, folder.credits...)
 	buffer.trailers = append(buffer.trailers, folder.trailers...)
 	buffer.marks = append(buffer.marks, folder.marks...)
+	buffer.dialogue = append(buffer.dialogue, folder.dialogue...)
 	buffer.contributors = append(buffer.contributors, folder.contributors...)
 	buffer.contributorAliases = append(buffer.contributorAliases, folder.contributorAliases...)
 	buffer.contributorMerges = append(buffer.contributorMerges, folder.contributorMerges...)

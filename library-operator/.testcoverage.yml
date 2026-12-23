@@ -12,5 +12,11 @@
 
 profile: coverage.out
 
+exclude:
+  paths:
+    # It builds the video files that other packages' tests read, and the
+    # profile counts only what a package's own tests cover.
+    - ^subtitletracks/subtitletrackstest/
+
 threshold:
   total: 95

@@ -23,6 +23,8 @@ func testEnricher(t *testing.T, kind, root string, catalog *Catalog) (*enricher,
 		catalog: catalog,
 		writer:  newVolumeWriter("movies-enrich"),
 		log:     log,
+
+		dialogueTime: dialogueVideoTimeout,
 	}, log
 }
 

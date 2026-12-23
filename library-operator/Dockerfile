@@ -34,6 +34,7 @@ RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY --from=mqtt mqtt/ /mqtt-operator/mqtt/
 COPY *.go ./
+COPY subtitletracks/ ./subtitletracks/
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a
 # static binary with no paths from the build machine in it. It runs
 # from scratch, where there is no loader to need.

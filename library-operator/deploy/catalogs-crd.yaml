@@ -72,14 +72,16 @@ spec:
                   properties:
                     size:
                       type: string
-                      default: 2Gi
+                      default: 4Gi
                       description: >-
                         The size of each agent's catalog volume. A
-                        catalog of 1,500 films and 200 series is about
-                        850 MB at rest, and a copy's first sync reaches
+                        catalog of 1,600 films and 200 series is about
+                        1.1 GiB at rest, and a copy's first sync reaches
                         about one and a half times that before
                         Corrosion returns the pages it staged the
-                        changes in.
+                        changes in. A screen also keeps its index of the
+                        dialogue on this volume, a few hundred MiB while
+                        it is built.
                     storageClassName:
                       type: string
                       minLength: 1

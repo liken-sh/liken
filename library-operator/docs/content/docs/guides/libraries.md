@@ -84,6 +84,11 @@ you are likely to set:
   clusters read one volume and only one of them writes to it. The
   [enrichment guide](/docs/guides/enrichment/#in-black-and-white)
   describes the fact.
+* `spec.dialogue.enabled` writes the words spoken in each video as a text
+  file that a screen can search. It is on by default. Turn it off where
+  two clusters read one volume and only one of them writes to it. The
+  [enrichment guide](/docs/guides/enrichment/#dialogue) describes the
+  fact.
 * `spec.refresh` reopens one fact at a time, so it asks its provider
   again and rewrites its own files in place.
 

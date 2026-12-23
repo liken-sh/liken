@@ -22,7 +22,8 @@ import (
 // take beside the folder. A fact's re-read reads the arrival ledger the way
 // the walk does, so the added column it writes back is the ledger's.
 func (e *enricher) folderScan() folderScan {
-	return folderScan{root: e.root, library: e.library, kind: e.kind, ignore: e.ignore}
+	return folderScan{root: e.root, library: e.library, kind: e.kind, ignore: e.ignore,
+		dialogueLanguages: e.dialogueLanguages}
 }
 
 // The rows of one folder, through the reader the walk uses. A contributor
@@ -119,6 +120,14 @@ func (e *enricher) writeOwnedRows(ctx context.Context, fact string, result *walk
 		// file whose provider dropped a span drops the row.
 		_, err := e.catalog.UpsertMarks(ctx, result.files, result.marks)
 		return err
+	case fact == factDialogue:
+		if err := e.mark(ctx, &walkResult{dialogue: result.dialogue}); err != nil {
+			return err
+		}
+		if _, err := e.catalog.ReplaceDialogue(ctx, result.files, result.dialogue); err != nil {
+			return err
+		}
+		return e.writeDialogueThemes(ctx, result)
 	case nfoFactSet[fact] || fact == factAlternateTitles:
 		if err := e.writeBodyRows(ctx, result); err != nil {
 			return err
@@ -319,6 +328,24 @@ func (e *enricher) writeThemeRows(ctx context.Context, result *walkResult) error
 		}
 	}
 	for _, row := range result.series {
+		if _, err := e.catalog.ReplaceThemes(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The themes that the words of a folder's videos are part of the score of: the
+// title's, and each episode's, which has words of its own.
+func (e *enricher) writeDialogueThemes(ctx context.Context, result *walkResult) error {
+	if err := e.writeThemeRows(ctx, result); err != nil {
+		return err
+	}
+	byItem := map[string][]themeRow{}
+	for _, row := range result.themes {
+		byItem[row.Item] = append(byItem[row.Item], row)
+	}
+	for _, row := range result.episodes {
 		if _, err := e.catalog.ReplaceThemes(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
 			return err
 		}

@@ -109,6 +109,9 @@ const (
 	// A trailer keys on the title, the provider, and that provider's own key for
 	// the video, joined, in a key space of its own.
 	seenTrailer = "trailer:"
+	// The text of a video keys on the file and the language joined, in a key
+	// space of its own.
+	seenDialogue = "dialogue:"
 )
 
 // The separator between a link key's two halves. A path and an item id can
@@ -270,6 +273,9 @@ func markKeys(result *walkResult) []string {
 	}
 	for _, row := range result.trailers {
 		add(seenTrailer, trailerSeenKey(row))
+	}
+	for _, row := range result.dialogue {
+		add(seenDialogue, dialogueSeenKey(row))
 	}
 	for _, row := range result.franchises {
 		add(seenItem, row.Id)
@@ -514,6 +520,17 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	}
 	removed += n
 
+	// A text that left the volume leaves its row unmarked, and so does a
+	// subtitle file that another one took the place of.
+	n, err = catalog.sweep(ctx, dialoguePruneSQL(), []any{library, epoch, pruneBatch},
+		func(ctx context.Context, keys []string) (int, error) {
+			return catalog.DeleteDialogue(ctx, library, dialogueKeys(keys))
+		})
+	if err != nil {
+		return removed, err
+	}
+	removed += n
+
 	if _, err := catalog.cleanSeen(ctx, epoch); err != nil {
 		return removed, err
 	}
@@ -528,6 +545,9 @@ func deleteFilesWithStreams(ctx context.Context, catalog *Catalog, library strin
 		return 0, err
 	}
 	if _, err := catalog.DeleteMarksOfFiles(ctx, library, paths); err != nil {
+		return 0, err
+	}
+	if _, err := catalog.DeleteDialogueOfFiles(ctx, library, paths); err != nil {
 		return 0, err
 	}
 	return catalog.DeleteFiles(ctx, library, paths)
@@ -716,6 +736,15 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 	n, err = catalog.sweep(ctx, scopedTrailerPruneSQL(), scopedTrailerPruneParams(library, folder, epoch),
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteTrailers(ctx, library, trailerKeys(keys))
+		})
+	if err != nil {
+		return removed, err
+	}
+	removed += n
+
+	n, err = catalog.sweep(ctx, scopedDialoguePruneSQL(), scopedDialoguePruneParams(library, folder, epoch),
+		func(ctx context.Context, keys []string) (int, error) {
+			return catalog.DeleteDialogue(ctx, library, dialogueKeys(keys))
 		})
 	if err != nil {
 		return removed, err

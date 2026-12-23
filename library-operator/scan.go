@@ -190,6 +190,8 @@ type scanner struct {
 	syncTimeout time.Duration
 	// The agent whose verdict the scan waits for after the sync target.
 	verdictAgent agentReader
+	// The languages the dialogue fact of this Job looks for.
+	dialogueLanguages []string
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -294,6 +296,8 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
 		verdictAgent:   jobAgentReader(catalog),
+
+		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
 	}
 }
 
@@ -402,7 +406,8 @@ func (s *scanner) walkFolders(ctx context.Context) iter.Seq[*walkResult] {
 // The reader's view of this scanner's library, which the full walk and a
 // rescan share. Nothing here writes the volume.
 func (s *scanner) folderScan() folderScan {
-	return folderScan{root: s.root, library: s.library, kind: s.kind, ignore: s.ignore}
+	return folderScan{root: s.root, library: s.library, kind: s.kind, ignore: s.ignore,
+		dialogueLanguages: s.dialogueLanguages}
 }
 
 // The read of the full walk, which also sweeps each title where a Job has a
@@ -761,6 +766,8 @@ type folderScan struct {
 	// Whether the read also names the outputs of gone videos and the stale
 	// temporaries, which only a full walk of a Job does (plan 101).
 	sweep bool
+	// The languages the dialogue fact looks for in this Job.
+	dialogueLanguages []string
 }
 
 // Reads one title or series folder into rows, upserts them, and prunes the

@@ -37,13 +37,14 @@ const stalePartialAge = 24 * time.Hour
 
 // The directories under .liken where a tool writes its records and their
 // partial files: the appearances tool its detections records, and the titles
-// tool its readings. Both tools name a partial file the same way.
+// tool its readings. Both tools name a partial file the same way. The dialogue
+// fact writes its text files into a third directory, dialogueDirectory.
 const (
 	appearancesRecordsDirectory = "appearances"
 	titlesRecordsDirectory      = "titles"
 )
 
-var toolRecordsDirectories = []string{appearancesRecordsDirectory, titlesRecordsDirectory}
+var toolRecordsDirectories = []string{appearancesRecordsDirectory, titlesRecordsDirectory, dialogueDirectory}
 
 // The note the scan writes on the phases volume: the paths of the stale
 // partial files, relative to the root, as one JSON array.

@@ -29,7 +29,8 @@ type phaseSpec struct {
 //
 // A phase needs another where its gap query reads a row the other writes:
 // nfo, art, and trailer ask a provider by the id identity writes, marks
-// reads the id and the length the probe measures, contributors reads the
+// reads the id and the length the probe measures, dialogue reads the
+// subtitle tracks the probe finds, contributors reads the
 // people the credits fact writes, and the trailer files read the addresses
 // the trailer fact writes. Every phase needs the walk, through the phases it
 // needs or on its own.
@@ -45,6 +46,7 @@ var libraryPhases = []phaseSpec{
 	{name: trailerContainerName, needs: []string{factIdentity}, facts: servedFact(factTrailer)},
 	{name: marksContainerName, needs: []string{factIdentity, factProbe}, facts: servedFact(factMarks)},
 	{name: colorContainerName, needs: []string{scanPhase}, facts: colorFacts},
+	{name: dialogueContainerName, needs: []string{factProbe}, facts: dialogueFacts},
 	{name: contributorsContainerName, needs: []string{nfoContainerName}, facts: servedContributorFacts},
 	{name: trailerFileContainerName, needs: []string{trailerContainerName}, facts: trailerFileFacts},
 }
@@ -60,6 +62,14 @@ func colorFacts(library *Library, _ providerSet) []string {
 		return nil
 	}
 	return []string{factColor}
+}
+
+// The text of the videos, where the Library does not turn it off.
+func dialogueFacts(library *Library, _ providerSet) []string {
+	if !library.Spec.Dialogue.runs() {
+		return nil
+	}
+	return []string{factDialogue}
 }
 
 // A phase of one fact, which runs where a Ready source of the Library serves

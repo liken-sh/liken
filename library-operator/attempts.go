@@ -148,6 +148,9 @@ type likenDir struct {
 	// own leaves both false (lostnfo.go).
 	emptyNFO bool
 	unnamed  bool
+	// The languages this cluster looks for in the dialogue, and none where it
+	// looks for none, as where the Library turns the fact off.
+	dialogueLanguages []string
 }
 
 // The facts this folder is read for, which is the title list where the caller
@@ -168,7 +171,7 @@ var likenFacts = []string{factProbe, factArrival, factTrickplay, factIdentity,
 	factCredits, factCreditsMove, factAlternateTitles, factKeywords,
 	factPoster, factBackdrop, factLogo, factClearart, factBanner,
 	factLandscape, factDiscart, factSeasonPoster, factSeasonBanner, factEpisodeThumb,
-	factTrailer, factTrailerFile, factMarks, factAppearances, factTitles, factColor}
+	factTrailer, factTrailerFile, factMarks, factAppearances, factTitles, factColor, factDialogue}
 
 // The rows one folder's trailer ledger becomes: one per trailer the providers
 // hold, keyed on the item its own entry names.
@@ -223,6 +226,8 @@ type likenRows struct {
 	faceless []facelessAnswer
 	// The measurements the color ledger holds.
 	colors []notedColor
+	// The texts the dialogue ledger names.
+	dialogue []notedText
 	// The stale partial files the listing of the .liken directory found.
 	stale []string
 	// The art files a fact wrote under a season mapping that is no longer the
@@ -287,6 +292,8 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 		case factMarks:
 			held.marks = append(held.marks, s.markRows(slices.DeleteFunc(ledger.Marks,
 				func(mark markEntry) bool { return reshown[mark.Path] }))...)
+		case factDialogue:
+			held.dialogue = append(held.dialogue, s.notedTexts(ledger.Dialogue)...)
 		case factAppearances:
 			held.faceless = append(held.faceless, s.facelessAnswers(ledger.Appearances)...)
 		case factColor:
@@ -299,6 +306,10 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 				continue
 			}
 			if s.lostAttempt(fact, ledger, attempt) {
+				held.lost = append(held.lost, fact)
+				continue
+			}
+			if fact == factDialogue && s.unansweredLanguage(attempt) {
 				held.lost = append(held.lost, fact)
 				continue
 			}
@@ -329,7 +340,7 @@ func unixOrZero(at time.Time) int64 {
 // item fact names the title the folder holds.
 func (s likenDir) itemOf(fact, path string) string {
 	if _, art := artTypes[fact]; fact == factProbe || fact == factArrival || fact == factTrickplay ||
-		fact == factMarks || fact == factAppearances || fact == factTitles || art {
+		fact == factMarks || fact == factAppearances || fact == factTitles || fact == factDialogue || art {
 		return relativePath(s.root, filepath.Join(s.dir, path))
 	}
 	if path == likenSelfPath || path == "" {
@@ -356,6 +367,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.marks = append(result.marks, held.marks...)
 	result.faceless = append(result.faceless, held.faceless...)
 	result.notedColors = append(result.notedColors, held.colors...)
+	result.dialogueTexts = append(result.dialogueTexts, held.dialogue...)
 	result.reshown = append(result.reshown, held.reshown...)
 	if len(held.keywords) > 0 {
 		if result.keywords == nil {

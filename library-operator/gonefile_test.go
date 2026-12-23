@@ -77,6 +77,7 @@ func seedLedgerOfAGoneVideo(t *testing.T, fact string) string {
 		ledger.Probes = append(ledger.Probes, probedFile{Path: path, At: ledgerTime})
 		ledger.Marks = append(ledger.Marks, markEntry{Path: path, Kind: markKindIntro})
 		ledger.Appearances = append(ledger.Appearances, appearancesEntry{Path: path})
+		ledger.Dialogue = append(ledger.Dialogue, dialogueEntry{Path: path})
 		ledger.Files = append(ledger.Files, arrivalEntry{Path: path, At: ledgerTime})
 	}
 	writeFactLedger(t, folder, fact, ledger)
@@ -101,6 +102,9 @@ func ledgerPaths(ledger likenLedger) map[string][]string {
 	for _, entry := range ledger.Appearances {
 		paths["appearances"] = append(paths["appearances"], entry.Path)
 	}
+	for _, entry := range ledger.Dialogue {
+		paths["dialogue"] = append(paths["dialogue"], entry.Path)
+	}
 	for _, entry := range ledger.Files {
 		paths["files"] = append(paths["files"], entry.Path)
 	}
@@ -109,7 +113,7 @@ func ledgerPaths(ledger likenLedger) map[string][]string {
 
 func TestAFileFactsWriteDropsTheEntriesOfAVideoThatIsGone(t *testing.T) {
 	for _, fact := range []string{factProbe, factArrival, factTrickplay, factEpisodeThumb, factMarks,
-		factAppearances, factTitles} {
+		factAppearances, factTitles, factDialogue} {
 		t.Run(fact, func(t *testing.T) {
 			folder := seedLedgerOfAGoneVideo(t, fact)
 

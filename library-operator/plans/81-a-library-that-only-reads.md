@@ -19,10 +19,11 @@ also spend the same provider allowances.
 
 A `Library` can drop most writers today: `sources: []` stops every fact
 that asks a provider, `trickplay`, `appearances`, `trailers`, and
-`titles` are off by default, and `spec.color.enabled: false` stops the color
-fact, which is on by default
-([plan 112](112-what-the-pictures-show.md)). These writers remain, and the
-spec cannot turn them off:
+`titles` are off by default. `spec.color.enabled: false` stops the color
+fact ([plan 112](112-what-the-pictures-show.md)), and
+`spec.dialogue.enabled: false` stops the dialogue
+([plan 111](completed/111-search-in-the-dialogue.md)). Both are on by
+default. These writers remain, and the spec cannot turn them off:
 
 * The probe phase writes `.liken/probe.yaml` for files that lack a
   current probe record (`probe.go`).
@@ -30,8 +31,8 @@ spec cannot turn them off:
   (`arrivalfact.go`).
 * The close container of a walk `Job` removes the partial files that a
   stopped writer left behind. After a full walk it also removes the
-  trickplay tiles and the appearances and titles records of videos
-  that are gone (`orphans.go`).
+  trickplay tiles, the appearances and titles records, and the
+  extracted dialogue of videos that are gone (`orphans.go`).
 * The close container also removes each file of the `.liken`
   directory at the library root, except the `titles` directory, which
   holds the Library's titles model (`library-operator/rootliken.go`).
@@ -61,8 +62,8 @@ reader:
 * Is the setting a top-level `spec.readOnly`, or `spec.storage.readOnly`
   beside the claim it describes?
 * Does the API server refuse a read-only `Library` that also turns on
-  `trickplay`, `appearances`, `trailers`, `titles`, or names `sources`,
-  through a CEL rule? Or does the operator accept it and report a condition?
+  `trickplay`, `appearances`, `trailers`, `titles`, or `dialogue`, or names
+  `sources`, through a CEL rule? Or does the operator accept it and report a condition?
 * What does the catalog hold for a file that no other writer has probed
   yet? The walk could read the length from the file's container header
   without writing a record, or leave it empty.

@@ -32,7 +32,7 @@ namespace, on the `Catalog`, in place of a size on each `Library`.
       namespace: media
     spec:
       storage:
-        size: 1Gi
+        size: 4Gi
 
 A namespace has exactly one `Catalog`. A `Library` in a namespace with no
 `Catalog` waits until one exists, and more than one `Catalog` marks every
@@ -101,7 +101,7 @@ The catalog of record every other agent copies, held on one claim that every dur
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specstorage--size"></span>`size` | string | no | The size of each agent's catalog volume. A catalog of 1,500 films and 200 series is about 850 MB at rest, and a copy's first sync reaches about one and a half times that before Corrosion returns the pages it staged the changes in. Default: `2Gi`. |
+| <span id="specstorage--size"></span>`size` | string | no | The size of each agent's catalog volume. A catalog of 1,600 films and 200 series is about 1.1 GiB at rest, and a copy's first sync reaches about one and a half times that before Corrosion returns the pages it staged the changes in. A screen also keeps its index of the dialogue on this volume, a few hundred MiB while it is built. Default: `4Gi`. |
 | <span id="specstorage--storageclassname"></span>`storageClassName` | string | no | The StorageClass each agent's catalog volume binds to. Omitted, the cluster's default binds it. A class the per-node driver serves, whose provisioner is per-node.liken.sh, lets the operator run more than one copy of the catalog, because every copy then holds a directory of its own on the node where it runs. The operator reads the provisioner of the class and never matches its name. |
 | <span id="specstorage--claimname"></span>`claimName` | string | no | An existing PersistentVolumeClaim in this namespace for every copy of the catalog to mount, in place of the one the operator provisions. The operator creates no claim and no volume when it is set. |
 | <span id="specstorage--replicas"></span>`replicas` | integer | no | How many durable copies of the catalog the operator runs for the namespace. The copies are peers that Corrosion syncs from one another, and every copy mounts one claim of storage.size, named after the Catalog with the suffix -catalog. More than one copy needs a per-node class. On any other class the operator runs one copy, and the Ready condition is False with the reason ClassNotPerNode. No two copies share a node, so a copy the scheduler cannot place stays Pending and the Catalog is not Ready. A copy on a node that stays NotReady for ten minutes is deleted and started again elsewhere. It takes the claim with it only on a class that binds the claim to the node. A copy taken away by a lower count loses its pod alone, because the claim serves the copies that remain. Default: `1`. |

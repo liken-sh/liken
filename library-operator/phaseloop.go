@@ -22,9 +22,10 @@ import (
 	"time"
 )
 
-// How long the trailer files, the probe, and the color phase work in one run. One trailer
-// download takes up to ten minutes, and the probe of a library whose every
-// video it reads again for a new fact takes hours, so a backlog would hold
+// How long the trailer files, the probe, the color, and the dialogue phase
+// work in one run. One trailer download takes up to ten minutes, and the probe
+// of a library whose every video it reads again for a new fact takes hours, as
+// the first read of a library's dialogue does, so a backlog would hold
 // the Job past its deadline, and a webhook's folders would wait behind all
 // of it. At the limit the phase finishes the title or the file it has,
 // starts no other, and ends, so the Job closes, and the rest stays as gaps
@@ -36,6 +37,7 @@ var timeLimitedPhases = map[string]bool{
 	trailerFileContainerName: true,
 	factProbe:                true,
 	colorContainerName:       true,
+	dialogueContainerName:    true,
 }
 
 // How long a phase waits after an event before its next pass, so a walk that

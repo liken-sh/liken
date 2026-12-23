@@ -217,14 +217,17 @@ type CatalogScreen struct {
 	Phase    string `json:"phase,omitempty"`
 }
 
-// The default catalog volume size. A catalog of 1,500 films and 200
-// series is about 850 MB at rest, and most of that is cr-sqlite's clock
+// The default catalog volume size. A catalog of 1,600 films and 200
+// series is about 1.1 GiB at rest, and most of that is cr-sqlite's clock
 // rows, one for each column of each row. A copy that receives the whole
 // catalog, on its first sync, stages every change in Corrosion's buffer
 // table before it applies it, and holds those pages until Corrosion's
 // incremental vacuum returns them, so the file reaches about one and a
-// half times its size at rest. Plan 87 has the measurements.
-const defaultCatalogSize = "2Gi"
+// half times its size at rest, about 1.7 GiB. A screen also keeps the index of
+// its dialogue search on the volume, at most 0.4 GiB while it builds a new one
+// beside the old one, and that left 2Gi with no room to grow. Plans 87 and 111
+// have the measurements.
+const defaultCatalogSize = "4Gi"
 
 // catalogStorageSize resolves the size the agents take: the Catalog's own
 // value, or the small default when it names none.
@@ -267,8 +270,7 @@ func libraryStorageClass(catalog *NamespaceCatalog) string {
 	return catalog.Spec.Storage.StorageClassName
 }
 
-// The default art cache size. Scaled art is larger than the rows it
-// belongs to, so the default is above the catalog's.
+// The default art cache size.
 const defaultArtCacheSize = "2Gi"
 
 // artCacheSize is the size a screen's art claim takes: the Catalog's

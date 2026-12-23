@@ -118,8 +118,13 @@ type likenLedger struct {
 	// The color fact's own list, in the file that is its ledger: one entry per
 	// video of the film that has tiles, keyed by the file's entry path. Only
 	// the color fact writes it (colorfact.go).
-	Colors   []colorEntry   `yaml:"colors,omitempty"`
-	Attempts []likenAttempt `yaml:"attempts,omitempty"`
+	Colors []colorEntry `yaml:"colors,omitempty"`
+	// The dialogue fact's own list, in the file that is its ledger: one entry
+	// per text of a video, keyed by the video's entry path. Only the dialogue
+	// fact writes it. The walk reads it for the dialogue table
+	// (dialoguerows.go).
+	Dialogue []dialogueEntry `yaml:"dialogue,omitempty"`
+	Attempts []likenAttempt  `yaml:"attempts,omitempty"`
 }
 
 // The provider blocks that answered one fact: one name for a single value,
@@ -214,6 +219,9 @@ type likenAttempt struct {
 	// one season or one episode. The walk lifts the attempt only while the
 	// season's mapping is the same.
 	Show string `yaml:"show,omitempty"`
+	// The languages that the attempt has an answer for, found or not, for the
+	// dialogue fact. A walk that wants another one opens the gap again.
+	Languages []string `yaml:"languages,omitempty"`
 }
 
 // A fact's file is named for the fact itself, so the one-file-per-
@@ -340,6 +348,7 @@ func (l *likenLedger) dropGone(held map[string]bool) {
 	l.Probes = slices.DeleteFunc(l.Probes, func(entry probedFile) bool { return gone(entry.Path) })
 	l.Marks = slices.DeleteFunc(l.Marks, func(entry markEntry) bool { return gone(entry.Path) })
 	l.Appearances = slices.DeleteFunc(l.Appearances, func(entry appearancesEntry) bool { return gone(entry.Path) })
+	l.Dialogue = slices.DeleteFunc(l.Dialogue, func(entry dialogueEntry) bool { return gone(entry.Path) })
 	l.Files = slices.DeleteFunc(l.Files, func(entry arrivalEntry) bool { return gone(entry.Path) })
 }
 

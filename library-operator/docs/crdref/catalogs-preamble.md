@@ -22,7 +22,7 @@ namespace, on the `Catalog`, in place of a size on each `Library`.
       namespace: media
     spec:
       storage:
-        size: 1Gi
+        size: 4Gi
 
 A namespace has exactly one `Catalog`. A `Library` in a namespace with no
 `Catalog` waits until one exists, and more than one `Catalog` marks every

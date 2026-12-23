@@ -366,7 +366,7 @@ func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				catalog, agent := newSQLiteCatalog(t)
 				run, log := closingJob(t, catalog, scanPhase)
-				for _, name := range append([]string{newVideo, oldSheet}, oldRecords...) {
+				for _, name := range append([]string{newVideo, oldSheet, oldTextFile}, oldRecords...) {
 					writeFile(t, filepath.Join(run.root, upgradedFilm, name), "bytes")
 				}
 				if c.unreadable {
@@ -393,7 +393,10 @@ func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 				if exists(filepath.Join(run.root, upgradedFilm, oldRecords[0])) == c.removed {
 					t.Errorf("the old record is there = %v, want removed %v", !c.removed, c.removed)
 				}
-				if c.removed && !strings.Contains(log.String(), "removed 2 outputs of gone videos and 0 stale temporaries") {
+				if exists(filepath.Join(run.root, upgradedFilm, oldTextFile)) == c.removed {
+					t.Errorf("the old dialogue is there = %v, want removed %v", !c.removed, c.removed)
+				}
+				if c.removed && !strings.Contains(log.String(), "removed 3 outputs of gone videos and 0 stale temporaries") {
 					t.Errorf("log = %q, want the counts", log)
 				}
 			})

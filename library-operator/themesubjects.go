@@ -47,13 +47,11 @@ func imdbVotes(ratings []nfoRating) int {
 }
 
 // scoreThemes turns the subjects into rows and drops them. It runs before
-// fillRatings, which drops the rating ledgers that this reads.
-//
-// Open: subject.dialogue is empty here. The phase that reads the subtitle
-// files calls countDialogue once for each file and stores the count in its
-// ledger, and this function is where the walk hands the stored counts to the
-// score. The walk itself must not open the subtitle files: a library holds
-// thousands of them, and every walk would read all of them over the network.
+// fillRatings, which drops the rating ledgers that this reads, and after
+// fillDialogue, which gives each subject the counts of its subtitle files. The
+// dialogue fact made those counts and its ledger holds them, because a library
+// has thousands of subtitle files and the walk would read all of them over the
+// network.
 func (r *walkResult) scoreThemes() {
 	for _, kept := range r.keptRatings {
 		if kept.fact != factRatingIMDb || kept.entry.Rating == nil {

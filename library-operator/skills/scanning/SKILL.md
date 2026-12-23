@@ -140,7 +140,9 @@ from. `arrival.yaml` holds when each video file was first seen.
 a video's streams and chapters with the event count of each subtitle
 stream, the measurement of each image subtitle stream, and the active
 area of each video stream, and the count of timed cues and the
-stretches with no dialogue in a text subtitle file. The enrichment
+stretches with no dialogue in a text subtitle file. `dialogue.yaml`
+names the text of each video, and `dialogue/` holds the ones extracted
+from a video. The enrichment
 guide describes the
 [image subtitle measurement](https://liken.sh/library/docs/guides/enrichment/#image-subtitle-measurements)
 and the [active area](https://liken.sh/library/docs/guides/enrichment/#active-areas).
@@ -154,11 +156,12 @@ Every writer writes its file under a partial name beside the final name
 and renames it into place, so a reader never reads half a file. The
 operator's partial names carry `.liken-tmp-`, and those of the
 appearances tool and the titles tool carry `.partial-<host>-<pid>`, in
-`.liken/`, `.liken/appearances/`, and `.liken/titles/`.
+`.liken/`, `.liken/appearances/`, `.liken/titles/`, and
+`.liken/dialogue/`.
 A writer that is stopped before the rename leaves its partial file
 behind. The walk lists each `.liken/` directory, and the
-`.liken/appearances/` and `.liken/titles/` directories where they
-exist, and names each partial
+`.liken/appearances/`, `.liken/titles/`, and `.liken/dialogue/`
+directories where they exist, and names each partial
 file that no writer has changed for 24 hours. The scan mounts the volume
 read-only, so it hands those names to the `Job`'s close container, which
 removes each file and logs one line for it. The longest writer, the
@@ -170,8 +173,9 @@ it writes, so the walk never names a file that a live writer holds.
 A download manager that takes a better release writes the new video
 under a new name and deletes the old one. The operator removes what it
 derived from the old video: its `.trickplay` directory, whoever wrote
-it, and its records in `.liken/appearances/` and `.liken/titles/`.
-Each one is a cache that a decode makes again. The operator leaves the
+it, its records in `.liken/appearances/` and `.liken/titles/`, and its
+text in `.liken/dialogue/`. Each one is a cache that another read of a
+video makes again. The operator leaves the
 files that other programs are responsible for, such as an episode's
 `-thumb.jpg` and the `.nfo` file of a video.
 
@@ -242,7 +246,7 @@ So the walk compares each video's size with the size in its
 `probe.yaml` record. A file of another size is a new file:
 
 - The walk stops counting the `probe`, `trickplay`, `episode-thumb`,
-  `marks`, and `appearances` attempts at that path, and it drops the file's marks from the
+  `marks`, `appearances`, `titles`, and `dialogue` attempts at that path, and it drops the file's marks from the
   catalog. The file's length and codecs are empty until the probe reads
   the new file.
 - The tile directory and the thumbnail beside the file were made from
@@ -253,6 +257,9 @@ So the walk compares each video's size with the size in its
   keep it.
 - A movie's color was measured from the earlier tiles, so it counts for
   nothing until the `color` phase has measured the new ones.
+- The text extracted from the earlier file is no longer the video's. The
+  `dialogue` phase replaces it, or removes it where the new file has no
+  text.
 - `arrival.yaml` keeps the path's first arrival, so an upgrade does not
   put an old title back on the recently added rail.
 
@@ -263,7 +270,7 @@ file of the same size opens only the probe.
 A found attempt also needs its output. When the walk finds no tile
 directory beside a video whose `trickplay` attempt found one, or no
 thumbnail beside an episode, poster, season art, trailer file, headshot,
-or biography that its fact recorded, that fact's gap opens. So a person
+biography, or extracted dialogue that its fact recorded, that fact's gap opens. So a person
 who deletes an output gets it back on the next walk or webhook rescan.
 
 The same is true of a title's `.nfo` file when it is gone, or when it
@@ -281,7 +288,7 @@ An upgrade can also import the new file under a new name and delete the
 old one, and a person can delete a video. The folder's ledgers then
 still hold the entries of the file that is gone. The walk counts none
 of the `probe`, `arrival`, `trickplay`, `episode-thumb`, `marks`,
-`appearances`, and `titles` attempts at a path that holds no file, and
+`appearances`, `titles`, and `dialogue` attempts at a path that holds no file, and
 the sweep removes their rows from the catalog. The walk does not write
 to the volume, so the entries stay in the ledger files until one of
 those facts next writes a ledger of that folder. That write lists the
@@ -388,7 +395,7 @@ failed. Read its pods by its worker label:
 Every `Job` of a `Library` that runs a catalog agent has a deadline of
 two hours in `activeDeadlineSeconds`, and the time its pod stays
 `Pending` counts. The longest healthy `Job` is shorter: its copy of the
-catalog catches up within 30 minutes, the probe, the color phase, and the
+catalog catches up within 30 minutes, the probe, the color, the dialogue, and the
 trailer files start no title after 15 minutes, and one trailer file takes at most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
 reason `DeadlineExceeded`, so a `Job` whose pod never starts holds back
 the next `Job` of the `Library` for at most two hours.

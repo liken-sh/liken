@@ -148,7 +148,7 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 	included := plan.included()
 	var containers []Container
 	if plan.mode == jobModeWalk {
-		containers = append(containers, walkContainer(library, plan, images.operator))
+		containers = append(containers, walkContainer(library, plan, languages, images.operator))
 	}
 	for _, phase := range plan.phases {
 		containers = append(containers, phaseContainer(library, providers, languages, plan, phase,
@@ -248,7 +248,7 @@ func phaseVolumeOf(library *Library) string {
 // The scan container of a walk: the scanner, with the phases volume where it
 // writes its mark, and the write its copy must hold before it reads the
 // catalog or walks.
-func walkContainer(library *Library, plan libraryJob, image string) Container {
+func walkContainer(library *Library, plan libraryJob, languages []string, image string) Container {
 	scan := scannerSidecar(library, plan.paths, image)
 	scan.Env = append(scan.Env,
 		EnvVar{Name: libraryPhasesVariable, Value: phasesMountPath},
@@ -257,6 +257,7 @@ func walkContainer(library *Library, plan libraryJob, image string) Container {
 		EnvVar{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(plan.sync.caughtUp)},
 		EnvVar{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 	)
+	scan.Env = append(scan.Env, dialogueLanguagesEnv(library, plan, languages)...)
 	scan.VolumeMounts = append(scan.VolumeMounts, VolumeMount{Name: phasesVolumeName, MountPath: phasesMountPath})
 	return scan
 }
@@ -278,6 +279,7 @@ func phaseContainer(library *Library, providers providerSet, languages []string,
 	// environment, so a container asks its providers in the order
 	// spec.sources names them and ranks by one list.
 	container.Env = append(container.Env, providerEnv(library, providers, languages)...)
+	container.Env = append(container.Env, dialogueLanguagesEnv(library, plan, languages)...)
 	container.Env = append(container.Env, EnvVar{Name: libraryPhaseNeedsVariable, Value: strings.Join(needs, ",")})
 	withPhaseEnv(&container, plan, nil)
 	return container

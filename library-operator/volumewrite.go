@@ -10,7 +10,8 @@ package main
 // .contributors/ entries makes, the remove of each file of the .liken
 // directory at the library root except the titles model (rootliken.go),
 // the replace of a thumbnail or a tile directory made from the file a path
-// held before, and the removes of the outputs of a gone video and of a stale
+// held before, the remove of a dialogue text the ledger no longer
+// names, and the removes of the outputs of a gone video and of a stale
 // temporary beside the media (orphans.go). Every name these doors
 // land takes the owner of its folder (volumeowner.go). The edit of one element
 // in an .nfo file is in xmledit.go, and the door for a file a writer reads,
@@ -618,6 +619,47 @@ func (w *volumeWriter) removeOrphanRecords(root, kind, title, entry string) (boo
 		}
 	}
 	return removed, nil
+}
+
+// The remove of one text of a gone video. The entry is the text's name in the
+// folder of its video, relative to the title, and the door builds the path
+// under .liken/dialogue/ from it. It keeps the text while a video of the folder
+// has its name, and while the title has no video left. The answer says whether
+// this call removed the file.
+func (w *volumeWriter) removeOrphanDialogue(root, kind, title, entry string) (bool, error) {
+	named, err := titleEntry(root, title, entry)
+	if err != nil {
+		return false, err
+	}
+	dir, name := filepath.Split(named)
+	if _, ok := dialogueVideoName(name); !ok {
+		return false, fmt.Errorf("refusing to remove %s: it is no extracted dialogue", named)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	if !dialogueOrphaned(entries, name) || !titleHoldsVideo(kind, filepath.Join(root, title)) {
+		return false, nil
+	}
+	err = w.removeDialogueText(dir, filepath.Join(likenDirectory, dialogueDirectory, name))
+	return err == nil, err
+}
+
+// The remove of one extracted text, by its path relative to the folder, as the
+// ledger names it. It refuses every path but a text file directly in
+// .liken/dialogue/, and a symbolic link in place of the file or of a directory
+// above it.
+func (w *volumeWriter) removeDialogueText(folder, text string) error {
+	directory, name := filepath.Split(text)
+	directory = filepath.Clean(directory)
+	if _, ok := dialogueVideoName(name); !ok || directory != filepath.Join(likenDirectory, dialogueDirectory) {
+		return fmt.Errorf("refusing to remove %s: it is no extracted dialogue", text)
+	}
+	if err := refuseLinkBelow(folder, filepath.Join(directory, name)); err != nil {
+		return err
+	}
+	return os.Remove(filepath.Join(folder, directory, name))
 }
 
 // The remove of a temporary beside the media that a stopped writer left: a

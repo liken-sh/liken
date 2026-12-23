@@ -367,6 +367,15 @@ spec:
                       type: boolean
                       default: true
                       description: "On by default. The Job of a library of movies reads the narrowest tiles of each film, about 4 MB for each film, once, and writes what it measured to .liken/color.yaml in the folder of the film. Turned off, the fact reads no tiles and writes no record, status.gaps does not count it, and the catalog still uses the records that another cluster wrote to the volume. Turn it off where two clusters read one volume and only one of them writes to it."
+                dialogue:
+                  type: object
+                  default: {}
+                  description: "The words spoken in each video, as a text file beside it that a screen can search. The fact asks no provider and decodes nothing."
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: true
+                      description: "On by default. For a video with no subtitle file beside it, the Job of this library reads a text subtitle track out of the video, in each language that the household reads subtitles in, and writes it under .liken/dialogue in the folder of the video. This costs a few megabytes of reads for each video, once. Turned off, the fact writes no text and no record, status.gaps does not count it, and the catalog still lists the texts that another cluster wrote to the volume, so a screen can search them. Turn it off where two clusters read one volume and only one of them writes to it."
                 titles:
                   type: object
                   default: {}
@@ -437,7 +446,7 @@ spec:
                         'episode-thumb', 'trailer', 'marks',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
-                        'titles', 'color', 'scan'])
+                        'titles', 'color', 'dialogue', 'scan'])
                       message: >-
                         every key of spec.refresh must name a fact the
                         operator runs, or scan for a full walk
@@ -478,7 +487,7 @@ spec:
                         'episode-thumb', 'trailer', 'marks',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
-                        'titles', 'color'])
+                        'titles', 'color', 'dialogue'])
                       message: >-
                         every key of spec.retry must name a fact the operator
                         runs
@@ -954,6 +963,57 @@ spec:
                         Measures from the trickplay tiles of each film whether it
                         is in black and white, in a library of movies. Unset, the
                         build asks for a CPU request of 10m, a memory request of
+                        32Mi, and a memory limit of 128Mi.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '128Mi' :
+                            self.limits.memory))
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit, which is 128Mi unless the container
+                            names one.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              minLength: 1
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              minLength: 1
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              minLength: 1
+                              description: "The memory limit, such as 128Mi."
+                    dialogue:
+                      type: object
+                      description: >-
+                        Reads the words spoken in each video into a text
+                        file that a screen can search. Unset, the build
+                        asks for a CPU request of 10m, a memory request of
                         32Mi, and a memory limit of 128Mi.
                       x-kubernetes-validations:
                         - rule: >-

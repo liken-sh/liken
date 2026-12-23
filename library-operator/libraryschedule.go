@@ -46,11 +46,12 @@ const (
 // liken-1 ran for 7 minutes 53 seconds: a full walk of a large movies
 // library onto an empty catalog claim, where the agent's first sync took
 // most of the time.
-// The trailer files and the probe start no title or file after
+// The trailer files, the probe, and the dialogue phase start no title or file after
 // phaseTimeLimit, 15 minutes, and then finish the one they have. One trailer
 // file can take trailerPullTimeout and then trailerRemuxTimeout, 20 minutes,
 // and one probe of a file takes at most four minutes: a minute each for the
-// header read, for two subtitle windows, and for the samples. So a
+// header read, for two subtitle windows, and for the samples. The dialogue
+// of one video takes at most dialogueVideoTimeout, five minutes. So a
 // healthy Job ends in about 15 + 20 minutes after its phases start, plus the
 // sync before them, which defaultSyncTimeout bounds at 30 minutes, and the
 // hand-off after them. Two hours leaves room for all of it, and for a slow
@@ -292,8 +293,8 @@ func walkRequested(library *Library, last time.Time) bool {
 	return named && requested.After(last)
 }
 
-// The phases a Job that fills gaps runs. The trailer files run while their
-// gap is open, because a run stops at its time limit and leaves the rest for
+// The phases a Job that fills gaps runs. A phase with a time limit runs while
+// its gap is open, because a run stops at the limit and leaves the rest for
 // the next Job. Every other phase runs while its gap is open and
 // a cause has come that no Job has answered, so a gap that no phase can close
 // does not start a Job on every pass.

@@ -3,8 +3,9 @@ package main
 // orphans.go finds the outputs of a video that is gone and the temporaries
 // that stopped writers left beside the media (plan 101). The operator is
 // responsible for the outputs it derives from one video: the tile directory
-// beside the video, and the appearances and titles records under .liken.
-// Each one is a cache that a decode makes again, and none is of use once its
+// beside the video, and the appearances and titles records and the extracted
+// dialogue under .liken.
+// Each one is a cache that another read of the video makes again, and none is of use once its
 // video is gone, so the rules are three checks and no record of who wrote the
 // file. The scan mounts the volume read-only, so a full walk names what it
 // found on the phases volume, and the close container removes each one
@@ -22,15 +23,17 @@ import (
 	"time"
 )
 
-// The two kinds of output the operator removes for a gone video.
+// The kinds of output the operator removes for a gone video.
 const (
-	orphanTiles   = "tiles"
-	orphanRecords = "records"
+	orphanTiles    = "tiles"
+	orphanRecords  = "records"
+	orphanDialogue = "dialogue"
 )
 
 // One output of a gone video, as the walk names it: the title folder relative
 // to the root, and the entry under it. A tile directory's entry is the
-// directory, and a record's entry is the video the records are named for.
+// directory, a record's entry is the video the records are named for, and a
+// dialogue entry is the text file's name in the folder of the video.
 type orphanOutput struct {
 	Title string `json:"title"`
 	Entry string `json:"entry"`
@@ -246,6 +249,12 @@ func (scan folderScan) sweepTitle(title string, now time.Time) titleSweep {
 					Entry: relativePath(title, filepath.Join(d.dir, video)), Kind: orphanRecords})
 			}
 		}
+		for _, text := range extractedDialogue(d.dir) {
+			if dialogueOrphaned(d.entries, text) {
+				swept.outputs = append(swept.outputs, orphanOutput{Title: relativeTitle,
+					Entry: relativePath(title, filepath.Join(d.dir, text)), Kind: orphanDialogue})
+			}
+		}
 	}
 	return swept
 }
@@ -414,6 +423,8 @@ func (r *closeRun) sweepOrphans(now time.Time) {
 			removed, err = r.writer.removeOrphanTiles(r.root, r.kind, output.Title, output.Entry)
 		case orphanRecords:
 			removed, err = r.writer.removeOrphanRecords(r.root, r.kind, output.Title, output.Entry)
+		case orphanDialogue:
+			removed, err = r.writer.removeOrphanDialogue(r.root, r.kind, output.Title, output.Entry)
 		default:
 			err = fmt.Errorf("no door takes the kind %q", output.Kind)
 		}

@@ -27,7 +27,7 @@ cluster's members use to find one another:
       namespace: media
     spec:
       storage:
-        size: 2Gi
+        size: 4Gi
         storageClassName: local-path
       screens:
         storageClassName: local-path
@@ -47,38 +47,54 @@ and screens. `spec.storage.claimName` names an existing claim for the
 durable replicas in place of the one the operator provisions.
 [Catalog](/docs/reference/catalogs/) describes every field.
 
-Size the claim for about twice the catalog's size at rest. A catalog
-of 1,500 films, 200 series, and 8,000 episodes, with their files,
-streams, and people, is about 850 MB, and most of that is the clock
+Size the claim for about three times the catalog's size at rest. A
+catalog of 1,600 films, 200 series, and 8,000 episodes, with their files,
+streams, and people, is about 1.1 GiB, and most of that is the clock
 rows Corrosion's cr-sqlite layer keeps for each column of each row. A
 copy that syncs onto an empty claim receives the whole catalog, holds
 each large change in a buffer table until every part of it has
 arrived, and then applies it. The pages the buffer used stay in the
 file until Corrosion's incremental vacuum returns them, a few minutes
 later, so the file reaches about one and a half times its size at rest.
-The default of `2Gi` holds that. `corro_db_size` on each agent's
-metrics port reports the file's size.
+A screen also keeps the index of its dialogue search on this claim. The
+catalog holds only the path of each video's text, so the index is about
+170 MiB for the English dialogue of 5,500 videos, and twice that for the
+minutes when a screen builds a new one beside the old one. The default of
+`4Gi` holds the first sync, the index, and a library that grows.
+`corro_db_size` on each agent's metrics port reports the file's size.
 
 The default reaches only a `Catalog` created with it. The API server
-wrote the earlier default, `1Gi`, into every `Catalog` that named no
-size, so an existing `Catalog` keeps `1Gi` until you set it:
+wrote an earlier default, `1Gi` and then `2Gi`, into every `Catalog` that
+named no size, so an existing `Catalog` keeps that size until you set it:
 
     spec:
       storage:
-        size: 2Gi
+        size: 4Gi
 
-A bound claim keeps its size, because its spec is immutable, so the new
-size reaches new claims only. On the `per-node` and `local-path`
-classes the size is a hint and not a limit: the copy can grow past it
-until the node's disk is full, and the per-node driver reports the sum
-of the copy's files as its use.
+The operator never changes a claim that exists, so the new size reaches
+new claims only. What a catalog that outgrew its claim does depends on the
+class:
+
+- On the `per-node` and `local-path` classes the size is a hint and not a
+  limit. The copy grows past it until the node's disk is full, and the
+  per-node driver reports the sum of the copy's files as its use. A
+  database that is larger than its `1Gi` claim keeps working there, and
+  you need to do nothing.
+- On a class that enforces the size, a full volume stops the agent. Set
+  `spec.storage.size` before the file reaches the claim's size. Then raise
+  `spec.resources.requests.storage` of each bound claim if the class
+  allows expansion, or delete the claim and its pod, one at a time. The
+  next pass creates the claim at the new size, and the new copy syncs from
+  its peers. Keep one durable replica running through that, because the
+  catalog of a namespace with no copy left is built again by a walk of
+  each `Library`.
 
 The listing shows the storage size, requested replica count, and
 readiness:
 
     $ kubectl -n media get catalogs
     NAME    SIZE   COPIES   READY   GOSSIP      AGE
-    media   2Gi    1        True    MutualTLS   3d
+    media   4Gi    1        True    MutualTLS   3d
 
 `Ready` follows the catalog replica pods and the storage configuration.
 A replica that cannot run keeps the catalog from becoming ready;

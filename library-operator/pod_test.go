@@ -201,6 +201,8 @@ func TestScannerContainerCarriesTheLibrarysEnvironment(t *testing.T) {
 		scanPathsVariable:        "",
 		jobNameVariable:          "",
 		libraryPhasesVariable:    phasesMountPath,
+		// The walk opens the dialogue gap of a video for a language that is new.
+		libraryDialogueLanguagesVariable: defaultLanguage,
 		// Every walk's scan waits for the write its copy must hold before it
 		// names the outputs of gone videos, and a first walk has none.
 		syncActorVariable:   "",

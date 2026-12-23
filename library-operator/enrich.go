@@ -343,6 +343,8 @@ var gapQueries = map[string]string{
 	factMarks: marksGapQuery(),
 	// A feature with a length whose cast has a headshot, and no answer yet.
 	factAppearances: appearancesGapSQL(),
+	// A main video with a text to read and no answer yet.
+	factDialogue: dialogueGapSQL(),
 	// A main video with a length and no reading yet.
 	factTitles: titlesGapSQL(),
 	// A film with tiles beside it and no measurement of them.

@@ -83,6 +83,9 @@ func (c *Catalog) librarySweepSteps(library string) []librarySweepStep {
 		{librarySweepMarkSQL(), func(ctx context.Context, keys []string) (int, error) {
 			return c.DeleteMarks(ctx, library, spanKeys(keys))
 		}},
+		{librarySweepDialogueSQL(), func(ctx context.Context, keys []string) (int, error) {
+			return c.DeleteDialogue(ctx, library, dialogueKeys(keys))
+		}},
 		{librarySweepSQL("files", "path"), func(ctx context.Context, keys []string) (int, error) {
 			return c.DeleteFiles(ctx, library, keys)
 		}},

@@ -157,6 +157,13 @@ func libraryWithColorOff() *Library {
 	return library
 }
 
+func libraryWithDialogueOff() *Library {
+	off := false
+	library := libraryNamed("movies")
+	library.Spec.Dialogue.Enabled = &off
+	return library
+}
+
 // The gap of a fact whose Job the Library has turned off is in no scrape.
 func TestTheGapOfAFactWithNoJobIsNotPublished(t *testing.T) {
 	cases := []struct {
@@ -177,6 +184,10 @@ func TestTheGapOfAFactWithNoJobIsNotPublished(t *testing.T) {
 			fact: factColor, published: true},
 		{name: "the color off", library: libraryWithColorOff(),
 			fact: factColor, published: false},
+		{name: "the dialogue of a library that states nothing", library: libraryWithFacts(false, false),
+			fact: factDialogue, published: true},
+		{name: "the dialogue off", library: libraryWithDialogueOff(),
+			fact: factDialogue, published: false},
 		{name: "a fact every library runs", library: libraryWithFacts(false, false),
 			fact: factProbe, published: true},
 	}

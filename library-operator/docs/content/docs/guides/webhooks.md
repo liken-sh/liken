@@ -58,7 +58,7 @@ says what the walk opens and what it keeps.
 A `Library` runs one `Job` at a time. A webhook that arrives while a
 `Job` runs waits for it, and every folder the webhooks named in the
 meantime goes into the next `Job`. So five imports during one run start
-one `Job`, not five. The probe, the color phase, and the trailer files stop
+one `Job`, not five. The probe, the color, the dialogue, and the trailer files stop
 starting new titles fifteen minutes into a run, so a `Job` that works
 through a backlog of them ends within about fifteen minutes and one title, and the folders that
 waited go next. Trickplay runs in a worker `Job` that runs no catalog

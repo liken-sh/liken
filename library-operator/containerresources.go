@@ -77,6 +77,9 @@ var containerRows = map[string]containerRow{
 	colorContainerName: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, colorMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Color }},
+	dialogueContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, dialogueMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Dialogue }},
 	contributorsContainerName: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Contributors }},
@@ -146,6 +149,7 @@ type LibraryContainers struct {
 	Trailer      ContainerResources `json:"trailer,omitzero"`
 	Marks        ContainerResources `json:"marks,omitzero"`
 	Color        ContainerResources `json:"color,omitzero"`
+	Dialogue     ContainerResources `json:"dialogue,omitzero"`
 	Contributors ContainerResources `json:"contributors,omitzero"`
 	TrailerFiles ContainerResources `json:"trailer-files,omitzero"`
 	Close        ContainerResources `json:"close,omitzero"`

@@ -1,5 +1,5 @@
-# The Go images copy go.mod, go.sum, the Go sources in this directory,
-# and cli/, and nothing else. Everything below is documentation, plans,
+# The Go images copy go.mod, go.sum, the Go sources in this directory and in
+# subtitletracks/ and cli/, and nothing else. Everything below is documentation, plans,
 # manifests, test data, smoke scripts, generated skills, a workstation's
 # build output, or the source of an image with its own context (the
 # media browser's Rust tree, `appearances`, `titles`, and Corrosion). Sending any

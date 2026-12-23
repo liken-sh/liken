@@ -31,7 +31,7 @@ import (
 // file keeps its arrival.
 var fileFacts = map[string]bool{
 	factProbe: true, factTrickplay: true, factEpisodeThumb: true, factMarks: true,
-	factAppearances: true, factTitles: true,
+	factAppearances: true, factTitles: true, factDialogue: true,
 }
 
 // The facts whose attempt names one media file of the folder: the file facts,
@@ -95,6 +95,7 @@ func (r *walkResult) settleFacts() {
 	identities := r.identities
 	r.identities = nil
 	unread := r.fillFaceless()
+	changedTexts := r.fillDialogue(identities)
 	r.dropEarlierOutputs(identities)
 	r.dropReshownOutputs()
 	unmeasured := r.fillColors()
@@ -122,6 +123,12 @@ func (r *walkResult) settleFacts() {
 		// An error stands for its own window, so a sheet that will not open is
 		// not read on every run.
 		if attempt.Fact == factColor && attempt.Result != attemptError && unmeasured[attempt.Item] {
+			r.reopened.noteMissing(attempt.Fact, 1)
+			continue
+		}
+		// A subtitle file that arrived is an answer to a miss as well. An error
+		// stands for its own window here too.
+		if attempt.Fact == factDialogue && attempt.Result != attemptError && changedTexts[attempt.Item] {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}

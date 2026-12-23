@@ -148,7 +148,7 @@ func scanMovieFolder(scan folderScan, dir string, result *walkResult) {
 	result.aliases = append(result.aliases, aliasRowsForItem(library, scopeMovie, meta.ProviderIDs, key, id)...)
 	alternates := readLikenDir(likenDir{root: root, dir: dir, library: library, item: id,
 		emptyNFO: meta.NFOFacts == "" && nfoHoldsNoFact(filepath.Join(dir, movieNFOName)),
-		unnamed:  len(meta.ProviderIDs) == 0}, result)
+		unnamed:  len(meta.ProviderIDs) == 0, dialogueLanguages: scan.dialogueLanguages}, result)
 	result.movies[movie].Body.AlternateTitles = alternatesOf(alternates, title)
 	if scan.sweep {
 		result.swept = result.swept.add(scan.sweepTitle(dir, time.Now()))

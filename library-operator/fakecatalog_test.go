@@ -308,6 +308,10 @@ func (f *fakeCatalog) evaluate(sql string, p []any) []any {
 	// scoped form holds a UNION of the item tables.
 	case strings.Contains(sql, "FROM trailers"):
 		return f.unmarkedTrailers(sql, p)
+	// The fake holds no text, because the tests of the dialogue drive the
+	// shipped schema.
+	case strings.Contains(sql, "FROM dialogue"):
+		return nil
 	case strings.Contains(sql, "UNION"):
 		return f.libraryKeys()
 	case strings.Contains(sql, "count(*) FROM seen"):

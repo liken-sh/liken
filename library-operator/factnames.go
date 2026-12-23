@@ -73,6 +73,11 @@ const (
 	// factVocabulary. It is in spec.refresh and spec.retry, as unservedFacts
 	// says.
 	factColor = "color"
+	// The dialogue fact reads the words spoken in a video into a text file
+	// that a screen can search (plan 111). It asks no provider, so it is out
+	// of factVocabulary. It is in spec.refresh and spec.retry, as
+	// unservedFacts says.
+	factDialogue = "dialogue"
 
 	factContributorIDs       = "contributor.ids"
 	factContributorBiography = "contributor.biography"
@@ -161,14 +166,14 @@ var factVocabulary = []string{
 const refreshWalk = "scan"
 
 // The facts a person may ask again for, though no provider serves them. The
-// trailerfile and color facts each run in a phase of the library Job. The appearances and
+// trailerfile, color, and dialogue facts each run in a phase of the library Job. The appearances and
 // titles facts each run in a worker Job, and each keeps its answer until the
 // file changes, so a refresh is how a new release of its tool reaches the
 // videos it answered, and a retry is how a fix to the tool reaches the videos
 // it failed on. The library Job writes the reopened videos into the worker's
 // list, so a refresh or a retry of one of these is a cause for a library Job
 // as a fact's is.
-var unservedFacts = []string{factTrailerFile, factAppearances, factTitles, factColor}
+var unservedFacts = []string{factTrailerFile, factAppearances, factTitles, factColor, factDialogue}
 
 // Every key spec.retry accepts: the facts, then the facts no provider
 // serves. The walk records no attempt, so there is nothing of it to retry.

@@ -60,6 +60,13 @@ func walkOfOneTrailer(library, item string) *walkResult {
 	}}}
 }
 
+// The text of one film, so the sweep reads a row in that table too.
+func walkOfOneDialogue(library, path string) *walkResult {
+	return &walkResult{dialogue: []dialogueRow{{
+		Library: library, Path: path, Language: "en", Text: path + ".en.srt", Source: dialogueFromSidecar,
+	}}}
+}
+
 // seedTwoLibrariesInEveryTable writes a movie, a series, and a person
 // into two libraries at the same ids and paths, so every table the sweep
 // reaches holds rows of both.
@@ -71,6 +78,7 @@ func seedTwoLibrariesInEveryTable(t *testing.T, catalog *Catalog) {
 			walkOfOneEpisode(library, "series:tvdb:5", "episode:tvdb:5:1:1", "A Show (2005)"),
 			walkOfOnePerson(library, "movie:tmdb:1", "someone-1"),
 			walkOfOneTrailer(library, "movie:tmdb:1"),
+			walkOfOneDialogue(library, "One (2001)/one.mkv"),
 		} {
 			if err := upsertWalk(t.Context(), catalog, walk); err != nil {
 				t.Fatal(err)
@@ -82,7 +90,7 @@ func seedTwoLibrariesInEveryTable(t *testing.T, catalog *Catalog) {
 // The tables a whole-library sweep deletes from, the item tables and
 // the people tables both.
 var everyCatalogTable = []string{"aliases", "movies", "series", "episodes", "file_items", "files", "genres",
-	"themes", "credits", "trailers", "contributors", "contributor_aliases", "contributor_ids", "contributor_merges"}
+	"themes", "credits", "trailers", "contributors", "contributor_aliases", "contributor_ids", "contributor_merges", "dialogue"}
 
 // The sweep takes every row of the departing library in every table and
 // leaves the survivor whole.

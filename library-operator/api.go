@@ -233,6 +233,9 @@ type LibrarySpec struct {
 	// Whether this library measures from the tiles of its films which of them
 	// are in black and white.
 	Color LibraryColor `json:"color,omitzero"`
+	// Whether this library writes the words spoken in its videos as text files
+	// that a screen can search.
+	Dialogue LibraryDialogue `json:"dialogue,omitzero"`
 
 	// The addresses a walk Job posts to after it adds or replaces a video,
 	// with every title it changed (webhookpost.go).
@@ -255,6 +258,14 @@ type LibraryWebhook struct {
 type LibraryTrailers struct {
 	Enabled bool `json:"enabled,omitempty"`
 }
+
+// The dialogue block of the spec, on unless the owner turns it off, because
+// the fact asks no provider and reads a few megabytes of each video.
+type LibraryDialogue struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+func (d LibraryDialogue) runs() bool { return d.Enabled == nil || *d.Enabled }
 
 // The trickplay block of the spec, off unless the owner turns it on.
 type LibraryTrickplay struct {
