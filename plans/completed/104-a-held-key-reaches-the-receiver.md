@@ -1,9 +1,8 @@
 # 104, A held key reaches the receiver
 
-Proposed and built on 2026-12-22. The `equipment-operator` part and
-`volumeMaxFixed` ran on a home cluster the same day, and the hardware
-check below covers them. Theater's own path for volume has run in tests
-and a simulation, and not yet on a real receiver.
+Proposed and built on 2026-12-22. All of it ran on a home cluster with
+a Denon the same day, and the hardware check below has the results. An
+input or power press during a hold has run only in tests.
 
 [Plan 100](100-held-volume-through-a-provider.md) kept Media and
 Theater working through conflicts while a key is held. The volume on a
@@ -115,3 +114,10 @@ from Theater were sent, and holds passed 45 in both directions. The
 usual spacing was about 110 ms. The largest step was 3 points, after a
 220 ms gap. The listener heard a large improvement and still noticed a
 little skipping.
+
+The [second build](https://github.com/liken-sh/liken/commit/205e9c979f472cd4cd0d794e1feb93c0b8764b4f)
+added Theater's own path. All 61 commands from Theater were sent. The
+median spacing was 101 ms, and the largest step was 2 points. One hold
+went from 64 to 29.5, and the next went back up to 66.5. After a key
+began to repeat, the longest gap was 156 ms. The listener called it
+smooth.
