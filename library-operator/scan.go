@@ -769,10 +769,10 @@ type folderScan struct {
 // id keys every other row of the title.
 func rescanFolder(ctx context.Context, catalog *Catalog, scan folderScan, folder string) (int, int, reopenedFacts, error) {
 	relative := relativePath(scan.root, folder)
-	epoch, err := catalog.beginMarks(ctx)
-	if err != nil {
+	if err := catalog.ensureSeen(ctx); err != nil {
 		return 0, 0, reopenedFacts{}, fmt.Errorf("ensure the seen table: %w", err)
 	}
+	epoch := time.Now().UnixNano()
 	result := readFolder(scan, folder)
 	if result == nil {
 		return 0, 0, reopenedFacts{}, nil

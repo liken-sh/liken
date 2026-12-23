@@ -325,3 +325,32 @@ func TestTheSweepDeletesNoRowOfARescanWhoseWriteFailed(t *testing.T) {
 		})
 	}
 }
+
+// The clock was an hour ahead when a walk began, and it is corrected before the
+// walk ends. A rescan beside the walk then finds the walk's own marks in the
+// future. It leaves them, because the walk's sweep reads them.
+func TestARescanKeepsTheMarksOfAWalkFromAWrongClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalog, root := newThemeCatalog(t), twoFilmVolume(t)
+		epoch := time.Now().Add(time.Hour).UnixNano()
+		if err := flushWalk(t.Context(), catalog, walkMovies(root, markLibrary, nil), epoch); err != nil {
+			t.Fatal(err)
+		}
+		scan := folderScan{root: root, library: markLibrary, kind: libraryKindMovies}
+		if _, _, _, err := rescanFolder(t.Context(), catalog, scan, filepath.Join(root, keptFilm)); err != nil {
+			t.Fatal(err)
+		}
+		before := rowsUnder(t, catalog, removedFilm, "movie:tmdb:1")
+		if err := flushWalk(t.Context(), catalog, readFolder(scan, filepath.Join(root, keptFilm)), epoch); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := pruneLibrary(t.Context(), catalog, markLibrary, epoch); err != nil {
+			t.Fatal(err)
+		}
+
+		if after := rowsUnder(t, catalog, removedFilm, "movie:tmdb:1"); !slices.Equal(after, before) {
+			t.Errorf("rows = %q, want %q", after, before)
+		}
+	})
+}

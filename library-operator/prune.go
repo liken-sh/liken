@@ -21,9 +21,11 @@ package main
 //
 //   - A mark only moves forward. The walk can write a folder after a rescan of
 //     it, and the rescan's sweep still finds its own mark.
-//   - The first act of a walk or a rescan drops the marks from the future
-//     (beginMarks), which a node whose clock was ahead left behind. They would
-//     otherwise keep a title that left the volume.
+//   - The first act of a walk drops the marks from the future (beginMarks),
+//     which a node whose clock was ahead left behind. They would otherwise keep
+//     a title that left the volume. A rescan drops none, because it can run
+//     beside a walk that began on such a clock, and the walk's sweep would then
+//     find no mark on what it read.
 //
 // The seen table is local to the agent and never gossips. A mark on a
 // replicated row would gossip to every reader on every walk, and a new
@@ -120,8 +122,7 @@ const linkKeySeparator = "\x1f"
 // of the time beginMarks read, and it must stay.
 const markSlack = 5 * time.Minute
 
-// beginMarks readies the seen table for a walk or a rescan, and answers its
-// epoch.
+// beginMarks readies the seen table for a full walk, and answers its epoch.
 func (c *Catalog) beginMarks(ctx context.Context) (int64, error) {
 	_, err := c.apply(ctx, append(slices.Clone(createSeen), statement{
 		sql:    `DELETE FROM seen WHERE epoch > ?`,
