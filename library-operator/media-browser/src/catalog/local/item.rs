@@ -6,7 +6,7 @@ use rusqlite::{Connection, Row};
 use serde_json::Value;
 
 use super::collect;
-use crate::catalog::{Credit, Title};
+use crate::catalog::{Credit, Score, Title};
 
 /// The columns every list of titles reads, in the order [`title`] takes
 /// them. The last is the tagline a film's card leads with.
@@ -17,6 +17,27 @@ pub const COLUMNS: &str = "id, title, released, art, duration, \
 /// How many columns [`COLUMNS`] names, so a read that selects more after
 /// them counts its own from there.
 pub const WIDTH: usize = 7;
+
+/// The rating a wall in a rating order shows. The rating column is NULL
+/// where no site scored the title, and in a row the scan has not written
+/// since the column arrived, so the read takes the number out of the body
+/// for that row alone, by the rule the scan writes the column by.
+pub const SCORE: &str = "IFNULL(rating, IFNULL(json_extract(body, '$.ratings.imdb'), \
+                         json_extract(body, '$.ratings.themoviedb')))";
+
+/// The column a slot read selects its score from: the rating where the
+/// read's order is by the rating, and nothing in every other order.
+pub fn scored(rates: bool) -> &'static str {
+    match rates {
+        true => SCORE,
+        false => "NULL",
+    }
+}
+
+/// One score from that column.
+pub fn score(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<Score>> {
+    Ok(row.get::<_, Option<f64>>(index)?.and_then(Score::of))
+}
 
 // The seasons column of a slot read: a correlated count over the
 // covering index (library, series, season, episode) for the series

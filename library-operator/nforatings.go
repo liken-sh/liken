@@ -93,6 +93,20 @@ func bodyRatings(ratings []nfoRating) map[string]float64 {
 	return held
 }
 
+// The one number a wall sorts a title by, as the rating column holds it: the
+// IMDb rating, or the TMDb rating of a title that has none. Both sites score
+// out of 10. The number is at the one decimal the media browser shows, so
+// two titles that show the same rating are a tie. A title that neither site
+// scored has no number, and its column holds a null.
+func wallRating(ratings map[string]float64) any {
+	for _, site := range []string{imdbRatingName, tmdbRatingName} {
+		if value := ratings[site]; value > 0 {
+			return math.Round(value*10) / 10
+		}
+	}
+	return nil
+}
+
 // Whether the IMDb rating an answer holds differs from the one the .nfo file
 // holds, at the one decimal IMDb states and the media browser shows. A change
 // in the vote count alone is no change, because the count of almost every

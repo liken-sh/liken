@@ -11,15 +11,14 @@ use std::collections::{BTreeMap, HashMap};
 
 use rusqlite::Connection;
 
-use super::{collect, item, item_table};
-use crate::catalog::{GenreEntry, GenreSort, Order, Slot, Sort, TILE_CANDIDATES, unrepeated};
+use super::{collect, item, item_table, order};
+use crate::catalog::{GenreEntry, GenreSort, Order, Slot, TILE_CANDIDATES, unrepeated};
 
 /// Every title across every library that carries the genre, in the
 /// order the sort names, then by library and id so the order is the
 /// same on every read.
 // `Leads` is the order the genre wall opens in: the titles that lead
-// with the genre first. The three plain sorts drop the rank and order by
-// the release or the sort key alone.
+// with the genre first. The plain sorts drop the rank.
 pub fn titles(
     connection: &Connection,
     name: &str,
@@ -36,12 +35,13 @@ pub fn titles(
         };
         let sql = format!(
             "SELECT {columns}, {seasons} AS seasons, genres.rank, {table}.added, \
-                    {table}.sort_key \
+                    {table}.sort_key, {score} \
              FROM genres JOIN {table} ON {table}.library = genres.library \
              AND {table}.id = genres.item \
              WHERE genres.library = ?1 AND genres.genre = ?2",
             columns = item::COLUMNS,
             seasons = item::seasons(table),
+            score = item::scored(sort.rates()),
         );
         let rows = collect(connection, &sql, &[&library, &name], |row| {
             Ok((
@@ -52,6 +52,7 @@ pub fn titles(
                 },
                 Slot {
                     seasons: row.get(item::WIDTH)?,
+                    score: item::score(row, item::WIDTH + 4)?,
                     ..Slot::of(library, kind, item::title(row)?)
                 },
             ))
@@ -66,8 +67,8 @@ pub fn titles(
     Ok(found.into_iter().map(|(_, slot)| slot).collect())
 }
 
-// The three keys a genre row carries beyond its slot, which the four
-// orders compare on.
+// The three keys a genre row carries beyond its slot, which the orders
+// compare on.
 struct Keys {
     rank: i64,
     added: i64,
@@ -75,8 +76,7 @@ struct Keys {
 }
 
 // How one sort compares two genre rows. `Leads` compares the rank
-// first and then the order's own column. The three plain sorts drop the
-// rank.
+// first and then the order's own column. The plain sorts drop the rank.
 fn ordered(
     sort: GenreSort,
     order: Order,
@@ -91,9 +91,11 @@ fn ordered(
     };
     match sort {
         GenreSort::Leads => keys.rank.cmp(&other_keys.rank).then_with(newest),
-        GenreSort::By(Sort::Newest) => other_slot.released.cmp(&slot.released),
-        GenreSort::By(Sort::Oldest) => slot.released.cmp(&other_slot.released),
-        GenreSort::By(Sort::Title) => keys.sort_key.cmp(&other_keys.sort_key),
+        GenreSort::By(plain) => order::compared(
+            plain,
+            (&keys.sort_key, slot),
+            (&other_keys.sort_key, other_slot),
+        ),
     }
 }
 

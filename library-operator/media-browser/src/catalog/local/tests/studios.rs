@@ -1,6 +1,6 @@
 // A studio's wall as the local catalog answers it: every title whose body
 // names the studio, across the libraries of both kinds, in each of the
-// three orders.
+// title and release orders.
 
 use super::*;
 
@@ -56,7 +56,7 @@ fn ids(answer: &Answer) -> Vec<String> {
 }
 
 #[test]
-fn a_studio_wall_answers_each_of_the_three_orders() {
+fn a_studio_wall_answers_its_title_and_release_orders() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     gullwing(&path);

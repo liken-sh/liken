@@ -215,17 +215,17 @@ func (c *Catalog) UpsertMovies(ctx context.Context, rows []movieRow) (int, error
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		params := itemParams(row.Library, row.Id, row.Kind, row.Path, row.Title, row.SortKey, row.Released, row.Added, row.Art, row.Duration, row.Body, row.Slug)
-		rating, tagline := cardFields(params[10].(string))
+		certificate, tagline := cardFields(params[10].(string))
 		statements[i] = statement{
-			sql: `INSERT INTO movies (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, set_id, nfo_facts, arts, content_rating, tagline) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
+			sql: `INSERT INTO movies (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, set_id, nfo_facts, arts, content_rating, tagline, rating) ` +
+				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
 				`ON CONFLICT (library, id) DO UPDATE SET ` +
 				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
 				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
 				`duration = excluded.duration, body = excluded.body, slug = excluded.slug, ` +
 				`set_id = excluded.set_id, nfo_facts = excluded.nfo_facts, arts = excluded.arts, ` +
-				`content_rating = excluded.content_rating, tagline = excluded.tagline`,
-			params: append(params, row.SetID, row.NFOFacts, artsParam(row.Arts), rating, tagline),
+				`content_rating = excluded.content_rating, tagline = excluded.tagline, rating = excluded.rating`,
+			params: append(params, row.SetID, row.NFOFacts, artsParam(row.Arts), certificate, tagline, wallRating(row.Body.Ratings)),
 		}
 	}
 	return c.apply(ctx, statements)
@@ -249,17 +249,17 @@ func (c *Catalog) UpsertSeries(ctx context.Context, rows []seriesRow) (int, erro
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		params := itemParams(row.Library, row.Id, row.Kind, row.Path, row.Title, row.SortKey, row.Released, row.Added, row.Art, row.Duration, row.Body, row.Slug)
-		rating, tagline := cardFields(params[10].(string))
+		certificate, tagline := cardFields(params[10].(string))
 		statements[i] = statement{
-			sql: `INSERT INTO series (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, nfo_facts, arts, content_rating, tagline) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
+			sql: `INSERT INTO series (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, nfo_facts, arts, content_rating, tagline, rating) ` +
+				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
 				`ON CONFLICT (library, id) DO UPDATE SET ` +
 				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
 				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
 				`duration = excluded.duration, body = excluded.body, slug = excluded.slug, ` +
 				`nfo_facts = excluded.nfo_facts, arts = excluded.arts, ` +
-				`content_rating = excluded.content_rating, tagline = excluded.tagline`,
-			params: append(params, row.NFOFacts, artsParam(row.Arts), rating, tagline),
+				`content_rating = excluded.content_rating, tagline = excluded.tagline, rating = excluded.rating`,
+			params: append(params, row.NFOFacts, artsParam(row.Arts), certificate, tagline, wallRating(row.Body.Ratings)),
 		}
 	}
 	return c.apply(ctx, statements)

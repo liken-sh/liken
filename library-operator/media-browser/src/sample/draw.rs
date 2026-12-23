@@ -3,7 +3,7 @@
 
 use super::{
     ARRIVALS_FROM, DAY, FEATURES, IMPORT_STEP_DAYS, IN_SETS, MOVIES, PER_SET, SERIALS,
-    SERIALS_LIBRARY, movie, movie_arrival, people, serial_slot, sorted,
+    SERIALS_LIBRARY, movie, movie_arrival, people, rate, serial_slot, sorted,
 };
 use crate::catalog::pool::Candidate;
 use crate::catalog::{GenreEntry, GenreSort, Order, Query, Slot, TILE_CANDIDATES, unrepeated};
@@ -39,8 +39,8 @@ fn serial_arrival(number: i64) -> i64 {
 /// The genre query as the sample answers it: every movie and serial
 /// that carries the genre, in the order the sort names, then by library
 /// and id, which is the local catalog's own order.
-// `Leads` keeps the rank-first order. The three plain sorts drop the
-// rank and read the way the library wall's do.
+// `Leads` keeps the rank-first order. The plain sorts drop the rank
+// and read the way the library wall's do.
 pub fn titles(name: &str, order: Order, sort: GenreSort) -> Vec<Slot> {
     let mut found: Vec<(usize, i64, Slot)> = Vec::new();
     for number in 1..=MOVIES {
@@ -60,6 +60,9 @@ pub fn titles(name: &str, order: Order, sort: GenreSort) -> Vec<Slot> {
                 serial_slot(SERIALS_LIBRARY, number),
             ));
         }
+    }
+    if sort.rates() {
+        found.iter_mut().for_each(|(_, _, slot)| rate(slot));
     }
     found.sort_by(|(rank, added, slot), (other_rank, other_added, other)| {
         match sort {
@@ -220,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn a_genre_wall_answers_each_of_its_four_orders() {
+    fn a_genre_wall_answers_its_leading_title_and_release_orders() {
         let ids = |sort| -> Vec<String> {
             titles("Western", Order::Released, sort)
                 .into_iter()

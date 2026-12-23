@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use super::{collect, item, item_table};
+use super::{collect, item, item_table, order};
 use crate::catalog::{Slot, Sort, Studio};
 
 /// Every title across every library whose body names the studio, in the
@@ -35,18 +35,20 @@ pub fn titles(
             continue;
         };
         let sql = format!(
-            "SELECT {columns}, {seasons} AS seasons, {table}.sort_key FROM {table} \
+            "SELECT {columns}, {seasons} AS seasons, {table}.sort_key, {score} FROM {table} \
              WHERE {table}.library = ?1 \
              AND EXISTS (SELECT 1 FROM json_each({table}.body, '$.studios') AS studio \
                          WHERE studio.value = ?2)",
             columns = item::COLUMNS,
             seasons = item::seasons(table),
+            score = item::scored(sort.rates()),
         );
         let rows = collect(connection, &sql, &[&library, &name], |row| {
             Ok((
                 row.get(item::WIDTH + 1)?,
                 Slot {
                     seasons: row.get(item::WIDTH)?,
+                    score: item::score(row, item::WIDTH + 2)?,
                     ..Slot::of(library, kind, item::title(row)?)
                 },
             ))
@@ -54,12 +56,7 @@ pub fn titles(
         found.extend(rows);
     }
     found.sort_by(|(key, slot), (other_key, other)| {
-        let ordered = match sort {
-            Sort::Newest => other.released.cmp(&slot.released),
-            Sort::Oldest => slot.released.cmp(&other.released),
-            Sort::Title => key.cmp(other_key),
-        };
-        ordered
+        order::compared(sort, (key, slot), (other_key, other))
             .then_with(|| slot.library.cmp(&other.library))
             .then_with(|| slot.id.cmp(&other.id))
     });

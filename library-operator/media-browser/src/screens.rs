@@ -36,7 +36,7 @@ use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 pub use crate::bus::mark::TitleMark;
-use crate::catalog::{InSeries, Played, Query, Selection, Slot, Source};
+use crate::catalog::{InSeries, Played, Query, Score, Selection, Slot, Source};
 use crate::views::curtain::Curtain;
 use crate::views::field::TextField;
 use crate::views::{
@@ -440,6 +440,9 @@ pub struct Item {
     /// The item's release date as the catalog holds it, which the wall's
     /// rail reads its years and decades off.
     pub released: String,
+    /// The title's rating out of ten on a wall in a rating order, which the
+    /// wall's rail reads its bands off, and nothing on every other wall.
+    pub score: Option<Score>,
     pub caption: String,
     pub fitted: String,
     pub line: facts::Line,
@@ -512,7 +515,8 @@ impl Item {
     /// where that strip credits none; the year and the runtime on a set's
     /// strip, where every member is a film and the kind word says nothing;
     /// or the facts line: the year, a series' season count, the runtime,
-    /// and the rating. A search hit that matched only an alternate title
+    /// and the rating. On a wall in a rating order, the facts line starts
+    /// with the title's rating out of ten. A search hit that matched only an alternate title
     /// carries that title in place of any of the four.
     pub fn of(query: &Query, slot: Slot) -> Self {
         Self::spelled(slot, spelling(query))
@@ -574,6 +578,11 @@ impl Item {
             }
         };
         let facts = facts::work_line(&work, Released::Year);
+        // A wall in a rating order leads its facts with the number it is
+        // ordered by, and no other read answers one. It comes first because
+        // the cut takes the end of a line.
+        let score = slot.score.map(|score| score.to_string());
+        let facts = facts::joined(&[score.as_deref().unwrap_or_default(), &facts]);
         // A set's strip leaves the rating out, because the films of one
         // set carry much the same rating.
         let set = facts::work_line(&facts::Work { rating: "", ..work }, Released::Year);
@@ -616,6 +625,7 @@ impl Item {
             id: slot.id,
             name: slot.title,
             released: slot.released,
+            score: slot.score,
             fitted: caption.clone(),
             caption,
             line,
@@ -800,6 +810,7 @@ mod tests {
             art: "posters/1.jpg".into(),
             duration: 5_820,
             rating: "PG-13".into(),
+            score: None,
             tagline: String::new(),
             parts: String::new(),
             episode: None,
@@ -1019,6 +1030,24 @@ mod tests {
         let item = Item::of(&Query::Added { fold: Fold::Airing }, specimen());
         assert_eq!(item.caption(), "Specimen 0001");
         assert_eq!(item.under(), "1987 · 1h 37m · PG-13");
+    }
+
+    #[test]
+    fn a_title_on_a_wall_in_a_rating_order_leads_its_facts_with_the_rating() {
+        let query = Query::Library {
+            library: LIBRARY.into(),
+            sort: Sort::Lowest,
+        };
+        let rated = Slot {
+            score: Score::of(3.4),
+            ..specimen()
+        };
+        let item = Item::of(&query, rated);
+        assert_eq!(item.under(), "3.4 · 1987 · 1h 37m · PG-13");
+        assert_eq!(item.score, Score::of(3.4));
+
+        let unrated = Item::of(&query, specimen());
+        assert_eq!(unrated.under(), "1987 · 1h 37m · PG-13");
     }
 
     // One serial as a slot of the strip that read it: five seasons, and

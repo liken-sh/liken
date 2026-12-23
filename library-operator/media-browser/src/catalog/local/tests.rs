@@ -11,6 +11,7 @@ mod places;
 mod plans;
 mod plays;
 mod progress;
+mod ratings;
 mod read_scope;
 mod recent;
 mod recent_queries;

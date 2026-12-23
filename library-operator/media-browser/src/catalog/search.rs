@@ -275,6 +275,7 @@ impl Index {
             art: self.slice(held.art).to_string(),
             duration: held.duration as i64,
             rating: self.slice(held.rating).to_string(),
+            score: None,
             tagline: self.slice(held.tagline).to_string(),
             parts: String::new(),
             episode: None,

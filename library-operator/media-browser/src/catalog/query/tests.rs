@@ -128,17 +128,20 @@ fn a_wall_counts_its_items_by_kind() {
 }
 
 #[test]
-fn a_library_cycles_title_newest_oldest_and_back() {
+fn a_library_cycles_its_five_orders_and_back() {
     let mut query = Query::Library {
         library: "screening/features".into(),
         sort: Sort::default(),
     };
     let mut words = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..6 {
         words.push(query.sort_word().expect("a library draws a button"));
         query = query.resorted();
     }
-    assert_eq!(words, ["Title", "Newest", "Oldest", "Title"]);
+    assert_eq!(
+        words,
+        ["Title", "Newest", "Oldest", "Highest", "Lowest", "Title"]
+    );
     assert_eq!(
         query,
         Query::Library {
@@ -149,18 +152,23 @@ fn a_library_cycles_title_newest_oldest_and_back() {
 }
 
 #[test]
-fn a_genre_cycles_leads_newest_oldest_title_and_back() {
+fn a_genre_cycles_its_six_orders_and_back() {
     let mut query = Query::Genre {
         name: "Western".into(),
         order: Order::Released,
         sort: GenreSort::default(),
     };
     let mut words = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..7 {
         words.push(query.sort_word().expect("a genre draws a button"));
         query = query.resorted();
     }
-    assert_eq!(words, ["Genre", "Newest", "Oldest", "Title", "Genre"]);
+    assert_eq!(
+        words,
+        [
+            "Genre", "Newest", "Oldest", "Highest", "Lowest", "Title", "Genre"
+        ]
+    );
     assert_eq!(
         query,
         Query::Genre {
@@ -183,16 +191,19 @@ fn a_studio_is_headed_by_its_name_and_the_counts_of_both_kinds() {
 }
 
 // A studio's wall opens newest first, because a studio's titles read as
-// its history, and its button cycles the three orders a library's does.
+// its history, and its button cycles the five orders a library's does.
 #[test]
 fn a_studio_opens_newest_first_and_cycles_the_library_orders() {
     let mut query = Query::studio("Gullwing Pictures");
     let mut words = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..6 {
         words.push(query.sort_word().expect("a studio draws a button"));
         query = query.resorted();
     }
-    assert_eq!(words, ["Newest", "Oldest", "Title", "Newest"]);
+    assert_eq!(
+        words,
+        ["Newest", "Oldest", "Highest", "Lowest", "Title", "Newest"]
+    );
     assert_eq!(
         query,
         Query::Studio {
@@ -315,4 +326,27 @@ fn a_slot_of_a_title_carries_its_library_and_kind_and_no_parts() {
     assert_eq!(slot.new, 0);
     assert_eq!(slot.seasons, 0);
     assert!(!slot.still());
+}
+
+#[test]
+fn a_title_with_no_score_comes_last_in_both_rating_orders() {
+    let score = |value| crate::catalog::Score::of(value);
+    let mut scores = [score(6.1), None, score(8.4), score(2.9)];
+
+    scores.sort_by(|one, other| Sort::Highest.scored(*one, *other));
+    assert_eq!(scores, [score(8.4), score(6.1), score(2.9), None]);
+
+    scores.sort_by(|one, other| Sort::Lowest.scored(*one, *other));
+    assert_eq!(scores, [score(2.9), score(6.1), score(8.4), None]);
+}
+
+#[test]
+fn an_order_by_anything_but_the_rating_reads_no_score() {
+    let (one, other) = (crate::catalog::Score::of(6.1), None);
+    for sort in [Sort::Title, Sort::Newest, Sort::Oldest] {
+        assert!(!sort.rates() && !GenreSort::By(sort).rates(), "{sort:?}");
+        assert!(sort.scored(one, other).is_eq(), "{sort:?}");
+    }
+    assert!(!GenreSort::Leads.rates());
+    assert!(GenreSort::By(Sort::Lowest).rates());
 }

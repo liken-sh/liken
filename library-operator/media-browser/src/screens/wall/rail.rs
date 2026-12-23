@@ -198,16 +198,18 @@ pub fn bars(items: &[Item], query: &Query, region: Rectangle) -> Vec<Jump> {
     let units = match order(query) {
         Some(Order::Release) => dated(items, under),
         Some(Order::Title) => lettered(items, under),
+        Some(Order::Rating) => scored(items, under),
         Some(Order::Leads) => leads(items, query.name("")),
         None => return Vec::new(),
     };
     barred(&units, rows)
 }
 
-// The three shapes a wall's order takes on the rail.
+// The four shapes a wall's order takes on the rail.
 enum Order {
     Release,
     Title,
+    Rating,
     Leads,
 }
 
@@ -233,6 +235,7 @@ fn sorted(sort: Sort) -> Order {
     match sort {
         Sort::Title => Order::Title,
         Sort::Newest | Sort::Oldest => Order::Release,
+        Sort::Highest | Sort::Lowest => Order::Rating,
     }
 }
 
@@ -261,6 +264,59 @@ fn dated(items: &[Item], region: Rectangle) -> Vec<Unit> {
 fn lettered(items: &[Item], region: Rectangle) -> Vec<Unit> {
     fitted(merged(runs(items, |item| letter(&item.name))), region)
 }
+
+// The units of a wall in rating order: one for each whole point, named by
+// the point. Most of a library is rated from 6 to 8, so a few points cover
+// most of the wall. While the rail has room, the longest point is split at
+// its half, "7.5" and "7", then the next longest. A point no longer than the
+// longest wall that draws no rail stays whole.
+fn scored(items: &[Item], region: Rectangle) -> Vec<Unit> {
+    let mut halved: Vec<u8> = Vec::new();
+    let mut held = banded(items, &halved);
+    for point in crowded(items) {
+        halved.push(point);
+        let finer = banded(items, &halved);
+        // A half with less than one row folds into its neighbour, and the
+        // split has then added no bar.
+        if finer.len() > held.len() && finer.len() <= rail::fits(region, longest(&finer)) {
+            held = finer;
+        } else {
+            halved.pop();
+        }
+    }
+    fitted(held, region)
+}
+
+// The whole points that cover more of the wall than a walk crosses fast,
+// longest first.
+fn crowded(items: &[Item]) -> Vec<u8> {
+    let mut counts = [0; 11];
+    for score in items.iter().filter_map(|item| item.score) {
+        counts[usize::from(score.point())] += 1;
+    }
+    let mut points: Vec<u8> = (0..=10)
+        .filter(|point| shows(rows(counts[usize::from(*point)])))
+        .collect();
+    points.sort_by_key(|point| std::cmp::Reverse(counts[usize::from(*point)]));
+    points
+}
+
+// The runs of one rating band each, with the points in `halved` cut at
+// their half. A band is named by its lowest rating in either direction, the
+// way a decade is named by its first year.
+fn banded(items: &[Item], halved: &[u8]) -> Vec<Unit> {
+    merged(runs(items, |item| match item.score {
+        Some(score) if score.upper() && halved.contains(&score.point()) => {
+            format!("{}.5", score.point())
+        }
+        Some(score) => score.point().to_string(),
+        None => UNSCORED.to_string(),
+    }))
+}
+
+// The bar over the titles with no rating, which end the wall in both
+// directions.
+const UNSCORED: &str = "None";
 
 // These units folded into as many bars as the region holds. A
 // range's label is longer than one unit's, and a longer label fits

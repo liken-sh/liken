@@ -20,7 +20,7 @@ fn the_counts_match_the_entries() {
 }
 
 #[test]
-fn a_library_wall_answers_each_of_its_three_orders() {
+fn a_library_wall_answers_its_title_and_release_orders() {
     let mut catalog = Catalog;
     let wall = |sort| {
         Catalog
@@ -47,6 +47,42 @@ fn a_library_wall_answers_each_of_its_three_orders() {
     let mut reversed = oldest.clone();
     reversed.reverse();
     assert_eq!(reversed, newest);
+}
+
+// The sample holds the three states a wall in a rating order draws: a title
+// with an IMDb score, a title with TMDb's alone, and titles with neither,
+// which come last in both directions.
+#[test]
+fn every_wall_with_a_button_answers_both_rating_orders() {
+    let queries: [fn(Sort) -> Query; 3] = [
+        |sort| Query::Library {
+            library: "sample/features".into(),
+            sort,
+        },
+        |sort| Query::Genre {
+            name: "Western".into(),
+            order: crate::catalog::Order::Released,
+            sort: crate::catalog::GenreSort::By(sort),
+        },
+        |sort| Query::Studio {
+            name: studios::SHARED.into(),
+            sort,
+        },
+    ];
+    for query in queries {
+        for sort in [Sort::Highest, Sort::Lowest] {
+            let slots = Catalog.wall(&query(sort)).slots;
+            assert!(slots.len() > 48, "{sort:?} {}", slots.len());
+            assert!(slots[0].score.is_some(), "{sort:?}");
+            assert_eq!(slots[slots.len() - 1].score, None, "{sort:?}");
+            assert!(
+                slots
+                    .windows(2)
+                    .all(|pair| sort.scored(pair[0].score, pair[1].score).is_le()),
+                "{sort:?}"
+            );
+        }
+    }
 }
 
 #[test]

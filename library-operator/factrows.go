@@ -193,12 +193,12 @@ func (e *enricher) writeArrivalRows(ctx context.Context, result *walkResult) err
 func (e *enricher) writeBodyRows(ctx context.Context, result *walkResult) error {
 	var rows []itemUpdate
 	for _, row := range result.movies {
-		rows = append(rows, bodyUpdate(row.Library, row.Id, row.Body, row.NFOFacts))
+		rows = append(rows, titleBodyUpdate(row.Library, row.Id, row.Body, row.Body.Ratings, row.NFOFacts))
 	}
 	for _, row := range result.series {
-		rows = append(rows, bodyUpdate(row.Library, row.Id, row.Body, row.NFOFacts))
+		rows = append(rows, titleBodyUpdate(row.Library, row.Id, row.Body, row.Body.Ratings, row.NFOFacts))
 	}
-	_, err := e.catalog.UpdateItemBodies(ctx, itemTable(e.kind), rows)
+	_, err := e.catalog.UpdateTitleBodies(ctx, itemTable(e.kind), rows)
 	return err
 }
 

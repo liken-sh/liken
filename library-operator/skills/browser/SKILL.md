@@ -177,16 +177,56 @@ bright backdrop too. Above the rows, the backdrop shows whole. Right
 from the last
 column of a long wall puts focus on the rail. The rail is the bars at
 the right edge, and they jump through the wall by year, decade,
-letter, or season.
-Enter on the rail's sort button cycles the wall's order.
+letter, rating, or season.
+Enter on the rail's sort button cycles
+[the wall's order](#the-order-of-a-wall).
 
 ## 5. The screens
 
 The home page is the bottom of the stack. It draws a banner, a
 continue-watching row, what was recently released and recently added,
 a few strips chosen for the day, the libraries row, and every genre.
+The banner shows one title at a time. Left and right change it, and the
+banner loops: right on the last title shows the first, and left on the
+first shows the last. Every other row stops at its ends.
 Selecting a library or a genre opens a wall of posters under a heading
 with its count. A wall longer than eight rows draws the rail.
+
+### The order of a wall
+
+The rail of a library's wall, a genre's, and a studio's starts with the
+sort button, which names the wall's order. Each Enter on it takes the
+next one:
+
+| Button | Order | The rail's bars |
+|---|---|---|
+| `Genre` | the titles with this genre first in their list, then the others, each newest first. Only a genre's wall has it | the two groups |
+| `Newest` | the latest release first | years or decades |
+| `Oldest` | the earliest release first | years or decades |
+| `Highest` | the highest rating first | rating bands |
+| `Lowest` | the lowest rating first | rating bands |
+| `Title` | by title, without a leading "The", "A", or "An" | letters |
+
+After `Title`, the button starts again from the top. A library's wall
+opens in `Title`, a genre's in `Genre`, and a studio's in `Newest`.
+
+The rating is the IMDb rating. A title that IMDb has not rated uses its
+TMDb rating, which is also out of 10. A title with neither comes last in
+both rating orders, and titles with the same rating are in title order.
+In these two orders the line under each poster starts with the rating,
+as in `7.4 · 1987 · 1h 37m · PG-13`.
+
+A rating band is named by its lowest rating, so the bar `7` jumps to the
+titles rated from 7.0 to 7.9. Where many titles share one point and the
+rail has room, the point has two bars: `7.5`, for 7.5 to 7.9, and `7`,
+for 7.0 to 7.4. A band with less than one row of titles joins the bar
+beside it. The bar `None` jumps to the titles with no rating.
+
+The scan writes each title's rating to the catalog. The
+[enrichment guide](https://liken.sh/library/docs/guides/enrichment/) describes the providers
+that find ratings for the titles that lack one.
+
+### The rows of the home page
 
 The continue-watching row belongs to the people at the screen. The
 browser asks who is watching, and every play it requests records those
@@ -353,7 +393,7 @@ studio, left and right move between the studios, and Enter opens the
 studio's wall: every movie and series of the catalog whose `.nfo` file
 names that studio, in every library, newest first, under a heading such
 as `Gullwing Pictures · 7 movies, 2 series`. The rail's sort button
-cycles the wall between `Newest`, `Oldest`, and `Title`. A studio is
+cycles [the wall's order](#the-order-of-a-wall). A studio is
 matched by its exact name, so `Fox Searchlight Pictures` and
 `Searchlight Pictures` are two walls and two strips. A series' page
 draws the More from strip for its studios and networks by the same

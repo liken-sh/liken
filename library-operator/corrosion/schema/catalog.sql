@@ -47,6 +47,13 @@
 -- columns arrived holds NULL, and a reader takes the field out of the body
 -- for that row alone.
 --
+-- Movies and series also carry rating, the one number a wall sorts by: the
+-- body's IMDb rating, or its TMDb rating where IMDb has none, to one decimal.
+-- Both sites score out of 10. It is NULL where neither site scored the title,
+-- and in a row that no writer has written since the column arrived. The next
+-- full walk writes every row, so it fills the column of a title whose files
+-- did not change. Until then a reader takes the number out of the body.
+--
 -- The seen table the scanner marks and sweeps against is not in this file.
 -- Every table this file names becomes a replicated table that gossips, and
 -- a mark on every row of every walk would flood the readers. The scanner
@@ -71,6 +78,7 @@ CREATE TABLE movies (
     nfo_facts TEXT NOT NULL DEFAULT '',
     content_rating TEXT,
     tagline TEXT,
+    rating REAL,
     PRIMARY KEY (library, id)
 );
 
@@ -86,6 +94,7 @@ CREATE TABLE movies (
 CREATE INDEX movies_library_sort_key ON movies (library, sort_key);
 CREATE INDEX movies_library_released ON movies (library, released);
 CREATE INDEX movies_library_added ON movies (library, added);
+CREATE INDEX movies_library_rating ON movies (library, rating);
 
 -- The one read a media browser makes of a set: every movie in it, in
 -- release order, for the strip on a movie's page.
@@ -136,14 +145,16 @@ CREATE TABLE series (
     nfo_facts TEXT NOT NULL DEFAULT '',
     content_rating TEXT,
     tagline TEXT,
+    rating REAL,
     PRIMARY KEY (library, id)
 );
 
--- The three sorts a media browser offers over one series library, each led by
+-- The four sorts a media browser offers over one series library, each led by
 -- the library column, as the movies indexes are.
 CREATE INDEX series_library_sort_key ON series (library, sort_key);
 CREATE INDEX series_library_released ON series (library, released);
 CREATE INDEX series_library_added ON series (library, added);
+CREATE INDEX series_library_rating ON series (library, rating);
 
 -- The episode item table: the item header, then the three columns that place
 -- the episode under its series. series is the parent series id, and season and

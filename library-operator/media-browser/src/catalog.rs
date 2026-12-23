@@ -74,6 +74,9 @@ pub mod alike;
 // title's page.
 pub mod studio;
 
+// The rating a wall in a rating order sorts by and shows.
+pub mod score;
+
 pub use alike::Alike;
 pub use audio::Audio;
 pub use franchise::{Calendar, Entry, Era, Franchise, Held, Membership};
@@ -83,6 +86,7 @@ pub use progress::{
     Place, Played, Progress, Reach, Resume, Seen, SeriesReach, SeriesReaches, Touched, Work,
 };
 pub use query::{Answer, Counts, Fold, GenreSort, InSeries, Order, Query, Slot, Sort};
+pub use score::Score;
 pub use studio::Studio;
 pub use subtitle::{Subtitle, SubtitleImage, Track};
 pub use video::{ActiveArea, Video};

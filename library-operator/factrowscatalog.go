@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
 )
 
 // The item table a kind's titles are in.
@@ -104,11 +105,19 @@ func (c *Catalog) UpdateItemAdded(ctx context.Context, table string, rows []item
 	return c.updateItems(ctx, table, []string{"added"}, rows)
 }
 
-// The body and the nfo_facts of a title, the nfo phase's columns, from a
-// re-parse of the .nfo file it wrote, and the two card columns read out of
-// the same body.
-func (c *Catalog) UpdateItemBodies(ctx context.Context, table string, rows []itemUpdate) (int, error) {
-	return c.updateItems(ctx, table, []string{"body", "nfo_facts", "content_rating", "tagline"}, rows)
+// The columns that every writer of a body writes from the same body.
+var bodyColumns = []string{"body", "nfo_facts", "content_rating", "tagline"}
+
+// The body and the nfo_facts of an episode, from a re-parse of the .nfo file
+// the rating fact wrote, and the two card columns read out of the same body.
+func (c *Catalog) UpdateEpisodeBodies(ctx context.Context, rows []itemUpdate) (int, error) {
+	return c.updateItems(ctx, "episodes", bodyColumns, rows)
+}
+
+// The same columns of a movie or a series, the nfo phase's columns, and the
+// rating column, which an episode does not have.
+func (c *Catalog) UpdateTitleBodies(ctx context.Context, table string, rows []itemUpdate) (int, error) {
+	return c.updateItems(ctx, table, append(slices.Clone(bodyColumns), "rating"), rows)
 }
 
 // The primary art and the art list of an item, the art phase's columns.
@@ -120,6 +129,12 @@ func bodyUpdate(library, id string, body any, facts string) itemUpdate {
 	payload, _ := json.Marshal(body)
 	rating, tagline := cardFields(string(payload))
 	return itemUpdate{Library: library, Id: id, Values: []any{string(payload), facts, rating, tagline}}
+}
+
+func titleBodyUpdate(library, id string, body any, ratings map[string]float64, facts string) itemUpdate {
+	update := bodyUpdate(library, id, body, facts)
+	update.Values = append(update.Values, wallRating(ratings))
+	return update
 }
 
 func artUpdate(library, id, art string, arts []string) itemUpdate {

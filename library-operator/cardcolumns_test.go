@@ -59,8 +59,8 @@ func TestABodyRewriteMovesTheCardColumnsWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	update := bodyUpdate(movie.Library, movie.Id, movieBody{Tagline: "New line.", ContentRating: "R"}, "")
-	if _, err := catalog.UpdateItemBodies(ctx, "movies", []itemUpdate{update}); err != nil {
+	update := titleBodyUpdate(movie.Library, movie.Id, movieBody{Tagline: "New line.", ContentRating: "R"}, nil, "")
+	if _, err := catalog.UpdateTitleBodies(ctx, "movies", []itemUpdate{update}); err != nil {
 		t.Fatal(err)
 	}
 

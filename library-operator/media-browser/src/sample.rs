@@ -9,7 +9,7 @@ use crate::catalog::recency::{self, Candidate};
 use crate::catalog::stream::Tracks;
 use crate::catalog::{
     Answer, Change, Credit, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
-    LibraryEntry, Membership, MovieDetails, MovieSet, Person, PlayItem, Presentation, Query,
+    LibraryEntry, Membership, MovieDetails, MovieSet, Person, PlayItem, Presentation, Query, Score,
     Selection, SeriesDetails, Slot, Sort, Source, TILES, Title, library_name, pool,
 };
 use crate::harness::Waker;
@@ -393,6 +393,7 @@ pub(super) fn sorted(sort: Sort, one: &Slot, other: &Slot) -> std::cmp::Ordering
         Sort::Title => title(),
         Sort::Newest => other.released.cmp(&one.released).then_with(title),
         Sort::Oldest => one.released.cmp(&other.released).then_with(title),
+        Sort::Highest | Sort::Lowest => sort.scored(one.score, other.score).then_with(title),
     }
 }
 
@@ -407,8 +408,21 @@ fn titles(library: &str, sort: Sort) -> Vec<Slot> {
             .map(|number| serial_slot(library, number))
             .collect(),
     };
+    if sort.rates() {
+        slots.iter_mut().for_each(rate);
+    }
     slots.sort_by(|one, other| sorted(sort, one, other));
     slots
+}
+
+// The score of one invented title, as a read in a rating order answers it:
+// the IMDb score, or TMDb's where the title has none.
+pub(super) fn rate(slot: &mut Slot) {
+    let ratings = ratings(trailing(&slot.id));
+    slot.score = ["imdb", "themoviedb"]
+        .iter()
+        .find_map(|site| ratings.iter().find(|(name, _)| name == site))
+        .and_then(|(_, value)| Score::of(*value));
 }
 
 // The tagline of one invented movie. One movie in ten has one, about the
@@ -573,15 +587,25 @@ fn movie_year(number: i64) -> i64 {
 }
 
 // The invented scores of one title, on the three sites the page draws
-// and on TMDb, which it leaves off.
+// and on TMDb, which it leaves off. The IMDb scores run from 3 to 9 and
+// crowd around 6, as a real library's do, so a wall in a rating order draws
+// the bands a real one draws. One title in 41 has no IMDb score, and one in
+// 97 has no score out of ten at all, so such a wall also shows a TMDb score
+// and ends in titles with no number.
 fn ratings(number: i64) -> Vec<(String, f64)> {
+    let imdb = 30 + number % 31 + number / 31 % 31;
     [
-        ("imdb", 5.0 + (number % 50) as f64 / 10.0),
+        ("imdb", imdb as f64 / 10.0),
         ("metacritic", (30 + number % 70) as f64),
         ("themoviedb", 6.0 + (number % 40) as f64 / 10.0),
         ("tomatometerallcritics", (20 + number % 80) as f64),
     ]
     .into_iter()
+    .filter(|(name, _)| match *name {
+        "imdb" => number % 41 != 0 && number % 97 != 0,
+        "themoviedb" => number % 97 != 0,
+        _ => true,
+    })
     .map(|(name, score)| (name.to_string(), score))
     .collect()
 }

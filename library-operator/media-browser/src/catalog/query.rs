@@ -6,8 +6,10 @@
 // This module holds the Query, the Slot a read answers with, and the
 // Answer that names what the query is about.
 
+use std::cmp::Ordering;
+
 use super::progress::Played;
-use super::{Title, library_name};
+use super::{Score, Title, library_name};
 
 /// How a recency query treats episodes. An episode is the only new
 /// thing about a series, and without a fold a season drop is ten slots
@@ -36,8 +38,9 @@ pub enum Order {
     Added,
 }
 
-/// The three orders a library wall can be read in, which the rail's
-/// button cycles. `Newest` and `Oldest` order by the release date and
+/// The five orders a library wall can be read in, which the rail's
+/// button cycles. `Newest` and `Oldest` order by the release date,
+/// `Highest` and `Lowest` by the rating, and
 /// `Title` by the sort key, "The Lantern" under L. Title is a library
 /// wall's default, because a whole library is what a person walks by
 /// name.
@@ -45,6 +48,8 @@ pub enum Order {
 pub enum Sort {
     Newest,
     Oldest,
+    Highest,
+    Lowest,
     #[default]
     Title,
 }
@@ -55,25 +60,48 @@ impl Sort {
         match self {
             Self::Newest => "Newest",
             Self::Oldest => "Oldest",
+            Self::Highest => "Highest",
+            Self::Lowest => "Lowest",
             Self::Title => "Title",
         }
     }
 
-    /// The next order in the cycle. The three orders are one ring, so a
-    /// fourth press is back at the first.
+    /// The next order in the cycle. The five orders are one ring, so a
+    /// fifth press is back at the first.
     pub fn next(&self) -> Self {
         match self {
             Self::Title => Self::Newest,
             Self::Newest => Self::Oldest,
-            Self::Oldest => Self::Title,
+            Self::Oldest => Self::Highest,
+            Self::Highest => Self::Lowest,
+            Self::Lowest => Self::Title,
+        }
+    }
+
+    /// Whether the order is by the rating. A read in one of these orders
+    /// answers each slot's score, and no other read does.
+    pub fn rates(&self) -> bool {
+        matches!(self, Self::Highest | Self::Lowest)
+    }
+
+    /// How two scores compare in this order. A title with no score comes
+    /// after every title that has one, in both directions, because a person
+    /// who asks for the lowest rated asks about ratings. Every other order
+    /// reads no score, and any two are equal in it.
+    pub fn scored(&self, one: Option<Score>, other: Option<Score>) -> Ordering {
+        let last = one.is_none().cmp(&other.is_none());
+        match self {
+            Self::Highest => last.then_with(|| other.cmp(&one)),
+            Self::Lowest => last.then_with(|| one.cmp(&other)),
+            _ => Ordering::Equal,
         }
     }
 }
 
-/// The four orders a genre wall can be read in. `Leads` is the titles
+/// The six orders a genre wall can be read in. `Leads` is the titles
 /// that lead with the genre first, then the rest, each run newest
 /// first; it is a genre wall's default and its own type, so a library
-/// wall cannot be asked for it. The other three are `Sort`.
+/// wall cannot be asked for it. The other five are `Sort`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum GenreSort {
     #[default]
@@ -90,15 +118,20 @@ impl GenreSort {
         }
     }
 
-    /// The next order in the cycle. The four orders are one ring back to
+    /// The next order in the cycle. The six orders are one ring back to
     /// `Leads`.
     pub fn next(&self) -> Self {
         match self {
             Self::Leads => Self::By(Sort::Newest),
-            Self::By(Sort::Newest) => Self::By(Sort::Oldest),
-            Self::By(Sort::Oldest) => Self::By(Sort::Title),
             Self::By(Sort::Title) => Self::Leads,
+            Self::By(Sort::Lowest) => Self::By(Sort::Title),
+            Self::By(sort) => Self::By(sort.next()),
         }
+    }
+
+    /// Whether the order is by the rating, as [`Sort::rates`] says.
+    pub fn rates(&self) -> bool {
+        matches!(self, Self::By(sort) if sort.rates())
     }
 }
 
@@ -328,6 +361,9 @@ pub struct Slot {
     pub art: String,
     pub duration: i64,
     pub rating: String,
+    /// The title's rating out of ten, on the slots of a wall in a rating
+    /// order. Nothing on a title that has none, and on every other read.
+    pub score: Option<Score>,
     /// The tagline the .nfo file held, empty where the read carried none.
     /// A film's card leads with it.
     pub tagline: String,
@@ -362,6 +398,7 @@ impl Slot {
             art: title.art,
             duration: title.duration,
             rating: title.rating,
+            score: None,
             tagline: title.tagline,
             parts: String::new(),
             episode: None,

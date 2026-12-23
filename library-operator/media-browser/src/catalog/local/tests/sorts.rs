@@ -1,6 +1,6 @@
-// The four orders a wall's rail cycles through, as the local catalog answers
+// The title and release orders a wall's rail cycles through, as the local catalog answers
 // them: the three plain orders on a library wall, and those three under
-// the leading order on a genre wall.
+// the leading order on a genre wall. `ratings.rs` holds the rating orders.
 
 use super::*;
 use crate::catalog::{GenreSort, Order};
@@ -59,7 +59,7 @@ fn films(path: &Path) {
 }
 
 #[test]
-fn a_library_wall_answers_each_of_its_three_orders() {
+fn a_library_wall_answers_its_title_and_release_orders() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     films(&path);
@@ -77,7 +77,7 @@ fn a_library_wall_answers_each_of_its_three_orders() {
 }
 
 #[test]
-fn a_series_library_answers_the_same_three_orders() {
+fn a_series_library_answers_the_same_orders() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     insert_show(&path, "one", "amber", "1999");
@@ -107,7 +107,7 @@ fn action(path: &Path) {
 }
 
 #[test]
-fn a_genre_wall_answers_each_of_its_four_orders() {
+fn a_genre_wall_answers_its_leading_title_and_release_orders() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     action(&path);

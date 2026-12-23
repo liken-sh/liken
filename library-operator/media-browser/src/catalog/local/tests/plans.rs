@@ -1,8 +1,11 @@
 use rusqlite::Connection;
 
-use super::super::{alike, details, files, held, item, people, place, progress, series, studios};
+use super::super::{
+    alike, details, files, held, item, library_plan, people, place, progress, series, studios,
+};
 use super::SCHEMA;
 use super::progress::PROGRESS_SCHEMA;
+use crate::catalog::Sort;
 
 fn shipped_schema() -> Connection {
     let connection = Connection::open_in_memory().unwrap();
@@ -259,6 +262,35 @@ fn the_set_read_requires_the_shipped_members_index() {
     requires_index("movies_library_set_id", |connection| {
         details::set(connection, "test/films", "set:1").map(|_| ())
     });
+}
+
+// A library's wall in each order reads each item table through that order's
+// own index, and SQLite sorts at most the ties. The rating orders put a
+// title with no rating last, and `ORDER BY rating IS NULL, rating` would
+// say the same and sort the whole library.
+#[test]
+fn a_library_wall_reads_every_order_off_its_own_index() {
+    let connection = shipped_schema();
+    for (sort, index) in [
+        (Sort::Title, "library_sort_key"),
+        (Sort::Newest, "library_released"),
+        (Sort::Oldest, "library_released"),
+        (Sort::Highest, "library_rating"),
+        (Sort::Lowest, "library_rating"),
+    ] {
+        let plan = library_plan(&connection, sort).unwrap();
+
+        for table in ["movies", "series"] {
+            let search = format!("SEARCH {table} USING INDEX {table}_{index} (library=?)");
+            assert!(plan.contains(&search), "{sort:?}: {plan:#?}");
+        }
+        assert!(
+            !plan
+                .iter()
+                .any(|line| line == "USE TEMP B-TREE FOR ORDER BY"),
+            "{sort:?}: {plan:#?}"
+        );
+    }
 }
 
 #[test]

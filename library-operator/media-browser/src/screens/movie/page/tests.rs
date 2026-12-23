@@ -108,6 +108,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
                 id: "one".into(),
                 name: "Film one".into(),
                 released: "1999".into(),
+                score: None,
                 caption: "Film one".into(),
                 fitted: "Film one".into(),
                 line: facts::Line::of(&["Film one"]),

@@ -33,6 +33,7 @@ mod genres;
 mod held;
 mod identity;
 mod item;
+mod order;
 mod people;
 mod place;
 mod play;
@@ -335,33 +336,65 @@ fn item_table(kind: &str) -> Option<&'static str> {
 // `?1` for both halves, and the sort key is selected only to order the
 // union.
 // The sort formats into the outer ORDER BY. Title reads off the
-// (library, sort_key) index and the two release orders off (library,
-// released), so no order scans.
-fn library_slots(
-    connection: &Connection,
-    library: &str,
-    sort: Sort,
-) -> rusqlite::Result<Vec<Slot>> {
-    let sql = format!(
+// (library, sort_key) index, the two release orders off (library, released),
+// and the two rating orders off (library, rating), so no order scans.
+fn library_sql(sort: Sort) -> String {
+    format!(
         "SELECT * FROM (\
-           SELECT {columns}, {movies} AS seasons, 'movies' AS kind, sort_key \
+           SELECT {columns}, {movies} AS seasons, 'movies' AS kind, sort_key, \
+                  {score} \
            FROM movies WHERE library = ?1 \
            UNION ALL \
-           SELECT {columns}, {series} AS seasons, 'series' AS kind, sort_key \
+           SELECT {columns}, {series} AS seasons, 'series' AS kind, sort_key, \
+                  {score} \
            FROM series WHERE library = ?1\
          ) ORDER BY {ordering}",
         columns = item::COLUMNS,
         movies = item::seasons("movies"),
         series = item::seasons("series"),
+        score = match sort.rates() {
+            true => format!("{} AS score, rating", item::SCORE),
+            false => "NULL AS score".to_string(),
+        },
         ordering = ordering(sort),
-    );
-    collect(connection, &sql, &[&library], |row| {
+    )
+}
+
+// The rating column is null in a row the scan has not written since the
+// column arrived, and the ORDER BY puts that row last. Its slot carries the
+// number from the body, so a rating order sorts the answer again by the
+// number each card shows. Once a full walk has filled the column, the rows
+// are already in that order, and the sort is one comparison for each row.
+fn library_slots(
+    connection: &Connection,
+    library: &str,
+    sort: Sort,
+) -> rusqlite::Result<Vec<Slot>> {
+    let mut rows = collect(connection, &library_sql(sort), &[&library], |row| {
         let kind: String = row.get(item::WIDTH + 1)?;
-        Ok(Slot {
-            seasons: row.get(item::WIDTH)?,
-            ..Slot::of(library, &kind, item::title(row)?)
-        })
-    })
+        Ok((
+            row.get::<_, String>(item::WIDTH + 2)?,
+            Slot {
+                seasons: row.get(item::WIDTH)?,
+                score: item::score(row, item::WIDTH + 3)?,
+                ..Slot::of(library, &kind, item::title(row)?)
+            },
+        ))
+    })?;
+    if sort.rates() {
+        rows.sort_by(|(key, slot), (other_key, other)| {
+            order::compared(sort, (key, slot), (other_key, other))
+        });
+    }
+    Ok(rows.into_iter().map(|(_, slot)| slot).collect())
+}
+
+/// The plan SQLite takes for a library's wall in one order, one line per
+/// step, which the plan test reads.
+#[cfg(test)]
+fn library_plan(connection: &Connection, sort: Sort) -> rusqlite::Result<Vec<String>> {
+    let sql = format!("EXPLAIN QUERY PLAN {}", library_sql(sort));
+    collect(connection, &sql, &[&"test/films"], |row| row.get(3))
 }
 
 // The ORDER BY one sort names. The closed match is all that can reach
@@ -372,6 +405,8 @@ fn ordering(sort: Sort) -> &'static str {
         Sort::Title => "sort_key",
         Sort::Newest => "released DESC, sort_key",
         Sort::Oldest => "released ASC, sort_key",
+        Sort::Highest => "rating DESC, sort_key",
+        Sort::Lowest => "rating ASC NULLS LAST, sort_key",
     }
 }
 

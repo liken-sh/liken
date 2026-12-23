@@ -143,8 +143,8 @@ func TestUpsertMoviesPostsAParameterizedUpsert(t *testing.T) {
 	if strings.Contains(got.sql, "1001") || strings.Contains(got.sql, "Some Film") {
 		t.Errorf("sql = %q, want no values concatenated in", got.sql)
 	}
-	if len(got.params) != 17 {
-		t.Fatalf("params = %d, want 17", len(got.params))
+	if len(got.params) != 18 {
+		t.Fatalf("params = %d, want 18", len(got.params))
 	}
 	if got.params[14] != "[]" {
 		t.Errorf("params[14] = %v, want an empty arts list", got.params[14])
@@ -213,8 +213,8 @@ func TestUpsertSeriesTargetsTheSeriesTable(t *testing.T) {
 	if !strings.Contains(got.sql, "INSERT INTO series") {
 		t.Errorf("sql = %q, want an upsert on series", got.sql)
 	}
-	if len(got.params) != 16 {
-		t.Errorf("params = %d, want 16", len(got.params))
+	if len(got.params) != 17 {
+		t.Errorf("params = %d, want 17", len(got.params))
 	}
 }
 

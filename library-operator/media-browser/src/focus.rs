@@ -104,6 +104,17 @@ pub fn row(index: usize, count: usize, key: &str) -> usize {
     }
 }
 
+/// The next focus on a row that loops: right from the last is the first,
+/// and left from the first is the last. A row of one stays on it.
+pub fn ring(index: usize, count: usize, key: &str) -> usize {
+    match (key, count) {
+        (_, 0) => 0,
+        ("left", _) => (index + count - 1) % count,
+        ("right", _) => (index + 1) % count,
+        _ => index,
+    }
+}
+
 /// The next focus on a list; only up and down move, clamped inside
 /// the count.
 pub fn list(index: usize, count: usize, key: &str) -> usize {
@@ -243,6 +254,22 @@ mod tests {
     #[test]
     fn an_empty_row_holds_focus_at_zero() {
         assert_eq!(row(0, 0, "right"), 0);
+    }
+
+    #[test]
+    fn a_ring_loops_past_either_end() {
+        assert_eq!(ring(1, 3, "right"), 2);
+        assert_eq!(ring(2, 3, "right"), 0);
+        assert_eq!(ring(1, 3, "left"), 0);
+        assert_eq!(ring(0, 3, "left"), 2);
+    }
+
+    #[test]
+    fn a_ring_of_one_an_empty_ring_and_another_key_move_nothing() {
+        assert_eq!(ring(0, 1, "right"), 0);
+        assert_eq!(ring(0, 1, "left"), 0);
+        assert_eq!(ring(0, 0, "right"), 0);
+        assert_eq!(ring(1, 3, "down"), 1);
     }
 
     #[test]

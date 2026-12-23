@@ -1,5 +1,5 @@
 use super::*;
-use crate::catalog::{Fold, Order as Column, Slot, Title};
+use crate::catalog::{Fold, Order as Column, Score, Slot, Title};
 
 const LIBRARY: &str = "screening/films";
 const GENRE: &str = "Western";
@@ -51,6 +51,22 @@ fn titled_wall(runs: &[(&str, usize)]) -> Vec<Item> {
         })
         .collect();
     wall(&titles)
+}
+
+// This many titles of each rating, in the order the pairs are given, and a
+// rating of zero for titles that no site scored.
+fn rated_wall(runs: &[(f64, usize)]) -> Vec<Item> {
+    let mut items = wall(&vec![
+        ("Specimen".to_string(), "1980".to_string());
+        runs.iter().map(|(_, count)| count).sum()
+    ]);
+    let ratings = runs
+        .iter()
+        .flat_map(|(rating, count)| std::iter::repeat_n(*rating, *count));
+    for (item, rating) in items.iter_mut().zip(ratings) {
+        item.score = Score::of(rating);
+    }
+    items
 }
 
 fn library(sort: Sort) -> Query {
@@ -207,6 +223,104 @@ fn a_wall_in_title_order_names_letters_then_ranges() {
 }
 
 #[test]
+fn a_wall_in_rating_order_names_points_and_halves_the_longest_while_they_fit() {
+    // The halves a library's own spread makes: most of it from 5.5 to 8.
+    let spread = [
+        (9.1, 3),
+        (8.6, 20),
+        (8.1, 40),
+        (7.7, 100),
+        (7.2, 150),
+        (6.8, 140),
+        (6.1, 120),
+        (5.6, 40),
+        (5.2, 30),
+        (4.4, 30),
+        (3.1, 12),
+    ];
+    let cases = [
+        (
+            "room for the points alone",
+            Sort::Highest,
+            6,
+            vec!["8", "7", "6", "5", "4", "3"],
+        ),
+        (
+            "room for one more bar, which the longest point takes",
+            Sort::Highest,
+            7,
+            vec!["8", "7", "6.5", "6", "5", "4", "3"],
+        ),
+        (
+            "room for every point longer than four screens",
+            Sort::Highest,
+            12,
+            vec!["8.5", "8", "7.5", "7", "6.5", "6", "5.5", "5", "4", "3"],
+        ),
+        (
+            "the lowest first",
+            Sort::Lowest,
+            12,
+            vec!["3", "4", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5"],
+        ),
+    ];
+
+    for (name, sort, count, want) in cases {
+        let query = library(sort);
+        let mut runs = spread.to_vec();
+        if sort == Sort::Lowest {
+            runs.reverse();
+        }
+        let items = rated_wall(&runs);
+        let region = room(count, "7.5", &query);
+        assert_eq!(labels(&bars(&items, &query, region)), want, "{name}");
+    }
+}
+
+#[test]
+fn a_rating_rail_ends_in_the_titles_no_site_scored() {
+    let cases = [
+        (
+            "a row of them",
+            vec![(6.0, 60), (0.0, 6)],
+            vec!["6", "None"],
+        ),
+        ("less than a row", vec![(6.0, 60), (0.0, 5)], vec!["6"]),
+        ("the whole wall", vec![(0.0, 60)], vec!["None"]),
+    ];
+
+    for (name, runs, want) in cases {
+        for sort in [Sort::Highest, Sort::Lowest] {
+            let query = library(sort);
+            let bars = bars(&rated_wall(&runs), &query, region());
+            assert_eq!(labels(&bars), want, "{name}");
+        }
+    }
+}
+
+// A split that would leave less than a row in one half adds no bar, so the
+// point keeps its own name.
+#[test]
+fn a_point_with_an_almost_empty_half_stays_whole() {
+    let items = rated_wall(&[(7.9, 4), (7.1, 90), (6.0, 12)]);
+    let bars = bars(&items, &library(Sort::Highest), region());
+
+    assert_eq!(labels(&bars), ["7", "6"]);
+}
+
+#[test]
+fn a_rating_rail_too_short_for_its_points_names_ranges_of_them() {
+    let query = library(Sort::Highest);
+    let items = rated_wall(&[(8.0, 20), (7.0, 20), (6.0, 20), (5.0, 20)]);
+    let region = room(2, "8\u{2013}7", &query);
+
+    assert_eq!(
+        labels(&bars(&items, &query, region)),
+        ["8\u{2013}7", "6\u{2013}5"]
+    );
+}
+
+#[test]
 fn a_unit_of_less_than_one_row_folds_into_its_neighbour() {
     let cases = [
         (
@@ -283,6 +397,11 @@ fn every_bar_covers_a_stretch_of_rows_and_the_bars_cover_them_all() {
             "letters",
             titled_wall(&[("Alpha", 13), ("Bravo", 21), ("Charlie", 29)]),
             library(Sort::Title),
+        ),
+        (
+            "ratings",
+            rated_wall(&[(8.2, 13), (7.6, 40), (7.1, 40), (6.0, 7), (0.0, 9)]),
+            library(Sort::Highest),
         ),
         (
             "the leading order",

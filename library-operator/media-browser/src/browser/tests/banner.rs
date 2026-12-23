@@ -128,16 +128,38 @@ fn a_title_with_no_backdrop_never_enters_the_banner_and_focus_skips_it() {
 }
 
 #[test]
-fn left_and_right_move_across_the_banner_and_stop_at_its_ends() {
+fn left_and_right_move_across_the_banner_and_loop_past_its_ends() {
     let mut browser = with_banner();
     browser.key("right");
     assert_eq!(banner(&browser).focus, 1);
     browser.key("right");
+    assert_eq!(banner(&browser).focus, 0);
+    browser.key("left");
     assert_eq!(banner(&browser).focus, 1);
     browser.key("left");
     assert_eq!(banner(&browser).focus, 0);
+}
+
+// The strips under the banner keep their ends. A strip scrolls, so a loop
+// there would send the whole row back across the screen.
+#[test]
+fn a_strip_under_the_banner_stops_at_its_ends() {
+    let mut browser = with_banner();
+    browser.key("down");
+    let focus = |browser: &Browser<Fake, NoArt>| {
+        let home = showing_home(browser);
+        home.blocks[home.focus].strip().expect("a strip").focus
+    };
     browser.key("left");
-    assert_eq!(banner(&browser).focus, 0);
+    assert_eq!(focus(&browser), 0);
+
+    for _ in 0..20 {
+        browser.key("right");
+    }
+    let end = focus(&browser);
+    browser.key("right");
+    assert_eq!(focus(&browser), end);
+    assert!(end > 0);
 }
 
 #[test]

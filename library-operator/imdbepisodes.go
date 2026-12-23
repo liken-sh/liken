@@ -183,7 +183,7 @@ func (e *enricher) writeEpisodeBody(ctx context.Context, absolute, id string) er
 	if err != nil || len(metas) == 0 {
 		return err
 	}
-	_, err = e.catalog.UpdateItemBodies(ctx, "episodes",
+	_, err = e.catalog.UpdateEpisodeBodies(ctx,
 		[]itemUpdate{bodyUpdate(e.library, id, metas[0].Body, metas[0].NFOFacts)})
 	return err
 }

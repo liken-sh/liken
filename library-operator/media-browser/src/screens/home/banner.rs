@@ -168,8 +168,10 @@ impl Banner {
         self.titles.get(self.focus)
     }
 
-    /// Fold one press in. Left and right move across the titles, and select
-    /// opens the current title's page.
+    /// Fold one press in. Left and right move across the titles and loop past
+    /// either end, and select opens the current title's page. The frame shows
+    /// one title at a time and changes it in place, so a press past the last
+    /// title draws as the same change any other press makes.
     pub fn key(&mut self, key: &str, source: &mut dyn Source) -> Step {
         if key == "enter" {
             return match self.focused() {
@@ -177,7 +179,7 @@ impl Banner {
                 None => Step::Stay,
             };
         }
-        self.focus = focus::row(self.focus, self.titles.len(), key);
+        self.focus = focus::ring(self.focus, self.titles.len(), key);
         Step::Stay
     }
 
@@ -210,6 +212,19 @@ mod tests {
         pages.dedup();
         assert_eq!(pages.len(), banner.titles.len());
         assert_eq!(home.focus, 0);
+    }
+
+    #[test]
+    fn a_press_past_either_end_of_a_banner_of_one_title_stays_on_it() {
+        let mut catalog = Catalog;
+        let home = Home::open(&mut catalog, &[], &[]);
+        let titles = home.banner().expect("a banner").titles[..1].to_vec();
+        let mut banner = Banner { titles, focus: 0 };
+
+        for key in ["right", "left"] {
+            banner.key(key, &mut catalog);
+            assert_eq!(banner.focus, 0, "{key}");
+        }
     }
 
     #[test]
