@@ -9,7 +9,7 @@ use super::collect;
 use crate::catalog::birthday;
 use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
-use crate::catalog::recency::WORKS_FLOOR;
+use crate::catalog::recency::{FLOOR, WORKS_FLOOR};
 use crate::catalog::{GenreSort, Order, Query};
 
 /// Every candidate: the genres, then the people, then the sets, each
@@ -22,13 +22,14 @@ pub fn candidates(connection: &Connection, today: Date) -> rusqlite::Result<Vec<
     Ok(pool)
 }
 
-// Every genre with the count of titles that carry it, a title that
-// leads with it counted twice, so a genre that leads is weightier than
-// one that trails.
+// Every genre with enough titles for a strip, weighed by the titles that
+// carry it, and a title that leads with it counts twice, so a genre that
+// leads is weightier than one that trails.
 fn genres(connection: &Connection) -> rusqlite::Result<Vec<Candidate>> {
     let sql = "SELECT genre, COUNT(*) + SUM(rank = 0) FROM genres \
-               WHERE genre != '' GROUP BY genre ORDER BY genre";
-    collect(connection, sql, &[], |row| {
+               WHERE genre != '' GROUP BY genre \
+               HAVING COUNT(*) >= ?1 ORDER BY genre";
+    collect(connection, sql, &[&(FLOOR as i64)], |row| {
         let name: String = row.get(0)?;
         Ok(Candidate {
             query: Query::Genre {
@@ -112,16 +113,16 @@ fn leads(connection: &Connection, person: &Query) -> rusqlite::Result<i64> {
     connection.query_row(sql, (library, path, birthday::BILLED), |row| row.get(0))
 }
 
-// Every set with at least two members, weighed by its member count,
-// because a set of one is its one film.
+// Every set with enough members for a strip, weighed by its member count.
+// A set of three once took the day's place and then drew nothing.
 fn sets(connection: &Connection) -> rusqlite::Result<Vec<Candidate>> {
     let sql = "SELECT sets.library, sets.id, sets.title, COUNT(*) AS members \
                FROM sets JOIN movies ON movies.library = sets.library \
                AND movies.set_id = sets.id \
                GROUP BY sets.library, sets.id \
-               HAVING members >= 2 \
+               HAVING members >= ?1 \
                ORDER BY sets.title, sets.library, sets.id";
-    collect(connection, sql, &[], |row| {
+    collect(connection, sql, &[&(FLOOR as i64)], |row| {
         Ok(Candidate {
             query: Query::Set {
                 library: row.get(0)?,

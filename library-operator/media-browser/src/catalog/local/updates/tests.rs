@@ -92,16 +92,16 @@ fn source_against(agent: &FakeAgent, dir: &TempDir) -> LocalCatalog {
 }
 
 #[test]
-fn the_source_posts_one_subscription_per_item_table() {
+fn the_source_posts_one_subscription_per_catalog_table() {
     let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let _source = source_against(&agent, &dir);
 
-    let streams = agent.subscriptions(3);
+    let streams = agent.subscriptions(4);
 
     assert_eq!(
         streams.into_keys().collect::<Vec<_>>(),
-        ["episodes", "movies", "series"]
+        ["episodes", "movies", "series", "themes"]
     );
 }
 
@@ -110,7 +110,7 @@ fn an_event_marks_changed_and_fires_the_waker() {
     let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let mut source = source_against(&agent, &dir);
-    let mut streams = agent.subscriptions(3);
+    let mut streams = agent.subscriptions(4);
     let (sender, receiver) = mpsc::channel();
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
@@ -122,6 +122,13 @@ fn an_event_marks_changed_and_fires_the_waker() {
 
     assert_eq!(source.changed(), Change::Catalog);
     assert_eq!(source.changed(), Change::None);
+
+    // A scan that adds a theme to films it already holds writes no film.
+    let theme = r#"{"notify":["insert",["default/films","movie:tmdb:7001","heists"]]}"#;
+    send(streams.get_mut("themes").unwrap(), theme);
+    receiver.recv_timeout(DEADLINE).unwrap();
+
+    assert_eq!(source.changed(), Change::Catalog);
 }
 
 #[test]
@@ -134,7 +141,7 @@ fn a_dropped_stream_reconnects_and_marks_everything_changed() {
         Manual::new(),
         Monotonic,
     );
-    let mut streams = agent.subscriptions(3);
+    let mut streams = agent.subscriptions(4);
 
     drop(streams.remove("movies").unwrap());
     let (table, _stream) = agent.subscribe();
@@ -226,7 +233,7 @@ fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
     }));
-    let mut streams = agent.subscriptions(6);
+    let mut streams = agent.subscriptions(7);
 
     send(
         streams.get_mut("plays").unwrap(),

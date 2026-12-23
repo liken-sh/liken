@@ -120,9 +120,9 @@ fn kind(screen: &screens::Screen) -> &'static str {
     }
 }
 
-// Six downs from the top of the invented home page reach the libraries
+// Seven downs from the top of the invented home page reach the libraries
 // strip, whose first slot opens the films and whose second the series.
-const LIBRARIES: [&str; 6] = ["down"; 6];
+const LIBRARIES: [&str; 7] = ["down"; 7];
 
 // Each case: the screen, the presses after `LIBRARIES` or from the top
 // of the home page that reach it, and the presses on it.

@@ -4,7 +4,7 @@
 use super::*;
 use crate::catalog::draw::Date;
 use crate::catalog::pool::{Candidate, Kind};
-use crate::catalog::recency::{WORKS_FLOOR, date_seconds};
+use crate::catalog::recency::{FLOOR, WORKS_FLOOR, date_seconds};
 use crate::catalog::{Answer, GenreEntry, GenreSort, Order};
 
 const FILMS: &str = "default/films";
@@ -262,8 +262,8 @@ fn a_genres_posters_come_from_every_library_and_skip_the_titles_with_no_art() {
     assert_eq!(counts, [1, 3, 1, 5]);
 }
 
-// A person over the works floor, one at it, a set of two, and a set of
-// one, beside the westerns.
+// A person over the works floor, one at it, a set of each size from one to
+// four, and no genre but Western with four titles.
 fn a_pool(path: &Path) {
     westerns(path);
     insert_contributor(path, FILMS, ".contributors/busy", "A Busy One", (0, 1));
@@ -313,6 +313,16 @@ fn a_pool(path: &Path) {
             (),
         )
         .unwrap();
+    insert_set(path, FILMS, "set:three", "The Three");
+    insert_set(path, FILMS, "set:four", "The Four");
+    for number in 0..7 {
+        let id = format!("part-{number}");
+        insert_added_movie(path, FILMS, &id, "1990", 0);
+        let set = ["set:three", "set:four"][usize::from(number >= 3)];
+        connection
+            .execute("UPDATE movies SET set_id = ? WHERE id = ?", (set, &id))
+            .unwrap();
+    }
 }
 
 #[test]
@@ -329,11 +339,11 @@ fn the_pool_holds_every_genre_weighed_with_its_leading_titles_twice() {
         .filter(|candidate| candidate.kind() == Kind::Genre)
         .map(|candidate| (candidate.name.as_str(), candidate.weight))
         .collect();
-    assert_eq!(genres, [("Crime", 2), ("Drama", 3), ("Western", 7)]);
+    assert_eq!(genres, [("Western", 7)]);
     assert_eq!(
         pool[0].query,
         Query::Genre {
-            name: "Crime".into(),
+            name: "Western".into(),
             order: Order::Released,
             sort: GenreSort::default(),
         }
@@ -341,7 +351,7 @@ fn the_pool_holds_every_genre_weighed_with_its_leading_titles_twice() {
 }
 
 #[test]
-fn the_pool_holds_a_person_over_the_floor_and_a_set_of_two() {
+fn the_pool_holds_a_person_over_the_floor_and_a_set_that_fills_a_strip() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     a_pool(&path);
@@ -367,12 +377,37 @@ fn the_pool_holds_a_person_over_the_floor_and_a_set_of_two() {
             &Candidate {
                 query: Query::Set {
                     library: FILMS.into(),
-                    id: "set:pair".into(),
+                    id: "set:four".into(),
                 },
-                name: "The Pair".into(),
-                weight: 2,
+                name: "The Four".into(),
+                weight: 4,
             },
         ]
+    );
+}
+
+// Every candidate of the pool fills the strip the draw would give it. A
+// set of three films and a genre of three titles once took a place in the
+// day's draw, and the strip then drew nothing.
+#[test]
+fn every_candidate_of_the_pool_fills_a_strip() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_pool(&path);
+
+    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let pool = source.pool(TODAY);
+
+    let held: Vec<(&str, bool)> = pool
+        .iter()
+        .map(|candidate| {
+            let slots = source.wall(&candidate.query).slots.len();
+            (candidate.name.as_str(), slots >= FLOOR)
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [("Western", true), ("A Busy One", true), ("The Four", true)]
     );
 }
 

@@ -16,12 +16,14 @@ use crate::catalog::pool::Candidate;
 use crate::catalog::progress::seen::HeldEpisodes;
 use crate::catalog::recency::DRAWN;
 use crate::catalog::reception::Scored;
+use crate::catalog::season::Season;
 use crate::catalog::stream::Tracks;
+use crate::catalog::theme::{self, Held, Member, Theme};
 use crate::catalog::{
     Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
     Identity, LibraryEntry, Membership, MovieDetails, MovieSet, Order, Person, Place, PlayItem,
-    Progress, Query, Reach, Resume, Seen, Selection, SeriesDetails, SeriesReaches, Slot, Sort,
-    Source, Studio, TILES, Touched, Work, library_name, recency,
+    Progress, Query, Reach, Resume, SeasonSort, Seen, Selection, SeriesDetails, SeriesReaches,
+    Slot, Sort, Source, Studio, TILES, Touched, Work, library_name, recency,
 };
 use crate::harness::Waker;
 use crate::tracks::Preferences;
@@ -50,6 +52,7 @@ mod series;
 mod streams;
 mod studios;
 mod subtitles;
+mod themes;
 mod touched;
 mod updates;
 
@@ -77,6 +80,9 @@ pub struct LocalCatalog {
     // The language preferences of the `Player` this browser runs for,
     // which library-operator writes into the environment.
     preferences: Preferences,
+    // The seasons a home page has a strip for, which library-operator
+    // writes into the environment too.
+    seasons: Vec<Season>,
 }
 
 type PersonEntries = Arc<Vec<(String, String)>>;
@@ -86,13 +92,15 @@ struct PageReads {
     people: HashMap<(String, String), PersonEntries>,
     kinds: Option<Arc<HashMap<String, String>>>,
     scored: Option<Arc<Vec<Scored>>>,
+    themes: Option<Arc<Vec<Held>>>,
 }
 
 impl LocalCatalog {
     // `database` is the agent's SQLite file, and `api` is the agent's
-    // loopback HTTP base. One stream per item table follows updates
+    // loopback HTTP base. One stream per table follows updates
     // from construction on, so an event before the first read still
-    // marks a re-read and nothing lands unseen.
+    // marks a re-read and nothing lands unseen. `themes` is beside them,
+    // because a scan can add a theme to titles that do not change.
     pub fn new(database: impl Into<PathBuf>, api: &str) -> Self {
         Self::with_clocks(database, api, Monotonic, Monotonic)
     }
@@ -104,7 +112,7 @@ impl LocalCatalog {
         quiet: impl Clock,
     ) -> Self {
         let shared = Arc::new(updates::Shared::default());
-        for table in ["movies", "series", "episodes"] {
+        for table in ["movies", "series", "episodes", "themes"] {
             updates::follow(
                 shared.clone(),
                 api.to_string(),
@@ -126,7 +134,14 @@ impl LocalCatalog {
             streams: true,
             kept: None,
             preferences: Preferences::default(),
+            seasons: Vec::new(),
         }
+    }
+
+    /// The same source with the seasons its home page has a strip for.
+    pub fn with_seasons(mut self, seasons: Vec<Season>) -> Self {
+        self.seasons = seasons;
+        self
     }
 
     /// The same source with the `Player`'s language preferences, which a
@@ -330,6 +345,24 @@ impl LocalCatalog {
             reads.scored = Some(scored.clone());
         }
         scored
+    }
+}
+
+impl LocalCatalog {
+    // The films and series of one theme.
+    fn themed(&mut self, theme: &Theme) -> Vec<Member> {
+        let Some(kinds) = self.library_kinds() else {
+            return Vec::new();
+        };
+        self.read(|connection| themes::titles(connection, &theme.slug, &kinds))
+    }
+
+    // The episodes of one theme, as `themes::episodes` reads them.
+    fn themed_episodes(&mut self, theme: &Theme, stills: bool) -> Vec<Member> {
+        let Some(kinds) = self.library_kinds() else {
+            return Vec::new();
+        };
+        self.read(|connection| themes::episodes(connection, &theme.slug, stills, &kinds))
     }
 }
 
@@ -596,6 +629,22 @@ impl Source for LocalCatalog {
                     slots: self.read(|connection| disputed::titles(connection, &films, *side)),
                 }
             }
+            Query::Subgenre { theme, sort } => Answer {
+                name: String::new(),
+                slots: theme::sorted(self.themed(theme), *sort),
+            },
+            Query::Season { theme, sort } => Answer {
+                name: String::new(),
+                slots: theme::ordered(self.themed(theme), theme, *sort),
+            },
+            Query::SeasonEpisodes { theme, picked } => {
+                let episodes = self.themed_episodes(theme, picked.is_some());
+                let sort = picked.map_or(SeasonSort::Strongest, SeasonSort::Picked);
+                Answer {
+                    name: String::new(),
+                    slots: theme::ordered(episodes, theme, sort),
+                }
+            }
         }
     }
 
@@ -605,8 +654,29 @@ impl Source for LocalCatalog {
 
     fn pool(&mut self, today: Date) -> Vec<Candidate> {
         let mut pool = self.read(|connection| pool::candidates(connection, today));
+        pool.extend(theme::candidates(&self.themes(), &pool));
         pool.extend(crate::catalog::pool::listed(self, today));
         pool
+    }
+
+    fn seasons(&self) -> Vec<Season> {
+        self.seasons.clone()
+    }
+
+    // A page asks twice, for its season and for the pool.
+    fn themes(&mut self) -> Arc<Vec<Held>> {
+        if let Some(themes) = self
+            .page_reads
+            .as_ref()
+            .and_then(|reads| reads.themes.as_ref())
+        {
+            return themes.clone();
+        }
+        let themes = Arc::new(self.read(themes::held));
+        if let Some(reads) = self.page_reads.as_mut() {
+            reads.themes = Some(themes.clone());
+        }
+        themes
     }
 
     fn movie(&mut self, library: &str, id: &str) -> Option<MovieDetails> {
@@ -858,6 +928,7 @@ impl Source for LocalCatalog {
             streams: false,
             kept: None,
             preferences: self.preferences.clone(),
+            seasons: self.seasons.clone(),
         }))
     }
 }

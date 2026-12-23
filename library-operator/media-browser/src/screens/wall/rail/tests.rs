@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog::theme::Theme;
 use crate::catalog::{Fold, Order as Column, Score, Slot, Title};
 
 const LIBRARY: &str = "screening/films";
@@ -369,6 +370,27 @@ fn a_genre_wall_whose_titles_all_lead_with_it_draws_one_bar() {
     assert_eq!(
         labels(&bars(&items, &genre(GenreSort::Leads), region())),
         ["primarily Western"]
+    );
+}
+
+// How strongly a title belongs to a season is on no card, so the order
+// has nothing to jump between.
+#[test]
+fn a_seasons_wall_draws_one_bar_until_the_button_sorts_it() {
+    let items = dated_wall(&[("1990", 60), ("1980", 60)]);
+    let season = |sort| Query::Season {
+        theme: Theme {
+            slug: "christmas".into(),
+            name: "Christmas".into(),
+        },
+        sort,
+    };
+    let drawn = |sort| bars(&items, &season(sort), region());
+
+    assert_eq!(labels(&drawn(SeasonSort::Strongest)), ["Christmas"]);
+    assert_eq!(
+        labels(&drawn(SeasonSort::By(Sort::Newest))),
+        ["1990", "1980"]
     );
 }
 

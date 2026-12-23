@@ -78,6 +78,7 @@ impl Candidate {
             Query::Person { .. } => Kind::Person,
             Query::Set { .. } => Kind::Set,
             Query::Anniversaries { .. } | Query::Disputed { .. } => Kind::List,
+            // A subgenre stands where a genre does, so both are one kind.
             _ => Kind::Genre,
         }
     }

@@ -180,6 +180,10 @@ impl Source for Catalog {
                 name: String::new(),
                 slots: draw::disputed(*side),
             },
+            // The sample invents no theme.
+            Query::Subgenre { .. } | Query::Season { .. } | Query::SeasonEpisodes { .. } => {
+                Answer::default()
+            }
         }
     }
 

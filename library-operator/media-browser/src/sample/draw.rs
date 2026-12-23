@@ -2,8 +2,8 @@
 // a run with no catalog opens a home page with drawn strips.
 
 use super::{
-    ARRIVALS_FROM, Catalog, DAY, FEATURES, IMPORT_STEP_DAYS, IN_SETS, MOVIES, PER_SET, SERIALS,
-    SERIALS_LIBRARY, movie, movie_arrival, people, rate, ratings, serial_slot, sorted, trailing,
+    ARRIVALS_FROM, Catalog, DAY, FEATURES, IMPORT_STEP_DAYS, MOVIES, SERIALS, SERIALS_LIBRARY,
+    movie, movie_arrival, people, rate, ratings, serial_slot, sorted, trailing,
 };
 use crate::catalog::draw::Date;
 use crate::catalog::pool::{Candidate, listed};
@@ -107,8 +107,8 @@ pub fn genres() -> Vec<GenreEntry> {
 }
 
 /// The invented pool: every genre weighed as the catalog weighs it, the
-/// one invented person over the works floor, every invented set with its
-/// members, and the lists of the day.
+/// one invented person over the works floor, and the lists of the day. The
+/// invented sets have three films each, too few for a strip, so none is here.
 pub fn pool(today: Date) -> Vec<Candidate> {
     let mut pool: Vec<Candidate> = GENRES
         .iter()
@@ -137,16 +137,6 @@ pub fn pool(today: Date) -> Vec<Candidate> {
         name: people::PROLIFIC_NAME.into(),
         weight: people::works(FEATURES, people::PROLIFIC).len() as u64,
     });
-    for set in 1..=IN_SETS / PER_SET {
-        pool.push(Candidate {
-            query: Query::Set {
-                library: FEATURES.into(),
-                id: format!("set:sample:{set:02}"),
-            },
-            name: format!("The Specimen Cycle {set:02}"),
-            weight: PER_SET as u64,
-        });
-    }
     pool.extend(listed(&mut Catalog, today));
     pool
 }
@@ -338,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pool_holds_every_genre_the_prolific_writer_and_every_set() {
+    fn the_pool_holds_every_genre_the_prolific_writer_and_no_set() {
         let pool = Catalog.pool(TODAY);
         let genres: Vec<&str> = pool
             .iter()
@@ -360,13 +350,7 @@ mod tests {
             people[0].weight
         );
 
-        let sets: Vec<&Candidate> = pool
-            .iter()
-            .filter(|candidate| candidate.kind() == Kind::Set)
-            .collect();
-        assert_eq!(sets.len() as i64, IN_SETS / PER_SET);
-        assert_eq!(sets[0].name, "The Specimen Cycle 01");
-        assert_eq!(Catalog.wall(&sets[0].query).name, sets[0].name);
+        assert!(pool.iter().all(|candidate| candidate.kind() != Kind::Set));
     }
 
     #[test]

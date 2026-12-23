@@ -36,6 +36,14 @@ pub mod birthday;
 // where they disagreed.
 pub mod reception;
 
+/// The seasons of the year a home page has a strip for, and the one a day
+/// falls in.
+pub mod season;
+
+/// The themes a title carries, such as a season or a subgenre, and the orders
+/// their titles are read in.
+pub mod theme;
+
 // The draw module: the date seed and the weighted draw of the day's
 // strips from the pool.
 pub mod draw;
@@ -95,7 +103,7 @@ pub use mark::Mark;
 pub use progress::{
     Place, Played, Progress, Reach, Resume, Seen, SeriesReach, SeriesReaches, Touched, Work,
 };
-pub use query::{Answer, Counts, Fold, GenreSort, InSeries, Order, Query, Slot, Sort};
+pub use query::{Answer, Counts, Fold, GenreSort, InSeries, Order, Query, SeasonSort, Slot, Sort};
 pub use score::Score;
 pub use studio::Studio;
 pub use subtitle::{Subtitle, SubtitleImage, Track};
@@ -535,12 +543,24 @@ pub trait Source {
     fn wall(&mut self, query: &Query) -> Answer;
 
     /// Every candidate strip this day may draw, with its weight: every
-    /// genre, every person with more than `WORKS_FLOOR` works or the ones
-    /// whose birthday it is, every set with at least two members, and every
-    /// list with enough films for a strip. The pool is one read because the
+    /// person with more than `WORKS_FLOOR` works or the ones
+    /// whose birthday it is, and every genre, subgenre, set, and list with
+    /// enough titles for a strip. The pool is one read because the
     /// draw is a pure function of the date and the pool, so the draw needs
     /// nothing else.
     fn pool(&mut self, today: draw::Date) -> Vec<pool::Candidate>;
+
+    /// The seasons the home page has a strip for. A source that was told of
+    /// none has none.
+    fn seasons(&self) -> Vec<season::Season> {
+        Vec::new()
+    }
+
+    /// How much of each theme the catalog holds, as one count. A source
+    /// that knows no themes holds none.
+    fn themes(&mut self) -> std::sync::Arc<Vec<theme::Held>> {
+        Default::default()
+    }
 
     /// One movie's details, or nothing where the library holds no movie
     /// under that id.

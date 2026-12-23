@@ -76,9 +76,30 @@ impl Date {
 
 // splitmix64, seeded once from the date. The same date walks the same
 // sequence.
-struct Generator(u64);
+pub(super) struct Generator(u64);
 
 impl Generator {
+    /// The sequence of one day for one name, so two draws of one day do not
+    /// walk together.
+    pub(super) fn of(date: Date, name: &str) -> Self {
+        Self(name.bytes().fold(date.seed(), |seed, byte| {
+            Self(seed ^ u64::from(byte)).next()
+        }))
+    }
+
+    /// The index the next number lands on, where each index is as likely as
+    /// its weight. The weights add to more than zero.
+    pub(super) fn weighted(&mut self, weights: &[u64]) -> usize {
+        let mut point = self.next() % weights.iter().sum::<u64>();
+        for (index, weight) in weights.iter().enumerate() {
+            if point < *weight {
+                return index;
+            }
+            point -= weight;
+        }
+        0
+    }
+
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
@@ -106,18 +127,11 @@ pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
             true => (0..remaining.len()).collect(),
             false => fresh,
         };
-        let total: u64 = eligible.iter().map(|index| remaining[*index].weight).sum();
-        let mut point = generator.next() % total;
-        let mut chosen = eligible[0];
-        for index in eligible {
-            let weight = remaining[index].weight;
-            if point < weight {
-                chosen = index;
-                break;
-            }
-            point -= weight;
-        }
-        let candidate = remaining.remove(chosen);
+        let weights: Vec<u64> = eligible
+            .iter()
+            .map(|index| remaining[*index].weight)
+            .collect();
+        let candidate = remaining.remove(eligible[generator.weighted(&weights)]);
         kinds.insert(candidate.kind());
         remaining.retain(|other| other.kind() != candidate.kind() || other.kind().repeats());
         drawn.push(candidate.clone());

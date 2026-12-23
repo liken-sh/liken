@@ -10,9 +10,9 @@ use crate::focus;
 use crate::screens::{Item, Step, movie, series, slots};
 use crate::views::ratings;
 
-/// The most titles the banner holds. Four drawn strips and two recency
-/// strips feed it, and a longer row of indicators reads as noise.
-pub const MOST: usize = 6;
+/// The most titles the banner holds. A season's strip, four drawn strips,
+/// and two recency strips feed it, and a longer row of indicators reads as noise.
+pub const MOST: usize = 7;
 
 /// One title of the banner: the item a select opens, and the words and
 /// art paths the frame draws.

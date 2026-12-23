@@ -2,7 +2,7 @@ use rusqlite::Connection;
 
 use super::super::{
     alike, anniversaries, details, files, held, item, library_plan, people, place, progress,
-    series, studios,
+    series, studios, themes,
 };
 use super::SCHEMA;
 use super::progress::PROGRESS_SCHEMA;
@@ -249,6 +249,21 @@ fn the_anniversaries_read_searches_the_shipped_release_index() {
             .all(|line| line.contains("COVERING INDEX")),
         "{plan:#?}"
     );
+}
+
+// A season's strips are read on every read of the home page. The process
+// puts the answer in order, so the reads only have to find the rows.
+#[test]
+fn the_reads_of_a_theme_search_the_shipped_index() {
+    let plan = themes::plans(&shipped_schema()).unwrap();
+    assert!(
+        plan.iter().all(|line| !line.starts_with("SCAN")),
+        "{plan:#?}"
+    );
+    let searches = plan
+        .iter()
+        .filter(|line| line.contains("USING INDEX themes_library_theme_score"));
+    assert_eq!(searches.count(), 2, "{plan:#?}");
 }
 
 // The studios read runs once on every title page that opens, and no

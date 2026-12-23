@@ -525,7 +525,11 @@ impl Source for Fake {
                 crate::catalog::franchise::answer(self.franchise(library, id))
             }
             Query::Released { fold, .. } | Query::Added { fold, .. } => self.recency(*fold),
-            Query::Anniversaries { .. } | Query::Disputed { .. } => Answer::default(),
+            Query::Anniversaries { .. }
+            | Query::Disputed { .. }
+            | Query::Subgenre { .. }
+            | Query::Season { .. }
+            | Query::SeasonEpisodes { .. } => Answer::default(),
             Query::Genre { name, .. } | Query::Studio { name, .. } => Answer {
                 name: name.clone(),
                 slots: (1..=self.movies)

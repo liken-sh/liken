@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::fault::Fault;
 use crate::audience;
+use crate::catalog::season::{self, Season};
 use crate::tracks::{self, Preferences};
 
 /// The seconds the browser waits for a window, or shows an old picture,
@@ -153,6 +154,9 @@ pub struct Options {
     /// [`tracks::preferences::VARIABLE`]. A run that misses them marks no
     /// subtitle track on a movie's page.
     pub preferences: Preferences,
+    /// The seasons a home page has a strip for, from [`season::VARIABLE`]. A
+    /// run that misses them draws no strip of a season.
+    pub seasons: Vec<Season>,
 }
 
 impl Default for Options {
@@ -183,6 +187,7 @@ impl Default for Options {
             plays_topic: String::new(),
             metrics_address: None,
             preferences: Preferences::default(),
+            seasons: Vec::new(),
         }
     }
 }
@@ -282,7 +287,8 @@ impl Options {
 impl Options {
     /// Read what the container was told. A pod cannot discover the
     /// grace the operator set, the three topics this operator names, or the
-    /// `Player`'s resolved preferences, so all of them arrive in the
+    /// `Player`'s resolved preferences, or the seasons of the namespace's
+    /// `Catalog`, so all of them arrive in the
     /// environment and none is a flag. The bus
     /// wiring arrives the same way and `media-screen` reads it, so none
     /// of it is here.
@@ -301,6 +307,7 @@ impl Options {
         self.metrics_address = metrics_address(&value(METRICS_ADDRESS).unwrap_or_default());
         self.preferences =
             Preferences::parse(&value(tracks::preferences::VARIABLE).unwrap_or_default());
+        self.seasons = season::parse(&value(season::VARIABLE).unwrap_or_default());
     }
 }
 

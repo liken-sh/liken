@@ -75,6 +75,30 @@ pub enum Candidate {
     },
 }
 
+impl Candidate {
+    /// The candidate as a slot of its own, with no fold. An episode draws
+    /// its still, or the poster of its series where `stills` is off.
+    pub fn alone(self, stills: bool) -> Slot {
+        match self {
+            Self::Movie { slot } => slot,
+            Self::Episode {
+                library,
+                episode,
+                season,
+                number,
+                series,
+                ..
+            } => {
+                let mut slot = episode_slot(&library, episode, season, number, &series);
+                if !stills {
+                    slot.art = series.art;
+                }
+                slot
+            }
+        }
+    }
+}
+
 /// The fold behind a recency strip. The read answers at most `PAGES`
 /// pages in one vector, and the fold consumes the same `CANDIDATES`-row
 /// prefixes as separate page reads. It stops when a page is short, the

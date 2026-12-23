@@ -52,9 +52,7 @@ fn candidate_sql(order: Order) -> String {
            WHERE keys.kind = 0 \
            UNION ALL \
            SELECT {episode_columns}, keys.library, keys.added, 'episodes' AS kind, \
-                  keys.series, keys.season, keys.episode, \
-                  series.title, series.art, series.released, series.duration, \
-                  IFNULL(series.content_rating, json_extract(series.body, '$.contentRating')), series.arts, \
+                  {in_series}, \
                   keys.{key} AS ordering, keys.kind AS tie_kind \
            FROM candidate_keys AS keys \
            JOIN episodes ON episodes.library = keys.library AND episodes.id = keys.id \
@@ -63,6 +61,7 @@ fn candidate_sql(order: Order) -> String {
          ) ORDER BY ordering DESC, library, id, tie_kind",
         movie_columns = MOVIE_COLUMNS,
         episode_columns = EPISODE_COLUMNS,
+        in_series = IN_SERIES,
         key = column(order),
     )
 }
@@ -74,10 +73,23 @@ const MOVIE_COLUMNS: &str = "movies.id, movies.title, movies.released, movies.ar
                              movies.duration, \
                              IFNULL(movies.content_rating, json_extract(movies.body, '$.contentRating')), \
                              IFNULL(movies.tagline, json_extract(movies.body, '$.tagline'))";
-const EPISODE_COLUMNS: &str = "episodes.id, episodes.title, episodes.released, episodes.art, \
+pub const EPISODE_COLUMNS: &str = "episodes.id, episodes.title, episodes.released, episodes.art, \
                                episodes.duration, '', ''";
 
-fn candidate(row: &Row<'_>) -> rusqlite::Result<Candidate> {
+/// Where an episode is in its series, and the series' own row, which an
+/// episode candidate reads after its library, its arrival, and its kind.
+pub const IN_SERIES: &str = "episodes.series, episodes.season, episodes.episode, \
+                             series.title, series.art, series.released, series.duration, \
+                             IFNULL(series.content_rating, \
+                                    json_extract(series.body, '$.contentRating')), \
+                             series.arts";
+
+/// How many columns [`candidate`] reads, so a read that selects more after
+/// them counts its own from there.
+pub const WIDTH: usize = item::WIDTH + 12;
+
+/// One candidate from those columns.
+pub fn candidate(row: &Row<'_>) -> rusqlite::Result<Candidate> {
     let mut title = item::title(row)?;
     // The columns the union selects after the ones every list reads.
     let at = |column: usize| item::WIDTH + column;

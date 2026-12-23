@@ -226,6 +226,17 @@ fn the_operator_names_the_player_s_preferences() {
 }
 
 #[test]
+fn the_operator_names_the_seasons_and_a_run_without_them_has_none() {
+    let options = environment(&[(
+        crate::catalog::season::VARIABLE,
+        r#"[{"theme":"christmas","name":"Christmas","from":"12-01","to":"12-26"}]"#,
+    )]);
+    assert_eq!(options.seasons.len(), 1);
+    assert_eq!(options.seasons[0].theme, "christmas");
+    assert!(environment(&[]).seasons.is_empty());
+}
+
+#[test]
 fn the_operator_arms_the_watchdog() {
     let options = environment(&[(WINDOW_GRACE, "15")]);
     assert_eq!(options.window_grace, Some(Duration::from_secs(15)));

@@ -105,6 +105,12 @@ takes on a movie's page (section 5). A change to them replaces the pod.
     kubectl -n media get pod living-room-media-browser \
       -o jsonpath='{.spec.containers[?(@.name=="browser")].env[?(@.name=="LIBRARY_MEDIA_PREFERENCES")].value}'
 
+The variable `LIBRARY_SEASONS` holds the seasons of the namespace's
+`Catalog`, as a JSON list with the theme, the name, and the first and
+last day of each. The home page has strips for a season on its days
+(section 5). The variable is absent when the `Catalog` turns the seasons
+off, and then no strip of a season appears.
+
 ## 3. How presses reach it
 
 The `Player`'s `status.idle.bus` names the bus topics for the
@@ -183,8 +189,9 @@ Enter on the rail's sort button cycles
 ## 5. The screens
 
 The home page is the bottom of the stack. It draws a banner, a
-continue-watching row, what was recently released and recently added,
-a few strips chosen for the day, the libraries row, and every genre.
+continue-watching row, the strips of the season, what was recently
+released and recently added, a few strips chosen for the day, the
+libraries row, and every genre.
 The banner shows one title at a time. Left and right change it, and the
 banner loops: right on the last title shows the first, and left on the
 first shows the last. Every other row stops at its ends.
@@ -193,13 +200,14 @@ with its count. A wall longer than eight rows draws the rail.
 
 ### The order of a wall
 
-The rail of a library's wall, a genre's, and a studio's starts with the
-sort button, which names the wall's order. Each Enter on it takes the
-next one:
+The rail of a library's wall, a genre's, a subgenre's, a season's, and a
+studio's starts with the sort button, which names the wall's order. Each
+Enter on it takes the next one:
 
 | Button | Order | The rail's bars |
 |---|---|---|
 | `Genre` | the titles with this genre first in their list, then the others, each newest first. Only a genre's wall has it | the two groups |
+| `Season` | the titles that belong to the season most first. Only a season's wall has it | one bar |
 | `Newest` | the latest release first | years or decades |
 | `Oldest` | the earliest release first | years or decades |
 | `Highest` | the highest rating first | rating bands |
@@ -207,7 +215,8 @@ next one:
 | `Title` | by title, without a leading "The", "A", or "An" | letters |
 
 After `Title`, the button starts again from the top. A library's wall
-opens in `Title`, a genre's in `Genre`, and a studio's in `Newest`.
+opens in `Title`, a genre's in `Genre`, a subgenre's in `Highest`, a
+season's in `Season`, and a studio's in `Newest`.
 
 The rating is the IMDb rating. A title that IMDb has not rated uses its
 TMDb rating, which is also out of 10. A title with neither comes last in
@@ -227,10 +236,32 @@ that find ratings for the titles that lack one.
 
 ### The rows of the home page
 
+In December the home page has a strip of Christmas films and series
+under the continue-watching row, and a strip of Christmas episodes under
+that. The `Catalog` sets which seasons there are and the days of each
+([seasons](/docs/guides/catalog/#seasons)), and the scan decides which
+titles belong to them
+([themes](/docs/guides/enrichment/#themes)). A strip needs at least 4
+titles. If two seasons include today, the shorter one has the strips, and
+if it has too few titles for a strip, the other one does. The banner
+shows a title from the season first.
+
+The order of a season's strip changes every day. The titles that belong
+to the season most are the most likely to be near the front. "See all"
+at the end of the strip opens every title of the season. The wall of a
+season's episodes shows each episode under the poster of its series, and
+Enter on one opens the series at that episode.
+
+The day starts at midnight in the `spec.timeZone` of the default
+`MediaPreferences`. Without one the browser uses UTC, so a season can
+start and end some hours early or late.
+
 The strips chosen for the day depend on the date, so they stay the same
 all day, and the browser chooses again when the shade lifts on another
-day. It picks up to four: a genre, a person, a set, and one of these
-lists of films:
+day. It picks up to four: a genre or a subgenre, a person, a set, and one
+of the lists of films in the table below. About half of the days have a
+subgenre, such as Heists or Neo-noir, in place of a genre. A genre, a
+subgenre, or a set needs at least 4 titles to be chosen.
 
 | Strip | The films in it | The line under each |
 |---|---|---|

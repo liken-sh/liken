@@ -374,3 +374,88 @@ fn an_order_by_anything_but_the_rating_reads_no_score() {
     assert!(!GenreSort::Leads.rates());
     assert!(GenreSort::By(Sort::Lowest).rates());
 }
+
+// A day in December, which a season's strips are picked for.
+const TODAY: Date = Date {
+    year: 2026,
+    month: 12,
+    day: 22,
+};
+
+fn christmas() -> Theme {
+    Theme {
+        slug: "christmas".into(),
+        name: "Christmas".into(),
+    }
+}
+
+// The wall opens strongest first and never in the day's pick, and its
+// button cycles back to the order it opened in.
+#[test]
+fn a_season_opens_strongest_first_and_cycles_back_to_it() {
+    let strip = Query::Season {
+        theme: christmas(),
+        sort: SeasonSort::Picked(TODAY),
+    };
+    let opened = strip.all_titles();
+    assert_eq!(
+        opened,
+        Query::Season {
+            theme: christmas(),
+            sort: SeasonSort::Strongest,
+        }
+    );
+    let mut query = opened.clone();
+    let mut words = Vec::new();
+    for _ in 0..6 {
+        words.push(query.sort_word().expect("a season draws a button"));
+        query = query.resorted();
+    }
+    assert_eq!(
+        words,
+        ["Season", "Newest", "Oldest", "Highest", "Lowest", "Title"]
+    );
+    assert_eq!(query, opened);
+    assert_eq!(
+        opened.heading("ignored", counts(52, 51, 1)),
+        "Christmas · 51 movies, 1 series"
+    );
+}
+
+#[test]
+fn the_episodes_of_a_season_open_a_wall_with_no_button() {
+    let strip = Query::SeasonEpisodes {
+        theme: christmas(),
+        picked: Some(TODAY),
+    };
+    let opened = strip.all_titles();
+    assert_eq!(
+        opened,
+        Query::SeasonEpisodes {
+            theme: christmas(),
+            picked: None,
+        }
+    );
+    assert_eq!(opened.sort_word(), None);
+    assert_eq!(opened.resorted(), opened);
+    assert_eq!(opened.name("ignored"), "Christmas episodes");
+}
+
+#[test]
+fn a_subgenre_opens_its_own_wall_and_cycles_the_library_orders() {
+    let heists = |sort| Query::Subgenre {
+        theme: Theme {
+            slug: "heists".into(),
+            name: "Heists".into(),
+        },
+        sort,
+    };
+    let strip = heists(Sort::Highest);
+    assert_eq!(strip.all_titles(), strip);
+    assert_eq!(strip.sort_word(), Some("Highest"));
+    assert_eq!(strip.resorted(), heists(Sort::Lowest));
+    assert_eq!(
+        strip.heading("ignored", counts(18, 18, 0)),
+        "Heists · 18 movies"
+    );
+}

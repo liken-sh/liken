@@ -21,6 +21,7 @@ mod series;
 mod sorts;
 mod studios;
 mod subtitles;
+mod themes;
 mod video;
 
 use std::fs;

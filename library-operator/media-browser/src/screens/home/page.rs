@@ -6,7 +6,7 @@ use super::banner::{Banner, Title};
 use super::{Block, Row, Strip, rows};
 use crate::audience::Viewer;
 use crate::catalog::draw::{self, Date};
-use crate::catalog::{Query, Source};
+use crate::catalog::{Query, Source, season};
 use crate::screens::{Item, reached};
 
 /// Every row of the home page as one read answered them, with the date
@@ -58,7 +58,9 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     let scope = PageRead::begin(source);
     let source = &mut *scope.source;
     let seconds = today.seconds();
-    let mut blocks: Vec<Block> = rows(seconds, draw::draw(today, &source.pool(today)))
+    let season = season::strips(&source.seasons(), &source.themes(), today);
+    let drawn = draw::draw(today, &source.pool(today));
+    let mut blocks: Vec<Block> = rows(seconds, season, drawn)
         .into_iter()
         .filter(|row| !(people.is_empty() && *row == Row::Continue))
         .map(Block::new)
@@ -139,11 +141,13 @@ fn released(blocks: &[Block]) -> Vec<Item> {
         .unwrap_or_default()
 }
 
-// The banner's titles from the drawn strips, then the two recency
-// strips. The banner is read after the strips because it holds one title
+// The banner's titles from the season's strip, then the drawn strips, then
+// the two recency strips. The banner is read after the strips because it holds one title
 // from each of them.
 // The continue-watching row feeds the banner nothing, because a work the
-// audience already started is not one to introduce.
+// audience already started is not one to introduce. The episodes of a season
+// feed it nothing either, because the banner shows an episode as its series,
+// and nothing there would say what the series has to do with the season.
 fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
     let strips: Vec<&Strip> = blocks.iter().filter_map(Block::strip).collect();
     let (recency, drawn): (Vec<&Strip>, Vec<&Strip>) = strips
@@ -151,7 +155,11 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
         .filter(|strip| {
             !matches!(
                 strip.row,
-                Row::Continue | Row::Libraries | Row::Genres | Row::Franchises
+                Row::Continue
+                    | Row::Libraries
+                    | Row::Genres
+                    | Row::Franchises
+                    | Row::Query(Query::SeasonEpisodes { .. })
             )
         })
         .partition(|strip| strip.row.recency());

@@ -1,0 +1,290 @@
+// The themes as the local catalog answers them: the strips of a season, the
+// walls behind them, the subgenres in the pool, and the catalogs that hold
+// no theme.
+
+use super::*;
+use crate::catalog::draw::Date;
+use crate::catalog::season::{self, Season};
+use crate::catalog::theme::Theme;
+use crate::catalog::{Answer, SeasonSort};
+use crate::screens::home::{self, Block, Row};
+
+const FILMS: &str = "default/films";
+const SHOWS: &str = "default/shows";
+
+const TODAY: Date = Date {
+    year: 2026,
+    month: 12,
+    day: 22,
+};
+
+fn christmas() -> Theme {
+    Theme {
+        slug: "christmas".into(),
+        name: "Christmas".into(),
+    }
+}
+
+fn seasons() -> Vec<Season> {
+    season::parse(r#"[{"theme":"christmas","name":"Christmas","from":"12-01","to":"12-26"}]"#)
+}
+
+// One row of a theme, for an item of this kind.
+fn insert_theme(path: &Path, row: (&str, &str, &str), theme: (&str, &str, i64), score: i64) {
+    let (library, item, kind) = row;
+    let (slug, name, season) = theme;
+    Connection::open(path)
+        .unwrap()
+        .execute(
+            "INSERT INTO themes (library, item, theme, kind, name, season, score) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (library, item, slug, kind, name, season, score),
+        )
+        .unwrap();
+}
+
+const CHRISTMAS: (&str, &str, i64) = ("christmas", "Christmas", 1);
+
+// Five films, a series, and four episodes of Christmas, each a point
+// stronger than the one before it. Every film has a backdrop.
+fn a_december(path: &Path) {
+    for number in 0..5 {
+        let id = format!("film-{number}");
+        insert_added_movie(path, FILMS, &id, "1990", 0);
+        insert_theme(path, (FILMS, &id, "movies"), CHRISTMAS, 4 + number);
+        insert_file(
+            path,
+            FILMS,
+            &format!("{id}/fanart.jpg"),
+            &id,
+            "image",
+            "backdrop",
+        );
+    }
+    insert_series_page(path, SHOWS, "serial", "2004", "{}");
+    insert_theme(path, (SHOWS, "serial", "series"), CHRISTMAS, 20);
+    for number in 1..=4 {
+        let id = format!("episode-{number}");
+        insert_episode(path, SHOWS, &id, "serial", 1, number);
+        insert_theme(path, (SHOWS, &id, "episodes"), CHRISTMAS, 4 + number);
+    }
+}
+
+fn ids(answer: &Answer) -> Vec<&str> {
+    answer.slots.iter().map(|slot| slot.id.as_str()).collect()
+}
+
+fn source(path: &Path) -> LocalCatalog {
+    LocalCatalog::new(path, NO_AGENT).with_seasons(seasons())
+}
+
+// The page of one day, as the row and the item count of each strip.
+fn strips(source: &mut LocalCatalog, today: Date) -> Vec<(Row, usize)> {
+    home::read(source, today, &[], &[])
+        .blocks
+        .iter()
+        .filter_map(Block::strip)
+        .map(|strip| (strip.row.clone(), strip.items.len()))
+        .collect()
+}
+
+#[test]
+fn a_season_leads_the_strips_of_the_page_and_the_banner() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+
+    let page = home::read(&mut source(&path), TODAY, &[], &[]);
+
+    let headings: Vec<&str> = page
+        .blocks
+        .iter()
+        .filter_map(Block::strip)
+        .map(|strip| strip.heading.as_str())
+        .collect();
+    assert_eq!(
+        headings[..4],
+        [
+            "Christmas",
+            "Christmas episodes",
+            "Recently released",
+            "Recently added"
+        ]
+    );
+    let films = page.blocks.iter().find_map(Block::strip).unwrap();
+    assert_eq!(films.items.len(), 6);
+    let Block::Banner(banner) = &page.blocks[0] else {
+        panic!("the page starts with the banner");
+    };
+    let leads = &banner.titles[0].item.id;
+    let first = films.items.iter().find(|item| item.kind == "movies");
+    assert_eq!(leads, &first.unwrap().id);
+}
+
+#[test]
+fn a_day_out_of_season_draws_no_strip_of_one() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    let march = Date {
+        year: 2027,
+        month: 3,
+        day: 3,
+    };
+
+    let seasonal = |strips: Vec<(Row, usize)>| {
+        strips
+            .into_iter()
+            .filter(|(row, _)| {
+                matches!(
+                    row,
+                    Row::Query(Query::Season { .. } | Query::SeasonEpisodes { .. })
+                )
+            })
+            .count()
+    };
+    assert_eq!(seasonal(strips(&mut source(&path), TODAY)), 2);
+    assert_eq!(seasonal(strips(&mut source(&path), march)), 0);
+    let mut untold = LocalCatalog::new(&path, NO_AGENT);
+    assert_eq!(seasonal(strips(&mut untold, TODAY)), 0);
+}
+
+#[test]
+fn the_wall_of_a_season_reads_strongest_first_with_its_counts() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    let picked = Query::Season {
+        theme: christmas(),
+        sort: SeasonSort::Picked(TODAY),
+    };
+
+    let wall = picked.all_titles();
+    let answer = source(&path).wall(&wall);
+
+    assert_eq!(
+        ids(&answer),
+        ["serial", "film-4", "film-3", "film-2", "film-1", "film-0"]
+    );
+    let counts = Counts::of(answer.slots.iter().map(|slot| slot.kind.as_str()));
+    assert_eq!(
+        wall.heading(&answer.name, counts),
+        "Christmas · 5 movies, 1 series"
+    );
+    assert_eq!(source(&path).wall(&picked).slots.len(), 6);
+}
+
+// A strip draws an episode's still, and a wall draws posters alone, so there
+// the episode stands under the poster of its series.
+#[test]
+fn an_episode_of_a_season_names_its_series_on_the_strip_and_on_the_wall() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    let strip = Query::SeasonEpisodes {
+        theme: christmas(),
+        picked: Some(TODAY),
+    };
+
+    let mut source = source(&path);
+    let stills = source.wall(&strip);
+    let posters = source.wall(&strip.all_titles());
+
+    assert_eq!(
+        ids(&posters),
+        ["episode-4", "episode-3", "episode-2", "episode-1"]
+    );
+    let series = source.series(SHOWS, "serial").unwrap();
+    for slot in stills.slots.iter().chain(&posters.slots) {
+        let place = slot.episode.as_ref().expect("an episode names its series");
+        assert_eq!(
+            (place.series.as_str(), &place.name),
+            ("serial", &series.title)
+        );
+        assert_eq!(place.season, 1);
+    }
+    let art = |answer: &Answer| -> Vec<String> {
+        answer.slots.iter().map(|slot| slot.art.clone()).collect()
+    };
+    assert_ne!(art(&stills), art(&posters));
+    assert_eq!(posters.slots[0].art, posters.slots[3].art);
+}
+
+#[test]
+fn the_pool_holds_a_subgenre_and_never_a_season() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    for number in 0..4 {
+        let id = format!("film-{number}");
+        insert_theme(&path, (FILMS, &id, "movies"), ("heists", "Heists", 0), 4);
+    }
+
+    let mut source = source(&path);
+    let names: Vec<String> = source
+        .pool(TODAY)
+        .into_iter()
+        .map(|candidate| candidate.name)
+        .collect();
+
+    assert_eq!(names, ["Heists"]);
+}
+
+// The strip has the order of the wall behind it, and only the wall's cards
+// lead with the rating, because only the wall's button names the order.
+#[test]
+fn a_subgenre_reads_highest_rated_first_and_its_strip_shows_no_rating() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    let connection = Connection::open(&path).unwrap();
+    for (number, rating) in [6.0, 8.0, 7.0, 9.0].into_iter().enumerate() {
+        let id = format!("film-{number}");
+        insert_theme(&path, (FILMS, &id, "movies"), ("heists", "Heists", 0), 4);
+        connection
+            .execute("UPDATE movies SET rating = ? WHERE id = ?", (rating, &id))
+            .unwrap();
+    }
+
+    let mut source = source(&path);
+    let query = source.pool(TODAY).remove(0).query;
+    let wall = source.wall(&query);
+    let page = home::read(&mut source, TODAY, &[], &[]);
+
+    assert_eq!(ids(&wall), ["film-3", "film-1", "film-2", "film-0"]);
+    assert!(wall.slots.iter().all(|slot| slot.score.is_some()));
+    let strip = page
+        .blocks
+        .iter()
+        .filter_map(Block::strip)
+        .find(|strip| strip.heading == "Heists")
+        .unwrap();
+    assert_eq!(strip.items[0].id, "film-3");
+    assert!(strip.items.iter().all(|item| item.score.is_none()));
+}
+
+// An agent on an older schema has no themes table. The page reads as it did
+// before there were themes, and the connection stays open.
+#[test]
+fn a_catalog_with_no_themes_table_draws_the_rest_of_the_page() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE themes")
+        .unwrap();
+
+    let mut source = source(&path);
+    let page = home::read(&mut source, TODAY, &[], &[]);
+
+    assert!(source.themes().is_empty());
+    assert!(source.connection.is_some());
+    let added = page
+        .blocks
+        .iter()
+        .filter_map(Block::strip)
+        .find(|strip| strip.heading == "Recently added")
+        .unwrap();
+    assert!(!added.items.is_empty());
+}

@@ -7,7 +7,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::Rectangle;
 
-use crate::catalog::{GenreSort, Query, Sort};
+use crate::catalog::{GenreSort, Query, SeasonSort, Sort};
 use crate::look;
 use crate::screens::{Item, facts};
 use crate::views::{area, rail, rounded, screen, text, wall};
@@ -200,24 +200,40 @@ pub fn bars(items: &[Item], query: &Query, region: Rectangle) -> Vec<Jump> {
         Some(Order::Title) => lettered(items, under),
         Some(Order::Rating) => scored(items, under),
         Some(Order::Leads) => leads(items, query.name("")),
+        // How strongly a title belongs to a season is a number no card
+        // shows, so the order has one bar, and the button over it reaches
+        // the orders that have more.
+        Some(Order::Season) => vec![Unit {
+            label: query.name(""),
+            first: 0,
+            count: items.len(),
+        }],
         None => return Vec::new(),
     };
     barred(&units, rows)
 }
 
-// The four shapes a wall's order takes on the rail.
+// The five shapes a wall's order takes on the rail.
 enum Order {
     Release,
     Title,
     Rating,
     Leads,
+    Season,
 }
 
 // Which shape one query's order takes, or none on a wall that draws no
 // rail.
 fn order(query: &Query) -> Option<Order> {
     match query {
-        Query::Library { sort, .. } | Query::Studio { sort, .. } => Some(sorted(*sort)),
+        Query::Library { sort, .. }
+        | Query::Studio { sort, .. }
+        | Query::Subgenre { sort, .. }
+        | Query::Season {
+            sort: SeasonSort::By(sort),
+            ..
+        } => Some(sorted(*sort)),
+        Query::Season { .. } => Some(Order::Season),
         Query::Genre {
             sort: GenreSort::Leads,
             ..

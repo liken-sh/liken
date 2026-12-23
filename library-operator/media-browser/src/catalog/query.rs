@@ -11,6 +11,7 @@ use std::cmp::Ordering;
 use super::draw::Date;
 use super::progress::Played;
 use super::reception::{Scores, Side};
+use super::theme::Theme;
 use super::{Score, Title, library_name};
 
 /// How a recency query treats episodes. An episode is the only new
@@ -137,6 +138,38 @@ impl GenreSort {
     }
 }
 
+/// The orders the titles of a season can be read in. `Strongest` is a wall's
+/// default: the titles that belong to the season most first. `Picked` is a
+/// strip's, the day's own pick, and no wall is in it, because a wall that
+/// changed overnight would lose a person's place. The other five are `Sort`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeasonSort {
+    Picked(Date),
+    Strongest,
+    By(Sort),
+}
+
+impl SeasonSort {
+    /// The word the rail's sort button shows.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Picked(_) | Self::Strongest => "Season",
+            Self::By(sort) => sort.word(),
+        }
+    }
+
+    /// The next order in the cycle, one ring back to `Strongest`, the way a
+    /// genre's comes back to `Leads`.
+    pub fn next(&self) -> Self {
+        match self {
+            Self::Picked(_) | Self::Strongest => Self::By(Sort::Newest),
+            Self::By(Sort::Title) => Self::Strongest,
+            Self::By(Sort::Lowest) => Self::By(Sort::Title),
+            Self::By(sort) => Self::By(sort.next()),
+        }
+    }
+}
+
 /// The queries a wall can be fed. The set is closed and grows by one
 /// variant per plan. `Library` is one library in sort order. `Person` is
 /// every work of one person across the libraries. `Set` is the members of
@@ -163,6 +196,13 @@ impl GenreSort {
 /// `Disputed` is every movie across every library that one side, the
 /// viewers or the critics, liked far more than the other, the widest gap
 /// first.
+/// `Subgenre` is every movie and series across every library of one theme
+/// that suits any day, such as heists, in its `Sort`.
+/// `Season` is every movie and series across every library of one theme that
+/// belongs to a time of the year, in its `SeasonSort`, and `SeasonEpisodes`
+/// is the episodes of that theme: in the day's pick as stills where it holds
+/// the day, and strongest first under the posters of their series where it
+/// holds none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
     Library {
@@ -205,6 +245,18 @@ pub enum Query {
     Disputed {
         side: Side,
     },
+    Subgenre {
+        theme: Theme,
+        sort: Sort,
+    },
+    Season {
+        theme: Theme,
+        sort: SeasonSort,
+    },
+    SeasonEpisodes {
+        theme: Theme,
+        picked: Option<Date>,
+    },
 }
 
 impl Query {
@@ -236,14 +288,16 @@ impl Query {
                 Side::Critics => "The critics liked these more",
             }
             .to_string(),
+            Self::Subgenre { theme, .. } | Self::Season { theme, .. } => theme.name.to_string(),
+            Self::SeasonEpisodes { theme, .. } => format!("{} episodes", theme.name),
         }
     }
 
     /// The heading the band draws over this query's slots. A library's
     /// heading and a recency query's carry the count. A person's, a set's,
     /// and a franchise's carry the name alone.
-    /// A genre's heading and a studio's carry the counts by kind,
-    /// "Science Fiction · 120 movies, 15 series", because both walls span
+    /// A genre's heading, a studio's, and a theme's carry the counts by kind,
+    /// "Science Fiction · 120 movies, 15 series", because these walls span
     /// the libraries of both kinds.
     /// A search with no text yet is headed "Search", and one that matches
     /// nothing says so, because a heading of the text and a count of 0
@@ -253,7 +307,10 @@ impl Query {
             Self::Search { text } if text.is_empty() => "Search".to_string(),
             Self::Search { .. } if counts.items == 0 => "No titles match".to_string(),
             Self::Person { .. } | Self::Set { .. } | Self::Franchise { .. } => name.to_string(),
-            Self::Genre { .. } | Self::Studio { .. } => {
+            Self::Genre { .. }
+            | Self::Studio { .. }
+            | Self::Subgenre { .. }
+            | Self::Season { .. } => {
                 format!("{} · {}", self.name(name), counts.words())
             }
             _ => format!("{} · {}", self.name(name), counts.items),
@@ -277,16 +334,27 @@ impl Query {
                 name,
                 sort: sort.next(),
             },
+            Self::Subgenre { theme, sort } => Self::Subgenre {
+                theme,
+                sort: sort.next(),
+            },
+            Self::Season { theme, sort } => Self::Season {
+                theme,
+                sort: sort.next(),
+            },
             query => query,
         }
     }
 
     /// The word the sort button shows, or nothing on a wall that draws no
-    /// button: the recency walls, a person, a set, a franchise, and a
-    /// search.
+    /// button: the recency walls, a person, a set, a franchise, a search,
+    /// the lists of the day, and the episodes of a season.
     pub fn sort_word(&self) -> Option<&'static str> {
         match self {
-            Self::Library { sort, .. } | Self::Studio { sort, .. } => Some(sort.word()),
+            Self::Library { sort, .. }
+            | Self::Studio { sort, .. }
+            | Self::Subgenre { sort, .. } => Some(sort.word()),
+            Self::Season { sort, .. } => Some(sort.word()),
             Self::Genre { sort, .. } => Some(sort.word()),
             _ => None,
         }
@@ -294,12 +362,21 @@ impl Query {
 
     /// The query a "see all" slot opens. A recency query opens itself with
     /// every episode folded to its series, so the wall stays all posters at
-    /// one ratio and no wall ever holds a still. Every other query opens
-    /// itself.
+    /// one ratio and no wall ever holds a still. A season's strips are a pick
+    /// of the day, and their walls are the whole of the season, strongest
+    /// first. Every other query opens itself.
     pub fn all_titles(&self) -> Self {
         match self.clone() {
             Self::Released { .. } => Self::Released { fold: Fold::Titles },
             Self::Added { .. } => Self::Added { fold: Fold::Titles },
+            Self::Season { theme, .. } => Self::Season {
+                theme,
+                sort: SeasonSort::Strongest,
+            },
+            Self::SeasonEpisodes { theme, .. } => Self::SeasonEpisodes {
+                theme,
+                picked: None,
+            },
             query => query,
         }
     }

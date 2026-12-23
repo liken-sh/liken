@@ -11,8 +11,8 @@ use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
 use crate::catalog::recency::{FLOOR, SHOWN};
 use crate::catalog::{
-    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Sort, Source,
-    library_name,
+    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Slot, Sort,
+    Source, library_name,
 };
 use crate::focus;
 use crate::screens;
@@ -59,21 +59,20 @@ impl Row {
 }
 
 // The rows of the page, top to bottom: the banner, what the audience is in
-// the middle of, the two recency strips under the `Shows` fold on `today`
+// the middle of, the strips of the season the day falls in, the two recency
+// strips under the `Shows` fold on `today`
 // in seconds, so a show takes one slot however many episodes it holds, the
 // strips the day drew in the drawn order, the libraries, the genres, and
 // the franchises to close the page.
 // The continue-watching row is the first of the strips, because a person
 // who left a film part way through wants it back before anything the
 // catalog gained.
-pub(super) fn rows(today: i64, drawn: Vec<Candidate>) -> Vec<Row> {
+pub(super) fn rows(today: i64, season: Vec<Query>, drawn: Vec<Candidate>) -> Vec<Row> {
     let fold = Fold::Shows { today };
-    let mut rows = vec![
-        Row::Banner,
-        Row::Continue,
-        Row::Query(Query::Released { fold }),
-        Row::Query(Query::Added { fold }),
-    ];
+    let mut rows = vec![Row::Banner, Row::Continue];
+    rows.extend(season.into_iter().map(Row::Query));
+    rows.push(Row::Query(Query::Released { fold }));
+    rows.push(Row::Query(Query::Added { fold }));
     rows.extend(
         drawn
             .into_iter()
@@ -230,7 +229,18 @@ impl Strip {
                     true => Vec::new(),
                     false => slots
                         .into_iter()
-                        .map(|slot| Item::of(query, slot))
+                        // The rating leads a card's facts on a wall whose
+                        // button names that order. A strip names none, and
+                        // the number would cut the end of the line.
+                        .map(|slot| {
+                            Item::of(
+                                query,
+                                Slot {
+                                    score: None,
+                                    ..slot
+                                },
+                            )
+                        })
                         .collect(),
                 };
             }
@@ -743,7 +753,7 @@ mod tests {
         }];
         let fold = Fold::Shows { today: 0 };
         assert_eq!(
-            rows(0, drawn),
+            rows(0, Vec::new(), drawn),
             [
                 Row::Banner,
                 Row::Continue,
@@ -755,7 +765,7 @@ mod tests {
                 Row::Franchises,
             ]
         );
-        assert_eq!(rows(0, Vec::new()).len(), 7);
+        assert_eq!(rows(0, Vec::new(), Vec::new()).len(), 7);
     }
 
     #[test]
