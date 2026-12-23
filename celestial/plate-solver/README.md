@@ -15,7 +15,7 @@ The detector and the solver are
 which matches patterns of four stars against a catalog of Gaia's stars.
 `plate-solver` adds a small memory for a frame of any size, the width of the
 stars, the search around a hint, and checks that reject a wrong match. It
-builds the crate with [two patches](celestial-solver/fetch.sh).
+builds the crate from a fork with four changes that no release has yet.
 [The design](plans/00-design.md) has the reasons and the measurements.
 
 `astrophotography-operator` runs `plate-solver` as a sidecar. `plate-solver`
@@ -273,8 +273,6 @@ The rotation and the parity have the sign and the zero of astrometry.net's
 
 ## Development
 
-`make test` runs the checks of the server and of the client. It downloads
-the source of `celestial-solver` and patches it. For a `cargo` command of
-your own, run `celestial-solver/fetch.sh` first.
+`make test` runs the checks of the server and of the client.
 
 MIT. See [LICENSE](LICENSE).

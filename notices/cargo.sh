@@ -12,9 +12,12 @@
 #
 # Usage: cargo.sh <out> [<cargo tree option>...]
 #
+# A crate from a git repository can have its license files in the root of
+# the repository, so the script looks there next.
+#
 # Run it in the build stage after the build, in the same RUN that
-# mounts the crate registry, with the options that select what the
-# build compiled:
+# mounts cargo's registry and git directories, with the options that
+# select what the build compiled:
 #
 #   sh /cargo.sh /notices -p idle-screen --no-default-features
 #
@@ -30,7 +33,8 @@ set -eu
 out=$1
 shift
 
-registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+registry=$cargo_home/registry/src
 
 # The standard library is in every Rust binary. The toolchain carries
 # its notices in COPYRIGHT-library.html, and the license texts that
@@ -48,19 +52,43 @@ cp -R "$sysroot/share/doc/rust/licenses" "$out/usr/share/doc/rust/"
 # -e normal follows the edges that reach the binary, and leaves out the
 # build and test dependencies. A crate of this repository prints its
 # directory in parentheses, and a crate that cargo printed once already
-# prints (*).
+# prints (*). A crate from a git repository prints the URL and the commit
+# in parentheses.
 crates=$(cargo tree --locked -e normal --prefix none --format '{p}' "$@")
 
-printf '%s\n' "$crates" | grep -v ' (/' | awk 'NF { print $1, $2 }' | sort -u | while read -r name version; do
-	dir=$(find "$registry" -mindepth 1 -maxdepth 2 -type d -name "$name-${version#v}" | head -n 1)
+printf '%s\n' "$crates" | grep -v ' (/' | awk '
+	NF { source = ""; for (i = 3; i <= NF; i++) if ($i ~ /#/) source = $i; print $1, $2, source }
+' | sort -u | while read -r name version source; do
+	root=
+	if [ -n "$source" ]; then
+		# cargo names the directory of a checkout after the first digits of
+		# its commit, and it can print more of them than the name has.
+		commit=${source##*#}
+		commit=${commit%)}
+		for checkout in "$cargo_home"/git/checkouts/*/*; do
+			case $commit in "${checkout##*/}"*) root=$checkout ;; esac
+		done
+		# A binary or an example of another crate can have the name too, so
+		# only the name of a package counts.
+		dir=$(find "${root:-/nonexistent}" -name Cargo.toml -exec awk -v name="\"$name\"" '
+			/^\[/ { package = $1 == "[package]" }
+			package && $1 == "name" && $3 == name { print FILENAME }
+		' {} \; | head -n 1)
+		dir=${dir%/Cargo.toml}
+	else
+		dir=$(find "$registry" -mindepth 1 -maxdepth 2 -type d -name "$name-${version#v}" | head -n 1)
+	fi
 	if [ -z "$dir" ]; then
-		echo "cargo.sh: the registry holds no source of $name $version" >&2
+		echo "cargo.sh: cargo has no source of $name $version" >&2
 		exit 1
 	fi
 	doc=$out/usr/share/doc/$name-${version#v}
 	mkdir -p "$doc"
-	find "$dir" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'copyright*' \) \
-		-exec cp {} "$doc/" \;
+	for from in "$dir" $root; do
+		[ -z "$(ls "$doc")" ] || break
+		find "$from" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'copyright*' \) \
+			-exec cp {} "$doc/" \;
+	done
 	if [ -z "$(ls "$doc")" ]; then
 		cp "$dir/Cargo.toml" "$doc/"
 	fi

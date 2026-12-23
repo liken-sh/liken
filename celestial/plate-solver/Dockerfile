@@ -20,11 +20,6 @@ RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
 # which it loads as shared libraries.
 ENV RUSTFLAGS="-C target-feature=+crt-static"
 
-# The source of celestial-solver with this component's patches, which cargo
-# takes in place of the published crate.
-COPY celestial-solver/ celestial-solver/
-RUN bash celestial-solver/fetch.sh
-
 # The manifests and empty sources come first, so a source edit reuses the
 # layer with the compiled dependencies. --locked fails the build when
 # Cargo.lock needs a change. rust-toolchain.toml stays out, because rustup
@@ -52,7 +47,6 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo auditable build --release --locked \
     && cp "target/$CARGO_BUILD_TARGET/release/plate-solver" /plate-solver \
     && sh /cargo.sh /notices \
-    && sh /src/celestial-solver/notices.sh /notices \
     && sh /static-libc.sh /notices
 
 FROM scratch

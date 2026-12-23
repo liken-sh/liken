@@ -50,7 +50,10 @@ modules know nothing about JSON or HTTP, except `question.rs` and
 
 ## Bumps
 
-The four `celestial` crates release together, so give them one version.
+The four `celestial` crates come from a commit of a fork, which
+[`plate-solver`](../plate-solver/AGENTS.md) builds from too. Give all of them
+the same `rev`, and move both servers together. When a release has what
+`plate-solver` needs, take the crates of both from the release.
 `celestial-eop-data` has a version of its own and releases often. Each
 release moves the end of the Earth orientation table. An image that is older than the
 end of its table answers with `earthOrientationExpired`, so take a new

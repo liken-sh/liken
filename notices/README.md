@@ -36,11 +36,12 @@ as in `COPY --from=build /notices /`.
   license files of the Go standard library and of each module that the
   program links. When a module has no license file, the build fails.
 - `cargo.sh` runs in a Rust build stage, in the same `RUN` as the
-  build, because only that `RUN` mounts the crate registry. It writes
-  the license files of the Rust standard library and of each crate
-  that the program links. When a crate publishes no license file, the
-  script copies its `Cargo.toml`, because that file names the license
-  and the authors.
+  build, because only that `RUN` mounts cargo's registry and git
+  directories. It writes the license files of the Rust standard library
+  and of each crate that the program links. A crate from a git repository
+  that has no license file of its own gets the ones in the root of the
+  repository. When there is none either, the script copies the crate's
+  `Cargo.toml`, because that file names the license and the authors.
 - `check.sh` reads an image from the local Docker daemon, and fails
   when a notice that the image must contain is missing. Each
   component's smoke check runs it.

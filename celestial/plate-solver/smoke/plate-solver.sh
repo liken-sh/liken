@@ -12,7 +12,7 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 
 bash "$root/notices/check.sh" "$image" \
 	usr/share/doc/rust/COPYRIGHT-library.html \
-	"usr/share/doc/celestial-solver-$(cat "$root/celestial/plate-solver/celestial-solver/VERSION")/CHANGES"
+	usr/share/doc/celestial-solver-0.5.0/LICENSE-MIT
 
 # The directories stand in for the volumes that a pod mounts. The kubelet
 # gives an emptyDir the mode of the first.

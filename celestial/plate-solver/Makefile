@@ -8,11 +8,6 @@
 .PHONY: test
 test: test-rust test-go
 
-# Every cargo command needs the patched crate that this writes.
-.PHONY: celestial-solver
-celestial-solver:
-	celestial-solver/fetch.sh
-
 # The minimum line coverage of the server, as a percentage. Raise it when
 # the tests cover more. Do not lower it.
 COVERAGE_FLOOR := 96
@@ -20,7 +15,7 @@ COVERAGE_FLOOR := 96
 # cargo llvm-cov runs the tests and measures coverage in one run. The
 # report command then writes that run's coverage as a Cobertura file.
 .PHONY: test-rust
-test-rust: celestial-solver
+test-rust:
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings
 	cargo llvm-cov --all-targets --fail-under-lines $(COVERAGE_FLOOR)
@@ -49,7 +44,7 @@ test-go:
 # the same files. Run it after a change to the calculations, and read the
 # diff before you commit it.
 .PHONY: answers
-answers: celestial-solver
+answers:
 	PLATE_SOLVER_WRITE_ANSWERS=1 cargo test --test answers
 
 # Writes both coverage files as one HTML page. The component has no

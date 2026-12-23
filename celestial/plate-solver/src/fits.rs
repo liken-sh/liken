@@ -147,17 +147,43 @@ impl Image {
         })
     }
 
-    /// Reads the pixels of a window, row by row. A pixel with no value is NaN.
-    pub fn read(&self, window: Window) -> io::Result<Vec<f32>> {
-        let mut pixels = Vec::with_capacity(window.width() * window.height());
+    /// Reads the pixels of a window, row by row, in place of what `pixels`
+    /// has. A caller that reads many windows needs the memory of one. A pixel
+    /// with no value is NaN.
+    pub fn read(&self, window: Window, pixels: &mut Vec<f32>) -> io::Result<()> {
+        pixels.clear();
+        pixels.reserve(window.width() * window.height());
         let bytes = self.sample.bytes();
         let mut row = vec![0; window.width() * bytes];
         for y in window.top..window.bottom {
             let at = self.data + ((y * self.width + window.left) * bytes) as u64;
             self.file.read_exact_at(&mut row, at)?;
-            pixels.extend(row.chunks_exact(bytes).map(|sample| self.value(sample)));
+            self.decode(&row, pixels);
         }
-        Ok(pixels)
+        Ok(())
+    }
+
+    /// Adds the values of a row's samples to `pixels`. The first two are the
+    /// formats of most frames, and the compiler converts several of their
+    /// samples at once, because the loop has nothing to decide.
+    fn decode(&self, row: &[u8], pixels: &mut Vec<f32>) {
+        match (self.sample, self.blank, self.scale, self.zero) {
+            // The unsigned 16-bit integers of a camera. An f32 has the sum
+            // exactly.
+            (Sample::I16, None, 1.0, 32768.0) => {
+                let (samples, _) = row.as_chunks::<2>();
+                let value = |sample| (i32::from(i16::from_be_bytes(sample)) + 32768) as f32;
+                pixels.extend(samples.iter().map(|sample| value(*sample)));
+            }
+            (Sample::F32, _, 1.0, 0.0) => {
+                let (samples, _) = row.as_chunks::<4>();
+                pixels.extend(samples.iter().map(|sample| f32::from_be_bytes(*sample)));
+            }
+            _ => {
+                let samples = row.chunks_exact(self.sample.bytes());
+                pixels.extend(samples.map(|sample| self.value(sample)));
+            }
+        }
     }
 
     fn value(&self, bytes: &[u8]) -> f32 {
@@ -278,4 +304,59 @@ fn cards(blocks: &[u8]) -> impl Iterator<Item = &[u8; CARD]> {
 
 fn keyword(card: &[u8]) -> &[u8] {
     card[..8].trim_ascii_end()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    /// The pixels of an image 3 wide and 1 high with these cards and samples.
+    fn pixels(cards: &[&str], samples: &[u8]) -> Vec<f32> {
+        let size = ["SIMPLE  = T", "NAXIS   = 2", "NAXIS1  = 3", "NAXIS2  = 1"];
+        let cards = size.iter().chain(cards).chain(&["END"]);
+        let header: String = cards.map(|card| format!("{card:80}")).collect();
+        let mut file = tempfile::tempfile().unwrap();
+        write!(file, "{header:BLOCK$}").unwrap();
+        file.write_all(samples).unwrap();
+        let image = Image::open(file).unwrap();
+        let window = Window {
+            left: 0,
+            top: 0,
+            right: 3,
+            bottom: 1,
+        };
+        // What it has from another window is gone.
+        let mut pixels = vec![9.0];
+        image.read(window, &mut pixels).unwrap();
+        pixels
+    }
+
+    #[test]
+    fn samples_have_the_offset_and_the_scale_of_the_header() {
+        let integers = [-32768_i16, 0, 32767].map(i16::to_be_bytes).concat();
+        let bitpix = "BITPIX  = 16";
+        assert_eq!(
+            pixels(&[bitpix, "BZERO   = 32768"], &integers),
+            [0.0, 32768.0, 65535.0]
+        );
+        assert_eq!(
+            pixels(&[bitpix, "BZERO   = 1", "BSCALE  = 2"], &integers),
+            [-65535.0, 1.0, 65535.0]
+        );
+        let floats = [-1.5_f32, 0.0, 7.25].map(f32::to_be_bytes).concat();
+        let bitpix = "BITPIX  = -32";
+        assert_eq!(pixels(&[bitpix], &floats), [-1.5, 0.0, 7.25]);
+        assert_eq!(pixels(&[bitpix, "BSCALE  = 2"], &floats), [-3.0, 0.0, 14.5]);
+    }
+
+    #[test]
+    fn the_blank_integer_has_no_value() {
+        let integers = [-32768_i16, 0, 5].map(i16::to_be_bytes).concat();
+        let cards = ["BITPIX  = 16", "BZERO   = 32768", "BLANK   = -32768"];
+        let pixels = pixels(&cards, &integers);
+        assert!(pixels[0].is_nan());
+        assert_eq!(pixels[1..], [32768.0, 32773.0]);
+    }
 }

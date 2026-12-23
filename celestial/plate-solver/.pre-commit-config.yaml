@@ -4,10 +4,7 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # A patch is byte-exact: the context line for an empty line is a
-      # single space, and git refuses a patch without it.
       - id: trailing-whitespace
-        exclude: \.patch$
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-merge-conflict

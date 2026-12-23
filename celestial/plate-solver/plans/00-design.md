@@ -26,9 +26,11 @@ fake for tests are in `client/`.
   stopped, and a thread can't be killed. A process ends when the time is up
   or the client goes away, and gives its memory back. It costs a few
   milliseconds.
-- **The detector searches one tile at a time.** It needs about 28 bytes
-  for each pixel, which is 1.7 GB for a frame of 62 megapixels. A tile is
-  1024 pixels wide, with a margin of 64 pixels of its neighbors.
+- **The detector searches one tile at a time.** It needs several times the
+  memory of the pixels that it searches, so the memory of a whole frame
+  would grow with the camera. A tile is 1024 pixels wide, with a margin of
+  64 pixels of its neighbors. Four tiles are searched at once, and a thread
+  that is done takes the next one.
 - **A wide search is many small ones.** One search over a radius of 5
   degrees took 167 seconds for a frame 20 arcminutes wide, because it
   compares every pattern in the frame with every pattern in the area.
@@ -56,29 +58,41 @@ fake for tests are in `client/`.
 - **The program is static, on `scratch`,** and the image has no catalog.
   The data of Gaia is under CC BY-NC 3.0 IGO.
 
-## Why the crate has patches
+## Why the crate comes from a fork
 
-The public functions of `celestial-solver` 0.5.0 take an image. There are
-two ways to solve a list without a change. One draws an image with the
-stars of the list and solves that, which costs the memory that the tiles
-save, and moves each star again. The other copies the matching and the
-verification into this repository, on top of the functions of
-`celestial-catalog`. Both are worse than a small function in the crate.
+`celestial-solver` 0.5.0 needs four changes, and no release has them yet.
+`Cargo.toml` takes the celestial crates from a commit of
+[a fork](https://github.com/chrisguidry/celestial/tree/for-liken) that has
+all four. Each is a commit of its own there, follows the project's rules for
+code and tests, and is for the project to take. When a release has them,
+`Cargo.toml` goes back to that release.
 
-`star-list.patch` adds `solve_stars`, which starts the crate's own solve
-after its detector. The matching read only the size of the image, so it now
-takes the size.
-
-`one-star-once.patch` fixes a fault. The crate adds up the odds of each
-detection as if every one were a separate star. When a list has several
-detections of each star, and one of them is near a star of the catalog by
-chance, the others are too. Three wrong pairs and two copies of each
-detection reach log-odds of 66, and 20.7 is enough. With the patch, a star of
-the catalog counts for one detection, and the others near it count as false
-ones.
-
-Both patches follow the project's rules for code and tests. Each applies
-without the other, and can be offered to the project as it is.
+- **It solves a list of stars**
+  ([gaker/celestial#19](https://github.com/gaker/celestial/pull/19)). The
+  public functions of 0.5.0 take an image. There are two ways to solve a list
+  without a change. One draws an image with the stars of the list and solves
+  that, which costs the memory that the tiles save, and moves each star
+  again. The other copies the matching and the verification into this
+  repository, on top of the functions of `celestial-catalog`. Both are worse
+  than a small function in the crate, `solve_stars`, which starts the crate's
+  own solve after its detector.
+- **A star of the catalog is evidence once**
+  ([gaker/celestial#18](https://github.com/gaker/celestial/pull/18)). Version
+  0.5.0 adds up the odds of each detection as if every one were a separate
+  star. When a list has several detections of each star, and one of them is
+  near a star of the catalog by chance, the others are too. Three wrong pairs
+  and two copies of each detection reach log-odds of 66, and 20.7 is enough.
+  With the change, a star of the catalog counts for one detection, and the
+  others near it count as false ones.
+- **The detector is several times faster**
+  ([gaker/celestial#20](https://github.com/gaker/celestial/pull/20)). Version
+  0.5.0 goes over the whole image once for each step. The fork runs the steps
+  together on a few rows at a time, which stay in the processor's cache. The
+  stars are the same to the last bit.
+- **The noise of a large image comes from a sample** of its pixels
+  ([gaker/celestial#21](https://github.com/gaker/celestial/pull/21)). This
+  changes the last digits of a star's position and signal, and it can change
+  which of the faintest stars are found.
 
 ## The plates
 
@@ -117,9 +131,9 @@ places all over the sky, we asked about lists that a detector or a mount can
 make: several detections within 2 to 6 pixels of each star, exact copies, two
 to four images of each star, clusters, trails, grids, columns, arcs, a few
 stars, and stars in one patch. The crate as published accepts false matches
-with 3 to 12 stars from such lists. With `one-star-once.patch`, it accepted
-none of 3480, before the checks of `src/solution.rs`. The fewest stars of a
-plate that solves are 21, so a minimum of 15 loses no plate.
+with 3 to 12 stars from such lists. With each star of the catalog as evidence
+once, it accepted none of 3480, before the checks of `src/solution.rs`. The
+fewest stars of a plate that solves are 21, so a minimum of 15 loses no plate.
 
 Real stars that were there two to four times, or behind clouds, solved at the
 right place or not at all: 500 lists, half of them asked about another place.
@@ -211,13 +225,24 @@ they get larger. A frame where it finds none has no width.
 
 ## Time and memory
 
-Measured on a busy laptop with 4 threads, on synthetic frames of 16-bit
-pixels:
+Measured with 4 threads on a laptop, and on a small computer of the kind that
+sits beside a telescope (an Intel N5105, with other programs running). The
+frames have 16-bit pixels: two real ones of 20 megapixels, with 90 and 3200
+stars, and a synthetic one of 62 megapixels with 8000. The memory is that of
+the small computer.
 
-| Question | CPU time | Time | Memory |
+| `stars` | Laptop | Small computer | Memory |
 |---|---|---|---|
-| `stars`, 26 megapixels | 14 s | 8 to 13 s | 180 MB |
-| `stars`, 62 megapixels | 33 s | 17 to 30 s | 190 MB |
+| 20 megapixels, 90 stars | 0.09 s | 0.2 s | 49 MB |
+| 20 megapixels, 3200 stars | 0.13 s | 0.3 s | 60 MB |
+| 62 megapixels, 8000 stars | 0.3 s | 1.1 s | 51 MB |
+
+With the detector of `celestial-solver` 0.5.0, the same frames took 0.9 to 3.3
+seconds on the laptop, 2 to 7 seconds on the small computer, and up to 190 MB.
+
+From a real frame of 20 megapixels to its position, with both questions, the
+small computer took 0.55 to 0.8 seconds for each of five frames. That used the
+small catalog, a field of 1.8 by 1.2 degrees, and a hint within half a degree.
 
 A solve took 1 to 10 seconds on the plates, with a hint 1 degree off and 6
 threads, and at most 190 MB. For a plate 20 arcminutes wide, with a radius

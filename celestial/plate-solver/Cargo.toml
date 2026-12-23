@@ -18,13 +18,15 @@ name = "plate-solver"
 path = "src/main.rs"
 
 [dependencies]
-# The detector and the solver. Every celestial crate of one release has
-# the same version.
-celestial-catalog = "=0.5.0"
-celestial-coords = "=0.5.0"
-celestial-core = "=0.5.0"
-celestial-solver = "=0.5.0"
-celestial-time = "=0.5.0"
+# The detector and the solver, from a branch of a fork. It has four changes
+# that no release has yet, which plans/00-design.md describes. When a release
+# has them, take every crate from it. They need one another at one version, so
+# give each of them the same `rev`.
+celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
+celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
+celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
+celestial-solver = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
+celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
 # celestial-solver runs its searches on rayon's threads, and the cones
 # around a hint share them.
 rayon = "=1.12.0"
@@ -51,19 +53,13 @@ tokio = { version = "=1.54.2", default-features = false, features = ["io-util", 
 
 [dev-dependencies]
 # Writes the small catalogs of the tests.
-celestial-catalog = { version = "=0.5.0", features = ["test-support"] }
+celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950", features = ["test-support"] }
 tempfile = "=3.27.0"
 
-# The published crate solves images only. celestial-solver/fetch.sh
-# downloads it and adds the function that solves a list of stars.
-[patch.crates-io]
-celestial-solver = { path = "celestial-solver/source" }
-
 # The crate is its own workspace, so cargo doesn't look for one in a
-# directory above it, and the patched crate isn't a member of it.
+# directory above it.
 [workspace]
 resolver = "3"
-exclude = ["celestial-solver/source"]
 
 # The profile sets no `strip`, so the release binary keeps its
 # cargo-auditable record.

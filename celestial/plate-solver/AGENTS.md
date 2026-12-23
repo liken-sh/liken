@@ -36,15 +36,17 @@ tune it on.
 `client/clienttest/answers/` has the default answers of the Go fake.
 `make answers` writes them again. Read the diff before you commit it.
 
-## The patched crate
+## The celestial crates
 
-`celestial-solver/` pins the published crate and patches it.
-`star-list.patch` adds one function, `solve_stars`. `one-star-once.patch`
-fixes a fault in how the crate decides that a match is real. Each applies
-without the other, and has the form that the upstream project asks of its
-own code, so that it can be offered there. Keep them that way, and keep
-changes that only this server needs out of them.
+`Cargo.toml` takes the celestial crates from a commit of a fork, because no
+release has the four changes that this server needs. [The
+design](plans/00-design.md#why-the-crate-comes-from-a-fork) describes them.
+The fork's branch `for-liken` has a commit for each change, and each is for
+the upstream project to take. Keep changes that only this server needs
+out of them.
 
-The celestial crates release together, so give them one version in
-`Cargo.toml`, and move `celestial-solver/VERSION` with
-`celestial-solver/latest.sh --bump`.
+Every celestial crate has to come from the same commit, or their types don't
+match. So give all of them one `rev`, in `[dependencies]` and in
+`[dev-dependencies]`, and in [`sky`](../sky/). `latest.sh` reports a newer
+release than the one that the fork is based on. After a move to another commit, run `make answers` and
+read the diff.

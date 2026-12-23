@@ -15,18 +15,22 @@ pub fn center(pixels: &Pixels, start: (f64, f64), background: f64, fwhm: f64) ->
     let slope = 4.0 * std::f64::consts::LN_2 / (fwhm * fwhm);
     let reach = libm::ceil(fwhm * 1.5) as i64;
     let (mut x, mut y) = start;
+    let mut columns = Vec::new();
     // Each step leaves a small part of the error of the one before.
     for _ in 0..5 {
         let middle = (libm::round(x) as i64, libm::round(y) as i64);
         let (mut sum, mut sum_x, mut sum_y) = (0.0, 0.0, 0.0);
+        // A round Gaussian is the product of one along x and one along y.
+        let gaussian = |d: f64| (d, libm::exp(-d * d * slope));
+        columns.clear();
+        columns.extend((middle.0 - reach..=middle.0 + reach).map(|c| (c, gaussian(c as f64 - x))));
         for row in middle.1 - reach..=middle.1 + reach {
-            for column in middle.0 - reach..=middle.0 + reach {
+            let (dy, weight_y) = gaussian(row as f64 - y);
+            for &(column, (dx, weight_x)) in &columns {
                 let Some(value) = pixels.at(column, row) else {
                     continue;
                 };
-                let (dx, dy) = (column as f64 - x, row as f64 - y);
-                let weight = libm::exp(-(dx * dx + dy * dy) * slope);
-                let light = (value - background) * weight;
+                let light = (value - background) * weight_x * weight_y;
                 sum += light;
                 sum_x += light * dx;
                 sum_y += light * dy;

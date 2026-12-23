@@ -3,6 +3,7 @@
 
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use celestial_solver::detect::{DetectedStar, DetectionParams, find_bright_stars};
 use celestial_solver::error::SolveError;
@@ -117,18 +118,35 @@ type Measured = (DetectedStar, Option<Width>);
 
 fn find(image: &Image) -> Result<Found, Error> {
     let settings = settings(saturation::level(image).map_err(Error::Read)?);
-    let corners: Vec<(usize, usize)> = (0..image.height)
+    let tiles: Vec<Window> = (0..image.height)
         .step_by(TILE)
         .flat_map(|top| (0..image.width).step_by(TILE).map(move |left| (left, top)))
+        .map(|(left, top)| Window {
+            left,
+            top,
+            right: (left + TILE).min(image.width),
+            bottom: (top + TILE).min(image.height),
+        })
         .collect();
-    let mut measured: Vec<Measured> = Vec::new();
-    for corners in corners.chunks(TILES_AT_ONCE) {
-        let tiles: Result<Vec<_>, _> = corners
-            .par_iter()
-            .map(|corner| search(image, *corner, &settings))
-            .collect();
-        measured.extend(tiles?.into_iter().flatten());
-    }
+    let next = AtomicUsize::new(0);
+    let searched: Result<Vec<_>, Error> = (0..TILES_AT_ONCE)
+        .into_par_iter()
+        .map(|_| {
+            let mut found = Vec::new();
+            let mut values = Vec::new();
+            loop {
+                let at = next.fetch_add(1, Ordering::Relaxed);
+                let Some(tile) = tiles.get(at) else {
+                    return Ok(found);
+                };
+                found.push((at, search(image, *tile, &settings, &mut values)?));
+            }
+        })
+        .collect();
+    // The order of the tiles decides between stars with the same signal.
+    let mut found: Vec<_> = searched?.into_iter().flatten().collect();
+    found.sort_by_key(|(at, _)| *at);
+    let mut measured: Vec<Measured> = found.into_iter().flat_map(|(_, stars)| stars).collect();
     measured.sort_by(|a, b| b.0.snr.total_cmp(&a.0.snr));
     let widths = measured.iter().filter_map(|(_, width)| *width);
     let widths = widths.map(Width::pixels);
@@ -138,27 +156,28 @@ fn find(image: &Image) -> Result<Found, Error> {
     Ok(Found { stars, median_fwhm })
 }
 
-/// Finds the stars of the tile with this left and top pixel.
+/// Finds the stars of a tile.
 fn search(
     image: &Image,
-    (left, top): (usize, usize),
+    tile: Window,
     settings: &DetectionParams,
+    values: &mut Vec<f32>,
 ) -> Result<Vec<Measured>, Error> {
     let window = Window {
-        left: left.saturating_sub(REACH),
-        top: top.saturating_sub(REACH),
-        right: (left + TILE + REACH).min(image.width),
-        bottom: (top + TILE + REACH).min(image.height),
+        left: tile.left.saturating_sub(REACH),
+        top: tile.top.saturating_sub(REACH),
+        right: (tile.right + REACH).min(image.width),
+        bottom: (tile.bottom + REACH).min(image.height),
     };
-    let values = image.read(window).map_err(Error::Read)?;
-    let stars = match find_bright_stars(&values, window.width(), window.height(), settings) {
+    image.read(window, values).map_err(Error::Read)?;
+    let stars = match find_bright_stars(values, window.width(), window.height(), settings) {
         Ok(stars) => stars,
         // A part of the frame with no data has no stars.
         Err(SolveError::NoFinitePixels) => return Ok(Vec::new()),
         Err(error) => return Err(Error::Find(error)),
     };
     let pixels = Pixels {
-        values: &values,
+        values,
         width: window.width(),
     };
     let noise = pixels.noise();
@@ -179,7 +198,7 @@ fn search(
         // Two tiles find a star in the margin between them. The tile that
         // contains its center keeps it.
         let (column, row) = (star.x as usize, star.y as usize);
-        if (left..left + TILE).contains(&column) && (top..top + TILE).contains(&row) {
+        if (tile.left..tile.right).contains(&column) && (tile.top..tile.bottom).contains(&row) {
             measured.push((star, width));
         }
     }
