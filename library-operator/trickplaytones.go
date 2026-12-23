@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -101,6 +102,11 @@ func (c probedColor) tagged() string {
 	if !slices.Contains([]string{"bt2020nc", "bt709", "ictcp"}, space) {
 		space = "bt2020nc"
 	}
+	// ICtCp is defined on BT.2020 alone, and zscale refuses it with any other
+	// primaries.
+	if space == "ictcp" {
+		primaries = "bt2020"
+	}
 	return "setparams=color_trc=" + c.Transfer + ":color_primaries=" + primaries + ":colorspace=" + space
 }
 
@@ -109,17 +115,28 @@ const hdrVideosSQL = `SELECT path FROM streams WHERE library = ?1 AND kind = '` 
 	`AND (color_transfer IN ('` + transferPQ + `', '` + transferHLG + `') ` +
 	`OR (dolby_vision = 1 AND color_transfer = '' AND depth > 8))`
 
-// The filters for the tiles of a file: those of the video stream that ffmpeg
-// decodes, which is the one with the most pixels, and the first of two equal
-// ones.
-func (p probedFile) tones() string {
-	var decoded probedStream
-	for _, stream := range p.Streams {
-		if stream.Kind == fileTypeVideo && stream.Width*stream.Height > decoded.Width*decoded.Height {
-			decoded = stream
+// What the tiles of one video are made from.
+type tileSource struct {
+	// The stream ffmpeg decodes, as its -map option names it, and empty where
+	// no probe has read the file.
+	stream string
+	// The tone filters of that stream, and empty where it needs none.
+	tones string
+}
+
+// The stream the tiles of a file are made from: the video stream with the
+// most pixels, and the first of two equal ones. The record holds the streams
+// in the file's own order. ffmpeg's own choice also weighs other things, such
+// as the default flag, so the worker names the stream.
+func (p probedFile) tileSource() tileSource {
+	source, pixels := tileSource{}, 0
+	for index, stream := range p.Streams {
+		if stream.Kind == fileTypeVideo && stream.Width*stream.Height > pixels {
+			pixels = stream.Width * stream.Height
+			source = tileSource{stream: "0:" + strconv.Itoa(index), tones: stream.tones()}
 		}
 	}
-	return decoded.tones()
+	return source
 }
 
 // The probe's record of one video, and an empty record where the ledger holds
@@ -133,15 +150,35 @@ func probeRecordOf(folder, entry string) (probedFile, error) {
 	return record, nil
 }
 
-// The tone mapping version of the last attempt at one path, and zero where it
-// has none.
-func (l *likenLedger) toneMappingAt(path string) int {
+// The last attempt at one path, and an empty one where the ledger holds none.
+func (l *likenLedger) attemptAt(path string) likenAttempt {
 	for _, attempt := range l.Attempts {
 		if attempt.Path == path {
-			return attempt.ToneMapping
+			return attempt
 		}
 	}
-	return 0
+	return likenAttempt{}
+}
+
+// The version that a trickplay attempt records, which describes the tiles on
+// the volume. New tiles are of the current version. Tiles that stay keep a
+// higher version, which a later release of this worker gave them. An error or
+// a miss leaves the volume as it was, so it keeps the version it finds.
+func (a likenAttempt) toneMappingAfter(result, provider string) int {
+	switch {
+	case result != attemptFound:
+		return a.ToneMapping
+	case provider == artProviderExisting:
+		return max(a.ToneMapping, toneMapping)
+	}
+	return toneMapping
+}
+
+// Why an attempt stands at a video whose tiles were due to be made again. The
+// version is in it, so a new version of the filters starts the count of the
+// failures over.
+func retoneUnfinished() string {
+	return fmt.Sprintf("the tiles were not made again with tone mapping %d", toneMapping)
 }
 
 // The videos whose found attempt predates the current tone mapping. The walk
@@ -157,13 +194,20 @@ func (s likenDir) earlierTones(ledger likenLedger) []string {
 	return paths
 }
 
-// Whether ffmpeg wrote the first sheet of a tile directory. ffmpeg's JPEG
-// encoder names its library, Lavc, in a comment at the start of each file.
-// Jellyfin composes its sheets with Skia, so they have no such comment, and
-// the worker keeps them. The
+// Whether a tile directory is one this worker can replace: it holds this
+// worker's layout folder and nothing else, and ffmpeg wrote the first sheet.
+// Another tool can keep a second width beside that folder, and the landing
+// replaces the whole directory. ffmpeg's JPEG encoder names its library,
+// Lavc, in a comment at the start of each file. Jellyfin composes its sheets
+// with Skia, so they have no such comment, and the worker keeps them. The
 // ledger does not answer this: an attempt that found tiles on the volume
-// reads the same whether this worker or another tool made them.
+// reads the same whether this worker or another tool made them. So tiles that
+// a person made with ffmpeg in this layout read as this worker's.
 func tiledByFFmpeg(target string) bool {
+	entries, err := os.ReadDir(target)
+	if err != nil || len(entries) != 1 || entries[0].Name() != trickplayTilesFolder() {
+		return false
+	}
 	file, err := os.Open(filepath.Join(target, trickplayTilesFolder(), "0"+sheetExtension))
 	if err != nil {
 		return false

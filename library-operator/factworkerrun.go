@@ -285,8 +285,14 @@ func (w *factWorkerRun) rescan(ctx context.Context, folder string) {
 
 // The fact's ledger entry and its attempt, in one write of one file. A worker
 // writes no catalog row: the rescan it asks for reads the ledger into the
-// catalog.
-func (w *factWorkerRun) record(folder, entry, provider, result string) {
+// catalog. An error is already in the log, so a caller needs it only where
+// the work must not start without the record.
+func (w *factWorkerRun) record(folder, entry, provider, result string) error {
+	return w.recordReason(folder, entry, provider, result, "")
+}
+
+// The same write with the reason of a miss or an error.
+func (w *factWorkerRun) recordReason(folder, entry, provider, result, reason string) error {
 	now := time.Now().UTC()
 	err := w.writer.updateLikenLedger(folder, w.worker.fact, func(ledger *likenLedger) {
 		if provider != "" {
@@ -296,9 +302,9 @@ func (w *factWorkerRun) record(folder, entry, provider, result string) {
 			}
 			ledger.noteItem(item)
 		}
-		attempt := likenAttempt{Path: entry, At: now, Result: result}
-		if w.worker.fact == factTrickplay && result == attemptFound {
-			attempt.ToneMapping = toneMapping
+		attempt := likenAttempt{Path: entry, At: now, Result: result, Reason: reason}
+		if w.worker.fact == factTrickplay {
+			attempt.ToneMapping = ledger.attemptAt(entry).toneMappingAfter(result, provider)
 		}
 		ledger.noteAttempt(attempt)
 	})
@@ -306,6 +312,7 @@ func (w *factWorkerRun) record(folder, entry, provider, result string) {
 		w.logf("could not record the %s attempt at %s: %v", w.worker.fact,
 			w.named(filepath.Join(folder, entry)), err)
 	}
+	return err
 }
 
 // One line of this worker, with every path and address in an error made

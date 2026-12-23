@@ -147,7 +147,7 @@ func TestOnlyTheDecodeOnTheRenderNodeStopsAtItsFirstError(t *testing.T) {
 			record := standInFFmpegRecordingArguments(t)
 			devices := seedRenderNodes(t, test.nodes...)
 
-			if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), ""); err != nil {
+			if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), tileSource{}); err != nil {
 				t.Fatal(err)
 			}
 

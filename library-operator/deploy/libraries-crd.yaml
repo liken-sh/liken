@@ -1317,7 +1317,7 @@ spec:
                       description: >-
                         Decodes each video to build the scrub bar's
                         sheets. Its CPU request is wide because `ffmpeg`
-                        starts a decoder thread for each core of the node.
+                        decodes on four threads.
                         Unset, the build asks for a CPU request of 500m, a
                         memory request of 32Mi, and a memory limit of
                         768Mi.

@@ -391,7 +391,17 @@ until the new ones replace them. After an upgrade, `status.gaps` can
 therefore show a trickplay gap as large as the number of HDR videos in
 the library, and each one costs a full decode of the video. The worker
 writes `toneMapping: 1` in the attempt in `.liken/trickplay.yaml` for
-each video it has answered. Tiles that Jellyfin made stay as they are.
+each video it has answered. A decode that does not finish is tried again
+after a day, and after a second one in a row the video waits 30 days.
+
+Tiles that Jellyfin made stay as they are, and so does a `.trickplay`
+directory that holds another width as well. Tiles in the worker's own
+layout that a person made with `ffmpeg` look like the worker's, so it
+replaces them for an HDR video.
+
+If several operators write to one volume, upgrade all of them. An
+earlier release drops `toneMapping` from a folder's ledger when it
+writes there, and the worker then makes those tiles again.
 
 #### A worker on a GPU
 

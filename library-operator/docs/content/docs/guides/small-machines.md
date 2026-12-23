@@ -203,9 +203,9 @@ The workers' containers are fields of `spec.containers` too:
 `titles-fit` and `titles-place` are the two `Job`s of the end-titles
 model.
 
-The trickplay limit is wide because `ffmpeg` starts one decoder thread
-for each core of the node, and a 4K file decoded on a node with many
-cores needs more than `512Mi`. The appearances limit is wide because
+The trickplay limit is wide because each decoder thread of `ffmpeg`
+holds frames. The worker decodes on four threads whatever the node has,
+and a 4K HEVC file peaked at 696 MiB, which includes the page cache. The appearances limit is wide because
 the largest measured run held 740 MB in the tool and `ffmpeg` together,
 for a 4K file decoded in software. The titles worker has the same limit
 and request as the appearances worker.

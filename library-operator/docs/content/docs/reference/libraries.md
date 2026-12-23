@@ -216,7 +216,7 @@ The CPU and memory of each container that the `Job`s of this library run, under 
 | <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time and posts it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--catalog"></span>`catalog` | [object](#speccontainerscatalog) | no | The Corrosion agent of the library's `Job`. Its limit is wide because the first sync onto an empty per-node claim receives changesets faster than SQLite applies them. Unset, the build asks for a CPU request of 10m, a memory request of 64Mi, and a memory limit of 1Gi. |
 | <span id="speccontainers--cleanup"></span>`cleanup` | [object](#speccontainerscleanup) | no | Sweeps a deleted library's rows out of the namespace's catalog. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
-| <span id="speccontainers--trickplay"></span>`trickplay` | [object](#speccontainerstrickplay) | no | Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder thread for each core of the node. Unset, the build asks for a CPU request of 500m, a memory request of 32Mi, and a memory limit of 768Mi. |
+| <span id="speccontainers--trickplay"></span>`trickplay` | [object](#speccontainerstrickplay) | no | Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` decodes on four threads. Unset, the build asks for a CPU request of 500m, a memory request of 32Mi, and a memory limit of 768Mi. |
 | <span id="speccontainers--appearances"></span>`appearances` | [object](#speccontainersappearances) | no | Decodes every frame of a feature and runs the face models. Unset, the build asks for a CPU request of 1, a memory request of 32Mi, and a memory limit of 1536Mi. |
 | <span id="speccontainers--titles"></span>`titles` | [object](#speccontainerstitles) | no | Reads the text on screen in the last minutes of each video. Unset, the build asks for a CPU request of 1, a memory request of 32Mi, and a memory limit of 1536Mi. |
 | <span id="speccontainers--titles-fit"></span>`titles-fit` | [object](#speccontainerstitles-fit) | no | Fits the model that places end titles. It holds every marked second of the library in memory, so its memory grows with the library. Unset, the build asks for a CPU request of 1, a memory request of 32Mi, and a memory limit of 4Gi. |
@@ -614,7 +614,7 @@ The ceiling the kernel ends the container at.
 
 #### spec.containers.trickplay
 
-Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` starts a decoder thread for each core of the node. Unset, the build asks for a CPU request of 500m, a memory request of 32Mi, and a memory limit of 768Mi.
+Decodes each video to build the scrub bar's sheets. Its CPU request is wide because `ffmpeg` decodes on four threads. Unset, the build asks for a CPU request of 500m, a memory request of 32Mi, and a memory limit of 768Mi.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

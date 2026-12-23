@@ -106,7 +106,7 @@ func TestTheDecodeAsksForTheRenderNode(t *testing.T) {
 	record := standInFFmpegRecordingArguments(t)
 	devices := seedRenderNodes(t, "renderD128")
 
-	if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), ""); err != nil {
+	if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), tileSource{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,12 +125,32 @@ func TestTheDecodeStaysInSoftwareWithNoRenderNode(t *testing.T) {
 	record := standInFFmpegRecordingArguments(t)
 	seedRenderNodes(t)
 
-	if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), ""); err != nil {
+	if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), tileSource{}); err != nil {
 		t.Fatal(err)
 	}
 
 	if got := readFileString(t, record); strings.Contains(got, "-hwaccel") {
 		t.Errorf("ffmpeg ran with %q, want no hardware decoder", got)
+	}
+}
+
+// ffmpeg starts a decoder thread for each core by default, and each thread
+// holds frames, so a 4K video on a node with 16 cores passes the container's
+// memory limit. Both decoders hold frames for their threads.
+func TestTheDecodeBoundsItsThreads(t *testing.T) {
+	for _, nodes := range [][]string{nil, {"renderD128"}} {
+		t.Run(strings.Join(nodes, ","), func(t *testing.T) {
+			record := standInFFmpegRecordingArguments(t)
+			seedRenderNodes(t, nodes...)
+
+			if err := ffmpegSheets(t.Context(), "One (2001).mkv", t.TempDir(), renderNode(), tileSource{}); err != nil {
+				t.Fatal(err)
+			}
+
+			if input, _, _ := strings.Cut(readFileString(t, record), " -i "); !strings.Contains(input+" ", " -threads 4 ") {
+				t.Errorf("ffmpeg ran with %q before its input, want four decoder threads", input)
+			}
+		})
 	}
 }
 

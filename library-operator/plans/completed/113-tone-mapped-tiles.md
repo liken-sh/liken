@@ -43,10 +43,18 @@ frame, over real frames at tile size and over color bars.
 
 An SDR video keeps the filters it had, so its tiles are the same bytes.
 
+## The memory of the decode
+
+Each decoder thread holds frames, and ffmpeg starts one for each core. A
+4K HEVC film took 990 MiB with 16 threads, above the container's limit
+of 768Mi, in software and through VA-API. The worker decodes on four
+threads, where the same film took at most 696 MiB, page cache included.
+A 4K decode is slower on a node with many cores.
+
 ## Which videos
 
 The probe's record of the file decides, by the video stream with the
-most pixels, which is the one ffmpeg decodes.
+most pixels, and the worker tells ffmpeg to decode that stream.
 
 - **PQ and HLG** are tone mapped. HDR10+ is PQ, and its metadata is
   not read. Where the tags leave out the primaries or the matrix, or
@@ -78,12 +86,21 @@ The catalog keeps the path of the old tiles, so the seek bar shows gray
 thumbnails, not none, until the worker replaces the directory. A decode
 that fails leaves the old tiles in place.
 
-The worker replaces only tiles that ffmpeg wrote, which it knows by the
-`Lavc` comment in the first sheet. Jellyfin writes its sheets with Skia
-and they have no such comment. The ledger could not decide this,
-because a second visit to this worker's own tiles records them as
-already there. A directory from another tool is visited once, kept, and
-recorded at the current version.
+Since the tiles stay, a failed decode does not take the video out of the
+gap. The worker writes an error attempt before the decode starts, so a
+container that the kernel kills still leaves one, and a ledger that
+takes no write costs no decode. A second unfinished decode in a row
+leaves a miss, which holds for 30 days. An error keeps the
+version of the tiles that are there.
+
+The worker replaces a directory only if its one entry is the worker's
+layout folder and ffmpeg wrote the first sheet, which it knows by the
+`Lavc` comment. Jellyfin writes its sheets with Skia and they have no
+such comment. The ledger could not decide this, because a second visit
+to this worker's own tiles records them as already there. So tiles that
+a person made with ffmpeg in the same layout are replaced. A directory
+from another tool is visited once, kept, and recorded at the current
+version.
 
 A change to the filters that a person can see raises the version, which
 costs one decode of each HDR video.

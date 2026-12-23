@@ -55,7 +55,7 @@ type fileIdentity struct {
 // probe never writes one for a file with bytes in it.
 func identityOf(record probedFile, size, modified int64, changed func() int64) fileIdentity {
 	identity := fileIdentity{recorded: record.Size, found: size, incomplete: record.uncounted() || record.unmeasured() || record.lacksActiveArea(),
-		hdr: record.tones() != ""}
+		hdr: record.tileSource().tones != ""}
 	if !record.Replaced.IsZero() {
 		identity.earlier = record.Replaced.Unix()
 	}

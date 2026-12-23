@@ -33,6 +33,12 @@ const (
 	trickplayRows     = 10
 )
 
+// How many threads decode one video, in software and through VA-API. ffmpeg
+// starts one for each core by default, and each one holds frames. On
+// 2026-12-23 a 4K HEVC film took 990 MiB with 16 threads, above the
+// container's limit, and at most 696 MiB with four.
+const decoderThreads = 4
+
 // The extension every sheet carries.
 const sheetExtension = ".jpg"
 
@@ -56,14 +62,14 @@ func trickplayTilesFolder() string {
 // The one call that opens a video. One decode pass writes every sheet to its
 // own file, so the frames of a whole title are never held in memory, and the
 // container runs one of these at a time. node is the render node to decode
-// on, and an empty node decodes in software. tones holds the filters of
-// an HDR video (trickplaytones.go), and is empty for any other.
-func ffmpegSheets(ctx context.Context, input, directory, node, tones string) error {
+// on, and an empty node decodes in software. source names the stream
+// it decodes and that stream's tone filters (trickplaytones.go).
+func ffmpegSheets(ctx context.Context, input, directory, node string, source tileSource) error {
 	timed, cancel := context.WithTimeout(ctx, ffmpegTimeout)
 	defer cancel()
 
-	filter := tileFilters(tones)
-	arguments := []string{"-nostdin", "-loglevel", "error"}
+	filter := tileFilters(source.tones)
+	arguments := []string{"-nostdin", "-loglevel", "error", "-threads", strconv.Itoa(decoderThreads)}
 	// Plain -hwaccel vaapi decodes on the node and downloads the frames, so the
 	// filter chain and the JPEG encode stay in software. ffmpeg does not fall
 	// back to software for every codec the GPU cannot decode: with -hwaccel
@@ -75,7 +81,11 @@ func ffmpegSheets(ctx context.Context, input, directory, node, tones string) err
 	if node != "" {
 		arguments = append(arguments, "-xerror", "-hwaccel", "vaapi", "-hwaccel_device", node)
 	}
-	arguments = append(arguments, "-i", input,
+	arguments = append(arguments, "-i", input)
+	if source.stream != "" {
+		arguments = append(arguments, "-map", source.stream)
+	}
+	arguments = append(arguments,
 		"-an", "-sn", "-dn", "-vf", filter, "-qscale:v", "4",
 		"-start_number", "0", "-f", "image2", filepath.Join(directory, "%d"+sheetExtension))
 	command := exec.CommandContext(timed, "ffmpeg", arguments...)
