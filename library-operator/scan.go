@@ -519,7 +519,7 @@ func (s *scanner) fullWalk(ctx context.Context) error {
 	// batch of people and never the whole store. A store the scanner cannot read
 	// marks the pass incomplete, as a title folder does, so a store that would
 	// not open never sweeps its people.
-	for person := range walkContributors(s.root, s.library) {
+	for person := range walkContributors(ctx, s.root, s.library) {
 		if person.readError {
 			readError = true
 		}

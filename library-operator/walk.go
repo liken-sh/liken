@@ -1,6 +1,7 @@
 package main
 
-// walk.go reads a library's title folders with a fixed pool of workers. Almost
+// walk.go reads a library's title folders, and then the folders of its people,
+// with a fixed pool of workers. Almost
 // all of a walk is waiting: every folder costs a directory read, an .nfo file
 // read, and a stat of each file, and each of those is a round trip to a network
 // volume. Folders share no state, and their rows are written by key, so the
@@ -52,6 +53,13 @@ type folderRule struct {
 	maxDepth int
 	// The household's subgenres, which each title is scored against.
 	subgenres []CatalogSubgenre
+}
+
+// folderReader is what the pool runs on one directory: the rows it holds, and
+// the directories under it that are still to read. folderRule reads the titles,
+// and contributorRule (contributorrows.go) reads the people.
+type folderReader interface {
+	read(dir walkDirectory) (*walkResult, []walkDirectory)
 }
 
 // read classifies one directory. A title folder is scanned into its rows. A
@@ -120,12 +128,12 @@ func unreadDirectory(path string, err error) *walkResult {
 	return &walkResult{readError: true, readFailures: []walkReadFailure{{path: path, err: err}}}
 }
 
-// walkTree streams the title folders under a root to the caller's loop, which
+// walkTree streams the folders under a root to the caller's loop, which
 // is the walk's one collector: it appends the rows, sums the counts, and
 // flushes a full buffer. The channel is unbuffered, so a worker waits for the
 // collector to take its folder, and the rows in flight are the eight the
 // workers hold and no more.
-func walkTree(ctx context.Context, root string, rule folderRule) iter.Seq[*walkResult] {
+func walkTree(ctx context.Context, root string, rule folderReader) iter.Seq[*walkResult] {
 	return func(yield func(*walkResult) bool) {
 		pool := newWalkPool(walkDirectory{path: root})
 		folders := make(chan *walkResult)
@@ -184,7 +192,7 @@ func newWalkPool(start walkDirectory) *walkPool {
 // collector, and queues whatever children the directory held, until the pool
 // empties or the context ends. The context is read between folders, so a
 // shutdown stops the walk within one folder and never inside one.
-func (p *walkPool) work(ctx context.Context, rule folderRule, folders chan<- *walkResult) {
+func (p *walkPool) work(ctx context.Context, rule folderReader, folders chan<- *walkResult) {
 	for {
 		if ctx.Err() != nil {
 			p.stop()

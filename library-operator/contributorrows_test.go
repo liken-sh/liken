@@ -5,9 +5,11 @@ package main
 // schema in a real SQLite.
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"gopkg.in/yaml.v3"
 )
@@ -62,7 +64,7 @@ func TestTheScannerLiftsThePeopleIntoTheCatalog(t *testing.T) {
 			Contributor: ".contributors/ir/iris-kell"},
 	})
 
-	result := collectFolders(walkContributors(root, contributorLibrary))
+	result := collectFolders(walkContributors(t.Context(), root, contributorLibrary))
 	scanMovieFolder(folderScan{root: root, library: contributorLibrary, kind: libraryKindMovies}, filepath.Join(root, "Quiet Station (2014)"), result)
 	if result.readError {
 		t.Fatal("the walk reported a read error, want none")
@@ -130,7 +132,7 @@ func TestTheWalkOfTheStoreReadsTheAttempts(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(folder, likenDirectory, likenLedgerName(factContributorHeadshot)), string(data))
 
-	result := collectFolders(walkContributors(root, contributorLibrary))
+	result := collectFolders(walkContributors(t.Context(), root, contributorLibrary))
 
 	if len(result.attempts) != 1 {
 		t.Fatalf("attempts = %+v, want the one the ledger holds", result.attempts)
@@ -148,7 +150,7 @@ func TestTheWalkOfTheStoreReadsOnlyTheEntries(t *testing.T) {
 	writeFile(t, filepath.Join(root, contributorsDirectory, "t", "a-stray", "notes.txt"), "a stray")
 	writeContributorEntry(t, root, "tod-harker", "name: Tod Harker\n")
 
-	result := collectFolders(walkContributors(root, contributorLibrary))
+	result := collectFolders(walkContributors(t.Context(), root, contributorLibrary))
 	if len(result.contributors) != 1 || result.contributors[0].Path != ".contributors/to/tod-harker" {
 		t.Errorf("contributors = %+v, want the one entry", result.contributors)
 	}
@@ -156,9 +158,55 @@ func TestTheWalkOfTheStoreReadsOnlyTheEntries(t *testing.T) {
 		t.Error("the walk reported a read error, want none")
 	}
 
-	empty := collectFolders(walkContributors(t.TempDir(), contributorLibrary))
+	empty := collectFolders(walkContributors(t.Context(), t.TempDir(), contributorLibrary))
 	if len(empty.contributors) != 0 || empty.readError {
 		t.Errorf("a library with no store read %+v, want no rows and no error", empty)
+	}
+}
+
+// The people are read by as many workers as the titles. The rule blocks until
+// every worker holds a person, so a walk that reads one at a time never
+// finishes this test.
+func TestTheWalkOfTheStoreReadsAPersonPerWorkerAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := t.TempDir()
+		for i := range walkWorkers {
+			writeFile(t, filepath.Join(store, "to", string(rune('a'+i)), contributorFileName), "name: Tod Harker\n")
+		}
+		inside, release := make(chan struct{}, walkWorkers), make(chan struct{})
+		rule := contributorRule{person: func(string, *walkResult) {
+			inside <- struct{}{}
+			<-release
+		}}
+
+		read := make(chan int)
+		go func() {
+			people := 0
+			for range walkTree(t.Context(), store, rule) {
+				people++
+			}
+			read <- people
+		}()
+		synctest.Wait()
+		held := len(inside)
+		close(release)
+
+		if people := <-read; held != walkWorkers || people != walkWorkers {
+			t.Errorf("%d people were read at once and %d in all, want %d", held, people, walkWorkers)
+		}
+	})
+}
+
+// A cancelled walk stops between people, so a Job that is told to stop does
+// not read the rest of the store.
+func TestTheWalkOfTheStoreStopsOnACancelledContext(t *testing.T) {
+	root := t.TempDir()
+	writeContributorEntry(t, root, "tod-harker", "name: Tod Harker\n")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if result := collectFolders(walkContributors(ctx, root, contributorLibrary)); len(result.contributors) != 0 {
+		t.Errorf("contributors = %+v, want none from a cancelled walk", result.contributors)
 	}
 }
 
@@ -168,7 +216,7 @@ func TestAStoreThatCannotBeReadMarksThePassIncomplete(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, contributorsDirectory), "a file where the store should be")
 
-	if result := collectFolders(walkContributors(root, contributorLibrary)); !result.readError {
+	if result := collectFolders(walkContributors(t.Context(), root, contributorLibrary)); !result.readError {
 		t.Error("the walk reported no read error, want the incomplete mark")
 	}
 }

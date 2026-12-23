@@ -28,7 +28,7 @@ func TestTheWalkRecordsEveryIDOfEveryEntry(t *testing.T) {
 	writeContributorEntry(t, root, "tod-harker", "name: Tod Harker\nids: {imdb: nm9000158, tmdb: 4031}\n")
 	writeContributorEntry(t, root, "theodore-harker", "name: Theodore Harker\nids: {imdb: nm9000158}\n")
 
-	if err := upsertWalk(t.Context(), catalog, collectFolders(walkContributors(root, contributorLibrary))); err != nil {
+	if err := upsertWalk(t.Context(), catalog, collectFolders(walkContributors(t.Context(), root, contributorLibrary))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,7 +57,7 @@ func TestTheWalkReadsAMergedEntryAsARecordOfTheMerge(t *testing.T) {
 	writeFile(t, filepath.Join(root, contributorDirectory("theodore-harker"), likenDirectory,
 		likenLedgerName(factContributorMerge)), "attempts:\n  - path: .\n    at: 2026-09-25T00:00:00Z\n    result: error\n")
 
-	result := collectFolders(walkContributors(root, contributorLibrary))
+	result := collectFolders(walkContributors(t.Context(), root, contributorLibrary))
 	if err := upsertWalk(t.Context(), catalog, result); err != nil {
 		t.Fatal(err)
 	}

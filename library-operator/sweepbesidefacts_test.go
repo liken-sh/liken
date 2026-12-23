@@ -29,7 +29,7 @@ func walkedLibrary(t *testing.T, nfo string) (*enricher, *Catalog, int64) {
 	writeContributorEntry(t, root, "iris-kell", "name: Iris Kell\n")
 	epoch := time.Now().UnixNano()
 	walk := walkMovies(root, contributorLibrary, nil)
-	for person := range walkContributors(root, contributorLibrary) {
+	for person := range walkContributors(t.Context(), root, contributorLibrary) {
 		appendFolder(walk, person)
 	}
 	if err := flushWalk(t.Context(), catalog, walk, epoch); err != nil {

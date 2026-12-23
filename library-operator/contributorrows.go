@@ -70,40 +70,47 @@ var mergedEntryLedgerFacts = []string{factContributorMerge}
 // walk of the titles skips every dot directory, and this one is the exception,
 // read after the titles and read only. The full walk feeds each person through
 // the same buffer as the titles, because a store holds tens of thousands of
-// people and their rows do not fit the scanner's memory at once. A store that
-// is not there is no error, because a library whose credits fact has not run
-// yet holds none.
-func walkContributors(root, library string) iter.Seq[*walkResult] {
-	return func(yield func(*walkResult) bool) {
-		store := filepath.Join(root, contributorsDirectory)
-		letters, err := os.ReadDir(store)
-		if errors.Is(err, fs.ErrNotExist) {
-			return
-		}
-		if err != nil {
-			yield(readFailed(err))
-			return
-		}
-		for _, letter := range letters {
-			if !letter.IsDir() {
-				continue
-			}
-			people, err := os.ReadDir(filepath.Join(store, letter.Name()))
-			if err != nil && !yield(readFailed(err)) {
-				return
-			}
-			for _, person := range people {
-				if !person.IsDir() {
-					continue
-				}
-				result := &walkResult{}
-				readContributorFolder(root, library, filepath.Join(store, letter.Name(), person.Name()), result)
-				if !yield(result) {
-					return
-				}
-			}
+// people and their rows do not fit the scanner's memory at once. The same pool
+// reads both: a person costs several round trips to the volume, and a store
+// read one person at a time took most of an hour on a busy server, where the
+// titles took two minutes.
+func walkContributors(ctx context.Context, root, library string) iter.Seq[*walkResult] {
+	return walkTree(ctx, filepath.Join(root, contributorsDirectory), contributorRule{
+		person: func(dir string, result *walkResult) { readContributorFolder(root, library, dir, result) },
+	})
+}
+
+// contributorRule reads the store for the pool in walk.go. The store holds a
+// directory for each start of a name, and each of those holds the people.
+type contributorRule struct {
+	person func(dir string, result *walkResult)
+}
+
+const contributorDepth = 2
+
+// A store that is not there is no error, because a library whose credits fact
+// has not run yet holds none. A directory that does not open marks the pass
+// incomplete, so the prune keeps the people under it.
+func (r contributorRule) read(dir walkDirectory) (*walkResult, []walkDirectory) {
+	if dir.depth == contributorDepth {
+		result := &walkResult{}
+		r.person(dir.path, result)
+		return result, nil
+	}
+	entries, err := os.ReadDir(dir.path)
+	if dir.depth == 0 && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return readFailed(err), nil
+	}
+	var children []walkDirectory
+	for _, entry := range entries {
+		if entry.IsDir() {
+			children = append(children, walkDirectory{path: filepath.Join(dir.path, entry.Name()), depth: dir.depth + 1})
 		}
 	}
+	return nil, children
 }
 
 // readFailed is the result of a directory the walk could not read: no rows,
