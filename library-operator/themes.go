@@ -132,7 +132,7 @@ func themePruneSQL() string {
 	return `SELECT item || char(31) || theme FROM themes` +
 		` WHERE library = ?` +
 		` AND '` + seenTheme + `' || item || char(31) || theme` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
 		` AND ` + themeUnattemptedClause +
 		` LIMIT ?`
 }
@@ -154,7 +154,7 @@ func scopedThemePruneSQL() string {
 	return `SELECT item || char(31) || theme FROM themes` +
 		` WHERE library = ?` +
 		` AND '` + seenTheme + `' || item || char(31) || theme` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
 		` AND ` + themeUnattemptedClause +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + ` UNION ` + scope("episodes") + `)` +
 		` LIMIT ?`

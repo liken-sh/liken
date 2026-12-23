@@ -209,3 +209,24 @@ func TestTheSweepTakesTheCreditsOfAnOlderAttempt(t *testing.T) {
 		}
 	})
 }
+
+// A rescan of one folder marks its themes with a later epoch than the walk
+// that runs beside it, and the walk's sweep leaves them alone.
+func TestTheSweepLeavesAThemeThatALaterRescanMarked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, catalog, epoch := walkedLibrary(t, besideNFO)
+		rescan := &walkResult{themes: []themeRow{{Library: contributorLibrary, Item: "movie:tmdb:4242",
+			Theme: themeChristmas, Kind: "movie", Name: "Christmas", Season: true, Score: 4}}}
+		if err := flushWalk(t.Context(), catalog, rescan, time.Now().UnixNano()); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := pruneLibrary(t.Context(), catalog, contributorLibrary, epoch); err != nil {
+			t.Fatal(err)
+		}
+
+		if themes := catalogLines(t, catalog, `SELECT theme FROM themes WHERE library = ?`); len(themes) != 1 {
+			t.Errorf("themes = %v, want the one the rescan marked", themes)
+		}
+	})
+}
