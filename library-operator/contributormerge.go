@@ -276,7 +276,7 @@ func (e *enricher) writeMergedEntries(group []groupEntry, stays groupEntry, ids 
 			filled.Born = member.file.Born
 		}
 		if filled.Died == "" {
-			filled.Died = member.file.Died
+			filled.Died, filled.DiedFound = member.file.Died, member.file.DiedFound
 		}
 	}
 	if err := e.writeMergeFile(stays.folder, stays.data, filled); err != nil {

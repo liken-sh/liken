@@ -301,6 +301,8 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 			held.earlierTones = append(held.earlierTones, s.earlierTones(ledger)...)
 		case factAppearances:
 			held.faceless = append(held.faceless, s.facelessAnswers(ledger.Appearances)...)
+		case factContributorDeaths:
+			held.attempts = append(held.attempts, deathRows(s.library, ledger)...)
 		case factColor:
 			held.colors = append(held.colors, s.notedColors(ledger.Colors)...)
 		}

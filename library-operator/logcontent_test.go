@@ -121,6 +121,28 @@ func TestAMergeLineNamesAnEntryByItsHash(t *testing.T) {
 	})
 }
 
+// The daily ask names nobody, whether the service answers or not, and the read
+// that follows names the entry by hash.
+func TestTheLinesAboutADeathNameNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rig := newDeathsRig(t)
+		rig.wikidata.deaths = append(rig.wikidata.deaths, wikidataDeath{imdb: "nm9000001", died: daysAgo(3)})
+		rig.tmdb.answers[tmdbKey(adaPerson, "", "")] = adaAnswer(`"1999-12-29"`)
+
+		rig.days(t, 1)
+		rig.wikidata.status = http.StatusBadGateway
+		rig.days(t, 1)
+
+		wantOpaque(t, rig.log.String(),
+			[]string{
+				"asked Wikidata who died since 1999-12-02: the list of people to read again has 1",
+				"could not ask Wikidata who died since 1999-12-03: wikidata /sparql: 502",
+				"wrote the ids of " + entryNamed(adaPath) + " from tmdb",
+			},
+			[]string{"Ada", "ada-example", "nm9000001", "1999-12-29", rig.root})
+	})
+}
+
 // A reason the merge keeps names the entries by path in the ledger, where a
 // person reads it on the volume, and by hash in the log.
 func TestAReasonNamesTheEntriesOfItsGroupByHash(t *testing.T) {

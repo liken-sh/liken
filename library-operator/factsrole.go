@@ -54,6 +54,7 @@ var factRuns = map[string]factRun{
 
 	factDialogue: func(ctx context.Context, e *enricher) error { return e.dialogueFact(ctx) },
 
+	factContributorDeaths:    func(ctx context.Context, e *enricher) error { return e.contributorDeathsFact(ctx) },
 	factContributorIDs:       contributorFactRun(factContributorIDs),
 	factContributorBiography: contributorFactRun(factContributorBiography),
 	factContributorHeadshot:  contributorFactRun(factContributorHeadshot),

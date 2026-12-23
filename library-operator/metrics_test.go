@@ -222,6 +222,22 @@ func TestTurningAFactsJobOffClearsItsGap(t *testing.T) {
 	}
 }
 
+// So does taking the source of the daily ask away, which reportFor reads.
+func TestALibraryThatNoLongerAsksClearsItsGap(t *testing.T) {
+	m := newMetrics("test")
+	library, providers := mourningLibrary("tmdb", "wikidata")
+	report := &libraryReport{Gaps: map[string]int{factContributorDeaths: 1}}
+	m.observeLibraryReport(library, reportFor(library, report, providers))
+	asks := strings.Contains(scrape(t, m), "library_fact_gap{")
+
+	library, providers = mourningLibrary("tmdb")
+	m.observeLibraryReport(library, reportFor(library, report, providers))
+
+	if after := strings.Contains(scrape(t, m), "library_fact_gap{"); !asks || after {
+		t.Errorf("the scrape carries the gap: %v with the source and %v without, want it with the source alone", asks, after)
+	}
+}
+
 // Every worker that finished a run is observed under its own name, so one
 // library has a duration for its scan and one for its enricher.
 func TestObserveLibraryReportObservesEveryWorkersRun(t *testing.T) {

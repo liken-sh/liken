@@ -646,6 +646,13 @@ impl Item {
             Some(scores) => scores.words(),
             None => under,
         };
+        // A card of the shared strip for the people who died lately is there
+        // for the person, so it leads with their name over the years of their
+        // life. The poster has the title.
+        let (caption, under, tagline) = match slot.remembers {
+            Some(life) => (life.name, life.years, false),
+            None => (caption, under, tagline),
+        };
         // A line of dialogue leads its card, in the italic face a film's own
         // tagline takes. Under it are the title and the time of the line,
         // because the frame shows neither.
@@ -737,7 +744,7 @@ pub(crate) enum Spelling {
 // The spelling the slots of one query take.
 fn spelling(query: &Query) -> Spelling {
     match query {
-        Query::Person { .. } => Spelling::Parts,
+        Query::Person { .. } | Query::Remembered { .. } => Spelling::Parts,
         Query::Set { .. } => Spelling::Set,
         Query::Anniversaries { today } => Spelling::Anniversary(*today),
         _ => Spelling::Facts,
@@ -866,6 +873,7 @@ impl Card for Item {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::memoriam::Life;
     use crate::catalog::{Fold, GenreSort, Sort};
 
     const LIBRARY: &str = "sample/features";
@@ -895,6 +903,7 @@ mod tests {
             seasons: 0,
             progress: None,
             matched: String::new(),
+            remembers: None,
             scores: None,
             aside: false,
             said: None,
@@ -1128,6 +1137,29 @@ mod tests {
 
         let unrated = Item::of(&query, specimen());
         assert_eq!(unrated.under(), "1987 · 1h 37m · PG-13");
+    }
+
+    #[test]
+    fn a_card_that_stands_for_a_person_leads_with_the_name_over_the_years() {
+        let mut item = Item::of(
+            &Query::InMemoriam { today: TODAY },
+            Slot {
+                tagline: "One of a kind.".into(),
+                remembers: Some(Life {
+                    name: "Ada Maximiliana Example-Specimen".into(),
+                    years: "1930\u{2013}2026".into(),
+                }),
+                ..specimen()
+            },
+        );
+        assert_eq!(item.caption(), "Ada Maximiliana Example-Specimen");
+        assert_eq!(item.name(), "Specimen 0001");
+        assert!(!item.leads_with_tagline());
+
+        item.fit(strip::caption_width(POSTER));
+
+        assert!(item.fitted().ends_with('\u{2026}'));
+        assert_eq!(item.under_fitted(), "1930\u{2013}2026");
     }
 
     // The day the anniversary cards below are read on.

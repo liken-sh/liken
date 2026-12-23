@@ -66,7 +66,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
 	var heldUntil time.Time
 	o.publishMark(libraryRefreshTopic(o.topicBase, namespace, name), factReopenTimes(library))
-	report := o.reports.latestFor(namespace, name)
+	report := reportFor(library, o.reports.latestFor(namespace, name), providers)
 	o.metrics.observeLibraryReport(library, report)
 	o.metrics.observeTitlesModels(library)
 

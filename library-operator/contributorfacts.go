@@ -61,7 +61,9 @@ func (e *enricher) contributorGap(ctx context.Context, fact string, client *tmdb
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !e.inScope(gap.path) {
+		// The list of recent deaths is the library's, so a Job for a few
+		// folders reads it too.
+		if !gap.reread && !e.inScope(gap.path) {
 			continue
 		}
 		if e.fillContributor(ctx, client, fact, gap) {
@@ -85,6 +87,10 @@ type contributorGap struct {
 	path string
 	tmdb string
 	imdb string
+	// Whether the person is open only because of the list of recent deaths. The
+	// answer then changes nothing in the entry but the death and an id it
+	// lacks.
+	reread bool
 }
 
 func (e *enricher) fillContributor(ctx context.Context, client *tmdbClient, fact string, gap contributorGap) bool {
@@ -122,6 +128,11 @@ func (e *enricher) fillContributorIDs(ctx context.Context, client *tmdbClient,
 	if err != nil {
 		e.logf("could not read the ledger of %s: %v", entryNamed(gap.path), err)
 		e.recordContributor(folder, factContributorIDs, "", attemptError, "")
+		return false
+	}
+	// Such an entry was edited since it was listed. The next list leaves it
+	// out.
+	if fought && gap.reread {
 		return false
 	}
 	if fought {
@@ -178,7 +189,8 @@ func (e *enricher) findContributorTMDb(ctx context.Context, client *tmdbClient,
 // change is left as it is, and the ledger still records the answer.
 func (e *enricher) writeContributorIDs(folder string, gap contributorGap,
 	held contributorFile, person tmdbPerson, ids providerIDs) bool {
-	if len(ids) == 0 && person.Birthday == "" && person.Deathday == "" {
+	if len(ids) == 0 && person.Birthday == "" && person.Deathday == "" &&
+		!deathWithdrawn(held, gap.tmdb, person, time.Now()) {
 		e.logf("the provider holds no ids or dates for %s", entryNamed(gap.path))
 		e.recordContributor(folder, factContributorIDs, "", attemptNothing, "")
 		return false
@@ -195,7 +207,11 @@ func (e *enricher) writeContributorIDs(folder string, gap contributorGap,
 			}
 			fresh = parsed
 		}
-		filled := marshalContributorFile(filledContributor(fresh, gap.tmdb, person, ids))
+		entry := withDeath(fresh, filledContributor(fresh, gap.tmdb, person, ids), gap.tmdb, person, time.Now())
+		if gap.reread && fresh.Born != "" {
+			entry.Born = fresh.Born
+		}
+		filled := marshalContributorFile(entry)
 		changed = !bytes.Equal(filled, current)
 		if !changed {
 			return nil, nil
@@ -378,7 +394,11 @@ func (c *Catalog) contributorGaps(ctx context.Context, library, fact string,
 		if path == "" || (tmdb == "" && imdb == "") {
 			return nil
 		}
-		gaps = append(gaps, contributorGap{path: path, tmdb: tmdb, imdb: imdb})
+		gap := contributorGap{path: path, tmdb: tmdb, imdb: imdb}
+		if len(cells) > 3 {
+			gap.reread = cellNumber(cells[3]) != 0
+		}
+		gaps = append(gaps, gap)
 		return nil
 	})
 	if err != nil {
@@ -402,17 +422,22 @@ func contributorGapSQL(fact, condition string) string {
 // date, or a person with no id under any scheme but TMDb's own. Each one is
 // what the ids fact fills, and any one alone is work. A person with neither
 // id is no gap, because the ids fact has no id to ask with.
+//
+// A person on the list of recent deaths is a gap too, once for each ask, and
+// the last column marks one who is a gap for no other reason.
 func contributorIDsGapSQL() string {
-	return `SELECT c.path, coalesce(t.id, ''), coalesce(i.id, '') FROM contributors AS c ` +
+	lacks := gapClause(factContributorIDs, "c.path",
+		`t.id IS NULL OR c.born = '' OR NOT EXISTS (SELECT 1 FROM contributor_ids AS o `+
+			`WHERE o.library = c.library AND o.path = c.path `+
+			`AND o.scheme != '`+contributorTMDbScheme+`')`)
+	return `SELECT c.path, coalesce(t.id, ''), coalesce(i.id, ''), ` +
+		`CASE WHEN ` + lacks + ` THEN 0 ELSE 1 END FROM contributors AS c ` +
 		`LEFT JOIN contributor_ids AS t ON t.library = c.library AND t.path = c.path ` +
 		`AND t.scheme = '` + contributorTMDbScheme + `' ` +
 		`LEFT JOIN contributor_ids AS i ON i.library = c.library AND i.path = c.path ` +
 		`AND i.scheme = '` + contributorIMDbScheme + `' ` +
 		`WHERE c.library = ?1 AND (t.id IS NOT NULL OR i.id IS NOT NULL) AND ` +
-		gapClause(factContributorIDs, "c.path",
-			`t.id IS NULL OR c.born = '' OR NOT EXISTS (SELECT 1 FROM contributor_ids AS o `+
-				`WHERE o.library = c.library AND o.path = c.path `+
-				`AND o.scheme != '`+contributorTMDbScheme+`')`)
+		`((` + lacks + `) OR c.path IN (` + listedDeathsSQL() + `))`
 }
 
 // The gap of a fact that writes one file: the column the scanner sets where

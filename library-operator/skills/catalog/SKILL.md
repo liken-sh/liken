@@ -389,6 +389,20 @@ Keep the added columns on rollback. An older recorder can change the
 position while leaving its previous version in place, so use a recorder
 that writes both fields together.
 
+### Upgrading to the day a death was found
+
+The release that adds [In memoriam](https://liken.sh/library/docs/guides/browser/#people-who-died-lately)
+adds the column `died_found` to the `contributors` table. Each agent adds it
+when it starts on the new release, and nothing needs to be done by hand.
+
+Until a catalog copy or a screen has restarted, its agent refuses each change
+that adds a person or dates a death. It accepts every other change, and it
+fetches the ones it refused after its restart. A `Job` that adds a person while
+every copy is still old waits for a copy to confirm its rows. If none does in
+two minutes, it fails, and Kubernetes retries it. The rows are safe on the
+volume. A browser that finds no such column counts the week from the death
+date alone.
+
 ### A copy in `GapsNoPeerHolds`
 
 A copy in `GapsNoPeerHolds` lacks versions that no peer holds, such as

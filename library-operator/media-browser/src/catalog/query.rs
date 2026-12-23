@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 
 use super::dialogue::Said;
 use super::draw::Date;
+use super::memoriam::Life;
 use super::progress::Played;
 use super::reception::{Scores, Side};
 use super::theme::Theme;
@@ -203,6 +204,9 @@ impl SeasonSort {
 /// belongs to a time of the year, in its `SeasonSort`, and `SeasonEpisodes`
 /// is the episodes of that theme: in the day's pick where it holds the day,
 /// and strongest first where it holds none.
+/// `InMemoriam` is a few titles of each person who died lately, on the day it
+/// holds, less the people with a strip of their own. `Remembered` is what one
+/// of those people directed or led, across the libraries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
     Library {
@@ -257,6 +261,13 @@ pub enum Query {
         theme: Theme,
         picked: Option<Date>,
     },
+    InMemoriam {
+        today: Date,
+    },
+    Remembered {
+        library: String,
+        path: String,
+    },
 }
 
 impl Query {
@@ -277,7 +288,10 @@ impl Query {
     pub fn name(&self, name: &str) -> String {
         match self {
             Self::Library { library, .. } => library_name(library).to_string(),
-            Self::Person { .. } | Self::Set { .. } | Self::Franchise { .. } => name.to_string(),
+            Self::Person { .. }
+            | Self::Remembered { .. }
+            | Self::Set { .. }
+            | Self::Franchise { .. } => name.to_string(),
             Self::Released { .. } => "Recently released".to_string(),
             Self::Added { .. } => "Recently added".to_string(),
             Self::Genre { name, .. } | Self::Studio { name, .. } => name.clone(),
@@ -290,6 +304,7 @@ impl Query {
             .to_string(),
             Self::Subgenre { theme, .. } | Self::Season { theme, .. } => theme.name.to_string(),
             Self::SeasonEpisodes { theme, .. } => format!("{} episodes", theme.name),
+            Self::InMemoriam { .. } => "In memoriam".to_string(),
         }
     }
 
@@ -306,7 +321,10 @@ impl Query {
         match self {
             Self::Search { text } if text.is_empty() => "Search".to_string(),
             Self::Search { .. } if counts.items == 0 => "No titles match".to_string(),
-            Self::Person { .. } | Self::Set { .. } | Self::Franchise { .. } => name.to_string(),
+            Self::Person { .. }
+            | Self::Remembered { .. }
+            | Self::Set { .. }
+            | Self::Franchise { .. } => name.to_string(),
             Self::Genre { .. }
             | Self::Studio { .. }
             | Self::Subgenre { .. }
@@ -363,6 +381,9 @@ impl Query {
             Self::Anniversaries { .. } => Self::Anniversaries {
                 today: Date::from_seconds(0),
             },
+            Self::InMemoriam { .. } => Self::InMemoriam {
+                today: Date::from_seconds(0),
+            },
             Self::Season {
                 theme,
                 sort: SeasonSort::Picked(_),
@@ -380,7 +401,8 @@ impl Query {
 
     /// The word the sort button shows, or nothing on a wall that draws no
     /// button: the recency walls, a person, a set, a franchise, a search,
-    /// the lists of the day, and the episodes of a season.
+    /// the lists of the day, the episodes of a season, and the people who
+    /// died lately.
     pub fn sort_word(&self) -> Option<&'static str> {
         match self {
             Self::Library { sort, .. }
@@ -512,6 +534,9 @@ pub struct Slot {
     /// not match the query, which its card shows in place of the facts.
     /// Empty on every other slot.
     pub matched: String,
+    /// The person who died that a card of the shared strip stands for.
+    /// Nothing on every other slot.
+    pub remembers: Option<Life>,
     /// The scores a film the viewers and the critics disagreed on carries,
     /// which its card shows in place of the facts. Nothing on every other
     /// slot.
@@ -545,6 +570,7 @@ impl Slot {
             seasons: 0,
             progress: None,
             matched: String::new(),
+            remembers: None,
             scores: None,
             aside: false,
             said: None,

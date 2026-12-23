@@ -32,6 +32,10 @@ pub mod anniversary;
 // The birthday module: the birthday of a person, and the words for it.
 pub mod birthday;
 
+// The memoriam module: the people who died lately, and the strips that show
+// their work.
+pub mod memoriam;
+
 // The reception module: what viewers and critics each made of a film, and
 // where they disagreed.
 pub mod reception;
@@ -562,6 +566,12 @@ pub trait Source {
     /// How much of each theme the catalog holds, as one count. A source
     /// that knows no themes holds none.
     fn themes(&mut self) -> std::sync::Arc<Vec<theme::Held>> {
+        Default::default()
+    }
+
+    /// The people who died lately, as the strips that show their work on
+    /// this day. A source that knows of no death has none.
+    fn remembered(&mut self, _today: draw::Date) -> std::sync::Arc<memoriam::Memorial> {
         Default::default()
     }
 

@@ -107,6 +107,10 @@ mod tests {
         }
     }
 
+    fn in_memoriam(today: Date) -> Query {
+        Query::InMemoriam { today }
+    }
+
     fn anniversaries(today: Date) -> Query {
         Query::Anniversaries { today }
     }
@@ -271,7 +275,14 @@ mod tests {
 
     #[test]
     fn a_new_day_keeps_focus_on_the_strip_and_the_title() {
-        for query in [season, episodes, released, added, anniversaries] {
+        for query in [
+            in_memoriam,
+            season,
+            episodes,
+            released,
+            added,
+            anniversaries,
+        ] {
             let day = |today| {
                 vec![
                     films(genre("Western"), &["w"]),

@@ -18,14 +18,15 @@ import (
 
 // One person as the contributors table holds them: the directory that names
 // them, relative to the library root, the name a person reads, the two dates,
-// and whether the two files are beside the entry. The gap query of each
-// contributor fact reads those two marks.
+// the day the death date was found, and whether the two files are beside the
+// entry. The gap query of each contributor fact reads those two marks.
 type contributorRow struct {
 	Library   string
 	Path      string
 	Name      string
 	Born      string
 	Died      string
+	DiedFound string
 	Biography bool
 	Headshot  bool
 }
@@ -70,14 +71,22 @@ var mergedEntryLedgerFacts = []string{factContributorMerge}
 // walk of the titles skips every dot directory, and this one is the exception,
 // read after the titles and read only. The full walk feeds each person through
 // the same buffer as the titles, because a store holds tens of thousands of
-// people and their rows do not fit the scanner's memory at once. The same pool
+// people and their rows do not fit the scanner's memory at once. The first
+// result is the store's own ledger, the list of recent deaths. The same pool
 // reads both: a person costs several round trips to the volume, and a store
 // read one person at a time took most of an hour on a busy server, where the
 // titles took two minutes.
 func walkContributors(ctx context.Context, root, library string) iter.Seq[*walkResult] {
-	return walkTree(ctx, filepath.Join(root, contributorsDirectory), contributorRule{
+	people := walkTree(ctx, filepath.Join(root, contributorsDirectory), contributorRule{
 		person: func(dir string, result *walkResult) { readContributorFolder(root, library, dir, result) },
 	})
+	return func(yield func(*walkResult) bool) {
+		store := &walkResult{}
+		readContributorStore(root, library, store)
+		if yield(store) {
+			people(yield)
+		}
+	}
 }
 
 // contributorRule reads the store for the pool in walk.go. The store holds a
@@ -149,7 +158,7 @@ func readContributorFolder(root, library, dir string, result *walkResult) {
 
 	result.contributors = append(result.contributors, contributorRow{
 		Library: library, Path: path, Name: held.Name,
-		Born: held.Born, Died: held.Died,
+		Born: held.Born, Died: held.Died, DiedFound: held.DiedFound,
 		Biography: biography, Headshot: headshot,
 	})
 	for _, scheme := range sortedKeys(held.IDs) {
@@ -189,13 +198,13 @@ func (c *Catalog) UpsertContributors(ctx context.Context, rows []contributorRow)
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		statements[i] = statement{
-			sql: `INSERT INTO contributors (library, path, name, born, died, biography, headshot) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?) ` +
+			sql: `INSERT INTO contributors (library, path, name, born, died, biography, headshot, died_found) ` +
+				`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ` +
 				`ON CONFLICT (library, path) DO UPDATE SET ` +
 				`name = excluded.name, born = excluded.born, died = excluded.died, ` +
-				`biography = excluded.biography, headshot = excluded.headshot`,
+				`biography = excluded.biography, headshot = excluded.headshot, died_found = excluded.died_found`,
 			params: []any{row.Library, row.Path, row.Name, row.Born, row.Died,
-				presentValue(row.Biography), presentValue(row.Headshot)},
+				presentValue(row.Biography), presentValue(row.Headshot), row.DiedFound},
 		}
 	}
 	return c.apply(ctx, statements)

@@ -42,6 +42,9 @@ var contributorSchemes = []string{contributorTMDbScheme, contributorIMDbScheme}
 // fact fills. The ids carry every scheme the providers gave, so one person
 // joins across libraries by any of them.
 //
+// DiedFound is the day the contributor.ids fact first wrote Died into an entry
+// that had none.
+//
 // MergedInto is the one field of an entry that a merge removed. It holds the
 // path of the entry that stays, relative to the library root. The credits
 // fact reads it to move each credit to that entry, and the entry is deleted
@@ -51,6 +54,7 @@ type contributorFile struct {
 	IDs        providerIDs `yaml:"ids,omitempty"`
 	Born       string      `yaml:"born,omitempty"`
 	Died       string      `yaml:"died,omitempty"`
+	DiedFound  string      `yaml:"diedFound,omitempty"`
 	MergedInto string      `yaml:"mergedInto,omitempty"`
 }
 

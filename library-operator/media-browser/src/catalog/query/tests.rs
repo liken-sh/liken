@@ -47,6 +47,21 @@ fn a_person_and_a_set_are_headed_by_their_name_alone() {
 }
 
 #[test]
+fn the_strips_for_the_people_who_died_are_headed_by_the_words_and_the_name() {
+    let shared = Query::InMemoriam { today: TODAY };
+    assert_eq!(shared.name("ignored"), "In memoriam");
+    let theirs = Query::Remembered {
+        library: "screening/features".into(),
+        path: ".contributors/Ada Example".into(),
+    };
+    assert_eq!(theirs.name("Ada Example"), "Ada Example");
+    assert_eq!(
+        theirs.heading("Ada Example", counts(4, 4, 0)),
+        "Ada Example"
+    );
+}
+
+#[test]
 fn the_recency_queries_are_headed_by_their_words_and_the_count() {
     let released = Query::Released { fold: Fold::Airing };
     assert_eq!(released.name(""), "Recently released");

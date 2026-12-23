@@ -701,7 +701,8 @@ func TestTheIDsFactWritesTheDeathDate(t *testing.T) {
 			t.Fatal("the fact wrote nothing, want the entry")
 		}
 
-		want := "name: One Who Died\nids: {tmdb: 9031, tvrage: 4021}\nborn: \"1925-05-31\"\ndied: \"2020-01-30\"\n"
+		want := "name: One Who Died\nids: {tmdb: 9031, tvrage: 4021}\nborn: \"1925-05-31\"\ndied: \"2020-01-30\"\n" +
+			"diedFound: \"2000-01-01\"\n"
 		if got := readFileString(t, filepath.Join(folder, contributorFileName)); got != want {
 			t.Errorf("contributor.yaml = %q, want %q", got, want)
 		}

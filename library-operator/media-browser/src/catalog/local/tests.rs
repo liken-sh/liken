@@ -6,6 +6,7 @@ mod franchises;
 mod identity;
 mod lists;
 mod logos;
+mod memoriam;
 mod pages;
 mod people;
 mod places;

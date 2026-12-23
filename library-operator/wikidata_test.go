@@ -227,8 +227,8 @@ func TestTheCheckOfAWikidataProvider(t *testing.T) {
 	operator.checkProviders(t.Context(), []MetadataProvider{*provider}, testNow)
 
 	written := cluster.heldProvider("wikidata")
-	if !written.ready() || !written.cached() || !slices.Equal(written.Status.Facts, []string{factKeywords}) {
-		t.Errorf("status = %+v, want Ready and Cached with the keywords fact", written.Status)
+	if !written.ready() || !written.cached() || !slices.Equal(written.Status.Facts, []string{factKeywords, factContributorDeaths}) {
+		t.Errorf("status = %+v, want Ready and Cached with the block's two facts", written.Status)
 	}
 	if asked.Get("query") != "ASK{}" {
 		t.Errorf("the check asked %v, want ASK{}", asked)

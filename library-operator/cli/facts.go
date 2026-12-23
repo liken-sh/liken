@@ -32,6 +32,7 @@ var factVocabulary = []string{
 	"episode-thumb",
 	"trailer",
 	"marks",
+	"contributor.deaths",
 	"contributor.ids",
 	"contributor.biography",
 	"contributor.headshot",

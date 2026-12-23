@@ -165,9 +165,10 @@ func (c *Catalog) InsertContributors(ctx context.Context, rows []contributorRow)
 	statements := make([]statement, 0, len(rows))
 	for _, row := range rows {
 		statements = append(statements, statement{
-			sql: `INSERT INTO contributors (library, path, name, born, died, biography, headshot) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (library, path) DO NOTHING`,
-			params: []any{row.Library, row.Path, row.Name, row.Born, row.Died, flag(row.Biography), flag(row.Headshot)},
+			sql: `INSERT INTO contributors (library, path, name, born, died, biography, headshot, died_found) ` +
+				`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (library, path) DO NOTHING`,
+			params: []any{row.Library, row.Path, row.Name, row.Born, row.Died, flag(row.Biography), flag(row.Headshot),
+				row.DiedFound},
 		})
 	}
 	return c.apply(ctx, statements)
@@ -179,9 +180,9 @@ func (c *Catalog) UpdateContributorFacts(ctx context.Context, rows []contributor
 	statements := make([]statement, 0, len(rows))
 	for _, row := range rows {
 		statements = append(statements, statement{
-			sql: `UPDATE contributors SET born = ?, died = ?, biography = ?, headshot = ? ` +
+			sql: `UPDATE contributors SET born = ?, died = ?, died_found = ?, biography = ?, headshot = ? ` +
 				`WHERE library = ? AND path = ?`,
-			params: []any{row.Born, row.Died, flag(row.Biography), flag(row.Headshot), row.Library, row.Path},
+			params: []any{row.Born, row.Died, row.DiedFound, flag(row.Biography), flag(row.Headshot), row.Library, row.Path},
 		})
 	}
 	return c.apply(ctx, statements)

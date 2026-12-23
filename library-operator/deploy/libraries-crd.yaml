@@ -422,7 +422,7 @@ spec:
                     minLength: 1
                 refresh:
                   type: object
-                  maxProperties: 34
+                  maxProperties: 35
                   additionalProperties:
                     type: string
                     format: date-time
@@ -444,6 +444,7 @@ spec:
                         'clearart', 'banner', 'landscape', 'discart',
                         'season-poster', 'season-banner',
                         'episode-thumb', 'trailer', 'marks',
+                        'contributor.deaths',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
                         'titles', 'color', 'dialogue', 'scan'])
@@ -464,7 +465,7 @@ spec:
                     when it arrives.
                 retry:
                   type: object
-                  maxProperties: 33
+                  maxProperties: 34
                   additionalProperties:
                     type: string
                     format: date-time
@@ -485,6 +486,7 @@ spec:
                         'clearart', 'banner', 'landscape', 'discart',
                         'season-poster', 'season-banner',
                         'episode-thumb', 'trailer', 'marks',
+                        'contributor.deaths',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
                         'titles', 'color', 'dialogue'])

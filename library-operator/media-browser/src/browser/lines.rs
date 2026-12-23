@@ -45,7 +45,7 @@ pub fn screen(screen: &Screen) -> String {
 fn walled(query: &Query) -> String {
     match query {
         Query::Library { library, .. } => format!("the wall of {library}"),
-        Query::Person { library, path } => {
+        Query::Person { library, path } | Query::Remembered { library, path } => {
             format!("the credits wall of entry {} in {library}", hashed(path))
         }
         Query::Set { library, id } => format!("the wall of set {} in {library}", opaque(id)),
@@ -62,6 +62,7 @@ fn walled(query: &Query) -> String {
         Query::Subgenre { .. } => "a subgenre wall".to_string(),
         Query::Season { .. } => "a season wall".to_string(),
         Query::SeasonEpisodes { .. } => "a season's episodes wall".to_string(),
+        Query::InMemoriam { .. } => "the in memoriam wall".to_string(),
     }
 }
 

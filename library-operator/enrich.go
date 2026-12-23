@@ -350,6 +350,8 @@ var gapQueries = map[string]string{
 	// A film with tiles beside it and no measurement of them.
 	factColor: colorGapSQL(),
 
+	// The store of a library with people, where the last ask is a day old.
+	factContributorDeaths:    contributorDeathsGapSQL(),
 	factContributorIDs:       contributorIDsGapSQL(),
 	factContributorBiography: contributorFileGapSQL(factContributorBiography, "biography"),
 	factContributorHeadshot:  contributorFileGapSQL(factContributorHeadshot, "headshot"),

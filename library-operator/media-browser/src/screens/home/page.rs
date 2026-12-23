@@ -59,8 +59,11 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     let source = &mut *scope.source;
     let seconds = today.seconds();
     let season = season::strips(&source.seasons(), &source.themes(), today);
-    let drawn = draw::draw(today, &source.pool(today));
-    let mut blocks: Vec<Block> = rows(seconds, season, drawn)
+    let remembered = source.remembered(today);
+    let mut pool = source.pool(today);
+    pool.retain(|candidate| remembered.leaves(candidate));
+    let drawn = draw::draw(today, &pool);
+    let mut blocks: Vec<Block> = rows(seconds, remembered.strips(today), season, drawn)
         .into_iter()
         .filter(|row| !(people.is_empty() && *row == Row::Continue))
         .map(Block::new)
@@ -147,7 +150,8 @@ fn released(blocks: &[Block]) -> Vec<Item> {
 // The continue-watching row feeds the banner nothing, because a work the
 // audience already started is not one to introduce. The episodes of a season
 // feed it nothing either, because the banner shows an episode as its series,
-// and nothing there would say what the series has to do with the season.
+// and nothing there would say what the series has to do with the season. The
+// strips for the people who died lately feed it nothing for the same reason.
 fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
     let strips: Vec<&Strip> = blocks.iter().filter_map(Block::strip).collect();
     let (recency, drawn): (Vec<&Strip>, Vec<&Strip>) = strips
@@ -159,7 +163,11 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
                     | Row::Libraries
                     | Row::Genres
                     | Row::Franchises
-                    | Row::Query(Query::SeasonEpisodes { .. })
+                    | Row::Query(
+                        Query::SeasonEpisodes { .. }
+                            | Query::InMemoriam { .. }
+                            | Query::Remembered { .. }
+                    )
             )
         })
         .partition(|strip| strip.row.recency());
@@ -194,6 +202,34 @@ mod tests {
         item.progress = progress;
         strip.items = vec![item];
         Block::Strip(strip)
+    }
+
+    #[test]
+    fn the_strips_for_the_people_who_died_feed_the_banner_nothing() {
+        let today = Date {
+            year: 2026,
+            month: 12,
+            day: 9,
+        };
+        let theirs = Query::Remembered {
+            library: "screening/films".into(),
+            path: ".contributors/Ada Example".into(),
+        };
+        let another = Query::Anniversaries { today };
+        let fed = |query: Query| {
+            let film = Slot {
+                kind: "movies".into(),
+                id: "movie:sample:0001".into(),
+                ..Slot::default()
+            };
+            let mut strip = Strip::new(Row::Query(query.clone()));
+            strip.items = vec![Item::of(&query, film)];
+            titles(&[Block::Strip(strip)], &mut crate::sample::Catalog).len()
+        };
+
+        assert_eq!(fed(another), 1);
+        assert_eq!(fed(Query::InMemoriam { today }), 0);
+        assert_eq!(fed(theirs), 0);
     }
 
     // Two people a quarter and halfway through the show.

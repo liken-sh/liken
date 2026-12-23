@@ -540,7 +540,9 @@ impl Source for Fake {
             | Query::Disputed { .. }
             | Query::Subgenre { .. }
             | Query::Season { .. }
-            | Query::SeasonEpisodes { .. } => Answer::default(),
+            | Query::SeasonEpisodes { .. }
+            | Query::InMemoriam { .. }
+            | Query::Remembered { .. } => Answer::default(),
             Query::Genre { name, .. } | Query::Studio { name, .. } => Answer {
                 name: name.clone(),
                 slots: (1..=self.movies)

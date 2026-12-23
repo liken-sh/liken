@@ -246,6 +246,10 @@ at least 4 titles. If two seasons include today, the shorter one has the
 strips. The other one has them only if the shorter one has too few titles
 for either strip. The banner shows a title from the season first.
 
+In the week after an actor or a director dies, strips of their work are above
+the season's, as
+[People who died lately](#people-who-died-lately) describes.
+
 The order of a season's strip changes every day. The titles that belong
 to the season most are the most likely to be near the front. "See all"
 at the end of the strip opens every title of the season, the ones that
@@ -774,6 +778,28 @@ strip does the same as back on the hits. Up from the first row of
 hits puts focus on the field, and enter there opens the grid again.
 While the grid is closed and the wall holds no hit, because the field
 is empty or the text matches nothing, focus stays on the field.
+
+### People who died lately
+
+For 7 days after an actor or a director dies, the home page shows their work
+under the continue-watching row. If the death was found late, but within 30
+days, the 7 days start on the day it was found. After the last day the strip
+goes at midnight.
+
+- **In memoriam** has up to 3 titles of each person, the most recent death
+  first. The name and the years are under each poster, as in `Ada Example`
+  over `1930–2026`. They are the newest titles that the person directed or
+  was among the first six actors billed in, or smaller parts if there are none.
+- **A person with at least 4 such titles** has a strip of their own instead,
+  such as `Ada Example · in memoriam · 1930–2026`. It ends in the slot that
+  opens their page. A day has at most two of these, for the most recent
+  deaths, and anyone else is in the shared strip.
+
+A new death appears at the next change to a title in the catalog, or at
+midnight. The strips need a `wikidata` provider and a `tmdb` provider in the
+`Library`'s sources, and
+[People who died lately](https://liken.sh/library/docs/guides/enrichment/#people-who-died-lately)
+says how to turn that on and why someone can be missing.
 
 ## 6. Marking a title watched or clearing it
 

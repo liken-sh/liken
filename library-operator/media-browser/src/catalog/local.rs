@@ -14,6 +14,7 @@ use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
 use crate::catalog::franchise;
+use crate::catalog::memoriam::Memorial;
 use crate::catalog::pool::Candidate;
 use crate::catalog::progress::seen::HeldEpisodes;
 use crate::catalog::recency::DRAWN;
@@ -42,6 +43,7 @@ mod genres;
 mod held;
 mod identity;
 mod item;
+mod memoriam;
 mod order;
 mod people;
 mod place;
@@ -101,6 +103,7 @@ struct PageReads {
     kinds: Option<Arc<HashMap<String, String>>>,
     scored: Option<Arc<Vec<Scored>>>,
     themes: Option<Arc<Vec<Held>>>,
+    remembered: Option<(Date, Arc<Memorial>)>,
 }
 
 impl LocalCatalog {
@@ -372,6 +375,21 @@ impl LocalCatalog {
 }
 
 impl LocalCatalog {
+    // The titles one person directed or led.
+    fn led(&mut self, library: &str, path: &str) -> Answer {
+        let name = self.read(|connection| people::name(connection, library, path));
+        let (Some(entries), Some(kinds)) =
+            (self.person_entries(library, path), self.library_kinds())
+        else {
+            return Answer::default();
+        };
+        let titles = self.read_result(|connection| memoriam::titles(connection, &entries, &kinds));
+        Answer {
+            name: name.into_iter().next().unwrap_or_default(),
+            slots: titles.map(|(led, _)| led).unwrap_or_default(),
+        }
+    }
+
     // The films and series of one theme.
     fn themed(&mut self, theme: &Theme) -> Vec<Member> {
         let Some(kinds) = self.library_kinds() else {
@@ -672,6 +690,11 @@ impl Source for LocalCatalog {
                     slots: theme::ordered(episodes, theme, sort),
                 }
             }
+            Query::InMemoriam { today } => Answer {
+                name: String::new(),
+                slots: self.remembered(*today).shared.clone(),
+            },
+            Query::Remembered { library, path } => self.led(library, path),
         }
     }
 
@@ -688,6 +711,26 @@ impl Source for LocalCatalog {
 
     fn seasons(&self) -> Vec<Season> {
         self.seasons.clone()
+    }
+
+    // A page asks twice, for its strips and for the shared one's cards.
+    fn remembered(&mut self, today: Date) -> Arc<Memorial> {
+        if let Some((_, remembered)) = self
+            .page_reads
+            .as_ref()
+            .and_then(|reads| reads.remembered.as_ref())
+            .filter(|(date, _)| *date == today)
+        {
+            return remembered.clone();
+        }
+        let people = self.library_kinds().map_or_else(Vec::new, |kinds| {
+            self.read(|connection| memoriam::shown(connection, today, &kinds))
+        });
+        let remembered = Arc::new(Memorial::of(people));
+        if let Some(reads) = self.page_reads.as_mut() {
+            reads.remembered = Some((today, remembered.clone()));
+        }
+        remembered
     }
 
     // A page asks twice, for its season and for the pool.

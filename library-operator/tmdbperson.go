@@ -22,6 +22,7 @@ const tmdbHeadshotSize = "h632"
 // biography, and the path of the headshot. Three facts read it, each for its
 // own fields.
 type tmdbPerson struct {
+	ID          int    `json:"id"`
 	Name        string `json:"name"`
 	Biography   string `json:"biography"`
 	Birthday    string `json:"birthday"`

@@ -234,7 +234,7 @@ pub fn shape(query: &Query) -> wall::Shape {
 /// query with a page of its own is that page, because the wall carries
 /// its head. Nothing where the catalog no longer holds the person.
 pub fn see_all(query: &Query, source: &mut dyn Source) -> Step {
-    if let Query::Person { library, path } = query {
+    if let Query::Person { library, path } | Query::Remembered { library, path } = query {
         return match person::Person::open(library, path, source) {
             Some(page) => Step::Open(Screen::Person(Box::new(page))),
             None => Step::Stay,

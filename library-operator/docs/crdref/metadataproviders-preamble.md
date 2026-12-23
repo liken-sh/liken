@@ -141,8 +141,9 @@ run then reads the files from IMDb directly. `Cached` does not change
 `Ready` either.
 
 The `wikidata` block asks the Wikidata Query Service, which serves the
-`keywords` fact. The check sends it the smallest query it answers. The
-operator keeps the service's answer on a claim as it keeps IMDb's
+`keywords` and `contributor.deaths` facts. The check sends it the
+smallest query it answers. The operator keeps the service's answer about
+`keywords` on a claim as it keeps IMDb's
 files, 16Mi, and writes the same `Cached` condition. A copy serves for
 seven days. The block has no `status.imdb` and no `Stale` condition,
 because the service gives no date for its data.

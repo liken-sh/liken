@@ -569,6 +569,12 @@ CREATE TABLE attempts (
 -- of those two facts reads its own column. Each library holds its own copy of
 -- a person, because two libraries may be separate volumes, and the ids below
 -- are what join the two copies.
+--
+-- died_found is the day the fact first wrote died into an entry that had none,
+-- and empty for a death that was known before the fact recorded the day. A
+-- screen counts from the later of the two dates, so that a death found late is
+-- still shown for its full time. It is the last column because Corrosion adds
+-- a column at the end of a table that exists.
 CREATE TABLE contributors (
     library TEXT NOT NULL DEFAULT '',
     path TEXT NOT NULL DEFAULT '',
@@ -577,6 +583,7 @@ CREATE TABLE contributors (
     died TEXT NOT NULL DEFAULT '',
     biography INTEGER NOT NULL DEFAULT 0,
     headshot INTEGER NOT NULL DEFAULT 0,
+    died_found TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (library, path)
 );
 

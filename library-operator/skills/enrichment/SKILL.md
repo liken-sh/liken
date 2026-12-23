@@ -87,11 +87,14 @@ The providers, and the facts each one serves:
   describes how the files are read and kept, and
   [Alternate titles from the datasets](#alternate-titles-from-the-datasets)
   describes the titles search matches.
-* `wikidata`, Wikidata: keywords only, such as `christmas film` and
+* `wikidata`, Wikidata: keywords, such as `christmas film` and
   `heist film`, for the movies and series whose `.nfo` file holds an
-  IMDb id. It needs no account. Declare it with an empty block,
-  `wikidata: {}`. No request names a title of your library.
-  [Keywords and themes](#keywords-and-themes) describes what it writes.
+  IMDb id, and the names of people who died lately. It needs no account.
+  Declare it with an empty block, `wikidata: {}`. No request names a
+  title or a person of your library.
+  [Keywords and themes](#keywords-and-themes) describes the tags it
+  writes, and [People who died lately](#people-who-died-lately) describes
+  the daily ask.
 
 The operator checks that each provider answers with one call: when it
 starts, when you edit the provider, and then once an hour. A provider
@@ -1249,6 +1252,81 @@ an edited entry back to the merge sooner, delete
 `.liken/contributor.ids.yaml` and `.liken/contributor.merge.yaml` in
 that entry. The next walk opens the gap, and `contributor.ids` then
 reads the file as its own.
+
+#### People who died lately
+
+For a week after someone dies, the media browser shows their work in an
+[In memoriam](https://liken.sh/library/docs/guides/browser/#people-who-died-lately) strip.
+`contributor.ids` reads a person's death date once, so it misses a death
+that comes later. The `contributor.deaths` fact finds those. Once a day, it
+asks Wikidata for everyone who died in the last 30 days and looks for your
+library's people in the answer. The request holds two dates and nothing of
+your library.
+
+To turn it on, declare a `MetadataProvider` with a `wikidata` block, and
+name it in the `spec.sources` of each `Library`, beside your `tmdb` provider:
+
+    spec:
+      sources: [tmdb, imdb, wikidata]
+
+[Keywords and themes](#keywords-and-themes) shows both objects in full. If
+your `Library` already names both for its keywords, there is nothing to
+change, unless a provider has `spec.facts`. Then add `contributor.deaths` to
+the list of the `wikidata` provider, and `contributor.ids` to the list of the
+`tmdb` provider. The first ask is on the next walk. After that a `Library`
+asks every 24 hours, even when its schedule walks less often.
+
+Anyone can edit Wikidata, so its answer never dates a death. For each person
+it names, `contributor.ids` asks TMDb, and writes the date only if TMDb has
+one. If TMDb has none yet, it asks again each day until the death is more than
+30 days old. `contributor.yaml` then holds the date and the day it was found:
+
+    name: Ada Example
+    born: "1930-04-02"
+    died: "2026-12-09"
+    diedFound: "2026-12-14"
+
+TMDb is also asked each day about everyone whose known death is in the last 30
+days. If it answers that such a person has no death date, a date that has a
+`diedFound` is removed. An error, or an answer that can't be read, removes
+nothing.
+
+`.contributors/.liken/contributor.deaths.yaml` has the time of the last ask,
+its result, and the people that TMDb is asked about each day, with the date
+Wikidata or the catalog gave. If Wikidata refuses or answers with nobody, the
+result is `error`, the people of the last answer stay on the list, and the
+next ask is a day later. To ask again now, set the fact's time in the
+`Library`'s [`spec.refresh`](https://liken.sh/library/docs/reference/libraries/).
+
+To see the deaths of the last weeks that the catalog knows:
+
+    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+      "SELECT library, name, born, died, died_found FROM contributors WHERE died >= date('now', '-37 days') ORDER BY died DESC"
+
+To see who TMDb is asked about, and when Wikidata was last asked, which is
+the row of `.contributors`:
+
+    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+      "SELECT library, item, result, datetime(at, 'unixepoch') FROM attempts WHERE concern = 'contributor.deaths'"
+
+If you expected someone and they are not on the screen, check these causes:
+
+- **No row in the second query.** The `Library` doesn't name a `wikidata`
+  provider and a `tmdb` provider that both serve their fact, or no walk has
+  run since you added one. Or Wikidata has no IMDb id or TMDb id for the
+  person, or has none that their `contributor.yaml` holds.
+- **On the list, with no `died` in the first query.** TMDb has no date
+  yet.
+- **A `died` that is only a month or a year.** The browser needs the
+  day.
+- **An edited `contributor.yaml`.** The operator leaves a file that a person
+  changed as it is, and doesn't list it. Write `died` and `diedFound` in it
+  yourself, or delete `.liken/contributor.ids.yaml` in that directory to
+  give the file back.
+- **A death more than a week ago.** The browser counts the week from the
+  day the date was found only if that was within 30 days of the death.
+- **Someone who only wrote.** The strips show the titles that a person
+  directed or acted in.
 
 ### Trailers
 

@@ -124,7 +124,11 @@ type likenLedger struct {
 	// fact writes it. The walk reads it for the dialogue table
 	// (dialoguerows.go).
 	Dialogue []dialogueEntry `yaml:"dialogue,omitempty"`
-	Attempts []likenAttempt  `yaml:"attempts,omitempty"`
+	// The contributor.deaths fact's own list, in the one ledger that
+	// .contributors/ itself holds: the people who may have died lately
+	// (contributordeaths.go).
+	Deaths   []deathEntry   `yaml:"deaths,omitempty"`
+	Attempts []likenAttempt `yaml:"attempts,omitempty"`
 }
 
 // The provider blocks that answered one fact: one name for a single value,

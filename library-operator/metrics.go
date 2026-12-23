@@ -281,6 +281,10 @@ func (m *metrics) observeLibraryReport(library *Library, report *libraryReport) 
 		}
 		m.factGap.WithLabelValues(name, fact).Set(float64(count))
 	}
+	// reportFor takes this gap out of a report where no source serves it.
+	if _, asks := report.Gaps[factContributorDeaths]; !asks {
+		m.factGap.DeleteLabelValues(name, factContributorDeaths)
+	}
 	for _, run := range report.Runs {
 		m.observeRun(name, run)
 	}

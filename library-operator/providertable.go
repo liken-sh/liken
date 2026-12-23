@@ -285,7 +285,7 @@ var providerBlocks = []providerBlock{
 	// the request takes about two seconds of it.
 	{
 		name:  providerBlockWikidata,
-		facts: []string{factKeywords},
+		facts: []string{factKeywords, factContributorDeaths},
 		pace:  wikidataPace,
 		reach: providerReach{path: wikidataPath + wikidataAskQuery, authorize: authorizeWikidata},
 		base:  wikidataAPIBase,

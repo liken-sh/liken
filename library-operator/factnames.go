@@ -79,6 +79,9 @@ const (
 	// unservedFacts says.
 	factDialogue = "dialogue"
 
+	// Who of the library's people died lately, by Wikidata. It writes no
+	// date. Its list opens the ids gap of each person on it.
+	factContributorDeaths    = "contributor.deaths"
 	factContributorIDs       = "contributor.ids"
 	factContributorBiography = "contributor.biography"
 	factContributorHeadshot  = "contributor.headshot"
@@ -154,6 +157,7 @@ var factVocabulary = []string{
 	factEpisodeThumb,
 	factTrailer,
 	factMarks,
+	factContributorDeaths,
 	factContributorIDs,
 	factContributorBiography,
 	factContributorHeadshot,

@@ -83,12 +83,18 @@ func servedFact(fact string) func(*Library, providerSet) []string {
 	}
 }
 
-// The people facts, where a Ready source serves any of them.
+// The people facts, where a Ready source serves any of them. The recent
+// deaths come first, because the ids fact confirms the people they list. A
+// source that serves the deaths alone runs no phase, because no source would
+// confirm them.
 func servedContributorFacts(library *Library, providers providerSet) []string {
 	if providers.servingContributors(library.Metadata.Namespace, library.Spec.Sources) == nil {
 		return nil
 	}
-	return contributorFactNames
+	if providers.serving(library.Metadata.Namespace, library.Spec.Sources, factContributorDeaths) == nil {
+		return contributorFactNames
+	}
+	return append([]string{factContributorDeaths}, contributorFactNames...)
 }
 
 // The trailer files, where the Library turns them on and a Ready source
@@ -162,14 +168,15 @@ func phaseNeedsOf(name string, included []string) []string {
 }
 
 // Whether one phase has work in the last report: a fact whose gap the
-// reporter counted, whose refresh time has titles left to ask about, or
-// whose IMDb ratings are old enough to read again. The reporter reads no
-// Library, so scheduledGap takes out the gap's episodes where no container
-// of this Library asks for them.
+// reporter counted, whose refresh time has titles left to ask about, whose
+// IMDb ratings are old enough to read again, or whose daily ask has come due.
+// The reporter reads no Library, so scheduledGap takes out the gap's episodes
+// where no container of this Library asks for them.
 func phaseGapOpen(library *Library, report *libraryReport, providers providerSet,
 	facts []string, now time.Time) bool {
 	return slices.ContainsFunc(phaseGapNames(facts), func(gap string) bool {
 		return scheduledGap(library, report, providers, gap) > 0 || refreshHasWork(library, report, gap) ||
-			datasetRefreshHasWork(library, report, providers, gap, now)
+			datasetRefreshHasWork(library, report, providers, gap, now) ||
+			deathsAskHasWork(library, report, providers, gap, now)
 	})
 }

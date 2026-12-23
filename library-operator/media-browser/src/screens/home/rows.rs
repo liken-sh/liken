@@ -8,6 +8,7 @@ use super::resume;
 use crate::audience::Viewer;
 use crate::catalog::birthday;
 use crate::catalog::draw::Date;
+use crate::catalog::memoriam;
 use crate::catalog::pool::Candidate;
 use crate::catalog::recency::{FLOOR, SHOWN};
 use crate::catalog::{
@@ -66,20 +67,31 @@ impl Row {
             Self::Query(Query::Released { .. } | Query::Added { .. })
         )
     }
+
+    // Whether the row shows fewer slots than a drawn strip needs.
+    fn unfloored(&self) -> bool {
+        self.recency() || matches!(self, Self::Query(Query::InMemoriam { .. }))
+    }
 }
 
 // The rows of the page, top to bottom: the banner, what the audience is in
-// the middle of, the strips of the season the day falls in, the two recency
-// strips under the `Shows` fold on `today`
-// in seconds, so a show takes one slot however many episodes it holds, the
-// strips the day drew in the drawn order, the libraries, the genres, and
-// the franchises to close the page.
+// the middle of, the strips for the people who died lately, the strips of the
+// season the day falls in, the two recency strips under the `Shows` fold on
+// `today` in seconds, so a show takes one slot however many episodes it
+// holds, the strips the day drew in the drawn order, the libraries, the
+// genres, and the franchises to close the page.
 // The continue-watching row is the first of the strips, because a person
 // who left a film part way through wants it back before anything the
 // catalog gained.
-pub(super) fn rows(today: i64, season: Vec<Query>, drawn: Vec<Candidate>) -> Vec<Row> {
+pub(super) fn rows(
+    today: i64,
+    remembered: Vec<Query>,
+    season: Vec<Query>,
+    drawn: Vec<Candidate>,
+) -> Vec<Row> {
     let fold = Fold::Shows { today };
     let mut rows = vec![Row::Banner, Row::Continue];
+    rows.extend(remembered.into_iter().map(Row::Query));
     rows.extend(season.into_iter().map(Row::Query));
     rows.push(Row::Query(Query::Released { fold }));
     rows.push(Row::Query(Query::Added { fold }));
@@ -178,6 +190,8 @@ impl Strip {
     // because their page holds the headshot and the biography and not
     // only the works. The released strip keeps the window of today, and
     // the added strip drops what the released strip shows.
+    // The strip that the people who died lately share shows whatever it
+    // holds, because one film can be all there is of somebody.
     // A drawn strip under `FLOOR` holds nothing at all, not even its
     // "see all" or "about" slot, so a two-film set the day drew takes
     // no row.
@@ -207,7 +221,9 @@ impl Strip {
             Row::Query(query) => {
                 let mut answer = source.wall(query);
                 let entry = match query {
-                    Query::Person { library, path } => source.person(library, path),
+                    Query::Person { library, path } | Query::Remembered { library, path } => {
+                        source.person(library, path)
+                    }
                     _ => None,
                 };
                 // A person's heading is two-tone: the name bright, and
@@ -221,6 +237,12 @@ impl Strip {
                         });
                         facts::joined(&[&answer.name, &birthday.unwrap_or_default(), &roles])
                     }
+                    Query::Remembered { .. } => {
+                        let years = entry
+                            .as_ref()
+                            .map(|entry| memoriam::years(&entry.born, &entry.died));
+                        facts::joined(&[&answer.name, "in memoriam", &years.unwrap_or_default()])
+                    }
                     _ => query.name(&answer.name),
                 };
                 let answered = answer.slots.len();
@@ -229,10 +251,12 @@ impl Strip {
                     Query::Added { .. } => super::recent::added(answer.slots, released),
                     _ => answer.slots.into_iter().take(SHOWN).collect(),
                 };
-                let floored = !self.row.recency() && slots.len() < FLOOR;
+                let floored = !self.row.unfloored() && slots.len() < FLOOR;
                 self.last = match (floored, query) {
                     (true, _) => None,
-                    (_, Query::Person { .. }) => Some(Last::about(entry.as_ref(), &answer.name)),
+                    (_, Query::Person { .. } | Query::Remembered { .. }) => {
+                        Some(Last::about(entry.as_ref(), &answer.name))
+                    }
                     _ => (slots.len() < answered).then(|| Last::words(strip::SEE_ALL.to_string())),
                 };
                 self.items = match floored {
@@ -769,7 +793,7 @@ mod tests {
         }];
         let fold = Fold::Shows { today: 0 };
         assert_eq!(
-            rows(0, Vec::new(), drawn),
+            rows(0, Vec::new(), Vec::new(), drawn),
             [
                 Row::Banner,
                 Row::Continue,
@@ -781,7 +805,7 @@ mod tests {
                 Row::Franchises,
             ]
         );
-        assert_eq!(rows(0, Vec::new(), Vec::new()).len(), 7);
+        assert_eq!(rows(0, Vec::new(), Vec::new(), Vec::new()).len(), 7);
     }
 
     #[test]

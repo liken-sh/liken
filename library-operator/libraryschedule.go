@@ -308,6 +308,11 @@ func gapPhases(library *Library, report *libraryReport, providers providerSet,
 	if reopened := datasetReopenCause(library, report, providers, now); reopened.After(cause) {
 		cause = reopened
 	}
+	// The daily ask for recent deaths is one too, for a schedule that walks
+	// less than once a day.
+	if asked := deathsAskCause(library, report, providers, now); asked.After(cause) {
+		cause = asked
+	}
 	due := enrichDue(cause, report.Runs)
 	var phases []servedPhase
 	for _, phase := range served {
