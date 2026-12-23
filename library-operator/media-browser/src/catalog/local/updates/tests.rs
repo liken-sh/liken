@@ -36,15 +36,25 @@ impl FakeAgent {
         (0..count).map(|_| self.subscribe()).collect()
     }
 
-    fn subscribe(&self) -> (String, TcpStream) {
+    // Hang up on one subscription before it has an answer.
+    fn refuse(&self) {
+        drop(self.accept());
+    }
+
+    fn accept(&self) -> TcpStream {
         let mut listener = [PollFd::new(&self.0, PollFlags::IN)];
         assert_eq!(
             poll(&mut listener, Some(&DEADLINE.try_into().unwrap())).unwrap(),
             1,
             "no subscription arrived"
         );
-        let (mut stream, _) = self.0.accept().unwrap();
+        let (stream, _) = self.0.accept().unwrap();
         stream.set_nonblocking(false).unwrap();
+        stream
+    }
+
+    fn subscribe(&self) -> (String, TcpStream) {
+        let mut stream = self.accept();
         stream.set_read_timeout(Some(DEADLINE)).unwrap();
         stream.set_write_timeout(Some(DEADLINE)).unwrap();
         let request = request_line(&mut stream).expect("a subscription request");
@@ -149,6 +159,57 @@ fn a_dropped_stream_reconnects_and_marks_everything_changed() {
     assert_eq!(table, "movies");
     assert_eq!(source.changed(), Change::Catalog);
     drop(source);
+}
+
+// A source whose reads the test times by the wakes: the browser reads again
+// at each wake, and a write that no wake follows is a write it misses.
+fn woken(agent: &FakeAgent, dir: &TempDir) -> (LocalCatalog, mpsc::Receiver<()>) {
+    let database = dir.path().join("catalog.db");
+    let mut source = LocalCatalog::with_clocks(database, &agent.base(), Manual::new(), Monotonic);
+    let (sender, receiver) = mpsc::channel();
+    source.wake_by(Arc::new(move || {
+        let _ = sender.send(());
+    }));
+    (source, receiver)
+}
+
+// The end of a stream has the browser read at once, and the next stream
+// carries only what comes after it connects. A write between the two is in
+// neither, so the new stream has the browser read again.
+#[test]
+fn a_stream_that_reconnects_marks_what_was_written_while_it_was_away() {
+    let agent = FakeAgent::start();
+    let dir = TempDir::new().unwrap();
+    let (mut source, wakes) = woken(&agent, &dir);
+    let mut streams = agent.subscriptions(4);
+
+    drop(streams.remove("movies").unwrap());
+    wakes.recv_timeout(DEADLINE).unwrap();
+    assert_eq!(source.changed(), Change::Catalog);
+
+    let (table, _stream) = agent.subscribe();
+    assert_eq!(table, "movies");
+    wakes
+        .recv_timeout(DEADLINE)
+        .expect("a mark on the new stream");
+    assert_eq!(source.changed(), Change::Catalog);
+}
+
+// The browser reads the file whether or not the agent answers, so a source
+// that starts before its agent does has a page older than its first stream.
+#[test]
+fn a_stream_that_connects_after_a_refusal_marks_what_came_before_it() {
+    let agent = FakeAgent::start();
+    let dir = TempDir::new().unwrap();
+    let (mut source, wakes) = woken(&agent, &dir);
+
+    agent.refuse();
+    let _streams = agent.subscriptions(4);
+
+    wakes
+        .recv_timeout(DEADLINE)
+        .expect("a mark on the first stream");
+    assert_eq!(source.changed(), Change::Catalog);
 }
 
 #[test]

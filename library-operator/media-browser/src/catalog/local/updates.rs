@@ -170,24 +170,38 @@ pub(super) fn follow(
             .into();
         let url = format!("{base}/v1/updates/{table}");
         let mut backoff = BACKOFF_FLOOR;
+        let mut away = false;
         while !shared.stopping() {
-            if stream(&agent, &url, &shared, table, change) {
+            if stream(&agent, &url, &shared, table, change, away) {
                 backoff = BACKOFF_FLOOR;
             }
+            away = true;
             pause(&shared, backoff, &mut clock);
             backoff = (backoff * 2).min(BACKOFF_CEILING);
         }
     });
 }
 
-// A stream that ends marks changed, because the events between its end
-// and the next stream are gone, and only a full re-read covers them. A
-// failed connect does not mark, because the end that preceded it
-// already did.
-fn stream(agent: &ureq::Agent, url: &str, shared: &Shared, table: &str, change: Change) -> bool {
+// The events between one stream and the next are gone, and only a full
+// re-read covers them. So a stream marks changed when it connects after
+// the thread was `away`, because of a stream that ended or an attempt that
+// failed. A read that starts any earlier misses a write that lands before
+// the connect. The end of a stream marks too, so the screen is not stale
+// for as long as the agent is gone. A failed connect marks nothing.
+fn stream(
+    agent: &ureq::Agent,
+    url: &str,
+    shared: &Shared,
+    table: &str,
+    change: Change,
+    away: bool,
+) -> bool {
     let Ok(response) = agent.post(url).send_empty() else {
         return false;
     };
+    if away {
+        shared.mark(change);
+    }
     let mut reader = BufReader::new(response.into_body().into_reader());
     let mut line = String::new();
     loop {
