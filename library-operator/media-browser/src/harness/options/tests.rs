@@ -287,6 +287,19 @@ fn a_script_sorts_by_time() {
     );
 }
 
+/// The parser trims each step, so the space bar needs a name of its own.
+#[test]
+fn a_script_types_a_space_by_name() {
+    assert_eq!(
+        parse_script("1.0:a,1.1:space,1.2:b"),
+        Ok(vec![
+            (1.0, "a".to_string()),
+            (1.1, " ".to_string()),
+            (1.2, "b".to_string()),
+        ])
+    );
+}
+
 #[test]
 fn an_empty_script_is_empty() {
     assert_eq!(parse_script(""), Ok(Vec::new()));

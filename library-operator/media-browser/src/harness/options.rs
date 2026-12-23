@@ -51,7 +51,8 @@ media-browser [FLAGS]
   --library-root NAME=PATH where a library's volume is read; repeatable
   --cache-dir PATH         where scaled art is cached; without it, no disk cache
   --cache-budget BYTES     the bytes the disk cache keeps; without it, 512 MiB
-  --script \"0.0:p,3.0:o\"   key events at seconds from the first frame
+  --script \"0.0:p,3.0:o\"   key events at seconds from the first frame; space
+                           types a space
   --capture DIR            where captured PNGs go
   --capture-at \"0.5,3.2\"   one PNG of the rendered frame at each second listed;
                            the run ends after the last one
@@ -363,7 +364,8 @@ pub fn parse_root(raw: &str) -> Result<(String, PathBuf), String> {
 }
 
 /// A scripted timeline: `SECONDS:KEY` steps, comma separated, sorted by time so
-/// the frame loop reads them in order and never looks back.
+/// the frame loop reads them in order and never looks back. Each step is
+/// trimmed, so the step for the space bar names it, as in `1.0:space`.
 pub fn parse_script(raw: &str) -> Result<Vec<(f64, String)>, String> {
     let mut script = Vec::new();
 
@@ -383,6 +385,10 @@ pub fn parse_script(raw: &str) -> Result<Vec<(f64, String)>, String> {
         if key.is_empty() {
             return Err(format!("bad script step {step}"));
         }
+        let key = match key {
+            "space" => " ",
+            key => key,
+        };
         script.push((at, key.to_string()));
     }
 
