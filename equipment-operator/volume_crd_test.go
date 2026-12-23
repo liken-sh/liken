@@ -18,6 +18,7 @@ func TestVolumeCommandsAndResultsSurvivePruning(t *testing.T) {
 	_, schema := celValidator(t, receiversCRD)
 	want := receiver(denonSpec())
 	want["status"] = map[string]any{
+		"zones": map[string]any{"main": map[string]any{"volumeMax": "100", "volumeMaxFixed": true}},
 		"commands": map[string]any{"volume": map[string]any{
 			"id": "next", "at": "2026-12-20T12:00:00Z", "level": 0.0, "mute": false,
 		}},

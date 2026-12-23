@@ -4,8 +4,10 @@ package main
 // keeps the copy of the collection that a reconcile pass reads
 // (objectcache.go). The operator's Client (apiclient.go) sends every
 // write, and every read that the informer's store cannot serve. A
-// handler only wakes a loop, and reads an object only to decide whether
-// the loop needs to see the change.
+// handler wakes a loop, and reads an object only to decide whether the
+// loop needs to see the change. The Receiver watch also puts volume
+// commands in the unit's queue (deliverVolume), because a pass can be
+// too slow for a held key.
 
 import (
 	"context"
@@ -178,6 +180,12 @@ func watchReceivers(ctx context.Context, client *Client, wake, specWake chan<- s
 			sendWake(wake)
 			sendWake(specWake)
 		}
+	}
+	if store != nil && store.arrived != nil {
+		handler = bothHandlers(cache.ResourceEventHandlerFuncs{
+			AddFunc:    store.arrived,
+			UpdateFunc: func(_, after any) { store.arrived(after) },
+		}, handler)
 	}
 	reopened := func() {
 		readings.watchRestarted()

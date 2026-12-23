@@ -239,7 +239,8 @@ The driver's state for each zone, keyed by its name in the protocol. A receiver 
 | <span id="statuszones--soundmode"></span>`soundMode` | string | no | The sound mode that the zone last reported, such as `STEREO` or `MULTI CH IN`. |
 | <span id="statuszones--mute"></span>`mute` | boolean | no | Whether the driver shows the zone as muted. An absent field means `false`. |
 | <span id="statuszones--volume"></span>`volume` | string | no | The zone's volume in the receiver's own scale. A Denon counts 0 to 98 in half steps. |
-| <span id="statuszones--volumemax"></span>`volumeMax` | string | no | The volume limit that the receiver last reported for this zone, in the same scale. For a direct command the operator checks the WiiM limit when known. It ignores a Denon's reported limit because it changes with the volume. |
+| <span id="statuszones--volumemax"></span>`volumeMax` | string | no | The volume limit that the receiver last reported for this zone, in the same scale. Treat it as a ceiling only when `volumeMaxFixed` is `true`. For a direct command the operator checks the WiiM limit when known. It ignores a Denon's reported limit because it changes with the volume. |
+| <span id="statuszones--volumemaxfixed"></span>`volumeMaxFixed` | boolean | no | Whether `volumeMax` is a fixed limit, as on a WiiM. The field is absent when the receiver has reported no maximum, and on a Denon, whose reported maximum moves with the volume. An absent field means `false`. |
 | <span id="statuszones--sleep"></span>`sleep` | integer | no | Minutes until the zone sleeps, and zero when no sleep timer is set. |
 
 ### status.capabilities
@@ -270,7 +271,7 @@ A client can request a route or [change the volume](/docs/guides/set-the-receive
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statuscommands--route"></span>`route` | [object](#statuscommandsroute) | no | [Choose an input](/docs/guides/choose-a-receiver-input/), change power or set a sound mode in the main zone. The operator leaves `spec.power` and `status.settledPower` alone. Merge patch the status with the current `metadata.resourceVersion` and set omitted targets to `null` so they cannot carry over from the previous request. |
-| <span id="statuscommands--volume"></span>`volume` | [object](#statuscommandsvolume) | no | Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it. |
+| <span id="statuscommands--volume"></span>`volume` | [object](#statuscommandsvolume) | no | Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it. Clear `volume` to withdraw a request that the operator has yet to send. |
 
 #### status.commands.route
 
@@ -286,7 +287,7 @@ A client can request a route or [change the volume](/docs/guides/set-the-receive
 
 #### status.commands.volume
 
-Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it.
+Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it. Clear `volume` to withdraw a request that the operator has yet to send.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -302,7 +303,7 @@ The operator's latest result for each kind of direct command. Check `status.zone
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusresults--route"></span>`route` | [object](#statusresultsroute) | no | The latest result for `status.commands.route`. A superseded request may have no result. A command can take effect even if the result never arrives. |
-| <span id="statusresults--volume"></span>`volume` | [object](#statusresultsvolume) | no | The last result for `status.commands.volume`. A newer request can replace an unsent one. A replaced request can have no result. |
+| <span id="statusresults--volume"></span>`volume` | [object](#statusresultsvolume) | no | The last result for `status.commands.volume`. The operator records it after commands have paused for a quarter of a second, so holding a volume key gives one result, for the last command. A request that a newer one replaced can have no result, even if the operator sent it. |
 
 #### status.results.route
 
@@ -316,12 +317,12 @@ The latest result for `status.commands.route`. A superseded request may have no 
 
 #### status.results.volume
 
-The last result for `status.commands.volume`. A newer request can replace an unsent one. A replaced request can have no result.
+The last result for `status.commands.volume`. The operator records it after commands have paused for a quarter of a second, so holding a volume key gives one result, for the last command. A request that a newer one replaced can have no result, even if the operator sent it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusresultsvolume--id"></span>`id` | string | yes | The `id` of the command this result describes. |
-| <span id="statusresultsvolume--result"></span>`result` | string | yes | The operator records `Started` before sending. `Sent` means the driver accepted the command. A Denon or Marantz command can still be in the queue. `Unchanged` means the driver's state already matched. `Rejected` means the operator declined the request. `Failed` means some or all of the request failed. Check both volume and mute. One of: `Started`, `Sent`, `Unchanged`, `Rejected`, `Failed`. |
+| <span id="statusresultsvolume--result"></span>`result` | string | yes | `Sent` means the driver accepted the command. A Denon or Marantz command can still be in the queue. `Unchanged` means the driver's state already matched. `Rejected` means the operator declined the request. `Failed` means some or all of the request failed. Check both volume and mute. An earlier release recorded `Started` before sending. The operator no longer writes it for a volume command. One of: `Started`, `Sent`, `Unchanged`, `Rejected`, `Failed`. |
 | <span id="statusresultsvolume--reason"></span>`reason` | string | no | The reason for this result. [Set the receiver volume](/docs/guides/set-the-receiver-volume/#check-what-happened) lists the reasons. |
 
 ### status.cec

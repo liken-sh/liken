@@ -22,20 +22,57 @@ func TestDirectVolumeAwaitsLevelBeforeUnmute(t *testing.T) {
 	})
 }
 
-func TestDirectVolumeLostAuthorityBeforeUnmute(t *testing.T) {
+// A newer command takes over the second half of a pair, so the older one
+// does not unmute.
+func TestDirectVolumeLeavesTheUnmuteToANewerCommand(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		next func(*testing.T, Receiver) Receiver
+		want []string
+	}{
+		{"mute", func(t *testing.T, r Receiver) Receiver {
+			return directVolume(t, r, "new", `"level":null,"mute":true`, time.Now())
+		}, nil},
+		{"another muted press", func(t *testing.T, r Receiver) Receiver {
+			return directVolume(t, r, "new", `"level":39,"mute":false`, time.Now())
+		}, []string{"MV39", "MUOFF"}},
+		{"withdrawn", func(_ *testing.T, r Receiver) Receiver {
+			r.Status.Commands = nil
+			return r
+		}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fake := startFakeDenon(t)
+				fake.setMute(true)
+				receiver := directReceiver(fake)
+				api, controller, _ := reachedController(t, receiver)
+				fake.holdEchoes()
+				pair := directVolume(t, receiver, "pair", `"level":40,"mute":false`, time.Now())
+				passWith(t, api, controller, pair)
+				fake.waitForCommands(t, "MV40")
+				synctest.Wait()
+				passWith(t, api, controller, c.next(t, receiver))
+				fake.resumeEchoes()
+				fake.turnKnob(80)
+				synctest.Wait()
+				mustDeepEqual(t, setCommands(fake), c.want)
+			})
+		})
+	}
+}
+
+// A pair that needs only its first half is done when the receiver
+// matches, even if the client has moved on.
+func TestDirectVolumePairDoneAfterItsFirstHalf(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
-		fake.setMute(true)
 		receiver := directReceiver(fake)
 		api, controller, _ := reachedController(t, receiver)
-		fake.holdEchoes()
 		passWith(t, api, controller, directVolume(t, receiver, "pair", `"level":40,"mute":false`, time.Now()))
-		fake.waitForCommands(t, "MV40")
 		synctest.Wait()
-		api.setReceivers(directVolume(t, receiver, "new", `"mute":true`, time.Now()))
-		fake.turnKnob(80)
-		synctest.Wait()
-		mustDeepEqual(t, setCommands(fake), []string(nil))
+		mustDeepEqual(t, setCommands(fake), []string{"MV40"})
+		mustDeepEqual(t, api.lastVolumeResult(t), ReceiverCommandResult{ID: "pair", Result: "Sent", Reason: "CommandSent"})
 	})
 }
 
@@ -72,19 +109,24 @@ func TestDirectVolumeRefusalLeavesAmpMuted(t *testing.T) {
 	})
 }
 
-func TestNewVolumeSupersedesPreviousWhileStarting(t *testing.T) {
+// A slow result write must not hold back the next command. The memo is
+// off, because a goroutine that waits for its lock stops the clock.
+func TestNewVolumeIsSentWhileTheLastResultIsWritten(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		receiver := directReceiver(fake)
 		api, controller, _ := reachedController(t, receiver)
+		synctest.Wait()
+		api.client.versions = objectVersions{}
 		api.volumeGate = make(chan struct{})
-		direct := directVolume(t, receiver, "press", `"level":42`, time.Now())
-		passWith(t, api, controller, direct)
+		first := directVolume(t, receiver, "press", `"level":42`, time.Now())
+		passWith(t, api, controller, first)
+		mustMatch(t, api.lastVolumeResult(t).ID, "press")
+		passWith(t, api, controller, directVolume(t, first, "next", `"level":41`, time.Now()))
 		synctest.Wait()
-		passWith(t, api, controller, directVolume(t, direct, "next", `"level":41`, time.Now()))
+		mustDeepEqual(t, setCommands(fake), []string{"MV42", "MV41"})
 		close(api.volumeGate)
-		synctest.Wait()
-		mustDeepEqual(t, setCommands(fake), []string{"MV41"})
+		mustMatch(t, api.lastVolumeResult(t).ID, "next")
 	})
 }
 

@@ -86,12 +86,13 @@ type receiverUnit struct {
 	// starts and written back with the status.
 	settled *settledRecord
 
-	// The pass owns both cursors. The volume sender and the driver
-	// also use the queue and the disconnect count.
-	volumes     *volumeQueue
-	volumeID    string
-	route       routeControl
-	disconnects atomic.Uint64
+	// The watch, the pass, the volume sender and the driver share the
+	// queue. The sender leaves results for a separate goroutine to
+	// record. The pass owns the route cursor.
+	volumes       *volumeQueue
+	volumeResults *volumeResults
+	route         routeControl
+	disconnects   atomic.Uint64
 
 	applied ReceiverStatus
 	written bool
@@ -504,9 +505,14 @@ func (u *receiverUnit) stop() {
 
 // controller runs the passes over the Receivers and owns their units.
 type controller struct {
-	recovered uint64
+	// recovered is the count of reopened watches whose commands the last
+	// baseline covered. deliverVolume compares it with the watch's count.
+	recovered atomic.Uint64
 	baseline  bool
-	client    *Client
+	// volumeUnits holds each *receiverUnit by the name of its Receiver,
+	// after the pass has taken the unit's baseline, for deliverVolume.
+	volumeUnits sync.Map
+	client      *Client
 	// When recorder is nil, no Event is posted.
 	recorder *events.Recorder
 	// dial opens the connection to each receiver and to each UPnP
@@ -551,6 +557,7 @@ func newController(client *Client, readings *metrics) *controller {
 	// address that it finds is reconciled at once.
 	c.discovery = newDiscovery(client, func() { sendWake(c.wake) })
 	c.discovery.receivers = c.receivers
+	c.receivers.arrived = c.deliverVolume
 	return c
 }
 
@@ -572,7 +579,7 @@ func (c *controller) doPass(ctx context.Context) error {
 	// write (objectcache.go).
 	watch := c.receivers.reopened.Load()
 	store := c.receivers
-	c.baseline = watch != c.recovered
+	c.baseline = watch != c.recovered.Load()
 	if c.baseline {
 		// A reconnect can precede delivery of the last owner's commands.
 		// Establish the baseline from a live list, including status writes.
@@ -589,7 +596,6 @@ func (c *controller) doPass(ctx context.Context) error {
 		return err
 	}
 
-	c.recovered = watch
 	live := map[string]bool{}
 	for index := range list.Items {
 		receiver := &list.Items[index]
@@ -600,11 +606,11 @@ func (c *controller) doPass(ctx context.Context) error {
 		c.reconcile(ctx, receiver)
 	}
 
+	c.recovered.Store(watch)
 	c.live = true
-	for name, unit := range c.units {
+	for name := range c.units {
 		if !live[name] {
-			unit.stop()
-			delete(c.units, name)
+			c.drop(name)
 		}
 	}
 	return nil
@@ -619,8 +625,7 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	var replaced *receiverUnit
 	newObject := held && unit.reference.UID != receiver.Metadata.UID
 	if held && (newObject || unit.address != c.resolvedAddress(&receiver.Spec)) {
-		unit.stop()
-		delete(c.units, name)
+		c.drop(name)
 		held, replaced = false, unit
 	}
 	if !held {
@@ -649,6 +654,16 @@ func (c *controller) reconcile(ctx context.Context, receiver *Receiver) {
 	}
 	unit.takeRouteCommand(receiver, !held || c.baseline, powerPending)
 	unit.takeVolumeCommand(receiver, !held || c.baseline)
+	if !held {
+		c.volumeUnits.Store(name, unit)
+	}
+}
+
+// drop stops the unit of one Receiver and forgets it.
+func (c *controller) drop(name string) {
+	c.units[name].stop()
+	delete(c.units, name)
+	c.volumeUnits.Delete(name)
 }
 
 // protocolAddress returns the address in the Receiver's protocol block,
@@ -664,7 +679,7 @@ func protocolAddress(spec *ReceiverSpec) string {
 }
 
 // start creates the unit for a Receiver and starts its driver, status
-// writer, and volume command sender.
+// writer, volume command sender, and volume result writer.
 func (c *controller) start(parent context.Context, receiver *Receiver) *receiverUnit {
 	ctx, cancel := context.WithCancel(parent)
 	unit := &receiverUnit{
@@ -686,8 +701,9 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 		// The driver's goroutine reads volumes for each line that
 		// the receiver sends, so volumes must exist before the
 		// driver starts.
-		volumes: newVolumeQueue(),
-		route:   routeControl{power: receiver.Spec.Power},
+		volumes:       newVolumeQueue(),
+		volumeResults: newVolumeResults(),
+		route:         routeControl{power: receiver.Spec.Power},
 	}
 	// The stored conditions are the unit's first previous conditions,
 	// so an operator that restarts keeps each lastTransitionTime and
@@ -703,6 +719,7 @@ func (c *controller) start(parent context.Context, receiver *Receiver) *receiver
 	goWork(ctx, func() { unit.driver.Run(ctx) })
 	goWork(ctx, func() { unit.report(ctx) })
 	goWork(ctx, func() { unit.applyVolumeCommands(ctx) })
+	goWork(ctx, func() { unit.recordVolumeResults(ctx) })
 	// The first status write reports that the unit exists and has not
 	// reached the receiver yet. It happens before any line arrives.
 	sendWake(unit.dirty)
@@ -779,9 +796,8 @@ func (c *controller) startDiscovery(ctx context.Context) {
 
 // stopAll stops every unit at operator shutdown.
 func (c *controller) stopAll() {
-	for name, unit := range c.units {
-		unit.stop()
-		delete(c.units, name)
+	for name := range c.units {
+		c.drop(name)
 	}
 }
 

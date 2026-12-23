@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/equipment"
+	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
 type ReceiverVolumeCommand struct {
@@ -17,23 +18,60 @@ type ReceiverVolumeCommand struct {
 type volumeRequest struct {
 	guard *ReceiverVolumeCommand
 	ReceiverVolumeCommand
+	spec        ReceiverSpec
 	generation  int64
 	disconnects uint64
 	maximum     float64
 	rejection   string
 }
 
-func (u *receiverUnit) takeVolumeCommand(r *Receiver, skip bool) {
-	commands := r.Status.Commands
-	if commands == nil || commands.Volume == nil || commands.Volume.ID == u.volumeID {
+func volumeCommand(r *Receiver) *ReceiverVolumeCommand {
+	if r.Status.Commands == nil {
+		return nil
+	}
+	return r.Status.Commands.Volume
+}
+
+// deliverVolume queues a command from the Receiver watch at once. A pass
+// can wait for a status write to finish and then for its own read. During
+// a hold it would then see only some of the commands. A pass still takes
+// the baseline, and any command whose spec the unit has yet to adopt.
+// Until it does, nothing may go out under the old spec.
+func (c *controller) deliverVolume(object any) {
+	receiver, err := informer.Convert[Receiver](object)
+	if err != nil {
+		informer.Report("the Receivers", err)
 		return
 	}
-	u.volumeID = commands.Volume.ID
-	if skip || u.volumeID == "" {
+	held, ok := c.volumeUnits.Load(receiver.Metadata.Name)
+	if !ok {
+		return
+	}
+	unit := held.(*receiverUnit)
+	ready := func() bool {
+		return c.receivers.reopened.Load() == c.recovered.Load() && unit.drives(&receiver)
+	}
+	if !unit.volumes.dropUnless(ready, &receiver) {
+		unit.takeVolumeCommand(&receiver, false)
+	}
+}
+
+// drives reports whether the unit controls the device that r declares
+// and has adopted this generation of its spec.
+func (u *receiverUnit) drives(r *Receiver) bool {
+	return r.Metadata.UID == u.reference.UID &&
+		r.Metadata.Generation == u.generation.Load() &&
+		u.address == u.resolveAddress(&r.Spec)
+}
+
+func (u *receiverUnit) takeVolumeCommand(r *Receiver, baseline bool) {
+	command := u.volumes.read(r, baseline)
+	if command == nil {
 		return
 	}
 	request := volumeRequest{
-		ReceiverVolumeCommand: *commands.Volume,
+		ReceiverVolumeCommand: *command,
+		spec:                  r.Spec,
 		generation:            r.Metadata.Generation,
 		disconnects:           u.disconnects.Load(),
 	}
@@ -78,29 +116,37 @@ func (u *receiverUnit) rejectVolume(request volumeRequest) string {
 	return ""
 }
 
+// applyVolumeRequest sends one request. It makes no API call, because one
+// that takes as long as the client's repeat interval would hold back
+// every command of a hold.
 func (u *receiverUnit) applyVolumeRequest(ctx context.Context, request volumeRequest, replaced int) {
-	if request.generation != u.generation.Load() || !u.startVolumeCommand(ctx, request) {
+	if !u.volumeRequestHolds(ctx, request) {
 		return
 	}
-	// A retry on the API server may outlast the command or the receiver
-	// connection. An already rejected command must not become valid either.
+	// The request may have expired or lost its connection in the queue.
+	// An already rejected command must not become valid either.
 	reason := request.rejection
 	if reason == "" {
 		reason = u.rejectVolume(request)
 	}
 	result := "Rejected"
 	if reason == "" {
-		// The Started response may have waited behind a spec change.
-		if !u.stillCurrent(ctx, request) {
-			return
-		}
 		if request.Level != nil && request.Mute != nil {
 			result, reason = u.sendVolumePair(ctx, request, replaced)
 		} else {
 			result, reason = u.sendVolumeCommand(ctx, request, replaced)
 		}
 	}
-	u.finishVolumeCommand(ctx, request.ReceiverVolumeCommand, result, reason)
+	u.volumeResults.put(volumeResult{request, ReceiverCommandResult{ID: request.ID, Result: result, Reason: reason}})
+}
+
+// volumeRequestHolds checks a request against what the watch and the
+// pass have already delivered.
+func (u *receiverUnit) volumeRequestHolds(ctx context.Context, request volumeRequest) bool {
+	return ctx.Err() == nil &&
+		request.generation == u.generation.Load() &&
+		u.address == u.resolveAddress(&request.spec) &&
+		u.volumes.holds(request.ReceiverVolumeCommand)
 }
 
 // The amplifier may never apply a queued command. Confirm the mute
@@ -122,16 +168,13 @@ func (u *receiverUnit) sendVolumePair(ctx context.Context, request volumeRequest
 	if why := u.unconfirmedVolume(muted, target); why != "" {
 		return "Failed", why
 	}
-	if !u.stillCurrent(ctx, request) {
-		return "Failed", "Interrupted"
-	}
-	// A knob change during the API read must also stop the second send.
-	if why := u.unconfirmedVolume(muted, target); why != "" {
-		return "Failed", why
-	}
 	state := mainZone(u.driver.State())
 	if state.Volume == target && state.Mute == muted {
 		return result, reason
+	}
+	// A newer command makes the second change itself.
+	if !u.volumeRequestHolds(ctx, request) || u.rejectVolume(request) != "" {
+		return "Failed", "Interrupted"
 	}
 
 	second.guard = &request.ReceiverVolumeCommand
@@ -147,19 +190,6 @@ func (u *receiverUnit) unconfirmedVolume(muted bool, target int) string {
 		return "LevelUnconfirmed"
 	}
 	return ""
-}
-
-func (u *receiverUnit) stillCurrent(ctx context.Context, request volumeRequest) bool {
-	read, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	receiver, err := GetReceiver(u.client.withContext(read), u.name)
-	if err != nil || !u.currentVolumeRequest(receiver, request) ||
-		receiver.Status.Results == nil || receiver.Status.Results.Volume == nil {
-		return false
-	}
-	result := receiver.Status.Results.Volume
-	return result.ID == request.ID && result.Result == "Started" && read.Err() == nil &&
-		!u.volumes.pending() && u.rejectVolume(request) == ""
 }
 
 func (u *receiverUnit) setVolumeStep(ask volumeRequest, target int) error {

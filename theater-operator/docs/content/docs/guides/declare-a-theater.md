@@ -62,7 +62,10 @@ spec:
 Choose a ceiling and step in your receiver's own units. Check the
 advertised range and increment in `status.capabilities.volume`
 before using the example values. Supply a ceiling if the
-maximum is unknown. Choose `indicator: External` if the receiver
+maximum is unknown. `Theater` also stays under
+`status.zones.main.volumeMax` when the receiver marks it with
+`volumeMaxFixed`. A Denon's reported maximum moves with the volume,
+so `Theater` ignores it. Choose `indicator: External` if the receiver
 draws a volume bar. For separate speakers choose `target: Sinks`.
 An encoded stream needs a reachable external volume control to start
 passthrough.

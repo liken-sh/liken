@@ -96,12 +96,20 @@ func volumeResultFixture(t *testing.T) (*volumeResultAPI, *receiverUnit, volumeR
 		reference:      reference("Receiver", receiver.Metadata),
 		resolveAddress: protocolAddress,
 		log:            newReceiverLog(io.Discard, receiver.Metadata.Name),
+		volumes:        newVolumeQueue(),
+		volumeResults:  newVolumeResults(),
 	}
 	unit.generation.Store(receiver.Metadata.Generation)
+	unit.volumes.read(&receiver, true)
 	return api, unit, volumeRequest{
 		ReceiverVolumeCommand: command,
+		spec:                  receiver.Spec,
 		generation:            receiver.Metadata.Generation,
 	}
+}
+
+func outcome(request volumeRequest, result, reason string) volumeResult {
+	return volumeResult{request, ReceiverCommandResult{ID: request.ID, Result: result, Reason: reason}}
 }
 
 func TestVolumeResultSurvivesConcurrentStatusChanges(t *testing.T) {
@@ -111,35 +119,37 @@ func TestVolumeResultSurvivesConcurrentStatusChanges(t *testing.T) {
 		api.receiver.Status.Results = &ReceiverResults{
 			Volume: &ReceiverCommandResult{ID: "old", Result: "Rejected", Reason: "Expired"},
 		}
-		api.before = func(r *Receiver) { r.Status.Address = "192.0.2.1" }
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), true)
 		api.before = func(r *Receiver) {
+			r.Status.Address = "192.0.2.1"
 			r.Status.Commands.Route = &ReceiverRouteCommand{ID: "latest"}
 		}
-		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Sent", "LevelChanged")
+		unit.recordVolumeResult(t.Context(), outcome(request, "Sent", ""))
 		mustMatch(t, api.receiver.Status.Address, "192.0.2.1")
 		mustMatch(t, api.receiver.Status.Commands.Route.ID, "latest")
-		mustDeepEqual(t, api.writes, []ReceiverCommandResult{
-			{ID: request.ID, Result: "Started"},
-			{ID: request.ID, Result: "Sent", Reason: "LevelChanged"},
-		})
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Sent"}})
 	})
 }
 
-func TestVolumeResultDoesNotStartAnObsoleteRequest(t *testing.T) {
+func TestVolumeResultIsOnlyForTheCurrentCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*Receiver)
 	}{
 		{"replacement", func(r *Receiver) { r.Metadata.UID = "replacement" }},
-		{"different receiver", func(r *Receiver) { r.Spec.Denon.Address = "elsewhere.example" }},
+		{"different receiver", func(r *Receiver) { r.Spec.Denon = &DenonProtocol{Address: "elsewhere.example"} }},
 		{"changed settings", func(r *Receiver) { r.Metadata.Generation++ }},
 		{"command cleared", func(r *Receiver) { r.Status.Commands = nil }},
-		{"newer command", func(r *Receiver) { r.Status.Commands.Volume.ID = "turn-up" }},
-		{"same ID, different command", func(r *Receiver) { r.Status.Commands.Volume.Mute = new(true) }},
-		{"already claimed", func(r *Receiver) {
-			r.Status.Results = &ReceiverResults{Volume: &ReceiverCommandResult{ID: r.Status.Commands.Volume.ID, Result: "Started"}}
+		{"newer command", func(r *Receiver) {
+			r.Status.Commands = &ReceiverCommands{Volume: &ReceiverVolumeCommand{ID: "turn-up"}}
+		}},
+		{"same ID, different command", func(r *Receiver) {
+			command := *r.Status.Commands.Volume
+			command.Mute = new(true)
+			r.Status.Commands = &ReceiverCommands{Volume: &command}
+		}},
+		{"already recorded", func(r *Receiver) {
+			r.Status.Results = &ReceiverResults{Volume: &ReceiverCommandResult{ID: r.Status.Commands.Volume.ID, Result: "Rejected"}}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,47 +157,32 @@ func TestVolumeResultDoesNotStartAnObsoleteRequest(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				api, unit, request := volumeResultFixture(t)
 				api.before = tc.edit
-				mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
+				unit.recordVolumeResult(t.Context(), outcome(request, "Sent", "CommandSent"))
 				mustMatch(t, len(api.writes), 0)
 			})
 		})
 	}
 }
 
-func TestVolumeResultDoesNotFinishOverAnotherRequest(t *testing.T) {
+// An earlier release of the operator recorded Started before it sent.
+func TestVolumeResultReplacesStarted(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		api, unit, request := volumeResultFixture(t)
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), true)
-		api.before = func(r *Receiver) { r.Status.Commands.Volume.ID = "other" }
-		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Failed", "DeviceRefused")
-		mustMatch(t, len(api.writes), 1)
+		api.receiver.Status.Results = &ReceiverResults{Volume: &ReceiverCommandResult{ID: request.ID, Result: "Started"}}
+		unit.recordVolumeResult(t.Context(), outcome(request, "Sent", "CommandSent"))
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Sent", Reason: "CommandSent"}})
 	})
 }
 
-func TestVolumeResultLostStartReplyDoesNotAuthorizeASend(t *testing.T) {
+func TestVolumeResultLostReplyDoesNotRepeatTheWrite(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		api, unit, request := volumeResultFixture(t)
 		api.loseReply = true
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
-		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Started"}})
-	})
-}
-
-func TestVolumeResultLostFinishReplyDoesNotRepeatTheWrite(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		api, unit, request := volumeResultFixture(t)
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), true)
-		api.loseReply = true
-		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Rejected", "Expired")
-		unit.finishVolumeCommand(t.Context(), request.ReceiverVolumeCommand, "Sent", "LevelChanged")
-		mustDeepEqual(t, api.writes, []ReceiverCommandResult{
-			{ID: request.ID, Result: "Started"},
-			{ID: request.ID, Result: "Rejected", Reason: "Expired"},
-		})
+		unit.recordVolumeResult(t.Context(), outcome(request, "Rejected", "Expired"))
+		unit.recordVolumeResult(t.Context(), outcome(request, "Sent", "CommandSent"))
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Rejected", Reason: "Expired"}})
 	})
 }
 
@@ -197,21 +192,69 @@ func TestVolumeResultStopsRetrying(t *testing.T) {
 		api, unit, request := volumeResultFixture(t)
 		api.refuse = http.StatusServiceUnavailable
 		began := time.Now()
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
+		unit.recordVolumeResult(t.Context(), outcome(request, "Sent", "CommandSent"))
 		mustMatch(t, len(api.writes), 0)
 		mustMatch(t, time.Since(began) > 0 && time.Since(began) < 5*time.Second, true)
 	})
 }
 
-func TestVolumeResultSettingsChangedDuringRetry(t *testing.T) {
+// The command was sent before the spec changed, so its result still
+// belongs to it once the unit adopts the new generation.
+func TestVolumeResultSurvivesASpecChange(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		api, unit, request := volumeResultFixture(t)
+		api.receiver.Metadata.Generation++
+		unit.generation.Store(api.receiver.Metadata.Generation)
 		api.before = func(r *Receiver) {
 			r.Metadata.Generation++
 			unit.generation.Store(r.Metadata.Generation)
 		}
-		mustMatch(t, unit.startVolumeCommand(t.Context(), request), false)
-		mustMatch(t, len(api.writes), 0)
+		unit.recordVolumeResult(t.Context(), outcome(request, "Sent", "CommandSent"))
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Sent", Reason: "CommandSent"}})
 	})
+}
+
+// Discovery can move a device to a new address while a command waits.
+func TestVolumeRequestDoesNotHoldAtAnotherAddress(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		_, unit, request := volumeResultFixture(t)
+		mustMatch(t, unit.volumeRequestHolds(t.Context(), request), true)
+		unit.resolveAddress = func(*ReceiverSpec) string { return "moved.example" }
+		mustMatch(t, unit.volumeRequestHolds(t.Context(), request), false)
+	})
+}
+
+func TestVolumeResultsRecordOnlyTheLastOfARun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		api, unit, request := volumeResultFixture(t)
+		go unit.recordVolumeResults(t.Context())
+		for _, reason := range []string{"first", "second", "last"} {
+			unit.volumeResults.put(outcome(request, "Failed", reason))
+			time.Sleep(volumeResultDelay / 2)
+		}
+		time.Sleep(volumeResultDelay)
+		synctest.Wait()
+		mustDeepEqual(t, api.writes, []ReceiverCommandResult{{ID: request.ID, Result: "Failed", Reason: "last"}})
+	})
+}
+
+// The informer can deliver a copy older than one a pass has read.
+func TestVolumeQueueReadsNoOlderCopy(t *testing.T) {
+	t.Parallel()
+	receiver := func(version, id string) *Receiver {
+		return &Receiver{
+			Metadata: ObjectMeta{ResourceVersion: version},
+			Status:   ReceiverStoredStatus{Commands: &ReceiverCommands{Volume: &ReceiverVolumeCommand{ID: id}}},
+		}
+	}
+	queue := newVolumeQueue()
+	mustMatch(t, queue.read(receiver("100", "found"), true), nil)
+	mustMatch(t, queue.read(receiver("99", "old"), false), nil)
+	mustMatch(t, queue.read(receiver("101", "found"), false), nil)
+	mustMatch(t, queue.read(receiver("102", "next"), false).ID, "next")
+	mustMatch(t, queue.read(receiver("7", "restored"), true), nil)
+	mustMatch(t, queue.read(receiver("8", "after"), false).ID, "after")
 }

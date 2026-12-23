@@ -60,6 +60,31 @@ func TestBuildReceiverStatusFormatsPowerAndVolumeInTheReceiversUnits(t *testing.
 	}
 }
 
+// theater-operator follows a reported maximum only when it is fixed. A
+// Denon's moves with the volume.
+func TestBuildReceiverStatusMarksAFixedMaximum(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		max    int
+		stable bool
+		want   bool
+	}{
+		{"fixed", 100, true, true},
+		{"moves with the volume", 139, false, false},
+		{"not reported", equipment.Unknown, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			state := testState(equipment.PowerOn, 40, c.max)
+			zone := state.Zones[equipment.MainZone]
+			zone.VolumeMaxStable = c.stable
+			state.Zones[equipment.MainZone] = zone
+			status := buildReceiverStatus(state, nil, nil, "", 1, 1, nil, statusNow)
+			mustMatch(t, status.Zones[equipment.MainZone].VolumeMaxFixed, c.want)
+		})
+	}
+}
+
 func TestBuildReceiverStatusIncludesTheProtocolSnapshot(t *testing.T) {
 	t.Parallel()
 	state := testState(equipment.PowerOn, 100, 139)

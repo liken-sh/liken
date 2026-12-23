@@ -65,7 +65,7 @@ func TestVolumeFollowsTheKnobAndAcceptsOnlyIncreasingFreshIDs(t *testing.T) {
 		w := studio(t)
 		w.change(roomKey, doc{"spec": doc{"volume": doc{"indicator": "External", "step": 0.5}}})
 		w.change(receiverKey, doc{"spec": doc{"volume": doc{"max": 65}}})
-		w.zone(doc{"volumeMax": "60"})
+		w.zone(doc{"volumeMax": "60", "volumeMaxFixed": true})
 		w.start()
 		w.check(controlKey, "status.provider.volume", doc{"level": 30.5, "min": 0, "max": 60, "mute": false, "step": 0.5, "indicator": "External", "reachable": true})
 		request := func(id int, level float64) {
@@ -91,6 +91,26 @@ func TestVolumeFollowsTheKnobAndAcceptsOnlyIncreasingFreshIDs(t *testing.T) {
 		w.editRoom(2, doc{"volume": doc{"target": "Sinks"}})
 		w.check(controlKey, "status.provider.volume", nil)
 	})
+}
+
+// A Denon lowers its reported maximum as the volume falls. A changed scale
+// makes media-operator end the hold, so the ceiling has to stay put.
+func TestVolumeCeilingHoldsWhileTheReportedMaximumMoves(t *testing.T) {
+	for _, reported := range []struct{ level, max string }{
+		{"70", "86"}, {"46", "73"}, {"42", "70.5"}, {"23", "59"},
+	} {
+		t.Run(reported.level, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := studio(t)
+				w.change(roomKey, doc{"spec": doc{"volume": doc{"max": 72, "step": 0.5}}})
+				w.zone(doc{"volume": reported.level, "volumeMax": reported.max})
+				w.start()
+				w.check(controlKey, "status.provider.volume.max", 72)
+				w.player(doc{"volumeAsk": doc{"id": 1, "at": now(), "level": 71, "mute": false}})
+				w.check(receiverKey, "status.commands.volume.level", 71)
+			})
+		})
+	}
 }
 
 func TestTVRequestsCarryTheirOriginalTimeAndAreScopedToTheDisplay(t *testing.T) {

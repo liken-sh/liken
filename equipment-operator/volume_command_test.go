@@ -86,15 +86,23 @@ func (a *fakeAPI) serveReceiverVolume(w http.ResponseWriter, name string, patch 
 	w.WriteHeader(http.StatusNotFound)
 }
 
-func (a *fakeAPI) lastVolumeResult(t *testing.T) ReceiverCommandResult {
-	t.Helper()
+func (a *fakeAPI) volumeResult() *ReceiverCommandResult {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	status := a.list.Items[0].Status
-	if status.Results == nil || status.Results.Volume == nil {
+	return a.list.Items[0].Status.Results.entry("volume")
+}
+
+// lastVolumeResult waits for the pause before the operator records a
+// result, and returns what it recorded.
+func (a *fakeAPI) lastVolumeResult(t *testing.T) ReceiverCommandResult {
+	t.Helper()
+	time.Sleep(volumeResultDelay)
+	synctest.Wait()
+	result := a.volumeResult()
+	if result == nil {
 		t.Fatal("the Receiver has no volume result")
 	}
-	return *status.Results.Volume
+	return *result
 }
 
 func TestDirectVolumeRejected(t *testing.T) {

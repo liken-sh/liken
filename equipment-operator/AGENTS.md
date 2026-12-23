@@ -46,6 +46,15 @@ A client can set the main zone's volume and mute through
 in the queue so a held key cannot leave competing writes in flight.
 Validate a new command before replacing a queued request.
 
+Make no API call between taking a volume command off the queue and
+sending it, or between the two halves of a level and mute pair. When
+the API call takes as long as the key's repeat interval, every command
+in a hold is replaced before it is sent. The Receiver watch puts
+commands straight in the queue, because a pass can wait for a status
+write and then for its own read. A separate goroutine records the
+result once the commands pause. It writes no `Started`, so a restarted
+operator relies on the baseline to skip the command it finds.
+
 `Sent` in `status.results.volume` means the driver accepted the
 request. The Denon driver queues the command. The WiiM driver records
 the value the amp accepted in `status.zones.main` before reading it

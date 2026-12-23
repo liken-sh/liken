@@ -78,10 +78,21 @@ both fields, the order depends on the mute setting.
   won't unmute at the old level.
 
 The operator waits up to one second for the driver to report the
-first change and checks that the request is still current before
-making the second change. On a WiiM the amp's acknowledgement can
-satisfy this check before the next reading. If the second change
-fails, the first can still take effect.
+first change before making the second. If a newer command has arrived
+by then, the operator leaves the second change to that command. On a
+WiiM the amp's acknowledgement can count as the report before the next
+reading. If the second change fails, the first can still take effect.
+
+## Change the level repeatedly
+
+To follow a held key, patch a new absolute level with a new ID for
+each repeat. The operator sends one command at a time. It waits up to
+one second for the receiver to report each change. If several commands
+arrive during that wait, it sends only the newest.
+
+To withdraw a command that the operator has yet to send, set
+`status.commands.volume` to `null`. A command it has already sent
+stays in effect.
 
 ## Check what happened
 
@@ -90,10 +101,10 @@ kubectl get receiver "$receiver" -o json | jq --arg id "$id" '
   {requested: $id, result: .status.results.volume, main: .status.zones.main}'
 ```
 
-Match the result's `id` to `requested`. `Started` means the operator
-recorded the request before sending it. Check `main.volume` and
-`main.mute` for the driver's current state. An absent `mute` in a
-reported zone means `false`.
+Match the result's `id` to `requested`. The operator sends the command
+first and records the result after commands have paused for a quarter
+of a second. Check `main.volume` and `main.mute` for the driver's
+current state. An absent `mute` in a reported zone means `false`.
 
 `Sent` means the driver accepted the command. The Denon and Marantz
 driver queues it, so a lost connection can still prevent delivery.
@@ -119,10 +130,11 @@ playback request fails. In either case a command can return
 | `Failed` | `DriverError` | A driver call failed. Check the operator's log and both readings. |
 | `Failed` | `LevelUnconfirmed` | The level did not match at the last check. The operator skipped unmute. |
 | `Failed` | `MuteUnconfirmed` | The driver did not report mute at the last check. The operator skipped the level change. |
-| `Failed` | `Interrupted` | The operator could no longer verify the request or connection before the second change. |
+| `Failed` | `Interrupted` | The request expired or the connection dropped before the second change. |
 
 A request can have no matching result. The operator skips commands
-it finds on startup. A newer volume command can replace a pending
-request before the operator sends it. After a timeout, check the
-receiver before trying again. A second request could undo a change
+it finds on startup. A newer volume command can replace a request
+before the operator sends it or records its result. A change to the
+receiver's `spec` also drops a waiting request. After a timeout, check
+the receiver before trying again. A second request could undo a change
 made at the knob.

@@ -262,7 +262,9 @@ type ZoneStatus struct {
 	Mute      bool   `json:"mute,omitempty"`
 	Volume    string `json:"volume,omitempty"`
 	VolumeMax string `json:"volumeMax,omitempty"`
-	Sleep     int    `json:"sleep,omitempty"`
+	// VolumeMaxFixed is true when VolumeMax does not move with the volume.
+	VolumeMaxFixed bool `json:"volumeMaxFixed,omitempty"`
+	Sleep          int  `json:"sleep,omitempty"`
 }
 
 // ConditionStatus is the driver contract's own type, so a driver's

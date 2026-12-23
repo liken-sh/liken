@@ -6,19 +6,21 @@ import (
 	"time"
 )
 
-func TestReceiverDoesNotSendVolumeAfterLimitChangeBeforeWatch(t *testing.T) {
+func TestReceiverDropsQueuedVolumeAfterALimitChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := startFakeDenon(t)
 		r := directReceiver(fake)
 		api, operator, _ := reachedController(t, r)
-		api.volumeGate = make(chan struct{})
+		fake.holdEchoes()
+		first := directVolume(t, r, "first", `"level":44`, time.Now())
+		passWith(t, api, operator, first)
+		fake.waitForCommands(t, "MV44")
 		r = directVolume(t, r, "held", `"level":45`, time.Now())
 		passWith(t, api, operator, r)
-		synctest.Wait()
-		r.Spec.Volume.Max = 42
+		r.Spec.Volume = &ReceiverVolume{Max: 42}
 		r.Metadata.Generation++
-		api.setReceivers(r)
-		close(api.volumeGate)
+		passWith(t, api, operator, r)
+		time.Sleep(2 * pendingVolumeWait)
 		synctest.Wait()
 		mustDeepEqual(t, setCommands(fake), []string(nil))
 	})

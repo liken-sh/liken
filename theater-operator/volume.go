@@ -28,7 +28,9 @@ func (r *room) scale() check {
 	if cap := r.receiver.Spec.Volume.Max; cap != nil && *cap > 0 {
 		maxLevel = min(maxLevel, *cap)
 	}
-	if cap, err := strconv.ParseFloat(zone.VolumeMax, 64); err == nil && cap > 0 {
+	// A Denon's reported maximum moves with its volume. Following it would
+	// change the scale during a hold, and Media ends a hold when it does.
+	if cap, err := strconv.ParseFloat(zone.VolumeMax, 64); zone.VolumeMaxFixed && err == nil && cap > 0 {
 		maxLevel = min(maxLevel, cap)
 	}
 	actual, err := strconv.ParseFloat(zone.Volume, 64)

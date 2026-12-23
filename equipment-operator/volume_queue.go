@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
+
+	"k8s.io/apimachinery/pkg/util/resourceversion"
 
 	"github.com/liken-sh/liken/equipment-operator/equipment"
 )
@@ -31,27 +34,96 @@ type volumeQueue struct {
 	// when the receiver reports a volume or a mute.
 	wake     chan struct{}
 	reported chan struct{}
+
+	// The watch and the pass both read Receivers. version is the newest
+	// copy that either has read, current is the command in it, and id is
+	// the last command seen.
+	version string
+	current *ReceiverVolumeCommand
+	id      string
 }
 
 func newVolumeQueue() *volumeQueue {
 	return &volumeQueue{wake: make(chan struct{}, 1), reported: make(chan struct{}, 1)}
 }
 
-// put makes ask the next request to send, in place of any unsent one.
+// read returns the command in r when it is new. The watch can deliver a
+// copy older than one that a pass read from the API server. That copy is
+// skipped, so an earlier level cannot follow a later one. A baseline
+// starts over at its own version, because restoring a cluster from a
+// backup can move the versions back.
+func (a *volumeQueue) read(r *Receiver, baseline bool) *ReceiverVolumeCommand {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if !baseline && a.order(r) < 0 {
+		return nil
+	}
+	a.version, a.current = r.Metadata.ResourceVersion, volumeCommand(r)
+	if a.current == nil {
+		// The client withdrew its command.
+		a.next, a.replaced = nil, 0
+		return nil
+	}
+	if a.current.ID == a.id {
+		return nil
+	}
+	a.id = a.current.ID
+	if baseline || a.id == "" {
+		return nil
+	}
+	return a.current
+}
+
+// order compares the version of r with the newest copy read. A version
+// that does not parse counts as newer.
+func (a *volumeQueue) order(r *Receiver) int {
+	order, err := resourceversion.CompareResourceVersion(r.Metadata.ResourceVersion, a.version)
+	if err != nil {
+		return 1
+	}
+	return order
+}
+
+// dropUnless reports whether r must wait for a pass, because ready is
+// false. A newer copy then drops the unsent request and stops the second
+// half of a pair. The last seen ID stays, so the pass does not resend a
+// dropped command and still takes one that it has not seen. ready runs
+// under the lock, so a pass cannot queue a command from the new spec
+// between the check and the drop.
+func (a *volumeQueue) dropUnless(ready func() bool, r *Receiver) bool {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if ready() {
+		return false
+	}
+	if a.order(r) > 0 {
+		a.version, a.current = r.Metadata.ResourceVersion, nil
+		a.next, a.replaced = nil, 0
+	}
+	return true
+}
+
+// holds reports whether command is still the one in the newest copy of
+// the Receiver.
+func (a *volumeQueue) holds(command ReceiverVolumeCommand) bool {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	return reflect.DeepEqual(a.current, &command)
+}
+
+// put makes ask the next request to send, in place of any unsent one. It
+// drops a request that a newer one overtook after read returned it.
 func (a *volumeQueue) put(ask volumeRequest) {
 	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if !reflect.DeepEqual(a.current, &ask.ReceiverVolumeCommand) {
+		return
+	}
 	if a.next != nil {
 		a.replaced++
 	}
 	a.next = &ask
-	a.mutex.Unlock()
 	sendWake(a.wake)
-}
-
-func (a *volumeQueue) pending() bool {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	return a.next != nil
 }
 
 func (a *volumeQueue) take() (*volumeRequest, int) {

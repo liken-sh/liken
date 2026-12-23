@@ -65,11 +65,18 @@ func (u *receiverUnit) tryCommandResult(ctx context.Context, entry string, resul
 	}
 	previous := r.Status.Results.entry(entry)
 	same := previous != nil && previous.ID == result.ID
-	if result.Result == "Started" {
+	switch {
+	case result.Result == "Started":
 		if same {
 			return false, nil
 		}
-	} else if !same || previous.Result != "Started" {
+	case same:
+		if previous.Result != "Started" {
+			return false, nil
+		}
+	case entry != "volume":
+		// A route records Started before it sends. A volume command
+		// does not, so that the write cannot delay a held key.
 		return false, nil
 	}
 

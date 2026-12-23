@@ -65,13 +65,14 @@ func buildReceiverStatus(state equipment.State, settings *denon.Settings, wiimSt
 	zones := make(map[string]ZoneStatus, len(state.Zones))
 	for name, zone := range state.Zones {
 		zones[name] = ZoneStatus{
-			Power:     string(zone.Power),
-			Input:     zone.Input,
-			SoundMode: zone.SoundMode,
-			Mute:      zone.Mute,
-			Volume:    formatSteps(zone.Volume, resolution),
-			VolumeMax: formatSteps(zone.VolumeMax, resolution),
-			Sleep:     sleepMinutes(zone.Sleep),
+			Power:          string(zone.Power),
+			Input:          zone.Input,
+			SoundMode:      zone.SoundMode,
+			Mute:           zone.Mute,
+			Volume:         formatSteps(zone.Volume, resolution),
+			VolumeMax:      formatSteps(zone.VolumeMax, resolution),
+			VolumeMaxFixed: zone.VolumeMaxStable && zone.VolumeMax != equipment.Unknown,
+			Sleep:          sleepMinutes(zone.Sleep),
 		}
 	}
 	return ReceiverStatus{

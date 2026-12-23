@@ -15,9 +15,12 @@ import (
 // API server.
 type watchStore struct {
 	relisting func()
-	reopened  atomic.Uint64
-	mu        sync.Mutex
-	held      informer.View
+	// arrived, when not nil, receives each new or changed object of the
+	// Receiver watch before the watch wakes a loop.
+	arrived  func(object any)
+	reopened atomic.Uint64
+	mu       sync.Mutex
+	held     informer.View
 }
 
 // hold records the view of a running informer, and release clears it

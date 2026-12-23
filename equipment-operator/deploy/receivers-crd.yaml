@@ -422,7 +422,10 @@ spec:
                         description: "The zone's volume in the receiver's own scale. A Denon counts 0 to 98 in half steps."
                       volumeMax:
                         type: string
-                        description: "The volume limit that the receiver last reported for this zone, in the same scale. For a direct command the operator checks the WiiM limit when known. It ignores a Denon's reported limit because it changes with the volume."
+                        description: "The volume limit that the receiver last reported for this zone, in the same scale. Treat it as a ceiling only when `volumeMaxFixed` is `true`. For a direct command the operator checks the WiiM limit when known. It ignores a Denon's reported limit because it changes with the volume."
+                      volumeMaxFixed:
+                        type: boolean
+                        description: "Whether `volumeMax` is a fixed limit, as on a WiiM. The field is absent when the receiver has reported no maximum, and on a Denon, whose reported maximum moves with the volume. An absent field means `false`."
                       sleep:
                         type: integer
                         description: "Minutes until the zone sleeps, and zero when no sleep timer is set."
@@ -507,7 +510,7 @@ spec:
                     volume:
                       type: object
                       required: [id, at]
-                      description: "Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it."
+                      description: "Set the main zone's volume, mute state or both once. An omitted field stays unchanged. The driver needs a current reading for each requested field, even if the device is reachable. This command leaves power and input alone. Use a merge patch on the status subresource with the current `metadata.resourceVersion`. Set any field you want to omit to `null` in the patch so a previous request cannot supply it. Clear `volume` to withdraw a request that the operator has yet to send."
                       x-kubernetes-validations:
                         - rule: "has(self.level) || has(self.mute)"
                           message: "a volume command requires level, mute or both"
@@ -551,7 +554,7 @@ spec:
                     volume:
                       type: object
                       required: [id, result]
-                      description: "The last result for `status.commands.volume`. A newer request can replace an unsent one. A replaced request can have no result."
+                      description: "The last result for `status.commands.volume`. The operator records it after commands have paused for a quarter of a second, so holding a volume key gives one result, for the last command. A request that a newer one replaced can have no result, even if the operator sent it."
                       properties:
                         id:
                           type: string
@@ -560,7 +563,7 @@ spec:
                         result:
                           type: string
                           enum: [Started, Sent, Unchanged, Rejected, Failed]
-                          description: "The operator records `Started` before sending. `Sent` means the driver accepted the command. A Denon or Marantz command can still be in the queue. `Unchanged` means the driver's state already matched. `Rejected` means the operator declined the request. `Failed` means some or all of the request failed. Check both volume and mute."
+                          description: "`Sent` means the driver accepted the command. A Denon or Marantz command can still be in the queue. `Unchanged` means the driver's state already matched. `Rejected` means the operator declined the request. `Failed` means some or all of the request failed. Check both volume and mute. An earlier release recorded `Started` before sending. The operator no longer writes it for a volume command."
                         reason:
                           type: string
                           description: "The reason for this result. [Set the receiver volume](/docs/guides/set-the-receiver-volume/#check-what-happened) lists the reasons."

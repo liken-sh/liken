@@ -27,11 +27,12 @@ type input struct {
 }
 
 type zone struct {
-	Power     string `json:"power"`
-	Input     string `json:"input"`
-	Volume    string `json:"volume"`
-	VolumeMax string `json:"volumeMax"`
-	Mute      bool   `json:"mute"`
+	Power          string `json:"power"`
+	Input          string `json:"input"`
+	Volume         string `json:"volume"`
+	VolumeMax      string `json:"volumeMax"`
+	VolumeMaxFixed bool   `json:"volumeMaxFixed"`
+	Mute           bool   `json:"mute"`
 }
 
 type television = object[struct{}, struct {

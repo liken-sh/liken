@@ -101,10 +101,11 @@ func (f *fakeDenon) answer(command string) {
 	case command == "PW?":
 		f.send(f.power)
 	case command == "MV?":
-		if !f.omitVolume {
-			f.send("MV" + denon.HalfStepDigits(f.volume))
+		if f.omitVolume {
+			f.send("MVMAX " + denon.HalfStepDigits(f.volumeMax))
+			return
 		}
-		f.send("MVMAX " + denon.HalfStepDigits(f.volumeMax))
+		f.sendVolume()
 	case command == "MU?":
 		f.send(f.muteLine())
 	case command == "SI?":
@@ -134,7 +135,7 @@ func (f *fakeDenon) answer(command string) {
 		if f.holdingEchoes {
 			return
 		}
-		f.send("MV" + denon.HalfStepDigits(f.volume))
+		f.sendVolume()
 	case strings.HasPrefix(command, "SI"):
 		f.input = command[2:]
 		f.send("SI" + f.input)
@@ -159,6 +160,15 @@ func (f *fakeDenon) muteLine() string {
 	return "MUOFF"
 }
 
+// sendVolume reports the volume and then the maximum. A real receiver
+// sends both each time, and its maximum moves by about half as much as
+// the volume. The caller holds f.mutex.
+func (f *fakeDenon) sendVolume() {
+	f.volumeMax = 89 + f.volume/2
+	f.send("MV" + denon.HalfStepDigits(f.volume))
+	f.send("MVMAX " + denon.HalfStepDigits(f.volumeMax))
+}
+
 // send writes one line to every open connection. The caller holds
 // f.mutex.
 func (f *fakeDenon) send(line string) {
@@ -174,7 +184,7 @@ func (f *fakeDenon) turnKnob(halves int) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	f.volume = halves
-	f.send("MV" + denon.HalfStepDigits(f.volume))
+	f.sendVolume()
 }
 
 // setMute changes the mute state as if a person pressed the receiver's
@@ -332,6 +342,12 @@ func (f *fakeDenon) holdEchoes() {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	f.holdingEchoes = true
+}
+
+func (f *fakeDenon) resumeEchoes() {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.holdingEchoes = false
 }
 
 func setCommands(fake *fakeDenon) []string {
